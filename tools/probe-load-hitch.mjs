@@ -4,7 +4,12 @@
  * what filled them (a Chrome trace read by `trace-frames.mjs`). Fails when a frame's engine work passes `--limit`
  * (default 33.3 ms, the frame-time check's one-frame limit).
  *
- *   node tools/probe-load-hitch.mjs [--trace] [--motion] [--rows=10000000] [--limit=33.3] [--runs=3] [--port=5317] [--url=http://...]
+ *   node tools/probe-load-hitch.mjs [--trace] [--motion] [--rows=10000000] [--limit=33.3] [--runs=3] [--heat-split] [--size=900x560] [--port=5317] [--url=http://...]
+ *
+ * `--heat-split`: the same orbit four times - the default, the level held at 1, the heat at a quarter of the resolution
+ * each way (fill / 16) and a quarter of the rows - to tell the heat pass's fill from its rows. `--size=900x560`: the page.
+ *
+ * `--swap`: the kept dataset's rows handed over again as a new dataset, three times: the slowest engine frames after.
  *
  * `--motion`: after the loads, the last dataset kept and the camera orbiting for six seconds: engine CPU and GPU time
  * per frame, and the GPU's by pass (`GlFrameTimer.passFrames`: scene, heat, composite, post, rest), reported, not judged.
@@ -52,7 +57,8 @@ const browser = await chromium.launch({
 });
 const worst = [];
 try {
-  const page = await browser.newPage({ viewport: { width: 900, height: 560 }, deviceScaleFactor: 1 });
+  const [vw, vh] = opt('size', '900x560').split('x').map(Number);
+  const page = await browser.newPage({ viewport: { width: vw, height: vh }, deviceScaleFactor: 1 });
   page.on('pageerror', (e) => console.log('  pageerror:', e.message));
   await page.routeWebSocket(/./, () => {});
   await page.addInitScript(() => {
@@ -150,15 +156,53 @@ try {
     }
     await page.waitForTimeout(1500);
   }
-  if (has('motion')) {
-    const m = await page.evaluate(async () => {
+  // The same rows handed over again as a new dataset (its teams lined up anew, a team map switched): no frame of its
+  // own work. `--swap`: three times, the slowest engine frames after each.
+  if (has('swap')) {
+    for (let k = 0; k < 3; k++) {
+      const r = await page.evaluate(async () => {
+        const eng = globalThis.__3dheat_engine;
+        const st = globalThis.__3dheat.useStore;
+        const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+        for (let i = 0; i < 600 && eng.renderer?.dataPending; i++) await frame();
+        for (let i = 0; i < 10; i++) await frame();
+        const w = eng.frameWork;
+        const from = w.n;
+        const d = st.getState().dataset;
+        st.getState().setDataset({ ...d });
+        for (let i = 0; i < 30; i++) await frame();
+        const cpu = [];
+        for (let i = from; i < w.n; i++) cpu.push(w.cpu[i % w.cpu.length]);
+        return cpu;
+      });
+      const top = r.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3);
+      console.log(`swap ${k + 1}: slowest engine frames ${top.map(([v, i]) => `${v.toFixed(1)} ms (frame +${i})`).join(', ')}`);
+    }
+  }
+  // The variants of --heat-split: what the heat pass costs with its fill cut (a quarter of the resolution each way)
+  // and with its rows cut (a quarter of them), against the default; the level's automatic off in all three.
+  const variants = has('heat-split')
+    ? [
+        ['default', null],
+        ['fixed level 1', { adaptive: false, heatScale: 1 }],
+        ['fill / 16', { adaptive: false, heatScale: 0.25 }],
+        ['rows / 4', { adaptive: false, heatScale: 1, exact: false, splatsPerFrame: Math.round(ROWS / 4) }],
+      ]
+    : has('motion')
+      ? [['default', null]]
+      : [];
+  for (const [name, budget] of variants) {
+    const m = await page.evaluate(async (budget) => {
       const eng = globalThis.__3dheat_engine;
+      const st = globalThis.__3dheat.useStore;
       const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+      if (budget) st.setState((s) => ({ budget: { ...s.budget, ...budget } }));
       for (let i = 0; i < 600 && eng.renderer?.dataPending; i++) await frame();
       for (let i = 0; i < 30; i++) await frame();
       const ft = eng.renderer?.frameTimer;
       const w = eng.frameWork;
       const from = { cpu: w.n, gpu: ft?.frames.n ?? 0, pass: ft?.passFrames.n ?? 0 };
+      const levels = {};
       const t0 = performance.now();
       for (;;) {
         await frame();
@@ -166,6 +210,8 @@ try {
         if (t > 6) break;
         const d = 900 + 300 * Math.sin(t);
         eng.placeCamera({ x: d * Math.cos(t * 0.5), y: d * 0.6, z: d * Math.sin(t * 0.5) }, { x: 0, y: 0, z: 0 });
+        const l = String(eng.heatScaleUsed);
+        levels[l] = (levels[l] ?? 0) + 1;
       }
       for (let i = 0; i < 8; i++) await frame();
       const cpu = [];
@@ -174,17 +220,18 @@ try {
       if (ft) for (let i = from.gpu; i < ft.frames.n; i++) gpu.push(ft.frames.ms[i % ft.frames.ms.length]);
       const passes = [];
       if (ft) for (let i = from.pass; i < ft.passFrames.n; i++) passes.push(ft.passFrames.frames[i % 1024]);
-      return { cpu, gpu, passes, timer: !!ft?.available, wall: (performance.now() - t0) / 1000 };
-    });
+      return { cpu, gpu, passes, levels, timer: !!ft?.available, wall: (performance.now() - t0) / 1000 };
+    }, budget);
     const q = (xs, p) => {
       const v = [...xs].sort((a, b) => a - b);
       return v.length ? v[Math.min(v.length - 1, Math.floor(v.length * p))] : NaN;
     };
     const line = (xs) => `p50 ${q(xs, 0.5).toFixed(2)} / p99 ${q(xs, 0.99).toFixed(2)} / max ${Math.max(...xs).toFixed(2)} ms (${xs.length})`;
-    console.log(`motion: ${m.cpu.length} frames in ${m.wall.toFixed(1)} s; engine CPU ${line(m.cpu)}`);
+    const lv = Object.entries(m.levels).map(([k, n]) => `${k} x${n}`).join(', ');
+    console.log(`motion [${name}]: ${m.cpu.length} frames in ${m.wall.toFixed(1)} s; engine CPU ${line(m.cpu)}; heat scale ${lv}`);
     if (!m.timer || !m.gpu.length) console.log('motion: no GPU timer queries in this context');
     else {
-      console.log(`motion: GPU ${line(m.gpu)}`);
+      console.log(`motion [${name}]: GPU ${line(m.gpu)}`);
       const labels = [...new Set(m.passes.flatMap((p) => Object.keys(p)))];
       for (const l of labels) console.log(`  pass ${l.padEnd(9)} ${line(m.passes.map((p) => p[l] ?? 0))}`);
     }

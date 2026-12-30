@@ -681,6 +681,13 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks, o
       : Promise.resolve(null);
   const w = eng.frameWork;
   const n0 = w?.n ?? 0;
+  // In a browser the GPU's own time a frame where the backend times it (WebGPU with ?gpuprof, WebGL2 with its frame
+  // timer on), and by pass: the app's viewport has its own (`gpuFrameMs`, `times().passes`).
+  eng.timeFrames?.(true);
+  const ring = typeof eng.renderer.gpuFrameMs === 'number' ? null : eng.gpuFrames;
+  let ringAt = ring?.n ?? 0;
+  const passRing = eng.renderer.frameTimer?.passFrames ?? null;
+  const passFrom = passRing?.n ?? 0;
   const dts = [];
   const gpu = [];
   const rt = [];
@@ -722,6 +729,7 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks, o
       last = now;
       const g = eng.renderer.gpuFrameMs;
       if (typeof g === 'number') gpu.push(g);
+      else if (ring) for (; ringAt < ring.n; ringAt++) gpu.push(ring.ms[ringAt % ring.ms.length]);
       const r = eng.renderer.frameRoundTripMs;
       if (typeof r === 'number') rt.push(r);
       if (mode !== 'figures' && eng.live.candidates > 0) drawn.push(eng.live.splats / eng.live.candidates);
@@ -764,6 +772,18 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks, o
       sumLevels: [...sumLevels].sort((a, b) => a - b),
     });
   }
+  // The browser's passes over the whole motion: WebGL2 per frame (p50 / p99 / max), WebGPU averaged.
+  let pagePasses = null;
+  if (passRing && passRing.n > passFrom) {
+    const fr = [];
+    for (let i = Math.max(passFrom, passRing.n - 1024); i < passRing.n; i++) fr.push(passRing.frames[i % 1024]);
+    pagePasses = {};
+    for (const l of new Set(fr.flatMap((f) => Object.keys(f)))) {
+      const xs = fr.map((f) => f[l] ?? 0);
+      pagePasses[l] = { p50: qq(xs, 0.5), p99: qq(xs, 0.99), max: Math.max(...xs) };
+    }
+  } else if (!globalThis.__heat3dNative && eng.renderer.gpuPassMs) pagePasses = { ...eng.renderer.gpuPassMs };
+  eng.timeFrames?.(false);
   const stats1 = eng.renderer.packetStats?.() ?? null;
   let packet = null;
   if (stats0 && stats1 && stats1.packets > stats0.packets) {
@@ -808,6 +828,7 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks, o
     cpu: { p50: qq(cpu, 0.5), p99: qq(cpu, 0.99), max: cpu.length ? Math.max(...cpu) : null },
     viewportGpu: { p50: qq(gpu, 0.5), p99: qq(gpu, 0.99), max: gpu.length ? Math.max(...gpu) : null },
     roundTrip: { p50: qq(rt, 0.5), p99: qq(rt, 0.99) },
+    pagePasses,
     present: native.intervals.length
       ? {
           n: native.intervals.length,
@@ -840,6 +861,14 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks, o
     pageColumn: { rows: d.count, px: st.dataset?.px?.length ?? 0, handle: d.native?.handle ?? null },
   };
 }
+
+/** The browser's GPU passes (WebGL2: p99 a pass; WebGPU: averaged ms), for the console line. */
+const passNote = (r) =>
+  r.pagePasses
+    ? ` | passes ${Object.entries(r.pagePasses)
+        .map(([k, v]) => `${k} ${typeof v === 'number' ? v.toFixed(2) : `p99 ${v.p99.toFixed(2)}`}`)
+        .join(', ')}`
+    : '';
 
 /** A frame packet's bytes, and its three largest sections, for the console line. */
 const packetNote = (r) =>
@@ -968,10 +997,11 @@ async function openBrowser() {
       ...(backend === 'webgl2' ? ['--use-angle=d3d11'] : []),
       '--renderer-process-limit=2',
       '--num-raster-threads=2',
+      '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND',
     ],
   });
   const page = await browser.newPage({ viewport: { width: W, height: H } });
-  await page.goto(`${URL}${URL.includes('?') ? '&' : '?'}backend=${backend}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${URL}${URL.includes('?') ? '&' : '?'}backend=${backend}${backend === 'webgpu' ? '&gpuprof' : ''}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine) && Boolean(globalThis.__3dheat), null, {
     timeout: 120_000,
   });
@@ -1388,7 +1418,7 @@ async function runLoad(rows, modes) {
           ].join(',') + '\n',
         );
         console.log(
-          `  ${mode.padEnd(10)} ready ${f1(r.readyMs / 1000)} s | frames p50 ${f1(r.p50)} p99 ${f1(r.p99)} max ${f1(r.max)} ms, late ${f1(100 * r.late15)} % | cpu p99 ${f1(r.cpu?.p99)} | vp GPU p50 ${f1(r.viewportGpu?.p50)} p99 ${f1(r.viewportGpu?.p99)} | presents p99 ${f1(r.present?.p99)} max ${f1(r.present?.max)}${r.shown ? `, screen p99 ${f1(r.shown.p99)} max ${f1(r.shown.max)} (${r.shown.repeats}/${r.shown.refreshes} repeats)` : ''} | drawn ${r.drawnMin?.toFixed(3) ?? '-'} | ${r.phases.map((p) => `${p.phase} ${f1(p.p99)}/${f1(p.presentP99)}${p.summed != null ? ` sums ${Math.round(100 * p.summed)}%` : ''}`).join(' ')} | GPU ${f1(r.gpuUtilP50)} % ${r.gpuMemMaxMb} MB${packetNote(r)}${buildNote(r)}${overlayMemNote(r)}${labelsNote(r)} | ${r.fps60 ? '60' : r.fps30 ? '30' : '<30'} fps (work ${r.work60 ? '60' : r.work30 ? '30' : '<30'})`,
+          `  ${mode.padEnd(10)} ready ${f1(r.readyMs / 1000)} s | frames p50 ${f1(r.p50)} p99 ${f1(r.p99)} max ${f1(r.max)} ms, late ${f1(100 * r.late15)} % | cpu p99 ${f1(r.cpu?.p99)} | vp GPU p50 ${f1(r.viewportGpu?.p50)} p99 ${f1(r.viewportGpu?.p99)} | presents p99 ${f1(r.present?.p99)} max ${f1(r.present?.max)}${r.shown ? `, screen p99 ${f1(r.shown.p99)} max ${f1(r.shown.max)} (${r.shown.repeats}/${r.shown.refreshes} repeats)` : ''} | drawn ${r.drawnMin?.toFixed(3) ?? '-'} | ${r.phases.map((p) => `${p.phase} ${f1(p.p99)}/${f1(p.presentP99)}${p.summed != null ? ` sums ${Math.round(100 * p.summed)}%` : ''}`).join(' ')} | GPU ${f1(r.gpuUtilP50)} % ${r.gpuMemMaxMb} MB${packetNote(r)}${buildNote(r)}${overlayMemNote(r)}${labelsNote(r)}${passNote(r)} | ${r.fps60 ? '60' : r.fps30 ? '30' : '<30'} fps (work ${r.work60 ? '60' : r.work30 ? '30' : '<30'})`,
         );
         r.limiter60 = limiterOf(result, partOf(r, 'view'), 60);
         r.limiter30 = limiterOf(result, partOf(r, 'view'), 30);
