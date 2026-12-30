@@ -76,8 +76,8 @@ import { packPerson } from './people';
 import { legWord } from '../../figures/meshVertices';
 import { personNow, POSTURE_COLUMNS, postureColumns, trackSteps } from '../../figures/personMotion';
 import { keyAct } from './personWord';
-import { flagColumn, weaponCodes } from '../../figures/personActions';
-import { CUFFED_COLUMNS, SURRENDER_COLUMNS, WEAPON_STATE_COLUMNS } from '../../data/postureColumns';
+import { flagColumn, armCodes } from '../../figures/personActions';
+import { CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../../data/postureColumns';
 
 export { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32, encodeChunk } from './chunks';
 
@@ -1558,7 +1558,7 @@ function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks
     const flag = (names: readonly string[]) => flagColumn(d.attrs.find((a) => names.includes(a.name.trim().toLowerCase())));
     const cuffed = flag(CUFFED_COLUMNS);
     const surrender = flag(SURRENDER_COLUMNS);
-    const weapon = weaponCodes(d.attrs.find((a) => WEAPON_STATE_COLUMNS.includes(a.name.trim().toLowerCase())));
+    const weapon = armCodes(d.attrs);
     const acts = cuffed || surrender || weapon;
     const time = d.time;
     let since = 0;

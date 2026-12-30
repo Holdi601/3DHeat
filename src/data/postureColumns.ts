@@ -14,6 +14,8 @@ export const DOWN_COLUMNS = ['downed', 'is_downed', 'unconscious'];
 export const GROUND_COLUMNS = ['on_ground', 'onground', 'grounded', 'is_on_ground'];
 /** Hands up, giving up (a fake surrender too: the hands are up all the same), a flag. */
 export const SURRENDER_COLUMNS = ['surrender', 'surrendered', 'surrendering', 'is_surrendering', 'hands_up', 'handsup', 'fakesurrender', 'fake_surrender', 'surrendercomplete', 'surrender_complete'];
+/** What a person is doing in the game's own words (an AI's behaviour state); `cowering` crouches with hands over the head. */
+export const BEHAVIOUR_COLUMNS = ['behaviour', 'behavior', 'ai_behaviour', 'ai_behavior', 'aibehaviour', 'aibehavior'];
 /** Hands bound behind the back - cuffed, arrested, restrained -, a flag. */
 export const CUFFED_COLUMNS = ['cuffed', 'handcuffed', 'zipcuffed', 'arrested', 'is_arrested', 'restrained', 'detained'];
 

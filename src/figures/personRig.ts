@@ -821,9 +821,10 @@ export const ARMS_BOUND = [0.15, -0.45, 0.22] as const;
 
 /**
  * How the hands hold the weapon (`ACTION.weapon`; the pose word's progress times 63 is the state): carried at the
- * hip, pointed down (low ready), pointed up (high ready), at the eye (aiming down the sights), put away (holstered).
+ * hip, pointed down (low ready), pointed up (high ready), at the eye (aiming down the sights), put away (holstered),
+ * cowering (crouched, the hands over the head: the game's own word for a person's state, not one guessed here).
  */
-export const WEAPON = { ready: 1, low: 2, high: 3, ads: 4, holstered: 5 } as const;
+export const WEAPON = { ready: 1, low: 2, high: 3, ads: 4, holstered: 5, cower: 6 } as const;
 /**
  * The arms of a figure with free arms for each `WEAPON` state (index), as if holding a long gun before the chest: the
  * elbow's and the shoulder's turn (radians, forward and up positive) and the turn about the up axis at the shoulder
@@ -836,9 +837,10 @@ export const WEAPON_ARMS: readonly (readonly [number, number, number])[] = [
   [2.1, 0.55, 0.5],
   [0.9, 1.3, 0.7],
   [0, 0, 0],
+  [2.5, 2.2, 0.75],
 ];
 /** The turn of a figure's own weapon (and the arms holding it) from its aim for each `WEAPON` state, radians. */
-export const WEAPON_HOLD = [0, 0, -0.6, 0.8, 0, -1.3] as const;
+export const WEAPON_HOLD = [0, 0, -0.6, 0.8, 0, -1.3, -1.3] as const;
 /** How much of the aim pitch the arms follow at the eye. */
 export const WEAPON_ADS_AIM = 0.7;
 
@@ -877,6 +879,8 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
   const side = st.supine ? -1 : 1;
   let crouch = st.level <= 1 ? st.level : up;
   if (act === ACTION.use) crouch = Math.max(crouch, pr * up);
+  // Cowering: down in a crouch whatever the stance says (`WEAPON.cower`).
+  if (act === ACTION.weapon && Math.round(pr * 63) === WEAPON.cower) crouch = Math.max(crouch, up);
   // Killed: over backwards from standing or kneeling; who lies stays lying.
   const fall = act === ACTION.dead ? pr * up : 0;
   const alive = act === ACTION.dead ? 1 - pr : 1;
@@ -920,7 +924,7 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     nod = -0.4 * pr;
   }
   // How the hands hold the weapon: its state is the progress (whole steps of a 63rd).
-  const wcode = act === ACTION.weapon ? clamp(Math.round(pr * 63), 0, 5) : 0;
+  const wcode = act === ACTION.weapon ? clamp(Math.round(pr * 63), 0, WEAPON_ARMS.length - 1) : 0;
   if (act === ACTION.weapon) hold = WEAPON_HOLD[wcode] * up;
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   const level = (aim - tau) * alive + side * lie * 0.5 * PI;

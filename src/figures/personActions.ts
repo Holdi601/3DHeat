@@ -13,6 +13,7 @@ import { personRowsSteps } from '../data/flight';
 import { rowsOf } from '../state/lineage';
 import { sliced, type SliceJob } from '../data/slices';
 import { ACTION, WEAPON } from './personRig';
+import { BEHAVIOUR_COLUMNS, WEAPON_STATE_COLUMNS } from '../data/postureColumns';
 import { siegeUsesSteps } from '../match/siegeUses';
 
 const FIRE = /^(fire|fired|shot|shots|shoot|weapon_?fire|attack|gunshot)$/i;
@@ -178,14 +179,32 @@ export function weaponCode(word: string): number {
   return 0;
 }
 
-/** A weapon-state word column as `WEAPON` codes a row (category columns only); null where there is none. */
-export function weaponCodes(a: { kind: string; data: ArrayLike<number>; categories?: readonly string[] | null } | undefined): Uint8Array | null {
-  if (!a || a.kind !== 'category') return null;
-  const codes = (a.categories ?? []).map((c) => weaponCode(String(c)));
-  if (!codes.some((c) => c > 0)) return null;
-  const out = new Uint8Array(a.data.length);
-  for (let i = 0; i < out.length; i++) out[i] = codes[a.data[i]] ?? 0;
+type WordColumn = { kind: string; data: ArrayLike<number>; categories?: readonly string[] | null };
+
+/** Whether a behaviour word (`BEHAVIOUR_COLUMNS`, the game's own) says the person cowers: `cowering`, `cower`, `cowered`. */
+export function cowers(word: string): boolean {
+  return /^cower/.test(String(word ?? '').toLowerCase().replace(/[^a-z]/g, ''));
+}
+
+/**
+ * A weapon-state word column as `WEAPON` codes a row (category columns only), `WEAPON.cower` where the behaviour column
+ * (the game's own word) says the person cowers; null where neither says anything.
+ */
+export function weaponCodes(a: WordColumn | undefined, behaviour?: WordColumn | undefined): Uint8Array | null {
+  const codes = a && a.kind === 'category' ? (a.categories ?? []).map((c) => weaponCode(String(c))) : null;
+  const cower = behaviour && behaviour.kind === 'category' ? (behaviour.categories ?? []).map((c) => cowers(String(c))) : null;
+  const any = (codes && codes.some((c) => c > 0)) || (cower && cower.some((c) => c));
+  if (!any) return null;
+  const n = (a ?? behaviour)!.data.length;
+  const out = new Uint8Array(n);
+  for (let i = 0; i < n; i++) out[i] = cower && cower[behaviour!.data[i]] ? WEAPON.cower : codes ? (codes[a!.data[i]] ?? 0) : 0;
   return out;
+}
+
+/** A dataset's arm codes a row: its weapon-state and behaviour columns (`weaponCodes`). */
+export function armCodes(attrs: readonly ({ name: string } & WordColumn)[]): Uint8Array | null {
+  const find = (names: readonly string[]) => attrs.find((x) => names.includes(x.name.trim().toLowerCase()));
+  return weaponCodes(find(WEAPON_STATE_COLUMNS), find(BEHAVIOUR_COLUMNS));
 }
 
 /** How a row's hands hold the weapon, as the pose word's action and progress (the state in 63rds); none: [0, 0]. */

@@ -419,9 +419,9 @@ pub fn words(c: &PeopleInput, at: &Places, p: usize, rows: &[u32], aim: &dyn Fn(
 
     for (k, o) in out.iter_mut().enumerate().take(n) {
         let s = strides[k];
-        // Seven bits of stride phase above three for the arms' state (the page's `personWord.ts` KEY_ACT; 0 here:
+        // Six bits of stride phase above four for the arms' state (the page's `personWord.ts` KEY_ACT; 0 here:
         // the core does not read hands-up, cuffed or weapon columns yet).
-        let phase = ((((s - s.floor()) * 128.0).floor() as u32) & 127) << 3;
+        let phase = ((((s - s.floor()) * 64.0).floor() as u32) & 63) << 4;
         let lv = js_round(level.at(t[k]) * 63.0).clamp(0.0, 126.0) as u32;
         let ln = js_round((lean.at(t[k]).clamp(-1.0, 1.0) + 1.0) * 15.0).clamp(0.0, 30.0) as u32;
         let a = aim(k);

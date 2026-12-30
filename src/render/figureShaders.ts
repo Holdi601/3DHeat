@@ -423,6 +423,7 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
   float up = 1.0 - lie;
   float crouch = stance <= 1.0 ? stance : up;
   if (act == 3) crouch = max(crouch, pr * up);
+  if (act == ${ACTION.weapon} && abs(pr * 63.0 - ${f(WEAPON.cower)}) < 0.5) crouch = max(crouch, up);
   // Killed: over backwards from standing or kneeling; who lies stays lying.
   float fall = act == 5 ? pr * up : 0.0;
   float alive = act == 5 ? 1.0 - pr : 1.0;
@@ -461,7 +462,7 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     nod = -0.4 * pr;
   }
   // How the hands hold the weapon: its state is the progress (personRig.ts WEAPON, WEAPON_HOLD).
-  int wcode = act == ${ACTION.weapon} ? int(clamp(floor(pr * 63.0 + 0.5), 0.0, 5.0)) : 0;
+  int wcode = act == ${ACTION.weapon} ? int(clamp(floor(pr * 63.0 + 0.5), 0.0, ${f(WEAPON_ARMS.length - 1)})) : 0;
   if (act == ${ACTION.weapon}) hold = ${glslPick('wcode', WEAPON_HOLD.map((v) => f(v)), f(0))} * up;
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   float level = (aim - tau) * alive + side * lie * ${f(Math.PI / 2)};
@@ -620,6 +621,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   let up = 1.0 - lie;
   var crouch : f32 = select(up, stance, stance <= 1.0);
   if (act == 3) { crouch = max(crouch, pr * up); }
+  if (act == ${ACTION.weapon} && abs(pr * 63.0 - ${f(WEAPON.cower)}) < 0.5) { crouch = max(crouch, up); }
   // Killed: over backwards from standing or kneeling; who lies stays lying.
   let fall = select(0.0, pr * up, act == 5);
   let alive = select(1.0, 1.0 - pr, act == 5);
@@ -658,7 +660,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     nod = -0.4 * pr;
   }
   // How the hands hold the weapon: its state is the progress (personRig.ts WEAPON, WEAPON_HOLD).
-  let wcode = select(0, i32(clamp(floor(pr * 63.0 + 0.5), 0.0, 5.0)), act == ${ACTION.weapon});
+  let wcode = select(0, i32(clamp(floor(pr * 63.0 + 0.5), 0.0, ${f(WEAPON_ARMS.length - 1)})), act == ${ACTION.weapon});
   if (act == ${ACTION.weapon}) { hold = ${wgslPick('wcode', WEAPON_HOLD.map((v) => f(v)), f(0))} * up; }
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   let level = (aim - tau) * alive + side * lie * ${f(Math.PI / 2)};

@@ -14,7 +14,7 @@ import { decodeKey, FLAG_GAPS, GAP_BIT, trackFloats, TRACK_U32, type GpuTrackSto
 import { legSpeed, SPEED_HALF_S, STILL_BELOW, TOO_FAST, WALK_FROM } from '../../figures/personMotion';
 import type { TrackPose } from './evaluate';
 
-import { keyActArms } from './personWord';
+import { KEY_ACT, keyActArms } from './personWord';
 
 export { packPerson } from './personWord';
 
@@ -88,7 +88,7 @@ export function personInstance(s: GpuTrackStore, i: number, t: number, pose: Tra
   const wa = s.keysAim![k];
   const wb = s.keysAim![kb];
   const leg = Math.min(TALLEST, trackFloats(s.trackData)[b + 4]) * LEG_OF_HEIGHT;
-  let phase = ((wa >>> 3) & 127) / 128;
+  let phase = ((wa >>> 4) & 63) / 64;
   let sP = 0;
   // A step between the keys faster than anyone runs is a jump in the recording, no walk (`personMotion.ts` TOO_FAST):
   // the CPU's person stands there and its stride goes no further. Taken as a run, every person of a recording in another
@@ -125,7 +125,7 @@ export function personInstance(s: GpuTrackStore, i: number, t: number, pose: Tra
   const fall = alive ? 0 : Math.min(1, dead / FALL_S);
   out[0] = gaitWord(speedQ(speed / Math.max(MIN_BIG, big)), phase);
   // The arms as the key before says (hands up, cuffed, how the weapon is held); a dead person falls.
-  const [act, pr] = alive ? keyActArms(wa & 7) : [ACTION.dead, fall * fall * (3 - 2 * fall)];
+  const [act, pr] = alive ? keyActArms(wa & 15) : [ACTION.dead, fall * fall * (3 - 2 * fall)];
   out[1] = poseWord(tint, mix(((wa >>> 20) & 31) / 15 - 1, ((wb >>> 20) & 31) / 15 - 1), mix((wa >>> 25) - 63, (wb >>> 25) - 63) * AIM_STEP, act, pr);
   out[2] = stanceWord(mix(la, lb), ((la >= lb ? wa : wb) >>> 17) % 2 === 1, legs, alive ? mix((wa >>> 19) & 1, (wb >>> 19) & 1) : 0);
 }
@@ -142,7 +142,7 @@ export const PEOPLE_WGSL = /* wgsl */ `
 fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, P : vec3<f32>, V : vec3<f32>, fw : vec3<f32>, longest : f32, units : f32, tint : u32, dead : f32, big : f32, walk : f32) -> vec3<f32> {
   let leg = min(${f(TALLEST)}, longest) * ${f(LEG_OF_HEIGHT)};
   let back = ((wb >> 18u) & 1u) == 1u;
-  var phase = f32((wa >> 3u) & 127u) / 128.0;
+  var phase = f32((wa >> 4u) & 63u) / 64.0;
   let c = A1.xz - A0.xz;
   let l2 = dot(c, c);
   var leap = false;
@@ -172,12 +172,12 @@ fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, 
   let A = ${f(GAIT_MARK)} + clamp(floor(speed / max(big, ${f(MIN_BIG)}) * ${f(SPEED_STEPS)} + 0.5), 0.0, 255.0) + min(fract(phase), 0.9995);
   let lean = u32(clamp(floor(mix(f32((wa >> 20u) & 31u), f32((wb >> 20u) & 31u), sP) + 0.5), 0.0, 30.0));
   let aim = u32(clamp(floor(mix(f32(wa >> 25u), f32(wb >> 25u), sP) + 0.5), 0.0, 126.0));
-  let code = wa & 7u;
+  let code = wa & 15u;
   var act = ${ACTION.dead}u;
   var q = u32(pr * 63.0 + 0.5);
   if (alive) {
-    act = select(select(select(0u, ${ACTION.weapon}u, code > 0u), ${ACTION.surrender}u, code == 6u), ${ACTION.cuffed}u, code == 7u);
-    q = select(select(0u, code, code > 0u), 63u, code >= 6u);
+    act = select(select(select(0u, ${ACTION.weapon}u, code > 0u), ${ACTION.surrender}u, code == ${KEY_ACT.surrender}u), ${ACTION.cuffed}u, code == ${KEY_ACT.cuffed}u);
+    q = select(select(0u, code, code > 0u), 63u, code >= ${KEY_ACT.surrender}u);
   }
   let B = ${POSE_MARK}u + (tint & 3u) + 4u * lean + 128u * aim + 16384u * act + 131072u * q;
   let level = u32(clamp(floor(mix(la, lb, sP) * 511.0 + 0.5), 0.0, 1022.0));

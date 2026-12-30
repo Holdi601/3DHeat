@@ -303,6 +303,23 @@ describe('people: the pose', () => {
     }
   });
 
+  it('cowers: down in a crouch whatever the stance says, the hands over the head', () => {
+    const { m, count } = rigged();
+    const head = nearest(m, count, LIMB.upperFree, [0, 1.7, 0]);
+    const cower = poseWord(1, 0, 0, ACTION.weapon, WEAPON.cower / 63);
+    const stand = posed(m, head, gaitWord(0, 0), poseWord(1, 0, 0, 0, 0))[1];
+    const low = posed(m, head, gaitWord(0, 0), cower, stanceWord(0, false, 0, 0));
+    expect(low[1]).toBeLessThan(stand - 0.25);
+    for (const [limb, z] of [[LIMB.armL, -0.8], [LIMB.armR, 0.8]] as const) {
+      const wrist = nearest(m, count, limb, [0, 0.6, z * 0.3]);
+      const hand = posed(m, wrist, gaitWord(0, 0), cower, stanceWord(0, false, 0, 0));
+      const hang = posed(m, wrist, gaitWord(0, 0), POSE_MARK, stanceWord(1, false, 0, 0));
+      // Up by the head, not hanging by the knees like a plain crouch.
+      expect(hand[1]).toBeGreaterThan(low[1] - 0.3);
+      expect(hand[1]).toBeGreaterThan(hang[1] + 0.3);
+    }
+  });
+
   it('holds the weapon at the hip, pointed down, pointed up, at the eye, or not at all (holstered)', () => {
     const { m, count } = rigged();
     const head = nearest(m, count, LIMB.upperFree, [0, 1.7, 0]);

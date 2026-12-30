@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { POSTURE_COLUMNS, WEAPON_STATE_COLUMNS } from '../data/postureColumns';
-import { heldArms, weaponArms, weaponCode, weaponCodes } from './personActions';
+import { armCodes, heldArms, weaponArms, weaponCode, weaponCodes } from './personActions';
 import { ACTION, WEAPON, poseParts, poseWord } from './personRig';
 
 describe('how the hands hold the weapon', () => {
@@ -23,6 +23,12 @@ describe('how the hands hold the weapon', () => {
     expect(weaponCodes({ kind: 'category', data: Uint32Array.from([0]), categories: ['x'] })).toBeNull();
     expect(weaponCodes({ kind: 'number', data: Float32Array.from([1]) })).toBeNull();
     expect(WEAPON_STATE_COLUMNS).toContain('weaponstate');
+    // The game's own behaviour word `cowering` is the cower pose, over any weapon state; other behaviours change nothing.
+    const behaviour = { kind: 'category', data: Uint32Array.from([0, 1, 2, 0, 1, 0]), categories: ['normal', 'cowering', 'scared'] };
+    expect(Array.from(weaponCodes(col, behaviour)!)).toEqual([0, WEAPON.cower, WEAPON.ads, WEAPON.low, WEAPON.cower, WEAPON.holstered]);
+    expect(Array.from(weaponCodes(undefined, behaviour)!)).toEqual([0, WEAPON.cower, 0, 0, WEAPON.cower, 0]);
+    expect(Array.from(armCodes([{ name: 'behaviour', ...behaviour }])!)).toEqual([0, WEAPON.cower, 0, 0, WEAPON.cower, 0]);
+    expect(weaponCodes(undefined, { kind: 'category', data: Uint32Array.from([0]), categories: ['scared'] })).toBeNull();
     for (const c of WEAPON_STATE_COLUMNS) expect(POSTURE_COLUMNS).toContain(c);
   });
 

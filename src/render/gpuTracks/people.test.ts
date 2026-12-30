@@ -151,6 +151,9 @@ describe('GPU tracks: people', () => {
     d.attrs.push({ name: 'weaponState', kind: 'category', categories: words, data: weapon, min: 0, max: 3 } as AttributeColumn);
     d.attrs.push({ name: 'surrendered', kind: 'number', data: hands, min: 0, max: 1 } as AttributeColumn);
     d.attrs.push({ name: 'arrested', kind: 'number', data: cuffs, min: 0, max: 1 } as AttributeColumn);
+    const cowering = new Uint32Array(n);
+    for (let i = 0; i < n; i++) cowering[i] = d.personId![i] === 0 && d.time![i] > 8 ? 1 : 0;
+    d.attrs.push({ name: 'behaviour', kind: 'category', categories: ['normal', 'cowering'], data: cowering, min: 0, max: 1 } as AttributeColumn);
     const s = gpuTrackStore(d, { maxKeys: 1 << 20 })!;
     const pose = emptyPose();
     const out = [0, 0, 0];
@@ -166,14 +169,15 @@ describe('GPU tracks: people', () => {
     expect(Math.round(at(1, 15).progress * 63)).toBe(WEAPON.holstered);
     expect(at(3, 12)).toMatchObject({ action: ACTION.surrender, progress: 1 });
     expect(at(5, 12)).toMatchObject({ action: ACTION.cuffed, progress: 1 });
-    expect(at(0, 12).action).toBe(0);
+    expect(at(0, 4).action).toBe(0);
+    expect(Math.round(at(0, 12).progress * 63)).toBe(WEAPON.cower);
     // A dead person falls whatever the arms did.
     at(1, 2);
     personInstance(s, Array.from(s.personOf).indexOf(1), 2, pose, 1, 5, out);
     expect(poseParts(out[1]).action).toBe(ACTION.dead);
-    // The key word keeps the arms in its three low bits and the stride above them.
+    // The key word keeps the arms in its four low bits and the stride above them.
     const w = packPerson({ ...personNow(), phase: 0.5 }, false, NaN, KEY_ACT.cuffed);
-    expect([w & 7, (w >>> 3) & 127]).toEqual([7, 64]);
+    expect([w & 15, (w >>> 4) & 63]).toEqual([KEY_ACT.cuffed, 32]);
   });
 
   it('lets a killed person fall over and lie', () => {

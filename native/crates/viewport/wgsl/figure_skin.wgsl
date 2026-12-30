@@ -173,6 +173,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   let up = 1.0 - lie;
   var crouch : f32 = select(up, stance, stance <= 1.0);
   if (act == 3) { crouch = max(crouch, pr * up); }
+  if (act == 7 && abs(pr * 63.0 - 6.0) < 0.5) { crouch = max(crouch, up); }
   // Killed: over backwards from standing or kneeling; who lies stays lying.
   let fall = select(0.0, pr * up, act == 5);
   let alive = select(1.0, 1.0 - pr, act == 5);
@@ -211,8 +212,8 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     nod = -0.4 * pr;
   }
   // How the hands hold the weapon: its state is the progress (personRig.ts WEAPON, WEAPON_HOLD).
-  let wcode = select(0, i32(clamp(floor(pr * 63.0 + 0.5), 0.0, 5.0)), act == 7);
-  if (act == 7) { hold = select(select(select(0.0, -1.3, wcode == 5), 0.8, wcode == 3), -0.6, wcode == 2) * up; }
+  let wcode = select(0, i32(clamp(floor(pr * 63.0 + 0.5), 0.0, 6.0)), act == 7);
+  if (act == 7) { hold = select(select(select(select(0.0, -1.3, wcode == 6), -1.3, wcode == 5), 0.8, wcode == 3), -0.6, wcode == 2) * up; }
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   let level = (aim - tau) * alive + side * lie * 1.57079633;
   var o : vec3<f32> = p0;
@@ -248,7 +249,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     elbow = mix(elbow, arms.x, k);
     shoulder = mix(shoulder, arms.y, k);
     // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
-    let wa = select(select(select(select(select(select(vec3<f32>(0.0), vec3<f32>(0.0, 0.0, 0.0), wcode == 5), vec3<f32>(0.9, 1.3, 0.7), wcode == 4), vec3<f32>(2.1, 0.55, 0.5), wcode == 3), vec3<f32>(0.8, 0.35, 0.45), wcode == 2), vec3<f32>(1.4, 0.45, 0.55), wcode == 1), vec3<f32>(0.0, 0.0, 0.0), wcode == 0);
+    let wa = select(select(select(select(select(select(select(vec3<f32>(0.0), vec3<f32>(2.5, 2.2, 0.75), wcode == 6), vec3<f32>(0.0, 0.0, 0.0), wcode == 5), vec3<f32>(0.9, 1.3, 0.7), wcode == 4), vec3<f32>(2.1, 0.55, 0.5), wcode == 3), vec3<f32>(0.8, 0.35, 0.45), wcode == 2), vec3<f32>(1.4, 0.45, 0.55), wcode == 1), vec3<f32>(0.0, 0.0, 0.0), wcode == 0);
     let kw = select(0.0, up * alive, wa.x != 0.0);
     elbow = mix(elbow, wa.x, kw);
     shoulder = mix(shoulder, wa.y + select(0.0, 0.7 * clamp(level, -0.8, 1.1), wcode == 4), kw);
