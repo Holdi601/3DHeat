@@ -181,6 +181,14 @@ async function tanks(width) {
   check('a tick takes those hits out', hide > 0, `${hide}`);
   await shot('shots');
   await p.locator(`${id('shots-show')} input`).nth(3).click();
+  // Objectives are drawn from the Display page; where the recording has some, their kinds are ticks.
+  const obj = p.locator('[data-section="objectives.title"]');
+  if (await obj.count()) {
+    await part('objectives.title');
+    const on = await obj.locator('input[type="checkbox"]').first().isChecked().catch(() => false);
+    check('Objectives sit on the Display page, their kinds as ticks', !on || (await p.locator(`${id('objectives-everyday')} input`).count()) >= 2);
+    await shot('objectives');
+  }
   check('no error on the page', !errors.length, errors.join(' | '));
   await ctx.close();
 }

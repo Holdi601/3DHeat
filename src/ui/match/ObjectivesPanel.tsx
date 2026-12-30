@@ -16,6 +16,8 @@ import { teamMemberColor } from '../../render/colors';
 import './objectives.css';
 import { LevelLayoutPicker, useLevelHasLayouts } from './LevelLayoutPicker';
 import { SpawnControls } from './SpawnControls';
+import { useShell } from '../shell/shellStore';
+import { PartFold } from '../docks/PartMore';
 
 const swatch = (rgb: readonly number[]) => `rgb(${Math.round(rgb[0] * 255)},${Math.round(rgb[1] * 255)},${Math.round(rgb[2] * 255)})`;
 
@@ -54,6 +56,8 @@ export function ObjectivesPanel() {
   const allModes = useObjectivesStore((s) => s.allModes);
   const timelines = useObjectivesStore((s) => s.timelines);
   const error = useObjectivesStore((s) => s.error);
+  // The new layout: the kinds as ticks, layout, spawns and mode folded under "More settings" (DELTA4.md, 2).
+  const docks = useShell((s) => s.layout === 'docks');
   const store = useObjectivesStore.getState();
   // The matches' spans go through every row: between frames (`useSoon`), not in this render (48 ms on 4M rows).
   const set = useSoon(matchesSteps, dataset);
@@ -128,9 +132,23 @@ export function ObjectivesPanel() {
       {any ? (
         <>
           <Check label={t('objectives.show')} checked={on} onChange={(v) => store.setOn(v)} title={t('objectives.showTitle')} />
-          <LevelLayoutPicker />
-          {on && <SpawnControls />}
-          {on && (
+          {on && docks && (
+            <div className="ticks" role="group" aria-label={t('objectives.title')} data-testid="objectives-everyday">
+              {OBJECTIVE_LAYERS.map((l) => (
+                <label key={l} className="tick" title={t(`objectives.layer.${l}Title`)}>
+                  <input type="checkbox" checked={layers[l]} onChange={(e) => store.setLayer(l, e.target.checked)} />
+                  {t(`objectives.layer.${l}`)}
+                </label>
+              ))}
+              <label className="tick" title={t('objectives.labelsTitle')}>
+                <input type="checkbox" checked={labels} onChange={(e) => store.setLabels(e.target.checked)} />
+                {t('objectives.labels')}
+              </label>
+            </div>
+          )}
+          {!docks && <LevelLayoutPicker />}
+          {on && !docks && <SpawnControls />}
+          {on && !docks && (
             <div className="chips">
               {OBJECTIVE_LAYERS.map((l) => (
                 <button
@@ -190,39 +208,43 @@ export function ObjectivesPanel() {
       ) : (
         <div className="hint">{t('objectives.none')}</div>
       )}
-      {byMode.length > 1 && (
-        <div className="field">
-          {any && on && (
-            // Battles of several modes shown at once draw no objectives (`objectivesOfOneMode`) unless asked.
-            <Check label={t('objectives.allModes')} checked={allModes} onChange={(v) => store.setAllModes(v)} title={t('objectives.allModesTitle')} />
-          )}
-          <div className="label">
-            <span>{t('objectives.mode')}</span>
-          </div>
-          <SortControl sort={modeSort} />
-          <div className="chips">
-            {!replay && (
-              <button
-                className={`chip${(byFile ? !fileFilter : picked === null) ? ' on' : ''}`}
-                onClick={() => pickMode(null, null)}
-                title={t('objectives.modeAllTitle')}
-              >
-                {t('objectives.modeAll')} <span className="dim">{int(set.entries.length)}</span>
-              </button>
+      <PartFold on={docks} id="objectives">
+        {docks && any && <LevelLayoutPicker />}
+        {docks && any && on && <SpawnControls />}
+        {byMode.length > 1 && (
+          <div className="field">
+            {any && on && (
+              // Battles of several modes shown at once draw no objectives (`objectivesOfOneMode`) unless asked.
+              <Check label={t('objectives.allModes')} checked={allModes} onChange={(v) => store.setAllModes(v)} title={t('objectives.allModesTitle')} />
             )}
-            {sortedModes.map(({ mode: m, ...e }) => (
-              <button
-                key={m}
-                className={`chip${modeIsOn(m, e.indices) ? ' on' : ''}`}
-                onClick={() => pickMode(m, e.indices)}
-                title={t('objectives.modeTitle', { mode: e.name })}
-              >
-                {e.name} <span className="dim">{int(e.indices.length)}</span>
-              </button>
-            ))}
+            <div className="label">
+              <span>{t('objectives.mode')}</span>
+            </div>
+            <SortControl sort={modeSort} />
+            <div className="chips">
+              {!replay && (
+                <button
+                  className={`chip${(byFile ? !fileFilter : picked === null) ? ' on' : ''}`}
+                  onClick={() => pickMode(null, null)}
+                  title={t('objectives.modeAllTitle')}
+                >
+                  {t('objectives.modeAll')} <span className="dim">{int(set.entries.length)}</span>
+                </button>
+              )}
+              {sortedModes.map(({ mode: m, ...e }) => (
+                <button
+                  key={m}
+                  className={`chip${modeIsOn(m, e.indices) ? ' on' : ''}`}
+                  onClick={() => pickMode(m, e.indices)}
+                  title={t('objectives.modeTitle', { mode: e.name })}
+                >
+                  {e.name} <span className="dim">{int(e.indices.length)}</span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </PartFold>
     </Section>
   );
 }

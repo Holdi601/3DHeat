@@ -49,13 +49,13 @@ export const PAGE_MAP: Record<string, Pages> = {
     first: 'list',
     pages: {
       display: {
-        main: ['replay.labels.title', 'replay.look.title', 'units.figures.title', 'docks.shots.title', 'docks.people.title', 'docks.abilities.title', 'docks.abilities.titleSiege', 'ranges.title', 'replay.aids.title', 'docks.smallMap.title', ...HEAT_DISPLAY],
+        main: ['replay.labels.title', 'replay.look.title', 'units.figures.title', 'docks.shots.title', 'docks.people.title', 'docks.abilities.title', 'docks.abilities.titleSiege', 'ranges.title', 'replay.aids.title', 'objectives.title', 'docks.smallMap.title', ...HEAT_DISPLAY],
         more: ['replay.time.title', 'heat.teamPanel.title', 'heat.heatPanel.culling', 'heat.heatPanel.clamps'],
       },
       filter: { main: FILTERS },
       list: {
         // DELTA4.md: the list, then Events, Scoreboard, Rounds, Objectives, Bookmarks, the matches and across them.
-        main: ['match.picker.title', 'match.picker.titleRounds', 'replay.units.title', 'replay.events.title', 'match.panel.scoreboard', 'match.panel.match', 'objectives.title', 'replay.bookmarks.title', 'match.matches.title', 'match.panel.across'],
+        main: ['match.picker.title', 'match.picker.titleRounds', 'replay.units.title', 'replay.events.title', 'match.panel.scoreboard', 'match.panel.match', 'replay.bookmarks.title', 'match.matches.title', 'match.panel.across'],
         more: ['match.series.title', 'match.recording.section'],
       },
       analyse: { main: ['replay.stats.title', 'volumes.title', 'insights.title', 'suspicion.title', 'notes.title'] },
