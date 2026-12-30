@@ -1383,6 +1383,11 @@ button.lib-chip {
   overflow: hidden;
 }
 
+/* In a window there is no picture on the left to line up with. */
+.lib-modal .lib-progress {
+  margin-left: 0;
+}
+
 .lib-progress > div {
   height: 100%;
   background: var(--accent);
