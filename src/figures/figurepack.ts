@@ -39,7 +39,9 @@ import { VehicleNames, vehicleSide } from './vehiclenames';
 import { setPackLevelClimates } from './looks';
 import { arma3SoldierKeys } from '../data/armaUnits';
 import type { Template } from './kit';
-import { heldName, splitHeld } from './heldName';
+import { heldName, itemPieces, itemWithParts, splitHeld } from './heldName';
+import { withParts } from './weaponParts';
+import { placeOf, type PartLight } from './weaponFit';
 import { holdItem, type ItemLook } from './holdItem';
 import { gripOf } from './itemFigure';
 import type { SkinRef } from './skinLayout';
@@ -188,7 +190,7 @@ const here = (name: string): boolean => {
   if (!dataOf(name)) return false;
   // A person holding an item: the item's data too, unless its fetch failed (then the person alone; both are fetched together).
   const h = splitHeld(name);
-  return !h || !!dataOf(h.item) || failedAt.has(source(h.item) ?? '');
+  return !h || itemPieces(h.item).every((n) => !!dataOf(n) || failedAt.has(source(n) ?? ''));
 };
 
 /** Changes whenever a pack figure's data arrives or a pack is installed or removed (`packFigurePending`). */
@@ -344,6 +346,7 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
   const without = new Map<string, { rigs: PersonRig[]; names: string[] }>();
   const newClips = new Map<string, ClipSource>();
   const newItems = new Map<string, PackItem[]>();
+  const newFitted = new Map<string, Set<string>>();
   const newSockets = new Map<string, HandSocket>();
   // Units drawn as another of their pack while they move (`movingAs`): its variant -> game and unit id; and every person's variant.
   const moves = new Map<string, string>();
@@ -384,6 +387,14 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
         list.push({ id: unit, names: [info.name, ...(info.names ?? [])].filter((n): n is string => typeof n === 'string' && n.trim() !== ''), model: item });
         const hand = info.sockets?.handR;
         if (hand) newSockets.set(item, hand);
+        continue;
+      }
+      // What is fitted to a weapon (`weaponParts.ts`): its model fetched when a weapon in somebody's hands has it.
+      if (packSide(info) === 'item' && info.type === 'attachment') {
+        newIndexed.set(modelVariantName('item', pack.game, id), { tag: info.tag, at: info.at ?? `${MODEL_PACK_ROUTE}/u/${encodeURIComponent(pack.game)}/${encodeURIComponent(id)}` });
+        let set = newFitted.get(pack.game);
+        if (!set) newFitted.set(pack.game, (set = new Set()));
+        set.add(id);
         continue;
       }
       // A static object (a barrier, a building, a container) and any other item stand for no unit: `kinFor` gives none.
@@ -490,6 +501,8 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
   itemSockets.clear();
   for (const [n, h] of newSockets) itemSockets.set(n, h);
   for (const [g, l] of newItems) itemsByGame.set(g, l);
+  fittedByGame.clear();
+  for (const [g, l] of newFitted) fittedByGame.set(g, l);
   for (const [n, ix] of newIndexed) indexed.set(n, ix);
   namesByGame.clear();
   for (const [g, m] of newNamesByGame) namesByGame.set(g, m);
@@ -681,7 +694,8 @@ export function loadPackFigures(names: Iterable<string>): Promise<void> {
   const asked: string[] = [];
   for (const n of names) {
     asked.push(n);
-    if (ensureHeld(n)) asked.push(splitHeld(n)!.item);
+    if (ensureHeld(n)) asked.push(...itemPieces(splitHeld(n)!.item));
+    else if (n.startsWith('item@model:') && ensureFitted(n)) asked.push(...itemPieces(n));
   }
   if (templateSource) return templateSource.load(asked.filter((n) => indexed.has(n) && !n.startsWith('item@model:')));
   const waits: Promise<void>[] = [];
@@ -1035,6 +1049,31 @@ export interface PackItem {
 
 /** Each pack's weapons and gadgets, by game. */
 const itemsByGame = new Map<string, PackItem[]>();
+/** Each pack's weapon attachments (`weaponParts.ts`), their unit ids, by game. */
+const fittedByGame = new Map<string, Set<string>>();
+
+/** Whether a game's pack has a weapon attachment of this name (its class in the game). */
+export function hasAttachment(game: string, name: string): boolean {
+  return fittedByGame.get(game)?.has(name.trim().toLowerCase()) ?? false;
+}
+
+/** A pack's weapon with attachments of its pack on it (those the pack has), as the model name everything here takes. */
+export function fittedItem(item: string, game: string, parts: readonly string[]): string {
+  const name = itemWithParts(item, parts.map((p) => p.trim().toLowerCase()).filter((p) => hasAttachment(game, p)));
+  return ensureFitted(name) ? name : item;
+}
+
+/** Puts a fitted weapon's name among the indexed ones: its file is the bare weapon's. Every thread does it when first asked. */
+function ensureFitted(item: string): boolean {
+  if (indexed.has(item)) return true;
+  const [bare, ...parts] = itemPieces(item);
+  const ix = parts.length ? indexed.get(bare) : undefined;
+  if (!ix) return false;
+  indexed.set(item, ix);
+  heldNames.add(item);
+  return true;
+}
+
 /** Each item's own place for the hand that holds it, by its model's name. */
 const itemSockets = new Map<string, HandSocket>();
 
@@ -1042,7 +1081,19 @@ const itemSockets = new Map<string, HandSocket>();
 export function heldSocket(name: string): { socket: HandSocket | null; grip: readonly number[] } | null {
   const h = splitHeld(name);
   const t = h && itemTemplate(h.item);
-  return t ? { socket: itemSockets.get(h.item) ?? null, grip: gripOf(t) } : null;
+  return t ? { socket: itemSockets.get(itemPieces(h.item)[0]) ?? null, grip: gripOf(t) } : null;
+}
+
+/** The lights and lasers on the weapon a held figure's name has in its hands, each at its place in the item's own frame. */
+export function heldLights(name: string): PartLight[] {
+  const [bare, ...parts] = itemPieces(splitHeld(name)?.item ?? '');
+  const w = parts.length ? dataOf(bare)?.weapon : undefined;
+  if (!w) return [];
+  return parts.flatMap((n) => {
+    const a = dataOf(n)?.attachment;
+    const at = a?.lights.length ? placeOf(w, a) : null;
+    return at ? a!.lights.map((l) => ({ ...l, at: [0, 1, 2].map((r) => at[r * 4] * l.at[0] + at[r * 4 + 1] * l.at[1] + at[r * 4 + 2] * l.at[2] + at[r * 4 + 3]) })) : [];
+  });
 }
 
 /** A pack's weapons and gadgets (`heldItems.ts` matches a recording's item names on them); none for a game without. */
@@ -1088,8 +1139,11 @@ function itemTemplate(item: string): Template | null {
   if (t) return t;
   const m = dataOf(item);
   if (!m) return null;
-  t = buildMeshFigure(m);
-  itemTemplates.set(item, t);
+  const parts = itemPieces(item).slice(1);
+  // Attachments still on their way: not kept, so they are on it once they are here.
+  const whole = parts.every((n) => dataOf(n) || failedAt.has(source(n) ?? ''));
+  t = parts.length ? withParts(m, parts.flatMap((n) => (dataOf(n) ? [{ data: dataOf(n)!, look: itemLooks.get(n) }] : []))) : buildMeshFigure(m);
+  if (whole) itemTemplates.set(item, t);
   return t;
 }
 
@@ -1120,7 +1174,7 @@ export function ensureHeld(name: string): boolean {
   if (!h || !cat) return false;
   const pe = cat[h.person];
   const ix = indexed.get(h.person);
-  if (!pe || pe.domain !== 'person' || !ix || !indexed.has(h.item)) return false;
+  if (!pe || pe.domain !== 'person' || !ix || !(indexed.has(h.item) || ensureFitted(h.item))) return false;
   const own = standIns.get(h.person) ?? pe.build;
   standIns.set(name, own);
   indexed.set(name, ix);
@@ -1132,7 +1186,7 @@ export function ensureHeld(name: string): boolean {
       return pe.build();
     }
     const p = pe.build();
-    return dataOf(h.person) ? holdItem(p, itemTemplate(h.item), itemLooks.get(h.item)) : p;
+    return dataOf(h.person) ? holdItem(p, itemTemplate(h.item), itemLooks.get(itemPieces(h.item)[0])) : p;
   };
   cat[name] = { ...pe, build: withPersonRig(name, build) };
   heldNames.add(name);
@@ -1151,5 +1205,5 @@ export function heldFine(name: string, personFine: Template | null): Template | 
   const h = splitHeld(name);
   if (!personFine || !h || !heldNames.has(name)) return personFine;
   const it = itemTemplate(h.item);
-  return holdItem(personFine, it?.fine?.() ?? it, itemLooks.get(h.item));
+  return holdItem(personFine, it?.fine?.() ?? it, itemLooks.get(itemPieces(h.item)[0]));
 }

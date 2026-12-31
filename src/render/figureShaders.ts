@@ -20,7 +20,7 @@ import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COL
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
 import { PAINT_WASH, SKIN_DARK, SKIN_HUE, SKIN_SAT, SKIN_SPARE, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
 import { JOINT_STEP, POSE_ROW } from '../figures/clipFigure';
-import { ACTION, AIM_STEP, ANKLE, BEHIND, HEEL, SWEEP, ARMS_BOUND, ARMS_UP, CROUCH_DROP, ELBOW_WAY, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, SWING, WEAPON_ADS_LIFT, WEAPON_ARMS, WEAPON_HOLD, REACH_STEP, LEVEL_STEPS, SIT, SITS, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
+import { ACTION, AIM_STEP, ANKLE, BEHIND, HEEL, SWEEP, ARMS_BOUND, ARMS_UP, CROUCH_DROP, ELBOW_WAY, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, SWING, WEAPON_ADS_LIFT, WEAPON_ARMS, WEAPON_HOLD, REACH_STEP, REACH_SHARE, LEVEL_STEPS, SIT, SITS, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
 import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
 import { FOLLOW_CUT_GLSL, followCutWgsl } from './followCut';
 
@@ -421,7 +421,8 @@ mat2x3 personHoldArm(mat2x3 o, vec3 s, vec3 e, float f, float side, float ahead,
   float a = max(1e-3, length(e - s));
   float most = a + f - 0.004;
   vec3 t = vec3(h.x, g.y + lift, side < 0.0 ? -2.0 * s.z - h.y : h.y);
-  if (side < 0.0) t.x = max(min(t.x + ahead, sqrt(max(0.0, most * most - t.y * t.y - t.z * t.z))), min(t.x, 0.0));
+  float easy = ${f(REACH_SHARE)} * (a + f);
+  if (side < 0.0) t.x = max(min(t.x + ahead, sqrt(max(0.0, easy * easy - t.y * t.y - t.z * t.z))), min(t.x, 0.0));
   float l = max(1e-3, length(t));
   float d = clamp(l, abs(a - f) + 0.004, most);
   vec3 u = t / l;
@@ -728,7 +729,8 @@ fn personHoldArm(o : mat2x3<f32>, s : vec3<f32>, e : vec3<f32>, f : f32, side : 
   var a : f32 = max(1e-3, length(e - s));
   let most = a + f - 0.004;
   var t : vec3<f32> = vec3<f32>(h.x, g.y + lift, select(h.y, -2.0 * s.z - h.y, side < 0.0));
-  if (side < 0.0) { t.x = max(min(t.x + ahead, sqrt(max(0.0, most * most - t.y * t.y - t.z * t.z))), min(t.x, 0.0)); }
+  let easy = ${f(REACH_SHARE)} * (a + f);
+  if (side < 0.0) { t.x = max(min(t.x + ahead, sqrt(max(0.0, easy * easy - t.y * t.y - t.z * t.z))), min(t.x, 0.0)); }
   let l = max(1e-3, length(t));
   let d = clamp(l, abs(a - f) + 0.004, most);
   let u = t / l;

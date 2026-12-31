@@ -19,7 +19,8 @@ import { turretOf } from "./turret";
 import { attachRig } from "./personRig";
 import { readClipFile, readClips, type Clip } from "./clips";
 import { bakePoses, readSkeleton, type PoseSet } from "./clipFigure";
-import { clipBuilds } from "./clipBuilds";
+import { clipBuilds, clipLights } from "./clipBuilds";
+import type { HeldLight } from "./gunBeams";
 import type { PersonSkeleton } from "./peoplePose";
 import { clipSource, type ClipSource } from "./clipSets";
 import { TemplateCache } from "./kit";
@@ -27,7 +28,7 @@ import { tinyFromPx } from "./detail";
 import { tinyBuild, tinyReady } from "./tiny";
 import type { Template } from "./kit";
 import { itemLook } from "./itemLook";
-import { splitHeld } from "./heldName";
+import { itemPieces, splitHeld } from "./heldName";
 
 export interface PackAsk {
   name: string;
@@ -101,6 +102,8 @@ export interface PackAnswer {
   clips?: boolean;
   poses?: PoseSet;
   /** A person's joints, for the clips all people of a pack share (`shared` names them); the clips themselves with the first. */
+  /** The lights and lasers on the weapon in their hands (`gunBeams.ts`). */
+  lights?: HeldLight[];
   person?: { skeleton: PersonSkeleton; shared: string; library?: { clips: Clip[]; joints: string[]; hip: number } };
   error?: string;
 }
@@ -246,8 +249,12 @@ function pumpAhead(): void {
  */
 async function lookOfItem(name: string): Promise<void> {
   const h = splitHeld(name);
-  const skin = h && packItemSkin(h.item);
-  if (skin) setItemLook(h.item, await itemLook(skin));
+  // A weapon's attachments (`weaponParts.ts`) each have their own; the weapon drawn beside its person keeps its atlas.
+  const pieces = h ? itemPieces(h.item) : name.startsWith("item@model:") ? itemPieces(name).slice(1) : [];
+  for (const piece of pieces) {
+    const skin = packItemSkin(piece);
+    if (skin) setItemLook(piece, await itemLook(skin));
+  }
 }
 
 /** A figure as the page's catalogue builds it, a pack figure as its stand-in (kept: `builtHere`); null for none. */
@@ -283,6 +290,7 @@ async function answerWhole(name: string): Promise<void> {
   const post = (a: PackAnswer) => (self as unknown as Worker).postMessage(a);
   await figurePackReady;
   await loadPackFigures([name]);
+  await lookOfItem(name);
   try {
     // An item (`packItemFigure`) is no catalogue figure: built from its data alone.
     const t = packFigureLoaded(name) ? (CATALOG[name]?.build() ?? packItemFigure(name)) : null;
@@ -322,6 +330,7 @@ async function answerPerson(name: string, from: ClipSource, t: Template): Promis
     if (!m) throw new Error("no joints");
     const library = clips ? readClipFile(clips.bytes.buffer as ArrayBuffer, PEOPLE_FPS) : undefined;
     const [meshes, at] = clipBuilds(t, m, name);
+    const lights = clipLights(m, name);
     const k = m.skeleton;
     const skeleton: PersonSkeleton = {
       names: k.names,
@@ -330,7 +339,7 @@ async function answerPerson(name: string, from: ClipSource, t: Template): Promis
       inverseBind: Float32Array.from(k.inverseBind.flatMap((a) => Array.from(a, (x, i) => (i % 4 === 3 ? x * m.scale : x)))),
     };
     return [
-      { name, clips: true, person: { skeleton, shared: from.shared!, ...(library ? { library } : {}) }, meshes, coarse: at[1], far: at[2] },
+      { name, clips: true, person: { skeleton, shared: from.shared!, ...(library ? { library } : {}) }, meshes, coarse: at[1], far: at[2], ...(lights.length ? { lights } : {}) },
       [...meshes.map((x) => x.data.buffer as ArrayBuffer), ...(library?.clips.map((c) => c.data.buffer as ArrayBuffer) ?? [])],
     ];
   } catch (e) {

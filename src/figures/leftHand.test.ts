@@ -103,21 +103,31 @@ describe('on a ladder', () => {
 });
 
 describe('the left hand on a long gun', () => {
-  it('is at the handguard within four centimetres, however far ahead it is, at any aim, standing and crouched', () => {
-    for (const reach of [0, 6, 10])
+  it('is at the handguard within four centimetres where the arm gets there with its elbow bent, at any aim, standing and crouched', () => {
+    for (const reach of [0, 4, 6])
       for (const state of [WEAPON.ready, WEAPON.low, WEAPON.high, WEAPON.ads])
         for (const aim of [-0.9, 0, 0.9])
           for (const level of [0, 1])
             expect(apart(state, reach, reach * REACH_STEP, aim, level), `state ${state}, reach ${reach}, aim ${aim}, level ${level}`).toBeLessThan(0.04);
   });
   it('stays on the way between two holds and through a shot', () => {
-    for (const code of [18, 25, 34, 41, 50, 60]) expect(apart(code, 10, 10 * REACH_STEP)).toBeLessThan(0.04);
+    for (const code of [18, 25, 34, 41, 50, 60]) expect(apart(code, 6, 6 * REACH_STEP)).toBeLessThan(0.04);
   });
-  it('further ahead than the arm goes it stays on the gun, as far as it comes', () => {
-    const at = (reach: number, ahead: number) => apart(WEAPON.ready, reach, ahead);
-    let best = Infinity;
-    for (let a = 0.2; a < 0.4; a += 0.01) best = Math.min(best, at(15, a));
-    expect(best).toBeLessThan(0.04);
+  it('further ahead it stays on the gun with the elbow bent, not on a stiff arm', () => {
+    const sh = [-0.04, 1.46, -0.19];
+    for (const reach of [10, 15]) {
+      let best = Infinity;
+      let where = 0;
+      for (let a = 0.1; a < 0.4; a += 0.01) {
+        const off = apart(WEAPON.ready, reach, a);
+        if (off < best) [best, where] = [off, a];
+      }
+      expect(best, `reach ${reach}`).toBeLessThan(0.04);
+      const far = Math.hypot(grip[0] + where - sh[0], grip[1] - sh[1], sh[2]);
+      const whole = Math.hypot(0.03, 0.27, 0.04) + below;
+      expect(far / whole, `reach ${reach}`).toBeLessThan(0.95);
+      expect(where, `reach ${reach}`).toBeGreaterThan(0.15);
+    }
   });
   it('the reach nearest to where the item is taken; the stance word keeps it beside all else', () => {
     expect([0, 0.01, 0.14, 0.25, 0.8].map(reachOf)).toEqual([0, 0, 5, 10, 15]);

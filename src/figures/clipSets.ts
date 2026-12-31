@@ -6,6 +6,7 @@
 
 import type { ClipFacts } from './clips';
 import type { PoseSet } from './clipFigure';
+import type { HeldLight } from './gunBeams';
 import { splitHeld } from './heldName';
 import type { FigureMesh } from './instances';
 import type { Template } from './kit';
@@ -31,6 +32,8 @@ export interface ClipBuilds {
   person?: PersonPoser;
   /** Its builds bound to joints, by the template each stands in for. */
   meshes: Map<Template, FigureMesh>;
+  /** The lights and lasers on the weapon in their hands. */
+  lights?: HeldLight[];
 }
 
 const sources = new Map<string, ClipSource>();
@@ -109,11 +112,11 @@ function builds(name: string): ClipBuilds | null {
 }
 
 /** A person moved by their pack's clips: the mesh of the build drawn (else of `like`) and what poses it; null: not (yet). Asks for what is missing. */
-export function personClipsFor(name: string, drawn: Template, like: Template): { mesh: FigureMesh; poser: PersonPoser } | null {
+export function personClipsFor(name: string, drawn: Template, like: Template): { mesh: FigureMesh; poser: PersonPoser; lights?: HeldLight[] } | null {
   if (!clipSource(name)?.skin) return null;
   const b = builds(name);
   const mesh = b?.person && (b.meshes.get(drawn) ?? b.meshes.get(like));
-  return mesh ? { mesh, poser: b!.person! } : null;
+  return mesh ? { mesh, poser: b!.person!, lights: b!.lights } : null;
 }
 
 /** Whether a person's clips and builds are here to draw them by (`personClipsFor`, `clipsFor`); asks for them where not. */

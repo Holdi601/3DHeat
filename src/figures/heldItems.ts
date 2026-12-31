@@ -17,11 +17,11 @@
 
 import { drop as dropPart, missing as missingPart } from '../load/register';
 import { t } from '../i18n';
-import { HELD_ITEM_COLUMNS } from '../data/postureColumns';
+import { ATTACHMENT_COLUMNS, HELD_ITEM_COLUMNS } from '../data/postureColumns';
 import { whoseColumn } from '../data/matchRows';
 import { rowReader, rowsIn } from '../data/packed';
 import type { Dataset } from '../state/types';
-import { modelPackIndexStamp, packItems, type PackItem } from './figurepack';
+import { fittedItem, modelPackIndexStamp, packItems, type PackItem } from './figurepack';
 import { armCodes } from './personActions';
 import { EMPTY_HANDS, WEAPON } from './personRig';
 
@@ -129,8 +129,20 @@ export function itemColumn(attrs: Dataset['attrs']): Dataset['attrs'][number] | 
   return null;
 }
 
-/** What each person holds (`HeldItems`) by a table's item column and a pack's items; null where it has no item column or the pack no items. */
-export function heldItems(d: ItemTable, items: readonly PackItem[]): HeldItems | null {
+/** The attachments a cell names: one after the other with `|` (or `+`) between, an empty place for a slot with nothing on it. */
+export function attachmentNames(cell: string): string[] {
+  return cell
+    .split(/[|+]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/**
+ * What each person holds (`HeldItems`) by a table's item column and a pack's items; null where it has no item column or
+ * the pack no items. `fit`: a weapon's model with the attachments the row names on it (`weaponParts.ts`); a row that
+ * names none (an empty cell) has the weapon as the game builds it.
+ */
+export function heldItems(d: ItemTable, items: readonly PackItem[], fit?: (model: string, parts: string[]) => string): HeldItems | null {
   const col = itemColumn(d.attrs);
   if (!col || !items.length || !d.personId) return null;
   const cats = col.categories ?? [];
@@ -157,11 +169,30 @@ export function heldItems(d: ItemTable, items: readonly PackItem[]): HeldItems |
   const all = rowsOf?.count ?? persons;
   const carry = new Int32Array(all).fill(-1);
   const unit = new Int16Array(rows);
+  // A weapon with what the row says is on it: a unit of its own for each set of attachments, made where first met.
+  const fitCol = fit ? d.attrs.find((x) => x.kind === 'category' && x.categories && ATTACHMENT_COLUMNS.includes(x.name.trim().toLowerCase())) : undefined;
+  const readFit = fitCol ? rowReader(fitCol) : null;
+  const named = (fitCol?.categories ?? []).map((c) => attachmentNames(String(c ?? '')));
+  const fitted = new Map<number, number>();
+  const withFit = (r: number, u: number): number => {
+    const a = u >= 0 && readFit ? readFit(r) : -1;
+    if (a < 0 || !named[a]?.length) return u;
+    const key = u * named.length + a;
+    let v = fitted.get(key);
+    if (v === undefined) {
+      const model = fit!(units[u].model, named[a]);
+      v = model === units[u].model ? u : units.findIndex((q) => q.model === model);
+      if (v < 0) v = units.push({ ...units[u], model }) - 1;
+      fitted.set(key, v);
+    }
+    return v;
+  };
   for (let r = 0; r < rows; r++) {
     const p = whose[r];
     const c = read(r);
-    if (!unsaid[c] && p < all) carry[p] = unitOf[c] ?? -1;
-    unit[r] = p < all ? carry[p] : (unitOf[c] ?? -1);
+    const own = unsaid[c] ? -1 : withFit(r, unitOf[c] ?? -1);
+    if (!unsaid[c] && p < all) carry[p] = own;
+    unit[r] = p < all ? carry[p] : own;
   }
   // The rows each person holds each item in the hands (not put away).
   const nu = Math.max(1, units.length);
@@ -170,11 +201,12 @@ export function heldItems(d: ItemTable, items: readonly PackItem[]): HeldItems |
   const unmatched = new Uint32Array(cats.length);
   for (let r = 0; r < rows; r++) {
     const c = read(r);
-    const u = unitOf[c] ?? -1;
-    if (u < 0) {
+    if ((unitOf[c] ?? -1) < 0) {
       unmatched[c]++;
       continue;
     }
+    const u = unit[r];
+    if (u < 0) continue;
     const st = arm ? arm[r] & 7 : 0;
     if (st === WEAPON.holstered || st === WEAPON.cower) continue;
     const p = d.personId[r];
@@ -213,7 +245,7 @@ export function heldItemsFor(d: Dataset, game: string | null): HeldItems | null 
   const key = `${modelPackIndexStamp()}:${game}`;
   const hit = cache.get(d);
   if (hit && hit.key === key) return hit.value;
-  const value = heldItems({ attrs: d.attrs, personId: d.personId, persons: d.personLabels.length, whose: () => whoseColumn(d) }, packItems(game));
+  const value = heldItems({ attrs: d.attrs, personId: d.personId, persons: d.personLabels.length, whose: () => whoseColumn(d) }, packItems(game), (model, parts) => fittedItem(model, game, parts));
   cache.set(d, { key, value });
   // Weapons without a model on this PC: said in the load line until the data goes (load/register.ts).
   if (value?.missing.size) missingPart('weapons-missing', 'weapons', t('load.why.weaponsMissing', { count: value.missing.size }));

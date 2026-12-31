@@ -53,8 +53,9 @@ import { looksOut, rideAt, ridersSoon, seatIn, type Riders } from '../data/rider
 import { seatHeight, seatsOf } from './cabin';
 import { ridePlace } from './ridePlace';
 import { ACTION, climbArms, climbPhase, gaitWord, itemAway, movingFigure, packRigOf, poseWord, reachBits, SEAT, sitHeight, sitWord, speedQ, stanceWord, USUAL_LEG_M, WEAPON, type SeatCode, type TeamTint } from './personRig';
+import { beamMesh, beamOn, beamWords, type HeldLight } from './gunBeams';
 import { heldItemsFor, type HeldItems } from './heldItems';
-import { CLIMB_COLUMNS, ZIPLINE_COLUMNS, CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
+import { CLIMB_COLUMNS, ZIPLINE_COLUMNS, CUFFED_COLUMNS, SURRENDER_COLUMNS, WEAPON_LASER_COLUMNS, WEAPON_LIGHT_COLUMNS } from '../data/postureColumns';
 import { climbColumn, CLIMB_S, flagColumn, heldArms, weaponArms, armCodes, armsBetween, armsWithNew, changeAt, shotFrom, ARMS_S, HANDS_UP_S } from './personActions';
 import { personMotions, personNow, stanceCode, postureColumns, type PersonMotions, type PersonTrack, type PostureColumns } from './personMotion';
 import type { Stance } from './infantry';
@@ -275,6 +276,8 @@ interface OwnMove {
   mesh: FigureMesh;
   words: ReturnType<typeof clipWords>;
   limbs: ClipLimbs;
+  /** The lights and lasers of their weapon that are on. */
+  beams?: HeldLight[];
 }
 
 /** `data`: the poses from the texture's joint `base` on; the figure's own at `at` in them. */
@@ -300,6 +303,9 @@ export class FigureReplay {
   /** Hands up and hands bound, flags per row (`SURRENDER_COLUMNS`, `CUFFED_COLUMNS`): the arms' action while set. */
   private surrenderCol: RowRead | null = null;
   private cuffedCol: RowRead | null = null;
+  /** Whether the lamp and the laser of the weapon in the hands are on, per row (`gunBeams.ts`). */
+  private lightOn: Uint8Array | null = null;
+  private laserOn: Uint8Array | null = null;
   /** On a ladder, per row (`CLIMB_COLUMNS`). */
   private climbCol: Uint8Array | null = null;
   private zipCol: RowRead | null = null;
@@ -497,6 +503,9 @@ export class FigureReplay {
     const flag = (names: readonly string[]) => flagColumn(d.attrs.find((a) => names.includes(a.name.trim().toLowerCase())));
     this.surrenderCol = flag(SURRENDER_COLUMNS);
     this.cuffedCol = flag(CUFFED_COLUMNS);
+    const on = [WEAPON_LIGHT_COLUMNS, WEAPON_LASER_COLUMNS].map((names) => d.attrs.find((a) => names.includes(a.name.trim().toLowerCase())));
+    const holder = on.some(Boolean) ? whoseColumn(d) : null;
+    [this.lightOn, this.laserOn] = on.map((c) => beamWords(c, d.count, holder?.data ?? null, holder?.count ?? 1));
     this.zipCol = flag(ZIPLINE_COLUMNS);
     const whose = d.attrs.some((a) => (CLIMB_COLUMNS as readonly string[]).includes(a.name.trim().toLowerCase())) ? whoseColumn(d) : null;
     this.climbCol = whose && climbColumn(d.attrs, whose.data, whose.count);
@@ -1293,7 +1302,12 @@ export class FigureReplay {
       slot.key = key;
       poseStore.live.wrote(slot);
     }
-    return ownMove(own.mesh, base, slot.at, STILL_POSES, this.frameTint, poseStore.live.set.data);
+    const move = ownMove(own.mesh, base, slot.at, STILL_POSES, this.frameTint, poseStore.live.set.data);
+    if (!far && own.lights && (this.lightOn || this.laserOn) && !itemAway(ACTION.weapon, arms ? arms[row] : 0)) {
+      const beams = own.lights.filter((l) => beamOn(l, this.lightOn?.[row] ?? 0, this.laserOn?.[row] ?? 0));
+      if (beams.length) move.beams = beams;
+    }
+    return move;
   }
   /** Whose the places in the live poses are (`forCamera`'s builds share them: one moment, one pose). */
   private readonly slots = {};
@@ -1751,6 +1765,7 @@ export class FigureReplay {
         limbs = own.limbs;
         const level0 = relativeFrame(fr, o.origin);
         this.batches.add(own.mesh, { ...level0, u: own.words.up as Vec3 }, scale, team, alpha, own.words.yaw, own.words.pitch, this.lookOf(own.mesh.skin, row));
+        if (own.beams && !dead) for (const l of own.beams) this.batches.add(beamMesh(l), { ...level0, u: own.words.up as Vec3 }, scale, team, alpha, own.words.yaw, own.words.pitch);
         if (this.frameTint > 0 && !dead && !seat) this.batches.add(teamRingMesh(this.frameTint === 2 ? 2 : 1), level0, scale, team, whole, 0, NO_PITCH);
       }
       else if ((drawn.rig || hasJoints(drawn)) && CATALOG[kind!]?.domain === 'person') {

@@ -1104,6 +1104,9 @@ export function reachOf(ahead: number): number {
   return Math.max(0, Math.min(15, Math.round(ahead / REACH_STEP)));
 }
 
+/** The share of its length the left arm goes along a long gun: the elbow stays bent, the hand nearer the grip than the gun would have it. */
+export const REACH_SHARE = 0.9;
+
 /** From the elbow to the palm, forearms (elbow to wrist). */
 const PALM = 1.3;
 /** Where the elbows go with the hands on a weapon: down, a little back and out (`side` -1 left). */
@@ -1143,7 +1146,7 @@ function armsOf(rig: PersonRig): { side: number; s: Vec3; e: Vec3; f: number }[]
 
 /**
  * An arm on a weapon that is held level at the ready: the right palm at the grip (`readyPalm`), the left one `ahead` of
- * it along the barrel, as far as the arm goes, both `lift` higher. Two bones solved to the hand, so it is there whatever
+ * it along the barrel, as far as the arm goes with its elbow bent (`REACH_SHARE`), both `lift` higher. Two bones solved to the hand, so it is there whatever
  * the arm's size; the aim and the hold then turn arms and weapon as one.
  */
 function holdArm(o: number[], s: Vec3, e: Vec3, f: number, side: number, ahead: number, lift: number, wP: number, wQ: number, point: boolean): void {
@@ -1151,7 +1154,8 @@ function holdArm(o: number[], s: Vec3, e: Vec3, f: number, side: number, ahead: 
   const a = Math.max(1e-3, Math.hypot(e[0] - s[0], e[1] - s[1], e[2] - s[2]));
   const most = a + f - 0.004;
   const t = side < 0 ? [g[0], g[1] + lift, -2 * s[2] - g[2]] : [g[0], g[1] + lift, g[2]];
-  if (side < 0) t[0] = Math.max(Math.min(t[0] + ahead, Math.sqrt(Math.max(0, most * most - t[1] * t[1] - t[2] * t[2]))), Math.min(t[0], 0));
+  const easy = REACH_SHARE * (a + f);
+  if (side < 0) t[0] = Math.max(Math.min(t[0] + ahead, Math.sqrt(Math.max(0, easy * easy - t[1] * t[1] - t[2] * t[2]))), Math.min(t[0], 0));
   const d = clamp(Math.hypot(t[0], t[1], t[2]), Math.abs(a - f) + 0.004, most);
   const l = Math.max(1e-3, Math.hypot(t[0], t[1], t[2]));
   const u = [t[0] / l, t[1] / l, t[2] / l];

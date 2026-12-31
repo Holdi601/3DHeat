@@ -398,7 +398,7 @@ function adoptOwnClips(a: PackAnswer): void {
   if (far && a.far !== undefined && a.far >= 0) meshes.set(far, far.skin ? made[a.far] : newMesh(a.meshes[a.far].data, made[a.far].count));
   makeResident([...new Set(meshes.values())], () => {
     if (adopted.get(a.name) !== full) return;
-    adoptClips(a.name, person ? { person, meshes } : { set, meshes });
+    adoptClips(a.name, person ? { person, meshes, lights: a.lights } : { set, meshes });
     packFigureArrived();
   });
 }

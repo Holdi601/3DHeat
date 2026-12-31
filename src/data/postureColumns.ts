@@ -39,8 +39,15 @@ export const AIMING_COLUMNS = ['aiming', 'is_aiming', 'isaiming', 'ads', 'is_ads
  */
 export const HELD_ITEM_COLUMNS = ['helditem', 'held_item', 'activeitem', 'active_item', 'equippeditem', 'equipped_item', 'activeweapon', 'active_weapon', 'currentweapon', 'current_weapon', 'item', 'weapon'];
 
+/** The columns that say what is fitted to the weapon in the hands, in the game's own names (`figures/heldItems.ts` `attachmentNames`). */
+export const ATTACHMENT_COLUMNS = ['attachments', 'weaponattachments', 'weapon_attachments'];
+/** Whether the weapon's lamp is on, a flag (`figures/gunBeams.ts`). */
+export const WEAPON_LIGHT_COLUMNS = ['weaponlight', 'weapon_light', 'flashlight_on', 'flashlighton'];
+/** Whether the weapon's laser is on: 1, or 2 for one only night vision sees. */
+export const WEAPON_LASER_COLUMNS = ['weaponlaser', 'weapon_laser', 'laser_on', 'laseron'];
+
 /** Every one of them: what a reader asks of the columns left in the files (`data/columnWant.ts`), and what a load keeps. */
-export const POSTURE_COLUMNS: readonly string[] = ['stance', 'posture', 'pose', 'lean', 'leaning', 'peek', ...CROUCH_COLUMNS, ...PRONE_COLUMNS, ...DOWN_COLUMNS, ...AIR_COLUMNS, ...GROUND_COLUMNS, ...SURRENDER_COLUMNS, ...CUFFED_COLUMNS, ...WEAPON_STATE_COLUMNS, ...AIMING_COLUMNS, ...ZIPLINE_COLUMNS, ...CLIMB_COLUMNS, ...BEHAVIOUR_COLUMNS, ...MOVE_STYLE_COLUMNS, ...HELD_ITEM_COLUMNS.filter((c) => c !== 'weapon')];
+export const POSTURE_COLUMNS: readonly string[] = ['stance', 'posture', 'pose', 'lean', 'leaning', 'peek', ...CROUCH_COLUMNS, ...PRONE_COLUMNS, ...DOWN_COLUMNS, ...AIR_COLUMNS, ...GROUND_COLUMNS, ...SURRENDER_COLUMNS, ...CUFFED_COLUMNS, ...WEAPON_STATE_COLUMNS, ...AIMING_COLUMNS, ...ZIPLINE_COLUMNS, ...CLIMB_COLUMNS, ...BEHAVIOUR_COLUMNS, ...MOVE_STYLE_COLUMNS, ...HELD_ITEM_COLUMNS.filter((c) => c !== 'weapon'), ...ATTACHMENT_COLUMNS, ...WEAPON_LIGHT_COLUMNS, ...WEAPON_LASER_COLUMNS];
 
 const NAMES = new Set(POSTURE_COLUMNS);
 

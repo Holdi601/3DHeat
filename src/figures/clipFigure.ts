@@ -365,6 +365,12 @@ export function socketMatrix(socket: HandSocket | null, grip: readonly number[])
   return Float64Array.from(axes.flatMap((a) => [...a, a[0] * (grip[0] - s.at[0]) + a[1] * (grip[1] - s.at[1]) + a[2] * (grip[2] - s.at[2])]));
 }
 
+/** From a point of a held item, seen from its grip, to where the figure's joints bind it; null: the joint has no way back. */
+export function holdMatrix(m: ModelSkeleton, held: Pick<HeldPart, 'joint' | 'toJoint'>): M4 | null {
+  const back = inverse(m.skeleton.inverseBind[held.joint]);
+  return back && held.toJoint ? mul(back, held.toJoint) : back;
+}
+
 /** Vertices of a mesh that may stand where the model has none (a disc or ring drawn beside it), of all. */
 const STRAY = 0.02;
 
@@ -466,8 +472,7 @@ export function clipMesh(data: Float32Array, count: number, m: ModelSkeleton, he
   const b = binderOf(m);
   const out = data.slice(0, count * STRIDE);
   let stray = 0;
-  const back = held ? inverse(m.skeleton.inverseBind[held.joint]) : null;
-  const hold = back && held?.toJoint ? mul(back, held.toJoint) : back;
+  const hold = held ? holdMatrix(m, held) : null;
   for (let o = 0; o < count * STRIDE; o += STRIDE) {
     if (held && hold && o >= held.from * STRIDE && o < held.to * STRIDE) {
       const v = [data[o] - held.grip[0], data[o + 1] - held.grip[1], data[o + 2] - held.grip[2]];

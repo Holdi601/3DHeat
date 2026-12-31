@@ -44,6 +44,7 @@
 
 import { halfBits, modelMaterials, modelVariants, readFloats, toSrgb, type GltfSkinParts, type ModelImage, type ModelMaterial, type ModelVariant } from './modelSkin';
 import type { ClipIndex, HandSocket, IconKind } from './clips';
+import { attachmentFit, weaponFit, type AttachmentFit, type WeaponFit } from './weaponFit';
 
 type Vec3 = [number, number, number];
 
@@ -63,6 +64,8 @@ export interface ModelPart {
   track?: boolean;
   /** More of the part `of` (an index into the parts): a part over 65,535 vertices, in pieces that move with it. */
   of?: number;
+  /** What hides it when an attachment is on the weapon (`weaponParts.ts`): the pack's word (its node's `tag`), lower case. */
+  tag?: string;
 }
 
 /**
@@ -91,6 +94,9 @@ export interface ModelFigure {
    * Absent: a model with no material or vertex colour, drawn in the team's colour as before.
    */
   skins?: Uint16Array[];
+  /** A weapon's sockets, and what an attachment says of itself (`weaponFit.ts`). */
+  weapon?: WeaponFit;
+  attachment?: AttachmentFit;
 }
 
 /** A run of triangles without a material in `ModelFigure.skins`: drawn in the team's colour. */
@@ -500,11 +506,12 @@ export function figureFromModelGlb(bytes: Uint8Array, scale = 1): ModelFigure {
       parts.push({ name, pivot, joint: 'spin', axis, rate: 2 * Math.PI * (main ? 3 : 4) });
       if (!prop && axis[0] > 0.9 && typeof x.diameter === 'number') prop = { at: pivot, diameter: x.diameter };
     } else parts.push({ name, pivot: [0, 0, 0] });
+    if (typeof x.tag === 'string' && x.tag) parts[own].tag = x.tag.toLowerCase();
     order.push({ name, k: 0 });
     // A part in pieces: the further pieces move with the first.
     const n = Math.max(1, ...pieces.map((l) => l.get(name)?.length ?? 0));
     for (let k = 1; k < n; k++) {
-      parts.push({ name, pivot: [0, 0, 0], of: own, ...(parts[own].track ? { track: true } : {}) });
+      parts.push({ name, pivot: [0, 0, 0], of: own, ...(parts[own].track ? { track: true } : {}), ...(parts[own].tag ? { tag: parts[own].tag } : {}) });
       order.push({ name, k });
     }
   }
@@ -597,6 +604,8 @@ export function figureFromModelGlb(bytes: Uint8Array, scale = 1): ModelFigure {
     for (const q of parts) q.pivot = [q.pivot[0] * scale, q.pivot[1] * scale, q.pivot[2] * scale];
     if (prop) prop = { at: [prop.at[0] * scale, prop.at[1] * scale, prop.at[2] * scale], diameter: prop.diameter * scale };
   }
+  const weapon = weaponFit(meta);
+  const attachment = attachmentFit(meta);
   return {
     anchor: meta.anchor === 'centre' ? 'centre' : 'ground',
     box: [...lo, ...hi].map((x) => x * scale),
@@ -607,6 +616,8 @@ export function figureFromModelGlb(bytes: Uint8Array, scale = 1): ModelFigure {
     ...(bounds ? { bounds } : {}),
     ...(look && skins ? { materials: look.materials, images: look.images, skins: skins.slice(0, 3) } : {}),
     ...(look && skins && variants.length ? { variants } : {}),
+    ...(weapon ? { weapon } : {}),
+    ...(attachment ? { attachment } : {}),
   };
 }
 

@@ -20,6 +20,7 @@ import { lodCounts, lodWords } from './figurepackBin';
 import { Mesh, type Corner } from './mesh';
 import { halfValue, type ModelImage, type ModelMaterial, type ModelVariant } from './modelSkin';
 import { NO_MATERIAL } from './modelpack';
+import type { AttachmentFit, WeaponFit } from './weaponFit';
 import { atlasShift, packSkinUv, skinLayout, type SkinLayout } from './skinLayout';
 import { TINT_CUT, TINT_WASH } from './tint';
 import { ring } from './parts';
@@ -44,6 +45,8 @@ export interface MeshPart {
   tone?: number;
   /** Running gear: the whole part in the track colour. */
   track?: boolean;
+  /** What hides it (`MeshFigureData.hidden`): a weapon's iron sight, its muzzle, its magazine (`weaponParts.ts`). */
+  tag?: string;
   /** A further piece of the part `of` (an index into `parts`): it moves with that part (a part over 16-bit vertices). */
   of?: number;
 }
@@ -85,6 +88,11 @@ export interface MeshFigureData {
   /** Its looks (camouflages), the default first (`ModelFigure.variants`). */
   variants?: ModelVariant[];
   skins?: (string | Uint16Array)[];
+  /** A weapon's sockets, an attachment's own word (`weaponParts.ts`). */
+  weapon?: WeaponFit;
+  attachment?: AttachmentFit;
+  /** Parts not drawn, by their tag (`MeshPart.tag`): what an attachment on a weapon hides. */
+  hidden?: string[];
   /** Where the model's file is, to read its images from when its atlas is made (`figurepack.ts` sets it). */
   skinAt?: { at: string; tag: string };
 }
@@ -387,7 +395,7 @@ function buildLod(m: MeshFigureData, lod: number, base?: Template, skinned = fal
     }
     jointOfPart[i] = j;
     into(k, j);
-    if (!parts[i]) return;
+    if (!parts[i] || (part.tag && m.hidden?.includes(part.tag))) return;
     const { p, idx } = parts[i];
     if (!idx.length) return;
     const keep = singleSided(p, idx);
