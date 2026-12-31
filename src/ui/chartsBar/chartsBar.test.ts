@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { markFew } from '../../charts/format';
 import type { ChartData } from '../../charts/types';
 import { drawnFilters, useLit } from '../../state/litStore';
-import type { Dataset } from '../../state/types';
+import { MANY_SESSIONS, type Dataset } from '../../state/types';
 import { arrivals, firstThere, startsOf } from '../../tactics/movemap/firstThere';
 import { parseMoveMap } from '../../tactics/movemap/format';
 import { barSigns, starters } from '../../volumes/signs/bar';
@@ -159,6 +159,39 @@ describe('still alive', () => {
   it('is no chart where nobody dies, or over several matches at once', () => {
     expect(aliveChart(data([]), [unit(0, 0), unit(1, 2)], { ...deaths, any: false }, -1)).toBeNull();
     expect(aliveChart({ ...data([]), sessionLabels: ['a', 'b'] } as Dataset, [unit(0, 0), unit(1, 2)], deaths, -1)).toBeNull();
+  });
+});
+
+describe('still alive, of matches loaded together', () => {
+  // Two matches on one clock, 0 to 30 s each: a and c only in the first, d and e only in the second, b in both and out of the first after 10 s.
+  const rows: [number, number, number, number][] = [
+    [0, 0, 0, 0], [0, 0, 0, 30], [1, 0, 0, 0], [1, 0, 0, 10], [2, 0, 1, 0], [2, 0, 1, 30],
+    [1, 1, 0, 0], [1, 1, 0, 30], [3, 1, 0, 0], [3, 1, 0, 30], [4, 1, 1, 0], [4, 1, 1, 30],
+  ];
+  const at = (k: number) => rows.map((r) => r[k]);
+  const of = (extra: Partial<Dataset> = {}): Dataset => ({
+    ...data([]),
+    count: rows.length,
+    time: Float32Array.from(at(3)),
+    personId: Uint32Array.from(at(0)),
+    personLabels: ['a', 'b', 'c', 'd', 'e'],
+    teamId: Uint16Array.from(at(2)),
+    sessionId: Uint16Array.from(at(1)),
+    sessionLabels: ['first', 'second'],
+    sessionStart: [0, 0],
+    sessionEnd: [30, 30],
+    ...extra,
+  }) as unknown as Dataset;
+  const unit = (team: number, person: number, span: [number, number] = [0, 30]): Unit => ({ key: `${person}`, name: '', vehicle: '', vehicles: [''], kind: 'player', team, persons: [person], spans: [span] });
+  const units = [unit(0, 0), unit(0, 1), unit(1, 2), unit(0, 3), unit(1, 4)];
+  const none = { start: new Int32Array(6), from: new Float64Array(0), to: new Float64Array(0), any: true };
+  it.each([
+    ['read off the rows', {}],
+    ['known from the load', { personSession: Uint32Array.of(0, MANY_SESSIONS, 0, 1, 1) }],
+  ])('counts who is in the match shown, for as long as they are in it (%s)', (_, extra) => {
+    const ends = (session: number) => aliveChart(of(extra), units, none, session)!.values.map((v) => [v[0], v.at(-1)]);
+    expect(ends(0)).toEqual([[2, 1], [1, 1]]);
+    expect(ends(1)).toEqual([[2, 2], [1, 1]]);
   });
 });
 
