@@ -147,6 +147,6 @@
   "phits.hit.grates": "{n, plural, one {# fence or grate} other {# fences or grates}}",
   "phits.hit.wallLine": "{answer} ({detail}) - {source}",
   "phits.hit.wallLineShort": "{answer} - {source}",
-  "phits.hit.traced": "traced through the map",
+  "phits.hit.traced": "worked out from the damage and the map",
   "phits.hit.recorded": "recorded by the game"
 }

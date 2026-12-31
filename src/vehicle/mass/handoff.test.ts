@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Thousands of picked files go to the hit worker in parts, a task each: one message of 17,600 files held
 // the page's main thread for over a second (tools/smoke-vehicle-hits.mjs, long frame at the load's start).
@@ -27,6 +27,10 @@ class FakeWorker {
 }
 
 describe('hit load hand-off', () => {
+  // The first import reads the whole client: on a busy PC that alone passed a test's 5 s.
+  beforeAll(async () => {
+    await import('./client');
+  }, 60_000);
   beforeEach(() => {
     posted.length = 0;
     tasks.length = 0;

@@ -134,6 +134,6 @@
   "phits.hit.surfaces": "{n, plural, one {# Oberfläche} other {# Oberflächen}}: {list}",
   "phits.hit.surfaceCount": "{n, plural, one {# Oberfläche} other {# Oberflächen}}",
   "phits.hit.grates": "{n, plural, one {# Zaun oder Gitter} other {# Zäune oder Gitter}}",
-  "phits.hit.traced": "aus der Karte berechnet",
+  "phits.hit.traced": "aus Schaden und Karte berechnet",
   "phits.hit.recorded": "vom Spiel aufgezeichnet"
 }

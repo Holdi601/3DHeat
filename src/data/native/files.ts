@@ -69,8 +69,9 @@ export async function nativeTokens(files: File[]): Promise<Array<string | null>>
           new Promise<string | null>((resolve) => {
             const id = nextId++;
             try {
-              // Shaped as a Tauri message with no key of Tauri's, which Tauri passes over
-              // without a word; anything else it answers with an error in the console.
+              // Shaped as a Tauri message with no key of Tauri's: Tauri passes it over and writes one
+              // "__TAURI_INVOKE_KEY__ expected" line a file into the app's log, which means nothing;
+              // anything else it answers with an error in the console.
               const msg = { cmd: 'heat3d_files', callback: 0, error: 0, payload: { id }, __TAURI_INVOKE_KEY__: 'heat3d' };
               b.postMessageWithAdditionalObjects!(JSON.stringify(msg), [f]);
             } catch {

@@ -57,7 +57,7 @@ Where to find the features: the **Match** tab, **Figure replay** (or **Figure ov
 | Glideslope overlay | **Glideslopes**: 3° paths with the ±0.7° full-scale edges onto both ends of every runway near the recording, from the surveyed thresholds and elevations of OurAirports (downloaded once, kept offline), a tick at each nautical mile, named by airport and runway | new |
 | Altitude restrictions (ceiling/floor alarm) | **Altitude restriction**: a floor and a ceiling; labels of units outside turn red, and every crossing (below the floor, above the ceiling, back inside) is listed - a click goes there and follows the unit | new |
 | Destroyed objects grey, removed after 15 min | Lives end with their track; a dead unit is dimmed in the unit list | done |
-| Visible / Disabled properties | Shown in **Raw**; nothing is hidden by them | not yet |
+| Visible / Disabled properties | A unit with Visible 0 is not drawn and leaves the unit list until it is visible again; one with Disabled 1 is greyed. The unit's card says which | done |
 | Display stick/throttle/pedal positions | Throttle and engine values in fields; control inputs in **Raw** | done (as values) |
 | Comments as subtitles | **Messages as subtitles** (Labels): ACMI Message and Comment events, and chat from any game (Chat, Say or Radio events, or a chat column), at the bottom of the view with who said it, for six seconds | new |
 | Date and UTC time display | Timeline clock with UTC where the recording has a reference time | done |
@@ -188,6 +188,6 @@ Read by `data/acmi.ts`; numeric properties become number columns, text ones cate
 | Events: Destroyed, TakenOff, Landed, Bookmark, Message, Comment, LeftArea, Timeout | Event list, statistics (deaths, take-offs, landings), bookmarks; Message and Comment as subtitles |
 | PilotHeadYaw, PilotHeadPitch | Pilot line of sight |
 | Type tag Bullseye (Navaid+Static+Bullseye) | Bullseye field and map rings |
-| Everything else (PilotHeadRoll, controls, surfaces, ILS deviations, SpO2, ENL, Label, Debug, Importance, Slot, Visible, Disabled, Radius, sizes...) | Shown as written under **Raw** |
+| Everything else (PilotHeadRoll, controls, surfaces, ILS deviations, SpO2, ENL, Label, Debug, Importance, Slot, Radius, sizes...) | Shown as written under **Raw** |
 
 Radar and lock angles are taken against the unit's own axes: azimuth to the right, elevation up, roll right wing down. The ACMI spec says they are relative to the aircraft but not which way is positive; this reading follows its transform (yaw clockwise, pitch up, roll right).

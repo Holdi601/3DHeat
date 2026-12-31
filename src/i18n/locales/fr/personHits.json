@@ -129,6 +129,6 @@
   "phits.hit.wallUnknown": "inconnu",
   "phits.hit.surfaces": "{n, plural, one {# surface} other {# surfaces}} : {list}",
   "phits.hit.grates": "{n, plural, one {# clôture ou grille} other {# clôtures ou grilles}}",
-  "phits.hit.traced": "tracé sur la carte",
+  "phits.hit.traced": "calculé d'après les dégâts et la carte",
   "phits.hit.recorded": "enregistré par le jeu"
 }

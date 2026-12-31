@@ -136,7 +136,7 @@
   "heat.filterPanel.reason.other": "Other",
   "heat.filterPanel.event.position": "Position",
   "heat.filterPanel.event.fire": "Shot fired",
-  "heat.filterPanel.event.launch": "Launch (missile, rocket, bomb)",
+  "heat.filterPanel.event.launch": "Launch or throw (missile, bomb, grenade)",
   "heat.filterPanel.event.hit": "Hit",
   "heat.filterPanel.event.explosion": "Explosion",
   "heat.filterPanel.event.damage": "Damage",

@@ -134,7 +134,7 @@
   "heat.filterPanel.reason.other": "Sonstiges",
   "heat.filterPanel.event.position": "Position",
   "heat.filterPanel.event.fire": "Schuss abgefeuert",
-  "heat.filterPanel.event.launch": "Abfeuern / Abwurf (Rakete, Bombe)",
+  "heat.filterPanel.event.launch": "Abfeuern, Abwurf oder Wurf (Rakete, Bombe, Granate)",
   "heat.filterPanel.event.hit": "Treffer",
   "heat.filterPanel.event.explosion": "Explosion",
   "heat.filterPanel.event.damage": "Schaden",

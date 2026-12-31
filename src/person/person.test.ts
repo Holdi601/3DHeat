@@ -428,8 +428,8 @@ describe('CS2 wallbangs on every hit', () => {
   it('says it on the hit’s card', () => {
     const s = store();
     const card = (t: number) => wallText(hitDetail(s, Array.from(s.cols.num.time.subarray(0, s.n)).indexOf(t))!);
-    expect(card(1)).toBe('yes (2 surfaces: wood_panel, concrete, 14 cm, 1 fence or grate) - traced through the map');
-    expect(card(1.5)).toBe('no - traced through the map');
+    expect(card(1)).toBe('yes (2 surfaces: wood_panel, concrete, 14 cm, 1 fence or grate) - worked out from the damage and the map');
+    expect(card(1.5)).toBe('no - worked out from the damage and the map');
     expect(card(2)).toBe('yes - recorded by the game');
     expect(card(1.75)).toBe('not known');
     expect(hitDetail(s, s.n)).toBeNull();

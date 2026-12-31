@@ -11,6 +11,7 @@ import { encodePackFigure, PACK_FIGURE_FORMAT, type PackFigure } from './src/fig
 import { packLevelEnv, platesFromModelGlb, type PackVariant } from './src/figures/modelpack.ts';
 import { preferFromCookie, preferredModels } from './src/figures/modelprefer.ts';
 import { iconIndex, iconKindIndex, type IconKind } from './src/figures/clips.ts';
+import { packPlaces, type LevelsPack } from './src/figures/packPlaces.ts';
 import { catalogIndexItem, FACT_KINDS, packEntryServable, packGameName, packIndexUnit, type PackFileEntry } from './src/figures/packIndexFiles.ts';
 import { classify, glbExtras, jsonExtras, LEVEL_IMAGE, linkLayouts, linkThumbs, TERRAIN_BIN, type CatalogIndex, type CatalogItem } from './src/data/catalogIndex.ts';
 import { buildCommandIndex } from './tools/commandIndex.ts';
@@ -260,9 +261,10 @@ const MODEL_PACK_ROUTE = '/__heat3d/model-pack';
  * each unit would get. Where they are comes from the `HEAT3D_MODEL_PACK`
  * environment variable (paths separated by `;`) or the `modelPack` entry of the
  * git-ignored `tools/local-data.json`: one path, a list, or `{ <game>: path }`;
- * each path a pack's `model-pack.json` or the folder holding it. Without either,
- * every pack in the levels folder's `model-packs` (`levelsRoot`); without any the
- * route answers 204 and nothing changes.
+ * each path a pack's `model-pack.json` or the folder holding it. A game the
+ * `{ <game>: path }` form does not name, and every game without either, comes from the
+ * levels folder's `model-packs` (`levelsRoot`, `figures/packPlaces.ts`); without any
+ * pack the route answers 204 and nothing changes.
  *
  * The route answers with an index (per pack its game and, per unit, a tag, the
  * domain, the type word, the real vehicle's names and the unit's further ids), in the
@@ -283,20 +285,17 @@ function modelPack(): Plugin {
         given = undefined;
       }
     }
-    const list: unknown[] = typeof given === 'string' ? [given] : Array.isArray(given) ? given : given && typeof given === 'object' ? Object.values(given) : [];
-    // None given: every pack the extractors wrote into the levels folder (`<levels>/model-packs/<game>/`), so a
-    // game's extracted models are drawn by default, without a setting.
-    if (!list.length) {
-      const root = levelsRoot();
-      const dir = root ? `${root.replace(/[\\/]+$/, '')}/model-packs` : '';
-      try {
-        if (dir && existsSync(dir)) for (const g of readdirSync(dir).sort()) if (existsSync(`${dir}/${g}/model-pack.json`)) list.push(`${dir}/${g}`);
-      } catch {
-        // An unreadable folder: no packs.
-      }
+    // The packs the extractors wrote into the levels folder (`<levels>/model-packs/<game>/`), so a game's
+    // extracted models are drawn by default, without a setting.
+    const inLevels: LevelsPack[] = [];
+    const root = levelsRoot();
+    const dir = root ? `${root.replace(/[\\/]+$/, '')}/model-packs` : '';
+    try {
+      if (dir && existsSync(dir)) for (const g of readdirSync(dir).sort()) if (existsSync(`${dir}/${g}/model-pack.json`)) inLevels.push({ game: g, path: `${dir}/${g}` });
+    } catch {
+      // An unreadable folder: no packs.
     }
-    return list
-      .filter((p): p is string => typeof p === 'string' && p.trim() !== '')
+    return packPlaces(given, inLevels)
       .map((p) => (/\.json$/i.test(p) ? p : `${p.replace(/[\\/]+$/, '')}/model-pack.json`));
   };
   interface PackUnit {

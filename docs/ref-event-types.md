@@ -14,7 +14,7 @@ The viewer adds an **Event type** column to every dataset that has an event colu
 |---|---|---|
 | `position` | Position | `(empty)`, `position`, `pos`, `sample`, `move`, `vehicle`, `unit` |
 | `fire` | Shot fired | `burst`, `shot`, `gun_shot`, `fire`, `fire_start`, `fire_stop`, `weapon_fire`, `slash`, `hasfired`, `shoot`, `fired`, `tracer` |
-| `launch` | Launch (missile, rocket, bomb) | `launch`, `launched`, `torpedo`, `throw`, `release` |
+| `launch` | Launch or throw (missile, bomb, grenade) | `launch`, `launched`, `torpedo`, `throw`, `release` |
 | `hit` | Hit | `hit`, `hits`, `hit_critical`, `hit_severe`, `struck`, `impact`, `hasbeenhitby` |
 | `miss` | Miss (weapon ended near no target) | `miss`, `missed` |
 | `explosion` | Explosion | `explosion`, `flak`, `he`, `molotov`, `inferno`, `smoke`, `flash`, `explode` |
