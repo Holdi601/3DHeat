@@ -37,7 +37,8 @@ describe('columns a very large load leaves in the files', () => {
       for (const e of readdirSync(dir, { withFileTypes: true })) {
         const p = path.join(dir, e.name);
         if (e.isDirectory()) {
-          if (e.name !== 'i18n') walk(p);
+          // src/samematch reads every column from the files themselves, before a load: nothing of a page's.
+          if (e.name !== 'i18n' && e.name !== 'samematch') walk(p);
         } else if (/\.tsx?$/.test(e.name) && !/\.test\./.test(e.name) && e.name !== 'pageColumns.ts') src += readFileSync(p, 'utf8').toLowerCase();
       }
     };
