@@ -85,6 +85,15 @@ describe('things leave when their data does', () => {
     };
   };
 
+  it('looks no further at one that is gone: a long recording holds a hundred thousand of them', () => {
+    const d = dataset([...track(0, 0, 10, 0.1), ...track(1, 0, 5, 0.1, 'removed')], 2);
+    const cursor = new TrackCursor(d);
+    const asked: number[] = [];
+    cursor.update(7);
+    expect(cursor.buildCubes(7, true, 10, (p) => asked.push(p) > 0, endsOf(d)).count).toBe(1);
+    expect(asked).toEqual([0]);
+  });
+
   it('ends a unit at its end row, and keeps one without until the next row however long', () => {
     const shown = shownAt(dataset([...track(0, 0, 10, 0.1), ...track(1, 0, 20, 0.1), ...track(2, 0, 5, 0.1, 'removed')], 3));
     expect(shown(5.0)).toEqual([0, 1, 2]);

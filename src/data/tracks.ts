@@ -370,6 +370,9 @@ export class TrackCursor {
     for (let p = 0; p < this.persons; p++) {
       const a = this.prevRow[p];
       if (a < 0) continue;
+      // Past its end row (`despawn.ts`): gone. A name whose rows are only events elsewhere (an effect): no unit at all.
+      // First of all: in a long recording nearly everyone there ever was (every shell a name of its own) is gone.
+      if (ends && (ends.unit[p] === 0 || t > endIn(ends, p, ends.inMatch ? matchOfRow(this.dataset, a) : ANY_MATCH))) continue;
       if (!visible(p)) continue;
       // Hidden by the recording (Visible=0) until a row shows it again.
       if (shown && shown(a) < 0.5) continue;
@@ -400,9 +403,6 @@ export class TrackCursor {
         b >= 0 &&
         !(personShared && personShared[p]) &&
         (lifetime ? lifetime[a] >= 0 : !sessions || sessions[a] === sessions[b]);
-
-      // Past its end row (`despawn.ts`): gone. A name whose rows are only events elsewhere (an effect): no unit at all.
-      if (ends && (t > endIn(ends, p, ends.inMatch ? matchOfRow(this.dataset, a) : ANY_MATCH) || ends.unit[p] === 0)) continue;
 
       if (interpolate && joinable) {
         const tb = time[b];
