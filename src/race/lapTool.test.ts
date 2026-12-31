@@ -64,6 +64,10 @@ describe('the lap tool of this computer', () => {
     expect(said).toMatchObject({ format: 'heat3d-session', game: 'some-game', track: 'circle', frame: 'right-handed' });
     expect(said.laps.map((l: { lap: { seconds: number } }) => l.lap.seconds)).toEqual([20, 21, 22]);
     expect(said.laps[0].lap.number).toBe(1);
+    // The answer says what this driver can do: laps of somebody else are left out, those of nobody named are taken.
+    const by = (seconds: number, driver?: string) => make(seconds, { car: driver ? { driver } : {} });
+    const hers = JSON.parse(await drawnLaps(by(20, 'Ann'), [by(18, 'Bo'), by(21, 'Ann'), by(22)]).text());
+    expect(hers.laps.map((l: { lap: { seconds: number } }) => l.lap.seconds)).toEqual([20, 21, 22]);
     expect(said.laps[0].channels).toMatchObject(driven);
     // Its number in the file it came from says nothing about its place in what is handed on.
     const calls = app([{ state: 'done' }]);

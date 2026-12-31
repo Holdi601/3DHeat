@@ -85,10 +85,12 @@ function sameCourse(a: LapTrace, b: LapTrace): boolean {
 
 /**
  * A lap and the quickest others of the same car and course as one `heat3d-session`, the lap first and numbered 1: for a
- * tool that needs nothing of the game but how it was driven. Right way round, as the viewer has them.
+ * tool that needs nothing of the game but how it was driven. Right way round, as the viewer has them. Not the laps of
+ * somebody else by name: the answer says what this driver can do.
  */
 export function drawnLaps(lap: LapTrace, all: readonly LapTrace[]): Blob {
-  const like = all.filter((l) => l !== lap && !l.coach && l.complete && l.game === lap.game && sameCourse(lap, l) && carLabel(l.car) === carLabel(lap.car));
+  const other = (l: LapTrace) => !!l.car.driver && !!lap.car.driver && l.car.driver !== lap.car.driver;
+  const like = all.filter((l) => l !== lap && !other(l) && !l.coach && l.complete && l.game === lap.game && sameCourse(lap, l) && carLabel(l.car) === carLabel(lap.car));
   const laps = [lap, ...like.sort((a, b) => a.seconds - b.seconds).slice(0, MOST_LAPS - 1)];
   const round = (v: number) => (Number.isFinite(v) ? Math.round(v * 1e4) / 1e4 : null);
   const doc = {
