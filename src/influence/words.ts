@@ -30,11 +30,21 @@ export function changeText(c: InfluenceChange): string {
 }
 
 /** All changes of a span, joined; with the note that the size is unknown where none is given. */
-export function spanChanges(s: Pick<InfluenceSpan, 'changes' | 'sizeSource'>): string {
+export function spanChanges(s: Pick<InfluenceSpan, 'changes' | 'sizeSource'> & Partial<Pick<InfluenceSpan, 'level' | 'levelUnit'>>): string {
   const parts = s.changes.map(changeText).filter(Boolean);
   if (parts.length) return parts.join(' · ');
+  // A strength the recording gives (stamina 0-1, suppression, G): that, not "how much is not known".
+  if (s.level !== undefined && s.level !== null && Number.isFinite(s.level)) return levelText(s.level, s.levelUnit ?? '');
   return s.sizeSource === 'developer' ? t('influence.direction') : t('influence.noSize');
 }
 
-/** The direction word. */
-export const effectWord = (e: number): string => t(e > 0 ? 'influence.helps' : e < 0 ? 'influence.hinders' : 'influence.unclear');
+/** A level in its unit: 0-1 without a unit as a percentage. */
+export function levelText(level: number, unit: string): string {
+  if (!unit && level >= 0 && level <= 1) return `${Math.round(level * 100)} %`;
+  const v = Number.isInteger(level) ? String(level) : level.toFixed(Math.abs(level) < 10 ? 1 : 0);
+  return unit ? `${v} ${unit}` : v;
+}
+
+/** The direction word; effect 0 is "helps and hinders" only where its rows say both, else the recording does not say. */
+export const effectWord = (e: number, mixed = false): string =>
+  t(e > 0 ? 'influence.helps' : e < 0 ? 'influence.hinders' : mixed ? 'influence.unclear' : 'influence.notSaid');

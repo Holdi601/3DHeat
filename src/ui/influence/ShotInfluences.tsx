@@ -40,11 +40,11 @@ export function useInfluences(d: Dataset | null): InfluenceSet {
   return set;
 }
 
-/** The small sign beside an influence: up for helps, down for hinders, a dash for both; never colour alone. */
-export function InfluenceSign({ effect }: { effect: number }) {
+/** The small sign beside an influence: up helps, down hinders, a diamond both, a dot where the recording does not say; never colour alone. */
+export function InfluenceSign({ effect, mixed = false }: { effect: number; mixed?: boolean }) {
   return (
-    <span className={`infl-sign ${effect > 0 ? 'up' : effect < 0 ? 'down' : 'both'}`} aria-label={effectWord(effect)} title={effectWord(effect)}>
-      {effect > 0 ? '▲' : effect < 0 ? '▼' : '◆'}
+    <span className={`infl-sign ${effect > 0 ? 'up' : effect < 0 ? 'down' : mixed ? 'both' : 'unsaid'}`} aria-label={effectWord(effect, mixed)} title={effectWord(effect, mixed)}>
+      {effect > 0 ? '▲' : effect < 0 ? '▼' : mixed ? '◆' : '●'}
     </span>
   );
 }
@@ -60,7 +60,7 @@ export function InfluenceLine({ s }: { s: InfluenceSpan }) {
   const kind = s.kind ? t(`influence.kind.${s.kind}`) : '';
   return (
     <li className="infl-line" data-influence={s.id}>
-      <InfluenceSign effect={s.effect} />
+      <InfluenceSign effect={s.effect} mixed={!!s.mixed} />
       <span className="infl-name">{influenceName(s)}</span>
       {kind && kind !== `influence.kind.${s.kind}` && <span className="infl-kind">{kind}</span>}
       <span className="infl-size">{spanChanges(s)}</span>

@@ -4,7 +4,7 @@ import { influenceRowSpans } from './rows';
 import { activeAt, influencesOf, shotInfluences, unitInfluencesAt } from './store';
 import { registerInfluenceSource, type InfluenceSpan } from './types';
 import { cs2StateSpans } from './cs2States';
-import { changeText, influenceName, spanChanges } from './words';
+import { changeText, effectWord, influenceName, spanChanges } from './words';
 
 // Synthetic only: two ships, an upgrade that helps and hinders, a consumable, the target's concealment upgrade.
 const rows: Row[] = [
@@ -26,6 +26,7 @@ describe('influence rows', () => {
     expect(mod.changes.map((c) => [c.what, c.factor])).toEqual([['reload', 0.88], ['traverse', 0.87]]);
     // It helps the reload and hinders the traverse: both, the diamond.
     expect(mod.effect).toBe(0);
+    expect(mod.mixed).toBe(true);
     expect(mod.to).toBeNull();
     expect(mod.unit).toBe('A');
   });
@@ -62,6 +63,12 @@ describe('influence rows', () => {
     expect(changeText({ what: 'noCast' })).toBe("Can't cast");
     expect(spanChanges({ changes: [], sizeSource: '' })).toBe('how much is not known');
     expect(influenceName({ id: 'crouched', name: '' })).toBe('Crouched');
+    // A level the recording gives, not "how much is not known".
+    expect(spanChanges({ changes: [], sizeSource: '', level: 0.6, levelUnit: '' })).toBe('60 %');
+    expect(spanChanges({ changes: [], sizeSource: '', level: 5.6, levelUnit: 'g' })).toBe('5.6 g');
+    // Effect 0: both only where the rows say both; crouched is "does not say".
+    expect(effectWord(0, true)).toBe('helps and hinders');
+    expect(effectWord(0)).toBe('the recording does not say whether it helps or hinders');
     expect(influenceName({ id: 'PCM027', name: 'Concealment System Mod 1' })).toBe('Concealment System Mod 1');
   });
 

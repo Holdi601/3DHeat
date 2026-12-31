@@ -15,6 +15,7 @@
   "influence.helps": "helps",
   "influence.hinders": "hinders",
   "influence.unclear": "helps and hinders",
+  "influence.notSaid": "the recording does not say whether it helps or hinders",
   "influence.noSize": "how much is not known",
   "influence.direction": "the makers say it helps, no number given",
   "influence.notRecorded": "Not in this recording: {list}",

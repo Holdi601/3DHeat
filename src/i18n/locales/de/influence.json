@@ -15,6 +15,7 @@
   "influence.helps": "hilft",
   "influence.hinders": "schadet",
   "influence.unclear": "hilft und schadet",
+  "influence.notSaid": "die Aufnahme sagt nicht, ob es hilft oder schadet",
   "influence.noSize": "wie stark, ist nicht bekannt",
   "influence.direction": "laut Entwicklern hilft es, ohne Zahl",
   "influence.notRecorded": "Nicht in dieser Aufnahme: {list}",

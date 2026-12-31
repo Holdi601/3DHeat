@@ -105,7 +105,10 @@ export class SpanJoiner {
     if (had) {
       // The same match recorded twice (merged recordings): a change once.
       if (has && !had.changes.some((c) => c.what === change.what && c.factor === change.factor && c.add === change.add && c.unit === change.unit)) had.changes.push(change);
-      if (had.effect !== effect) had.effect = 0;
+      if (had.effect !== effect) {
+        if ((had.effect !== 0 && effect !== 0) || had.mixed) had.mixed = true;
+        had.effect = 0;
+      }
       return;
     }
     const sizeSource = r.text('inflSizeSource');

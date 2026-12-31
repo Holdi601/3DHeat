@@ -45,6 +45,8 @@ export interface InfluenceSpan {
   /** `upgrade`, `skill`, `signal`, `consumable`, `instruction`, `equipment`, `damage`, `crew`, `movement`, `stance`, `scope`, `recoil`, `status`, `load`. */
   kind: string;
   effect: InfluenceEffect;
+  /** Effect 0 because its rows help one thing and hinder another (else 0 is: the recording does not say which). */
+  mixed?: boolean;
   /** Seconds on the dataset's clock. `to` null: still on when the unit died or the file ended. */
   from: number;
   to: number | null;

@@ -10,7 +10,8 @@ Things that made a shot or a spell better or worse at that moment, where the rec
 upgrade that tightens the spread, a consumable that was running, a gunner who was knocked out, crouching, being
 flashed, or a hero's slow. The **shot card** lists them under **What affected this shot**. Each line shows a sign,
 the name and the size in the game's own numbers ("Spread 7 % tighter"). The sign is ▲ when it helps, ▼ when it
-hinders, and ◆ when it does both or the game does not say. A line also shows who caused it where someone did. A
+hinders, ◆ when it does both, and ● when the recording does not say which (crouched, leaning). Where the
+recording gives a strength (stamina, suppression, G), the line shows it ("Stamina 60 %"). A line also shows who caused it where someone did. A
 second list shows what the target had against shots fired at it. The **unit card** in the replay lists what is on
 the unit at the current moment. In World of Warships, for example, Concealment
 System Modification 1 makes shells fired at the ship spread 5 % wider.

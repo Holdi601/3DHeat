@@ -42,14 +42,15 @@
   text-align: center;
   font-size: 10px;
 }
-/* Okabe-Ito: blue up, vermillion down, grey both; the shape says it too. */
+/* Okabe-Ito: blue up, vermillion down, grey both or not said; the shape says which. */
 .infl-sign.up {
   color: #56b4e9;
 }
 .infl-sign.down {
   color: #d55e00;
 }
-.infl-sign.both {
+.infl-sign.both,
+.infl-sign.unsaid {
   color: #999;
 }
 .infl-none,
