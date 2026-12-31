@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { noReactStacks } from './dev/reactStacks';
 import { App } from './App';
 import { startLanguage } from './i18n';
 import { applyMotionVars } from './ui/motion';
@@ -32,6 +33,8 @@ if ('__TAURI_INTERNALS__' in window) void import('./ui/shell/closeAsk').then((m)
 
 // What the soak run drives and reads (tools/soak-app.mjs): the app, the dev server, or a page opened with `?soak`.
 if (import.meta.env.DEV || '__TAURI_INTERNALS__' in window || /[?&]soak\b/.test(location.search)) void import('./soak/hook').then((m) => m.installSoakHook()).catch((e) => console.warn('soak hook:', e));
+
+if (import.meta.env.DEV && !/[?&]reactStacks\b/.test(location.search)) noReactStacks();
 
 const el = document.getElementById('root');
 if (!el) throw new Error('#root missing');
