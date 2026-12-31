@@ -87,7 +87,7 @@ try {
   for (const folder of [levels, files]) await call('POST', 'roots', { path: folder, watch: false });
   // Real matches beside the made-up ones: read where they are, nothing written there, not watched.
   const REAL = process.env.REAL_DIR && existsSync(process.env.REAL_DIR) ? process.env.REAL_DIR : null;
-  if (REAL) await call('POST', 'roots', { path: REAL, watch: false });
+  const realRoot = REAL ? (await call('POST', 'roots', { path: REAL, watch: false }))?.id : null;
   const idle = () => call('GET', 'status').then((s) => !s.scan.running && s.scan.deepLeft === 0 && s.items > 40 && s);
   await until('the folders are read', idle, 600_000);
   // The stand-in converter makes matches of the replays (one fails, one needs a library the machine lacks).
@@ -110,8 +110,11 @@ try {
   check('a converted replay is not a second entry', twins.length >= 2 && twins.every((r) => !folded.items.some((i) => i.id === r.id)) && folded.total === every.length - twins.length, `${every.length} files, ${folded.total} entries`);
   check('a replay not converted stays an entry', every.some((i) => i.kind === 'replay' && i.conv !== 'current' && folded.items.some((x) => x.id === i.id)));
   const matches = folded.items.filter((i) => i.kind === 'match' || i.kind === 'recording');
-  const bare = matches.filter((i) => !i.thumb && i.thumbOf == null);
-  check('nearly every match has a picture (its own or its level\'s)', bare.length <= matches.length * 0.1, `${matches.length - bare.length} of ${matches.length}`);
+  // The made-up ones only: a real match's level is installed in the user's app, not in this scratch folder.
+  const realIds = new Set(realRoot != null ? (await call('GET', `ids?root=${realRoot}`)).ids ?? [] : []);
+  const madeUp = matches.filter((i) => !realIds.has(i.id));
+  const bare = madeUp.filter((i) => !i.thumb && i.thumbOf == null);
+  check('nearly every match has a picture (its own or its level\'s)', bare.length <= madeUp.length * 0.1, `${madeUp.length - bare.length} of ${madeUp.length}`);
   // Small on disk: the pictures of the catalogue.
   let bytes = 0;
   const withThumb = folded.items.filter((i) => i.thumb).slice(0, 40);

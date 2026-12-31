@@ -1398,10 +1398,10 @@ pub(crate) mod tests {
         lost.meta.title = Some("Alpha vs Bravo".into());
         lost.meta.extra = json!({ "score": { "Alpha": 13, "Bravo": 9 } });
         let ids = upsert(&mut c, &[won, lost, scanned("p/three.3dheat", "cs2", "nowhere", 3000)]).unwrap();
-        let count = |f: Filter| list(&c, &f, "started", true, 0, 10).unwrap().0;
-        assert_eq!(count(Filter { own: vec!["won".into()], ..Default::default() }), 1);
-        assert_eq!(count(Filter { own: vec!["won".into(), "lost".into()], ..Default::default() }), 2);
-        assert_eq!(count(Filter::from_query(&[("own".into(), "lost".into())])), 1);
+        let count = |c: &Connection, f: Filter| list(c, &f, "started", true, 0, 10).unwrap().0;
+        assert_eq!(count(&c, Filter { own: vec!["won".into()], ..Default::default() }), 1);
+        assert_eq!(count(&c, Filter { own: vec!["won".into(), "lost".into()], ..Default::default() }), 2);
+        assert_eq!(count(&c, Filter::from_query(&[("own".into(), "lost".into())])), 1);
         let fc = facets(&c, &Filter { own: vec!["won".into()], ..Default::default() }).unwrap();
         let own: Vec<(String, i64)> = fc["own"].as_array().unwrap().iter().map(|v| (v["v"].as_str().unwrap_or("").to_owned(), v["n"].as_i64().unwrap())).collect();
         assert!(own.contains(&("won".into(), 1)) && own.contains(&("lost".into(), 1)) && own.contains(&(String::new(), 1)), "{own:?}");
@@ -1411,6 +1411,6 @@ pub(crate) mod tests {
         assert_eq!(rows[0].score, None);
         // Read again by newer words: the result goes with them, the rest of the item stays.
         set_words(&mut c, &[(ids[0], None, None, Some("draw".into()))]).unwrap();
-        assert_eq!(count(Filter { own: vec!["draw".into()], ..Default::default() }), 1);
+        assert_eq!(count(&c, Filter { own: vec!["draw".into()], ..Default::default() }), 1);
     }
 }
