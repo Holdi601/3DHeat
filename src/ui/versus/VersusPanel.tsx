@@ -893,6 +893,13 @@ function Output({ view, ds, showTip, chartRef }: { view: View; ds: Dataset; show
     pick(gKey, sKey, dKey);
   }
   const exportCsv = () => downloadBlob('3dheat-compare.csv', new Blob([tableCsv(model)], { type: 'text/csv' }));
+  const [copied, setCopied] = useState(false);
+  /** The table as tab-separated text: pasted into a spreadsheet it falls into its cells. */
+  const copyTable = () =>
+    void navigator.clipboard?.writeText(csvToTsv(tableCsv(model))).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    });
   const svg = () => chartRef.current?.querySelector('svg') as SVGSVGElement | null;
   const pin = () => {
     const name = `${ds.name} · ${new Date().toLocaleDateString()}`;
@@ -937,16 +944,25 @@ function Output({ view, ds, showTip, chartRef }: { view: View; ds: Dataset; show
           {t('versus.showAll')}
         </label>
         <OnMap ds={ds} view={view} model={model} />
-        <button onClick={exportCsv}>CSV</button>
-        <button disabled={ui.chart === 'table' || ui.chart === 'kpi'} onClick={() => svg() && downloadBlob('3dheat-compare.svg', new Blob([svgText(svg()!)], { type: 'image/svg+xml' }))}>
-          SVG
+        {/* The mock's words (DESIGN.md RA-6): a table to paste, a picture; the file formats and Pin behind More. */}
+        <button data-testid="vs-copy" onClick={copyTable}>
+          {t(copied ? 'versus.copied' : 'versus.copyTable')}
         </button>
-        <button disabled={ui.chart === 'table' || ui.chart === 'kpi'} onClick={() => svg() && svgPng(svg()!).then((b) => b && downloadBlob('3dheat-compare.png', b))}>
-          PNG
+        <button data-testid="vs-picture" disabled={ui.chart === 'table' || ui.chart === 'kpi'} onClick={() => svg() && svgPng(svg()!).then((b) => b && downloadBlob('3dheat-compare.png', b))}>
+          {t('versus.picture')}
         </button>
-        <button title={t('versus.pinTitle')} onClick={pin}>
-          {t('versus.pin')}
-        </button>
+        <details className="vs-more">
+          <summary>{t('shell.more.more')}</summary>
+          <div>
+            <button onClick={exportCsv}>{t('versus.csvFile')}</button>
+            <button disabled={ui.chart === 'table' || ui.chart === 'kpi'} onClick={() => svg() && downloadBlob('3dheat-compare.svg', new Blob([svgText(svg()!)], { type: 'image/svg+xml' }))}>
+              {t('versus.svgFile')}
+            </button>
+            <button title={t('versus.pinTitle')} onClick={pin}>
+              {t('versus.pin')}
+            </button>
+          </div>
+        </details>
       </div>
       {(note || view.res.overflow) && <div className="cmp-hint vs-note">{[note, view.res.overflow ? t('versus.overflow') : null].filter(Boolean).join(' · ')}</div>}
       <div className="vs-chartwrap" ref={chartRef}>
@@ -1050,6 +1066,27 @@ function OnMap({ ds, view, model }: { ds: Dataset; view: View; model: Model }) {
       </button>
     </span>
   );
+}
+
+/** CSV as tab-separated text for the clipboard: quoted fields unquoted, tabs and line breaks inside a cell made spaces. */
+export function csvToTsv(csv: string): string {
+  const rows: string[][] = [[]];
+  let cur = '';
+  let quoted = false;
+  const cell = () => (rows[rows.length - 1].push(cur.replace(/[\t\r\n]+/g, ' ')), (cur = ''));
+  for (let i = 0; i < csv.length; i++) {
+    const ch = csv[i];
+    if (quoted) {
+      if (ch === '"' && csv[i + 1] === '"') (cur += '"'), i++;
+      else if (ch === '"') quoted = false;
+      else cur += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') cell();
+    else if (ch === '\n') cell(), rows.push([]);
+    else if (ch !== '\r') cur += ch;
+  }
+  cell();
+  return rows.map((r) => r.join('\t')).join('\n');
 }
 
 function tableCsv(model: Model): string {

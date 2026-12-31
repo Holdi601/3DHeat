@@ -222,7 +222,8 @@ function GroupCard({
       )}
       {error && error.key !== 'noArea' && <div className="vs-err">{errText(error)}</div>}
       <details open={!conds || undefined}>
-        <summary>{t('versus.formula')}</summary>
+        {/* "As a formula" behind More (DESIGN.md RA-6); its field still says what it is. */}
+        <summary title={t('versus.formula')}>{t('shell.more.more')}</summary>
         <input className={`vs-expr${error && error.key !== 'noArea' ? ' bad' : ''}`} value={g.filter} placeholder={t('versus.filterPlaceholder')} spellCheck={false} onChange={(e) => onChange({ filter: e.target.value })} aria-label={t('versus.filter')} />
         <Sources g={g} schema={schema} onChange={onChange} />
       </details>

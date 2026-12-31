@@ -135,7 +135,7 @@
   "notes.chart.groupTime": "Zeit (20 Schritte)",
   "notes.chart.groupMatch": "Match",
   "notes.chart.groupRound": "Runde",
-  "notes.chart.filter": "Zeilen",
+  "notes.chart.filter": "Momente",
   "notes.chart.filterTitle": "Ein Vergleichsfilter für die gezählten Zeilen; leer für alle",
   "notes.chart.diff": "Zwei Seiten",
   "notes.chart.sideLabel": "Seite",

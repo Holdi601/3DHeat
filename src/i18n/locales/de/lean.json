@@ -32,7 +32,7 @@
   "lean.limit.ram": "{keys} Schlüssel (für die Seite freier Speicher)",
   "lean.stat.dart": "Figuren ab",
   "lean.pixels": "{px} px am Bildschirm",
-  "lean.stat.deaths": "Tode",
+  "lean.stat.deaths": "Ausgeschaltet",
   "lean.skipped": "{count, plural, one {# Datei} other {# Dateien}} nicht lesbar: {files}",
   "lean.byTeam": "Nach Team",
   "lean.byMatch": "Nach Match",

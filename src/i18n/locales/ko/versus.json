@@ -129,7 +129,7 @@
   "versus.metric.rounds": "라운드",
   "versus.metric.kills": "킬",
   "versus.metric.deaths": "데스",
-  "versus.metric.kd": "K/D",
+  "versus.metric.kd": "Made per out",
   "versus.metric.kpm": "분당 킬",
   "versus.metric.winRate": "승률",
   "versus.metric.presencePerPlayer": "플레이어당 시간",
@@ -257,5 +257,10 @@
   "versus.useTitle": "Use it as a group: count here",
   "versus.use": "Use as a group",
   "versus.expert.falseNone": "Here none of {count} differences is called clear.",
-  "versus.kdNote": "K/D that rests on few is pulled toward the average, so 6 to 0 does not read as endless."
+  "versus.kdNote": "K/D that rests on few is pulled toward the average, so 6 to 0 does not read as endless.",
+  "versus.copyTable": "Copy as a table",
+  "versus.copied": "Copied",
+  "versus.picture": "Picture",
+  "versus.csvFile": "CSV file",
+  "versus.svgFile": "SVG file"
 }

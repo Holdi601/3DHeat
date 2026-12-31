@@ -159,7 +159,7 @@ It also says how many of the differences called clear may still be chance.
 - **One chart per group** draws the same chart for every group (small multiples).
 - Hover a mark for its values; click a legend entry to pick it out.
 - Click a group (a row of the table, a bar, a slice, a point) to filter the view to it - its filter becomes the [view's filters](filters.md) where it is plain column values. Click again to get the view's filters back.
-- **CSV** saves the numbers behind the table and charts; **SVG** and **PNG** save the chart.
+- **Copy as a table** copies the numbers behind the table and charts, ready to paste into a spreadsheet; **Picture** saves the chart as a PNG. Under **More**: **CSV file** saves the numbers, **SVG file** the chart as a drawing, and **Pin** keeps the table.
 
 ## Other datasets
 

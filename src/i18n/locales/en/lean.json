@@ -32,7 +32,7 @@
   "lean.limit.ram": "{keys} keys (the memory free for the page)",
   "lean.stat.dart": "Figures from",
   "lean.pixels": "{px} px on screen",
-  "lean.stat.deaths": "Deaths",
+  "lean.stat.deaths": "Knocked out",
   "lean.skipped": "{count, plural, one {# file} other {# files}} could not be read: {files}",
   "lean.byTeam": "By team",
   "lean.byMatch": "By match",

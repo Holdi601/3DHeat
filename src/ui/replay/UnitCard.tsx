@@ -248,9 +248,16 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
           <button className="small" onClick={() => noteAbout(engine, unitAnchorOf(unit.key, engine, unit.name)!, '', null)} title={t('notes.noteOnUnitTitle')}>
             {t('notes.noteShort')}
           </button>
-          <button className={`small${raw ? ' on' : ''}`} onClick={() => setRaw(!raw)} title={t('replay.card.rawTitle')}>
-            {t('replay.card.raw')}
-          </button>
+          {/* "Raw" is a workshop word: behind More in the new layout (DESIGN.md RA-6). */}
+          {docks ? (
+            <button className={`small${raw ? ' on' : ''}`} aria-expanded={raw} onClick={() => setRaw(!raw)} title={t('replay.card.rawTitle')} data-testid="card-more">
+              {t(raw ? 'shell.more.less' : 'shell.more.more')}
+            </button>
+          ) : (
+            <button className={`small${raw ? ' on' : ''}`} onClick={() => setRaw(!raw)} title={t('replay.card.rawTitle')}>
+              {t('replay.card.raw')}
+            </button>
+          )}
           {!second && !docks && (
             <button className={`small${config ? ' on' : ''}`} onClick={() => setConfig(!config)} title={t('replay.card.fieldsTitle')}>
               ⚙

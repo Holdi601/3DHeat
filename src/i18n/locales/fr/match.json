@@ -23,7 +23,7 @@
   "match.matches.rounds": "{count, plural, one {# manche} other {# manches}}",
   "match.heatLinks.positions": "Positions",
   "match.heatLinks.positionsTitle": "Où étaient les joueurs, huit fois par seconde",
-  "match.heatLinks.kills": "Kills",
+  "match.heatLinks.kills": "Knock-outs made",
   "match.heatLinks.killsTitle": "Où se tenait le tueur",
   "match.heatLinks.deaths": "Morts",
   "match.heatLinks.deathsTitle": "Où la victime est tombée",

@@ -71,7 +71,7 @@
   "volumes.stats.time": "Wann",
   "volumes.stats.meanOf": "Mittel {v} (alle {all})",
   "volumes.stats.value": "Wert",
-  "volumes.stats.count": "Zeilen",
+  "volumes.stats.count": "Momente",
   "volumes.stats.share": "Anteil",
   "volumes.stats.lift": "Lift (Verhältnis)",
   "volumes.stats.liftTitle": "Anteil innen geteilt durch den Anteil in allen angezeigten Daten: über 1 heißt innen überrepräsentiert",

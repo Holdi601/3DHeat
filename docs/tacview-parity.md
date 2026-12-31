@@ -25,7 +25,7 @@ Where to find the features: the **Match** tab, **Figure replay** (or **Figure ov
 |---|---|---|
 | Cockpit view (F5), the horizon rolling with the aircraft | **Cockpit**: out of the unit along its attitude, as the motion model has it. The unit's own figure is clipped away. Drag to look around; **Look ahead again** resets. | new |
 | HUD in the cockpit view (IAS/CAS/TAS choice) | **Head-up display** (H): horizon and pitch ladder of the actual view, flight path marker, heading tape, IAS, height, TAS, Mach, G, angle of attack, vertical speed, AGL | new |
-| 3D cockpit instruments, pilot head tracking (PilotHead*), TrackIR | No cockpit models; head angles are shown in the unit card's **Raw** view | n/a (no cockpit models; head tracking hardware is for live flying) |
+| 3D cockpit instruments, pilot head tracking (PilotHead*), TrackIR | No cockpit models; head angles are shown in the unit card's raw view (**More** in the new layout, **Raw** in the classic one) | n/a (no cockpit models; head tracking hardware is for live flying) |
 | External view (F6): orbit the primary object | **Chase** (turns with the unit) and **Orbit** (keeps its own direction) | done |
 | Dogfight camera, "Look at target" (padlock) | **Padlock**: from the cockpit, held on the target | new |
 | Dogfight camera, "Centered" / "Look forward" | **Target**: behind the unit on the line from the target, looking past it at the target. **Fixed** at azimuth 0 looks forward from ahead. | new |

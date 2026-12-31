@@ -339,7 +339,7 @@
   "dash.slot.legendTip": "Drop a field: series by its values",
   "dash.slot.p": "Percentile",
   "dash.slot.remove": "Remove",
-  "dash.slot.rows": "Rows",
+  "dash.slot.rows": "Moments",
   "dash.slot.size": "Size",
   "dash.slot.sizeTip": "Drop a field or measure: the bubbles’ size",
   "dash.slot.values": "Values",

@@ -8,7 +8,7 @@ nav_order: 2
 
 The **Teams** panel lets you hide a team or put it on one side of a comparison. Use it to look at only Blue, or to ask "where does Blue go that Red does not?".
 
-A *group* is a team or side, for example Blue and Red ([Groups](sessions-persons-groups.md#group)). The panel is shown when the dataset has a group column; the group count is on its header. In Team heat mode the sidebar also has a section called **Team viewer** with its own settings; this page covers the **Teams** list.
+A *group* is a team or side, for example Blue and Red ([Groups](sessions-persons-groups.md#group)). The panel is shown when the dataset has a group column; the group count is on its header. In Team heat mode the sidebar also has a section called **Players as blocks** with its own settings; this page covers the **Teams** list.
 
 ## Hide a team
 

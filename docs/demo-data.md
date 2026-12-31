@@ -42,7 +42,7 @@ Each table names its own columns in its footer, so it loads without any mapping.
 
 ![A replay of Match 01 with tanks as figures](assets/img/en/replay-overview.webp)
 
-For the shooter, load `demo-yard.glb` and `shooter.parquet`; for the air fight, `air.parquet` (the figures are easier to see at **Figure size** 4, a slider in the **Team viewer** panel of the Heatmap sidebar).
+For the shooter, load `demo-yard.glb` and `shooter.parquet`; for the air fight, `air.parquet` (the figures are easier to see at **Figure size** 4, a slider in the **Players as blocks** panel of the Heatmap sidebar).
 
 ## The screenshots
 

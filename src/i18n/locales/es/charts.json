@@ -176,7 +176,7 @@
   "chartsBar.picked": "Picked in the view: {name}",
   "chartsBar.add": "+ Chart",
   "chartsBar.addTitle": "A new chart of everything the view shows, and what it counts",
-  "chartsBar.starters": "First charts back",
+  "chartsBar.starters": "Start with these charts",
   "chartsBar.startersTitle": "Brings back the charts the bar began with",
   "chartsBar.none": "No charts here. Add one, or bring the first ones back.",
   "chartsBar.menu": "More for this chart",

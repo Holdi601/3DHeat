@@ -132,7 +132,7 @@
   "library.insp.selected": "{count, plural, one {# Eintrag ausgewählt} other {# Einträge ausgewählt}}",
   "library.insp.mode": "Modus",
   "library.insp.teams": "Seiten",
-  "library.insp.rows": "Zeilen",
+  "library.insp.rows": "Momente",
   "library.insp.models": "Modelle",
   "library.insp.pilots": "{count, plural, one {# Pilot} other {# Piloten}} (inkl. KI)",
   "library.insp.gameVersion": "Spielversion",

@@ -71,7 +71,7 @@
   "volumes.stats.time": "When",
   "volumes.stats.meanOf": "mean {v} (all {all})",
   "volumes.stats.value": "Value",
-  "volumes.stats.count": "Rows",
+  "volumes.stats.count": "Moments",
   "volumes.stats.share": "Share",
   "volumes.stats.lift": "Lift",
   "volumes.stats.liftTitle": "Share inside divided by the share in all shown data: above 1 means over-represented inside",

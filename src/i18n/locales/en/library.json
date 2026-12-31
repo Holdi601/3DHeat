@@ -146,7 +146,7 @@
   "library.insp.teams": "Sides",
   "library.insp.won": "{side}",
   "library.insp.mission": "Mission",
-  "library.insp.rows": "Rows",
+  "library.insp.rows": "Moments",
   "library.insp.models": "Models",
   "library.insp.pilots": "{count, plural, one {# pilot} other {# pilots}} (AI included)",
   "library.insp.gameVersion": "Game version",

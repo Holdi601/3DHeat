@@ -129,7 +129,7 @@
   "versus.metric.rounds": "Rundy",
   "versus.metric.kills": "Zabójstwa",
   "versus.metric.deaths": "Śmierci",
-  "versus.metric.kd": "K/D",
+  "versus.metric.kd": "Made per out",
   "versus.metric.kpm": "Zabójstwa na minutę",
   "versus.metric.winRate": "Odsetek wygranych",
   "versus.metric.presencePerPlayer": "Czas na gracza",
@@ -257,5 +257,10 @@
   "versus.useTitle": "Use it as a group: count here",
   "versus.use": "Use as a group",
   "versus.expert.falseNone": "Here none of {count} differences is called clear.",
-  "versus.kdNote": "K/D that rests on few is pulled toward the average, so 6 to 0 does not read as endless."
+  "versus.kdNote": "K/D that rests on few is pulled toward the average, so 6 to 0 does not read as endless.",
+  "versus.copyTable": "Copy as a table",
+  "versus.copied": "Copied",
+  "versus.picture": "Picture",
+  "versus.csvFile": "CSV file",
+  "versus.svgFile": "SVG file"
 }

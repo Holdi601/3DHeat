@@ -135,7 +135,7 @@
   "notes.chart.groupTime": "Time (20 steps)",
   "notes.chart.groupMatch": "Match",
   "notes.chart.groupRound": "Round",
-  "notes.chart.filter": "Rows",
+  "notes.chart.filter": "Moments",
   "notes.chart.filterTitle": "A Compare filter on the rows counted; empty for all",
   "notes.chart.diff": "Two sides",
   "notes.chart.sideLabel": "Side",
