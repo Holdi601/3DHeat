@@ -15,6 +15,7 @@ import { t, useLang, dateOnly } from '../i18n';
 import { Check } from '../ui/controls';
 import { Icon } from '../ui/shell/Icon';
 import { confirmDialog, toast } from '../ui/shell/kit';
+import { extractShare, extractWords } from './extractWords';
 import { failedLine, foldLines, gameLine, mapLines, mapsHeld, orderLines, withNews, type MapLineOf } from './gameLine';
 import { Card, contentWords, getContent, UpdateDialog } from './GamesPage';
 import { chooseFolder, FolderDialog, FolderOf } from './GameFolder';
@@ -139,7 +140,7 @@ export function stateWords(p: Plugin): string {
   }
   if (status === 'extracting') {
     const x = p.maps?.extract;
-    if (x?.running && x.total) return t('games.extractingN', { done: x.ok + x.failed, total: x.total });
+    if (x?.running && x.total) return extractWords(x);
     if (p.models?.extract?.running && p.models.program !== p.maps?.program) return t('games.gettingModels');
     return t('games.extracting');
   }
@@ -260,7 +261,7 @@ function Line({ p, state, open, onOpen }: { p: Plugin; state: PluginsState; open
   const words = waits ? t('games.line.waits') : stateWords(p);
   const held = mapsHeld(p);
   const x = p.maps?.extract;
-  const progress = pluginProgress(p) ?? (x?.running && x.total ? (x.ok + x.failed) / x.total : null);
+  const progress = pluginProgress(p) ?? extractShare(x);
   const notOut = p.programs.find((q) => q.needed && !q.installed && q.latestError)?.latestError;
   const size = p.programs.filter((q) => q.needed && !q.installed).reduce((s, q) => s + (q.latestSize ?? 0), 0);
   const where = p.detected ?? '';

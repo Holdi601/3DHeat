@@ -107,6 +107,10 @@ export interface Extract {
   maps: { index: number; id: string; state: 'ok' | 'failed'; detail: string }[];
   error: string | null;
   finished: boolean;
+  /** The map under way: its stage, the share done, the time left for it and the run in seconds (low, high). */
+  step?: { index: number; id: string; stage: string; fraction: number; left: [number, number] | null; runLeft: [number, number] | null } | null;
+  /** Seconds the whole run is guessed to take (low, high), when the tool says it. */
+  plan?: [number, number] | null;
 }
 
 /** A release this 3DHeat is too old for: its version, and the oldest 3DHeat that can use it. */

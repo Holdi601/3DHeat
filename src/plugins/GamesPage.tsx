@@ -30,6 +30,7 @@ import {
   type Plugin,
   type PluginsState,
 } from './plugins';
+import { extractWords } from './extractWords';
 import { GameLines, GameSide } from './GameLines';
 import './games.css';
 
@@ -329,14 +330,7 @@ export function Card({ p, state, inside = false }: { p: Plugin; state: PluginsSt
       )}
       {!inside && status === 'extracting' && getting && <div className="hint">{t(contentWords(p, getting).getting)}</div>}
       {!inside && status === 'extracting' && !getting && (
-        <div className="hint">
-          {p.maps?.extract?.total
-            ? t('games.extractingN', {
-                done: p.maps.extract.ok + p.maps.extract.failed,
-                total: p.maps.extract.total,
-              })
-            : t('games.extracting')}
-        </div>
+        <div className="hint">{extractWords(p.maps?.extract)}</div>
       )}
       {err && !(notOut && !p.installed) && <div className="games-error">{errorSentence(err)}</div>}
       {!inside && p.installed && counts && counts.new > 0 && !busy && (

@@ -232,6 +232,33 @@ pub struct Extract {
     pub maps: Vec<MapDone>,
     pub error: Option<String>,
     pub finished: bool,
+    /// How far the map under way is, when the tool says it (`{"event":"step"}`); none between maps.
+    pub step: Option<Step>,
+    /// Seconds the whole run is guessed to take, low and high, when the tool says it (`{"event":"plan"}`).
+    pub plan: Option<[u64; 2]>,
+}
+
+/// The map under way: its stage ("read", "build", "write"), the share of it done, and the time left
+/// for it and for the whole run as rough ranges in seconds (none until the tool can tell).
+#[derive(Clone, Debug, Default, Serialize, PartialEq)]
+pub struct Step {
+    pub index: u64,
+    pub id: String,
+    pub stage: String,
+    pub fraction: f64,
+    pub left: Option<[u64; 2]>,
+    #[serde(rename = "runLeft")]
+    pub run_left: Option<[u64; 2]>,
+}
+
+/// `[low, high]` seconds from a JSON pair, low never above high.
+fn span(v: Option<&Value>) -> Option<[u64; 2]> {
+    let a = v?.as_array()?;
+    let (lo, hi) = (a.first()?.as_f64()?, a.get(1)?.as_f64()?);
+    if !(lo.is_finite() && hi.is_finite()) || lo < 0.0 || hi < lo {
+        return None;
+    }
+    Some([lo.round() as u64, hi.round() as u64])
 }
 
 impl Extract {
@@ -242,7 +269,20 @@ impl Extract {
         let s = |k: &str, len: usize| v.get(k).and_then(Value::as_str).map(|x| clip(x, len)).unwrap_or_default();
         match v.get("event").and_then(Value::as_str) {
             Some("start") => self.total = n("total").unwrap_or(0),
+            Some("plan") => self.plan = span(v.get("seconds")),
+            Some("step") => {
+                let f = v.get("fraction").and_then(Value::as_f64).filter(|f| f.is_finite()).unwrap_or(0.0);
+                self.step = Some(Step {
+                    index: n("index").unwrap_or(self.ok + self.failed + 1),
+                    id: s("id", 200),
+                    stage: s("stage", 16),
+                    fraction: f.clamp(0.0, 1.0),
+                    left: span(v.get("left")),
+                    run_left: span(v.get("runLeft")),
+                });
+            }
             Some("map") => {
+                self.step = None;
                 let state = if s("state", 16) == "ok" { "ok" } else { "failed" };
                 if state == "ok" {
                     self.ok += 1;
@@ -256,6 +296,7 @@ impl Extract {
             }
             Some("done") => {
                 self.finished = true;
+                self.step = None;
                 self.ok = n("ok").unwrap_or(self.ok);
                 self.failed = n("failed").unwrap_or(self.failed);
             }
@@ -492,5 +533,26 @@ mod tests {
         }
         assert_eq!((x.total, x.ok, x.failed, x.finished), (2, 1, 1, true));
         assert_eq!(x.maps[1].detail, "no file");
+        assert_eq!((x.step.clone(), x.plan), (None, None), "tools without steps as before");
+    }
+
+    #[test]
+    fn steps_inside_a_map_and_the_run_plan_are_followed() {
+        let mut x = Extract::default();
+        x.take(r#"{"event":"start","total":2}"#);
+        x.take(r#"{"event":"plan","total":2,"seconds":[300,900]}"#);
+        assert_eq!(x.plan, Some([300, 900]));
+        x.take(r#"{"event":"step","index":1,"id":"a","stage":"read","fraction":0.01}"#);
+        let st = x.step.clone().unwrap();
+        assert_eq!((st.index, st.id.as_str(), st.stage.as_str(), st.left, st.run_left), (1, "a", "read", None, None));
+        x.take(r#"{"event":"step","index":1,"id":"a","stage":"build","fraction":7,"left":[40,90],"runLeft":[200,500]}"#);
+        let st = x.step.clone().unwrap();
+        assert_eq!((st.fraction, st.left, st.run_left), (1.0, Some([40, 90]), Some([200, 500])));
+        x.take(r#"{"event":"step","index":1,"id":"a","stage":"build","fraction":0.5,"left":[90,40]}"#);
+        assert_eq!(x.step.as_ref().unwrap().left, None, "a range upside down is no range");
+        x.take(r#"{"event":"map","index":1,"id":"a","state":"ok","detail":""}"#);
+        assert_eq!(x.step, None, "between maps no step");
+        let json = serde_json::to_value(&Extract { step: Some(Step { run_left: Some([1, 2]), ..Default::default() }), ..Default::default() }).unwrap();
+        assert_eq!(json["step"]["runLeft"], serde_json::json!([1, 2]));
     }
 }

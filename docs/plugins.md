@@ -83,7 +83,7 @@ Each verb is the list of arguments after the program, with these placeholders: `
 |---|---|---|
 | `check` | `--check --json` | what is found and what is missing, one line per requirement |
 | `status` | `status --json` | per game, every map: new, changed, outdated, current or missing |
-| `extract` | `extract [maps] [--game g] [--new] [--changed] [--outdated] --progress-json` | one JSON line per map, then `done` |
+| `extract` | `extract [maps] [--game g] [--new] [--changed] [--outdated] --progress-json` | one JSON line per map, then `done`; also `plan` up front and `step` lines inside a map when the tool tells them (see extractors.md) |
 | `convert` | `convert <replay> -o <folder>` | one replay into one match |
 | `info` | `info --json <replay>` | the replay's header (map, date, players) |
 | `checkNew` | `check-new --json` | the unattended look for new content (writes `<levels>/.heat3d-status/<program>.json`) |

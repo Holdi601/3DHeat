@@ -629,6 +629,7 @@
     "extractors.status.error",
     "far.hitCalibre",
     "far.othersNeutral",
+    "games.extract.spanMin",
     "globe.base.normal",
     "globe.detail.normal",
     "globe.paths.minutes",
@@ -1639,6 +1640,7 @@
     "far.othersNeutral",
     "far.symbol",
     "games.cap.replays",
+    "games.extract.spanMin",
     "heat.curveEditor.preset.plateau",
     "heat.curveEditor.preset.ring",
     "heat.diffBar.side",
@@ -1877,5 +1879,20 @@
     "shell.cap.enter",
     "shell.cap.insert",
     "shell.cap.tab"
+  ],
+  "bs": [
+    "games.extract.spanMin"
+  ],
+  "ca": [
+    "games.extract.spanMin"
+  ],
+  "cs": [
+    "games.extract.spanMin"
+  ],
+  "et": [
+    "games.extract.spanMin"
+  ],
+  "fi": [
+    "games.extract.spanMin"
   ]
 }
