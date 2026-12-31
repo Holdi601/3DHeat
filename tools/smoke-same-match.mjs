@@ -52,8 +52,8 @@ async function recording(world, view, name, doc) {
 const w1 = makeWorld(41, PEOPLE, 600);
 const w2 = makeWorld(42, PEOPLE, 400);
 const ID = '00000000000000a1';
-const known = [...(await recording(w1, { me: 0 }, 'evening-a', { recorder: w1.names[0], sessionId: ID })), ...(await recording(w1, { me: 1, from: 31.5, zero: 0 }, 'evening-b', { recorder: w1.names[1], sessionId: ID }))];
-const unknown = [...(await recording(w2, { me: 0 }, 'other-a', { recorder: w2.names[0] })), ...(await recording(w2, { me: 1, from: 12, zero: 0 }, 'other-b', { recorder: w2.names[1] }))];
+const known = [...(await recording(w1, { me: 0 }, 'evening-a', { recorder: w1.names[0], sessionId: ID })), ...(await recording(w1, { me: 1, from: 31.5, zero: 0, match: 'made-up-b' }, 'evening-b', { recorder: w1.names[1], sessionId: ID }))];
+const unknown = [...(await recording(w2, { me: 0 }, 'other-a', { recorder: w2.names[0] })), ...(await recording(w2, { me: 1, from: 12, zero: 0, match: 'made-up-b' }, 'other-b', { recorder: w2.names[1] }))];
 
 // ------------------------------------------------------------ the servers
 const own = { HEAT3D_LEVELS: join(work, 'levels'), HEAT3D_FIGURE_PACK: join(work, 'figures'), HEAT3D_MODEL_PACK: join(work, 'models') };
@@ -93,7 +93,7 @@ async function open(label, sessionUrl) {
   return { label, page };
 }
 const S = (v, fn, a) => v.page.evaluate(fn, a);
-const shot = async (v, name) => SHOTS && (await v.page.screenshot({ path: join(SHOTS, `${name}.png`) }));
+const shot = async (v, name) => SHOTS && (await v.page.screenshot({ path: join(SHOTS, `${name}.png`), timeout: 60_000 }).catch(() => console.log(`no picture ${name}: the machine is busy`)));
 const until = (v, fn, a, ms = 60_000) => v.page.waitForFunction(fn, a, { timeout: ms, polling: 200 }).then(() => true, () => false);
 const see = (v, id, ms = 60_000) => v.page.getByTestId(id).first().waitFor({ state: 'visible', timeout: ms }).then(() => true, () => false);
 const click = (v, id) => v.page.getByTestId(id).first().click();
@@ -117,7 +117,7 @@ async function drop(v, paths) {
 const loaded = (v) =>
   S(v, () => {
     const d = window.__heat3dSession.viewer.getState().dataset;
-    return d && { people: d.personLabels.length, matches: d.sessionLabels.length, rows: d.count, span: Math.round(d.timeRange[1] - d.timeRange[0]) };
+    return d && { people: d.personLabels.filter(Boolean).length, matches: d.sessionLabels.length, rows: d.count, span: Math.round(d.timeRange[1] - d.timeRange[0]) };
   });
 const isLoaded = (v, matches) =>
   until(v, (n) => {
