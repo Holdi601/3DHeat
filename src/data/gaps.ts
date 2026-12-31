@@ -36,6 +36,34 @@ export const GAP_LEAD_NONE_S = 0.5;
 let scratch = new Float64Array(256);
 
 /**
+ * The number that would stand at `m >> 1` of the first `m` of `v` in order, found without ordering them all (a long
+ * flight's hundred thousand steps held a frame for it); `v` is mixed up.
+ */
+export function middle(v: Float64Array, m: number): number {
+  const at = m >> 1;
+  let lo = 0;
+  let hi = m - 1;
+  while (lo < hi) {
+    const pivot = v[(lo + hi) >> 1];
+    let i = lo;
+    let j = hi;
+    while (i <= j) {
+      while (v[i] < pivot) i++;
+      while (v[j] > pivot) j--;
+      if (i <= j) {
+        const x = v[i];
+        v[i++] = v[j];
+        v[j--] = x;
+      }
+    }
+    if (at <= j) hi = j;
+    else if (at >= i) lo = i;
+    else break;
+  }
+  return v[at];
+}
+
+/**
  * Marks `out[n] = 1` for each of the samples `rows[a..b)` (one unit's, in
  * time order) that a gap follows, else 0; returns how many gaps.
  */
@@ -50,10 +78,11 @@ export function markGaps(rows: ArrayLike<number>, a: number, b: number, time: Ar
     if (dt > 1e-3) scratch[m++] = dt;
   }
   if (!m) return 0;
-  const steps = scratch.subarray(0, m).sort();
-  const usual = steps[m >> 1];
-  const least = Math.max(GAP_MIN_S, GAP_FACTOR * usual);
-  if (steps[m - 1] <= least) return 0;
+  let longest = 0;
+  for (let i = 0; i < m; i++) if (scratch[i] > longest) longest = scratch[i];
+  if (longest <= GAP_MIN_S) return 0;
+  const least = Math.max(GAP_MIN_S, GAP_FACTOR * middle(scratch, m));
+  if (longest <= least) return 0;
   const moved = GAP_MOVED_M * units;
   let gaps = 0;
   for (let k = a; k + 1 < b; k++) {

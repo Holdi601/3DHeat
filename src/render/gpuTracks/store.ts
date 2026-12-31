@@ -60,7 +60,7 @@ import { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32 } from './chunks';
 import { DART_MESHES, dartIndex, dartMeshes } from '../symbols/darts';
 import { classify, Domain, isEffectDomain, isWeaponDomain, noseOnFlight, packWord } from '../../figures/symbolClass';
 import { markGaps } from '../../data/gaps';
-import { retime } from '../../data/retime';
+import { retimeSteps } from '../../data/retime';
 import { makeResident } from '../../figures/residency';
 import { modelLru, registerMeshHolder } from '../../figures/meshBudget';
 import { giveAgain, meshBytes, wanted } from '../../figures/meshVertices';
@@ -1289,7 +1289,7 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
     for (let k = a; k < b; k++) if (keep[k]) kept[m++] = rows[k];
     // Each key's time evened out where the recording stamped it late or early, as the motion model's (`data/retime.ts`).
     if (keptTime.length < m) keptTime = new Float64Array(Math.max(m, keptTime.length * 2));
-    retime(kept, m, time, px, py, pz, units, keptTime);
+    yield* retimeSteps(kept, m, time, px, py, pz, units, keptTime);
     t0k = keptTime[0];
     t1k = keptTime[m - 1];
     const firstChunk = chunkAt;

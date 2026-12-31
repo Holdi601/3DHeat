@@ -43,7 +43,7 @@ import { sessionIndexSteps } from '../data/sessionIndex';
 import { bodiesSoon, bodyAt, type Bodies } from '../data/bodies';
 import { GAP_MIN_S, gapFade, markGaps } from '../data/gaps';
 import { length2, length3, length4 } from '../data/length';
-import { retime } from '../data/retime';
+import { retimeSteps } from '../data/retime';
 import { rowReader } from '../data/packed';
 import { HELD_S, heldRows, positionRows, type RowValue } from '../data/positionRows';
 
@@ -372,6 +372,7 @@ export class MotionModel {
     }
     if (rawGaps) {
       for (let k = 0; k < raw.length; k++) {
+        if ((k & (ROWS_A_STEP - 1)) === 0) yield;
         if (!gapRaw[k]) continue;
         for (const j of [k, k + 1]) {
           if (j < raw.length && keep[j] === 2) {
@@ -472,7 +473,7 @@ export class MotionModel {
       }
       if (b - a < 7) continue;
       if (even.length < b - a) even = new Float64Array(Math.max(b - a, even.length * 2));
-      if (retime(knots.subarray(a, b), b - a, t, px, py, pz, this.units, even)) times.set(even.subarray(0, b - a), a);
+      if (yield* retimeSteps(knots.subarray(a, b), b - a, t, px, py, pz, this.units, even)) times.set(even.subarray(0, b - a), a);
     }
     this.times = times;
 

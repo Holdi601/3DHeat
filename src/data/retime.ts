@@ -55,29 +55,66 @@ export const RETIME_PASSES = 2;
  * times moved.
  */
 export function retime(rows: ArrayLike<number>, n: number, time: ArrayLike<number>, px: ArrayLike<number>, py: ArrayLike<number>, pz: ArrayLike<number>, units: number, out: Float64Array): number {
-  for (let i = 0; i < n; i++) out[i] = time[rows[i]];
-  if (n < 2 * RETIME_SIDE + 1) return 0;
   // Distance along the track at each sample.
   const s = new Float64Array(n);
-  for (let i = 1; i < n; i++) {
-    const a = rows[i - 1], b = rows[i];
-    s[i] = s[i - 1] + Math.hypot(px[b] - px[a], py[b] - py[a], pz[b] - pz[a]);
+  distances(rows, time, px, py, pz, s, out, 0, n);
+  if (n < 2 * RETIME_SIDE + 1) return 0;
+  const was = new Float64Array(n);
+  for (let pass = 0; pass < RETIME_PASSES; pass++) {
+    was.set(out.subarray(0, n));
+    evenPass(was, s, n, RETIME_MOVING * units, out, 0, n, -Infinity);
+  }
+  return movedOf(rows, n, time, out);
+}
+
+/** Samples a step of `retimeSteps` works out: well under a millisecond. */
+const SAMPLES_A_STEP = 1024;
+
+/**
+ * `retime` in steps, for work spread over frames: a track of a hundred thousand samples (a flight of three hours)
+ * held one for 50 ms and more.
+ */
+export function* retimeSteps(rows: ArrayLike<number>, n: number, time: ArrayLike<number>, px: ArrayLike<number>, py: ArrayLike<number>, pz: ArrayLike<number>, units: number, out: Float64Array): Generator<void, number, void> {
+  if (n <= SAMPLES_A_STEP) return retime(rows, n, time, px, py, pz, units, out);
+  // Distance along the track at each sample.
+  const s = new Float64Array(n);
+  for (let from = 0; from < n; from += SAMPLES_A_STEP * 8) {
+    distances(rows, time, px, py, pz, s, out, from, Math.min(n, from + SAMPLES_A_STEP * 8));
+    yield;
   }
   const was = new Float64Array(n);
   for (let pass = 0; pass < RETIME_PASSES; pass++) {
     was.set(out.subarray(0, n));
-    evenPass(was, s, n, RETIME_MOVING * units, out);
+    let last = -Infinity;
+    for (let from = 0; from < n; from += SAMPLES_A_STEP) {
+      last = evenPass(was, s, n, RETIME_MOVING * units, out, from, Math.min(n, from + SAMPLES_A_STEP), last);
+      yield;
+    }
   }
+  return movedOf(rows, n, time, out);
+}
+
+/** The samples' own times into `out`, and how far along the track each is into `s`, for `from` to `to - 1`. */
+function distances(rows: ArrayLike<number>, time: ArrayLike<number>, px: ArrayLike<number>, py: ArrayLike<number>, pz: ArrayLike<number>, s: Float64Array, out: Float64Array, from: number, to: number): void {
+  for (let i = from; i < to; i++) {
+    const b = rows[i];
+    out[i] = time[b];
+    if (!i) continue;
+    const a = rows[i - 1];
+    s[i] = s[i - 1] + Math.hypot(px[b] - px[a], py[b] - py[a], pz[b] - pz[a]);
+  }
+}
+
+function movedOf(rows: ArrayLike<number>, n: number, time: ArrayLike<number>, out: Float64Array): number {
   let moved = 0;
   for (let i = 0; i < n; i++) if (out[i] !== time[rows[i]]) moved++;
   return moved;
 }
 
-/** One pass: `out[i]` from the times `time` (by sample) and distances along `s`. */
-function evenPass(time: Float64Array, s: Float64Array, n: number, moving: number, out: Float64Array): void {
-  let last = -Infinity;
+/** One pass over the samples `from` to `to - 1` (`last`: the time given to the one before; returned: to the last): `out[i]` from the times `time` (by sample) and distances along `s`. */
+function evenPass(time: Float64Array, s: Float64Array, n: number, moving: number, out: Float64Array, from: number, to: number, last: number): number {
   const use = new Uint8Array(2 * RETIME_SIDE + 1);
-  for (let i = 0; i < n; i++) {
+  for (let i = from; i < to; i++) {
     const own = time[i];
     let t = own;
     // The neighbours: up to RETIME_SIDE each side, not across a gap.
@@ -117,6 +154,7 @@ function evenPass(time: Float64Array, s: Float64Array, n: number, moving: number
     out[i] = t;
     last = t;
   }
+  return last;
 }
 
 /** The straight line of time against distance through the samples `a..b` marked in `use`: its slope, its means, the scatter off it and the furthest. */
