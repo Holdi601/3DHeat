@@ -284,6 +284,7 @@
   "session.here": "Aici cu tine: {names}",
   "session.sync.what.race": "vizualizarea cursei",
   "session.sync.what.match": "meciul",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "vizualizarea vehiculului",
   "session.sync.what.board": "tabla tactică",
   "session.sync.what.play": "redarea",

@@ -284,6 +284,7 @@
   "session.here": "Këtu me ty: {names}",
   "session.sync.what.race": "pamjen e garës",
   "session.sync.what.match": "ndeshjen",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "pamjen e mjetit",
   "session.sync.what.board": "tabelën taktike",
   "session.sync.what.play": "luajtjen",

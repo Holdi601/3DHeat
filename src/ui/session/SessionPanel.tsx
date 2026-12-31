@@ -495,7 +495,7 @@ function WaitingRoom() {
 }
 
 /** The parts of the view a member may keep to itself, in the order the panel lists them (`SLICE_WORDS` words). */
-const SYNC_PARTS = ['play', 'tab', 'mode', 'heat', 'figures', 'lines', 'timeline', 'filters', 'layers', 'replay', 'follow', 'match', 'slice', 'cut', 'race', 'vehicle', 'board', 'insight', 'caster'];
+const SYNC_PARTS = ['play', 'tab', 'mode', 'heat', 'figures', 'lines', 'timeline', 'filters', 'layers', 'replay', 'follow', 'match', 'compare', 'slice', 'cut', 'race', 'vehicle', 'board', 'insight', 'caster'];
 
 /** View sync: everything in sync with everyone by default, parts kept to oneself, go back, ask others. */
 function SyncSection() {

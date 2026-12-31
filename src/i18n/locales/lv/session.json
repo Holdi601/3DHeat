@@ -284,6 +284,7 @@
   "session.here": "Šeit ar tevi: {names}",
   "session.sync.what.race": "sacīkšu skatu",
   "session.sync.what.match": "maču",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "transportlīdzekļa skatu",
   "session.sync.what.board": "taktikas tāfeli",
   "session.sync.what.play": "atskaņošanu",

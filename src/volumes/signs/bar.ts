@@ -75,5 +75,7 @@ export function starters(ds: Dataset): Sign[] {
 /** The bar's charts in their order: the starting ones still there, then those put there. */
 export function barSigns(ds: Dataset | null, signs: readonly Sign[], volumes: readonly { id: string }[], off: readonly string[]): Sign[] {
   if (!ds) return [];
-  return [...starters(ds).filter((s) => !off.includes(s.id)), ...signs.filter((s) => s.bar && (s.volumeId === ALL || volumes.some((v) => v.id === s.volumeId)))];
+  // Changed by anyone in the session: their copy is in the document, for everyone.
+  const gone = new Set([...off, ...signs.map((s) => s.from)]);
+  return [...starters(ds).filter((s) => !gone.has(s.id)), ...signs.filter((s) => s.bar && (s.volumeId === ALL || volumes.some((v) => v.id === s.volumeId)))];
 }

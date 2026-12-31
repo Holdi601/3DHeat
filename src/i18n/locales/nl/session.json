@@ -364,6 +364,7 @@
   "session.here": "Hier met jou: {names}",
   "session.sync.what.race": "de raceweergave",
   "session.sync.what.match": "de wedstrijd",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "de voertuigweergave",
   "session.sync.what.board": "het tactiekbord",
   "session.sync.what.play": "het afspelen",

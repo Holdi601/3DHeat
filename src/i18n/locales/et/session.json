@@ -284,6 +284,7 @@
   "session.here": "Siin sinuga: {names}",
   "session.sync.what.race": "võistlusvaate",
   "session.sync.what.match": "matši",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "sõidukivaate",
   "session.sync.what.board": "taktikatahvli",
   "session.sync.what.play": "taasesituse",

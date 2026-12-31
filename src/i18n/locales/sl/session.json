@@ -284,6 +284,7 @@
   "session.here": "Tukaj z vami: {names}",
   "session.sync.what.race": "pogled dirke",
   "session.sync.what.match": "tekmo",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "pogled vozila",
   "session.sync.what.board": "taktično tablo",
   "session.sync.what.play": "predvajanje",

@@ -284,6 +284,7 @@
   "session.here": "Hier mit dir: {names}",
   "session.sync.what.race": "die Rennansicht",
   "session.sync.what.match": "das Match",
+  "session.sync.what.compare": "der Vergleich",
   "session.sync.what.vehicle": "die Fahrzeugansicht",
   "session.sync.what.board": "die Taktiktafel",
   "session.sync.what.play": "die Wiedergabe",

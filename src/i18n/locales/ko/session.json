@@ -284,6 +284,7 @@
   "session.here": "여기 함께: {names}",
   "session.sync.what.race": "레이스 화면",
   "session.sync.what.match": "경기 화면",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "차량 화면",
   "session.sync.what.board": "작전판",
   "session.sync.what.play": "재생",

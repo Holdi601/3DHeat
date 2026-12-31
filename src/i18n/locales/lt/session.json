@@ -284,6 +284,7 @@
   "session.here": "Čia su jumis: {names}",
   "session.sync.what.race": "lenktynių rodinį",
   "session.sync.what.match": "mačą",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "transporto priemonės rodinį",
   "session.sync.what.board": "taktikos lentą",
   "session.sync.what.play": "atkūrimą",

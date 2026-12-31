@@ -37,6 +37,8 @@ export interface Sign {
   table: boolean;
   /** In the Charts bar under the view (ui/chartsBar), not in the world. */
   bar?: boolean;
+  /** The bar's starting chart (`bar.ts`) it was made of: that one is gone for everyone who has this. */
+  from?: string;
   /** Of everything shown (`ALL`) and in the world: the place it stands at. */
   at?: Vec3;
 }
@@ -128,6 +130,7 @@ export function parseSign(raw: unknown): Sign | null {
     upToNow: !!o.upToNow,
     table: !!o.table,
     ...(o.bar === true ? { bar: true } : {}),
+    ...(typeof o.from === 'string' && o.from.length <= 40 ? { from: o.from } : {}),
     ...(vec(o.at, 3, []).length ? { at: o.at as Vec3 } : {}),
     ...(o.private === true ? { private: true } : {}),
   };

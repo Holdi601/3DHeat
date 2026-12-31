@@ -284,6 +284,7 @@
   "session.here": "Aquí amb tu: {names}",
   "session.sync.what.race": "la vista de cursa",
   "session.sync.what.match": "la partida",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "la vista del vehicle",
   "session.sync.what.board": "la pissarra tàctica",
   "session.sync.what.play": "la reproducció",

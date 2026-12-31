@@ -284,6 +284,7 @@
   "session.here": "Hér með þér: {names}",
   "session.sync.what.race": "kappaksturssýninni",
   "session.sync.what.match": "leiknum",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "ökutækjasýninni",
   "session.sync.what.board": "taktíktöflunni",
   "session.sync.what.play": "spiluninni",

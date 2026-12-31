@@ -284,6 +284,7 @@
   "session.here": "與你在此：{names}",
   "session.sync.what.race": "賽車檢視",
   "session.sync.what.match": "比賽",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "載具檢視",
   "session.sync.what.board": "戰術板",
   "session.sync.what.play": "播放",

@@ -364,6 +364,7 @@
   "session.here": "Her med deg: {names}",
   "session.sync.what.race": "løpsvisningen",
   "session.sync.what.match": "kampen",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "kjøretøyvisningen",
   "session.sync.what.board": "taktikktavla",
   "session.sync.what.play": "avspillingen",

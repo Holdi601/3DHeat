@@ -284,6 +284,7 @@
   "session.here": "Εδώ μαζί σου: {names}",
   "session.sync.what.race": "την προβολή κούρσας",
   "session.sync.what.match": "τον αγώνα",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "την προβολή οχήματος",
   "session.sync.what.board": "τον πίνακα τακτικής",
   "session.sync.what.play": "την αναπαραγωγή",

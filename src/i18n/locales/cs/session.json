@@ -284,6 +284,7 @@
   "session.here": "Tady s vámi: {names}",
   "session.sync.what.race": "pohled závodu",
   "session.sync.what.match": "zápas",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "pohled vozidla",
   "session.sync.what.board": "taktickou tabuli",
   "session.sync.what.play": "přehrávání",

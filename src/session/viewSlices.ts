@@ -17,9 +17,12 @@ import { spanFrom } from '../state/timeSpan';
 import type { Engine } from '../render/engine';
 import { toFilterSpec } from '../insights/apply';
 import { useStore } from '../state/store';
-import type { FilterSpec, SplitRule, ViewMode } from '../state/types';
-import { raceClock, useRaceStore } from '../state/raceStore';
-import { useReplayStore } from '../state/replayStore';
+import type { Dataset, FilterSpec, SplitRule, ViewMode } from '../state/types';
+import { ensureColumns, useColumnStore } from '../data/columnStore';
+import { rootOf } from '../state/lineage';
+import { raceClock, useRaceStore, type RaceMap } from '../state/raceStore';
+import { LABEL_CATEGORIES, readAids, readGeo, readLimits, readRules, useReplayStore } from '../state/replayStore';
+import { readRanges } from '../ranges/settings';
 import { clearHighlight, placeOf, showHighlight, useInsightHighlight, type SharedPlace } from '../insights/highlight';
 import { stopCinema, useCinema } from '../ui/insights/cinemaStore';
 import type { Moment } from '../insights/cast/moments';
@@ -45,6 +48,7 @@ import { datasetOrigin, lineClock, sharedClock, type LineClock } from './sharedT
 import { playbackDriver } from '../state/playbackDriver';
 import { LOOK_COLOURS, type TacticalLook } from '../render/tacticalLook';
 import { hitsSide, hitsSlice } from '../vehicle/mass/sessionHits';
+import { matchSlices } from './viewSlicesMatch';
 import { isPairColumn, pairName, readPairRecipe } from '../versus/pair';
 
 const FIT_MODES: FitMode[] = ['auto', 'whole', 'stride'];
@@ -57,6 +61,7 @@ let sharedCut = { depth: 0, slab: 0 };
 const TIMELINE_KEYS = ['mode', 'window', 'loop', 'windowSeconds', 'fadeOut', 'defaultLifetime'] as const;
 
 const MODES: ViewMode[] = ['heat-simple', 'heat-difference', 'heat-teams', 'heat-lines', 'team'];
+const RACE_MAPS: RaceMap[] = ['none', 'where', 'why', 'mistakes'];
 const TABS = ['heat', 'race', 'match', 'plan', 'vehicle'] as const;
 
 const pick = <T extends object, K extends keyof T>(o: T, keys: readonly K[]): Pick<T, K> => {
@@ -110,7 +115,34 @@ const REPLAY_KEYS = [
   'selected',
   'pauseOnEvent',
 ] as const;
-const REPLAY_NULL = new Set(['dropLines', 'eventKinds', 'eventUnit', 'selected', 'groups', 'only']);
+const REPLAY_NULL = new Set(['dropLines', 'eventKinds', 'eventUnit', 'selected', 'groups', 'only', 'labelFields', 'fields']);
+
+type ReplayShared = Pick<ReturnType<typeof useReplayStore.getState>, (typeof REPLAY_KEYS)[number]>;
+
+/** The choices among a few, and numbers with an end: `shaped` knows types, not which words and sizes there are. */
+function checkedReplay(cur: ReplayShared, x: ReplayShared): ReplayShared {
+  const rules = readRules(x.labelRules);
+  for (const c of LABEL_CATEGORIES) {
+    const f = x.labelRules[c]?.fields;
+    rules[c] = { ...rules[c], fields: Array.isArray(f) && f.length <= MAX_FIELDS ? f : null };
+  }
+  const colour = x.overlay.colour;
+  return {
+    ...x,
+    labelFields: x.labelFields && x.labelFields.length <= MAX_FIELDS && x.labelFields.every((f) => typeof f === 'string') ? x.labelFields : null,
+    labelRules: rules,
+    aids: readAids(x.aids),
+    geo: readGeo(x.geo),
+    limits: readLimits(x.limits),
+    ranges: readRanges(x.ranges),
+    map: x.map === 'off' || x.map === 'pip' || x.map === 'full' ? x.map : cur.map,
+    mapTrail: Math.min(3600, Math.max(0, x.mapTrail)),
+    labelScale: Math.min(3, Math.max(0.5, x.labelScale)),
+    buildings: x.buildings === 'solid' || x.buildings === 'seeThrough' ? x.buildings : cur.buildings,
+    overlay: { ...x.overlay, colour: colour === 'team' || colour === 'group' ? colour : cur.overlay.colour },
+  };
+}
+const MAX_FIELDS = 200;
 
 /** The tactical display's settings shared (`look` slice): all but `quality` and `director`. */
 const LOOK_SHARED = ['on', 'colour', 'bloom', 'contours', 'grid', 'edges', 'scan', 'rings', 'ladders', 'panels', 'feedAll'] as const satisfies readonly (keyof TacticalLook)[];
@@ -159,6 +191,107 @@ function indicesOf(names: unknown, labels: string[]): number[] {
     : [];
 }
 
+/**
+ * Filters of the session's this viewer's data cannot take yet, with their places in the list: on a column still in
+ * the files (asked for, then they go in), or on one or on people it does not have. Said on with its own, or a change
+ * of any filter here would take them away from everyone.
+ */
+let unread: { rows: object; list: { at: number; f: SavedFilter }[]; mine: readonly FilterSpec[] } | null = null;
+
+/** The filters here `unread` stands beside: another load, or all of them cleared here, ends it. */
+function unreadNow(): NonNullable<typeof unread>['list'] {
+  const { dataset, filters } = useStore.getState();
+  if (unread && (!dataset || rootOf(dataset) !== unread.rows || (!filters.length && unread.mine.length > 0))) unread = null;
+  if (unread && filters !== unread.mine) unread.mine = filters;
+  return unread?.list ?? [];
+}
+
+/** Columns of `unread` came from the files: their filters in, at their places. */
+function readUnread(): void {
+  const list = unreadNow();
+  const { dataset, filters, setFilters } = useStore.getState();
+  if (!list.length || !dataset) return;
+  const out = [...filters];
+  const still: typeof list = [];
+  for (const u of list) {
+    const spec = specOf(dataset, u.f);
+    if (spec) out.splice(Math.min(u.at - still.length, out.length), 0, spec);
+    else still.push(u);
+  }
+  if (still.length === list.length) return;
+  unread = still.length ? { rows: rootOf(dataset), list: still, mine: out } : null;
+  setFilters(out);
+}
+
+/**
+ * Filters and splits taken from the session, as they were said: said again just so, whatever order this viewer's data
+ * lists the values in, and with those it does not have.
+ */
+const saidFilter = new WeakMap<FilterSpec, SavedFilter>();
+const saidSplit = new WeakMap<SplitRule, SplitRule>();
+
+/** The filter as this viewer's data takes it; null where it cannot. */
+function specOf(ds: Dataset, f: SavedFilter): FilterSpec | null {
+  if (f.by === 'range') return ds.attrs.some((a) => a.name === f.column) ? { kind: 'range', column: f.column, min: f.min, max: f.max } : null;
+  const spec = toFilterSpec(ds, f);
+  if (spec) saidFilter.set(spec, f);
+  return spec;
+}
+
+function readFilter(f: unknown): SavedFilter | null {
+  if (!f || typeof f !== 'object') return null;
+  const o = f as Record<string, unknown>;
+  const column = typeof o.column === 'string' && o.column.length <= 200 ? o.column : null;
+  if (o.by === 'range') return column !== null && Number.isFinite(o.min) && Number.isFinite(o.max) ? { by: 'range', column, min: o.min as number, max: o.max as number } : null;
+  if (!Array.isArray(o.values) || !o.values.every((x) => typeof x === 'string')) return null;
+  if (o.by === 'category') return column !== null ? { by: 'category', column, values: o.values as string[] } : null;
+  return o.by === 'team' || o.by === 'person' ? { by: o.by, values: o.values as string[] } : null;
+}
+
+/** Up to so many values a split names; past it, their places in the column go. */
+const SPLIT_NAMES = 64;
+
+/** A split by a column's values with the values' names: two viewers' columns need not list them in the same order. */
+function namedSplit(rule: SplitRule, ds: Dataset | null): SplitRule {
+  const said = saidSplit.get(rule);
+  if (said) return said;
+  if (rule.kind !== 'categories' || rule.labels || isPairColumn(rule.column)) return rule;
+  const cats = ds?.attrs.find((a) => a.name === rule.column)?.categories;
+  const n = rule.positive.length + rule.negative.length;
+  if (!cats || !n || n > SPLIT_NAMES) return rule;
+  const names = (idx: number[]) => [...idx].sort((a, b) => a - b).map((i) => cats[i]);
+  const pos = names(rule.positive);
+  const labels = [...pos, ...names(rule.negative)];
+  if (labels.some((l) => typeof l !== 'string' || l.length > 200)) return rule;
+  return { ...rule, labels, positive: pos.map((_, i) => i), negative: rule.negative.map((_, i) => pos.length + i) };
+}
+
+/** The same back by this viewer's column, where it has every value named: its panel ticks them. */
+function ownSplit(rule: SplitRule, ds: Dataset): SplitRule {
+  if (rule.kind !== 'categories' || !rule.labels?.length || isPairColumn(rule.column)) return rule;
+  const { labels, ...rest } = rule;
+  const cats = ds.attrs.find((a) => a.name === rule.column)?.categories;
+  if (!cats) return rule;
+  const at = (idx: number[]) => idx.map((i) => cats.indexOf(labels[i])).sort((a, b) => a - b);
+  const positive = at(rule.positive);
+  const negative = at(rule.negative);
+  if ([...positive, ...negative].some((i) => i < 0)) return rule;
+  const own = { ...rest, positive, negative };
+  saidSplit.set(own, rule);
+  return own;
+}
+
+/** The split last taken from the session: by its names until its column is read here, then by this viewer's own places. */
+let named: SplitRule | null = null;
+function settleSplit(): void {
+  const { split, dataset } = useStore.getState();
+  if (!named || split !== named || split.kind !== 'categories' || !split.labels || !dataset) return;
+  const own = ownSplit(split, dataset);
+  if (own !== split) useStore.getState().setSplit((named = own));
+}
+
+const inOrder = (f: FilterSpec): FilterSpec => (f.kind === 'range' ? f : { ...f, allowed: [...f.allowed].sort((a, b) => a - b) });
+
 function captureFilters(): FilterSlice {
   const s = useStore.getState();
   const ds = s.dataset;
@@ -167,15 +300,17 @@ function captureFilters(): FilterSlice {
     teams: ds?.teamLabels ?? [],
     persons: ds?.personLabels ?? [],
   };
+  const filters = s.filters.map((f) => saidFilter.get(f) ?? filterToSaved(inOrder(f), labels)).filter((f): f is SavedFilter => !!f);
+  for (const u of unreadNow()) filters.splice(Math.min(u.at, filters.length), 0, u.f);
   return {
-    filters: s.filters.map((f) => filterToSaved(f, labels)).filter((f): f is SavedFilter => !!f),
+    filters,
     hidden: Object.entries(s.teamVisibility)
       .filter(([, v]) => v === false)
       .map(([k]) => labels.teams[Number(k)])
       .filter((v): v is string => v !== undefined),
     positive: labelsOf(s.positiveTeams, labels.teams),
     negative: labelsOf(s.negativeTeams, labels.teams),
-    split: s.split,
+    split: namedSplit(s.split, ds),
   };
 }
 
@@ -215,20 +350,20 @@ function applyFilters(v: unknown): void {
   const ds = st.dataset;
   if (!ds) return;
   const out: FilterSpec[] = [];
-  for (const f of Array.isArray(o.filters) ? o.filters.slice(0, 64) : []) {
-    if (!f || typeof f !== 'object') continue;
-    if (f.by === 'range') {
-      if (typeof f.column === 'string' && Number.isFinite(f.min) && Number.isFinite(f.max) && ds.attrs.some((a) => a.name === f.column))
-        out.push({ kind: 'range', column: f.column, min: f.min, max: f.max });
-      continue;
-    }
-    if (!Array.isArray(f.values) || !f.values.every((x) => typeof x === 'string')) continue;
-    if (f.by === 'category' && typeof f.column !== 'string') continue;
-    if (f.by !== 'category' && f.by !== 'team' && f.by !== 'person') continue;
-    const spec = toFilterSpec(ds, f);
+  const list: { at: number; f: SavedFilter }[] = [];
+  const wanted: string[] = [];
+  const all = (Array.isArray(o.filters) ? o.filters.slice(0, 64) : []).map(readFilter).filter((f): f is SavedFilter => !!f);
+  all.forEach((f, at) => {
+    const spec = specOf(ds, f);
     if (spec) out.push(spec);
-  }
+    else {
+      list.push({ at, f });
+      if ('column' in f && f.column && !ds.attrs.some((a) => a.name === f.column) && useColumnStore.getState().entries[f.column]) wanted.push(f.column);
+    }
+  });
+  unread = list.length ? { rows: rootOf(ds), list, mine: out } : null;
   st.setFilters(out);
+  if (wanted.length) void ensureColumns(wanted).then(readUnread, () => {});
   const hidden = new Set(indicesOf(o.hidden, ds.teamLabels));
   ds.teamLabels.forEach((_, i) => {
     const hide = hidden.has(i);
@@ -238,7 +373,7 @@ function applyFilters(v: unknown): void {
   const neg = indicesOf(o.negative, ds.teamLabels);
   if (pos.length || neg.length) useStore.getState().setTeamSplit(pos, neg);
   const split = readSplit(o.split);
-  if (split) useStore.getState().setSplit(split);
+  if (split) useStore.getState().setSplit((named = ownSplit(split, ds)));
 }
 
 /** The app's view slices. `engine` gives the live playhead. */
@@ -334,6 +469,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
     {
       key: 'filters',
       deps: () => {
+        settleSplit();
         const s = useStore.getState();
         return [s.filters, s.teamVisibility, s.positiveTeams, s.negativeTeams, s.split, s.dataset];
       },
@@ -426,12 +562,10 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         return REPLAY_KEYS.map((k) => r[k]);
       },
       capture: () => pick(useReplayStore.getState(), REPLAY_KEYS),
-      apply: (v) =>
-        useReplayStore.setState(
-          shaped(pick(useReplayStore.getState(), REPLAY_KEYS), v, {
-            nullable: REPLAY_NULL,
-          }),
-        ),
+      apply: (v) => {
+        const cur = pick(useReplayStore.getState(), REPLAY_KEYS);
+        useReplayStore.setState(checkedReplay(cur, shaped(cur, v, { nullable: REPLAY_NULL })));
+      },
     },
     {
       // The tactical display ("Show as tactical display"): on or off and how it looks, the same for everyone.
@@ -556,7 +690,8 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
           records: new Set(['hidden']),
         });
         const mode = (['start', 'anchor', 'locked'] as const).includes(x.mode) ? x.mode : r.replay.mode;
-        r.followRace({ view: x.view, hidden: x.hidden, referenceId: x.referenceId, focusId: x.focusId, selected: x.selected, replay: { mode, anchorS: x.anchorS, loop: x.loop } });
+        const view = { ...x.view, map: RACE_MAPS.includes(x.view.map) ? x.view.map : r.view.map, carLook: x.view.carLook === 'game' || x.view.carLook === 'laps' ? x.view.carLook : r.view.carLook };
+        r.followRace({ view, hidden: x.hidden, referenceId: x.referenceId, focusId: x.focusId, selected: x.selected, replay: { mode, anchorS: x.anchorS, loop: x.loop } });
       },
     },
     {
@@ -662,6 +797,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         if (owner !== sp.owner || team !== sp.team || stage !== sp.stage) sp.setFilter({ owner, team, stage });
       },
     },
+    ...matchSlices(),
     // ---------------------------------------------------------------- the clocks
     {
       key: 'play',
@@ -863,6 +999,13 @@ export const SLICE_WORDS: Record<string, string> = {
   board: 'board',
   matches: 'match',
   scene: 'layers',
+  misses: 'heat',
+  areas: 'filters',
+  second: 'match',
+  people: 'figures',
+  debrief: 'board',
+  groups: 'compare',
+  racemass: 'race',
   play: 'play',
   raceplay: 'play',
   boardplay: 'play',

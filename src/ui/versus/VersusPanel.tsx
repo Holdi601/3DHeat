@@ -32,6 +32,7 @@ import type { AttributeColumn, Dataset, FilterSpec } from '../../state/types';
 import { K, type Result } from '../../versus/engine';
 import { bindMetric, ExprError, simpleForm, type Schema, type Simple } from '../../versus/expr';
 import { builtinMetrics, exportMetricsJson, loadUserMetrics, mergeMetrics, sanitize, saveUserMetrics, type MetricDef } from '../../versus/metrics';
+import { linkGroups } from '../../versus/groupsLink';
 import { attrKey, buildSchema, prepare, runVersus, stillWaiting, type DimSetup, type GroupSetup, type Prepared, type Setup } from '../../versus/run';
 import { currentScope, scopeKey } from '../../volumes/scope';
 import { downloadBlob } from '../../volumes/export';
@@ -167,6 +168,35 @@ export const useVersus = create<VersusUi>((set) => ({
   pinsShown: [],
   set: (p) => set(p.groups && p.touched === undefined ? { ...p, touched: true } : p),
 }));
+
+// In a session the comparison is everyone's (`session/viewSlicesMatch.ts`); a group's id is this window's own.
+linkGroups({
+  deps: () => {
+    const { touched, region, volMode, volOff, groups, split, dim, ref } = useVersus.getState();
+    return [touched, region, volMode, volOff, groups, split, dim, ref];
+  },
+  get: () => {
+    const { touched, region, volMode, volOff, groups, split, dim, ref } = useVersus.getState();
+    return touched && groups.length
+      ? {
+          region,
+          volMode,
+          volOff,
+          groups: groups.map(({ label, filter, source, areas, outside }) => ({ label, filter, ...(source ? { source } : {}), ...(areas?.length ? { areas, outside: !!outside } : {}) })),
+          split,
+          dim,
+          ref,
+        }
+      : null;
+  },
+  put: (v) => {
+    const s = useVersus.getState();
+    const ds = useStore.getState().dataset;
+    if (!v && !s.touched) return;
+    if (!v) s.set({ groups: ds ? defaultGroups(ds) : [], touched: false, ref: 0, region: 'all', volMode: 'union', volOff: [], split: null, dim: null });
+    else s.set({ ...v, groups: v.groups.map((g, i) => ({ ...g, id: s.groups[i]?.id ?? gid() })), touched: true });
+  },
+});
 
 /** The button that opens it. */
 export function VersusButton() {

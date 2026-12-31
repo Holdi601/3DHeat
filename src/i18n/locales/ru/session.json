@@ -284,6 +284,7 @@
   "session.here": "Здесь с вами: {names}",
   "session.sync.what.race": "вид гонки",
   "session.sync.what.match": "матч",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "вид техники",
   "session.sync.what.board": "тактическую доску",
   "session.sync.what.play": "воспроизведение",

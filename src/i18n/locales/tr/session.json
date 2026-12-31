@@ -284,6 +284,7 @@
   "session.here": "Burada seninle: {names}",
   "session.sync.what.race": "yarış görünümünü",
   "session.sync.what.match": "maçı",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "araç görünümünü",
   "session.sync.what.board": "taktik tahtasını",
   "session.sync.what.play": "oynatmayı",

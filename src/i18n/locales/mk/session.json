@@ -284,6 +284,7 @@
   "session.here": "Тука со вас: {names}",
   "session.sync.what.race": "приказот на трката",
   "session.sync.what.match": "натпреварот",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "приказот на возилото",
   "session.sync.what.board": "тактичката табла",
   "session.sync.what.play": "репродукцијата",

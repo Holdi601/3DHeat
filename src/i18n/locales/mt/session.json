@@ -284,6 +284,7 @@
   "session.here": "Hawn miegħek: {names}",
   "session.sync.what.race": "il-veduta tat-tellieqa",
   "session.sync.what.match": "il-logħba",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "il-veduta tal-vettura",
   "session.sync.what.board": "il-bord tat-tattika",
   "session.sync.what.play": "ir-riproduzzjoni",

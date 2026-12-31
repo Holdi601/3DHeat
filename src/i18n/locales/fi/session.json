@@ -284,6 +284,7 @@
   "session.here": "Täällä kanssasi: {names}",
   "session.sync.what.race": "kisanäkymän",
   "session.sync.what.match": "ottelun",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "ajoneuvonäkymän",
   "session.sync.what.board": "taktiikkataulun",
   "session.sync.what.play": "toiston",

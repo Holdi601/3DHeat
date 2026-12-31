@@ -364,6 +364,7 @@
   "session.here": "Tu z tobą: {names}",
   "session.sync.what.race": "widok wyścigu",
   "session.sync.what.match": "mecz",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "widok pojazdu",
   "session.sync.what.board": "tablicę taktyczną",
   "session.sync.what.play": "odtwarzanie",

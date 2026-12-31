@@ -364,6 +364,7 @@
   "session.here": "Qui con te: {names}",
   "session.sync.what.race": "la vista gara",
   "session.sync.what.match": "la partita",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "la vista del veicolo",
   "session.sync.what.board": "la lavagna tattica",
   "session.sync.what.play": "la riproduzione",

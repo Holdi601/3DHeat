@@ -18,7 +18,7 @@ export function own(sign: Sign): string {
   if (!sign.id.startsWith(STARTER)) return sign.id;
   const id = newSignId();
   const st = useSignStore.getState();
-  st.add(sign.volumeId, sign.spec, { ...sign, id });
+  st.add(sign.volumeId, sign.spec, { ...sign, id, from: sign.id });
   st.closeEditor();
   useBar.setState((s) => ({ off: [...s.off, sign.id] }));
   return id;

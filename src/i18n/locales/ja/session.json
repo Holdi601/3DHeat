@@ -284,6 +284,7 @@
   "session.here": "ここに一緒にいる人: {names}",
   "session.sync.what.race": "レース表示",
   "session.sync.what.match": "試合",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "車両表示",
   "session.sync.what.board": "作戦ボード",
   "session.sync.what.play": "再生",

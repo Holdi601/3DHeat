@@ -364,6 +364,7 @@
   "session.here": "Här med dig: {names}",
   "session.sync.what.race": "loppvyn",
   "session.sync.what.match": "matchen",
+  "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "fordonsvyn",
   "session.sync.what.board": "taktiktavlan",
   "session.sync.what.play": "uppspelningen",
