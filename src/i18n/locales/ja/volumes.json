@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "中心から外へドラッグ。Escで取り消し。",
   "volumes.hint.start": "形を選び、ビューの地面または2Dマップ上でドラッグします。高さは下のデータから決まります。",
   "volumes.hint.edit": "ボリュームをクリックして選択。本体をドラッグで移動、角や点で変形（点でShift：拡大縮小）、黄色のハンドルで床と天井、シアンで回転。Alt+ドラッグ：コピー。Delで削除、Ctrl+Z / Ctrl+Yで元に戻す・やり直し、Ctrl+Dで複製。",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "すべて表示",
   "volumes.filter.offTitle": "ボリュームは計測のみで、絞り込みはしません",
   "volumes.filter.inside": "内側のみ",

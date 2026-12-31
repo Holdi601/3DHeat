@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "從中心向外拖曳。Esc 取消。",
   "volumes.hint.start": "選一個形狀，然後在檢視地面或 2D 地圖上拖曳。高度取自其下方的資料。",
   "volumes.hint.edit": "按一下體積即可選取。拖曳主體移動，拖曳角和點改變形狀（在點上按 Shift：縮放），黃色控點調整底面和頂面，青色控點用於旋轉。Alt+拖曳：複製。Del 刪除，Ctrl+Z / Ctrl+Y 復原和重做，Ctrl+D 複製。",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "顯示全部",
   "volumes.filter.offTitle": "體積只用於測量，不做篩選",
   "volumes.filter.inside": "僅內部",

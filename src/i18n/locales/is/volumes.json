@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Dragðu frá miðju og út. Esc hættir við.",
   "volumes.hint.start": "Veldu lögun og dragðu síðan á jörðinni í sýninni eða á 2D-kortinu. Hæðirnar koma úr gögnunum undir.",
   "volumes.hint.edit": "Smelltu á rúmmál til að velja það. Dragðu búkinn til að færa, hornin og punktana til að breyta lögun (Shift á punkti: kvarða), gulu höldurnar fyrir gólf og loft, þá blágrænu til að snúa. Alt+draga: afrita. Del eyðir, Ctrl+Z / Ctrl+Y afturkallar og endurgerir, Ctrl+D tvöfaldar.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Sýna allt",
   "volumes.filter.offTitle": "Rúmmálin mæla, þau sía ekki",
   "volumes.filter.inside": "Aðeins inni",

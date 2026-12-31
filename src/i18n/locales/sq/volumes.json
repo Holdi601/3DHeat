@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Tërhiqni nga qendra jashtë. Esc anulon.",
   "volumes.hint.start": "Zgjidhni një formë, pastaj tërhiqni në tokë në pamje ose në hartën 2D. Lartësitë vijnë nga të dhënat poshtë saj.",
   "volumes.hint.edit": "Klikoni një vëllim për ta zgjedhur. Tërhiqni trupin për ta zhvendosur, këndet dhe pikat për ta riformuar (Shift te një pikë: shkallëzo), dorezat e verdha për dyshemenë dhe tavanin, ciani për ta rrotulluar. Alt+tërheqje: kopjo. Del fshin, Ctrl+Z / Ctrl+Y zhbën dhe ribën, Ctrl+D dyfishon.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Shfaq të gjitha",
   "volumes.filter.offTitle": "Vëllimet masin, nuk filtrojnë",
   "volumes.filter.inside": "Vetëm brenda",

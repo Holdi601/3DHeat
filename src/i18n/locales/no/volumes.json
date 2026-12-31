@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Dra fra midten og ut. Esc avbryter.",
   "volumes.hint.start": "Velg en form, og dra så på bakken i visningen eller på 2D-kartet. Høydene kommer fra dataene under.",
   "volumes.hint.edit": "Klikk på et volum for å velge det. Dra i kroppen for å flytte, i hjørner og punkter for å endre form (Shift på et punkt: skaler), de gule håndtakene for gulv og tak, det cyanblå for å vri. Alt+dra: kopier. Del sletter, Ctrl+Z / Ctrl+Y angrer og gjør om, Ctrl+D duplisere.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Vis alle",
   "volumes.filter.offTitle": "Volumene måler, de filtrerer ikke",
   "volumes.filter.inside": "Bare inni",

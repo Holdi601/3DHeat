@@ -19,6 +19,7 @@ import { useSort, useSorted } from '../sort/useSort';
 import { useContourPrefs } from '../../render/volumeContours';
 import { VolumeCharts } from '../signs/VolumeCharts';
 import { KeysButton } from '../docks/KeysButton';
+import { AreaShowButtons, ShapeIcon } from '../docks/AreaPictures';
 import { AreaGroup } from '../versus/AreaGroup';
 import { SubsetNote } from './WholeMatches';
 
@@ -220,11 +221,13 @@ export function VolumePanel() {
         {TOOLS.map((tool) => (
           <button
             key={tool.kind}
-            className={drawing === tool.kind ? 'on' : ''}
-            title={t(tool.title)}
+            className={`${drawing === tool.kind ? 'on' : ''}${docks ? ' area-shape' : ''}`}
+            title={docks ? `${tool.kind === 'ngon' ? t(tool.label, { sides: ngonSides }) : t(tool.label)}: ${t(tool.title)}` : t(tool.title)}
+            aria-label={docks ? (tool.kind === 'ngon' ? t(tool.label, { sides: ngonSides }) : t(tool.label)) : undefined}
+            data-testid={`area-tool-${tool.kind}`}
             onClick={() => (drawing === tool.kind ? vs.cancelDraw() : vs.startDraw(tool.kind))}
           >
-            {tool.kind === 'ngon' ? t(tool.label, { sides: ngonSides }) : t(tool.label)}
+            {docks ? <ShapeIcon kind={tool.kind} /> : tool.kind === 'ngon' ? t(tool.label, { sides: ngonSides }) : t(tool.label)}
           </button>
         ))}
       </div>
@@ -235,16 +238,28 @@ export function VolumePanel() {
         <div className="hint">{drawing ? t(`volumes.hint.${drawing}`) : volumes.length ? t('volumes.hint.edit') : t('volumes.hint.start')}</div>
       )}
 
-      <Segmented<VolumeFilter>
-        value={filter}
-        options={[
-          { value: 'off', label: t('volumes.filter.off'), title: t('volumes.filter.offTitle') },
-          { value: 'inside', label: t('volumes.filter.inside'), title: t('volumes.filter.insideTitle') },
-          { value: 'outside', label: t('volumes.filter.outside'), title: t('volumes.filter.outsideTitle') },
-        ]}
-        onChange={vs.setFilter}
-      />
-      <ContourControls />
+      {docks ? (
+        <AreaShowButtons value={filter} onChange={vs.setFilter} />
+      ) : (
+        <Segmented<VolumeFilter>
+          value={filter}
+          options={[
+            { value: 'off', label: t('volumes.filter.off'), title: t('volumes.filter.offTitle') },
+            { value: 'inside', label: t('volumes.filter.inside'), title: t('volumes.filter.insideTitle') },
+            { value: 'outside', label: t('volumes.filter.outside'), title: t('volumes.filter.outsideTitle') },
+          ]}
+          onChange={vs.setFilter}
+        />
+      )}
+      {/* The lines on the level are a rare setting: behind More in the new layout (DESIGN.md RA-25). */}
+      {docks ? (
+        <details className="area-lines-more" data-testid="area-lines-more">
+          <summary>{t('shell.more.more')}</summary>
+          <ContourControls />
+        </details>
+      ) : (
+        <ContourControls />
+      )}
 
       {volumes.length > 1 && <SortControl sort={sort} />}
       {sortedVolumes.map((v) => (

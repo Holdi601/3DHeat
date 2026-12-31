@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Zitt vun der Mëtt no baussen. Esc brécht of.",
   "volumes.hint.start": "Wielt eng Form, dann zitt um Buedem an der Usiicht oder op der 2D-Kaart. D'Héichte kommen aus den Daten drënner.",
   "volumes.hint.edit": "Klickt op e Volume fir et auszewielen. Zitt de Kierper fir ze réckelen, d'Ecker an d'Punkte fir ëmzeformen (Shift op engem Punkt: skaléieren), déi giel Grëffer fir Buedem a Plafong, den dichtblaue fir ze dréinen. Alt+zéien: kopéieren. Del läscht, Ctrl+Z / Ctrl+Y mécht réckgängeg a widderhëlt, Ctrl+D dupliséiert.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Alles weisen",
   "volumes.filter.offTitle": "D'Volumen moossen, si filteren net",
   "volumes.filter.inside": "Nëmmen dobannen",

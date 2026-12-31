@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Húzza a középpontból kifelé. Az Esc megszakítja.",
   "volumes.hint.start": "Válasszon alakzatot, majd húzzon a talajon a nézetben vagy a 2D térképen. A magasságok az alatta lévő adatokból jönnek.",
   "volumes.hint.edit": "Kattintson egy térfogatra a kijelöléshez. A testet húzva mozgatja, a sarkokat és pontokat húzva alakítja (Shift ponton: skálázás), a sárga fogantyúk a padlót és a mennyezetet állítják, a ciánkék forgat. Alt+húzás: másolás. A Del töröl, a Ctrl+Z / Ctrl+Y visszavon és újra végrehajt, a Ctrl+D megkettőz.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Összes megjelenítése",
   "volumes.filter.offTitle": "A térfogatok mérnek, nem szűrnek",
   "volumes.filter.inside": "Csak belül",

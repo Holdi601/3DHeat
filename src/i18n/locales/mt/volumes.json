@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Iġbed miċ-ċentru 'l barra. Esc jikkanċella.",
   "volumes.hint.start": "Agħżel forma, imbagħad iġbed fuq l-art fil-veduta jew fuq il-mappa 2D. L-għoli jiġi mid-data taħtha.",
   "volumes.hint.edit": "Ikklikkja volum biex tagħżlu. Iġbed il-ġisem biex tċaqlqu, il-kantunieri u l-punti biex terġa' tifformah (Shift fuq punt: skala), l-imqabbad isfar għall-art u s-saqaf, dak ċjan biex iddawwar. Alt+ġbid: ikkopja. Del ineħħi, Ctrl+Z / Ctrl+Y jreġġa' lura u jerġa' jagħmel, Ctrl+D jidduplika.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Uri kollox",
   "volumes.filter.offTitle": "Il-volumi jkejlu, ma jiffiltrawx",
   "volumes.filter.inside": "Biss ġewwa",

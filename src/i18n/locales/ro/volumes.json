@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Trage din centru spre exterior. Esc anulează.",
   "volumes.hint.start": "Alege o formă, apoi trage pe sol în vizualizare sau pe harta 2D. Înălțimile vin din datele de dedesubt.",
   "volumes.hint.edit": "Dă clic pe un volum ca să-l selectezi. Trage corpul ca să-l muți, colțurile și punctele ca să-l remodelezi (Shift pe un punct: scalare), mânerele galbene pentru podea și tavan, cel cian pentru rotire. Alt+trage: copiere. Del șterge, Ctrl+Z / Ctrl+Y anulează și reface, Ctrl+D duplică.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Arată tot",
   "volumes.filter.offTitle": "Volumele măsoară, nu filtrează",
   "volumes.filter.inside": "Doar în interior",

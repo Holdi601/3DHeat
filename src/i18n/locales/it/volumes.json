@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Trascina dal centro verso l'esterno. Esc annulla.",
   "volumes.hint.start": "Scegli una forma, poi trascina sul terreno nella vista o sulla mappa 2D. Le altezze vengono dai dati sottostanti.",
   "volumes.hint.edit": "Clicca un volume per selezionarlo. Trascina il corpo per spostarlo, angoli e punti per rimodellarlo (Maiusc su un punto: scala), le maniglie gialle per pavimento e soffitto, quella ciano per ruotare. Alt+trascina: copia. Canc elimina, Ctrl+Z / Ctrl+Y annulla e ripristina, Ctrl+D duplica.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Mostra tutto",
   "volumes.filter.offTitle": "I volumi misurano, non filtrano",
   "volumes.filter.inside": "Solo dentro",

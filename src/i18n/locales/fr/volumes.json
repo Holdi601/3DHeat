@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Faites glisser du centre vers l'extérieur. Échap annule.",
   "volumes.hint.start": "Choisissez une forme, puis faites glisser au sol dans la vue ou sur la carte 2D. Les hauteurs viennent des données en dessous.",
   "volumes.hint.edit": "Cliquez un volume pour le sélectionner. Faites glisser son corps pour le déplacer, les coins et points pour le remodeler (Maj sur un point : échelle), les poignées jaunes pour le sol et le plafond, la cyan pour tourner. Alt+glisser : copier. Suppr supprime, Ctrl+Z / Ctrl+Y annule et rétablit, Ctrl+D duplique.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Tout afficher",
   "volumes.filter.offTitle": "Les volumes mesurent, ils ne filtrent pas",
   "volumes.filter.inside": "Seulement dedans",

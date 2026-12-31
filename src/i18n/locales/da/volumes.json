@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Træk fra midten og ud. Esc annullerer.",
   "volumes.hint.start": "Vælg en form, og træk så på jorden i visningen eller på 2D-kortet. Højderne kommer fra dataene under.",
   "volumes.hint.edit": "Klik på en volumen for at markere den. Træk i kroppen for at flytte, i hjørner og punkter for at omforme (Shift på et punkt: skalér), de gule håndtag til gulv og loft, det cyanblå til at dreje. Alt+træk: kopiér. Del sletter, Ctrl+Z / Ctrl+Y fortryder og gentager, Ctrl+D duplikerer.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Vis alle",
   "volumes.filter.offTitle": "Volumenerne måler, de filtrerer ikke",
   "volumes.filter.inside": "Kun indeni",

@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Tarraing ón lár amach. Cealaíonn Esc.",
   "volumes.hint.start": "Roghnaigh cruth, ansin tarraing ar an talamh sa radharc nó ar an léarscáil 2D. Tagann na hairde ó na sonraí faoina bhun.",
   "volumes.hint.edit": "Cliceáil toirt chun í a roghnú. Tarraing an corp chun é a bhogadh, na coirnéil agus na pointí chun é a athchumadh (Shift ar phointe: scála), na hurláir bhuí don urlár agus don díon, an ceann cian chun é a chasadh. Alt+tarraing: cóipeáil. Scriosann Del, cealaíonn agus athdhéanann Ctrl+Z / Ctrl+Y, déanann Ctrl+D dúblú.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Taispeáin gach ceann",
   "volumes.filter.offTitle": "Tomhaiseann na toirteanna, ní scagann siad",
   "volumes.filter.inside": "Istigh amháin",

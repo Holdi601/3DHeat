@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Merkezden dışarı sürükleyin. Esc iptal eder.",
   "volumes.hint.start": "Bir şekil seçin, sonra görünümde zemin üzerinde veya 2D haritada sürükleyin. Yükseklikler altındaki verilerden gelir.",
   "volumes.hint.edit": "Seçmek için bir hacme tıklayın. Taşımak için gövdesini, yeniden şekillendirmek için köşeleri ve noktaları sürükleyin (noktada Shift: ölçekle), zemin ve tavan için sarı tutamaçları, döndürmek için camgöbeğini kullanın. Alt+sürükle: kopyala. Del siler, Ctrl+Z / Ctrl+Y geri alır ve yineler, Ctrl+D çoğaltır.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Tümünü göster",
   "volumes.filter.offTitle": "Hacimler ölçer, filtrelemez",
   "volumes.filter.inside": "Yalnızca içeride",

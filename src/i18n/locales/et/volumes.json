@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Lohistage keskelt väljapoole. Esc tühistab.",
   "volumes.hint.start": "Valige kuju, seejärel lohistage maapinnal vaates või 2D-kaardil. Kõrgused tulevad all olevatest andmetest.",
   "volumes.hint.edit": "Valimiseks klõpsake mahul. Lohistage keha liigutamiseks, nurki ja punkte kuju muutmiseks (Shift punktil: skaleeri), kollaseid käepidemeid põranda ja lae jaoks, tsüaani pööramiseks. Alt+lohistamine: kopeeri. Del kustutab, Ctrl+Z / Ctrl+Y võtab tagasi ja teeb uuesti, Ctrl+D dubleerib.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Näita kõiki",
   "volumes.filter.offTitle": "Mahud mõõdavad, need ei filtreeri",
   "volumes.filter.inside": "Ainult sees",

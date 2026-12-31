@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Dra från mitten och ut. Esc avbryter.",
   "volumes.hint.start": "Välj en form och dra sedan på marken i vyn eller på 2D-kartan. Höjderna kommer från datan under.",
   "volumes.hint.edit": "Klicka på en volym för att markera den. Dra kroppen för att flytta, hörnen och punkterna för att formge om (Shift på en punkt: skala), de gula handtagen för golv och tak, det cyanfärgade för att vrida. Alt+dra: kopiera. Del tar bort, Ctrl+Z / Ctrl+Y ångrar och gör om, Ctrl+D duplicerar.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Visa alla",
   "volumes.filter.offTitle": "Volymerna mäter, de filtrerar inte",
   "volumes.filter.inside": "Bara inuti",

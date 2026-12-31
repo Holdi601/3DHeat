@@ -59,9 +59,11 @@ Each volume row has a show checkbox, a colour, a name, **include** or **exclude*
 
 | Filter | Effect |
 |---|---|
-| **Show all** (default) | Volumes only measure. |
+| **Whole map** (default) | Volumes only measure. |
 | **Only inside** | Heat, replay and [hit analysis](hit-analysis.md) draw only what is inside the included volumes and outside the excluded ones. |
-| **Hide inside** | The opposite. |
+| **All but inside** | The opposite. |
+
+In the new layout these three are picture buttons (the map with the area lit or cut out), the shapes to draw are icons whose tooltips name them, and **Lines on the level** stands behind **More**.
 
 The GPU filter takes up to 256 volumes with 4,096 outline points in all (WebGL2: 8 and 64); a "!" marks a volume past that. Statistics and export still count it.
 

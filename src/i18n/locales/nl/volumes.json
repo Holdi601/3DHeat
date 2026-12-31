@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Sleep vanuit het midden naar buiten. Esc annuleert.",
   "volumes.hint.start": "Kies een vorm en sleep op de grond in het beeld of op de 2D-kaart. De hoogtes komen uit de gegevens eronder.",
   "volumes.hint.edit": "Klik een volume aan om het te selecteren. Sleep het lichaam om te verplaatsen, de hoeken en punten om te hervormen (Shift op een punt: schalen), de gele grepen voor vloer en plafond, de cyaanblauwe om te draaien. Alt+slepen: kopiëren. Del verwijdert, Ctrl+Z / Ctrl+Y maakt ongedaan en herhaalt, Ctrl+D dupliceert.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Alles tonen",
   "volumes.filter.offTitle": "De volumes meten, ze filteren niet",
   "volumes.filter.inside": "Alleen binnen",

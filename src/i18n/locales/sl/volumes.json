@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Vlecite od središča navzven. Esc prekliče.",
   "volumes.hint.start": "Izberite obliko, nato vlecite po tleh v pogledu ali na 2D zemljevidu. Višine prihajajo iz podatkov pod njo.",
   "volumes.hint.edit": "Kliknite prostornino, da jo izberete. Vlecite telo za premik, kote in točke za preoblikovanje (Shift na točki: merilo), rumene ročice za tla in strop, cian za vrtenje. Alt+vlečenje: kopija. Del izbriše, Ctrl+Z / Ctrl+Y razveljavi in uveljavi, Ctrl+D podvoji.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Pokaži vse",
   "volumes.filter.offTitle": "Prostornine merijo, ne filtrirajo",
   "volumes.filter.inside": "Samo znotraj",

@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Velciet no centra uz āru. Esc atceļ.",
   "volumes.hint.start": "Izvēlieties formu, tad velciet uz zemes skatā vai 2D kartē. Augstumi nāk no datiem zem tās.",
   "volumes.hint.edit": "Klikšķiniet uz tilpuma, lai to atlasītu. Velciet korpusu, lai pārvietotu, stūrus un punktus, lai pārveidotu (Shift uz punkta: mērogs), dzeltenos turus grīdai un griestiem, ciāna krāsas, lai pagrieztu. Alt+vilkšana: kopēt. Del dzēš, Ctrl+Z / Ctrl+Y atsauc un atkārto, Ctrl+D dublē.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Rādīt visu",
   "volumes.filter.offTitle": "Tilpumi mēra, tie nefiltrē",
   "volumes.filter.inside": "Tikai iekšā",

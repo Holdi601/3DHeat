@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Arrossega des del centre cap a fora. Esc cancel·la.",
   "volumes.hint.start": "Tria una forma i arrossega a terra a la vista o al mapa 2D. Les altures surten de les dades de sota.",
   "volumes.hint.edit": "Fes clic en un volum per seleccionar-lo. Arrossega el cos per moure'l, les cantonades i punts per remodelar-lo (Maj en un punt: escalar), els tiradors grocs per a terra i sostre, el cian per girar. Alt+arrossegar: copiar. Supr elimina, Ctrl+Z / Ctrl+Y desfà i refà, Ctrl+D duplica.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Mostra-ho tot",
   "volumes.filter.offTitle": "Els volums mesuren, no filtren",
   "volumes.filter.inside": "Només dins",

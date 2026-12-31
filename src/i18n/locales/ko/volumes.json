@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "중심에서 바깥으로 드래그합니다. Esc로 취소합니다.",
   "volumes.hint.start": "도형을 고른 뒤 뷰의 지면이나 2D 지도에서 드래그하세요. 높이는 아래 데이터에서 가져옵니다.",
   "volumes.hint.edit": "볼륨을 클릭해 선택합니다. 본체를 드래그하면 이동, 꼭짓점과 점으로 모양 변경(점에서 Shift: 크기 조절), 노란 핸들로 바닥과 천장, 청록색 핸들로 회전합니다. Alt+드래그: 복사. Del 삭제, Ctrl+Z / Ctrl+Y 실행 취소·다시 실행, Ctrl+D 복제.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "모두 표시",
   "volumes.filter.offTitle": "볼륨은 측정만 하며 필터링하지 않습니다",
   "volumes.filter.inside": "안쪽만",

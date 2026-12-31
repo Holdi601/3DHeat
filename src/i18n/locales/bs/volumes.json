@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Vucite od centra prema van. Esc otkazuje.",
   "volumes.hint.start": "Odaberite oblik, pa vucite po tlu u prikazu ili na 2D karti. Visine dolaze iz podataka ispod.",
   "volumes.hint.edit": "Kliknite na volumen da ga odaberete. Vucite tijelo da ga pomjerite, uglove i tačke da mu promijenite oblik (Shift na tački: razmjera), žute ručke za pod i strop, cijan za rotaciju. Alt+vučenje: kopija. Del briše, Ctrl+Z / Ctrl+Y poništava i ponavlja, Ctrl+D duplicira.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Prikaži sve",
   "volumes.filter.offTitle": "Volumeni mjere, ne filtriraju",
   "volumes.filter.inside": "Samo unutra",

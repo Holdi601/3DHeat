@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Przeciągnij od środka na zewnątrz. Esc anuluje.",
   "volumes.hint.start": "Wybierz kształt, potem przeciągnij po ziemi w widoku lub na mapie 2D. Wysokości biorą się z danych pod spodem.",
   "volumes.hint.edit": "Kliknij wolumen, aby go zaznaczyć. Przeciągnij bryłę, aby przesunąć, narożniki i punkty, aby zmienić kształt (Shift na punkcie: skala), żółte uchwyty dla podłogi i sufitu, cyjanowy do obrotu. Alt+przeciąganie: kopia. Del usuwa, Ctrl+Z / Ctrl+Y cofa i ponawia, Ctrl+D duplikuje.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Pokaż wszystko",
   "volumes.filter.offTitle": "Wolumeny mierzą, nie filtrują",
   "volumes.filter.inside": "Tylko wewnątrz",

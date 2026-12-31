@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Táhněte od středu ven. Esc ruší.",
   "volumes.hint.start": "Vyberte tvar a táhněte po zemi v pohledu nebo na 2D mapě. Výšky pocházejí z dat pod ním.",
   "volumes.hint.edit": "Kliknutím vyberte objem. Tažením těla jej přesunete, rohy a body změní tvar (Shift na bodě: měřítko), žluté úchyty nastaví podlahu a strop, azurový otáčí. Alt+tažení: kopie. Del maže, Ctrl+Z / Ctrl+Y vrací a opakuje, Ctrl+D duplikuje.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Zobrazit vše",
   "volumes.filter.offTitle": "Objemy měří, nefiltrují",
   "volumes.filter.inside": "Jen uvnitř",

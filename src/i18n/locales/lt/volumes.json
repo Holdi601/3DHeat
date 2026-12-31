@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Tempkite nuo centro į išorę. Esc atšaukia.",
   "volumes.hint.start": "Pasirinkite formą, tada tempkite ant žemės rodinyje arba 2D žemėlapyje. Aukščiai imami iš po ja esančių duomenų.",
   "volumes.hint.edit": "Spustelėkite tūrį, kad jį pasirinktumėte. Tempkite kūną perkelti, kampus ir taškus formai keisti (Shift ant taško: keisti mastelį), geltonas rankenas grindims ir luboms, žydrąją sukti. Alt+tempimas: kopijuoti. Del trina, Ctrl+Z / Ctrl+Y atšaukia ir kartoja, Ctrl+D dubliuoja.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Rodyti viską",
   "volumes.filter.offTitle": "Tūriai matuoja, jie nefiltruoja",
   "volumes.filter.inside": "Tik viduje",

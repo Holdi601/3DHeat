@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Arrastra desde el centro hacia fuera. Esc cancela.",
   "volumes.hint.start": "Elige una forma y arrastra en el suelo de la vista o en el mapa 2D. Las alturas salen de los datos de debajo.",
   "volumes.hint.edit": "Haz clic en un volumen para seleccionarlo. Arrastra su cuerpo para moverlo, las esquinas y puntos para remodelarlo (Mayús en un punto: escalar), los tiradores amarillos para suelo y techo, el cian para girar. Alt+arrastrar: copiar. Supr elimina, Ctrl+Z / Ctrl+Y deshace y rehace, Ctrl+D duplica.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Mostrar todo",
   "volumes.filter.offTitle": "Los volúmenes miden, no filtran",
   "volumes.filter.inside": "Solo dentro",

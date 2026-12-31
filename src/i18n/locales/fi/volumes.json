@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "Vedä keskeltä ulospäin. Esc peruu.",
   "volumes.hint.start": "Valitse muoto ja vedä sitten maassa näkymässä tai 2D-kartalla. Korkeudet tulevat alla olevasta datasta.",
   "volumes.hint.edit": "Napsauta tilavuutta valitaksesi sen. Vedä runkoa siirtääksesi, kulmia ja pisteitä muokataksesi (Vaihto pisteessä: skaalaa), keltaisia kahvoja lattialle ja katolle, syaania kääntämiseen. Alt+veto: kopioi. Del poistaa, Ctrl+Z / Ctrl+Y kumoaa ja tekee uudelleen, Ctrl+D monistaa.",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "Näytä kaikki",
   "volumes.filter.offTitle": "Tilavuudet mittaavat, ne eivät suodata",
   "volumes.filter.inside": "Vain sisällä",

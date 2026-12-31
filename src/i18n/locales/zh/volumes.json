@@ -19,6 +19,7 @@
   "volumes.hint.sphere": "从中心向外拖动。Esc 取消。",
   "volumes.hint.start": "选一个形状，然后在视图地面或 2D 地图上拖动。高度取自其下方的数据。",
   "volumes.hint.edit": "单击体积即可选中。拖动主体移动，拖动角和点改变形状（在点上按 Shift：缩放），黄色手柄调整底面和顶面，青色手柄用于旋转。Alt+拖动：复制。Del 删除，Ctrl+Z / Ctrl+Y 撤销和重做，Ctrl+D 复制。",
+  "volumes.filter.label": "What the areas show",
   "volumes.filter.off": "显示全部",
   "volumes.filter.offTitle": "体积只用于测量，不做筛选",
   "volumes.filter.inside": "仅内部",
