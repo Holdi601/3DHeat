@@ -242,7 +242,7 @@ export async function parseHeatText(text: string, name: string, pause: () => Pro
   const we = find(WEIGHT);
   if ((la < 0 || lo < 0) && pl < 0) return { points: null, error: 'noColumns' };
   const sink = new PointSink();
-  const num = (s: string | undefined) => (s === undefined || s.trim() === '' ? NaN : Number(sep === ';' ? s.replace(',', '.') : s));
+  const num = (s: string | undefined) => (s === undefined || s.trim() === '' ? NaN : Number(sep !== ',' ? s.replace(',', '.') : s));
   for (let i = first + 1; i < lines.length; i++) {
     if ((i & 0x7fff) === 0) await pause();
     const line = lines[i];

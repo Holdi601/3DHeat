@@ -104,6 +104,7 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 - **Unit card, "Affecting it now"** is filled in every game, and only by the match shown.
 - **Loading a map:** a fault while one map's surface is prepared no longer ends the loading of the next one.
 - **Dashboards, "relative time" into the match:** the last minutes are those of each match; they were counted back from the end of the longest one, so shorter matches were left out.
+- **World map:** tables with tabs between the columns and decimal commas are read.
 
 ## 0.3.0
 

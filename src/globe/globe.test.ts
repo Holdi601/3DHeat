@@ -435,6 +435,9 @@ describe('heat on the globe', () => {
     expect(csv.points!.skipped).toBe(1);
     const semi = await parseHeatText('Latitude;Longitude\n48,85;2,35\n', 'b.csv');
     expect(semi.points!.lat[0]).toBeCloseTo(48.85, 9);
+    // A sheet saved as text by a spreadsheet that writes decimal commas.
+    const tabs = await parseHeatText('Latitude\tLongitude\tWert\n48,85\t2,35\t1,5\n48.86\t2.36\t2\n', 'b.txt');
+    expect([...tabs.points!.lat, tabs.points!.weight[0], tabs.points!.skipped]).toEqual([48.85, 48.86, 1.5, 0]);
     const grid = await parseHeatText(`mgrs\tweight\n${toMgrs(48.85, 2.35)}\t3\n18S UJ 23487 06483\t1\n`, 'c.tsv');
     expect(grid.points!.count).toBe(2);
     expect(grid.points!.lat[1]).toBeCloseTo(38.8895, 3);
