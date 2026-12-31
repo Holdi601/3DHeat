@@ -67,3 +67,44 @@ jobs:
         with:
           name: update-check
           path: result
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TO: ${{ inputs.to || '0.3.0' }}
+      HEAT3D_NO_UPDATE: 1
+      HEAT3D_NO_REPORTS: 1
+    steps:
+      - name: The packages
+        run: |
+          if [ -n "${{ inputs.run }}" ]; then gh run download "${{ inputs.run }}" -R "$GITHUB_REPOSITORY" -n release-linux-x64 -D files
+          else gh release download "v$TO" -R "$GITHUB_REPOSITORY" -D files -p "*_amd64.deb" -p "*_amd64.AppImage" -p "*-linux-x64.tar.gz"; fi
+          ls -l files
+      - name: The server starts and hands out the viewer
+        run: |
+          tar xzf files/3dheat-server-"$TO"-linux-x64.tar.gz
+          cd 3dheat-server-"$TO"-linux-x64
+          ./3dheat serve > ../server.log 2>&1 & pid=$!
+          for i in $(seq 30); do curl -ksf https://127.0.0.1:7878/ -o ../index.html && break; sleep 1; done
+          grep -qi "<title>3DHeat" ../index.html && echo "ok   the server's page"
+          kill $pid
+      - name: The app from the .deb and the AppImage opens a window and stays
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq ./files/3DHeat_"$TO"_amd64.deb xvfb weston imagemagick mesa-vulkan-drivers libfuse2t64 > /dev/null
+          mkdir -p result && chmod +x files/*.AppImage
+          export XDG_RUNTIME_DIR=$RUNNER_TEMP/run; mkdir -m 700 -p "$XDG_RUNTIME_DIR"
+          for what in 3dheat-app "$PWD/files/3DHeat_${TO}_amd64.AppImage"; do
+            WHAT="$what" N="$(basename "$what")" xvfb-run -a -s "-screen 0 1400x900x24" bash -c '
+              weston --backend=x11 --width=1360 --height=860 --socket=wl-check --idle-time=0 > result/weston.log 2>&1 & w=$!
+              sleep 5
+              WAYLAND_DISPLAY=wl-check XDG_SESSION_TYPE=wayland HEAT3D_DATA_DIR=$PWD/data-$N XDG_DATA_HOME=$PWD/xdg-$N XDG_CONFIG_HOME=$PWD/cfg-$N "$WHAT" > result/$N.log 2>&1 & pid=$!
+              sleep 75; import -window root result/$N.png
+              if kill -0 $pid 2>/dev/null; then echo "ok   $N is running after a minute"; kill $pid $w; else echo "FAIL $N ended by itself"; tail -20 result/$N.log; exit 1; fi'
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: start-check-linux
+          path: result

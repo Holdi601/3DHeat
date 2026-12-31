@@ -254,16 +254,33 @@ async function use(exe) {
     await sleep(6000);
     screen(`3-${basename(file, '.parquet')}`);
   }
-  await holdFiles(a.page, [join(DATA, 'new', 'town.glb')]);
-  await a.page.evaluate(() => {
-    const dt = new DataTransfer();
-    for (const f of document.getElementById('__probe_files').files) dt.items.add(f);
-    for (const type of ['dragover', 'drop']) document.querySelector('.stage').dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
-  });
-  const level = await until('the level', 60_000, () => a.page.evaluate(() => /town/i.test(document.body.innerText))).catch(() => false);
-  check('a new level with placed houses and trees opens', !!level);
-  await sleep(8000);
-  screen('4-town');
+  const level = async (name, file, shot) => {
+    await holdFiles(a.page, [file]);
+    await a.page.evaluate(() => {
+      const dt = new DataTransfer();
+      for (const f of document.getElementById('__probe_files').files) dt.items.add(f);
+      for (const type of ['dragover', 'drop']) document.querySelector('.stage').dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+    });
+    const word = basename(file, '.glb');
+    const bytes = await until(name, 120_000, () => a.page.evaluate((w) => document.body.innerText.includes(`Level: ${w}`) && globalThis.__3dheat_engineLive?.levelBytes, word)).catch((e) => (note(name, e.message), 0));
+    check(`${name} opens`, bytes > 0, `${(bytes / 1e6).toFixed(2)} MB on the graphics side`);
+    for (const s of [20, 90]) {
+      await sleep((s === 20 ? 20 : 70) * 1000);
+      screen(`${shot}-${s}s`);
+    }
+    const { frames, levelBytes, tier, backend } = await a.page.evaluate(() => ({ ...globalThis.__3dheat_engineLive, backend: globalThis.__3dheat_engine?.renderer?.constructor?.name }));
+    note(name, JSON.stringify({ frames, levelBytes, tier, backend }));
+  };
+  await level(`a level as ${FROM} had it`, join(DATA, 'old', 'demo-yard.glb'), '4-yard');
+  await level('a new level with placed houses and trees', join(DATA, 'new', 'town.glb'), '4-town');
+  // The same by the page's own engine, which takes over where the app's 3D view cannot start.
+  const home = a.page.url();
+  await a.page.goto(`${home.split('?')[0]}?backend=webgl2`);
+  await a.page.waitForFunction(() => !!globalThis.__3dheat_engine, null, { timeout: 120_000 });
+  await sleep(4000);
+  await level('the new level in the page\'s own engine', join(DATA, 'new', 'town.glb'), '5-town-page');
+  await a.page.goto(home);
+  await a.page.waitForFunction(() => !!globalThis.__3dheat_engine, null, { timeout: 120_000 });
   const job = await a.page.evaluate(async (id) => {
     // As the page asks for it (src/extractors/manager.ts): the window's own server, with its key.
     const { url, key } = await globalThis.__TAURI_INTERNALS__.invoke('core_endpoint');
@@ -294,7 +311,7 @@ async function fresh(exe) {
   own += '-fresh';
   const a = await start(install(NEW), 'fresh');
   await sleep(6000);
-  await a.shot('5-fresh');
+  await a.shot('6-fresh');
   const text = await a.page.evaluate(() => document.body.innerText);
   check('a first start greets with the games question', /games do you play|your games/i.test(text), text.replace(/\s+/g, ' ').slice(0, 160));
   check('no error on the page at the first start', a.errors.length === 0, a.errors.slice(0, 3).join(' | '));
