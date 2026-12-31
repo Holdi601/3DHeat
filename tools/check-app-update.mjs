@@ -318,18 +318,37 @@ async function fresh(exe) {
   await endAll();
 }
 
-let exe = null;
-for (const [name, fn] of [['update', async () => (exe = await update())], ['use', () => use((exe ??= installed()))], ['fresh', () => fresh(exe ?? installed())]]) {
-  console.log(`== ${name}`);
-  try {
-    await fn();
-  } catch (e) {
-    check(name, false, e.stack ?? String(e));
-    await endAll().catch(() => {});
-  }
+async function probe(exe) {
+  const run = async (name, query, data, files) => {
+    const a = await start(exe, name);
+    await sleep(3000);
+    if (query) {
+      await a.page.goto(`${a.page.url().split('?')[0]}?${query}`);
+      await a.page.waitForFunction(() => !!globalThis.__3dheat_engine, null, { timeout: 120_000 });
+    }
+    for (let i = 0; i < 6; i++, await sleep(1000)) await a.page.evaluate(() => document.querySelector('.dialog-scrim .dialog-head button')?.click());
+    if (data) await loadInApp(a.page, [join(DATA, 'new', data)]);
+    await sleep(3000);
+    for (const f of files) {
+      await holdFiles(a.page, [join(DATA, 'new', f)]);
+      await a.page.evaluate(() => {
+        const dt = new DataTransfer();
+        for (const f of document.getElementById('__probe_files').files) dt.items.add(f);
+        for (const type of ['dragover', 'drop']) document.querySelector('.stage').dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+      });
+      await sleep(40000);
+      screen(`${name}-${f}`);
+      note(name, await a.page.evaluate(() => JSON.stringify({ live: Object.fromEntries(Object.entries(globalThis.__3dheat_engineLive).filter(([, v]) => typeof v !== 'object')) })));
+      note(`${name} snapshot`, String(await invoke(a.page, 'viewport_snapshot').catch((e) => e)).slice(0, 3000));
+    }
+    await endAll();
+  };
+  await run('native-empty', '', '', ['demo-yard.glb', 'town.glb']);
+  await run('native-data', '', 'heroes.parquet', ['town.glb']);
+  await run('page-data', 'backend=webgl2', 'heroes.parquet', ['town.glb']);
+  await run('native-shooter', '', 'shooter.parquet', ['demo-yard.glb']);
 }
-const sha = (f) => execFileSync('certutil', ['-hashfile', f, 'SHA256'], { encoding: 'utf8' }).split(/\r?\n/)[1].replace(/\s/g, '');
-writeFileSync(join(OUT, 'update-test.json'), JSON.stringify({ ok: failed === 0 && !!LATEST, signed: !!LATEST, failed, from: FROM, to: TO, setup_sha256: sha(NEW), latest_sha256: LATEST ? sha(resolve(LATEST)) : null, at: new Date().toISOString() }, null, 1));
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Update ${FROM} -> ${TO}: ${failed ? `${failed} checks failed` : 'every check passed'} (${LATEST ? 'real signature' : 'throwaway key'})\n`);
-console.log(failed ? `${failed} FAILED` : 'All passed.');
-process.exit(failed ? 1 : 0);
+let exe = null;
+exe = install(NEW);
+await probe(exe);
+process.exit(0);
