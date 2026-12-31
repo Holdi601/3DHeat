@@ -150,7 +150,7 @@ export function UnitList() {
 
   const teams = docks ? [...new Set(groups.player.map((u) => u.team))].sort((a, b) => a - b) : [];
   // Hidden by the recording now (ACMI Visible 0): out of the list while it is, as it is out of the view.
-  const unhidden = (u: Unit) => !hiddenSpans(dataset) || !u.persons.every((p) => hiddenAt(dataset, p, now));
+  const unhidden = (u: Unit) => !hiddenSpans(dataset) || !u.persons.every((p) => hiddenAt(dataset, p, now, matchOfSession(dataset, session)));
   const block = (kind: UnitKind, all: Unit[], open: boolean, team?: number) => {
     const list = hiddenSpans(dataset) ? all.filter(unhidden) : all;
     if (!list.length) return null;

@@ -9,6 +9,7 @@ import { personRows } from '../data/flight';
 import { positionRows } from '../data/positionRows';
 import { gameUnitsPerMetreOf } from '../data/worldUnits';
 import { cell } from '../data/packed';
+import { ANY_MATCH, matchIdsOf } from '../data/matchRows';
 import { moduleGroup, type DamageEvent, type DamageKind, type DamageLog, type DamageNote } from './model';
 
 export interface KilledBy {
@@ -91,7 +92,7 @@ function work(log: DamageLog, d: Dataset, person: number, death: DamageNote, bef
   const launch = said ? valueAt(d, 'launchDistance', said.row) : NaN;
   // Arma's recording says the distance itself.
   const told = valueAt(d, 'Distance', death.row);
-  const far = Number.isFinite(launch) ? launch : self || overTime || kind === 'ram' ? null : told >= 0 && by ? told : byPerson < 0 || kind === 'torpedo' || NOT_AIMED.test(ammo) || log.game === 'tacview' ? null : distance(d, person, byPerson, direct?.time ?? death.time);
+  const far = Number.isFinite(launch) ? launch : self || overTime || kind === 'ram' ? null : told >= 0 && by ? told : byPerson < 0 || kind === 'torpedo' || NOT_AIMED.test(ammo) || log.game === 'tacview' ? null : distance(d, person, byPerson, direct?.time ?? death.time, matchIdsOf(d).at(death.row));
   return {
     time: death.time,
     kind,
@@ -130,17 +131,18 @@ function partsOf(e: DamageEvent): string[] {
   return l.sort((a, b) => rank(a) - rank(b));
 }
 
-/** Metres between two units at `time`, by their own rows; null where one's place at that moment is not in the file. */
-function distance(d: Dataset, a: number, b: number, time: number): number | null {
-  const p = placeAt(d, a, time);
-  const q = placeAt(d, b, time);
+/** Metres between two units of a match at `time`, by their own rows; null where one's place at that moment is not in the file. */
+function distance(d: Dataset, a: number, b: number, time: number, match: number): number | null {
+  const p = placeAt(d, a, time, match);
+  const q = placeAt(d, b, time, match);
   return p && q ? Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) / gameUnitsPerMetreOf(d) : null;
 }
 
-function placeAt(d: Dataset, person: number, time: number): [number, number, number] | null {
+function placeAt(d: Dataset, person: number, time: number, match: number): [number, number, number] | null {
   const idx = personRows(d);
   if (!idx || !d.time) return null;
   const { own, ids } = positionRows(d);
+  const matchAt = matchIdsOf(d).at;
   let lo = idx.start[person];
   const from = lo;
   const end = idx.start[person + 1];
@@ -157,7 +159,7 @@ function placeAt(d: Dataset, person: number, time: number): [number, number, num
       const r = idx.rows[k];
       const g = Math.abs(d.time![r] - time);
       if (g > gap) return;
-      if ((own && ids && !own[ids(r)]) || !Number.isFinite(d.px[r] + d.py[r] + d.pz[r])) continue;
+      if ((match !== ANY_MATCH && matchAt(r) !== match) || (own && ids && !own[ids(r)]) || !Number.isFinite(d.px[r] + d.py[r] + d.pz[r])) continue;
       best = r;
       gap = g;
       return;
