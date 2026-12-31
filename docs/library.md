@@ -232,6 +232,19 @@ The app hands the files to the native core by their path, so the core reads them
 
 A session saved afterwards (**Save session**) is linked to the Library items it was made from. The details of each item list the sessions saved from it.
 
+## What stands out over many matches
+
+In the desktop app, choose two matches or more (or show a list of them) and press **Find what stands out in … matches**. 3DHeat then looks for what the [Insights](insights.md) panel finds in one load - strong places, deadly ground, players and weapons far above the others - over all of them, without opening any.
+
+- The matches are read one by one. A bar says how far it is; **Cancel** ends it at once. You can go on working, and close the Library: its status line, or a short note when it is done, leads back to the result.
+- It waits while a game runs, and says so.
+- The same match recorded twice counts once. People, teams, weapons and maps are told apart by their names, as in one load. With **Number teams by map side** on, the sides are lined up from where everybody started.
+- Click a finding for its details; **Open its matches** there loads those it rests on.
+- Matches not converted yet, without times or events, or that cannot be read are left out, and a line says how many.
+- What it needs does not grow without end: a single match at a time in the core, then the lists of people and names and the few rows the findings are judged from, up to 8 million rows and 2.9 million people (each counted once a match). What is past that is left out, and the line says so. Beside the app's data folder it keeps a temporary file, gone when the search ends; it stops before the disk has less than 10 GB free.
+
+The browser version has no core to put matches aside in; there the button says so. Open the matches together instead.
+
 ## Maps and levels
 
 The **Maps and levels** tab lists, per game:
