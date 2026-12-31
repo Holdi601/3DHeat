@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { circle } from '../../match/abilityArea';
 import { strongColour } from '../../figures/iconColour';
 import { shownAt, type AbilityFacts } from '../../match/abilityShown';
 import type { Use } from '../../match/abilityUses';
-import { groundOf, objectPath, rangeOf, type Where } from './abilityLook';
+import { fillsPicture, groundOf, objectPath, rangeOf, type Where } from './abilityLook';
 
 const use = (more: Partial<Use> = {}): Use => ({ person: 0, row: 0, time: 10, start: 9, ability: 'ember_ring', kind: 'ability', level: 1, target: '', placeRow: -1, at: [5, 0, 0], ...more });
 const facts: AbilityFacts = { name: 'Ember Ring', castRange: 8, duration: 4, area: { shape: 'circle', at: 'point', radius: 2 } };
@@ -44,5 +45,11 @@ describe('what the ability layer draws', () => {
     const px = [...Array(40).fill([90, 90, 90, 255]).flat(), ...Array(10).fill([20, 60, 180, 255]).flat()];
     expect(strongColour(px)).toMatch(/^rgb\(26 78 235\)$/);
     expect(strongColour(Array(40).fill([90, 90, 90, 255]).flat())).toBeNull();
+  });
+
+  it('hardly fills an area the camera stands in, so it does not colour everybody', () => {
+    const ring = circle([0, 0, 0], 10, 24);
+    expect(fillsPicture(ring, [0, 5, 5])).toBe(true);
+    expect(fillsPicture(ring, [0, 20, 20])).toBe(false);
   });
 });

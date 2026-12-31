@@ -17,7 +17,7 @@ import { useAnimationFrame, useEngine } from '../EngineContext';
 import { watchSize } from '../watchSize';
 import { labelsFrom, labelsWanted, type WorldLabel } from '../../session/videoLabels';
 import { nativeLabels } from '../../render/native/labels/layer';
-import { groundClass, groundOf, HIT_S, hitPath, objectPath, rangeOf, type Where, type WorldPath } from './abilityLook';
+import { fillsPicture, groundClass, groundOf, HIT_S, hitPath, objectPath, rangeOf, type Where, type WorldPath } from './abilityLook';
 import { cornersFor, lineEnds, linePath, targetPerson, videoLine, type Written } from './abilityDraw';
 import { labelRoom, TIER } from './labelRoom';
 import './abilityOverlay.css';
@@ -135,7 +135,7 @@ export function AbilityOverlay() {
           const far = project(...ground[ground.length >> 1]);
           // Far off fewer corners do; the video's lines are counted.
           const corners = cornersFor(mid && far ? 2 * Math.hypot(mid.x - far.x, mid.y - far.y) : Infinity);
-          line(corners < 48 ? (groundOf(s, where, scale, corners) ?? ground) : ground, groundClass(s), own);
+          line(corners < 48 ? (groundOf(s, where, scale, corners) ?? ground) : ground, `${groundClass(s)}${fillsPicture(ground, [eye.x, eye.y, eye.z]) ? ' ability-wide' : ''}`, own);
           if (wanted) sayLine(groundOf(s, where, scale, VIDEO_CORNERS) ?? ground, own);
         } else if (aimed) {
           const p = project(...aimed);

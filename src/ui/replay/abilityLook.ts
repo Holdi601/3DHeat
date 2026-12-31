@@ -53,6 +53,18 @@ export function groundClass(s: Shown): string {
   return `ability-area ability-${s.phase}${s.phase === 'cast' && s.since > READ_S ? ' ability-stays' : ''}`;
 }
 
+/**
+ * Whether an area is so near or so large that its colour would lie over the whole picture and everybody in it (the
+ * camera stands in it, or almost): its edge is drawn then, with hardly any fill.
+ */
+export function fillsPicture(ground: readonly Vec3[], eye: Vec3): boolean {
+  const a = ground[0];
+  const b = ground[ground.length >> 1];
+  const mid = a.map((v, i) => (v + b[i]) / 2) as unknown as Vec3;
+  const far = (p: Vec3) => Math.hypot(p[0] - mid[0], p[1] - mid[1], p[2] - mid[2]);
+  return far(a) > 0.75 * far(eye);
+}
+
 /** The ring of how far an ability can be cast, round its hero; null: not now, no range, or the whole map. */
 export function rangeOf(s: Shown, w: Where, scale: number, metre: number, corners: number): Vec3[] | null {
   if (s.range === null || s.since > RANGE_S || s.range * scale > RANGE_MOST_M * metre) return null;

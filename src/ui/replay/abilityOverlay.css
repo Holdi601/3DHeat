@@ -3,6 +3,7 @@
 .ability-overlay .ability-cast, .ability-overlay .ability-channel { fill: currentColor; fill-opacity: 0.16; }
 .ability-overlay .ability-channel { stroke-dasharray: 8 4; }
 .ability-overlay .ability-stays { fill-opacity: 0.06; stroke-opacity: 0.55; stroke-width: 1.5; }
+.ability-overlay .ability-wide { fill-opacity: 0.03; }
 .ability-overlay .ability-range { stroke-width: 1.5; stroke-dasharray: 1 6; stroke-linecap: round; stroke-opacity: 0.9; }
 .ability-overlay .ability-bolt { stroke-width: 5; stroke-linecap: round; }
 .ability-overlay .ability-shot { stroke-width: 2.5; stroke-linecap: round; }
