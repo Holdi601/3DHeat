@@ -106,3 +106,16 @@ describe('useSort', () => {
     expect(naturalDir({ id: 't', label: '', key: () => 1, kind: 'number', dir: 'asc' })).toBe('asc');
   });
 });
+
+describe('a list as a column of numbers', () => {
+  it('stays one through every sort: no object or pointer a line', () => {
+    const lines = Int32Array.from([0, 1, -1, 2]);
+    const down = sortList(lines as unknown as number[], null, 'text', 'desc');
+    expect(down).toBeInstanceOf(Int32Array);
+    expect([...down]).toEqual([2, -1, 1, 0]);
+    const names = ['b', 'c', 'a'];
+    const by = sortList(lines as unknown as number[], (l) => (l < 0 ? null : names[l]), 'text', 'asc');
+    expect(by).toBeInstanceOf(Int32Array);
+    expect([...by]).toEqual([2, 0, 1, -1]);
+  });
+});

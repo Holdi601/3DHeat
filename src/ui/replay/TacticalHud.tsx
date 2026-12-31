@@ -8,7 +8,7 @@ import { MotionModel, emptySample } from '../../figures/motion';
 import { formatValue } from './fields';
 import { unitsOf } from './units';
 import { unitCategory } from './objectType';
-import { defaultEventKinds, eventRows, unitsPerMetre } from './replayData';
+import { defaultKindsOf, eventRows, unitsPerMetre } from './replayData';
 import { eventWords } from './EventList';
 import { useRowsDataset } from './hooks';
 import { classifyEvent, feedFilter, isCut, latestEvents, nextShot, type DirectorEvent, type Shot } from './director';
@@ -36,10 +36,10 @@ function hudEvents(d: Dataset): HudEvent[] {
 function hudEventsOf(d: Dataset): HudEvent[] {
   const ev = eventRows(d);
   if (!ev) return [];
-  const keep = new Set(defaultEventKinds(ev.labels));
+  const keep = new Set(defaultKindsOf(ev));
   const out: HudEvent[] = [];
   for (let i = 0; i < ev.rows.length; i++) {
-    const label = ev.labels[i];
+    const label = ev.labels.at(i);
     if (!keep.has(label)) continue;
     out.push({
       time: d.time ? d.time[ev.rows[i]] : 0,

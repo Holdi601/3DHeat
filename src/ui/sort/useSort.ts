@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lang, useLang } from '../../i18n';
-import { orderOf, sortList, type SortDir, type SortKey, type SortKind } from './order';
+import { inOrder, orderOf, sortList, type SortDir, type SortKey, type SortKind } from './order';
 
 export type { SortDir, SortKind, SortKey } from './order';
 
@@ -162,7 +162,11 @@ function orderOffPage(keys: SortKey[], kind: SortKind, dir: SortDir, locale: str
  * `items` in `sort`'s order. `deps` are what the option's key reads besides the
  * item (a count worked out later, say), so the list re-sorts when they change.
  */
-export function useSorted<T>(items: readonly T[], sort: Sort<T>, deps: readonly unknown[] = []): readonly T[] {
+export function useSorted<T>(items: readonly T[], sort: Sort<T>, deps?: readonly unknown[]): readonly T[];
+/** A list of many lines as a column of their numbers. */
+export function useSorted(items: Int32Array, sort: Sort<number>, deps?: readonly unknown[]): ArrayLike<number>;
+export function useSorted<T>(list: ArrayLike<T>, sort: Sort<T>, deps: readonly unknown[] = []): ArrayLike<T> {
+  const items = list as readonly T[];
   const language = useLang();
   const { option, dir } = sort;
   const big = items.length > OFF_PAGE && option.key !== null;
@@ -176,12 +180,10 @@ export function useSorted<T>(items: readonly T[], sort: Sort<T>, deps: readonly 
     if (!big || !option.key) return;
     let live = true;
     const key = option.key;
-    const keys = items.map(key);
+    const keys = Array.from(items, (x) => key(x));
     void orderOffPage(keys, option.kind ?? 'text', dir, lang()).then((order) => {
       if (!live) return;
-      const out = new Array<T>(order.length);
-      for (let i = 0; i < order.length; i++) out[i] = items[order[i]];
-      setAway({ items, out });
+      setAway({ items, out: inOrder(items, order) });
     });
     return () => {
       live = false;

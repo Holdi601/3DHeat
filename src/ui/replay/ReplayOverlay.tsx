@@ -9,7 +9,7 @@ import { useInspectStore } from '../../state/inspectStore';
 import { rgbToCss, teamBaseColor } from '../../render/colors';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFrom, labelsWanted, type WorldLabel } from '../../session/videoLabels';
-import { defaultEventKinds, eventRowsSteps, eventWords, markedInView, unitsPerMetre, type EventRows } from './replayData';
+import { defaultKindsOf, eventRowsSteps, eventWords, markedInView, unitsPerMetre, wholeEvent, type EventRows } from './replayData';
 import { domainAt, wrongForDomain } from './kindFields';
 import { allFields, fieldName, fieldShort, fieldText, isNumeric, type FieldContext } from './fields';
 import { personAt, trackStart, unitsOf, unitsSoon, type Unit } from './units';
@@ -36,15 +36,16 @@ import { namedByCaster } from '../insights/cinemaStore';
 const EVENT_LETTER = 6.3;
 const EVENT_PAD = 12;
 const EVENT_ROW = 17;
-/** Each event row's words as written, made once (thousands of events go through a frame). */
+/** An event's words as written, made once per different event (thousands of events go through a frame). */
 const eventTexts = new WeakMap<EventRows, Map<number, string>>();
 function eventText(ev: EventRows, i: number): string {
   let m = eventTexts.get(ev);
   if (!m) eventTexts.set(ev, (m = new Map()));
-  let s = m.get(i);
+  const id = ev.labels.ids[i];
+  let s = m.get(id);
   if (s === undefined) {
-    const w = eventWords(ev.texts[i] ? `${ev.labels[i]}: ${ev.texts[i]}` : ev.labels[i]);
-    m.set(i, (s = w.length > 60 ? `${w.slice(0, 59)}…` : w));
+    const w = eventWords(wholeEvent(ev, i));
+    m.set(id, (s = w.length > 60 ? `${w.slice(0, 59)}…` : w));
   }
   return s;
 }
@@ -738,7 +739,7 @@ export function ReplayOverlay() {
     const ev = evSoon instanceof Promise ? null : evSoon.value;
     const cands = eventList.current;
     let inView = 0;
-    const chosen = r.eventKinds ?? (ev ? defaultKindsOf(ev.labels) : NO_KINDS);
+    const chosen = r.eventKinds ?? (ev ? defaultKindsOf(ev) : NO_KINDS);
     if (eventKinds.current.from !== chosen) eventKinds.current = { from: chosen, kinds: new Set(chosen.filter(markedInView)) };
     const kinds = eventKinds.current.kinds;
     if (ev && dataset.time && (!overlayed || r.overlayMarkers)) {
@@ -749,7 +750,7 @@ export function ReplayOverlay() {
         const row = ev.rows[i];
         const age = now - dataset.time[row];
         if (session >= 0 && dataset.sessionId && dataset.sessionId[row] !== session) continue;
-        if (!kinds.has(ev.labels[i])) continue;
+        if (!kinds.has(ev.labels.at(i))) continue;
         const words = eventText(ev, i);
         if (!engine.projectTo(dataset.px[row], dataset.py[row], dataset.pz[row], pt, view)) {
           if (wanted) said.push({ p: [dataset.px[row], dataset.py[row], dataset.pz[row]], t: words, g: 'replay-overlay', k: 'replay-event', tf: 'translate(-50%, -50%)', st: { opacity: String(1 - age / 10) } });
@@ -834,12 +835,6 @@ export function ReplayOverlay() {
 }
 
 const NO_KINDS: string[] = [];
-const kindCache = new WeakMap<string[], string[]>();
-function defaultKindsOf(labels: string[]): string[] {
-  let k = kindCache.get(labels);
-  if (!k) kindCache.set(labels, (k = defaultEventKinds(labels)));
-  return k;
-}
 
 /**
  * The live track under a canvas point: a label there, else the figure drawn there, else the nearest unit within reach.

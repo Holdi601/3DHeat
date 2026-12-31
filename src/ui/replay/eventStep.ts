@@ -15,7 +15,7 @@ import { useRaceStore } from '../../state/raceStore';
 import { useReplayStore } from '../../state/replayStore';
 import { useStore } from '../../state/store';
 import { toast } from '../shell/kit';
-import { defaultEventKinds, eventColumn, eventRows, eventRowsSteps, type EventRows } from './replayData';
+import { defaultKindsOf, eventColumn, eventRows, eventRowsSteps, type EventRows } from './replayData';
 import { flyTo } from './replayView';
 import { jump } from '../docks/jump';
 import { raceJump } from '../docks/lapStep';
@@ -30,7 +30,7 @@ type Of = Pick<Dataset, 'time' | 'sessionId'>;
 
 /** Whether event `i` is one the list shows, in the match played (`session` below 0: every match). */
 const shown = (d: Of, ev: EventRows, kinds: Set<string>, session: number, i: number) =>
-  kinds.has(ev.labels[i]) && (session < 0 || !d.sessionId || d.sessionId[ev.rows[i]] === session);
+  kinds.has(ev.labels.at(i)) && (session < 0 || !d.sessionId || d.sessionId[ev.rows[i]] === session);
 
 /** The first event row strictly after (or before) `at` of the kinds and match shown; -1 for none. */
 export function eventRowNear(d: Of, ev: EventRows, kinds: Set<string>, session: number, at: number, forward: boolean): number {
@@ -43,7 +43,7 @@ export function eventRowNear(d: Of, ev: EventRows, kinds: Set<string>, session: 
   return -1;
 }
 
-const kindsShown = (ev: EventRows) => new Set(useReplayStore.getState().eventKinds ?? defaultEventKinds(ev.labels));
+const kindsShown = (ev: EventRows) => new Set(useReplayStore.getState().eventKinds ?? defaultKindsOf(ev));
 
 /** The times of the events shown, in the match played, ascending. */
 export function shownEventTimes(): number[] {

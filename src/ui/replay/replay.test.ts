@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { braa, useReplayStore } from '../../state/replayStore';
-import { defaultEventKinds, eventBursts, eventRows, eventWords, markedInView, markerWords, trackName } from './replayData';
+import { linesOf } from './EventList';
+import { defaultEventKinds, defaultKindsOf, eventBurstsSteps, eventKinds, eventRows, eventWords, markedInView, markerWords, trackName, wholeEvent } from './replayData';
 import { teamName } from './replayView';
 import { personAt, prettyVehicle, sortUnits, unitsOf } from './units';
 import { allFields, formatValue } from './fields';
@@ -45,7 +46,7 @@ describe('debrief', () => {
     } as unknown as Dataset;
     const e = eventRows(d)!;
     expect(Array.from(e.rows)).toEqual([2, 0]);
-    expect(e.labels).toEqual(['TakenOff', 'Destroyed']);
+    expect(e.labels.all()).toEqual(['TakenOff', 'Destroyed']);
     expect(Array.from(e.persons)).toEqual([1, 0]);
   });
 
@@ -62,7 +63,7 @@ describe('debrief', () => {
     const e = eventRows(d)!;
     // The deploy is an event; the gadget's samples are not; a "drone" row of an operator is no drone sample.
     expect(Array.from(e.rows)).toEqual([0, 4]);
-    expect(e.labels).toEqual(['gadget_deploy', 'drone']);
+    expect(e.labels.all()).toEqual(['gadget_deploy', 'drone']);
   });
 
   it("takes Deadlock's running currency counts for samples, not events (22,000 chips a match)", () => {
@@ -72,7 +73,7 @@ describe('debrief', () => {
       personId: new Uint32Array([0, 0, 0]),
       attrs: [{ name: 'event', kind: 'category', data: new Uint32Array([0, 1, 2]), min: 0, max: 2, categories: ['currency_0', 'currency_3', 'kill'] }],
     } as unknown as Dataset;
-    expect(eventRows(d)!.labels).toEqual(['kill']);
+    expect(eventRows(d)!.labels.all()).toEqual(['kill']);
   });
 
   it("writes no word over a hero for what the figure and the abilities' layer show (casts, swings, states)", () => {
@@ -83,11 +84,31 @@ describe('debrief', () => {
       personId: new Uint32Array(names.length),
       attrs: [{ name: 'event', kind: 'category', data: Uint32Array.from(names, (_, i) => i), min: 0, max: names.length - 1, categories: names }],
     } as unknown as Dataset;
-    const labels = eventRows(d)!.labels;
+    const labels = eventRows(d)!.labels.all();
     expect(labels).not.toContain('ability_object');
     expect(labels.filter(markedInView)).toEqual(['kill']);
     // No ticks for them on the timeline either; a gadget put down keeps its own.
     expect(defaultEventKinds(labels)).toEqual(['gadget_deploy', 'kill']);
+  });
+
+  it('keeps millions of events as numbers: each different word once, no text or object an event', () => {
+    const names = ['position', 'Message: Hello', 'Message: Bye', 'kill'];
+    const n = 300_000;
+    const d = {
+      count: n,
+      time: Float32Array.from({ length: n }, (_, i) => i),
+      personId: new Uint32Array(n),
+      attrs: [{ name: 'event', kind: 'category', data: Uint32Array.from({ length: n }, (_, i) => 1 + (i % 3)), min: 0, max: 3, categories: names }],
+    } as unknown as Dataset;
+    const ev = eventRows(d)!;
+    expect(ev.rows.length).toBe(n);
+    expect(ev.labels.ids).toBeInstanceOf(Uint8Array);
+    expect(ev.texts.ids).toBe(ev.labels.ids);
+    expect(ev.labels.words.length + ev.texts.words.length).toBe(8);
+    expect([0, 1, 2].map((i) => wholeEvent(ev, i))).toEqual(['Message: Hello', 'Message: Bye', 'kill']);
+    const kinds = eventKinds(ev);
+    expect([kinds.names, [...kinds.counts]]).toEqual([['Message', 'kill'], [200_000, 100_000]]);
+    expect(defaultKindsOf(ev)).toEqual(['Message', 'kill']);
   });
 
   it('leaves the clicks, wounds, coins and purchases of a hero game out of the view; the clicks and coins out of the list too', () => {
@@ -105,7 +126,7 @@ describe('debrief', () => {
       personId: new Uint32Array(5),
       attrs: [{ name: 'event', kind: 'category', data: new Uint32Array([0, 1, 2, 3, 4]), min: 0, max: 4, categories: names }],
     } as unknown as Dataset;
-    const labels = eventRows(d)!.labels;
+    const labels = eventRows(d)!.labels.all();
     expect(labels).toEqual(['unit_start', 'unit_end', 'death']);
     expect(labels.filter(markedInView)).toEqual(['death']);
     expect(defaultEventKinds(labels)).toEqual(['death']);
@@ -233,14 +254,46 @@ describe('units', () => {
     const ev = eventRows(d)!;
     const idx = ev.rows.map((_, i) => i);
     const other = d.attrs.find((a) => a.name === 'other')!;
-    const bursts = eventBursts(d, ev, Array.from(idx), (i) => `${ev.persons[i]}|${other.categories![(other.data as Uint32Array)[ev.rows[i]]]}`);
-    expect(bursts.map((b) => [ev.labels[b.first], b.count])).toEqual([
+    const steps = eventBurstsSteps(d, ev, idx, (i) => ev.persons[i] * 1000 + (other.data as Uint32Array)[ev.rows[i]]);
+    let s = steps.next();
+    while (!s.done) s = steps.next();
+    const bursts = s.value;
+    expect(Array.from(bursts.first, (i, l) => [ev.labels.at(i), bursts.count[l]])).toEqual([
       ['shot', 3],
       ['death', 1],
     ]);
     expect(defaultEventKinds(['kill', 'explosion', 'flak', 'gun_shot', 'shot'])).toEqual(['kill', 'shot']);
     expect(markedInView('kill')).toBe(true);
     expect(markedInView('shot')).toBe(false);
+  });
+
+  it('keeps the event list of a tournament as columns, made a step at a time', () => {
+    const names = ['position', 'shot', 'kill', 'kill: again'];
+    const n = 200_000;
+    const d = {
+      count: n,
+      time: Float32Array.from({ length: n }, (_, i) => i),
+      personId: Uint32Array.from({ length: n }, (_, i) => i % 7),
+      attrs: [{ name: 'event', kind: 'category', data: Uint32Array.from({ length: n }, (_, i) => 1 + (i % 3)), min: 0, max: 3, categories: names }],
+    } as unknown as Dataset;
+    const ev = eventRows(d)!;
+    const steps = eventBurstsSteps(d, ev, ev.rows.slice(), (i) => ev.persons[i]);
+    let pieces = 1;
+    let s = steps.next();
+    for (; !s.done; s = steps.next()) pieces++;
+    expect(pieces).toBeGreaterThan(10);
+    // Each unit's own next event of a kind comes 21 s later: a line each.
+    expect(s.value.first).toBeInstanceOf(Uint32Array);
+    expect(s.value.first.length).toBe(n);
+    // Within 25 s they are bursts: one line a unit and kind.
+    const b = eventBurstsSteps(d, ev, ev.rows.slice(), (i) => ev.persons[i], 25);
+    let r = b.next();
+    while (!r.done) r = b.next();
+    expect(r.value.first.length).toBe(21);
+    expect(r.value.count.reduce((x, y) => x + y, 0)).toBe(n);
+    expect(r.value.span[0]).toBe(r.value.count[0] * 21 - 21);
+    // With the captures between, in time order.
+    expect([...linesOf(3, (l) => l * 10, [{ t: 5 }, { t: 40 }])]).toEqual([0, -1, 1, 2, -2]);
   });
 
   it('formats values metric and aviation', () => {

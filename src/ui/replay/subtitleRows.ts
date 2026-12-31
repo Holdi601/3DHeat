@@ -63,18 +63,21 @@ function* subtitleSteps(d: Dataset): SliceJob<Subtitle[]> {
     if (ev)
       for (let i = 0; i < ev.labels.length; i++) {
         if ((i & 4095) === 4095) yield;
-        const label = ev.labels[i];
+        const label = ev.labels.at(i);
         // The kind and its text, as `eventRows` splits "Kind: text"; a label it left whole split at its colon.
-        const colon = ev.texts[i] ? -1 : label.indexOf(':');
+        const colon = ev.texts.at(i) ? -1 : label.indexOf(':');
         const kind = (colon < 0 ? label : label.slice(0, colon)).trim();
-        const text = ev.texts[i] || (colon < 0 ? '' : label.slice(colon + 1).trim());
+        const text = ev.texts.at(i) || (colon < 0 ? '' : label.slice(colon + 1).trim());
         if (!SPOKEN.test(kind) || !text) continue;
         const row = ev.rows[i];
         out.push({ time: time[row], who: who(row), text, session: d.sessionId ? d.sessionId[row] : -1 });
       }
     // The rows whose event is one of words, for a column that is only sometimes chat.
     const spoken = new Set<number>();
-    if (ev) for (let i = 0; i < ev.labels.length; i++) if (SPOKEN.test(ev.labels[i].trim())) spoken.add(ev.rows[i]);
+    if (ev) {
+      const speaks = ev.labels.words.map((w) => SPOKEN.test(w.trim()));
+      if (speaks.includes(true)) for (let i = 0; i < ev.labels.length; i++) if (speaks[ev.labels.ids[i]]) spoken.add(ev.rows[i]);
+    }
     for (const a of d.attrs) {
       if (a.kind !== 'category' || !a.categories || !CHAT_COLUMN.test(a.name.trim())) continue;
       const ids = rowReader(a);

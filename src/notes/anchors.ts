@@ -25,7 +25,7 @@
  */
 
 import type { Dataset } from '../state/types';
-import { eventRows } from '../ui/replay/replayData';
+import { eventRows, wholeEvent } from '../ui/replay/replayData';
 import { unitsOf } from '../ui/replay/units';
 import { matchesOf } from '../match/matches';
 import type { Volume } from '../volumes/volume';
@@ -163,7 +163,7 @@ export function rowAnchor(d: Dataset, row: number): Anchor {
   const ev = eventRows(d);
   if (ev) {
     const i = lowerIndex(ev.rows, row);
-    if (i >= 0) return { kind: 'event', data: dataRef(d), row, sig: rowSig(d, row), event: ev.texts[i] ? `${ev.labels[i]}: ${ev.texts[i]}` : ev.labels[i] };
+    if (i >= 0) return { kind: 'event', data: dataRef(d), row, sig: rowSig(d, row), event: wholeEvent(ev, i) };
   }
   return { kind: 'row', data: dataRef(d), row, sig: rowSig(d, row) };
 }

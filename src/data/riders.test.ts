@@ -61,7 +61,7 @@ describe('who sits in what', () => {
     const at = (event: string) => d.attrs.find((a) => a.name === 'event')!.categories!.indexOf(event);
     expect([own![at('vehicle')], own![at('seated')], own![at('damaged')]]).toEqual([1, 1, 0]);
     expect(ids).not.toBeNull();
-    expect([...new Set(eventRows(d)!.labels)].sort()).toEqual(['damaged', 'killed', 'module']);
+    expect([...new Set(eventRows(d)!.labels.all())].sort()).toEqual(['damaged', 'killed', 'module']);
   });
 
   it('Arma Reforger: who hit it, which part went out and came back, what killed it', () => {

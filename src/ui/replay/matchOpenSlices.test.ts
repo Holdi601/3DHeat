@@ -5,6 +5,7 @@ import { sliceBudget, sliceFrame } from '../../data/slices';
 import type { Dataset } from '../../state/types';
 import { unitsOf, unitsSoon } from './units';
 import { eventKindsSteps } from './replayData';
+import { Words } from '../../data/words';
 
 /**
  * The Match tab opened as a big recording comes in: its panels and the frame took the units (50 ms), the matches
@@ -96,7 +97,8 @@ describe('the Match tab opened with the data', () => {
     expect(warm).toMatch(/yield\* eventRowsSteps\(/);
     expect(warm).toMatch(/yield\* eventKindsSteps\(/);
     const labels = Array.from({ length: 300_000 }, (_, i) => (i % 3 ? 'kill' : 'fire'));
-    const ev = { rows: new Uint32Array(labels.length), labels, texts: labels.map(() => ''), persons: new Int32Array(labels.length) };
+    const row = Uint32Array.from(labels, (_, i) => i);
+    const ev = { rows: new Uint32Array(labels.length), labels: Words.few(labels.length, row, labels), texts: Words.few(labels.length, row, labels.map(() => '')), persons: new Int32Array(labels.length) };
     const g = eventKindsSteps(ev);
     let yields = 0;
     let r = g.next();

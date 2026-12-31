@@ -7,6 +7,7 @@
 import { unitsPerMetreOf } from '../../data/worldUnits';
 import { sortByKeySteps } from '../../data/sortSteps';
 import type { Dataset } from '../../state/types';
+import { idsFor, Words } from '../../data/words';
 import { t } from '../../i18n';
 import { rowsOf } from '../../state/lineage';
 import { rowReader } from '../../data/packed';
@@ -45,11 +46,17 @@ export function trackName(d: Dataset, person: number, row: number): string {
 export interface EventRows {
   rows: Uint32Array;
   /** Each event's kind: the label, or its first word where the label is "Kind: text" (an ACMI event). */
-  labels: string[];
-  /** What the event says after its kind ("" for none): a message, a bookmark's note, a weapon's result. */
-  texts: string[];
+  labels: Words;
+  /** What the event says after its kind ("" for none): a message, a bookmark's note, a weapon's result. Same `ids` as `labels`. */
+  texts: Words;
   /** The person each event is about. */
   persons: Int32Array;
+}
+
+/** Event `i` as its column says it: "Kind: text", or the kind alone. */
+export function wholeEvent(ev: EventRows, i: number): string {
+  const text = ev.texts.at(i);
+  return text ? `${ev.labels.at(i)}: ${text}` : ev.labels.at(i);
 }
 
 const eventCache = new WeakMap<Dataset, EventRows | null>();
@@ -82,14 +89,22 @@ export function* eventKindsSteps(ev: EventRows): Generator<void, EventKinds, voi
   const at = new Map<string, number>();
   const ids = new Int32Array(ev.labels.length);
   const names: string[] = [];
+  // Several words may be one kind ("Message: ..."): each word's kind looked up once, not once an event.
+  const { ids: word, words } = ev.labels;
+  const kindOf = new Int32Array(words.length).fill(-1);
   for (let i = 0; i < ids.length; i++) {
     if ((i & (EVENT_STEP - 1)) === EVENT_STEP - 1) yield;
-    const l = ev.labels[i];
-    let k = at.get(l);
-    if (k === undefined) {
-      k = names.length;
-      at.set(l, k);
-      names.push(l);
+    const w = word[i];
+    let k = kindOf[w];
+    if (k < 0) {
+      const l = words[w];
+      k = at.get(l) ?? -1;
+      if (k < 0) {
+        k = names.length;
+        at.set(l, k);
+        names.push(l);
+      }
+      kindOf[w] = k;
     }
     ids[i] = k;
   }
@@ -220,19 +235,21 @@ export function* eventRowsSteps(d: Dataset): Generator<void, EventRows | null, v
   // "Message: Maverick has violated ATC directives" is a Message, its words apart: one kind, not one per text.
   const kinds = col.categories.map((c) => splitEvent(c));
   const n = sorted.length;
-  const labels: string[] = new Array(n);
-  const texts: string[] = new Array(n);
+  // The column's own number per event, and each number's kind and text once: millions of events are bytes, no texts each.
+  const word = idsFor(kinds.length, n);
   const persons = new Int32Array(n);
   const pid = d.personId;
   for (let k = 0; k < n; k++) {
     if ((k & (EVENT_STEP - 1)) === EVENT_STEP - 1) yield;
     const r = sorted[k];
-    const kind = kinds[ids(r)];
-    labels[k] = kind.kind;
-    texts[k] = kind.text;
+    word[k] = ids(r);
     persons[k] = pid ? pid[r] : -1;
   }
+  const labels = new Words(word, kinds.map((k) => k.kind));
+  const texts = new Words(word, kinds.map((k) => k.text));
   const out: EventRows = { rows: sorted, labels, texts, persons };
+  // The kinds with them: whoever has the events may ask for their kinds inside a frame.
+  yield* eventKindsSteps(out);
   eventCache.set(rowsOf(d), out);
   return out;
 }
@@ -283,40 +300,67 @@ export function markedInView(kind: string): boolean {
 }
 
 /** The kinds shown when the viewer has not chosen: all but the noisy ones. */
-export function defaultEventKinds(labels: string[]): string[] {
+export function defaultEventKinds(labels: readonly string[]): string[] {
   return [...new Set(labels)].filter((k) => !NOISY_EVENTS.test(k.trim()));
 }
 
-export interface EventBurst {
-  /** Index into `EventRows` of the first event. */
-  first: number;
-  /** How many events it stands for. */
-  count: number;
-  /** Seconds from the first to the last. */
-  span: number;
+/** `defaultEventKinds` of a set of events, by the kinds it has (`eventKinds`, worked out once). */
+export function defaultKindsOf(ev: EventRows): string[] {
+  let k = defaultsCache.get(ev);
+  if (!k) defaultsCache.set(ev, (k = defaultEventKinds(eventKinds(ev).names)));
+  return k;
+}
+const defaultsCache = new WeakMap<EventRows, string[]>();
+
+/** The event list's lines: per line its first event (an index into `EventRows`), how many it stands for and the seconds from the first to the last. */
+export interface EventBursts {
+  first: Uint32Array;
+  count: Uint32Array;
+  span: Float32Array;
 }
 
 /**
  * The event list's lines: consecutive events of one kind by one unit against
  * one other (a burst of hits, a stick of bombs) within `gap` seconds of each
- * other are one line. `idx` are indices into `ev`, in time order.
+ * other are one line. `idx` are indices into `ev`, in time order; `keyOf` says
+ * by whom against whom, as a number. In steps, and as columns: a tournament's
+ * list has a line for each of millions of shots.
  */
-export function eventBursts(d: Dataset, ev: EventRows, idx: number[], keyOf: (i: number) => string, gap = 3): EventBurst[] {
-  const out: EventBurst[] = [];
-  const open = new Map<string, { b: EventBurst; last: number }>();
-  for (const i of idx) {
-    const t = d.time ? d.time[ev.rows[i]] : 0;
-    const key = `${ev.labels[i]}|${ev.texts[i]}|${keyOf(i)}`;
-    const o = open.get(key);
-    if (o && t - o.last <= gap) {
-      o.b.count++;
-      o.b.span = t - (d.time ? d.time[ev.rows[o.b.first]] : 0);
-      o.last = t;
+export function* eventBurstsSteps(d: Dataset, ev: EventRows, idx: Uint32Array, keyOf: (i: number) => number, gap = 3): Generator<void, EventBursts, void> {
+  const n = idx.length;
+  const first = new Uint32Array(n);
+  const count = new Uint32Array(n);
+  const last = new Float64Array(n);
+  let lines = 0;
+  // The open line of each key, a map a word; two of the column's words may say the same.
+  const same = new Map<string, Map<number, number>>();
+  const open = ev.labels.words.map((w, k) => {
+    const said = `${w}|${ev.texts.words[k]}`;
+    let m = same.get(said);
+    if (!m) same.set(said, (m = new Map()));
+    return m;
+  });
+  const at = (i: number) => (d.time ? d.time[ev.rows[i]] : 0);
+  for (let k = 0; k < n; k++) {
+    if ((k & (BURST_STEP - 1)) === BURST_STEP - 1) yield;
+    const i = idx[k];
+    const t = at(i);
+    const key = keyOf(i);
+    const of = open[ev.labels.ids[i]];
+    const l = of.get(key);
+    if (l !== undefined && t - last[l] <= gap) {
+      count[l]++;
+      last[l] = t;
       continue;
     }
-    const b = { first: i, count: 1, span: 0 };
-    out.push(b);
-    open.set(key, { b, last: t });
+    first[lines] = i;
+    count[lines] = 1;
+    last[lines] = t;
+    of.set(key, lines++);
   }
-  return out;
+  const span = new Float32Array(lines);
+  for (let l = 0; l < lines; l++) span[l] = last[l] - at(first[l]);
+  return { first: first.slice(0, lines), count: count.slice(0, lines), span };
 }
+/** Events a step of `eventBurstsSteps` goes through: a millisecond or two. */
+const BURST_STEP = 1 << 14;

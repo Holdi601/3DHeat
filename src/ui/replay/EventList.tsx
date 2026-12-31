@@ -9,7 +9,7 @@ import { int, t } from '../../i18n';
 import { Check, Section } from '../controls';
 import { download, eventsCsv } from './stats';
 import { useEngine } from '../EngineContext';
-import { defaultEventKinds, eventBursts, eventKinds, eventRowsSteps, eventText, eventWords, type EventBurst, type EventRows } from './replayData';
+import { defaultKindsOf, eventBurstsSteps, eventKinds, eventRowsSteps, eventText, eventWords, wholeEvent, type EventBursts, type EventRows } from './replayData';
 import { useSoon, useSoonWith } from '../useSoon';
 import type { SliceJob } from '../../data/slices';
 import { clock, useRowsDataset, withHeights } from './hooks';
@@ -42,10 +42,11 @@ function textAt(a: AttributeColumn | undefined, row: number): string {
 export { eventWords };
 
 interface Listed {
-  all: number[];
-  bursts: EventBurst[];
+  /** Indices into the events. */
+  all: Uint32Array;
+  bursts: EventBursts;
 }
-const NO_LISTED: Listed = { all: [], bursts: [] };
+const NO_LISTED: Listed = { all: new Uint32Array(0), bursts: { first: new Uint32Array(0), count: new Uint32Array(0), span: new Float32Array(0) } };
 /** Events gone through between the steps of `listedSteps` (a millisecond or two). */
 const LIST_STEP = 1 << 14;
 
@@ -72,7 +73,8 @@ function* listedSteps(
   // A flag per kind, tested by the event's kind number (`eventKinds`).
   const kinds = eventKinds(events);
   const wanted = Uint8Array.from(kinds.names, (n) => (kindSet.has(n) ? 1 : 0));
-  const out: number[] = [];
+  const out = new Uint32Array(events.rows.length);
+  let n = 0;
   for (let i = 0; i < events.rows.length; i++) {
     if (i && i % LIST_STEP === 0) yield;
     if (!wanted[kinds.ids[i]]) continue;
@@ -84,12 +86,16 @@ function* listedSteps(
       const p = events.persons[i];
       if (p < 0 || index.units[index.personUnit[p]]?.key !== unitKey) continue;
     }
-    out.push(i);
+    out[n++] = i;
   }
   yield;
   // A burst of the same by the same against the same is one line.
   const other = attr(dataset, 'other');
-  return { all: out, bursts: eventBursts(dataset, events, out, (i) => `${events.persons[i] >= 0 ? index.personUnit[events.persons[i]] : -1}|${textAt(other, events.rows[i])}`) };
+  const against = other?.categories ? rowReader(other) : () => 0;
+  const others = (other?.categories?.length ?? 0) + 1;
+  const all = out.slice(0, n);
+  const bursts = yield* eventBurstsSteps(dataset, events, all, (i) => ((events.persons[i] >= 0 ? index.personUnit[events.persons[i]] : -1) + 1) * others + against(events.rows[i]));
+  return { all, bursts };
 }
 
 /**
@@ -154,7 +160,7 @@ export function EventList() {
     return sortUnits(index.units.filter((u) => keys.has(u.key)));
   }, [events, index]);
 
-  const defaults = useMemo(() => [...(events ? defaultEventKinds(events.labels) : []), ...(captures.length ? [CAPTURE] : [])], [events, captures.length]);
+  const defaults = useMemo(() => [...(events ? defaultKindsOf(events) : []), ...(captures.length ? [CAPTURE] : [])], [events, captures.length]);
   const effective = kinds ?? defaults;
 
   const pauseOnEvent = useReplayStore((s) => s.pauseOnEvent);
@@ -183,24 +189,24 @@ export function EventList() {
   const kindChips = useSorted(counts, kindSort);
   // Every line in time order, the sort then; the list puts those in sight on the page (`WindowedList`).
   const merged = useMemo(
-    () => (dataset?.time && events ? mergeByTime<EventBurst, CaptureMark>(shown, (b) => dataset.time![events.rows[b.first]], capturesShown, (c) => c.t) : []),
+    () => (dataset?.time && events ? linesOf(shown.first.length, (l) => dataset.time![events.rows[shown.first[l]]], capturesShown) : new Int32Array(0)),
     [dataset, events, shown, capturesShown],
   );
-  const sort = useSort<EventBurst | CaptureMark>(
+  const sort = useSort<number>(
     'replay.events',
     [
       { id: 'time', label: t('ui.sort.time'), key: null },
-      { id: 'kind', label: t('ui.sort.kind'), key: (x) => ('zone' in x ? t('objectives.events.chip') : events ? eventWords(events.labels[x.first]) : null) },
+      { id: 'kind', label: t('ui.sort.kind'), key: (x) => (x < 0 ? t('objectives.events.chip') : events ? eventWords(events.labels.at(shown.first[x])) : null) },
       {
         id: 'player',
         label: t('ui.sort.player'),
         key: (x) => {
-          if ('zone' in x || !events || !index) return null;
-          const p = events.persons[x.first];
+          if (x < 0 || !events || !index) return null;
+          const p = events.persons[shown.first[x]];
           return p >= 0 ? index.units[index.personUnit[p]]?.name : null;
         },
       },
-      { id: 'count', label: t('ui.sort.count'), key: (x) => ('zone' in x ? 1 : x.count), kind: 'number' },
+      { id: 'count', label: t('ui.sort.count'), key: (x) => (x < 0 ? 1 : shown.count[x]), kind: 'number' },
     ],
     'time',
   );
@@ -225,7 +231,7 @@ export function EventList() {
   };
 
   return (
-    <Section title={t('replay.events.title')} defaultOpen right={<span className="count">{int(shown.length + capturesShown.length)}</span>}>
+    <Section title={t('replay.events.title')} defaultOpen right={<span className="count">{int(shown.first.length + capturesShown.length)}</span>}>
       {counts.length > 1 && <SortControl sort={kindSort} />}
       <div className="chips">
         {kindChips.map(([k, n]) => (
@@ -264,12 +270,12 @@ export function EventList() {
             download(
               `${dataset.name.replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '_')}.events.csv`,
               eventsCsv(
-                listed.all.map((i) => {
+                Array.from(listed.all, (i) => {
                   const row = events.rows[i];
                   const p = events.persons[i];
                   return {
                     time: time[row] - start,
-                    event: events.texts[i] ? `${events.labels[i]}: ${events.texts[i]}` : events.labels[i],
+                    event: wholeEvent(events, i),
                     unit: p >= 0 ? (index.units[index.personUnit[p]]?.name ?? '') : '',
                     other: partyName(dataset, textAt(other, row), known),
                     weapon: textAt(weaponName, row).trim() || textAt(weapon, row),
@@ -287,8 +293,8 @@ export function EventList() {
         className="replay-events event-list"
         items={lines}
         row={(item) => {
-          if ('zone' in item) {
-            const c = item;
+          if (item < 0) {
+            const c = capturesShown[-1 - item];
             return (
               <button
                 key={`capture-${c.match}-${c.zone}-${c.t}`}
@@ -305,12 +311,12 @@ export function EventList() {
               </button>
             );
           }
-          const b = item;
-          const i = b.first;
+          const i = shown.first[item];
+          const many = shown.count[item];
           const row = events.rows[i];
           const p = events.persons[i];
           const u = p >= 0 ? index.units[index.personUnit[p]] : undefined;
-          const extra = [eventText(events.texts[i]), textAt(weaponName, row).trim() || textAt(weapon, row), partyName(dataset, textAt(other, row), known)].filter(Boolean);
+          const extra = [eventText(events.texts.at(i)), textAt(weaponName, row).trim() || textAt(weapon, row), partyName(dataset, textAt(other, row), known)].filter(Boolean);
           return (
             <button
               key={row}
@@ -323,8 +329,8 @@ export function EventList() {
             >
               <span>{clock(time[row] - start)}</span>
               <span>
-                <b translate="no">{eventWords(events.labels[i])}</b>
-                {b.count > 1 && <span className="burst"> ×{int(b.count)}</span>}
+                <b translate="no">{eventWords(events.labels.at(i))}</b>
+                {many > 1 && <span className="burst"> ×{int(many)}</span>}
                 {u ? ` · ${u.name}` : ''}
                 {extra.length ? <span className="dim"> · {extra.join(' · ')}</span> : null}
                 <NoteBadge anchor={`row:${dkey}:${row}`} still />
@@ -333,19 +339,16 @@ export function EventList() {
           );
         }}
       />
-      {shown.length === 0 && capturesShown.length === 0 && <div className="hint">{t('replay.events.none')}</div>}
+      {shown.first.length === 0 && capturesShown.length === 0 && <div className="hint">{t('replay.events.none')}</div>}
     </Section>
   );
 }
 
-/** Two lists, each in time order, as one in time order. */
-function mergeByTime<A, B>(a: A[], ta: (x: A) => number, b: B[], tb: (x: B) => number): (A | B)[] {
-  const out: (A | B)[] = [];
+/** The bursts and the captures, each in time order, as one list in time order: a burst's number, or -1 - n for capture n. */
+export function linesOf(bursts: number, time: (l: number) => number, captures: readonly { t: number }[]): Int32Array {
+  const out = new Int32Array(bursts + captures.length);
   let i = 0;
   let j = 0;
-  while (i < a.length || j < b.length) {
-    if (j >= b.length || (i < a.length && ta(a[i]) <= tb(b[j]))) out.push(a[i++]);
-    else out.push(b[j++]);
-  }
+  for (let k = 0; k < out.length; k++) out[k] = j >= captures.length || (i < bursts && time(i) <= captures[j].t) ? i++ : -1 - j++;
   return out;
 }

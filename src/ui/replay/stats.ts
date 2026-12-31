@@ -288,7 +288,7 @@ export function computeStats(
       const p = ev.persons[i];
       const u = p >= 0 ? index.units[index.personUnit[p]] : undefined;
       const otherText = textAt(other, row).trim();
-      const role = eventRole(ev.labels[i], !!otherText);
+      const role = eventRole(ev.labels.at(i), !!otherText);
       if (!role || !u || isRecording(d, u)) continue;
       // A weapon's own events (its impact, its end) are not its launcher's.
       if (u.kind === 'weapon' && role !== 'hit') continue;

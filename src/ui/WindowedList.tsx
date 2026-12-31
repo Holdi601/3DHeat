@@ -7,7 +7,7 @@ import { Windowed } from './windowed';
  * rows out of sight cost the frame that made them, and every collection of
  * the page's memory for as long as they stood there.
  */
-export function WindowedList<T>({ items, row, className, block = 20, guess = 20 }: { items: readonly T[]; row: (item: T, index: number) => ReactNode; className?: string; block?: number; guess?: number }) {
+export function WindowedList<T>({ items, row, className, block = 20, guess = 20 }: { items: ArrayLike<T>; row: (item: T, index: number) => ReactNode; className?: string; block?: number; guess?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const top = useRef(0);
   const view = useRef(300);

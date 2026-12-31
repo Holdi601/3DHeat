@@ -7,7 +7,7 @@
 import { ownText } from './ownText';
 
 /** Room for `n` ids of `words` texts, in as few bytes as those need. */
-const idsFor = (words: number, n: number) => (words <= 256 ? new Uint8Array(n) : words <= 65_536 ? new Uint16Array(n) : new Uint32Array(n));
+export const idsFor = (words: number, n: number) => (words <= 256 ? new Uint8Array(n) : words <= 65_536 ? new Uint16Array(n) : new Uint32Array(n));
 
 export class Words {
   constructor(

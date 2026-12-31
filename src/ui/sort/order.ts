@@ -72,6 +72,16 @@ export function orderOf(keys: ArrayLike<SortKey>, kind: SortKind, dir: SortDir, 
   return idx;
 }
 
+/** `items` in `order`, as the same kind of list: a column of numbers stays one (a list of millions of lines keeps no object a line). */
+export function inOrder<T>(items: readonly T[], order: ArrayLike<number>): T[] {
+  const out = (isColumn(items) ? new Int32Array(order.length) : new Array<T>(order.length)) as T[];
+  for (let i = 0; i < order.length; i++) out[i] = items[order[i]];
+  return out;
+}
+
+/** Whether a list is a column of numbers rather than an array: `useSorted` and `sortList` take both. */
+const isColumn = (items: unknown): boolean => items instanceof Int32Array;
+
 /** `items` in the order `orderOf` gives their keys. */
 export function sortList<T>(
   items: readonly T[],
@@ -80,9 +90,6 @@ export function sortList<T>(
   dir: SortDir,
   locale = 'en',
 ): T[] {
-  if (!key) return dir === 'desc' ? [...items].reverse() : [...items];
-  const order = orderOf(items.map(key), kind, dir, locale);
-  const out = new Array<T>(order.length);
-  for (let i = 0; i < order.length; i++) out[i] = items[order[i]];
-  return out;
+  if (!key) return dir === 'desc' ? items.slice().reverse() : items.slice();
+  return inOrder(items, orderOf(Array.from(items, (x) => key(x)), kind, dir, locale));
 }

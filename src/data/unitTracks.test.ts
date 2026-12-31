@@ -317,9 +317,9 @@ describe('a ship\'s squadrons and torpedoes as units of their own', () => {
 
   it('takes a unit\'s samples for samples: no event mark for each, its start and end events', () => {
     const ev = eventRows(dataset())!;
-    expect(ev.labels).not.toContain('unit');
-    expect(ev.labels).toContain('unit_start');
-    expect(ev.labels).toContain('drop');
+    expect(ev.labels.all()).not.toContain('unit');
+    expect(ev.labels.all()).toContain('unit_start');
+    expect(ev.labels.all()).toContain('drop');
     expect(eventKindOf('unit')).toBe('position');
     expect(eventKindOf('unit_start')).toBe('spawn');
     expect(eventKindOf('unit_end')).toBe('despawn');

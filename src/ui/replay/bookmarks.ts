@@ -9,7 +9,7 @@
 import { create } from 'zustand';
 import type { Dataset } from '../../state/types';
 import type { FollowMode } from '../../state/replayStore';
-import { eventRowsSteps } from './replayData';
+import { eventRowsSteps, wholeEvent } from './replayData';
 import { ghostRowsSteps } from '../../data/deaths';
 import { FRAME_MARK, mirroredGame } from '../../data/frames';
 import { turnedBookmark } from '../../data/keptPlaces';
@@ -89,7 +89,7 @@ export function* autoBookmarksSteps(d: Dataset): Generator<void, AutoBookmark[],
     const kinds = new Map<string, AutoKind | null>();
     for (let i = 0; i < ev.rows.length; i++) {
       if ((i & 0x7fff) === 0x7fff) yield;
-      const l = ev.labels[i];
+      const l = ev.labels.at(i);
       let kind = kinds.get(l);
       if (kind === undefined) kinds.set(l, (kind = autoKind(l)));
       if (!kind) continue;
@@ -102,7 +102,7 @@ export function* autoBookmarksSteps(d: Dataset): Generator<void, AutoBookmark[],
         if (was !== undefined && Math.abs(t - was) < 3) continue;
         lastDeath.set(p, t);
       }
-      out.push({ kind, time: t, row, label: ev.texts[i] ? `${ev.labels[i]}: ${ev.texts[i]}` : ev.labels[i] });
+      out.push({ kind, time: t, row, label: wholeEvent(ev, i) });
     }
   }
   autoCache.set(rowsOf(d), out);

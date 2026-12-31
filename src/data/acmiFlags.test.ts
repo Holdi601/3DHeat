@@ -8,7 +8,7 @@ import { isGreyed, isShown, visWords, withHidden } from '../render/gpuTracks/vis
 import { hiddenAt } from './acmiFlags';
 import { sliceBudget, sliceFrame } from './slices';
 import { MotionModel } from '../figures/motion';
-import { defaultEventKinds, eventRows, eventText, splitEvent } from '../ui/replay/replayData';
+import { defaultKindsOf, eventRows, eventText, splitEvent } from '../ui/replay/replayData';
 import { recordingInfo } from '../ui/match/RecordingInfo';
 
 interface Row {
@@ -187,9 +187,9 @@ describe('ACMI events', () => {
     const rows: Row[] = ev.map((e, i) => ({ p: 0, t: i, event: e }));
     const ds = dataset(rows, 1);
     const er = eventRows(ds)!;
-    expect(er.labels).toEqual(['Message', 'Message', 'Bookmark', 'Debug', 'Timeout', 'LeftArea', 'Removed']);
-    expect(er.texts[0]).toBe('Hello');
-    expect(defaultEventKinds(er.labels)).toEqual(['Message', 'Bookmark', 'Timeout', 'LeftArea']);
+    expect(er.labels.all()).toEqual(['Message', 'Message', 'Bookmark', 'Debug', 'Timeout', 'LeftArea', 'Removed']);
+    expect(er.texts.at(0)).toBe('Hello');
+    expect(defaultKindsOf(er)).toEqual(['Message', 'Bookmark', 'Timeout', 'LeftArea']);
   });
 
   it('ends an object at LeftArea with its text', () => {

@@ -237,7 +237,7 @@ function killPlace(d: Dataset, time: number, victim: string): { x: number; y: nu
     if (dt > 1) continue;
     const u = ev.persons[i] >= 0 ? index.units[index.personUnit[ev.persons[i]]] : null;
     const named = u && (u.name === victim || u.key === victim);
-    const score = dt + (named ? 0 : 1) + (/death|destroy|kill/i.test(ev.labels[i]) ? 0 : 0.5);
+    const score = dt + (named ? 0 : 1) + (/death|destroy|kill/i.test(ev.labels.at(i)) ? 0 : 0.5);
     if (score < bestScore) {
       bestScore = score;
       best = row;
