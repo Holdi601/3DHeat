@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "셰이더에서 적용되므로 데이터셋 크기에 상관없이 다음 프레임에 바로 반영됩니다.",
   "heat.filterPanel.clearAll": "모든 필터 지우기",
   "heat.filterPanel.reset": "{column} 초기화",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(비어 있음)",
   "heat.filterPanel.all": "전체",
   "heat.filterPanel.none": "없음",

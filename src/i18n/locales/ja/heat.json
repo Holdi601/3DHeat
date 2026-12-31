@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "シェーダー内で適用されるので、データセットの大きさにかかわらず次のフレームで反映されます。",
   "heat.filterPanel.clearAll": "すべてのフィルターをクリア",
   "heat.filterPanel.reset": "{column}をリセット",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "（空）",
   "heat.filterPanel.all": "すべて",
   "heat.filterPanel.none": "なし",

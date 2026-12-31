@@ -107,6 +107,8 @@
   "heat.filterPanel.hint": "Appliqués dans le shader : ils prennent effet dès l’image suivante, quelle que soit la taille du jeu de données.",
   "heat.filterPanel.clearAll": "Effacer tous les filtres",
   "heat.filterPanel.reset": "Réinitialiser {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(vide)",
   "heat.filterPanel.all": "Tout",
   "heat.filterPanel.none": "Aucun",

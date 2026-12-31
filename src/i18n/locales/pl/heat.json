@@ -107,6 +107,8 @@
   "heat.filterPanel.hint": "Stosowane w shaderze, więc działają już w następnej klatce przy dowolnym rozmiarze zbioru danych.",
   "heat.filterPanel.clearAll": "Wyczyść wszystkie filtry",
   "heat.filterPanel.reset": "Resetuj {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(puste)",
   "heat.filterPanel.all": "Wszystkie",
   "heat.filterPanel.none": "Żadne",

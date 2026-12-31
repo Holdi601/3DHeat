@@ -107,6 +107,8 @@
   "heat.filterPanel.hint": "Tillämpas i shadern, så de slår igenom i nästa bildruta oavsett datamängdens storlek.",
   "heat.filterPanel.clearAll": "Rensa alla filter",
   "heat.filterPanel.reset": "Återställ {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(tomt)",
   "heat.filterPanel.all": "Alla",
   "heat.filterPanel.none": "Inga",

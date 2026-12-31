@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "Се применуваат во шејдерот, па делуваат уште во следниот кадар, при која било големина на податоците.",
   "heat.filterPanel.clearAll": "Исчисти ги сите филтри",
   "heat.filterPanel.reset": "Ресетирај {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(празно)",
   "heat.filterPanel.all": "Сите",
   "heat.filterPanel.none": "Ниеден",

@@ -107,6 +107,8 @@
   "heat.filterPanel.hint": "Toegepast in de shader, dus ze werken bij elke datasetgrootte al in het volgende frame.",
   "heat.filterPanel.clearAll": "Alle filters wissen",
   "heat.filterPanel.reset": "{column} herstellen",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(leeg)",
   "heat.filterPanel.all": "Alle",
   "heat.filterPanel.none": "Geen",

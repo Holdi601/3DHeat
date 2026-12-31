@@ -107,6 +107,8 @@
   "heat.filterPanel.hint": "Aplicados no shader, por isso têm efeito no fotograma seguinte com qualquer tamanho de dados.",
   "heat.filterPanel.clearAll": "Limpar todos os filtros",
   "heat.filterPanel.reset": "Repor {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(vazio)",
   "heat.filterPanel.all": "Todos",
   "heat.filterPanel.none": "Nenhum",

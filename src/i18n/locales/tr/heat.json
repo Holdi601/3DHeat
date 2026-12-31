@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "Gölgelendiricide uygulanır; bu yüzden her veri kümesi boyutunda bir sonraki karede etkili olur.",
   "heat.filterPanel.clearAll": "Tüm filtreleri temizle",
   "heat.filterPanel.reset": "{column} sütununu sıfırla",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(boş)",
   "heat.filterPanel.all": "Tümü",
   "heat.filterPanel.none": "Hiçbiri",

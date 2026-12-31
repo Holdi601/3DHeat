@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "Uplatňujú sa v shaderi, takže sa prejavia v nasledujúcej snímke pri akejkoľvek veľkosti dátovej sady.",
   "heat.filterPanel.clearAll": "Zrušiť všetky filtre",
   "heat.filterPanel.reset": "Obnoviť {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(prázdne)",
   "heat.filterPanel.all": "Všetko",
   "heat.filterPanel.none": "Nič",

@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "Curtha i bhfeidhm sa scáthóir, mar sin téann siad i bhfeidhm ar an gcéad fhráma eile, is cuma cé chomh mór is atá an tacar sonraí.",
   "heat.filterPanel.clearAll": "Glan na scagairí go léir",
   "heat.filterPanel.reset": "Athshocraigh {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(folamh)",
   "heat.filterPanel.all": "Uile",
   "heat.filterPanel.none": "Dada",

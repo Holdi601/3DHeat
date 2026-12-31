@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "S'apliquen al shader, així que tenen efecte al fotograma següent sigui quina sigui la mida del conjunt de dades.",
   "heat.filterPanel.clearAll": "Esborra tots els filtres",
   "heat.filterPanel.reset": "Restableix {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(buit)",
   "heat.filterPanel.all": "Tots",
   "heat.filterPanel.none": "Cap",

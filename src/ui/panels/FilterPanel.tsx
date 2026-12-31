@@ -4,6 +4,7 @@ import { useStore } from '../../state/store';
 import { CANON, isCanonical } from '../../data/canonical';
 import { END_REASON, outcomeKind, ROUND_NUMBER } from '../../data/outcome';
 import { valueLabel } from '../../data/valueWords';
+import { filterIds } from '../../render/filterTables';
 export { valueLabel };
 import { activeFilterFlags } from '../../render/filterTables';
 import { retryColumn, useColumnStore, type ColumnEntry } from '../../data/columnStore';
@@ -279,6 +280,7 @@ export function FilterRow({
   if (attr.kind === 'number') {
     const min = spec && spec.kind === 'range' ? spec.min : attr.min;
     const max = spec && spec.kind === 'range' ? spec.max : attr.max;
+    const picks = roundPicks(attr);
     const span = attr.max - attr.min || 1;
     // Round 3 is a whole number: no slider stops at 3.24.
     const whole = ROUND_NUMBER.test(attr.name.trim());
@@ -338,6 +340,7 @@ export function FilterRow({
             }
           />
         </div>
+        {picks && <RoundPick attr={attr} values={picks} spec={spec} onChange={onChange} />}
         {active && (
           <button className="del" onClick={() => onChange(null)}>
             {t('heat.filterPanel.reset', { column: title })}
@@ -348,6 +351,52 @@ export function FilterRow({
   }
 
   return <CategoryRow attr={attr} spec={spec} title={title} onChange={onChange} />;
+}
+
+/** The most rounds offered one by one; a column of more is picked by its from-to alone. */
+const ROUND_PICKS = 60;
+
+/** The round numbers of a round column, to pick one by one (DESIGN.md no. 36); null for any other column. */
+export function roundPicks(attr: Pick<AttributeColumn, 'name' | 'kind' | 'min' | 'max'>): number[] | null {
+  if (attr.kind !== 'number' || !ROUND_NUMBER.test(attr.name.trim()) || !filterIds({ ...attr, categories: undefined })) return null;
+  if (attr.max - attr.min + 1 > ROUND_PICKS) return null;
+  return Array.from({ length: attr.max - attr.min + 1 }, (_, i) => attr.min + i);
+}
+
+/** The rounds a filter lets through: picked one by one, or a from-to; null for every round. */
+export function roundsLetThrough(spec: FilterSpec | undefined, values: readonly number[]): number[] | null {
+  if (!spec) return null;
+  if (spec.kind === 'categories') return values.filter((v) => spec.allowed.includes(v));
+  if (spec.kind === 'range') return values.filter((v) => v >= spec.min && v <= spec.max);
+  return null;
+}
+
+/** The next filter after a click on round `v`: on or off; every round on or none is no filter. Shift: from the last picked to `v`. */
+export function toggleRound(column: string, spec: FilterSpec | undefined, values: readonly number[], v: number, span = false): FilterSpec | null {
+  const now = roundsLetThrough(spec, values) ?? [];
+  let next: number[];
+  if (span && now.length) {
+    const last = now[now.length - 1];
+    const [a, b] = last < v ? [last, v] : [v, last];
+    next = [...new Set([...now, ...values.filter((x) => x >= a && x <= b)])];
+  } else next = now.includes(v) ? now.filter((x) => x !== v) : [...now, v];
+  next.sort((a, b) => a - b);
+  if (!next.length || next.length === values.length) return null;
+  return { kind: 'categories', column, allowed: next };
+}
+
+/** One button per round: 3 and 7 together, not only from-to (DESIGN.md no. 36). */
+function RoundPick({ attr, values, spec, onChange }: { attr: AttributeColumn; values: number[]; spec: FilterSpec | undefined; onChange: (next: FilterSpec | null) => void }) {
+  const through = new Set(roundsLetThrough(spec, values) ?? []);
+  return (
+    <div className="round-pick" role="group" aria-label={t('heat.filterPanel.roundPick')} title={t('heat.filterPanel.roundPickTitle')} data-testid="round-pick">
+      {values.map((v) => (
+        <button key={v} type="button" className={through.has(v) ? 'on' : ''} aria-pressed={through.has(v)} onClick={(e) => onChange(toggleRound(attr.name, spec, values, v, e.shiftKey))}>
+          {int(v)}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 /** A category column's values to tick, sorted by name, by rows or as the data lists them. */

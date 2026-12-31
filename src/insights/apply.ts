@@ -11,6 +11,7 @@ import type { Dataset, FilterSpec } from '../state/types';
 import { useVolumeStore } from '../volumes/store';
 import type { Insight, InsightFilter } from './types';
 import { fitInsight } from './fit';
+import { filterIds } from '../render/filterTables';
 
 interface Framer {
   frameAround(x: number, y: number, z: number, radius: number): void;
@@ -19,7 +20,13 @@ interface Framer {
 /** An insight filter as the viewer's filter; null when the data lacks the column or every value. */
 export function toFilterSpec(ds: Dataset, f: InsightFilter): FilterSpec | null {
   if (f.by === 'category') {
-    const cats = ds.attrs.find((a) => a.name === f.column)?.categories;
+    const col = ds.attrs.find((a) => a.name === f.column);
+    const cats = col?.categories;
+    // Single values of a whole-number column (rounds 3 and 7) travel as their numbers written out.
+    if (col && !cats && filterIds(col) > 0) {
+      const allowed = f.values.map(Number).filter((v) => Number.isInteger(v) && v >= 0 && v < filterIds(col));
+      return allowed.length ? { kind: 'categories', column: f.column, allowed } : null;
+    }
     if (!cats) return null;
     const allowed = cats.flatMap((c, i) => (f.values.includes(c) ? [i] : []));
     return allowed.length ? { kind: 'categories', column: f.column, allowed } : null;

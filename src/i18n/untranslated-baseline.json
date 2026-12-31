@@ -2522,6 +2522,8 @@
     "heat.cameraPose.yaw": "el mt no tr",
     "heat.cameraPose.pitch": "el mt no tr",
     "heat.datasetPanel.loaded": "be bg bs ca cs el et fi ga hr hu is ja ko lb lt lv mk mt no ro ru sk sl sq sr tr uk zh zh-Hant",
+    "heat.filterPanel.roundPick": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "heat.filterPanel.roundPickTitle": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "heat.filterPanel.all": "lb",
     "heat.filterPanel.col.round": "it ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "heat.filterPanel.reason.draw": "mt",

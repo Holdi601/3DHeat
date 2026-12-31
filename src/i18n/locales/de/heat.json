@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "Wird im Shader angewendet und wirkt daher bei jeder Datensatzgröße schon im nächsten Frame.",
   "heat.filterPanel.clearAll": "Alle Filter entfernen",
   "heat.filterPanel.reset": "{column} zurücksetzen",
+  "heat.filterPanel.roundPick": "Runden einzeln",
+  "heat.filterPanel.roundPickTitle": "Klick: eine Runde dazu oder weg (3 und 7 zusammen). Umschalt-Klick: alle bis hierher.",
   "heat.filterPanel.empty": "(leer)",
   "heat.filterPanel.all": "Alle",
   "heat.filterPanel.none": "Keine",

@@ -25,6 +25,7 @@ export function filterWords(d: Dataset, f: FilterSpec): string {
   if (f.kind === 'range') return `${f.column}: ${num(f.min, 1)} – ${num(f.max, 1)}`;
   if (f.kind === 'categories') {
     const col = d.attrs.find((a) => a.name === f.column);
+    if (col && !col.categories) return `${f.column}: ${few(f.allowed.map((v) => int(v))) || '—'}`;
     return `${f.column}: ${few(f.allowed.map((i) => (col?.categories?.[i] ? valueLabel(f.column, col.categories[i]) : '—'))) || '—'}`;
   }
   const labels = f.kind === 'teams' ? d.teamLabels : d.personLabels;

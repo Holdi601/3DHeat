@@ -2629,3 +2629,23 @@ html.native-viewport .stage {
 .number-unit > span {
   color: var(--text-dim);
 }
+
+/* DESIGN.md no. 36: single rounds picked one by one (3 and 7 together), under the round's from-to. */
+.round-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 4px 0;
+}
+
+.round-pick > button {
+  min-width: 26px;
+  padding: 1px 4px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.round-pick > button.on {
+  border-color: var(--accent);
+  background: var(--accent-fill-strong, color-mix(in srgb, var(--accent) 22%, transparent));
+}

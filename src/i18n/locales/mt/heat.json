@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "Applikati fix-shader, għalhekk jidħlu fis-seħħ fil-frame li jmiss, ikun x'ikun id-daqs tad-dataset.",
   "heat.filterPanel.clearAll": "Neħħi l-filtri kollha",
   "heat.filterPanel.reset": "Irrisettja {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(vojt)",
   "heat.filterPanel.all": "Kollha",
   "heat.filterPanel.none": "Xejn",

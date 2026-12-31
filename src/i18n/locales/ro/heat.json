@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "Aplicate în shader, deci au efect din cadrul următor, la orice dimensiune a setului de date.",
   "heat.filterPanel.clearAll": "Șterge toate filtrele",
   "heat.filterPanel.reset": "Resetează {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(gol)",
   "heat.filterPanel.all": "Toate",
   "heat.filterPanel.none": "Niciunul",

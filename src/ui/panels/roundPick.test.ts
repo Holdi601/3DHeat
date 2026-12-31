@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import type { AttributeColumn, Dataset, FilterSpec } from '../../state/types';
+import { roundPicks, roundsLetThrough, toggleRound } from './FilterPanel';
+import { buildActiveFilters, buildSplitTable, filterIds, filterIsActive, rowPasses } from '../../render/filterTables';
+import { filterToSaved } from '../../state/savedViews';
+import { toFilterSpec } from '../../insights/apply';
+import { chipWords } from '../docks/filterChips';
+
+const round: AttributeColumn = { name: 'round', kind: 'number', data: Float32Array.from([1, 2, 3, 4, 5, 6, 7, 8]), min: 1, max: 8 };
+const d = { attrs: [round], teamLabels: [], personLabels: [], count: 8 } as unknown as Dataset;
+
+describe('single rounds: 3 and 7 together, not only from-to (DESIGN.md no. 36)', () => {
+  it('offers every round of a round column one by one, and no other column', () => {
+    expect(roundPicks(round)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(roundPicks({ ...round, name: 'speed' })).toBeNull();
+    expect(roundPicks({ ...round, min: 0.5 })).toBeNull();
+  });
+
+  it('picks and drops rounds by clicks, a span with Shift, and all or none is no filter', () => {
+    const v = roundPicks(round)!;
+    let f = toggleRound('round', undefined, v, 3);
+    expect(f).toEqual({ kind: 'categories', column: 'round', allowed: [3] });
+    f = toggleRound('round', f!, v, 7);
+    expect(f).toEqual({ kind: 'categories', column: 'round', allowed: [3, 7] });
+    expect(roundsLetThrough(f!, v)).toEqual([3, 7]);
+    expect(toggleRound('round', f!, v, 5, true)).toEqual({ kind: 'categories', column: 'round', allowed: [3, 5, 6, 7] });
+    expect(toggleRound('round', { kind: 'categories', column: 'round', allowed: [3] }, v, 3)).toBeNull();
+    // From a from-to: its rounds, then one more.
+    expect(toggleRound('round', { kind: 'range', column: 'round', min: 2, max: 3 }, v, 7)).toEqual({ kind: 'categories', column: 'round', allowed: [2, 3, 7] });
+  });
+
+  it('is a filter the graphics card takes: the round numbers are the ids of its mask', () => {
+    const f: FilterSpec = { kind: 'categories', column: 'round', allowed: [3, 7] };
+    expect(filterIds(round)).toBe(9);
+    expect(filterIsActive(d, f)).toBe(true);
+    expect(filterIsActive(d, { kind: 'categories', column: 'round', allowed: [1, 2, 3, 4, 5, 6, 7, 8] })).toBe(false);
+    const active = buildActiveFilters(d, [f]);
+    expect(active[0].kind).toBe('categories');
+    const passed = [...round.data].map((_, r) => r).filter((r) => rowPasses(active, [round.data], r));
+    expect(passed.map((r) => round.data[r])).toEqual([3, 7]);
+  });
+
+  it('sets rounds against rounds in the difference: 3 and 7 against 5', () => {
+    const s = buildSplitTable(d, { kind: 'categories', column: 'round', positive: [3, 7], negative: [5] });
+    expect(s.problem).toBeNull();
+    expect(s.sign![3]).toBe(1);
+    expect(s.sign![7]).toBe(1);
+    expect(s.sign![5]).toBe(-1);
+  });
+
+  it('goes into a saved or shared view and comes back, and the chip says the rounds', () => {
+    const f: FilterSpec = { kind: 'categories', column: 'round', allowed: [3, 7] };
+    const saved = filterToSaved(f, { categories: () => undefined, teams: [], persons: [] });
+    expect(saved).toEqual({ by: 'category', column: 'round', values: ['3', '7'] });
+    expect(toFilterSpec(d, saved as never)).toEqual(f);
+    expect(chipWords(d, f)).toMatch(/3.*7/);
+  });
+});

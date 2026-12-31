@@ -52,7 +52,10 @@ export function chipWords(d: Dataset, f: FilterSpec, units?: UnitsLeft): string 
     return `${name}: ${num(f.min, digits(f.min))} – ${num(f.max, digits(f.max))}`;
   }
   if (f.kind === 'categories') {
-    const cats = d.attrs.find((a) => a.name === f.column)?.categories ?? [];
+    const col = d.attrs.find((a) => a.name === f.column);
+    // Single values of a number column (rounds 3 and 7): the numbers themselves.
+    if (col && !col.categories) return `${columnLabel(f.column)}: ${few(f.allowed.map((v) => int(v)))}`;
+    const cats = col?.categories ?? [];
     const names = f.allowed.map((i) => (cats[i] ? valueLabel(f.column, cats[i]) : t('heat.filterPanel.empty')));
     const out = cats.length - f.allowed.length;
     const name = f.column === CANON.event ? t('docks.filter.kind') : columnLabel(f.column);

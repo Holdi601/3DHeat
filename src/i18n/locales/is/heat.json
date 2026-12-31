@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "Beitt í skygginum, svo þær taka gildi í næsta ramma óháð stærð gagnasafnsins.",
   "heat.filterPanel.clearAll": "Hreinsa allar síur",
   "heat.filterPanel.reset": "Endurstilla {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(tómt)",
   "heat.filterPanel.all": "Allt",
   "heat.filterPanel.none": "Ekkert",

@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "Am Shader ugewannt, dofir wierke se beim nächste Frame, egal wéi grouss den Datesaz ass.",
   "heat.filterPanel.clearAll": "All Filtere läschen",
   "heat.filterPanel.reset": "{column} zrécksetzen",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(eidel)",
   "heat.filterPanel.all": "All",
   "heat.filterPanel.none": "Keen",

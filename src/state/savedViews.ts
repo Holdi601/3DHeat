@@ -83,7 +83,9 @@ export function filterToSaved(f: FilterSpec, labels: { categories: (column: stri
   if (f.kind === 'range') return { by: 'range', column: f.column, min: f.min, max: f.max };
   if (f.kind === 'categories') {
     const cats = labels.categories(f.column);
-    return cats ? { by: 'category', column: f.column, values: f.allowed.map((i) => cats[i]).filter((v) => v !== undefined) } : null;
+    // A number column's single values (rounds 3 and 7): the numbers written out (`toFilterSpec` reads them back).
+    if (!cats) return { by: 'category', column: f.column, values: f.allowed.map((v) => String(v)) };
+    return { by: 'category', column: f.column, values: f.allowed.map((i) => cats[i]).filter((v) => v !== undefined) };
   }
   if (f.kind === 'teams') return { by: 'team', values: f.allowed.map((i) => labels.teams[i]).filter((v) => v !== undefined) };
   return { by: 'person', values: f.allowed.map((i) => labels.persons[i]).filter((v) => v !== undefined) };

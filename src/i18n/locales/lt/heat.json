@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "Taikoma šeideryje, todėl įsigalioja kitame kadre, kad ir koks didelis duomenų rinkinys.",
   "heat.filterPanel.clearAll": "Išvalyti visus filtrus",
   "heat.filterPanel.reset": "Atkurti {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(tuščia)",
   "heat.filterPanel.all": "Visi",
   "heat.filterPanel.none": "Nė vieno",

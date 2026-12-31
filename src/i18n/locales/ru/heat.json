@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "Применяются в шейдере, поэтому действуют уже со следующего кадра при любом размере набора данных.",
   "heat.filterPanel.clearAll": "Сбросить все фильтры",
   "heat.filterPanel.reset": "Сбросить {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(пусто)",
   "heat.filterPanel.all": "Все",
   "heat.filterPanel.none": "Ничего",

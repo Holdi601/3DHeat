@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "在著色器中套用，因此無論資料集多大，都會在下一個影格生效。",
   "heat.filterPanel.clearAll": "清除所有篩選",
   "heat.filterPanel.reset": "重設 {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "（空）",
   "heat.filterPanel.all": "全部",
   "heat.filterPanel.none": "無",

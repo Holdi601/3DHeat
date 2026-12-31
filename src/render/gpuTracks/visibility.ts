@@ -14,6 +14,7 @@ import { rowReader } from '../../data/packed';
 import type { Dataset, FilterSpec } from '../../state/types';
 import { keyTime, trackFloats, TRACK_U32, type GpuTrackStore } from './store';
 import { hiddenUnitPersons, UNIT_GROUPS } from '../../data/unitGroups';
+import { filterIds } from '../filterTables';
 
 const NONE: readonly string[] = [];
 
@@ -47,9 +48,10 @@ export function trackVisibility(s: GpuTrackStore, d: Dataset, team: Record<numbe
     else {
       const a = d.attrs.find((x) => x.name === f.column);
       if (!a) continue;
-      if (f.kind === 'categories' && a.kind === 'category') {
+      if (f.kind === 'categories' && (a.kind === 'category' || filterIds(a) > 0)) {
         if (a.categories && f.allowed.length === a.categories.length) continue;
-        const ok = new Uint8Array(Math.max(1, a.categories?.length ?? 0));
+        // Single values of a whole-number column (rounds 3 and 7) are their own ids.
+        const ok = new Uint8Array(Math.max(1, filterIds(a)));
         for (const v of f.allowed) if (v < ok.length) ok[v] = 1;
         const read = rowReader(a);
         tests.push((r) => ok[read(r)] === 1);

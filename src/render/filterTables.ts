@@ -1,6 +1,7 @@
 import type { Dataset, FilterSpec, SplitRule, ViewMode } from '../state/types';
 import { UNDER_COLUMN, underOf } from '../cut/under';
 import { isPairColumn, PAIR_CODES, pairOf } from '../versus/pair';
+import { ROUND_NUMBER } from '../data/outcome';
 import { FILTER_MASK_WIDTH, type ActiveFilter, type SplitMode } from './types';
 
 /**
@@ -43,7 +44,10 @@ export function filterIsActive(ds: Dataset, f: FilterSpec): boolean {
   }
   if (f.kind === 'categories') {
     const attr = ds.attrs.find((a) => a.name === f.column);
-    return !!attr?.categories && !coversAll(f.allowed, attr.categories.length);
+    if (attr?.categories) return !coversAll(f.allowed, attr.categories.length);
+    // Single values of a whole-number column (rounds 3 and 7): no restriction only where every value there is is picked.
+    if (attr && filterIds(attr) > 0) return !wholeCovered(f.allowed, attr);
+    return false;
   }
   if (f.kind === 'persons') {
     // Without per-row person ids there is nothing to test, and an empty
@@ -52,6 +56,27 @@ export function filterIsActive(ds: Dataset, f: FilterSpec): boolean {
   }
   // Groups are decided by the sign table, not per row.
   return false;
+}
+
+/** The most single values a whole-number column may be picked by (its values are the mask's ids). */
+export const PICKABLE_MAX = 4096;
+
+/**
+ * How many ids a column's values are for a pick of single values: a category column's categories, a column of whole
+ * round numbers from 0 to `PICKABLE_MAX` (DESIGN.md no. 36) its largest value + 1, else 0 (none can be picked).
+ */
+export function filterIds(a: { kind: string; categories?: readonly string[]; min: number; max: number; name: string }): number {
+  if (a.categories) return a.categories.length;
+  // Only round numbers are picked one by one; any other number column stays a from-to.
+  if (a.kind !== 'number' || !ROUND_NUMBER.test((a.name ?? '').trim()) || !Number.isFinite(a.min) || !Number.isFinite(a.max) || a.min < 0 || a.max >= PICKABLE_MAX) return 0;
+  return Number.isInteger(a.min) && Number.isInteger(a.max) ? a.max + 1 : 0;
+}
+
+/** Whether the picked values hold every whole number from the column's least to its greatest. */
+function wholeCovered(allowed: readonly number[], a: { min: number; max: number }): boolean {
+  const have = new Set(allowed);
+  for (let v = a.min; v <= a.max; v++) if (!have.has(v)) return false;
+  return true;
 }
 
 /** Whether `allowed` names every id in `[0, n)`; repeats and stray ids do not count. */
@@ -174,7 +199,8 @@ function describeFilter(ds: Dataset, f: FilterSpec): ActiveFilter {
     };
   }
   if (f.kind === 'categories') {
-    const n = ds.attrs.find((a) => a.name === f.column)?.categories?.length ?? 0;
+    const a = ds.attrs.find((x) => x.name === f.column);
+    const n = a ? filterIds(a) : 0;
     return {
       column: f.column,
       kind: 'categories',
@@ -305,8 +331,9 @@ export function buildSplitTable(
   if (!attr) return unusableSplit('noColumn');
 
   if (rule.kind === 'categories') {
-    if (attr.kind !== 'category' || !attr.categories) return unusableSplit('wrongKind');
-    const n = attr.categories.length;
+    // A category column, or single values of a whole-number column (rounds 3 and 7 against round 5: DESIGN.md no. 36).
+    const n = filterIds(attr);
+    if ((attr.kind !== 'category' || !attr.categories) && !n) return unusableSplit('wrongKind');
     const sign = reuse && reuse.length === n ? reuse : new Int8Array(n);
     // Values named by `labels` (a split chosen on heat from tiles): matched to the column's by name.
     const labels = rule.labels;
@@ -317,7 +344,7 @@ export function buildSplitTable(
     const neg = new Set(rule.negative);
     let any = false;
     for (let i = 0; i < n; i++) {
-      const name = attr.categories[i];
+      const name = attr.categories ? attr.categories[i] : String(i);
       sign[i] = posNames ? (posNames.has(name) ? 1 : negNames!.has(name) ? -1 : 0) : pos.has(i) ? 1 : neg.has(i) ? -1 : 0;
       if (sign[i] !== 0) any = true;
     }

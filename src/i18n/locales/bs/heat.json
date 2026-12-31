@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "Primjenjuju se u shaderu, pa djeluju već u sljedećoj sličici, bez obzira na veličinu skupa podataka.",
   "heat.filterPanel.clearAll": "Očisti sve filtere",
   "heat.filterPanel.reset": "Vrati {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(prazno)",
   "heat.filterPanel.all": "Sve",
   "heat.filterPanel.none": "Ništa",

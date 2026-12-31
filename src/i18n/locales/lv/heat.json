@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "Piemēro ēnotājā, tāpēc tie stājas spēkā nākamajā kadrā jebkura izmēra datu kopai.",
   "heat.filterPanel.clearAll": "Notīrīt visus filtrus",
   "heat.filterPanel.reset": "Atiestatīt {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(tukšs)",
   "heat.filterPanel.all": "Visi",
   "heat.filterPanel.none": "Neviens",

@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "A shaderben érvényesülnek, így bármekkora adatkészletnél a következő képkockán hatnak.",
   "heat.filterPanel.clearAll": "Minden szűrő törlése",
   "heat.filterPanel.reset": "{column} visszaállítása",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(üres)",
   "heat.filterPanel.all": "Mind",
   "heat.filterPanel.none": "Egyik sem",

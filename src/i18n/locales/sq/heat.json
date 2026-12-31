@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "Zbatohen në shader, ndaj hyjnë në fuqi në kuadrin e radhës për çdo madhësi të grupit të të dhënave.",
   "heat.filterPanel.clearAll": "Pastro të gjithë filtrat",
   "heat.filterPanel.reset": "Rivendos {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(bosh)",
   "heat.filterPanel.all": "Të gjitha",
   "heat.filterPanel.none": "Asnjë",

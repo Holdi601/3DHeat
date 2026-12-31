@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "Brukes i shaderen, så de slår inn i neste bilde uansett datasettets størrelse.",
   "heat.filterPanel.clearAll": "Fjern alle filtre",
   "heat.filterPanel.reset": "Tilbakestill {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(tom)",
   "heat.filterPanel.all": "Alle",
   "heat.filterPanel.none": "Ingen",

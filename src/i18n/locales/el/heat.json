@@ -105,6 +105,8 @@
   "heat.filterPanel.hint": "Εφαρμόζονται στον shader, οπότε ισχύουν από το επόμενο καρέ σε οποιοδήποτε μέγεθος δεδομένων.",
   "heat.filterPanel.clearAll": "Εκκαθάριση όλων των φίλτρων",
   "heat.filterPanel.reset": "Επαναφορά {column}",
+  "heat.filterPanel.roundPick": "Single rounds",
+  "heat.filterPanel.roundPickTitle": "Click: a round in or out (3 and 7 together). Shift-click: every round up to here.",
   "heat.filterPanel.empty": "(κενό)",
   "heat.filterPanel.all": "Όλα",
   "heat.filterPanel.none": "Κανένα",
