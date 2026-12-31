@@ -100,10 +100,27 @@ try {
   const status = await call('GET', 'status');
 
   const every = (await call('GET', 'items?limit=5000')).items;
+  const realIdsEarly = new Set(realRoot != null ? ((await call('GET', `ids?root=${realRoot}`)).ids ?? []) : []);
   const folded = await call('GET', 'items?limit=5000&fold=1');
   const ownFacet = (await call('GET', 'facets?fold=1')).own?.filter((x) => x.v) ?? [];
   if (REAL) check('real matches say how they ended for their recorder', ownFacet.length > 0, ownFacet.map((x) => `${x.v} ${x.n}`).join(', '));
   else check('made-up matches name no recorder: no own result is made up', ownFacet.length === 0);
+  if (REAL) {
+    // The real matches without a result say why, and the maps are named as their files name them.
+    const facets = await call('GET', 'facets?fold=1');
+    const none = every.filter((i) => realIdsEarly.has(i.id) && i.kind === 'match' && !i.own);
+    let early = 0;
+    for (const i of none) if ((await call('GET', `item/${i.id}`)).extra?.noResult === 'ends-early') early++;
+    check('a real match without a result says that its replay ends before the result', none.length === 0 || early === none.length, `${early} of ${none.length}`);
+    const names = facets.mapNames ?? [];
+    check('real maps have the name their files carry', names.length > 0 && names.every((n) => !/^(avg|avn|air)_/.test(n.name)), `${names.length} names`);
+    // "This is me": a player nobody is (made up) changes nothing; no real name is used or printed here.
+    const before = ownFacet.reduce((n, x) => n + x.n, 0);
+    const said = await call('POST', 'me', { warthunder: 'nobody-of-this-name-0000' });
+    const after = ((await call('GET', 'facets?fold=1')).own ?? []).filter((x) => x.v).reduce((n, x) => n + x.n, 0);
+    check('a name that never played gives no own result', said.known === 0 && after === before, `${before} before, ${after} after`);
+    await call('POST', 'me', { warthunder: '' });
+  }
   const made = every.filter((i) => i.kind === 'match' && i.original);
   check('the stand-in converter made matches that know their replay', made.length >= 2, `${made.length}`);
   const twins = every.filter((i) => i.kind === 'replay' && i.conv === 'current');
