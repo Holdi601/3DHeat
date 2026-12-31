@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Dataset } from '../state/types';
 import { CANON } from '../data/canonical';
-import { FULL_SCOPE } from './stats';
+import { computeStats, FULL_SCOPE } from './stats';
 import { cliffsDelta, effectWord, matchSeries, pairedEffect, visitBin, visitQuantile, VISIT_BINS } from './compare';
 import { compareSync, COMPARE_CHUNK } from './compareRun';
 import type { Volume, VolumeShape } from './volume';
@@ -116,6 +116,14 @@ describe('volume comparison', () => {
     expect(f[0 * 3 + 2]).toBe(2);
     expect(f[2 * 3 + 1]).toBe(2);
     expect(f[1 * 3 + 2]).toBe(2);
+  });
+
+  it("counts the same entries and exits in an area's own numbers", () => {
+    const s = computeStats(ds, [A, B]).volumes;
+    expect(s.slice(0, 2).map((v) => [v.entries, v.exits])).toEqual([[2, 2], [2, 2]]);
+    // A name several people share at once says of no one that they came or went.
+    const shared = computeStats({ ...ds, personShared: new Uint8Array([1, 0]) }, [A, B]).volumes;
+    expect(shared.slice(0, 2).map((v) => [v.entries, v.exits])).toEqual([[0, 0], [0, 0]]);
   });
 
   it('respects the filters and the time window, and gives the same answer in any chunking', () => {

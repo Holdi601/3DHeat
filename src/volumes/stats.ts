@@ -20,7 +20,7 @@
 
 import type { ActiveFilter } from '../render/types';
 import { filterColumnData } from '../render/filterTables';
-import type { Dataset } from '../state/types';
+import type { AttributeColumn, Dataset } from '../state/types';
 import { outcomeColumns, roundNumberColumn, shrunkRate, WIN_PRIOR } from '../data/outcome';
 import {
   compiled,
@@ -34,6 +34,7 @@ import {
   type Volume,
 } from './volume';
 import { cell } from '../data/packed';
+import { CANON } from '../data/canonical';
 
 /** The rows the view currently shows: what "share of shown" is a share of. */
 export interface Scope {
@@ -213,6 +214,8 @@ export interface StatsJob {
   filterData: { f: ActiveFilter; data: ArrayLike<number> | null }[];
   dwellCap: number;
   next: number;
+  /** The event column and its movement samples' index: where there are any, only they move a track (`compare.ts` `position`); null for every row. */
+  moves: { column: AttributeColumn; position: number } | null;
   /** The outcome: the won column's and the round column's values, every instance's result and per person the last. */
   won: Float32Array | null;
   round: Float32Array | Uint32Array | Uint16Array | Uint8Array | null;
@@ -268,6 +271,12 @@ export function dwellCapOf(ds: Dataset): number {
   return Math.max(1, median * 10);
 }
 
+function movesOf(ds: Dataset): StatsJob['moves'] {
+  const column = ds.attrs.find((a) => a.name === CANON.event);
+  const position = column?.categories?.indexOf('position') ?? -1;
+  return column && position >= 0 ? { column, position } : null;
+}
+
 export function prepareStats(ds: Dataset, volumes: readonly Volume[], scope: Scope, heatRadius: number): StatsJob {
   const targets = targetsOf(volumes, ds);
   const persons = ds.personId ? ds.personLabels.length : 0;
@@ -314,6 +323,7 @@ export function prepareStats(ds: Dataset, volumes: readonly Volume[], scope: Sco
     filterData: scope.filters.map((f) => ({ f, data: filterColumnData(ds, f.column) })),
     dwellCap: dwellCapOf(ds),
     next: 0,
+    moves: movesOf(ds),
     won: wonCol ? (wonCol.data as Float32Array) : null,
     round: roundCol ? roundCol.data : null,
     rounds: roundCol ? (roundCol.kind === 'category' ? (roundCol.categories?.length ?? 1) : Math.max(1, Math.floor(roundCol.max) + 1)) : 1,
@@ -424,13 +434,15 @@ export function stepStats(job: StatsJob, rows: number): boolean {
       }
     }
     const person = personId ? personId[i] : -1;
+    // Whose track this row moves: an event row can stand where the other party is, a name shared at once is no track.
+    const tracked = shown && person >= 0 && !ds.personShared?.[person] && (!job.moves || cell(job.moves.column, i) === job.moves.position);
     for (let a = 0; a < accs.length; a++) {
       const acc = accs[a];
       const t = acc.t;
       const inside =
         x >= t.min[0] && x <= t.max[0] && y >= t.min[1] && y <= t.max[1] && z >= t.min[2] && z <= t.max[2] && holds(t.test, x, y, z);
       // Entries and exits follow each track through the rows shown.
-      if (acc.last && person >= 0 && shown) {
+      if (acc.last && tracked) {
         const sess = sessionId ? sessionId[i] : 0;
         let prev = acc.last[person];
         if (acc.lastSession) {
