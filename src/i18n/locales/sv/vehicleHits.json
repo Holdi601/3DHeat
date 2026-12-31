@@ -197,7 +197,7 @@
   "charts.label.vhits.result.kill": "Dödade",
   "charts.label.vhits.result.unknown": "Okänt",
   "vhits.vehicle.known": "Speed recorded by the game for {recorded} of the hits, an estimate or a measurement for the rest · damage to crew and parts known for {parts}",
-  "vhits.plate.partsUnknown": "These files do not say which crew and parts a hit damaged. War Thunder replays converted again with a converter from 0.13 on do.",
+  "vhits.plate.partsUnknown": "These files do not say which crew and parts a hit damaged. War Thunder replays converted again with the newest converter do.",
   "vhits.plate.partsSome": "Crew and ammunition: of the {n} of {all} penetrations whose damage the files say",
   "vhits.hit.partsUnknown": "This file does not say everything this hit damaged."
 }

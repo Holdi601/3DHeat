@@ -20,6 +20,7 @@ import { isContainer, openContainer } from '../../data/container';
 import { wholeBuffer } from '../../data/readWhole';
 import { partNumber } from '../plates';
 import { partsOfHit } from '../hitParts';
+import { isPlate } from '../../damage/model';
 import { ACMI_HIT_EVENTS, ACMI_NUMBER_COLUMNS, ACMI_TEXT_COLUMNS, extractAcmiHits, isAcmiTable } from './scanAcmi';
 import { IL2_REPORT, il2Match, il2ReportHits } from './il2Report';
 import {
@@ -308,7 +309,7 @@ export function extractHits(c: ScanColumns, pose: PoseColumns | null, match: Hit
           const comp = componentOf(p.name);
           if (comp) fx |= EFFECT_BIT[comp];
           if (p.crew) fx |= EFFECT_BIT.crew | (p.out ? EFFECT_BIT.crewKilled : 0);
-          else if (p.out) fx |= EFFECT_BIT.module;
+          else if (p.out && !isPlate(p.name)) fx |= EFFECT_BIT.module;
         }
       }
       out.effects[i] = fx;

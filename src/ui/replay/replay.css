@@ -369,6 +369,11 @@
   border-left: 3px solid rgb(255, 130, 20);
   border-image: linear-gradient(rgb(255, 130, 20), rgb(40, 120, 255)) 1;
 }
+/* A long vehicle name wraps instead of pushing every value out of the card. */
+.unit-card .uc-grid b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .unit-card .uc-parts:empty {
   display: none;
 }

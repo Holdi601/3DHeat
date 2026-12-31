@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { useStore } from '../../state/store';
 import { rowsOf } from '../../state/lineage';
-import { t, useLang } from '../../i18n';
+import { int as num, t, useLang } from '../../i18n';
 import { useSoon } from '../useSoon';
 import { usePlayhead } from '../replay/hooks';
 import { personAt, prettyVehicle, unitsSteps, type Unit, type UnitIndex } from '../replay/units';
@@ -12,6 +12,7 @@ import {
   COVERAGE_KEYS,
   DAMAGE_KINDS,
   isOverTime,
+  isPlate,
   kindCss,
   kindFill,
   moduleStateAt,
@@ -92,7 +93,6 @@ const clock = (s: number) => {
   const sec = Math.floor(Math.max(0, s) % 60);
   return `${m}:${String(sec).padStart(2, '0')}`;
 };
-const num = (n: number) => Math.round(n).toLocaleString();
 
 function DamageBody({ unitKey }: { unitKey: string }) {
   useLang();
@@ -402,7 +402,7 @@ function Modules({ log, unit, now }: { log: DamageLog; unit: Unit; now: number }
   // The module rows of the same life (World of Warships writes each change of state).
   const life = idx.length ? log.events[idx[idx.length - 1]].life : null;
   const rows = useMemo(() => (log.moduleRowsBy.get(person) ?? []).map((i) => log.moduleRows[i]).filter((m) => life === null || m.life === life), [log, person, life]);
-  const tracks: ModuleTrack[] = useMemo(() => moduleTracks(log, idx, known, rows), [log, idx, known, rows]);
+  const tracks: ModuleTrack[] = useMemo(() => moduleTracks(log, idx, known, rows).filter((m) => !isPlate(m.id)), [log, idx, known, rows]);
   if (!tracks.length) return null;
   const groups = new Map<string, ModuleTrack[]>();
   for (const m of tracks) {
@@ -451,7 +451,7 @@ function Repairs({ log, view, now, seek }: { log: DamageLog; view: DamageViewDat
   const line = (key: string, o: Pick<Outage, 'ended' | 't0' | 'until'>, what: string, parts: string, strong: boolean) => (
     <button key={key} className={`dmg-line${o.t0 > now ? ' later' : ''}`} onClick={() => seek(o.t0)} title={t('damage.jump')}>
       <span className="dmg-t">{clock(o.t0)}</span>
-      {strong ? <b>{what}</b> : <span className="dmg-part">{what}</span>}
+      {strong ? <b>{what}</b> : <span>{what}</span>}
       <span className={o.ended === 'repaired' ? 'dmg-back' : 'dmg-res bad'}>{lasted(o)}</span>
       {o.ended === 'repaired' && <span className="dmg-w">{t('damage.until', { t: clock(o.until) })}</span>}
       {parts && <span className="dmg-w">{parts}</span>}

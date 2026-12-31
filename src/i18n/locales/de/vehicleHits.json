@@ -259,7 +259,7 @@
   "vhits.slider.time": "Zeit im Gefecht",
   "vhits.range.to": "bis",
   "vhits.vehicle.known": "Geschwindigkeit vom Spiel aufgezeichnet bei {recorded} der Treffer, sonst geschätzt oder gemessen · Schaden an Besatzung und Teilen bekannt bei {parts}",
-  "vhits.plate.partsUnknown": "Diese Dateien sagen nicht, welche Besatzung und Teile ein Treffer beschädigt hat. War Thunder-Replays, die mit einem Konverter ab 0.13 neu konvertiert wurden, sagen es.",
+  "vhits.plate.partsUnknown": "Diese Dateien sagen nicht, welche Besatzung und Teile ein Treffer beschädigt hat. War Thunder-Replays, die mit dem neuesten Konverter neu konvertiert wurden, sagen es.",
   "vhits.plate.partsSome": "Besatzung und Munition: von den {n} der {all} Durchschläge, deren Schaden die Dateien nennen",
   "vhits.hit.partsUnknown": "Diese Datei sagt nicht alles, was dieser Treffer beschädigt hat."
 }

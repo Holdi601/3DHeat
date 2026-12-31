@@ -194,4 +194,10 @@ describe('part names', () => {
     expect(['ammo_body_01_dm', 'optic_body_01_dm', 'radio_station_dm', 'drive_turret_h_dm', 'fuel_tank_01_dm', 'gunner_dm'].map(moduleGroup)).toEqual(['ammo', 'other', 'other', 'weapon', 'fuel', 'crew']);
     expect(moduleGroup('body')).toBe('crew');
   });
+  it("armour is nobody's arm: a plate is no crew, and one shot off keeps nothing from working", () => {
+    expect(['ex_armor_turret_l_01_dm', 'composite_armor_hull_01_dm', 'body_front_dm', 'turret_commander_dm', 'ex_decor_body_l_01_dm'].map(moduleGroup)).toEqual(['structure', 'structure', 'structure', 'structure', 'structure']);
+    expect(['ex_armor_turret_l_01_dm', 'ex_aps_launcher_l_01_dm', 'ex_decor_01_dm', 'turret_commander_dm'].map(partLabel)).toEqual(['Extra armour (left)', 'Active protection (left)', 'Outer fittings', "Commander's cupola"]);
+    const off = { person: 0, life: '1#1', id: 'ex_armor_07_dm', group: 'structure', time: 5, state: 'out', health: 0, by: '' } as never;
+    expect(outagesOf([off], [])).toEqual([]);
+  });
 });

@@ -217,6 +217,9 @@ describe('what a hit is recorded to have done', () => {
     expect(e[2] & EFFECT_BIT.gunner).toBeTruthy();
     expect(effectOf(e[2], EFFECT_BIT.gunner)).toBeNaN();
     expect(effectOf(e[3], EFFECT_BIT.crew)).toBeNaN();
+    // A plate shot off is neither crew nor a destroyed module.
+    const plate = extractHits(columns([shot(10, { damagedParts: 'ex_armor_07_dm', damagedHealth: '0', damagedFrom: 'health' })]), null, match, null).cols.effects[0];
+    expect([effectOf(plate, EFFECT_BIT.crew), effectOf(plate, EFFECT_BIT.module)]).toEqual([0, 0]);
     // Fires and deaths come from their own rows: known for every hit.
     expect(effectOf(e[3], EFFECT_BIT.fire)).toBe(0);
   });

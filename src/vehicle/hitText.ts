@@ -12,15 +12,13 @@
  *   parts are followed, else "not in this file".
  */
 
-import { t } from '../i18n';
+import { int, t } from '../i18n';
 import { partLabel, partList } from '../damage/partName';
 import type { VehicleHit } from './hits';
 import type { HitPart } from './hitParts';
 
 const KINDS = new Set(['penetration', 'overpen', 'nopen', 'ricochet', 'shatter', 'explosion', 'torpedo', 'impact', 'ram', 'secondary', 'fire', 'flooding']);
 const SHIP_PARTS = new Set(['bow', 'midship', 'stern', 'citadel', 'superstructure', 'casemate', 'turret']);
-
-const int = (v: number) => Math.round(v).toLocaleString();
 
 export function hitDetailRows(h: VehicleHit): [string, string][] {
   const rows: [string, string][] = [];
@@ -44,7 +42,7 @@ function speedText(h: VehicleHit): string {
 /** Parts named at most, the rest counted: a killing hit can take twenty. */
 const MOST = 6;
 
-/** The damaged parts of a kind with the least each had left: "Turret turning (89 % left), Ammunition ×2 (40 % left)". */
+/** The damaged parts of a kind with the least each had left: "Ammunition ×2 (40 % left), Turret turning (89 % left)". */
 function leftList(parts: readonly HitPart[]): string {
   const by = new Map<string, { n: number; left: number | null }>();
   for (const p of parts) {
@@ -56,7 +54,8 @@ function leftList(parts: readonly HitPart[]): string {
       if (p.left !== null) a.left = a.left === null ? p.left : Math.min(a.left, p.left);
     }
   }
-  const all = [...by].map(([l, a]) => `${l}${a.n > 1 ? ` ×${a.n}` : ''}${a.left !== null ? ` (${t('vehicle.card.left', { v: Math.round(a.left * 100) })})` : ''}`);
+  // The worst first: the rest may only be counted.
+  const all = [...by].sort((a, b) => (a[1].left ?? 2) - (b[1].left ?? 2)).map(([l, a]) => `${l}${a.n > 1 ? ` ×${a.n}` : ''}${a.left !== null ? ` (${t('vehicle.card.left', { v: Math.round(a.left * 100) })})` : ''}`);
   return all.length <= MOST ? all.join(', ') : `${all.slice(0, MOST).join(', ')} ${t('damage.part.more', { n: all.length - MOST })}`;
 }
 

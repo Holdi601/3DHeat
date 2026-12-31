@@ -320,6 +320,6 @@
   flex: 1;
   min-width: 0;
 }
-.dmg-body {
+.dmg-body-row > .dmg-body {
   flex: none;
 }

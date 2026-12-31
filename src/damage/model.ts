@@ -329,12 +329,20 @@ const GROUP_RULES: [RegExp, ModuleGroup][] = [
 /** War Thunder's part names (`..._dm`), by how they begin: `ammo_body_01_dm` is ammunition, not a body. */
 const DM_GROUPS: [RegExp, ModuleGroup][] = [
   [/^(driver_controls|track|wheel|gear)/, 'mobility'],
+  [/^(ex_)?aps_|^rangefinder/, 'other'],
+  // Plates and what hangs on them: `ex_armor_...`, `body_front`, not somebody's arm or body; `turret_commander` is his cupola.
+  [/armor|skirt|^ex_|^bulkhead|^turret_(?!hydraulics)|^(body|mid|bow|stern|superstructure)_/, 'structure'],
   [/^(commander_panoramic|optic|radio_station|electronic|fire_control|power_system|antenna|aps_|apu|countermeasure)/, 'other'],
   [/^ammo/, 'ammo'],
   [/^(fuel_tank|tank)/, 'fuel'],
   [/^(drive_turret|turret_hydraulics|gun_|cannon|autoloader|m?gun\d*_dm)/, 'weapon'],
   [/^(wingcontrol|tailcontrol|cockpit_countrol|stab|fin)/, 'control'],
 ];
+
+/** Armour bolted on and what hangs on it (War Thunder `ex_armor_...`, `ex_decor_...`): lost, not out of order. */
+export function isPlate(id: string): boolean {
+  return /(armor|^ex_(?!aps)).*_dm$/i.test(id);
+}
 
 /** A module id's group, from its words. */
 export function moduleGroup(id: string): ModuleGroup {

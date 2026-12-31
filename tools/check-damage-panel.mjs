@@ -4,7 +4,8 @@
  * shows what the unit took - its hits by type (a fire striped, never as a
  * hit), by part and by enemy, its modules at the playhead (the engine
  * burning while the fire burns, the ammunition destroyed after the last
- * hit), the timeline and the list. Then what the unit dealt. No console
+ * hit), when it could not drive and what worked again, the timeline and the
+ * list. Then what the unit dealt. No console
  * errors.
  *
  * Synthetic data only: two tanks; the blue one hits the red one three times
@@ -82,7 +83,7 @@ try {
   await page.waitForTimeout(1000);
 
   await page.evaluate(() => {
-    // ev: 0 position, 1 shot, 2 hit_critical, 3 fire_on, 4 fire_off, 5 death.
+    // ev: 0 position, 1 shot, 2 hit_critical, 3 fire_on, 4 fire_off, 5 death, 6 module (the engine out, then working again).
     const shots = [
       { t: 10, outcome: 'penetration', part: 'body_side', damaged: 'driver_dm,engine_dm', destroyed: '', ammo: '75mm_test_ap', type: 'APCBC' },
       { t: 14, outcome: 'nonpenetration', part: 'turret_front', damaged: '', destroyed: '', ammo: '75mm_test_ap', type: 'APCBC' },
@@ -91,7 +92,7 @@ try {
     const rows = [];
     for (let p = 0; p < 2; p++) for (let t = 0; t <= 40; t += 0.5) rows.push({ p, t, ev: 0, s: -1 });
     shots.forEach((s, i) => rows.push({ p: 0, t: s.t, ev: 1, s: i }));
-    rows.push({ p: 1, t: 10.05, ev: 2, s: -1 }, { p: 1, t: 10.1, ev: 3, s: -1 }, { p: 1, t: 18, ev: 4, s: -1 }, { p: 1, t: 30.05, ev: 5, s: -1 });
+    rows.push({ p: 1, t: 10, ev: 6, s: -1 }, { p: 1, t: 22, ev: 6, s: -1 }, { p: 1, t: 10.05, ev: 2, s: -1 }, { p: 1, t: 10.1, ev: 3, s: -1 }, { p: 1, t: 18, ev: 4, s: -1 }, { p: 1, t: 30.05, ev: 5, s: -1 });
     rows.sort((a, b) => a.t - b.t || a.ev - b.ev);
     const n = rows.length;
     const X = [-20, 20];
@@ -101,7 +102,7 @@ try {
     };
     const num = (name, of) => ({ name, kind: 'number', data: Float32Array.from(rows, of), min: 0, max: 1 });
     const sh = (r) => (r.s >= 0 ? shots[r.s] : null);
-    const EV = ['position', 'shot', 'hit_critical', 'fire_on', 'fire_off', 'death'];
+    const EV = ['position', 'shot', 'hit_critical', 'fire_on', 'fire_off', 'death', 'module'];
     const s = globalThis.__3dheat.useStore.getState();
     s.setLevel?.(null);
     s.setDataset({
@@ -127,6 +128,9 @@ try {
         cat('hitPartName', [''], (r) => sh(r)?.part ?? ''),
         cat('damagedParts', [''], (r) => sh(r)?.damaged ?? ''),
         cat('destroyedParts', [''], (r) => sh(r)?.destroyed ?? ''),
+        cat('partName', [''], (r) => (r.ev === 6 ? 'engine_dm' : '')),
+        cat('moduleState', [''], (r) => (r.ev === 6 ? (r.t < 15 ? 'out' : 'repaired') : '')),
+        num('partHealth', (r) => (r.ev === 6 ? (r.t < 15 ? 0 : 1) : NaN)),
         cat('ammoName', [''], (r) => sh(r)?.ammo ?? ''),
         cat('ammoType', [''], (r) => sh(r)?.type ?? ''),
         cat('fireId', [''], (r) => (r.ev === 3 || r.ev === 4 ? '7:1' : '')),
@@ -178,22 +182,30 @@ try {
   });
   report('fire apart from hits', /gradient/.test(fireStriped.fire) && !/gradient/.test(fireStriped.pen), `fire chip ${fireStriped.fire.slice(0, 40)}, penetration chip ${fireStriped.pen || 'flat'}`);
   report('missing said', text.includes('Not in this recording') && text.includes('how much damage'), 'the panel says the data has no hit points');
-  report('by part and enemy', text.includes('body side') && text.includes('blue tank'), 'parts and the enemy listed');
+  report('by part and enemy', text.includes('Body side') && text.includes('blue tank'), 'parts and the enemy listed');
   const modsAt = () => page.$$eval('.dmg-mod', (m) => Object.fromEntries(m.map((x) => [x.textContent, x.className.replace('dmg-mod ', '')])));
   const at12 = await modsAt();
-  report('engine burns at 12 s', at12.engine === 'st-burning' && at12.driver === 'st-damaged', JSON.stringify(at12));
+  report('engine burns at 12 s', at12.Engine === 'st-burning' && at12.Driver === 'st-damaged', JSON.stringify(at12));
   await page.evaluate(() => globalThis.__3dheat.useStore.getState().seek(35));
   await page.waitForTimeout(700);
   const at35 = await modsAt();
-  report('after the fire and the kill', at35.engine === 'st-damaged' && at35['ammo turret 1'] === 'st-destroyed', JSON.stringify(at35));
+  report('after the fire and the kill', at35.Engine !== 'st-burning' && at35.Ammunition === 'st-destroyed', JSON.stringify(at35));
   const ticks = await page.$$eval('.dmg-timeline rect[fill^="url(#dmg-stripe-fire"]', (r) => r.length);
   report('timeline', ticks === 1, `${ticks} striped fire bar in the timeline`);
+  report('repairs', /Could not drive/.test(text) && /12 s/.test(text), (await page.locator('.dmg-section', { hasText: 'Knocked out and working again' }).textContent()) ?? '');
+  await page.evaluate(() => globalThis.__3dheat.useStore.getState().seek(12));
+  await page.waitForTimeout(700);
+  const out = (await page.locator('.unit-card .uc-parts').textContent().catch(() => '')) ?? '';
+  await page.evaluate(() => globalThis.__3dheat.useStore.getState().seek(23));
+  await page.waitForTimeout(700);
+  const back = (await page.locator('.unit-card .uc-parts').textContent().catch(() => '')) ?? '';
+  report('unit card', /Cannot drive/.test(out) && /Works again: Engine/.test(back), `at 12 s "${out}", at 23 s "${back}"`);
   // The list, and a click on its first line jumps there.
   await page.locator('.dmg-section summary', { hasText: 'Every event' }).click();
   await page.waitForTimeout(300);
-  const lines = await page.$$eval('.dmg-line', (l) => l.map((x) => x.textContent));
-  report('list', lines.length === 5 && lines.some((l) => /Fire.*until 0:18/.test(l)) && lines.some((l) => /Destroyed/.test(l)), `${lines.length} lines: ${lines.slice(0, 5).join(' | ').slice(0, 300)}`);
-  await page.locator('.dmg-line').first().click();
+  const lines = await page.locator('.dmg-section', { hasText: 'Every event' }).locator('.dmg-line').allTextContents();
+  report('list', lines.length === 6 && lines.some((l) => /Works again: Engine/.test(l)) && lines.some((l) => /Fire.*until 0:18/.test(l)) && lines.some((l) => /Destroyed/.test(l)), `${lines.length} lines: ${lines.slice(0, 5).join(' | ').slice(0, 300)}`);
+  await page.locator('.dmg-section', { hasText: 'Every event' }).locator('.dmg-line').first().click();
   await page.waitForTimeout(300);
   const ph = await page.evaluate(() => globalThis.__3dheat_engine.live.playhead);
   report('jump', Math.abs(ph - 10) < 0.6, `playhead after the click: ${ph.toFixed(2)} s`);

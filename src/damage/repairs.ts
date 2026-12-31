@@ -7,7 +7,7 @@
  * have them).
  */
 
-import { moduleGroup, type DamageLog, type ModuleGroup, type ModuleRow } from './model';
+import { isPlate, moduleGroup, type DamageLog, type ModuleGroup, type ModuleRow } from './model';
 
 export interface Outage {
   person: number;
@@ -31,7 +31,7 @@ export interface Outage {
 /** What a unit can not do while a part is out. */
 export type Ability = 'drive' | 'shoot';
 
-/** A ship's hull has no working state: a section shot to pieces is not a part that is out. */
+/** A ship's hull has no working state: a section shot to pieces is not a part that is out; nor is a plate (`isPlate`). */
 const NOT_A_PART = /^hull_section/;
 
 /**
@@ -57,7 +57,7 @@ export function outagesOf(rows: readonly ModuleRow[], deaths: readonly { time: n
     // unit may be back.
     if (r.life ? r.time > (died.get(r.life) ?? Infinity) + 0.5 : deaths.some((d) => !d.life && r.time > d.time + 0.5 && r.time < d.time + 5)) continue;
     last.set(r.life, Math.max(last.get(r.life) ?? r.time, r.time));
-    if (NOT_A_PART.test(r.id)) continue;
+    if (NOT_A_PART.test(r.id) || isPlate(r.id)) continue;
     const k = `${r.life}\u0000${r.id}`;
     const had = open.get(k);
     if ((r.state === 'out' || r.state === 'destroyed') && !had) {

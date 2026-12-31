@@ -73,7 +73,7 @@ Every value says where it came from: **recorded** (in the replay), **derived** (
 | Lethal, killing shot | derived: the vehicle died within 2.5 s by the hit's shooter (the last such hit is the killing shot), or the hit's own result says killed |
 | Fire | derived: a fire listed on the vehicle within 0.12 s of the hit; its part names the component (engine, transmission, fuel tank) |
 | Module destroyed | recorded where the hit's row says a part was knocked out; else derived: a module lost within 0.6 s of the hit |
-| Crew and parts (driver, gunner, engine, tracks, gun breech, ammunition ...) | recorded, for the vehicles whose parts the replay follows: nearly every player's in a server replay, only your own in a replay your game saved. The table must come from converter 0.13 or later; older ones name parts for few hits. For all other hits the viewer says *not known*, and the shares "hurt the crew" and "hit ammunition" count only the hits whose damage is known |
+| Crew and parts (driver, gunner, engine, tracks, gun breech, ammunition ...) | recorded, for the vehicles whose parts the replay follows: nearly every player's in a server replay, only your own in a replay your game saved. The table must come from the newest converter; older ones name parts for few hits, and need the replay converted again. For all other hits the viewer says *not known*, and the shares "hurt the crew" and "hit ammunition" count only the hits whose damage is known |
 
 ### The ballistic estimate
 

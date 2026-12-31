@@ -21,7 +21,7 @@ export const UNREAD_COLUMNS: readonly string[] = [
   'sightY', 'sightZ', 'rewardType', 'shellValue', 'shellPointX', 'shellPointY', 'shellPointZ', 'shellDirX', 'shellDirY',
   'shellDirZ', 'shellLocalX', 'shellLocalY', 'shellLocalZ', 'shellLocalDirX', 'shellLocalDirY', 'shellLocalDirZ',
   'afterHitMessage', 'afterHitFlags', 'afterHitValue', 'afterHitCount', 'damagedPartIds', 'damagedGroups', 'damagedFlags',
-  'partGroup', 'hitPartNumber', 'damagedFrom',
+  'partGroup', 'hitPartNumber',
   // DCS and Tacview
   'sortieResult', 'sortieKills', 'closingSpeed', 'flightTime', 'hitMiss',
 ];

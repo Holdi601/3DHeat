@@ -5,11 +5,12 @@
  */
 import { t } from '../../i18n';
 import { zoneOf, type BurningOn } from '../../data/fires';
+import { partLabel as partWord } from '../../damage/partName';
 
-/** A part's name for the card: a numbered zone as "zone N", else as the data names it. */
+/** A part's name for the card: a numbered zone as "zone N", else in plain words (`damage/partName.ts`). */
 export function partLabel(part: string): string {
   const z = zoneOf(part);
-  return z > 0 ? t('replay.card.zone', { n: z }) : part.replace(/_/g, ' ');
+  return z > 0 ? t('replay.card.zone', { n: z }) : partWord(part);
 }
 
 function group(parts: string[], one: string, many: string): string {
