@@ -59,6 +59,7 @@ import {
   type Vec3,
 } from './model';
 import { rowReader } from '../data/packed';
+import { wargamingGameOf } from '../data/worldUnits';
 
 type Text = (row: number) => string;
 type Num = (row: number) => number;
@@ -176,7 +177,7 @@ const cache = new WeakMap<Dataset, DamageLog>();
 /** The number columns the log is read from: a load may leave them in the files until asked for (`columnWant.ts`). */
 const DAMAGE_COLUMNS: readonly string[] = [
   'crewDamaged', 'damage', 'value', 'health', 'own', 'hitLocalX', 'hitLocalY', 'hitLocalZ', 'fireLocalX', 'fireLocalY',
-  'fireLocalZ', 'floodLocalX', 'floodLocalY', 'floodLocalZ', 'gunId', 'partHealth',
+  'fireLocalZ', 'floodLocalX', 'floodLocalY', 'floodLocalZ', 'gunId', 'partHealth', 'launchDistance',
 ];
 
 /** The dataset's damage log if it has been worked out already, else null (nothing is started). */
@@ -207,6 +208,28 @@ interface Raw extends DamageEvent {
   tick?: boolean;
   /** A victim's row was found to tell this hit again. */
   joined?: boolean;
+  /** The span's end row says what it did in all: its ticks are that amount told again. */
+  amountSaid?: boolean;
+}
+
+/**
+ * World of Tanks tells a shell twice at its victim: `struck` with the point, `hurt` with the health left. One hit;
+ * without this every hit counted twice, and a third time in what its shooter dealt.
+ */
+function joinTankHits(evs: Raw[]): void {
+  for (const h of evs) {
+    if (h.healthAfter === null || h.dropped) continue;
+    const s = evs.find((x) => x !== h && !x.dropped && x.healthAfter === null && x.amount !== null && h.amount !== null && Math.abs(x.time - h.time) <= 0.15 && x.attacker === h.attacker && Math.abs(x.amount - h.amount) < 0.5);
+    if (!s) continue;
+    s.healthAfter = h.healthAfter;
+    s.result = h.result;
+    h.dropped = true;
+  }
+}
+
+/** A value in the message Ready or Not's tables keep in `detail`: `Multicast_TakeDamage {"Damage": 160.0, ...}`; '' not there. */
+function ronSaid(detail: string, key: string): string {
+  return new RegExp(`"${key}": "?([^",}]+)`).exec(detail)?.[1] ?? '';
 }
 
 export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
@@ -234,12 +257,17 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   const amountCol = num(d, 'damage', 'value');
   const healthCol = num(d, 'health');
   const kindCol = text(d, 'damageKind');
-  const spanId = text(d, 'fireId', 'floodId', 'spanId');
-  const firePart = text(d, 'firePart', 'floodPart');
+  // World of Warships' tables have a fire's and a flood's columns both: a flood's are its own.
+  const spanId = firstText(d, 'fireId', 'floodId', 'spanId');
+  const firePart = firstText(d, 'firePart', 'floodPart');
   const fireNode = text(d, 'fireNode');
   const ownCol = num(d, 'own');
   const lx = num(d, 'hitLocalX'), ly = num(d, 'hitLocalY'), lz = num(d, 'hitLocalZ');
-  const fx = num(d, 'fireLocalX', 'floodLocalX'), fy = num(d, 'fireLocalY', 'floodLocalY'), fz = num(d, 'fireLocalZ', 'floodLocalZ');
+  const either = (a: string, b: string): Num => {
+    const [x, y] = [num(d, a), num(d, b)];
+    return (r) => (Number.isFinite(x(r)) ? x(r) : y(r));
+  };
+  const fx = either('fireLocalX', 'floodLocalX'), fy = either('fireLocalY', 'floodLocalY'), fz = either('fireLocalZ', 'floodLocalZ');
   const moduleState = text(d, 'moduleState');
   const partHealth = num(d, 'partHealth');
   const gunId = num(d, 'gunId');
@@ -255,8 +283,13 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   // Dota 2: the hero hurt and the ability.
   const heroCol = find(d, ['hero']) ? text(d, 'hero') : null;
   const abilityCol = find(d, ['inflictor', 'ability']) ? text(d, 'inflictor', 'ability') : null;
+  // Dota 2's own table names the ability in `text`.
+  const heroText = heroCol && !abilityCol ? text(d, 'text') : null;
   // Squad: the damage type in `detail`.
   const detailCol = text(d, 'detail');
+  // Ready or Not: a `hit` row is the victim's, `target` who shot, the amount and the bone in the game's own message.
+  const ron = !!find(d, ['deathReason']) && !!find(d, ['fakeSurrender']);
+  const targetCol = text(d, 'target');
   const matchCol = find(d, ['match']) ? text(d, 'match') : null;
   const session = d.sessionId;
   const match: Text = matchCol ?? ((r) => (session ? (d.sessionLabels[session[r]] ?? '') : ''));
@@ -265,11 +298,16 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   const personOf = (r: number) => (pid ? pid[r] : -1);
   const tOf = (r: number) => (time ? time[r] : 0);
   const wt = !!find(d, ['hitOutcome', 'hitShell', 'hitPartName']);
-  const wows = !!find(d, ['battleTime']);
+  const wargaming = wargamingGameOf(d);
+  const wows = wargaming === 'wows';
+  const wot = wargaming === 'wot';
+  const textCol = wot ? text(d, 'text') : null;
+  /** World of Tanks: the player whose recording it is; the only vehicle whose parts its replay follows. */
+  const recorder = new Set<number>();
   // Deadlock writes a hit twice: `damaged` on the victim's row, `damage` on the dealer's. The dealer took none of it.
   const eventNames = new Set((find(d, ['event', 'events'])?.categories ?? []).map((c) => c.toLowerCase()));
   const damageIsDealt = eventNames.has('damaged') && eventNames.has('damage');
-  const game = wt ? 'warthunder' : acmi ? 'tacview' : wows ? 'wows' : find(d, ['hitgroup']) ? 'shooter' : heroCol ? 'dota' : ocap ? 'arma' : '';
+  const game = wt ? 'warthunder' : acmi ? 'tacview' : wows ? 'wows' : wot ? 'wot' : find(d, ['hitgroup']) ? 'shooter' : heroCol ? 'dota' : ocap ? 'arma' : '';
 
   // Who is who: tracks by life, by name and vehicle in a match, by label; each track's last time.
   const byLife = new Map<string, number>();
@@ -365,8 +403,10 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       if (v && !byVehicle.has(`${m}\u0000${v}`)) byVehicle.set(`${m}\u0000${v}`, p);
     }
     const ev = event(r);
+    if (wot && p >= 0 && ownCol(r) === 1) recorder.add(p);
     if (!ev || ev === 'position') continue;
-    const kindSaid = kindWord(kindCol(r));
+    // A World of Tanks health change says why in words (`fire`, `ramming`); `shot` says no more than the shell's own row.
+    const kindSaid = kindWord(kindCol(r)) ?? (textCol && /^hurt$/i.test(ev) ? kindWord(textCol(r)) : null);
 
     // Spans: fire, flooding, bleeding, on the unit that burns.
     const span: DamageKind | null = FIRE_ON.test(ev) ? 'fire' : FLOOD_ON.test(ev) ? 'flooding' : BLEED_ON.test(ev) ? 'bleed' : null;
@@ -400,6 +440,12 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       const e = open.get(key);
       if (e) {
         e.end = t;
+        // World of Warships: a fire's own damage. With two at once the ticks do not say whose they are.
+        const did = wows ? fin(amountCol(r)) : null;
+        if (did !== null) {
+          e.amount = did;
+          e.amountSaid = true;
+        }
         open.delete(key);
       }
       continue;
@@ -466,7 +512,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
     }
     if (DEATH.test(ev)) {
       const by = acmi ? shooterCol(r) : ocap ? killerCol(r) : other(r);
-      notes.push({ time: t, what: 'death', person: p, life: life(r), match: m, by, weapon: weaponName(r) || weaponCol(r), row: r });
+      notes.push({ time: t, what: 'death', person: p, life: life(r), match: m, by, weapon: weaponName(r) || weaponCol(r), kind: kindSaid ?? undefined, part: ron ? ronSaid(detailCol(r), 'LastBoneHit').toLowerCase() || undefined : undefined, row: r });
       // The death's own kind, where the converter says (World of Warships' death reason): a hit the rows had not.
       if (kindSaid) {
         const e = base(r, kindSaid, true);
@@ -539,20 +585,22 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
     }
     // World of Warships' `damage` rows are only ever the recording player's dealt damage.
     if (wows && /^damage$/i.test(ev)) continue;
+    // World of Tanks' are the attacker's half of a `hurt` row, which names both.
+    if (wot && /^damage$/i.test(ev)) continue;
     if (damageIsDealt && /^damage$/i.test(ev)) continue;
     // A victim's row: the damage it took.
     if (VICTIM_DAMAGE.test(ev)) {
       if (acmi && !/^damage(d)?$/i.test(ev)) continue; // Tacview's `hit` rows are the weapon's; its `damage` row is the unit's
-      const w = abilityCol?.(r) || weaponName(r) || weaponCol(r) || detailCol(r);
-      const amount = fin(amountCol(r));
-      const health = fin(healthCol(r));
+      const w = abilityCol?.(r) || heroText?.(r) || weaponName(r) || weaponCol(r) || (ron ? '' : detailCol(r));
+      const amount = fin(amountCol(r)) ?? (ron ? fin(Number(ronSaid(detailCol(r), 'Damage') || NaN)) : null);
+      const health = ron ? null : fin(healthCol(r));
       let kind: DamageKind;
       let recorded = false;
       if (kindSaid) {
         kind = kindSaid;
         recorded = true;
       } else if (acmi) kind = kindOfAcmiType(weaponType(r)) ?? kindOfWeapon(w);
-      else if (abilityCol && abilityCol(r)) kind = 'ability';
+      else if (abilityCol?.(r) || heroText?.(r)) kind = 'ability';
       else kind = kindOfWeapon(w, ammoName(r), ammoType(r));
       // A World of Tanks shell's later points: rows of their own with no damage, the same moment.
       if (/^struck$/i.test(ev) && amount === null) {
@@ -564,7 +612,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       e.victim = (heroCol?.(r) && player(r)) || player(r) || heroCol?.(r) || '';
       e.victimVehicle = heroCol?.(r) || vehicle(r);
       e.life = life(r);
-      e.attacker = acmi ? shooterCol(r) : other(r);
+      e.attacker = acmi ? shooterCol(r) : other(r) || (ron ? targetCol(r) : '');
       e.attackerLabel = e.attacker;
       e.attackerVehicle = acmi ? shooterVehicle(r) || otherVehicle(r) : '';
       e.weapon = w;
@@ -633,7 +681,8 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   for (const evs of perVictim.values()) {
     if (++n % 256 === 0) yield;
     evs.sort((a, b) => a.time - b.time || a.row - b.row);
-    const direct = evs.filter((e) => !isOverTime(e.kind) && !e.tick && e.kind !== 'crash');
+    if (wot) joinTankHits(evs);
+    const direct = evs.filter((e) => !isOverTime(e.kind) && !e.tick && e.kind !== 'crash' && !e.dropped);
     // The recording player's dealt damage names the attacker of the victim's `hurt` of that moment.
     for (const e of evs) {
       if (!(e.tick && e.side === 'shooter')) continue;
@@ -694,7 +743,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       }
       const span = evs.find((s) => s !== e && !s.tick && s.kind === e.kind && s.time <= e.time + 0.1 && (s.end ?? Infinity) + 0.5 >= e.time);
       if (span) {
-        span.amount = (span.amount ?? 0) + (e.amount ?? 0);
+        if (!span.amountSaid) span.amount = (span.amount ?? 0) + (e.amount ?? 0);
         if (e.healthAfter !== null) span.healthAfter = e.healthAfter;
         if (!span.attacker && e.attacker) {
           span.attacker = e.attacker;
@@ -778,6 +827,16 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
     if (!l) moduleRowsBy.set(m.person, (l = []));
     l.push(i);
   });
+  // World of Tanks tells the shell and what it broke apart: together again, by the shooter and the moment.
+  if (wot) {
+    for (const x of moduleRows) {
+      if (x.state === 'repaired' || !x.by) continue;
+      const hit = (perVictim.get(x.person) ?? []).find((h) => !h.dropped && h.attacker === x.by && Math.abs(h.time - x.time) <= 0.15);
+      if (!hit) continue;
+      (x.state === 'damaged' ? hit.damaged : hit.knockedOut).push(x.id);
+      if (hit.result === 'none' || hit.result === 'unknown') hit.result = 'damage';
+    }
+  }
   const mended = new Map<string, number>();
   for (const rp of repairs.sort((a, b) => a.time - b.time)) {
     if (++n % 256 === 0) yield;
@@ -801,6 +860,8 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
         const k = keptNotes[prev];
         if (!k.by) k.by = nt.by;
         if (!k.weapon) k.weapon = nt.weapon;
+        k.kind ??= nt.kind;
+        k.part ??= nt.part;
         continue;
       }
       seen.set(nt.person, keptNotes.length);
@@ -839,7 +900,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   const events: DamageEvent[] = [];
   for (const e of raws) {
     if (e.dropped) continue;
-    const { side: _s, victimLife: _v, attackerLabel: _a, dropped: _d, tick: _t, joined: _j, ...out } = e;
+    const { side: _s, victimLife: _v, attackerLabel: _a, dropped: _d, tick: _t, joined: _j, amountSaid: _m, ...out } = e;
     events.push(out);
   }
   events.sort((a, b) => a.time - b.time || a.row - b.row);
@@ -869,10 +930,12 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
     overTime: events.some((e) => isOverTime(e.kind)),
     point: events.some((e) => e.local !== null),
   };
-  // World of Warships writes every ship's modules; War Thunder those of the units its replay follows.
+  // World of Warships writes every ship's modules; War Thunder those of the units its replay follows; World of Tanks
+  // those of the recording player's tank.
   const partStates = !!find(d, ['moduleState']);
   const followed = new Set<number>(moduleRowsBy.keys());
   for (const e of events) if (e.partsKnown || (wows && partStates)) followed.add(e.victimPerson);
+  if (wot && partStates) for (const p of recorder) followed.add(p);
   followed.delete(-1);
   return { events, notes: keptNotes, byVictim, byAttacker, notesBy, byRow, moduleRows, moduleRowsBy, game, has, followed, partStates };
 }

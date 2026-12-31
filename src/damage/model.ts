@@ -165,6 +165,10 @@ export interface DamageNote {
   /** For a death: the killer and weapon where the data says. */
   by: string;
   weapon: string;
+  /** For a death: how, where the data says (World of Warships' reason). */
+  kind?: DamageKind;
+  /** For a death: the part last struck, where the data says it with the death (Ready or Not). */
+  part?: string;
   row: number;
 }
 

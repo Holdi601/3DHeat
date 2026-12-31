@@ -109,7 +109,14 @@ const COUNTRY = /^(germ|us|uk|ussr|jp|it|fr|cn|sw|il|ger|rus|usa|fin|hun|rom|bel
  */
 export function prettyVehicle(id: string): string {
   if (!id) return '';
+  // Squad's damage classes: `BP_Kinetic_DamageType`, `SQDamageType_Collision`.
+  if (/DamageType/.test(id)) id = id.replace(/^(BP_|SQ)+/, '').replace(/_?DamageType_?/, '') || id;
   return id.replace(COUNTRY, '').replace(/_+/g, ' ').trim() || id;
+}
+
+/** A vehicle's name for a sentence, without the game's own number before it: `china:Ch67_BZ_79`, `PUSC014-Dunedin`. */
+export function vehicleWords(id: string): string {
+  return prettyVehicle(id.replace(/^[a-z]+:[A-Za-z]+\d+[_ ]/, '').replace(/^P[A-Z]{3}\d{3}-/, '')).replace(/(?<=[a-z])-(?=[A-Z])/g, ' ');
 }
 
 /**

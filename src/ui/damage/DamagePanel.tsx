@@ -6,6 +6,7 @@ import { rowsOf } from '../../state/lineage';
 import { int as num, t, useLang } from '../../i18n';
 import { useSoon } from '../useSoon';
 import { usePlayhead } from '../replay/hooks';
+import { partLabel as placeLabel } from '../replay/burning';
 import { personAt, prettyVehicle, unitsSteps, type Unit, type UnitIndex } from '../replay/units';
 import { damageLogSteps } from '../../damage/read';
 import {
@@ -25,7 +26,7 @@ import {
   type ModuleTrack,
 } from '../../damage/model';
 import { partLabel, partList } from '../../damage/partName';
-import { backTogether, disabledOf, outagesFor, type Outage } from '../../damage/repairs';
+import { backTogether, burnsOf, disabledOf, outagesFor, type Outage } from '../../damage/repairs';
 import { platesOf, platesVersion } from '../../vehicle/plates';
 import { figureOfVehicle } from '../../vehicle/scene';
 import { packGameOf } from '../../figures/figurepack';
@@ -326,7 +327,7 @@ function DamageView({
 
       {side === 'taken' && ui.scope === 'unit' && <Modules log={log} unit={unit} now={now} />}
 
-      {side === 'taken' && ui.scope === 'unit' && <Repairs log={log} view={view} now={now} seek={seek} />}
+      {side === 'taken' && ui.scope === 'unit' && <Repairs log={log} view={view} now={now} seek={seek} nameOf={nameOf} />}
 
       <Section title={t('damage.timeline')}>
         <Timeline view={view} events={shown} now={now} seek={seek} />
@@ -440,14 +441,15 @@ function lasted(o: Pick<Outage, 'ended' | 't0' | 'until'>): string {
 
 /**
  * What was knocked out and when it worked again: first the times the vehicle could not drive or shoot, then each part.
- * A file that does not follow this unit's parts says so, and why; it never reads as "nothing was repaired".
+ * A file that does not follow this unit's parts says so, and why; it never reads as "nothing was repaired". Then its
+ * fires and floods, with who caused them where the file names them.
  */
-function Repairs({ log, view, now, seek }: { log: DamageLog; view: DamageViewData; now: number; seek: (t: number) => void }) {
+function Repairs({ log, view, now, seek, nameOf }: { log: DamageLog; view: DamageViewData; now: number; seek: (t: number) => void; nameOf: (person: number, raw: string, vehicle: string) => string }) {
   const disabled = useMemo(() => disabledOf(view.outages), [view.outages]);
-  // Only the games whose files can say it (World of Warships and War Thunder).
-  if (log.game !== 'warthunder' && log.game !== 'wows') return null;
+  const burns = useMemo(() => burnsOf(view.events, view.notes), [view.events, view.notes]);
+  // Only the games whose files can say it.
+  if (log.game !== 'warthunder' && log.game !== 'wows' && log.game !== 'wot') return null;
   const followed = view.persons.some((p) => log.followed.has(p));
-  if (!followed) return <Section title={t('damage.out.title')}><div className="dmg-hint">{t(log.partStates ? 'damage.out.notFollowed' : 'damage.out.old')}</div></Section>;
   const line = (key: string, o: Pick<Outage, 'ended' | 't0' | 'until'>, what: string, parts: string, strong: boolean) => (
     <button key={key} className={`dmg-line${o.t0 > now ? ' later' : ''}`} onClick={() => seek(o.t0)} title={t('damage.jump')}>
       <span className="dmg-t">{clock(o.t0)}</span>
@@ -459,12 +461,32 @@ function Repairs({ log, view, now, seek }: { log: DamageLog; view: DamageViewDat
   );
   return (
     <Section title={t('damage.out.title')}>
-      {view.outages.length === 0 ? (
+      {!followed ? (
+        <div className="dmg-hint">{t(log.partStates ? 'damage.out.notFollowed' : 'damage.out.old')}</div>
+      ) : view.outages.length === 0 ? (
         <div className="dmg-hint">{t('damage.out.none')}</div>
       ) : (
         <div className="dmg-list">
           {disabled.map((x, i) => line(`d${i}`, { ended: x.ended, t0: x.t0, until: x.t1 }, t(`damage.out.could.${x.what}`), partList(x.parts), true))}
           {gather(view.outages).map((g, i) => line(`o${i}`, g, partList(g.ids), '', false))}
+        </div>
+      )}
+      {log.game === 'wot' && followed && view.outages.some((o) => /^(module|crew)_\d/.test(o.id)) && <div className="dmg-hint">{t('damage.out.numbers')}</div>}
+      {burns.length > 0 && (
+        <div className="dmg-list" data-testid="damage-burns">
+          {burns.map((b, i) => (
+            <button key={`f${i}`} className={`dmg-line${b.t0 > now ? ' later' : ''}`} onClick={() => seek(b.t0)} title={t('damage.jump')}>
+              <span className="dmg-t">{clock(b.t0)}</span>
+              <span className="dmg-chip" style={{ background: kindFill(b.kind) }} />
+              <span>
+                {t(`damage.kind.${b.kind}`)}
+                {b.part && ` (${placeLabel(b.part)})`}
+              </span>
+              <span className={b.died ? 'dmg-res bad' : 'dmg-w'}>{b.died ? t('damage.out.untilDeath') : t('damage.out.for', { s: Math.round(b.t1 - b.t0) })}</span>
+              {b.amount !== null && <span className="dmg-amt">{t('damage.points', { n: num(b.amount) })}</span>}
+              {((who) => who && <span>{t('damage.note.by', { who })}</span>)(nameOf(b.byPerson, b.by, b.byVehicle))}
+            </button>
+          ))}
         </div>
       )}
     </Section>

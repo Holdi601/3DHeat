@@ -1,13 +1,13 @@
 /**
  * What was knocked out on a unit, for how long, and when it worked again: from the rows that say each part's state
- * (`module` rows: War Thunder with part health, World of Warships). A part is out from the row that says so until the
+ * (`module` rows: War Thunder with part health, World of Warships, the own tank in World of Tanks). A part is out from the row that says so until the
  * row that says it works again; the unit's death or the end of its rows ends it without a repair, and is said so.
  *
  * Nothing here is estimated: a file without those rows gives no outage at all (`DamageLog.followed` says which units
  * have them).
  */
 
-import { isPlate, moduleGroup, type DamageLog, type ModuleGroup, type ModuleRow } from './model';
+import { isPlate, moduleGroup, type DamageEvent, type DamageKind, type DamageLog, type DamageNote, type ModuleGroup, type ModuleRow } from './model';
 
 export interface Outage {
   person: number;
@@ -36,11 +36,11 @@ const NOT_A_PART = /^hull_section/;
 
 /**
  * The parts a ground vehicle needs to drive and to shoot (War Thunder's names; an aircraft's are `engine1_dm`, so none
- * of them). A turret drive, a loader or a second
+ * of them; World of Tanks': only the tracks are named). A turret drive, a loader or a second
  * gun make it slower, not unable: they are listed as parts, not as "could not".
  */
 export function abilityOf(id: string): Ability | null {
-  if (/^(track_[lr]\w*_dm|engine(_0?1)?_dm|transmission_dm|driver(_0?1)?_dm)$/.test(id)) return 'drive';
+  if (/^(track_[lr](\w*_dm)?|engine(_0?1)?_dm|transmission_dm|driver(_0?1)?_dm)$/.test(id)) return 'drive';
   if (/^(cannon_breech|gun_barrel|gunner)(_0?1)?_dm$/.test(id)) return 'shoot';
   return null;
 }
@@ -140,6 +140,33 @@ export function partsNow(outages: readonly Outage[], now: number): { out: Outage
     else if (o.t1 !== null && now < o.t1 + BACK_FOR) back.push(o);
   }
   return { out, back };
+}
+
+/** A fire or a flood on the unit, from its start to its end. */
+export interface Burn {
+  kind: DamageKind;
+  t0: number;
+  t1: number;
+  /** It ended with the unit. */
+  died: boolean;
+  part: string;
+  amount: number | null;
+  /** Who caused it: only where the file names them, never the hit that came before. */
+  by: string;
+  byPerson: number;
+  byVehicle: string;
+}
+
+/** The fires and floods among a unit's damage, in time order. */
+export function burnsOf(events: readonly DamageEvent[], notes: readonly DamageNote[]): Burn[] {
+  return events
+    .filter((e) => (e.kind === 'fire' || e.kind === 'flooding') && e.end !== null && e.end > e.time)
+    .map((e) => {
+      const said = e.attackerRecorded;
+      const died = notes.some((n) => n.what === 'death' && n.person === e.victimPerson && n.time >= e.time - 0.5 && n.time <= e.end! + 0.5);
+      return { kind: e.kind, t0: e.time, t1: e.end!, died, part: e.part, amount: e.amount, by: said ? e.attacker : '', byPerson: said ? e.attackerPerson : -1, byVehicle: said ? e.attackerVehicle : '' };
+    })
+    .sort((a, b) => a.t0 - b.t0);
 }
 
 /** Moments at which parts worked again, those within `gap` s as one (a crew's, an aircraft made whole on its airfield). */

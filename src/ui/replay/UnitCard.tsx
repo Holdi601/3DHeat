@@ -30,6 +30,9 @@ import { useSalvoUi, useVolleyLog, volleyCountOf } from '../salvo/SalvoPanel';
 import { burningOn, firesSoon, type BurningOn } from '../../data/fires';
 import { burningText } from './burning';
 import { partsText } from './partsNow';
+import { killedText, whoText } from './killedText';
+import { killedBy } from '../../damage/killedBy';
+import { deadAt, deathsSoon } from '../../data/deaths';
 import { useShell } from '../shell/shellStore';
 import { headValues } from './rightNow';
 import { meGame, meIn, useMe } from '../../state/meStore';
@@ -113,6 +116,8 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
   const status = useRef<HTMLDivElement>(null);
   const burning = useRef<HTMLDivElement>(null);
   const parts = useRef<HTMLDivElement>(null);
+  const killed = useRef<HTMLDivElement>(null);
+  const own = useMe((s) => meIn(s, meGame(dataset)));
   const burningScratch = useRef<BurningOn>({ fires: [], floods: [] });
   useLang();
   const index = useSoon(unitsSteps, dataset ? rowsOf(dataset) : null) ?? null;
@@ -204,6 +209,19 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
       // The parts and crew knocked out now, whether it can drive and shoot, and what has just come back.
       const s = damageLog && tr ? partsText(damageLog, tr.person, now) : '';
       if (parts.current.textContent !== s) parts.current.textContent = s;
+    }
+    if (killed.current) {
+      // From its death until it is back: what killed it, as far as the file says.
+      const p = personAt(unit, now);
+      const deaths = damageLog && index ? deathsSoon(dataset) : null;
+      const s =
+        damageLog && index && deaths && deadAt(deaths, p, now)
+          ? killedText(killedBy(damageLog, dataset, p, now), !!own && own === unit.name, (q, raw, vehicle) => {
+              const u = q >= 0 ? index.units[index.personUnit[q]] : undefined;
+              return whoText(u?.name || raw, u ? vehicleOf(u, q) : vehicle);
+            })
+          : '';
+      if (killed.current.textContent !== s) killed.current.textContent = s;
     }
   }, on);
 
@@ -306,6 +324,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
       <div className="uc-status" ref={status} />
       <div className="uc-burning" ref={burning} />
       <div className="uc-parts" ref={parts} />
+      <div className="uc-killed" ref={killed} data-testid="card-killed" />
       {docks && !second && (
         <button type="button" className="uc-now" aria-expanded={nowOpen} data-usage="card:rightNow" data-testid="card-right-now" onClick={() => useShell.getState().setMore('rightNow', !nowOpen)}>
           <span className="uc-now-arrow" aria-hidden="true">{nowOpen ? '▾' : '▸'}</span>

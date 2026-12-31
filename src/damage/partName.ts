@@ -58,11 +58,30 @@ const NAMES: [RegExp, string][] = [
   [/^torpedo_tube/, 'torpedoTube'],
   [/^aa_mount/, 'aaMount'],
   [/^magazine/, 'ammo'],
+  [/^bow$/, 'bow'],
+  [/^midship$/, 'midship'],
+  [/^citadel$/, 'citadel'],
+  [/^hull_section/, 'shipHull'],
+  [/^depth_charge/, 'depthCharges'],
+  [/^amidships_fore$/, 'amidshipsFore'],
+  [/^amidships_aft$/, 'amidshipsAft'],
+  [/^stern$/, 'stern'],
+  [/^fore$/, 'fore'],
+  [/^aft$/, 'aft'],
+  // World of Tanks: a number where the replay names no part.
+  [/^crew_\d+$/, 'crewMember'],
 ];
+
+/** A person's parts, as the shooters' tables name them. */
+const BODY = /^(head|chest|stomach|(?:left|right)_(?:arm|leg)|body|legs)$/;
 
 /** The part's name without its number; `side` said where the id has one. */
 export function partLabel(id: string): string {
   const n = id.trim().toLowerCase();
+  const nr = /^module_(\d+)$/.exec(n);
+  if (nr) return t('damage.part.numbered', { n: nr[1] });
+  const body = BODY.exec(n);
+  if (body) return t(`phits.region.${body[1]}`);
   const hit = NAMES.find(([re]) => re.test(n));
   if (!hit) {
     const w = partWords(id);
@@ -74,6 +93,21 @@ export function partLabel(id: string): string {
   if (which) return `${name} ${which[2]}`;
   const side = /_(l|r)(_|\d|$)/.exec(n);
   return side && hit[1] !== 'ammo' && hit[1] !== 'fuel' ? t(side[1] === 'l' ? 'damage.part.left' : 'damage.part.right', { part: name }) : name;
+}
+
+/**
+ * The parts for a sentence: a plate as the turret or the hull it is on (`turret_02_side`, `superstructure_front`), a
+ * part the file has only a number for left out. The lists say the plate itself.
+ */
+export function partsInWords(ids: readonly string[], most: number): string {
+  const out: string[] = [];
+  for (const id of ids) {
+    const n = id.toLowerCase();
+    if (/^(part[ _]?)?\d+$/.test(n)) continue;
+    const l = /^(turret_(?!hydraulics|commander)|turret$|gun_mask)/.test(n) ? t('vehicle.part.turret') : /^(body|superstructure|hull)_(?!section)/.test(n) ? t('vehicle.part.hull') : partLabel(id);
+    if (!out.includes(l)) out.push(l);
+  }
+  return out.length <= most ? out.join(', ') : `${out.slice(0, most).join(', ')} ${t('damage.part.more', { n: out.length - most })}`;
 }
 
 /** Several parts in one line, the same ones counted: "Gunner, Ammunition ×3". At most `most`, then how many more. */

@@ -16,7 +16,7 @@ In **Match** replay, click a unit to open its card, then press **Damage** on the
 - **By part hit**: the part or module that was struck, such as `body side`, `citadel` or `head`.
 - **By enemy** (by target when showing Dealt): who did the damage, with their vehicle and the weapons or rounds they used.
 - **Modules now**: each module's state at the playhead (OK, damaged, destroyed, burning, flooding). It changes as the replay plays. Where a local model pack has the unit's damage model, the full module list comes from it.
-- **Knocked out and working again**: when the unit could not drive and when it could not shoot, for how long, and which part kept it from it (track, engine, transmission or driver; gun breech, barrel or gunner). Below it every part that was knocked out, by whom, and when it worked again. A part still broken at the unit's death says so. Where the recording does not follow the unit's parts, the section says that instead of showing an empty list.
+- **Knocked out and working again**: when the unit could not drive and when it could not shoot, for how long, and which part kept it from it (track, engine, transmission or driver; gun breech, barrel or gunner). Below it every part that was knocked out, by whom, and when it worked again. A part still broken at the unit's death says so. Where the recording does not follow the unit's parts, the section says that instead of showing an empty list. Under the parts come its fires and floods: where on it, how long, how much damage each did, and who caused it where the recording names them.
 - **Timeline**: dots are hits, striped bars are damage over time, orange bars are the times in which a part was out (the green end is the moment it worked again), ✕ is the unit's death, the white line is the playhead. Click it to jump to that time.
 - **Every event**: one line for each hit, fire, flood, death or bail-out, showing when, the kind, the damage, who did it, with what, where it struck and which modules it damaged or destroyed. *Works again* lines tell when parts were repaired or a crew member took over. Click a line to jump there. Events later than the playhead are dimmed.
 
@@ -28,17 +28,20 @@ The card that opens when you point at a **hit mark** on a figure also shows that
 
 The **unit card** in the replay says the same for the moment: *Cannot drive*, *Cannot shoot*, what is out now, and for a few seconds what works again.
 
+After its death the card says **what killed it** in one sentence, *What killed you* for your own: *Ammunition hit by X (T-90M), with 3BM60, from 1.2 km, 4 s after the first hit*. It holds only what the recording says: without a named killer there is none, a hit that merely came shortly before is not given as the cause, and a distance is there only where both places are known at that moment. For DCS recordings, which do not say what a weapon hit, it adds that this was worked out from the flight paths, and the distance is how far the weapon flew.
+
 ## Per game
 
 | Game | Shows | Not in the data |
 |---|---|---|
 | War Thunder | every hit with the part struck, outcome (penetration, no penetration, ricochet, critical, kill), round, the crew and parts it damaged with what they had left, and when each worked again (replays converted with the newest converter: nearly every player's vehicle in a server replay, only your own in a replay your game saved); the shell's speed for some hits; fires with the burning module from start to end; bail-outs; deaths with the killer's weapon | hit points (the game has none); parts and repairs of the other vehicles in a replay your game saved |
 | DCS World (Tacview converter) | every damaging weapon, its type (missile, bomb, shell), the shooter and their aircraft, where on the unit; crashes, ejections, deaths | how much damage, parts, modules, repairs, fires; the weapon's speed is measured from its path |
-| World of Warships | for every ship which turret, engine, steering gear or torpedo tube was out and when it worked again; each shell's impact with the point on the ship, the ship's damage and health left joined onto the impact of that moment, the recording player's dealt damage, deaths | which shell broke which part, a shell's speed; in tables made before the converter's damage fields: hit kind, part, fires and floods (see the converter's notes) |
+| World of Warships | for every ship which turret, engine, steering gear or torpedo tube was out and when it worked again; each fire and flood with its place, how long it lasted, its damage and mostly who caused it; each shell's impact with the point on the ship, the ship's damage and health left joined onto the impact of that moment, the recording player's dealt damage, deaths | which shell broke which part, a shell's speed; in tables made before the converter's damage fields: hit kind, part, fires and floods (see the converter's notes) |
 | CS2, Valorant, Rainbow Six, Deadlock | each hurt with attacker, weapon, body part, damage and health left; grenades as explosions; molotov fire as one span | modules |
 | Dota 2 | each hurt with attacker, ability, damage and health left | parts, modules |
 | Arma (OCAP) | hits and kills with the shooter and weapon | how much damage, parts |
-| Squad, IL-2, World of Tanks, other converters | each hit the victim's rows hold, with what they carry | depends on the converter |
+| World of Tanks | each shell with its shooter, damage and health left; for your own tank (converter 0.8 or newer) which track was off and for how long, and which other parts and crew members were hit | names of the parts other than the tracks and the crew members' roles (the replay has a number); parts and crew of all other tanks |
+| Squad, IL-2, other converters | each hit the victim's rows hold, with what they carry | depends on the converter |
 
 ## For converter authors
 

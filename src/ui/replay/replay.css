@@ -374,6 +374,7 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.unit-card .uc-killed:empty,
 .unit-card .uc-parts:empty {
   display: none;
 }
@@ -382,6 +383,12 @@
   padding-left: 6px;
   border-left: 3px solid rgb(240, 120, 40);
   white-space: pre-line;
+}
+.unit-card .uc-killed {
+  margin-bottom: 3px;
+  padding-left: 6px;
+  border-left: 3px solid rgb(226, 72, 72);
+  white-space: normal;
 }
 .unit-card .uc-look {
   display: flex;

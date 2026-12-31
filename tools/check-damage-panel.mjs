@@ -5,7 +5,8 @@
  * hit), by part and by enemy, its modules at the playhead (the engine
  * burning while the fire burns, the ammunition destroyed after the last
  * hit), when it could not drive and what worked again, the timeline and the
- * list. Then what the unit dealt. No console
+ * list; its fires with how long, and on the card what killed it. Then what
+ * the unit dealt. No console
  * errors.
  *
  * Synthetic data only: two tanks; the blue one hits the red one three times
@@ -200,6 +201,13 @@ try {
   await page.waitForTimeout(700);
   const back = (await page.locator('.unit-card .uc-parts').textContent().catch(() => '')) ?? '';
   report('unit card', /Cannot drive/.test(out) && /Works again: Engine/.test(back), `at 12 s "${out}", at 23 s "${back}"`);
+  // Dead at 30 s: what killed it, on the card.
+  await page.evaluate(() => globalThis.__3dheat.useStore.getState().seek(32));
+  await page.waitForTimeout(700);
+  const killed = (await page.locator('.unit-card .uc-killed').textContent().catch(() => '')) ?? '';
+  report('what killed it', /^What killed it: Ammunition hit by blue tank .*with 75mm test he, from 40 m, 20 s after the first hit$/.test(killed) && !/killed/.test(out + back), killed);
+  const burns = (await page.locator('[data-testid="damage-burns"]').textContent().catch(() => '')) ?? '';
+  report('fires', /Fire \(Engine\)8 s/.test(burns), burns);
   // The list, and a click on its first line jumps there.
   await page.locator('.dmg-section summary', { hasText: 'Every event' }).click();
   await page.waitForTimeout(300);
