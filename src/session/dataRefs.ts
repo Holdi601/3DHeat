@@ -12,6 +12,7 @@
 import { create } from 'zustand';
 import { isContainer, openContainer } from '../data/container';
 import type { PickedFile } from '../data/filePick';
+import type { Link } from '../samematch/links';
 
 export interface DataRef {
   name: string;
@@ -45,9 +46,11 @@ interface Loaded {
    * member gets the same pick - every match of it - and the same match list.
    */
   picked: PickedFile[];
+  /** Recordings of the pick shown as one match (docs/same-match.md): the members lay them together the same. */
+  links: Link[];
 }
 
-let loaded: Loaded = { files: [], refs: [], picked: [] };
+let loaded: Loaded = { files: [], refs: [], picked: [], links: [] };
 
 /**
  * Counts each change of the loaded data whose references are known, so what
@@ -56,8 +59,8 @@ let loaded: Loaded = { files: [], refs: [], picked: [] };
 export const useLoadedRefs = create<{ version: number }>(() => ({ version: 0 }));
 
 /** The data panel loaded these files (out of `picked`, the files as picked): their references, worked out in the background. */
-export function noteDataFiles(files: File[], picked?: PickedFile[]): void {
-  const mine = { files, refs: [] as DataRef[], picked: picked?.length ? picked : files.map((file) => ({ file, relativePath: file.name })) };
+export function noteDataFiles(files: File[], picked?: PickedFile[], links: Link[] = []): void {
+  const mine = { files, refs: [] as DataRef[], picked: picked?.length ? picked : files.map((file) => ({ file, relativePath: file.name })), links };
   loaded = mine;
   // The app keeps the files' paths for the next page (a reload or a restart puts them back, FB12-R2).
   // A browser keeps the handles they came from (File System Access), for the same.
@@ -90,9 +93,10 @@ export function compareData(want: DataRef[]): { have: DataRef[]; missing: DataRe
  * `taken`: the hand-over a panel has taken (one that loads by itself: begun to load). Until then a panel that comes up
  * later takes it, and a tab without one keeps one out of sight for it (`SourceInWaiting`, App.tsx).
  */
-export const useDataHandoff = create<{ files: File[] | null; picked: PickedFile[] | null; nonce: number; load: boolean; taken: number }>(() => ({
+export const useDataHandoff = create<{ files: File[] | null; picked: PickedFile[] | null; links: Link[] | null; nonce: number; load: boolean; taken: number }>(() => ({
   files: null,
   picked: null,
+  links: null,
   nonce: 0,
   load: false,
   taken: 0,
@@ -109,12 +113,15 @@ export const dataWaiting = (s: ReturnType<typeof useDataHandoff.getState>): bool
 
 /** `load`: the panel loads them by itself once it has read them (a session file's data), instead of waiting for Load. */
 export function handData(files: File[], load = false): void {
-  useDataHandoff.setState((s) => ({ files, picked: null, nonce: s.nonce + 1, load }));
+  useDataHandoff.setState((s) => ({ files, picked: null, links: null, nonce: s.nonce + 1, load }));
 }
 
-/** Files picked or dropped outside the data panel, with their paths, for it to take. */
-export function handPicked(picked: PickedFile[], load = false): void {
-  useDataHandoff.setState((s) => ({ files: picked.map((p) => p.file), picked, nonce: s.nonce + 1, load }));
+/**
+ * Files picked or dropped outside the data panel, with their paths, for it to take. `links`: which recordings of them
+ * are one match, as the session's host shows them; without, what this computer remembers.
+ */
+export function handPicked(picked: PickedFile[], load = false, links: Link[] | null = null): void {
+  useDataHandoff.setState((s) => ({ files: picked.map((p) => p.file), picked, links, nonce: s.nonce + 1, load }));
 }
 
 /**

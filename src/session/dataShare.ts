@@ -18,6 +18,7 @@
 
 import { create } from 'zustand';
 import type { PickedFile } from '../data/filePick';
+import { linkId, type Link } from '../samematch/links';
 import { base, CACHE, cacheKey, fetchVerified, sha256Hex } from './assets';
 import { session } from './client';
 import { handData, handPicked, loadedData } from './dataRefs';
@@ -39,6 +40,8 @@ export interface DataManifest {
   kind: 'data' | 'laps';
   name: string;
   files: DataManifestFile[];
+  /** Recordings among them the host shows as one match (docs/same-match.md). */
+  merges?: Link[];
 }
 
 /** How far a share or a download is: files and bytes. */
@@ -55,12 +58,25 @@ export interface DataProgress {
 
 type Named = { file: { name: string; size: number }; relativePath?: string };
 
-/** What a pick is, by its files' names and sizes: the same on every machine that has the same files. */
-export function dataKey(picked: readonly Named[]): string {
-  return picked
-    .map((p) => `${p.file.name}|${p.file.size}`)
-    .sort()
-    .join('\n');
+/**
+ * What a pick is, by its files' names and sizes: the same on every machine that has the same files, and shows the same
+ * recordings of them as one match.
+ */
+export function dataKey(picked: readonly Named[], links: readonly Link[] = []): string {
+  const files = picked.map((p) => `${p.file.name}|${p.file.size}`).sort();
+  const as = links.map((l) => `=${linkId(l.keys)}${l.hand ? JSON.stringify(Object.entries(l.hand).sort()) : ''}`).sort();
+  return [...files, ...as].join('\n');
+}
+
+/** The links of a list, of whoever wrote it: at most so many, each a few keys and seconds. */
+function readLinks(v: unknown): Link[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 5000).flatMap((l: Partial<Link> | null) => {
+    const keys = Array.isArray(l?.keys) ? l.keys.filter((k): k is string => typeof k === 'string' && k.length > 0 && k.length <= 400) : [];
+    if (keys.length < 2 || keys.length > 16) return [];
+    const hand = l!.hand && typeof l!.hand === 'object' ? Object.fromEntries(Object.entries(l!.hand).filter(([k, s]) => keys.includes(k) && Number.isFinite(s))) : {};
+    return [{ keys, ...(Object.keys(hand).length ? { hand } : {}) }];
+  });
 }
 
 /** A pick's name for people: its one file, else the folder its files are in, else its first file. */
@@ -103,7 +119,8 @@ export function readDataManifest(buf: ArrayBuffer, kind: DataManifest['kind'] = 
     if (!f || typeof f.hash !== 'string' || !HEX64.test(f.hash) || typeof f.size !== 'number' || !(f.size >= 0) || typeof f.path !== 'string') return null;
     files.push({ path: safePath(f.path, `file-${files.length + 1}`), hash: f.hash, size: Math.floor(f.size) });
   }
-  return { format: '3dheat-share', version: 1, kind, name: typeof o.name === 'string' ? o.name.slice(0, 200) : '', files };
+  const merges = readLinks(o.merges);
+  return { format: '3dheat-share', version: 1, kind, name: typeof o.name === 'string' ? o.name.slice(0, 200) : '', files, ...(merges.length ? { merges } : {}) };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -128,7 +145,7 @@ export async function pool<T>(items: readonly T[], n: number, work: (item: T, i:
 export const usePublishProgress = create<{ progress: DataProgress | null }>(() => ({ progress: null }));
 
 /** What the host published last: the pick it is (`dataKey`) and the list's hash. */
-let last: { key: string; manifest: string; files: number; size: number; name: string } | null = null;
+let last: { key: string; /** The files alone, whatever is shown as one. */ plain: string; manifest: string; files: number; size: number; name: string } | null = null;
 
 export function publishedData(): typeof last {
   return last;
@@ -173,7 +190,7 @@ export function publishBlob(body: Blob, name: string): Promise<{ hash: string; s
  * then their list; the session's data names the list. False when nothing is loaded.
  */
 export async function publishLoadedData(): Promise<boolean> {
-  const { picked } = loadedData();
+  const { picked, links } = loadedData();
   if (!picked.length) return false;
   const server = base();
   const total = picked.reduce((n, p) => n + p.file.size, 0);
@@ -201,14 +218,25 @@ export async function publishLoadedData(): Promise<boolean> {
       show();
     });
     const name = dataName(picked);
-    const manifest: DataManifest = { format: '3dheat-share', version: 1, kind: 'data', name, files };
+    const manifest: DataManifest = { format: '3dheat-share', version: 1, kind: 'data', name, files, ...(links.length ? { merges: links } : {}) };
     const m = await upload(new Blob([JSON.stringify(manifest)], { type: 'application/json' }), 'shared-data-list');
-    last = { key: dataKey(picked), manifest: m.hash, files: files.length, size: total, name };
+    last = { key: dataKey(picked, links), plain: dataKey(picked), manifest: m.hash, files: files.length, size: total, name };
     session.dataset({ name, hash: m.hash, size: total, published: true });
     return true;
   } finally {
     usePublishProgress.setState({ progress: null });
   }
+}
+
+/**
+ * The files shared already, now shown another way (two recordings as one match, or apart again): only the list goes up
+ * anew, so the members follow without being asked and nothing is sent twice.
+ */
+export async function shareRegrouped(): Promise<void> {
+  const { picked, links } = loadedData();
+  if (!last || !picked.length || last.plain !== dataKey(picked) || last.key === dataKey(picked, links)) return;
+  if (useSessionStore.getState().info?.dataset?.hash !== last.manifest) return;
+  await publishLoadedData().catch(() => false);
 }
 
 // ------------------------------------------------------------ a member
@@ -335,16 +363,29 @@ export async function loadPublishedData(d: { name: string; hash: string }, onPro
     handData([new File([head], d.name)], true);
     return;
   }
-  const blobs = await fetchFiles(manifest.files, onProgress);
+  const mine = await ownCopies(manifest.files);
+  const blobs = await fetchFiles(manifest.files, onProgress, mine);
   const out = blobs.map((blob, i): PickedFile => {
     const path = manifest.files[i].path;
     return { file: new File([blob], path.split('/').pop() || `file-${i + 1}`), relativePath: path };
   });
-  handPicked(out, true);
+  handPicked(out, true, manifest.merges ?? []);
+}
+
+/** Of a list's files, those loaded here already (this member's own recording among them): not fetched. By place in the list. */
+async function ownCopies(files: readonly DataManifestFile[]): Promise<Map<number, Blob>> {
+  const out = new Map<number, Blob>();
+  const have = loadedData().picked;
+  for (const [i, f] of files.entries()) {
+    const p = have.find((x) => x.file.size === f.size && x.file.name === f.path.split('/').pop());
+    // Read whole to be sure it is the same: not worth it for a huge one.
+    if (p && f.size <= 512 << 20 && (await p.file.arrayBuffer().then(sha256Hex).catch(() => '')) === f.hash) out.set(i, p.file);
+  }
+  return out;
 }
 
 /** Every file of a list, three at a time, each going on after a drop and checked; in the list's order. */
-export async function fetchFiles(files: readonly { hash: string; size: number }[], onProgress?: (p: DataProgress) => void): Promise<Blob[]> {
+export async function fetchFiles(files: readonly { hash: string; size: number }[], onProgress?: (p: DataProgress) => void, have: ReadonlyMap<number, Blob> = new Map()): Promise<Blob[]> {
   const total = files.reduce((n, f) => n + f.size, 0);
   const progress: DataProgress = { done: 0, all: files.length, bytes: 0, total };
   let lastShown = 0;
@@ -361,6 +402,14 @@ export async function fetchFiles(files: readonly { hash: string; size: number }[
   const stop = new AbortController();
   await pool(files, 3, async (f, i) => {
     if (stop.signal.aborted) return;
+    const here = have.get(i);
+    if (here) {
+      out[i] = here;
+      progress.done++;
+      progress.bytes += f.size;
+      show(true);
+      return;
+    }
     let mine = false;
     const blob = await fetchResumable(
       f.hash,

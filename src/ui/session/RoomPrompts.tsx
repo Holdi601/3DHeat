@@ -14,7 +14,7 @@ import { gameName } from '../../data/pickIdentity';
 import { t, useLang } from '../../i18n';
 import { notAgreed, refreshShareIndex, useShareIndex } from '../../session/assets';
 import { loadedData, useLoadedRefs } from '../../session/dataRefs';
-import { usePublishProgress, type DataProgress } from '../../session/dataShare';
+import { shareRegrouped, usePublishProgress, type DataProgress } from '../../session/dataShare';
 import { membersBehind, useFrameHold } from '../../session/frameHold';
 import { useLacks } from '../../session/lacks';
 import { connLabel, reconnectHint } from '../../session/connText';
@@ -96,8 +96,8 @@ function RoomDriver() {
         useShareIndex,
         // The data loaded here, as the room names it (the sharing probes compare it with the host's).
         loadedDataNeed: () => {
-          const { picked } = loadedData();
-          return picked.length ? dataNeedId(picked) : '';
+          const { picked, links } = loadedData();
+          return picked.length ? dataNeedId(picked, links) : '';
         },
         // What the shared unit list calls a unit, and whether the shared model of a game's unit makes its figure.
         unitName: async (id: string) => (await import('../../figures/unitcatalog')).catalogName(id),
@@ -166,7 +166,11 @@ function RoomDriver() {
       // The levels folder's level and the unit models chosen for the data (state/catalogSelection.ts).
       subscribeCatalogSelection(() => publishRoom()),
       useShareIndex.subscribe(() => publishRoom()),
-      useLoadedRefs.subscribe(() => publishRoom()),
+      useLoadedRefs.subscribe(() => {
+        publishRoom();
+        // The same files with two recordings shown as one now: the members follow.
+        void shareRegrouped();
+      }),
       // Every row of large data looked at; laps loaded, and the car files they are drawn from.
       useNeedsStamp.subscribe(() => publishRoom()),
       useRaceStore.subscribe((s, p) => (s.laps !== p.laps || s.carPacks !== p.carPacks) && publishRoom()),

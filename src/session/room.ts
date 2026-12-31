@@ -165,8 +165,8 @@ function readRoom(v: unknown): RoomState {
 }
 
 /** The data need's id of a pick: the same for the same files on any machine. */
-export function dataNeedId(picked: Parameters<typeof dataKey>[0]): string {
-  return needId('data', dataKey(picked));
+export function dataNeedId(picked: Parameters<typeof dataKey>[0], links?: Parameters<typeof dataKey>[1]): string {
+  return needId('data', dataKey(picked, links));
 }
 
 /** A short id for a need (`[a-z0-9_-]`, at most 24: it travels in presence). */
@@ -394,10 +394,10 @@ export function hostRoom(): RoomState {
     if (it) bodies('figure-pack', needId('figure-pack', 'figures'), it.item, it.listing, modelNeeds.figures);
   }
   // The loaded data: every file of the pick (each match's container and the documents beside them).
-  const picked = loadedData().picked;
+  const { picked, links } = loadedData();
   if (picked.length) {
     const size = picked.reduce((n, p) => n + p.file.size, 0);
-    needs.push({ id: dataNeedId(picked), kind: 'data', name: dataName(picked), game: '', size, ...(picked.length > 1 ? { files: picked.length } : {}) });
+    needs.push({ id: dataNeedId(picked, links), kind: 'data', name: dataName(picked), game: '', size, ...(picked.length > 1 ? { files: picked.length } : {}) });
   }
   // The loaded laps, all as one need whichever they are: a member that took them takes the next ones too.
   if (race.laps.length) {
@@ -436,7 +436,7 @@ export function hostRoom(): RoomState {
     // This pick, as the host published it (its list's hash); or the one file a server was started with.
     // A pick published before (other data loaded since, not published yet) offers nothing: its list would
     // answer the new data's need, and a member holding that list would wait for data that never comes.
-    if (pub && pub.manifest === ds.hash && pub.key === dataKey(loadedData().picked))
+    if (pub && pub.manifest === ds.hash && pub.key === dataKey(picked, links))
       offers.push({ id: 'data', need: dataNeed.id, kind: 'data', name: dataNeed.name, game: '', size: pub.size, files: pub.files, manifest: ds.hash });
     else if (!dataNeed.files && ds.name === dataNeed.name && ds.hash !== pub?.manifest)
       offers.push({ id: 'data', need: dataNeed.id, kind: 'data', name: ds.name, game: '', size: ds.size, files: 1, manifest: ds.hash });
@@ -636,8 +636,8 @@ function haveLevel(n: Need): boolean {
 
 /** The host's data is here: the same files loaded (shared before, or this member's own copy of them). */
 function haveData(n: Need): boolean {
-  const { picked, files } = loadedData();
-  if (picked.length && dataNeedId(picked) === n.id) return true;
+  const { picked, files, links } = loadedData();
+  if (picked.length && dataNeedId(picked, links) === n.id) return true;
   // One file of the host's (a server started with it) loaded here among others.
   return !n.files && files.some((f) => f.name === n.name && f.size === n.size);
 }

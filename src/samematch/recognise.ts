@@ -35,6 +35,9 @@ export interface Comparison {
 /** Recordings of one match begin at most this long apart: somebody joins late. Longer than any match here. */
 const NEAR_START = 3 * 3600;
 
+/** Games whose demos are the server's and hold everybody: two files are two matches, unless the game's number says else. */
+const SERVERS = /^(cs2|cs|counterstrike2|csgo|dota2?|deadlock)$/;
+
 /** What the files say: `no` where they rule it out, `same` where the game's number agrees, else `maybe` (look inside). */
 export function compareHeads(a: RecordingHead, b: RecordingHead): 'same' | 'maybe' | 'no' | 'copy' {
   if (a.key === b.key) return 'copy';
@@ -42,6 +45,7 @@ export function compareHeads(a: RecordingHead, b: RecordingHead): 'same' | 'mayb
   if (a.map && b.map && a.map !== b.map) return 'no';
   if (a.matchId && b.matchId) return a.matchId === b.matchId ? 'same' : 'no';
   if (a.started !== null && b.started !== null && Math.abs(a.started - b.started) > NEAR_START) return 'no';
+  if ((a.game && SERVERS.test(gameKey(a.game))) || (b.game && SERVERS.test(gameKey(b.game)))) return 'no';
   return 'maybe';
 }
 
@@ -79,7 +83,8 @@ export function compare(a: Recording, b: Recording): Comparison {
   const people = times.straight ? pairPeople(a.facts, b.facts, al, a.recorder, b.recorder) : pairPeople(a.facts, onClock(b.facts, times), { offset: 0, rate: 1 }, a.recorder, b.recorder);
   const out: Comparison = { ...said, align: al, people };
   // One recorder, one start: the same recording, converted twice.
-  const oneRecorder = !!a.recorder && !!b.recorder && normName(a.recorder) === normName(b.recorder);
+  // Where neither says who recorded it (a server's), the same amount of rows says it.
+  const oneRecorder = a.recorder && b.recorder ? normName(a.recorder) === normName(b.recorder) : !a.recorder && !b.recorder && id && Math.abs(a.facts.rows - b.facts.rows) <= 0.02 * a.facts.rows;
   if (oneRecorder && Math.abs(al.offset) < 0.5 && al.by !== 'clock' && Math.abs(lengthOf(a) - lengthOf(b)) < 5) return { ...out, verdict: 'copy' };
   if (id) return { ...out, verdict: 'same' };
   // The people of both must be where the other recording saw them: one map, two matches, fails here.

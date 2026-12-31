@@ -1824,6 +1824,35 @@ button.link:disabled {
 }
 
 /* Whole matches or every Nth row (ui/panels/WholeMatches.tsx), on the load card and in the data panel. */
+.same-match,
+.same-match-offer,
+.same-match-one {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.same-match-offer {
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+}
+
+.same-match-offer.ask {
+  border-color: var(--line);
+}
+
+.same-match-one ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.same-match button.link {
+  align-self: flex-start;
+}
+
 .load-card-whole,
 .whole-matches-ways {
   display: flex;

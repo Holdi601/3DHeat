@@ -12,6 +12,8 @@ import {
 import { pickData } from '../../data/fileHandles';
 import { expandContainers, memberOf } from '../../data/container';
 import { loadMatchesBeside } from '../../state/matchStore';
+import { lookForSameMatches, originalsOf, shownLinks, useSameMatch, withSameMatches } from '../../state/sameMatch';
+import type { Link } from '../../samematch/links';
 import { loadLayoutFiles, noteLayoutModes } from '../../state/levelLayoutsStore';
 import { noteR6Maps } from '../../data/r6Level';
 import { noteFrostbiteMaps } from '../../data/frostbiteLevel';
@@ -41,6 +43,7 @@ import { NumberBox } from '../NumberBox';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 import { LoadPlan, type LoadPlanResult } from './LoadPlan';
+import { SameMatchLines } from './SameMatch';
 import { MemoryPanel } from './MemoryPanel';
 import { recallChoice, rememberChoice, sourceKey } from '../../data/columnProfile';
 import { activeClauses } from '../../data/rowFilter';
@@ -154,7 +157,7 @@ export function SourcePanel() {
   /** Tiles were started for this pick once: not again by themselves after Stop. */
   const autoTiled = useRef(false);
 
-  /** The files as picked (containers, match documents), for the match documents of the matches loaded. */
+  /** The files as picked (containers, match documents; recordings of one match as that match), for the match documents of the matches loaded. */
   const chosenRef = useRef<PickedFile[]>([]);
   /** The match documents were last read for some of the matches only. */
   const besideSubset = useRef(false);
@@ -194,7 +197,10 @@ export function SourcePanel() {
   const shownPurpose = usePurpose((s) => s.shown);
 
   const accept = useCallback(
-    async (chosen: PickedFile[], delimiter?: string) => {
+    async (given: PickedFile[], delimiter?: string, links: Link[] | null = null) => {
+      // Recordings said to be one match stand as that match (docs/same-match.md); a newer pick meanwhile takes over.
+      const chosen = await withSameMatches(given, links, (fraction) => setLoad({ active: true, label: t('sameMatch.joining'), fraction, rowsSoFar: 0, error: null }));
+      if (!chosen) return;
       // A `.3dheat` container stands for its match's table (docs/container.md).
       const { files: raw, failed } = await expandContainers(chosen);
       chosenRef.current = chosen;
@@ -239,7 +245,7 @@ export function SourcePanel() {
       setStrideTouched(false);
       useMatchSubset.getState().setMode('auto');
       if (accepted.length === 0) {
-        setLoad({ error: bad.length && !levels.length ? t('heat.sourcePanel.noLoadable') : null });
+        setLoad({ active: false, label: '', fraction: null, error: bad.length && !levels.length ? t('heat.sourcePanel.noLoadable') : null });
         return;
       }
       setLoad({ active: true, label: t('heat.sourcePanel.readingSchema'), fraction: null, rowsSoFar: 0, error: null });
@@ -284,6 +290,8 @@ export function SourcePanel() {
         setLoad({ active: true, label: t('heat.sourcePanel.countingRows'), fraction: null, rowsSoFar: 0, error: null });
         setSize(await loader.measure(accepted.map((f) => f.file)));
         setLoad({ active: false, label: '', fraction: null, error: null });
+        // Others among them that show one match, to be offered.
+        void lookForSameMatches();
       } catch (err) {
         setLoad({
           active: false,
@@ -303,7 +311,7 @@ export function SourcePanel() {
       if (!s.files?.length) return;
       autoLoad.current = s.load;
       if (!s.load) dataTaken();
-      void accept(s.picked ?? s.files.map((file) => ({ file, relativePath: file.name })));
+      void accept(s.picked ?? s.files.map((file) => ({ file, relativePath: file.name })), undefined, s.links);
     };
     const now = useDataHandoff.getState();
     if (now.taken !== now.nonce) take(now);
@@ -385,7 +393,7 @@ export function SourcePanel() {
       setTiledPick(false);
       setDataset(ds);
       // What the data is, by content, for the session and its file.
-      noteDataFiles(files, chosenRef.current);
+      noteDataFiles(files.flatMap(originalsOf), useSameMatch.getState().source, shownLinks());
       // The match documents of the matches loaded: the match tab and what sums matches up count those.
       if (some) {
         besideSubset.current = true;
@@ -720,6 +728,7 @@ export function SourcePanel() {
         {/* What is loaded first, then the ways to open data: real data is the first step. */}
         <Home id="data.loaded">
           <DatasetSummary />
+          {loadedPick && <SameMatchLines loaded />}
         </Home>
         <Home id="sheet.unload">
           <WorkspaceActions />
