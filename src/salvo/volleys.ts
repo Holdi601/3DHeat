@@ -125,6 +125,25 @@ export interface Volley {
   shellFrom: Vec3[];
   shellId: number[];
   ends: ShellEnd[];
+  /** A CS2 shot's inaccuracy and its parts (the converter's sizes.py); null where the file has none. */
+  inacc: ShotInaccuracy | null;
+}
+
+/**
+ * The inaccuracy the server drew a CS2 bullet with (`total`, recorded) and its parts: base, scope and air from the game's
+ * files, fire worked out from them, rest = total less those (movement and the rest). Parts NaN where the file was
+ * converted without the game installed. Tangents: metres off per metre of range.
+ */
+export interface ShotInaccuracy {
+  total: number;
+  base: number;
+  scope: number;
+  air: number;
+  fire: number;
+  rest: number;
+  recoilIndex: number;
+  recoilMagnitude: number;
+  recoilAngleVariance: number;
 }
 
 export interface VolleyLog {
@@ -176,6 +195,8 @@ export const VOLLEY_COLUMNS: readonly string[] = [
   'hitsExpected', 'hitsBest', 'luckP', 'luckBelow', 'luckAt', 'luckRho', 'luckJudged', 'spreadP', 'endsSeen', 'hitsOther', 'seconds', 'toX', 'toY', 'toZ', 'dirX',
   'dirZ', 'calibre', 'targetSideSpeed', 'targetHeight', 'targetBeam', 'own', 'salvoHit', 'aimUp', 'cover', 'coverAt',
   'fromX', 'fromY', 'fromZ', 'dirY', 'leadY', 'upLift', 'upOff', 'shotId',
+  'inaccuracy', 'inaccBase', 'inaccScope', 'inaccAir', 'inaccFire', 'inaccRest', 'recoilIndex', 'recoilMagnitude',
+  'recoilAngleVariance',
 ];
 
 /** Hit types of an `impact` that ended off any ship (the converters' `reason`): water, land, a torpedo's end of run. */
@@ -241,7 +262,7 @@ export function* volleySteps(d: Dataset): SliceJob<VolleyLog> {
 
   const volleys: Volley[] = [];
   const byKey = new Map<string, Volley>();
-  const shellsOf = new Map<string, { h: number[]; v: number[]; from: Vec3[]; id: number[] }>();
+  const shellsOf = new Map<string, { h: number[]; v: number[]; from: Vec3[]; id: number[]; inacc: ShotInaccuracy | null }>();
   const endsOf = new Map<string, { at: Vec3; hit: boolean; other: string; mine: boolean; shot: number }[]>();
   for (let r0 = 0; r0 < d.count; r0 += STEP_ROWS) {
     const end = Math.min(d.count, r0 + STEP_ROWS);
@@ -253,7 +274,14 @@ export function* volleySteps(d: Dataset): SliceJob<VolleyLog> {
       const k = key(session(r), person(r), vi);
       if (e === 'shot') {
         let s = shellsOf.get(k);
-        if (!s) shellsOf.set(k, (s = { h: [], v: [], from: [], id: [] }));
+        if (!s) shellsOf.set(k, (s = { h: [], v: [], from: [], id: [], inacc: null }));
+        const total = c.inaccuracy(r);
+        if (Number.isFinite(total) && !s.inacc) {
+          s.inacc = {
+            total, base: c.inaccBase(r), scope: c.inaccScope(r), air: c.inaccAir(r), fire: c.inaccFire(r), rest: c.inaccRest(r),
+            recoilIndex: c.recoilIndex(r), recoilMagnitude: c.recoilMagnitude(r), recoilAngleVariance: c.recoilAngleVariance(r),
+          };
+        }
         s.h.push(fin(c.aimH(r), 0));
         s.v.push(fin(c.aimV(r), 0));
         s.from.push([d.px[r], d.py[r], d.pz[r]]);
@@ -367,6 +395,7 @@ export function* volleySteps(d: Dataset): SliceJob<VolleyLog> {
         shellFrom: [],
         shellId: [],
         ends: [],
+        inacc: null,
       };
       volleys.push(v);
       byKey.set(k, v);
@@ -380,6 +409,7 @@ export function* volleySteps(d: Dataset): SliceJob<VolleyLog> {
       v.shellV = s.v;
       v.shellFrom = s.from;
       v.shellId = s.id;
+      v.inacc = s.inacc;
     }
   }
   for (const [k, s] of endsOf) {

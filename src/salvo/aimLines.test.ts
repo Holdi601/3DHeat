@@ -16,7 +16,7 @@ function volley(p: Partial<Volley> = {}): Volley {
     leadRange: -6, turnSide: 0, turnRange: 0, lead: [0, 0, 400], targetSideSpeed: 0, turned: false, turnDegrees: 0,
     speedChange: 0, hits: 0, hitsExpected: 0.5, hitsBest: 2, luckP: 0.5, luckBelow: NaN, luckAt: NaN, luckRho: NaN,
     luckJudged: true, spreadP: 0.5, endsSeen: 0, hitsOther: 0, seconds: 7, weapon: 'main_gun', ammo: 'AP', calibre: 410,
-    shellH: [], shellV: [], shellFrom: [], shellId: [], ends: [],
+    shellH: [], shellV: [], shellFrom: [], shellId: [], ends: [], inacc: null,
     ...p,
   };
 }

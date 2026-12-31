@@ -102,6 +102,21 @@ describe('volleys from the rows', () => {
   });
 });
 
+describe("a CS2 shot's spread and its parts", () => {
+  it('reads the shot row the server total and the parts from, and none where the file has no total', () => {
+    const shotRow = (extra: Partial<Row>): Row => ({ time: 10, event: 'shot', who: 'A', volley: 0, aimH: 0, aimV: 0, shotId: 0, ...extra } as Row);
+    const parted = dataset([...rows.filter((r) => r.event !== 'shot'),
+      shotRow({ inaccuracy: 0.02, inaccBase: 0.01, inaccScope: 0, inaccAir: 0, inaccFire: 0.004, inaccRest: 0.006, recoilIndex: 2, recoilMagnitude: 30, recoilAngleVariance: 70 })]);
+    const i = volleysOf(parted).volleys[0].inacc!;
+    expect(i.total).toBeCloseTo(0.02);
+    expect(i.fire).toBeCloseTo(0.004);
+    expect(i.recoilIndex).toBe(2);
+    const totalOnly = dataset([...rows.filter((r) => r.event !== 'shot'), shotRow({ inaccuracy: 0.02 })]);
+    expect(Number.isNaN(volleysOf(totalOnly).volleys[0].inacc!.base)).toBe(true);
+    expect(base().inacc).toBeNull();
+  });
+});
+
 const base = (): Volley => volleysOf(dataset(rows)).volleys[0];
 
 describe('the verdict', () => {

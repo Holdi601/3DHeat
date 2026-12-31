@@ -167,5 +167,19 @@
   "salvo.legend.spreadWith": "Violett gestrichelte Ellipse: die Streuung mit dem, was gerade aktiv war (Modernisierungen, Kommandantenfertigkeiten, Verbrauchsmaterial und auf der Seite des Ziels etwa Tarnsystem-Modifikation 1). Berechnet aus den Faktoren des Spiels, nicht gemessen; nur wo etwas die Streuung ändert",
   "salvo.keep": "Salven in der Ansicht behalten",
   "salvo.keepShots": "Schüsse in der Ansicht behalten",
-  "salvo.keepTitle": "Wie viele der letzten Salven jeder Einheit in der 3D-Ansicht gezeichnet bleiben"
+  "salvo.keepTitle": "Wie viele der letzten Salven jeder Einheit in der 3D-Ansicht gezeichnet bleiben",
+  "salvo.inacc.title": "Wie weit die Streuung war",
+  "salvo.inacc.total": "Streuung dieses Schusses",
+  "salvo.inacc.base": "Stehend oder geduckt",
+  "salvo.inacc.scope": "Zielfernrohr oder zweiter Modus",
+  "salvo.inacc.air": "In der Luft",
+  "salvo.inacc.fire": "Schüsse davor",
+  "salvo.inacc.rest": "Bewegung und der Rest",
+  "salvo.inacc.from.recorded": "vom Server aufgezeichnet",
+  "salvo.inacc.from.files": "aus den Spieldateien",
+  "salvo.inacc.from.worked": "errechnet",
+  "salvo.inacc.from.rest": "Aufzeichnung minus die Teile darüber",
+  "salvo.inacc.recoil": "Rückstoß, Schuss {n} der Salve",
+  "salvo.inacc.recoilValues": "Stoß {kick}, Richtung ±{spread}°",
+  "salvo.inacc.noParts": "Nur die Summe: CS2 war beim Umwandeln dieses Matches nicht installiert, daher konnten seine Waffendateien nicht gelesen werden."
 }

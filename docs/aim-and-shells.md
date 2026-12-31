@@ -116,6 +116,18 @@ target; the weapon's spread pushed the bullet off* is bad luck, *the spread carr
 A bullet on target with no hit met a wall, another player or the server's lag correction: walls are not checked.
 The converter's [Aim and spread](https://holdi601.github.io/3DHeat-CS2/aim.html) page has the measured numbers.
 
+**How wide the spread was** (CS2 converter 1.16.0 or later): the shot's card shows the spread the server drew the
+bullet with, as its radius at the target's range. That total is recorded, and it is exact. If CS2 was installed when
+the match was converted, the card also splits the total. Each part says where it comes from:
+
+- standing or crouched, the scope (or the weapon's second mode) and being in the air: *from the game's files*;
+- the shots before it in the burst: *worked out* from those files;
+- *movement and the rest*: what is left of the recorded total after the other parts. Movement is not worked out
+  because the game's speed curve is not in its files.
+
+The recoil line gives the weapon's kick and how far its direction varies, from the files. The card adds no recoil
+sum to them. If CS2 was not installed during the conversion, the card shows only the total and says why.
+
 ## World of Tanks: your own circle
 
 A World of Tanks replay holds the recording player's aiming circle ten times a second, and every shell's muzzle,

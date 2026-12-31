@@ -63,3 +63,20 @@
   color: #e69f00;
   font-style: italic;
 }
+
+/* A CS2 shot's spread and its parts: where each value comes from in its own column, the rest set apart. */
+.infl-inacc td {
+  padding-left: 8px;
+  text-align: right;
+}
+.infl-inacc td.inacc-source {
+  text-align: left;
+  opacity: 0.7;
+}
+.infl-inacc tr.inacc-recorded th {
+  font-weight: 600;
+}
+.infl-inacc tr.inacc-rest th,
+.infl-inacc tr.inacc-rest td {
+  font-style: italic;
+}

@@ -167,5 +167,19 @@
   "salvo.legend.spreadWith": "Violet dashed ellipse: the spread with what was on at the time (upgrades, commander skills, consumables, and on the target's side e.g. Concealment System Modification 1). Worked out from the game's own factors, not measured; only where something changes the spread",
   "salvo.keep": "Salve mantenute nella vista",
   "salvo.keepShots": "Colpi mantenuti nella vista",
-  "salvo.keepTitle": "Quante delle ultime salve di ogni unità restano disegnate nella vista 3D"
+  "salvo.keepTitle": "Quante delle ultime salve di ogni unità restano disegnate nella vista 3D",
+  "salvo.inacc.title": "How wide the spread was",
+  "salvo.inacc.total": "Spread of this shot",
+  "salvo.inacc.base": "Standing or crouched",
+  "salvo.inacc.scope": "Scope or second mode",
+  "salvo.inacc.air": "In the air",
+  "salvo.inacc.fire": "Shots before it",
+  "salvo.inacc.rest": "Movement and the rest",
+  "salvo.inacc.from.recorded": "recorded by the server",
+  "salvo.inacc.from.files": "from the game's files",
+  "salvo.inacc.from.worked": "worked out",
+  "salvo.inacc.from.rest": "recorded less the parts above",
+  "salvo.inacc.recoil": "Recoil, shot {n} of the burst",
+  "salvo.inacc.recoilValues": "kick {kick}, direction ±{spread}°",
+  "salvo.inacc.noParts": "Only the total: CS2 was not installed when this match was converted, so its weapon files could not be read."
 }

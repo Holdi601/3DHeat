@@ -21,6 +21,7 @@ function volley(time: number, person: number): Volley {
     shellFrom: Array.from({ length: n }, () => [person * 50, 1, 0] as [number, number, number]),
     shellId: Array.from({ length: n }, (_, i) => i),
     ends: [{ at: [person * 50, 0.5, 400], hit: true, onTarget: true, shot: 3 }],
+    inacc: null,
   };
 }
 

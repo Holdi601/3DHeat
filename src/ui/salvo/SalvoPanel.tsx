@@ -21,6 +21,7 @@ import { measuredSpread, spreadWith } from '../../influence/spread';
 import { compareVolleys, FEW_VOLLEYS, volleysWith, type InfluenceCompare } from '../../influence/compare';
 import { influenceStatus } from '../../influence/sideFile';
 import { influenceName } from '../../influence/words';
+import { inaccuracyParts, inaccuracyPartsMissing } from '../../salvo/inaccuracy';
 import './salvo.css';
 
 /**
@@ -249,7 +250,45 @@ function VolleyInfluences({ v }: { v: Volley }) {
     <>
       <ShotInfluences dataset={d} session={v.session} shooter={v.person} target={v.targetPerson} targetName={v.target} time={v.time} />
       <VolleySpread v={v} dataset={d} />
+      <ShotInaccuracyCard v={v} />
     </>
+  );
+}
+
+/**
+ * A CS2 shot's spread: the server's own total, and its parts with where each comes from (the game's files, worked out,
+ * or the rest), each as the radius it gives at the target's range. Recoil: the weapon's values, no sum.
+ */
+function ShotInaccuracyCard({ v }: { v: Volley }) {
+  const u = useUnits();
+  const parts = inaccuracyParts(v.inacc);
+  if (!parts.length || !v.inacc) return null;
+  const range = Number.isFinite(v.distance) ? v.distance * v.unitMetres : NaN;
+  const at = (x: number) => (Number.isFinite(range) ? `${x < 0 ? '−' : ''}${formatDistance(Math.abs(x) * range, u, 2)}` : num(x, 4));
+  const i = v.inacc;
+  return (
+    <div className="infl-card infl-inacc" data-influence-card="inaccuracy">
+      <div className="infl-title">{t('salvo.inacc.title')}</div>
+      <table>
+        <tbody>
+          {parts.map((p) => (
+            <tr key={p.key} className={`inacc-${p.source}`}>
+              <th>{t(`salvo.inacc.${p.key}`)}</th>
+              <td>{at(p.value)}</td>
+              <td className="inacc-source">{t(`salvo.inacc.from.${p.source}`)}</td>
+            </tr>
+          ))}
+          {Number.isFinite(i.recoilMagnitude) && (
+            <tr className="inacc-files">
+              <th>{t('salvo.inacc.recoil', { n: Number.isFinite(i.recoilIndex) ? i.recoilIndex + 1 : '?' })}</th>
+              <td>{t('salvo.inacc.recoilValues', { kick: num(i.recoilMagnitude, 1), spread: num(i.recoilAngleVariance, 0) })}</td>
+              <td className="inacc-source">{t('salvo.inacc.from.files')}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {inaccuracyPartsMissing(i) && <div className="infl-none">{t('salvo.inacc.noParts')}</div>}
+    </div>
   );
 }
 
