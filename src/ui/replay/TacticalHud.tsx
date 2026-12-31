@@ -80,7 +80,7 @@ function ensureFont(): void {
 }
 
 const clock = (s: number) => {
-  const a = Math.max(0, s);
+  const a = Math.round(Math.max(0, s) * 10) / 10;
   const m = Math.floor(a / 60);
   return `${String(m).padStart(2, '0')}:${(a - m * 60).toFixed(1).padStart(4, '0')}`;
 };

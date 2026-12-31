@@ -177,7 +177,7 @@ export function rowFields(ds: Dataset, row: number, convention: YawConvention): 
 /** mm:ss.ss, or h:mm:ss.ss, beside a time in seconds. */
 function clock(seconds: number): string {
   const neg = seconds < 0;
-  const s = Math.abs(seconds);
+  const s = Math.round(Math.abs(seconds) * 100) / 100;
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const sec = s - h * 3600 - m * 60;

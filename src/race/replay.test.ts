@@ -121,6 +121,19 @@ describe('input trace', () => {
     }
   });
 
+  it('keeps to the same samples from one moment to the next, so the trace moves and does not flicker', () => {
+    const { ref } = pair();
+    const times = ref.channels.time;
+    const seen = new Set<number>();
+    for (const k of [400, 401, 402, 403]) {
+      const w = inputWindow(ref, times[k], times[300] - times[0], ['throttle'], 50);
+      // All but the first ones, which leave, and the last, which is the moment itself.
+      for (let i = 0; i < w.count - 1; i++) seen.add(times.findIndex((v) => Math.abs(v - times[k] - w.at[i]) < 1e-4));
+    }
+    const list = [...seen].sort((a, b) => a - b);
+    for (let i = 1; i < list.length; i++) expect(list[i] - list[i - 1]).toBeGreaterThan(3);
+  });
+
   it('is short at the start of the lap', () => {
     const { ref } = pair();
     const w = inputWindow(ref, 0.5, 6, ['throttle']);

@@ -1250,8 +1250,8 @@ const PARALLEL_GAIN = 3;
 export function formatDuration(seconds: number): string {
   if (seconds < 1) return t('data.memory.duration.underSecond');
   if (seconds < 90) return t('data.memory.duration.seconds', { s: int(seconds) });
-  const m = Math.floor(seconds / 60);
-  const s = Math.round(seconds % 60);
+  const m = Math.floor(Math.round(seconds) / 60);
+  const s = Math.round(seconds) % 60;
   return m < 60
     ? t('data.memory.duration.minutes', { m: int(m), s: int(s) })
     : t('data.memory.duration.hours', { h: int(Math.floor(m / 60)), m: int(m % 60) });

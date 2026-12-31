@@ -36,7 +36,8 @@ export function usePlayhead(ms = 500): number {
 
 /** mm:ss.s from `start`. */
 export function clock(seconds: number): string {
-  const s = Math.max(0, seconds);
+  // Rounded first: the last twentieth of a minute read 0:60.0.
+  const s = Math.round(Math.max(0, seconds) * 10) / 10;
   const m = Math.floor(s / 60);
   return `${m}:${(s - m * 60).toFixed(1).padStart(4, '0')}`;
 }
