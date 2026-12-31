@@ -405,6 +405,7 @@ class SessionClient {
       this.view.want(host);
     };
     this.view.onDigest = (d) => this.checkDocs(d.x);
+    this.view.onTooBig = (key) => useSessionStore.getState().patch({ notice: 'tooBig', noticeFor: `the view (${key})` });
     useFrameHold.subscribe((s, p) => s.held !== p.held && this.onHold());
     // A round's end passed: everyone's line moves on alike, nobody says so.
     onRoundCarried({ before: () => useSessionStore.getState().state === 'joined' && this.view.tick(), after: (dt) => this.view.carry('play', dt, ['figures', 'match']) });
@@ -916,16 +917,21 @@ class SessionClient {
         break;
       }
       case 'view': {
-        const v = b.value;
-        const kind = VIEW_NAME[v.kind];
-        if (!kind || v.from === st.me || useFrameHold.getState().held) break;
-        const at = Number(v.at);
+        const said = VIEW_NAME[b.value.kind];
+        if (!said || b.value.from === st.me || useFrameHold.getState().held) break;
+        // What was too big for one message comes in pieces (`viewParts.ts`): read once whole, by what it is then.
+        const whole = this.view.whole(b.value.from, said, b.value.json);
+        if (!whole) break;
+        const { kind } = whole;
+        const v = { from: b.value.from, fromName: b.value.fromName, json: whole.json };
+        const at = Number(b.value.at);
         if (kind === 'state') {
           if (st.peek === v.from) {
             this.view.takeState(v.from, v.json, at, false, true);
             try {
-              const d = (JSON.parse(v.json) as { data?: unknown }).data;
-              st.patch({ peekData: typeof d === 'string' ? d.slice(0, 200) : '' });
+              const o = JSON.parse(v.json) as { data?: unknown; st?: unknown };
+              const d = o.data;
+              if (o.st !== 1) st.patch({ peekData: typeof d === 'string' ? d.slice(0, 200) : '' });
             } catch {
               /* no name */
             }

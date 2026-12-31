@@ -28,10 +28,16 @@
  * to them stay here, and someone else's change to one is asked about
  * (`pending`, unless it said not to ask) instead of going in.
  *
+ * A message carries at most `VIEW_BYTES`: a view that says more (a filter
+ * naming hundreds of people, a pick of thousands of matches) goes in several,
+ * a slice too big for one in pieces (`viewParts.ts`), a few a second.
+ *
  * What arrives is checked against what this viewer has (`shaped`): only
  * fields it knows, of the types it holds, within sizes. It never reaches the
  * render loop: slices are set through the stores, as a click would.
  */
+
+import { BigParts, cutBig, MAX_WHOLE, utf8 } from './viewParts';
 
 type Ver = [number, number];
 
@@ -159,6 +165,13 @@ function readClock(v: unknown): ClockValue | null {
 const SEND_EVERY = 200;
 /** A change of the playback alone (a drag of the timeline) goes at most this often, ms. */
 const SEND_CLOCK_EVERY = 95;
+/** The most a view message says, bytes: the server refuses one over 48 KiB. */
+export const VIEW_BYTES = 44 * 1024;
+/** Pieces of slices too big for one message: so many at once, then one every so many ticks (the server's budget is for everything a member says). */
+const PIECES_AT_ONCE = 8;
+const PIECE_TICKS = 2;
+/** One whole view a member at most this often, ms: a member asking again and again does not take the line. */
+const STATE_EVERY = 1000;
 /** The playback clocks' slices. */
 const CLOCK_KEYS = new Set(['play', 'raceplay', 'boardplay']);
 /** After a view from someone else went in: changes it set off are its, not this viewer's. */
@@ -287,6 +300,17 @@ export class ViewSync {
   private history: Saved[] = [];
   /** `own`: this viewer's own view put back (`restore`), not someone else's. */
   private again: { at: number; values: Record<string, unknown>; own?: boolean } | null = null;
+  /** Pieces of what was too big for a message, still to go (`post`): the digest waits for them, or members would ask for what is on its way. */
+  private outbox: { key: string; kind: 'change' | 'state'; json: string; to?: number[] }[] = [];
+  private piecesLeft = PIECES_AT_ONCE;
+  private bigId = 0;
+  /** Pieces from the others, until they are whole. */
+  private parts = new BigParts();
+  /** When each member last got the whole view, and who still has to. */
+  private stated = new Map<number, number>();
+  private owed = new Set<number>();
+  /** A slice said more than the session carries: it stays this viewer's. */
+  onTooBig: (key: string) => void = () => {};
   /** The last events, for the smoke test and the console (`window.__heat3dSession.client.view.events`). */
   readonly events: string[] = [];
   private note(e: string): void {
@@ -384,8 +408,10 @@ export class ViewSync {
       this.dirty.clear();
       this.lastSend = now;
       this.note(`send ${keys.map((k) => `${k}@${this.ver.get(k)?.join('.')}`).join(',')}${this.enabled ? '' : ' (watchers)'}`);
-      this.out('change', this.payload(keys, {}, true));
+      if (this.enabled && !readOnly) this.post('change', keys);
+      else if (this.watchers.size) this.post('change', keys, {}, [...this.watchers]);
     }
+    this.sendRest(now);
     this.beats(now);
     this.sendDigest(now, held);
   }
@@ -415,7 +441,7 @@ export class ViewSync {
   /** The host: its digest, every `DIGEST_MS`, when nothing of its own waits to go out (then it would say a view not sent yet). */
   private sendDigest(now: number, held: boolean): void {
     if (!this.enabled || this.peek !== null || this.hostId() !== this.env.me()) return;
-    if (held || this.dirty.size || now - this.lastDigest < DIGEST_MS) return;
+    if (held || this.dirty.size || this.outbox.length || now - this.lastDigest < DIGEST_MS) return;
     this.lastDigest = now;
     const d = this.digest();
     const x = this.digestExtra();
@@ -669,9 +695,13 @@ export class ViewSync {
     return Math.abs(off) < Math.min(1, Math.abs(c.dt) / 2) ? { ...v, t: v.t + c.dt } : v;
   }
 
-  /** A new connection: what changed in the host's digests meanwhile may be lost, so the next whole one is waited for. */
+  /** A new connection: what changed in the host's digests meanwhile may be lost, so the next whole one is waited for; pieces half sent or half come too. */
   forgetDigest(): void {
     this.hostDigest = null;
+    this.outbox = [];
+    this.parts.clear();
+    this.stated.clear();
+    this.owed.clear();
   }
 
   /** The whole view asked for again came: in, as it is, nothing kept to go back to. */
@@ -776,6 +806,78 @@ export class ViewSync {
     return JSON.stringify({ l: this.lamport, s, ...(Object.keys(p).length ? { p } : {}), ver, ...extra });
   }
 
+  /**
+   * The slices named, or the whole view (`state`, `ask`), in as many messages as it takes. A whole view is one `state`
+   * with what fits, the rest after it as changes that say they are of it (`st`): a member of an older app takes them
+   * as any change. What fits in no message goes in pieces, which an older app leaves alone.
+   */
+  private post(kind: 'change' | 'state' | 'ask', keys?: string[], extra: Record<string, unknown> = {}, to?: number[]): void {
+    const json = this.payload(keys, extra, kind === 'change');
+    if (utf8(json) <= VIEW_BYTES) return this.env.send(kind, json, to);
+    if (kind === 'ask') return this.pieces('ask', 'ask', json, to);
+    const { s = {}, p = {}, ver = {}, l, ...rest } = JSON.parse(json) as { s?: Record<string, unknown>; p?: Record<string, unknown>; ver?: Record<string, Ver>; l: number };
+    let first = true;
+    let msg = { l, s: {} as Record<string, unknown>, p: {} as Record<string, unknown>, ver: {} as Record<string, Ver> };
+    let size = utf8(JSON.stringify(rest)) + 200;
+    // A viewer changes nobody's view: to someone looking through its eyes the rest is of its state all the same.
+    const after = kind === 'change' || !this.readOnly() ? ('change' as const) : ('state' as const);
+    const mark = kind === 'state' ? { st: 1 } : {};
+    const flush = () => {
+      if (first && kind === 'state') this.env.send('state', JSON.stringify({ ...msg, ...rest }), to);
+      else if (Object.keys(msg.s).length + Object.keys(msg.p).length) this.env.send(after, JSON.stringify({ ...msg, ...mark }), to);
+      first = false;
+      msg = { l, s: {}, p: {}, ver: {} };
+      size = 200;
+    };
+    const big: [string, string][] = [];
+    for (const [where, from] of [['s', s], ['p', p]] as const)
+      for (const [k, v] of Object.entries(from)) {
+        const one = { [where]: { [k]: v }, ver: k in ver ? { [k]: ver[k] } : {} };
+        const n = utf8(JSON.stringify(one));
+        if (n > VIEW_BYTES - 400) {
+          big.push([k, JSON.stringify({ l, ...one, ...mark })]);
+          continue;
+        }
+        if (size + n > VIEW_BYTES) flush();
+        msg[where][k] = v;
+        if (k in ver) msg.ver[k] = ver[k];
+        size += n;
+      }
+    flush();
+    for (const [k, whole] of big) this.pieces(k, after, whole, to);
+  }
+
+  /** A message too big for one, in pieces: those of an earlier one of the same that have not gone are not sent any more. */
+  private pieces(key: string, kind: 'change' | 'state' | 'ask', json: string, to?: number[]): void {
+    const same = `${key}>${to?.join(',') ?? ''}`;
+    this.outbox = this.outbox.filter((x) => x.key !== same);
+    if (json.length > MAX_WHOLE) {
+      this.note(`too big ${key}: ${json.length}`);
+      this.onTooBig(key);
+      return;
+    }
+    const id = ++this.bigId;
+    for (const part of cutBig(json, id, kind, VIEW_BYTES)) this.outbox.push({ key: same, kind: kind === 'state' ? 'state' : 'change', json: part, to });
+    this.note(`pieces ${key}: ${this.outbox.length}`);
+  }
+
+  /** What still has to go: whole views asked for again too soon, and pieces, a few a second. */
+  private sendRest(now: number): void {
+    for (const to of [...this.owed]) if (now - (this.stated.get(to) ?? -Infinity) >= STATE_EVERY) this.sayState(to, now);
+    if (this.piecesLeft < PIECES_AT_ONCE && this.tickNo % PIECE_TICKS === 0) this.piecesLeft++;
+    while (this.outbox.length && this.piecesLeft > 0) {
+      this.piecesLeft--;
+      const x = this.outbox.shift()!;
+      this.env.send(x.kind, x.json, x.to);
+    }
+  }
+
+  private sayState(to: number, now: number): void {
+    this.owed.delete(to);
+    this.stated.set(to, now);
+    this.post('state', undefined, this.stateExtra(), [to]);
+  }
+
   /** A change goes to everyone when in sync (not a viewer's), else to those looking through this viewer's eyes only. */
   private out(kind: 'change' | 'clock', json: string): void {
     if (this.enabled && !this.readOnly()) this.env.send(kind, json);
@@ -786,6 +888,9 @@ export class ViewSync {
 
   /** A view message from member `from`, passed on by the server at `at` (its clock). */
   receive(from: number, kind: 'change' | 'state' | 'ask' | 'want' | 'clock' | 'release', json: string, at: number): 'ask' | null {
+    const whole = this.whole(from, kind, json);
+    if (!whole) return null;
+    json = whole.json;
     let msg: Record<string, unknown>;
     try {
       const v: unknown = json ? JSON.parse(json) : {};
@@ -800,10 +905,17 @@ export class ViewSync {
         if (msg.stop === true) this.watchers.delete(from);
         else {
           if (msg.watch === true) this.watchers.add(from);
-          this.env.send('state', this.payload(undefined, this.stateExtra()), [from]);
+          const now = this.env.now();
+          if (now - (this.stated.get(from) ?? -Infinity) >= STATE_EVERY) this.sayState(from, now);
+          else this.owed.add(from);
         }
         return null;
       case 'change':
+        // The rest of the whole view this viewer asked for: as that is, its versions as they are.
+        if (msg.st === 1 && this.took?.from === from && this.peek === null) {
+          if (this.enabled) this.put(this.unkept(this.entries(msg, at), this.took.all), from, false, true);
+          return null;
+        }
         this.change(from, msg, at);
         return null;
       case 'clock':
@@ -816,6 +928,22 @@ export class ViewSync {
         // The caller decides (a request card, a peek, joining).
         return kind === 'ask' ? 'ask' : null;
     }
+  }
+
+  /** The message as it is, or the one its pieces make once the last of them came; null until then. */
+  whole<K extends string>(from: number, kind: K, json: string): { kind: K | 'change' | 'state' | 'ask'; json: string } | null {
+    if (kind !== 'change' && kind !== 'state') return { kind, json };
+    const w = this.parts.take(from, json, this.env.now());
+    return w === undefined ? { kind, json } : w;
+  }
+
+  /** Whose whole view was last taken (`takeState`): what comes after it as its rest goes in the same way. */
+  private took: { from: number; all: boolean } | null = null;
+
+  private unkept(entries: PendingChange['slices'], all: boolean): PendingChange['slices'] {
+    // The parts this viewer keeps to itself stay as they are (unless it asked for the whole view).
+    if (!all && this.peek === null) for (const k of this.own) delete entries[k];
+    return entries;
   }
 
   /** The slices a message carries, with their versions; fields that changed (`p`) laid over the session's value this viewer has. */
@@ -1027,9 +1155,8 @@ export class ViewSync {
       return;
     }
     if (typeof msg.l === 'number' && Number.isSafeInteger(msg.l) && msg.l > this.lamport) this.lamport = msg.l;
-    const entries = this.entries(msg, at);
-    // The parts this viewer keeps to itself stay as they are (unless it asked for the whole view).
-    if (!all && this.peek === null) for (const k of this.own) delete entries[k];
+    const entries = this.unkept(this.entries(msg, at), all);
+    this.took = { from, all };
     // Its versions as they are: this viewer takes the session's view, and what it changed
     // meanwhile on its own does not outrank the next change anyone makes.
     this.put(entries, from, remember, true);
@@ -1119,7 +1246,7 @@ export class ViewSync {
 
   /** "Switch to my view", to the members named (everyone when none are). */
   ask(to: number[] = []): void {
-    this.env.send('ask', this.payload(), to);
+    this.post('ask', undefined, {}, to);
   }
 
   /** The whole view as it travels (for the session file, a test). */
@@ -1146,6 +1273,9 @@ export class ViewSync {
   /** Someone left: they look through no one's eyes here, nothing of theirs is waiting. */
   gone(id: number): void {
     this.watchers.delete(id);
+    this.owed.delete(id);
+    this.stated.delete(id);
+    this.parts.drop(id);
     if (this.pending?.from === id) {
       this.pending = null;
       this.onChange({ pending: false });
@@ -1186,7 +1316,7 @@ export interface ShapeOpts {
   records?: ReadonlySet<string>;
 }
 
-const MAX_ITEMS = 2000;
+const MAX_ITEMS = 10_000;
 const MAX_TEXT = 400;
 
 function plain(v: unknown): boolean {
