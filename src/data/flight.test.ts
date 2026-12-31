@@ -107,6 +107,69 @@ describe('flight data', () => {
     expect(windowSlope([0, 0.02], [0, 1.5], 0.5, undefined, 0.25)[0]).toBeNaN();
   });
 
+  it('steps over long runs without a value, with the slopes of a walk through them', () => {
+    // The plain walk, sample by sample: what the slopes are defined as.
+    const walked = (t: number[], v: number[], half: number, seg: number[] | undefined, span: number) =>
+      t.map((_, i) => {
+        const same = (j: number) => j >= 0 && j < t.length && (!seg || seg[j] === seg[i]);
+        let a = i;
+        let b = i;
+        while (same(a - 1) && t[i] - t[a - 1] <= half) a--;
+        while (same(b + 1) && t[b + 1] - t[i] <= half) b++;
+        if (span) {
+          while (a < b && !Number.isFinite(v[a])) a++;
+          while (b > a && !Number.isFinite(v[b])) b--;
+          while (t[b] - t[a] < span) {
+            let p = a - 1;
+            while (same(p) && !Number.isFinite(v[p])) p--;
+            let q = b + 1;
+            while (same(q) && !Number.isFinite(v[q])) q++;
+            if (!same(p) && !same(q)) break;
+            if (same(p) && (!same(q) || t[i] - t[p] < t[q] - t[i])) a = p;
+            else b = q;
+          }
+          if (t[b] - t[a] < span / 4) return NaN;
+        }
+        const at: number[] = [];
+        for (let j = a; j <= b; j++) if (Number.isFinite(v[j])) at.push(j);
+        if (at.length < 2) return NaN;
+        const mean = (f: (j: number) => number) => at.reduce((s, j) => s + f(j), 0) / at.length;
+        const tm = mean((j) => t[j]);
+        const vm = mean((j) => v[j]);
+        const den = at.reduce((s, j) => s + (t[j] - tm) ** 2, 0);
+        return den > 1e-12 ? at.reduce((s, j) => s + (t[j] - tm) * (v[j] - vm), 0) / den : NaN;
+      });
+    let seed = 7;
+    const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    for (let round = 0; round < 300; round++) {
+      const n = 1 + Math.floor(rnd() * 40);
+      const t: number[] = [];
+      const v: number[] = [];
+      const seg: number[] = [];
+      for (let i = 0; i < n; i++) {
+        t.push(i ? t[i - 1] + (rnd() < 0.2 ? 0 : rnd() * 0.6) : 0);
+        v.push(rnd() < 0.4 || (i > n / 3 && i < (n * 2) / 3 && round % 2) ? NaN : rnd() * 100);
+        seg.push(i ? seg[i - 1] + (rnd() < 0.05 ? 1 : 0) : 0);
+      }
+      const s = round % 3 ? seg : undefined;
+      const span = round % 4 ? 0.25 : 0;
+      const got = windowSlope(t, v, 0.5, s, span);
+      walked(t, v, 0.5, s, span).forEach((w, i) => (Number.isFinite(w) ? expect(got[i]).toBeCloseTo(w, 6) : expect(got[i]).toBeNaN()));
+    }
+  });
+
+  it('a unit whose places end long before its rows is worked out as fast as any other', () => {
+    // 120 rows a second for ten minutes, dead after two: twenty seconds in one piece before, and the page stood still.
+    const n = 72_000;
+    const f = (at: (i: number) => number) => Float64Array.from({ length: n }, (_, i) => at(i));
+    const lost = (at: (i: number) => number) => f((i) => (i < n / 5 ? at(i) : NaN));
+    const t0 = performance.now();
+    const s = deriveSeries({ person: 0, rows: new Uint32Array(n), time: f((i) => i / 120), x: lost((i) => i / 60), y: lost(() => 0), z: lost(() => 0), values: {}, altitude: null, yaw: null, pitch: null } as never);
+    expect(performance.now() - t0).toBeLessThan(5000);
+    expect(s.values.gs[1000]).toBeCloseTo(2, 1);
+    expect(s.values.gs[n - 1]).toBeNaN();
+  });
+
   /** A ship's or a man's track along x at `speed` with an event column: `events[i]` labels, places given. */
   const withEvents = (rows: { t: number; x: number; e: string }[], extra: Partial<Dataset> = {}, more: string[] = []): Dataset => {
     const d = track(rows.map((r) => ({ t: r.t, x: r.x, y: 0, z: 0 })));
