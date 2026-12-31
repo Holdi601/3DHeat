@@ -7,6 +7,7 @@
 
 import { useStore } from '../state/store';
 import { currentScope, scopeKey } from '../volumes/scope';
+import { clearHighlight } from './highlight';
 import { analysisScope, runInsights } from './run';
 import { useInsights } from './store';
 import type { InsightReport } from './types';
@@ -36,6 +37,16 @@ let ctl: AbortController | null = null;
 let going: Promise<InsightReport | null> | null = null;
 /** The report from before the search, put back when it is cancelled. */
 let had: { report: InsightReport | null; key: string | null } | null = null;
+
+/** Other data: the findings are about nothing any more, whether or not their list is open (their numbers lie over the view). */
+useStore.subscribe((s, was) => {
+  if (s.dataset === was.dataset) return;
+  const { key, set } = useInsights.getState();
+  if (!key || key.split('|')[0] === (s.dataset?.id ?? '')) return;
+  if (had) had = { report: null, key: null };
+  clearHighlight();
+  set({ report: null, key: null, selected: null, before: null, beforeView: null, partial: false });
+});
 
 /** Begins the search on what the view covers now. Resolves with the report, or null when it was cancelled or failed. */
 export function startSearch(): Promise<InsightReport | null> {

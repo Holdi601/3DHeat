@@ -8,7 +8,7 @@
  * marks the list as stale rather than recounting under the user's hands.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { CANON } from '../../data/canonical';
 import { labelOf } from './say';
@@ -146,15 +146,7 @@ function InsightsBody() {
   const share = useStore((s) => s.dataset?.native?.pageStep ?? 1);
   const eventsOnly = useStore((s) => !!leanOverlayOf(s.dataset));
 
-  // Nothing is counted by itself. Another dataset drops the old report: it is about nothing any more.
-  const dsId = key.split('|')[0];
-  useEffect(() => {
-    const cur = useInsights.getState();
-    if (cur.key && cur.key.split('|')[0] !== dsId) {
-      clearHighlight(() => engine?.invalidate(2));
-      cur.set({ report: null, key: null, selected: null, before: null, beforeView: null, partial: false });
-    }
-  }, [dsId, engine]);
+  // Nothing is counted by itself. Another dataset drops the old report (`insights/search.ts`).
 
   const r = st.report;
   const stale = !!r && !st.running && st.key !== key && st.before === null;
