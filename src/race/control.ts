@@ -663,7 +663,8 @@ export function detect(
   // Washing wide: the front past where its grip falls away, and well past the rear.
   if (hasAngles) {
     const washAt = (i: number) => limitOf(curves(i).front);
-    for (const run of runs(lo, hi, (i) => moving(i) && !sliding(i) && axle(i, true) > washAt(i) && axle(i, true) > axle(i, false) + 0.3)) {
+    // For the other lap's peaks nothing is "sliding": there any drift angle at all would count, and hide every push.
+    for (const run of runs(lo, hi, (i) => moving(i) && (peaksOnly || !sliding(i)) && axle(i, true) > washAt(i) && axle(i, true) > axle(i, false) + 0.3)) {
       let peak = 0;
       for (let i = run[0]; i <= run[1]; i++) peak = Math.max(peak, axle(i, true));
       keep('understeer', run, { wheels: ['FL', 'FR'], peak, limit: washAt(run[0]), countersteer: false, measure: 'slipAngle' });

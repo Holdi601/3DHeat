@@ -186,6 +186,28 @@ describe('car control', () => {
     expect(result.findings.some((f) => f.lapId === 'lap' && f.kind === 'oversteer')).toBe(false);
   });
 
+  it('calls a push both laps made technique, with the few degrees of drift every corner has', () => {
+    const both = (other: number) =>
+      pair({}, (l, own) => {
+        for (const w of ['FL', 'FR', 'RL', 'RR']) l.channels[`slipAngle.${w}`] = new Float32Array(l.count).fill(0.7);
+        arc(l, 1300, 1400, (i) => {
+          l.channels.latVel[i] = l.channels.speed[i] * Math.tan((2 * Math.PI) / 180);
+          // Past its best the tyre holds less: where the limit is measured from.
+          l.channels.latAcc[i] *= 0.7;
+          for (const w of ['FL', 'FR']) l.channels[`slipAngle.${w}`][i] = own ? 3 : other;
+          for (const w of ['RL', 'RR']) l.channels[`slipAngle.${w}`][i] = 0.8;
+        });
+      }).control.get('lap')!.filter((e) => e.kind === 'understeer' && e.from * 2 > 1290 && e.from * 2 < 1400);
+    const same = both(3);
+    expect(same.length).toBeGreaterThan(0);
+    expect(same[0].measure).toBe('slipAngle');
+    expect(same[0].otherPeak).toBeCloseTo(3, 3);
+    expect(same.every((e) => e.shared && e.cost === 0)).toBe(true);
+    const mine = both(0.9);
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((e) => !e.shared)).toBe(true);
+  });
+
   it('finds a slide only one lap made, and what it cost', () => {
     const result = pair({ lateThrottle: { corner: 3, metres: 40 } }, (l, own) => {
       if (own) arc(l, 1300, 1400, (i) => (l.channels.latVel[i] = l.channels.speed[i] * Math.tan((25 * Math.PI) / 180)));
