@@ -19,6 +19,47 @@ const NO_PARTS: string[] = [];
 type Columns<K extends string, T> = Record<K, T>;
 const each = <K extends string, T>(keys: readonly K[], of: (k: K) => T): Columns<K, T> => Object.fromEntries(keys.map((k) => [k, of(k)])) as Columns<K, T>;
 
+/** The columns of `n` events, filled an event at a time (`push`), for work spread over frames. */
+export class DamageEventsBuilder {
+  readonly time: Float64Array;
+  readonly kind: Uint8Array;
+  readonly result: Uint8Array;
+  readonly flags: Uint8Array;
+  readonly maybe: Columns<(typeof MAYBE)[number], Float64Array>;
+  readonly whole: Columns<(typeof WHOLE)[number], Int32Array>;
+  /** The points (3 an event), null while no event has one. */
+  local: Float64Array | null = null;
+  private readonly words = each(TEXTS, () => new WordsBuilder());
+  private readonly parts = each(LISTS, () => new WordsBuilder());
+  private n = 0;
+
+  constructor(readonly length: number) {
+    this.time = new Float64Array(length);
+    this.kind = new Uint8Array(length);
+    this.result = new Uint8Array(length);
+    this.flags = new Uint8Array(length);
+    this.maybe = each(MAYBE, () => new Float64Array(length));
+    this.whole = each(WHOLE, () => new Int32Array(length));
+  }
+
+  push(e: DamageEvent): void {
+    const i = this.n++;
+    this.time[i] = e.time;
+    this.kind[i] = DAMAGE_KINDS.indexOf(e.kind);
+    this.result[i] = DAMAGE_RESULTS.indexOf(e.result);
+    for (let f = 0; f < FLAGS.length; f++) if (e[FLAGS[f]]) this.flags[i] |= 1 << f;
+    for (const k of MAYBE) this.maybe[k][i] = e[k] ?? NaN;
+    for (const k of WHOLE) this.whole[k][i] = e[k];
+    for (const k of TEXTS) this.words[k].add(e[k]);
+    for (const k of LISTS) this.parts[k].add(e[k].length ? e[k].join(PART) : '');
+    if (e.local) (this.local ??= new Float64Array(this.length * 3).fill(NaN)).set(e.local, i * 3);
+  }
+
+  finish(): DamageEvents {
+    return new DamageEvents(this, each(TEXTS, (k) => this.words[k].finish()), each(LISTS, (k) => this.parts[k].finish()));
+  }
+}
+
 export class DamageEvents {
   readonly length: number;
   private readonly time: Float64Array;
@@ -27,32 +68,21 @@ export class DamageEvents {
   private readonly flags: Uint8Array;
   private readonly maybe: Columns<(typeof MAYBE)[number], Float64Array>;
   private readonly whole: Columns<(typeof WHOLE)[number], Int32Array>;
-  private readonly texts: Columns<(typeof TEXTS)[number], Words>;
-  private readonly lists: Columns<(typeof LISTS)[number], Words>;
-  /** The points (3 an event), null where no event has one. */
   private readonly local: Float64Array | null;
 
-  constructor(from: readonly DamageEvent[]) {
-    const n = from.length;
-    this.length = n;
-    this.time = Float64Array.from(from, (e) => e.time);
-    this.kind = Uint8Array.from(from, (e) => DAMAGE_KINDS.indexOf(e.kind));
-    this.result = Uint8Array.from(from, (e) => DAMAGE_RESULTS.indexOf(e.result));
-    this.flags = Uint8Array.from(from, (e) => FLAGS.reduce((bits, f, i) => bits | (e[f] ? 1 << i : 0), 0));
-    this.maybe = each(MAYBE, (k) => Float64Array.from(from, (e) => e[k] ?? NaN));
-    this.whole = each(WHOLE, (k) => Int32Array.from(from, (e) => e[k]));
-    const words = (of: (e: DamageEvent) => string) => {
-      const b = new WordsBuilder();
-      for (const e of from) b.add(of(e));
-      return b.finish();
-    };
-    this.texts = each(TEXTS, (k) => words((e) => e[k]));
-    this.lists = each(LISTS, (k) => words((e) => e[k].join(PART)));
-    this.local = null;
-    if (from.some((e) => e.local)) {
-      this.local = new Float64Array(n * 3).fill(NaN);
-      for (let i = 0; i < n; i++) if (from[i].local) this.local.set(from[i].local!, i * 3);
-    }
+  constructor(
+    b: DamageEventsBuilder,
+    private readonly texts: Columns<(typeof TEXTS)[number], Words>,
+    private readonly lists: Columns<(typeof LISTS)[number], Words>,
+  ) {
+    ({ length: this.length, time: this.time, kind: this.kind, result: this.result, flags: this.flags, maybe: this.maybe, whole: this.whole, local: this.local } = b);
+  }
+
+  /** The columns of a short list. */
+  static from(events: readonly DamageEvent[]): DamageEvents {
+    const b = new DamageEventsBuilder(events.length);
+    for (const e of events) b.push(e);
+    return b.finish();
   }
 
   // What is read of many events, some of it in every frame: no event is made for it.

@@ -15,7 +15,7 @@ describe('damage events as columns', () => {
       event({ time: 2.1, end: 9.7, kind: 'fire', kindRecorded: false, attackerPerson: 8, attacker: 'Bo', attackerRecorded: true, amount: 0, healthAfter: 0, crew: 2, amountShells: 3, result: 'kill', local: [0, 1.5, -2], row: 4_000_000 }),
       event({ damaged: ['engine', 'track_l'], destroyed: ['gun'], knockedOut: ['crew_1', 'crew_2'], partsKnown: true, victimPerson: -1 }),
     ];
-    const log = new DamageEvents(events);
+    const log = DamageEvents.from(events);
     expect([...log]).toEqual(events);
     expect(log.of([2, 0])).toEqual([events[2], events[0]]);
     expect(log.of(undefined)).toEqual([]);
@@ -23,7 +23,7 @@ describe('damage events as columns', () => {
   });
 
   it('holds no object an event: 40 battles were 40 MB every collection walked', () => {
-    const log = new DamageEvents(Array.from({ length: 5000 }, (_, i) => event({ time: i, row: i })));
+    const log = DamageEvents.from(Array.from({ length: 5000 }, (_, i) => event({ time: i, row: i })));
     // Everything of a list's length is a column of numbers.
     const seen = new Set<unknown>();
     const walk = (v: unknown): void => {

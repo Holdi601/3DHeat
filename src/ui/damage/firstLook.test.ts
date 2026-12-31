@@ -41,7 +41,7 @@ describe('the damage window at first sight', () => {
   it('ten turrets in the order of their numbers, equal parts in equal state counted', () => {
     const rows = [1, 10, 2].map((n) => ({ id: `secondary_turret ${n}`, time: 5, state: 'damaged' as const, health: null, by: '', row: -1, person: 0, life: '' }));
     const guns = ['aa_mount 1', 'aa_mount 2', 'aa_mount 3'].map((id, i) => ({ id, time: 5, state: i ? ('damaged' as const) : ('destroyed' as const), health: null, by: '', row: -1, person: 0, life: '' }));
-    const tracks = moduleTracks({ events: new DamageEvents([]) }, [], [], [...rows, ...guns]);
+    const tracks = moduleTracks({ events: DamageEvents.from([]) }, [], [], [...rows, ...guns]);
     expect(alike(tracks, 6).map((m) => `${m.label} ${m.state} ${m.ids.length}`)).toEqual([
       'Anti-air gun destroyed 1', 'Anti-air gun damaged 2', 'Secondary turret 1 damaged 1', 'Secondary turret 2 damaged 1', 'Secondary turret 10 damaged 1',
     ]);

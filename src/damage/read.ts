@@ -57,7 +57,8 @@ import {
   type ModuleState,
   type Vec3,
 } from './model';
-import { DamageEvents } from './events';
+import { DamageEvents, DamageEventsBuilder } from './events';
+import { sortByKeySteps } from '../data/sortSteps';
 import { rowReader } from '../data/packed';
 import { wargamingGameOf } from '../data/worldUnits';
 
@@ -163,6 +164,8 @@ const TICK_GAP = 1.6;
 const LIT_WINDOW = 1.5;
 
 const STEP_ROWS = 4096;
+/** Events a step puts into columns. */
+const STEP_EVENTS = 1024;
 
 export function damageLogOf(d: Dataset): DamageLog {
   const g = damageSteps(d);
@@ -258,7 +261,7 @@ function ronSaid(detail: string, key: string): string {
 }
 
 const EMPTY_LOG: DamageLog = {
-  events: new DamageEvents([]),
+  events: DamageEvents.from([]),
   notes: [],
   byVictim: new Map(),
   byAttacker: new Map(),
@@ -983,12 +986,14 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   }
   yield;
 
-  const events: DamageEvent[] = [];
-  for (const e of raws) {
-    if (e.dropped) continue;
-    events.push(e);
-  }
-  events.sort((a, b) => a.time - b.time || a.row - b.row);
+  // In time order, then the file's; as columns, their indices and what they say at all in one go, a step at a time: an
+  // evening's battles have tens of thousands.
+  const kept = raws.filter((e) => !e.dropped);
+  const order = Uint32Array.from(kept, (_, i) => i);
+  yield* sortByKeySteps(order, Float64Array.from(kept, (e) => e.row));
+  yield* sortByKeySteps(order, Float64Array.from(kept, (e) => e.time));
+  yield;
+  const events = new DamageEventsBuilder(kept.length);
   const byVictim = new Map<number, number[]>();
   const byAttacker = new Map<number, number[]>();
   const push = (m: Map<number, number[]>, k: number, i: number) => {
@@ -998,30 +1003,32 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
     l.push(i);
   };
   const byRow = new Map<number, number>();
-  events.forEach((e, i) => {
+  const has: Coverage = { amount: false, health: false, part: false, modules: moduleRows.length > 0, attacker: false, weapon: false, overTime: false, point: false };
+  const partStates = !!find(d, ['moduleState']);
+  const followed = new Set<number>(moduleRowsBy.keys());
+  for (let i = 0; i < order.length; i++) {
+    if (i % STEP_EVENTS === STEP_EVENTS - 1) yield;
+    const e = kept[order[i]];
+    events.push(e);
     byRow.set(e.row, i);
     push(byVictim, e.victimPerson, i);
     if (e.attackerPerson !== e.victimPerson) push(byAttacker, e.attackerPerson, i);
-  });
+    has.amount ||= e.amount !== null;
+    has.health ||= e.healthAfter !== null;
+    has.part ||= !!e.part;
+    has.modules ||= e.partsKnown || e.damaged.length > 0 || e.destroyed.length > 0;
+    has.attacker ||= !!e.attacker || !!e.attackerVehicle;
+    has.weapon ||= !!e.weapon || !!e.ammo;
+    has.overTime ||= isOverTime(e.kind);
+    has.point ||= e.local !== null;
+    if (e.partsKnown || (wows && partStates)) followed.add(e.victimPerson);
+  }
   const notesBy = new Map<number, number[]>();
   keptNotes.forEach((nt, i) => push(notesBy, nt.person, i));
-  const has: Coverage = {
-    amount: events.some((e) => e.amount !== null),
-    health: events.some((e) => e.healthAfter !== null),
-    part: events.some((e) => !!e.part),
-    modules: moduleRows.length > 0 || events.some((e) => e.partsKnown || e.damaged.length > 0 || e.destroyed.length > 0),
-    attacker: events.some((e) => !!e.attacker || !!e.attackerVehicle),
-    weapon: events.some((e) => !!e.weapon || !!e.ammo),
-    overTime: events.some((e) => isOverTime(e.kind)),
-    point: events.some((e) => e.local !== null),
-  };
   // World of Warships writes every ship's modules; War Thunder those of the units its replay follows; World of Tanks
   // those of the recording player's tank.
-  const partStates = !!find(d, ['moduleState']);
-  const followed = new Set<number>(moduleRowsBy.keys());
-  for (const e of events) if (e.partsKnown || (wows && partStates)) followed.add(e.victimPerson);
   // No row at all: nothing was hit, or this game version's replays do not say. The file does not tell which.
   if (wot && moduleRows.length) for (const p of recorder) followed.add(p);
   followed.delete(-1);
-  return { events: new DamageEvents(events), notes: keptNotes, byVictim, byAttacker, notesBy, byRow, moduleRows, moduleRowsBy, game, has, followed, partStates };
+  return { events: events.finish(), notes: keptNotes, byVictim, byAttacker, notesBy, byRow, moduleRows, moduleRowsBy, game, has, followed, partStates };
 }
