@@ -83,7 +83,7 @@ against everyone else's measures in the checked matches (see
 | The view drawn toward enemies beyond the mouse (`pull`) | aim | with an enemy near the crosshair, the share of quarter seconds in which the view turned further toward them than the mouse moved it | soft aim: a helper that draws the view gently |
 | After a kill, straight to the next hidden enemy (`nexthidden`) | info | the share of kills after which the crosshair is on the head of an enemy behind a wall whom nothing told them about, and stays there | wallhack, or an aimbot that picks its next target through walls |
 | Instant switch to the next enemy (`next`) | aim | after a kill, time until the crosshair is on the next enemy's head | aimbot target switching |
-| Bullets that go elsewhere than the view (`silent`) | aim, CS2 | the game's own record of each bullet against the view and recoil | silent aim |
+| Bullets that go elsewhere than the view (`silent`) | aim, CS2 | the game's own record of each bullet against the view and recoil; not for a quarter second after the shooter was hit, which throws the aim off | silent aim |
 | View turning without the mouse (`nomouse`) | aim, CS2 | a quarter second's turn against the mouse movement the player's input carried | something other than the mouse turned the view |
 | Sprays with no kick (`recoil`) | recoil, CS2 | bullets 4+ of a spray against the enemy aimed at | recoil scripts |
 | Impossible view angles (`angles`) | aim, CS2 | looking past straight up or down; spinning faster than anyone turns | spin bots, angle hacks |
@@ -97,7 +97,7 @@ against everyone else's measures in the checked matches (see
 | Firing faster than the gun can (`rof`) | state, CS2 | shots closer together than the gun's cycle time | rapid-fire hack |
 | More damage than the gun can do (`damage`) | state, CS2 | a hit above the gun's most damage for that body part | damage hack |
 | Hits on where the enemy used to be (`backtrack`) | aim, CS2 | for a hit on a moving enemy, how many ticks back the enemy had to be for the bullet to meet them, against the shooter's own quickest usual number in that match (the fifth of their hits nearest to now: their connection) | lag-compensation abuse ("backtrack") |
-| A view the server did not allow (`fakeangle`) | aim, CS2 | the view the player's command asked for against the view the server gave (`cmdOff`; zero in fair matches, but for the newest recordings) | fake angles, anti-aim |
+| A view the server did not allow (`fakeangle`) | aim, CS2 | the view the player's command asked for against the view the server gave (`cmdOff`; zero in fair matches) | fake angles, anti-aim |
 | Movement held back and sent in bursts (`fakelag`) | movement, CS2 | a moving player standing still for three ticks or more, then catching up, four times within four seconds (fair players: never more than one tick) | fake lag (or a very bad connection) |
 | Air strafing that gains the most speed every tick (`strafe`) | movement, CS2 | in the air above 250 units/s, each tick's speed gain against the most air control allows (30 units/s at a right angle): the weaker quarter of a jump's ticks | auto-strafer |
 | Bunny hops on the first tick (`bhop`) | movement, CS2 | chains of four or more hops: the share taken on the first tick back on the ground | jump scripts (scroll-wheel jumping is allowed: weak) |
@@ -223,9 +223,15 @@ leaves little room above the connection's delay. *macro* is found only where
 a player sprays the same gun several times. Subtle help needs several matches
 of the same player.
 
-Two things the newest recordings do not hold as before (from a game update in late 2026 on): the recoil's kick of the view,
-without which bullets that go elsewhere than the view (`silent`) are not judged, and in some of them the server's
-answer to the player's view (`fakeangle`), which then is left out for the whole match.
+**Matches recorded since the game's update of late 2026** need 3DHeat-CS2 1.15.0. Converted with an older version they lack
+the recoil's kick of the view, so bullets that go elsewhere than the view (`silent`) are not judged, and in some of them
+the player's commands are wrong, so `fakeangle` is left out for the whole match. Convert them again to have both judged.
+
+With both judged, 139 professional matches of those game versions (190 players, 2026-12-31): nobody at 50 % or more, all
+matches together (0 of 190, statistically up to 2.0 %), one match alone (0 of 1390) or three of one map (0 of 1112).
+Nobody had a view the server did not allow. Two limits: only 41 of these matches hold the line of sight, so the checks about hidden
+enemies count for those alone; and the rule for shots right after a hit on the shooter was found on these same matches
+(before it, 7 of 1390 came out at 50 % or more with one match alone).
 
 ## For other games
 

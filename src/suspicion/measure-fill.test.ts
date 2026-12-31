@@ -5,7 +5,7 @@
  *
  * SUS_IN=folder[;folder...] (searched for `<match>.view.parquet` beside `<match>.parquet`, and for `.3dheat` files)
  * SUS_CACHE=folder  SUS_INJECT=1 (one helped player a match, the kinds in turn)
- * SUS_MULTI=n (also n players of each kind helped in every match of theirs)  SUS_LIMIT=n
+ * SUS_MULTI=n (also n players of each kind helped in every match of theirs)  SUS_LIMIT=n  SUS_FREE_GB=n (waits below it: 10)
  * npx vitest run src/suspicion/measure-fill.test.ts
  */
 
@@ -66,7 +66,7 @@ it.skipIf(!IN || !CACHE)('reads the matches and runs the signals', async () => {
     const out = join(CACHE!, `${stem}.v${ANALYSIS_VERSION}.bin`);
     if (existsSync(out)) continue;
     // Other programs come first: wait while memory is short.
-    while (freemem() < 10e9) await new Promise((r) => setTimeout(r, 20_000));
+    while (freemem() < Number(process.env.SUS_FREE_GB ?? 10) * 1e9) await new Promise((r) => setTimeout(r, 20_000));
     const t0 = Date.now();
     try {
       const g = await cs2Game.matches(await filesOf(p));

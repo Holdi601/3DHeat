@@ -11,6 +11,8 @@
  *
  * Starts its own dev server (SUS_PORT, default a free one) and stops it at the end; the server sees none of this machine's
  * levels or model packs. Needs SMOKE_NEED_FREE_GB (25) free; the browser is guarded (browser-guard.mjs).
+ * SMOKE_SOFTWARE=1 draws with the processor in a small window (no graphics card: also while something else needs it); frame
+ * times are not taken then.
  * Screenshots go to tools/.smoke/suspicion/ (they show the names in the matches: local only).
  */
 
@@ -36,6 +38,7 @@ rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
 const GB = 2 ** 30;
+const SOFTWARE = !!process.env.SMOKE_SOFTWARE;
 const NEED_FREE_GB = Number(process.env.SMOKE_NEED_FREE_GB ?? 25);
 if (freemem() < NEED_FREE_GB * GB) {
   console.log(`skipped: ${(freemem() / GB).toFixed(1)} GB free, ${NEED_FREE_GB} GB needed (SMOKE_NEED_FREE_GB)`);
@@ -72,8 +75,8 @@ try {
   await ready;
   // Not another program's server that took the port in between.
   if (server.exitCode !== null) throw new Error(`the dev server ended; is port ${PORT} taken?`);
-  browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--use-angle=d3d11', ...GUARD_ARGS] });
-  page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  browser = await chromium.launch({ args: [...(SOFTWARE ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--enable-unsafe-webgpu', '--use-angle=d3d11']), ...GUARD_ARGS] });
+  page = await browser.newPage({ viewport: SOFTWARE ? { width: 1280, height: 720 } : { width: 1600, height: 1000 } });
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto(URL, { timeout: 240_000 });
@@ -155,7 +158,7 @@ try {
     log('after watch:', JSON.stringify(state));
     await page.screenshot({ path: join(OUT, 'sus-4-watch.png') });
     // Frames while the moment is drawn and the camera turns.
-    const f = await page.evaluate(async () => {
+    const f = SOFTWARE ? null : await page.evaluate(async () => {
       const e = globalThis.__3dheat_engine;
       const t = [];
       let last = performance.now();
@@ -174,7 +177,7 @@ try {
       t.sort((a, b) => a - b);
       return { p50: t[Math.floor(t.length / 2)], p99: t[Math.floor(t.length * 0.99)], max: t[t.length - 1] };
     });
-    log('frames ms', JSON.stringify(f));
+    if (f) log('frames ms', JSON.stringify(f));
   }
 
   // 6. The findings: whoever is worth a look stands at the end, and leads back to the panel.

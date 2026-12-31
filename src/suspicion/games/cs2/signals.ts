@@ -2,7 +2,8 @@
  * Signals only a CS2 demo can give:
  *
  * - `silent`: a bullet that left in a different direction from where the player looked (the game records each
- *   bullet's own direction; legit play puts it on the view plus the recoil kick, within ~2 degrees).
+ *   bullet's own direction; legit play puts it on the view plus the recoil kick, within ~2 degrees). A shot right after
+ *   the shooter was hit does not count: the hit throws the aim off, up to 72 degrees.
  * - `nomouse`: the view turned by 6 degrees or more in a quarter second while the mouse movement the player's
  *   input carried explains little of it - something else turned it.
  * - `recoil`: the bullets of a spray stay on the enemy despite the kick, closer than people's hands keep them.
@@ -42,6 +43,8 @@ BY_NAME.set('m4a1', [38, 4]);
 BY_NAME.set('deagle', [86, 4]);
 BY_NAME.set('hkp2000', [35, 4]);
 BY_NAME.set('usp_silencer_off', [35, 4]);
+/** Seconds after being hit in which a shot goes elsewhere by the hit itself: it fades within 16 ticks. */
+const FLINCH = 0.25;
 /** The part struck against a body hit. */
 const PART: Record<string, number> = { head: 1, body: 1.25, arm: 1, leg: 0.75, other: 1.25 };
 /** Shotguns fire pellets: a hit row can hold several. */
@@ -84,8 +87,11 @@ export function cs2Signals(extraOf: (m: MatchInput) => Cs2Extra | undefined): Si
     judge: { kind: 'value', tail: 'high', hardLimit: 6, power: 0.8, cap: 3, minBaseline: 500 },
     observe(m, kit) {
       const out: Observation[] = [];
+      const struck = new Map<number, number[]>();
+      for (const h of m.hits) struck.set(h.victim, [...(struck.get(h.victim) ?? []), h.t]);
       for (const s of m.shots) {
         if (s.yaw === undefined || s.pitch === undefined) continue;
+        if (struck.get(s.player)?.some((t) => s.t >= t - 1.5 / 64 && s.t - t <= FLINCH)) continue;
         const tr = kit.trackOf(s.player);
         if (!tr || !tr.punchYaw) continue;
         const i = nearest(tr, s.t);
