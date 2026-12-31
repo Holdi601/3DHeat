@@ -84,6 +84,17 @@ describe('deaths', () => {
     expect(at22).toEqual([['a', 0], ['b', 1]]);
   });
 
+  it('counts every death of a table that says nothing of who is back (a list of deaths, or kills and deaths)', () => {
+    const only = dataset([12, 60, 61, 140].map((t) => ({ p: 0, t, event: 'death' })).concat([{ p: 1, t: 70, event: 'death' }]), 2);
+    // The one at 61 is the one at 60 said again.
+    expect([...ghostRows(only)!]).toEqual([0, 0, 1, 0, 0]);
+    // With places: dead until they are seen again, which only the next death shows.
+    const walked = dataset([...[0, 5, 10, 15, 20, 25].map((t) => ({ p: 0, t })), { p: 0, t: 7, event: 'death' }, { p: 0, t: 22, event: 'death' }], 1);
+    const e = deathsOf(walked);
+    expect([[...e.from], [...e.to]]).toEqual([[7, 22], [10, Infinity]]);
+    expect([...ghostRows(walked)!]).toEqual([0, 0, 0, 0, 0, 0, 0, 1]);
+  });
+
   it('reads a wreck from the alive column until its rows end', () => {
     const rows: Row[] = [];
     for (let t = 0; t <= 20; t++) rows.push({ p: 0, t, alive: t < 8 ? 1 : 0 });

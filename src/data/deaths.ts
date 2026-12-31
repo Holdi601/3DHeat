@@ -34,6 +34,8 @@ const ROUND_COLUMN = /^round$/i;
 const HEALTH_COLUMN = /^(health|hp|hit_?points)$/i;
 /** Seconds after a death in which an alive row does not count: a sample taken the same moment as the death. */
 export const SETTLE = 0.1;
+/** Seconds after a death from which another death of the same one is a new one, in data that never says who is back (a table of kills and deaths alone). */
+const AGAIN = 10;
 
 export interface Deaths {
   /** Per person, where its dead spans start in `from` and `to`; `start[p + 1]` where they end. */
@@ -135,6 +137,8 @@ function* spansSteps(d: Dataset, idx: Lists | null): Generator<void, Deaths, voi
   // The round a row is of, a number or its label's place in the list; NaN for none.
   const roundIds = round ? rowReader(round) : null;
   const roundAt = roundIds ? (r: number) => (round!.kind === 'category' && !(round!.categories?.[roundIds(r)] ?? '').trim() ? NaN : roundIds(r)) : null;
+  // Nothing in the data says who is back: only the next death does.
+  const unsaid = !alive && !health && !round && !(revive && revive.some(Boolean));
   const P: number[] = [];
   const F: number[] = [];
   const T: number[] = [];
@@ -142,6 +146,8 @@ function* spansSteps(d: Dataset, idx: Lists | null): Generator<void, Deaths, voi
   for (let p = 0; p < persons; p++) {
     let since = NaN;
     let diedIn = NaN;
+    /** Where nothing says who is back: their first place after the death, which counts once they die again. */
+    let seen = NaN;
     for (let k = idx.start[p]; k < idx.start[p + 1]; k++) {
       // A step is rows, not people: one person of a hundred matches (a player's name across them) is
       // millions of rows, and a step of them all took 39 ms of a frame (FB12-D1, 165 CS2 matches).
@@ -158,7 +164,18 @@ function* spansSteps(d: Dataset, idx: Lists | null): Generator<void, Deaths, voi
         if ((death && e >= 0 && death[e]) || state <= 0) {
           since = t;
           diedIn = roundAt ? roundAt(r) : NaN;
+          seen = NaN;
         }
+      } else if (unsaid) {
+        if (death![e]) {
+          if (t - since > AGAIN) {
+            P.push(p);
+            F.push(since);
+            T.push(Number.isNaN(seen) ? t : seen);
+            since = t;
+            seen = NaN;
+          }
+        } else if (Number.isNaN(seen) && t > since + SETTLE && (!own || !ids || own[ids(r)])) seen = t;
       } else if ((revive && e >= 0 && revive[e]) || (state > 0 && t > since + SETTLE) || (roundAt && !(state <= 0) && t > since + SETTLE && Math.abs(roundAt(r) - diedIn) > 0)) {
         P.push(p);
         F.push(since);
