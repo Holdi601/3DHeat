@@ -13,6 +13,8 @@ import { create } from 'zustand';
 import { containerOf, isContainer, openContainer } from '../data/container';
 import type { PickedFile } from '../data/filePick';
 import type { Link } from '../samematch/links';
+import { noteOrigin } from '../state/dataOrigin';
+import { useStore } from '../state/store';
 
 export interface DataRef {
   name: string;
@@ -92,12 +94,14 @@ export const useLoadedRefs = create<{ version: number }>(() => ({ version: 0 }))
 
 /**
  * The data panel loaded these files (out of `source`, the files as picked): their references, worked out in the background.
- * `matches`: how many matches they are.
+ * `matches`: how many matches they are. The dataset on screen is theirs from now on (`state/dataOrigin.ts`).
  */
 export function noteDataFiles(files: File[], source?: PickedFile[], links: Link[] = [], matches = files.length): void {
   const all = source?.length ? source : files.map((file) => ({ file, relativePath: file.name }));
   const mine = { files, refs: [] as DataRef[], picked: ofMatches(all, files), matches, source: all, links };
   loaded = mine;
+  const { dataset } = useStore.getState();
+  if (dataset && files.length) noteOrigin(dataset, { kind: 'files', of: mine });
   // The app keeps the files' paths for the next page (a reload or a restart puts them back, FB12-R2).
   // A browser keeps the handles they came from (File System Access), for the same.
   void import('./workspaceKeep').then((w) => Promise.all([w.keepAppFiles(mine.source), w.keepBrowserFiles(mine.source)])).catch(() => {});

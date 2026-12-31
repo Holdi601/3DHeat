@@ -23,7 +23,7 @@ import { leaveSession } from '../../session/endSession';
 import { inAppSession } from '../../session/appHosting';
 import { appInvoke } from '../../appHost';
 import { JOIN_TODO } from './sessionUrl';
-import { forgetLapShare } from '../../session/lapShare';
+import { forgetLapShare, lapsTag } from '../../session/lapShare';
 import {
   acceptMemberAsk,
   adoptHostPacks,
@@ -67,7 +67,7 @@ const needLabel = (n: { kind: string; name: string; game: string; files?: number
     ? t(`session.room.kind.${n.kind}Bare`, { n: (n.kind === 'data' ? n.files : n.units) ?? 1 })
     : n.kind === 'laps'
     ? t('session.room.kind.laps', { name: n.name, n: n.units ?? 1 })
-    : n.kind === 'data' && (n.files ?? 0) > 1 ? t('session.room.kind.dataMany', { name: n.name, n: n.files }) : t(`session.room.kind.${n.kind}`, { name: n.name, game: n.game });
+    : n.kind === 'data' && (n.files ?? 0) > 1 ? t('session.room.kind.dataMany', { name: n.name, n: n.files }) : t(`session.room.kind.${n.kind}`, { name: n.name || gameName(n.game) || n.game, game: n.game });
 
 /** A bar for a share or a download that goes by bytes. */
 function Bar({ p }: { p: DataProgress }) {
@@ -287,11 +287,12 @@ function HostAsk() {
     // Only what was asked about: other data loaded in the meantime is asked about anew.
     const of = loadedData();
     const data = needs.find((n) => n.kind === 'data' && n.id === dataNeedId(of.picked, of.links));
-    const laps = needs.find((n) => n.kind === 'laps');
+    const lapsNow = useRaceStore.getState().laps;
+    const laps = needs.find((n) => n.kind === 'laps' && n.tag === lapsTag(lapsNow));
     setBusy(true);
     try {
       // "Allow all" and "Share" are the host's confirmation; the panel's tick says it for later shares too.
-      await shareEntries(items, { rightsGiven: true, assetsAgreed: assets.map((i) => i.path).filter((x) => items.some((i) => i.path === x)), data: data ? { name: needName(data), size: data.size, of } : null, laps: laps ? { name: needName(laps), size: laps.size } : null });
+      await shareEntries(items, { rightsGiven: true, assetsAgreed: assets.map((i) => i.path).filter((x) => items.some((i) => i.path === x)), data: data ? { name: needName(data), size: data.size, of } : null, laps: laps ? { name: needName(laps), size: laps.size, of: lapsNow } : null });
       if (!rights) setRights(true);
     } finally {
       setBusy(false);
@@ -314,7 +315,7 @@ function HostAsk() {
     return (
       <ShareQuestion
         key={ask.key}
-        lines={ask.needs.map((n) => ({ id: n.id, source: needSource(n.id), kind: n.kind, name: needLabel({ ...n, name: needName(n) }), size: n.size, files: n.files, units: n.units, game: n.game, who: ask.members.length > 1 ? ask.who[n.id] : undefined }))}
+        lines={ask.needs.map((n) => ({ id: n.id, source: needSource(n.id), kind: n.kind, name: needLabel({ ...n, name: needName(n), game: needSource(n.id)?.game || n.game }), size: n.size, files: n.files, units: n.units, game: n.game, who: ask.members.length > 1 ? ask.who[n.id] : undefined }))}
         guests={ask.members}
         testIds="room-host"
         busy={busy}
@@ -330,7 +331,7 @@ function HostAsk() {
         {ask.needs.map((n: Need) => {
           const label = (
             <>
-              {needLabel({ ...n, name: needName(n) })}
+              {needLabel({ ...n, name: needName(n), game: needSource(n.id)?.game || n.game })}
               {n.kind === 'level' && n.game ? ` · ${gameName(n.game) ?? n.game}` : ''}
               {n.size ? ` · ${sizeText(n.size)}` : ''}
               {needSource(n.id)?.confidential ? ` · ${t('session.share.confidential')}` : ''}

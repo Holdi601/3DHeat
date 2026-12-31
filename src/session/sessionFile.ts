@@ -22,7 +22,7 @@ import { FRAME_MARK, levelGame } from '../data/frames';
 import { turnedDocs } from '../data/keptPlaces';
 import { loadNotesState, notesState, type NotesSessionState } from '../notes/store';
 import { compareData, fingerprint, loadedData, type DataRef } from './dataRefs';
-import { loadLocalStates, localStates, readDocState, type DocState } from './shared';
+import { loadLocalStates, localStates, readDocState, sharedDoc, statesOut, type DocState } from './shared';
 import { session, httpUrl } from './client';
 import { useSessionStore, type FollowModeName, type SessionRole } from './store';
 
@@ -236,12 +236,17 @@ export async function openSession(engine: Engine | null, opened: SessionFile, pa
   let unknown: string[] = [];
   if (st.state === 'joined') {
     if (st.role !== 'host') throw new Error('notHost');
+    unknown = Object.keys(file.docs).filter((k) => !sharedDoc(k));
+    session.sync?.expect(file.docs);
     const res = await fetch(`${httpUrl(session.serverUrl())}/api/load`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${session.hostToken()}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docs: file.docs }),
+      body: JSON.stringify({ docs: statesOut(file.docs) }),
     });
-    if (!res.ok) throw new Error('loadFailed');
+    if (!res.ok) {
+      session.sync?.expect({});
+      throw new Error('loadFailed');
+    }
     session.settings({ waitingRoom: file.settings.waitingRoom });
     if (file.settings.follow.mode !== 'off') {
       const leader = st.members.find((m) => m.name === file.settings.follow.leader);

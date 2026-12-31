@@ -44,6 +44,8 @@ import { FRAME_MARK } from '../data/frames';
 import { dataMayGo, dataNameOut, lapsMayGo } from './goesOut';
 import { clearLacks, keepLacksOf, myLacks, noteLacks } from './lacks';
 import { identity, signChallenge } from './identity';
+import { channelKnown, MESSAGES } from './outGate';
+import { nextShareTurn } from './shareTurn';
 import { HASHES, hashesIn, readDocState, SharedSync, type DocState, type OutBatch } from './shared';
 import { useSessionStore, type FollowModeName, type LookRequest, type Pose, type SessionRole, type SessionState } from './store';
 import { ServerClock } from './serverClock';
@@ -497,6 +499,8 @@ class SessionClient {
   /** Leaves the session; a member's own layers come back (the host's stay as the session left them). */
   leave(say = true): void {
     this.leaving = true;
+    // What was shared in this session, or is still going up, is not of the next.
+    nextShareTurn();
     this.retry.clear();
     if (say) keepPlace(null);
     for (const t of this.timers) window.clearInterval(t);
@@ -602,6 +606,9 @@ class SessionClient {
   private send(body: Body, pending?: Pending): number {
     const ws = this.ws;
     if (!ws || ws.readyState !== WebSocket.OPEN) return 0;
+    // Nothing that nobody decided on (`outGate.ts`).
+    if (!body.case || !Object.hasOwn(MESSAGES, body.case)) return 0;
+    if (body.case === 'view' && !channelKnown(VIEW_NAME[body.value.kind ?? 0] ?? '', body.value.json ?? '')) return 0;
     // An older host's world is in mirror image: where this viewer looks and points is another place there.
     if (useFrameHold.getState().held && (body.case === 'presence' || body.case === 'view' || body.case === 'look')) return 0;
     const rid = pending ? this.rid++ : 0;

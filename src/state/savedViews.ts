@@ -18,6 +18,7 @@ import { FRAME_MARK } from '../data/frames';
 import { turnedView } from '../data/keptPlaces';
 import { sceneTurned } from './sceneFrame';
 import type { InsightFilter } from '../insights/types';
+import { madeOn } from './madeOn';
 import { useStore, type CameraSettings, type HeatSettings, type SliceSettings, type TimelineSettings } from './store';
 import type { LineSettings } from '../data/lines';
 import type { FilterSpec, ViewMode } from './types';
@@ -39,6 +40,8 @@ export type SavedFilter = InsightFilter | { by: 'range'; column: string; min: nu
 export interface ViewState {
   /** Which way round its world is (`data/frames.ts`); absent in one kept before it was said. */
   frame?: string;
+  /** What it was saved on (`madeOn.ts`). */
+  on?: string;
   mode: ViewMode;
   camera: { position: Vec3; forward: Vec3; fov: number; projection: CameraSettings['projection']; orthoHeight: number };
   timeline: Omit<TimelineSettings, 'seekNonce' | 'playing'>;
@@ -111,6 +114,7 @@ export function captureView(engine: Engine): ViewState {
   const { seekNonce: _n, playing: _p, ...timeline } = s.timeline;
   return {
     frame: FRAME_MARK,
+    on: madeOn(),
     mode: s.mode,
     camera: { position: pose.position, forward: pose.forward, fov: s.camera.fov, projection: s.camera.projection, orthoHeight: engine.camera.orthoHeight },
     timeline: { ...timeline, playhead: engine.live.playhead },

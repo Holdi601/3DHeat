@@ -175,6 +175,8 @@ export function hitsSlice(side: () => HitsSide | null = hitsSide, load?: () => P
       const h = side();
       const s = h?.state();
       if (!s) return null;
+      // Closed, it says only that.
+      if (!s.active) return { active: false };
       const choice: Record<string, unknown> = {};
       for (const k of CHOICE_KEYS) choice[k] = s[k] ?? null;
       return { active: s.active, pack: shared.getState().pack, ...choice };

@@ -15,6 +15,7 @@ import type { LapTrace } from '../race/lap';
 import { decodeLaps, encodeLaps } from '../race/lapFile';
 import { useRaceStore } from '../state/raceStore';
 import { base, fetchVerified } from './assets';
+import { onShareOver, sameTurn, shareTurn } from './shareTurn';
 import { fetchFiles, pool, publishBlob, readDataManifest, stillThere, usePublishProgress, type DataManifest, type DataManifestFile, type DataProgress } from './dataShare';
 
 /** A file takes laps until it holds this many bytes of them (as they are in memory; about half of it is sent). */
@@ -83,10 +84,11 @@ export function forgetLapShare(): void {
   last = null;
   sent.clear();
 }
+onShareOver(forgetLapShare);
 
-/** The host shares its loaded laps; false when there are none. */
-export async function publishLaps(name: string): Promise<boolean> {
-  const laps = useRaceStore.getState().laps;
+/** The host shares `laps`, those it was asked about, whatever is loaded by then; false when there are none. */
+export async function publishLaps(name: string, laps: readonly LapTrace[] = useRaceStore.getState().laps, turn = shareTurn()): Promise<boolean> {
+  sameTurn(turn);
   if (!laps.length) return false;
   const server = base();
   const tag = lapsTag(laps);
@@ -100,7 +102,7 @@ export async function publishLaps(name: string): Promise<boolean> {
       const had = sent.get(key);
       let got = had && had.server === server && (await stillThere(had.hash)) ? had : null;
       if (!got) {
-        const r = await publishBlob(new Blob([(await encodeLaps(part)) as Uint8Array<ArrayBuffer>]), 'shared-laps');
+        const r = await publishBlob(new Blob([(await encodeLaps(part)) as Uint8Array<ArrayBuffer>]), 'shared-laps', turn);
         got = { server, hash: r.hash, size: r.size };
         sent.set(key, got);
       }
@@ -110,7 +112,7 @@ export async function publishLaps(name: string): Promise<boolean> {
       usePublishProgress.setState({ progress: { ...progress } });
     });
     const manifest: DataManifest = { format: '3dheat-share', version: 1, kind: 'laps', name, files };
-    const m = await publishBlob(new Blob([JSON.stringify(manifest)], { type: 'application/json' }), 'shared-laps-list');
+    const m = await publishBlob(new Blob([JSON.stringify(manifest)], { type: 'application/json' }), 'shared-laps-list', turn);
     last = { server, tag, manifest: m.hash, files: files.length, size: files.reduce((n, f) => n + f.size, 0) };
     return true;
   } finally {

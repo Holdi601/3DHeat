@@ -234,7 +234,7 @@ describe('the host room', () => {
     installFigurePackIndex(CATALOG, { version: 1, figures: { 'tiger-i-e': 'a', 't-72b3': 'b' } }, FIGURES);
     try {
       const id = needId('figure-pack', 'figures');
-      expect(hostRoom().needs).toEqual([{ id, kind: 'figure-pack', name: 'mine', game: '', size: 60, units: 1 }]);
+      expect(hostRoom().needs).toEqual([{ id, kind: 'figure-pack', name: '', game: '', size: 60, units: 1 }]);
       expect(needSource(id)).toMatchObject({ path: 'figure-packs/mine/figures.json', units: ['tiger-i-e'] });
     } finally {
       removeFigurePack(CATALOG, FIGURES);

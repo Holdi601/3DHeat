@@ -5,6 +5,8 @@ import { startLanguage } from './i18n';
 import { applyMotionVars } from './ui/motion';
 import { applyTheme, useShell } from './ui/shell/shellStore';
 import { useVersus } from './ui/versus/VersusPanel';
+import { noteDataFiles } from './session/dataRefs';
+import { noteOrigin } from './state/dataOrigin';
 import { useStore } from './state/store';
 import { Settle } from './state/settle';
 import { liveSwap } from './live/liveData';
@@ -163,8 +165,11 @@ if (import.meta.env.DEV) {
     // on the GPU against this one.
     teamHeatColor,
     mixTeamColor,
-    load: (rows: number) =>
-      useStore.getState().setDataset(generateSynthetic({ ...DEFAULT_SYNTH, rows })),
+    load: (rows: number) => {
+      const made = generateSynthetic({ ...DEFAULT_SYNTH, rows });
+      noteOrigin(made, { kind: 'made' });
+      useStore.getState().setDataset(made);
+    },
     /**
      * Test data through the ingest worker, as the developer tools' generator
      * makes it - the stable way for a test or a docs picture to get it, without
@@ -212,6 +217,7 @@ if (import.meta.env.DEV) {
       const { prepareUnits } = await import('./ui/replay/units');
       await prepareUnits(dataset);
       useStore.getState().setDataset(dataset);
+      noteDataFiles(files);
       return {
         rows: dataset.count,
         entities: dataset.personLabels.length,

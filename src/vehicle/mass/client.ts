@@ -36,7 +36,8 @@ import { sizeOf } from '../scene';
 import { hosting, registerHitsSide, useSharedHits, type ChoiceKey, type SharedHits } from './sessionHits';
 import { useSessionStore } from '../../session/store';
 import { filesTag, mayGoOut, nothingOut } from '../../session/goesOut';
-import { useGoesOut } from '../../session/goesOutState';
+import { shareTurn } from '../../session/shareTurn';
+import { sayShown, useGoesOut } from '../../session/goesOutState';
 
 export type ChartAsk = ViewRequest['charts'][number];
 
@@ -626,7 +627,8 @@ registerHitsSide({
   state: () => useHitMass.getState() as unknown as Record<string, unknown> & { active: boolean },
   mayGo: () => {
     const st = useHitMass.getState();
-    if (!st.stats) return true;
+    // Nothing chosen in it yet: only that it is not open (`hitsSlice`).
+    if (!st.stats) return !st.active;
     return hosting() ? hitsMayGo(st.stats.matches) : !!useSharedHits.getState().pack;
   },
   apply: applyChoice,
@@ -654,11 +656,12 @@ async function publishShown(): Promise<void> {
   const had = useSharedHits.getState().pack;
   if (publishing === key || (had && sharedKey === key)) return;
   publishing = key;
+  const turn = shareTurn();
   try {
     const buf = await ask<ArrayBuffer>({ type: 'packOut', vehicle: st.vehicle, grouping: st.grouping });
     const hits = buf.byteLength ? (JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, new DataView(buf).getUint32(4, true)))) as { n: number }).n : 0;
     const { publishBlob } = await import('../../session/dataShare');
-    const r = await publishBlob(new Blob([buf], { type: 'application/octet-stream' }), 'vehicle-hits');
+    const r = await publishBlob(new Blob([buf], { type: 'application/octet-stream' }), 'vehicle-hits', turn);
     if (publishing !== key) return;
     sharedKey = key;
     useSharedHits.setState({ pack: { hash: r.hash, size: r.size, vehicle: st.vehicle, grouping: st.grouping, hits }, error: null });
@@ -671,6 +674,8 @@ async function publishShown(): Promise<void> {
 /** The host: whether the loaded hits may go to the others; asked about once someone is here. */
 const hitsMayGo = (matches: number): boolean => mayGoOut({ kind: 'hits', key: `hits|${filesTag(loaded)}`, n: matches }, loaded);
 let sharedKey = '';
+// The hits in the view are part of what the view as video shows.
+sayShown(() => (useHitMass.getState().active && loaded.length ? `hits:${filesTag(loaded)}` : ''));
 useGoesOut.subscribe((s, prev) => hosting() && s.answers !== prev.answers && wantPublish());
 useHitMass.subscribe((s, prev) => {
   if (!hosting()) return;

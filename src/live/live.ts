@@ -460,7 +460,8 @@ async function show(sh: Shown, ds: Dataset, received: number, inHand: number): P
   addRoundNumbers(ds);
   const st = useStore.getState();
   const first = !sh.root;
-  markLiveData(ds);
+  if (sh.root) deriveFrom(ds, sh.root);
+  markLiveData(ds, sh.info.id, useLive.getState().fromHost);
   if (first) {
     sh.root = ds;
     const place = sessionPlace(sh.info);
@@ -469,7 +470,6 @@ async function show(sh: Shown, ds: Dataset, received: number, inHand: number): P
     st.patchTimeline({ mode: 'play', window: 'cumulative', loop: false, speed: 1, reverse: false });
     if (sh.info.mapImage) void showMapImage(sh.info);
   } else {
-    deriveFrom(ds, sh.root!);
     st.setDataset(ds, { keepView: true });
   }
   sh.last = ds;

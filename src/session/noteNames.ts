@@ -1,6 +1,6 @@
 /**
- * Notes and analyses in a session go without the names of the data they were made on, which may be a folder's: which
- * data that is is told by its key. A plan goes without the name of the level it was drawn on. This viewer keeps the names it has.
+ * Notes and analyses come from a session without the names of the data they were made on, which may be a folder's
+ * (`outTables.ts`): which data that is is told by its key, and this viewer has its own names for it.
  */
 
 import type { Anchor } from '../notes/anchors';
@@ -34,14 +34,6 @@ function named(book: NotesBook, name: (key: string, now: string) => string): Not
   return any ? { ...book, notes, docs } : book;
 }
 
-let last: { of: NotesBook; as: NotesBook } | null = null;
-
-/** The book as the others get it; the same object for the same book. */
-export function namesOff(book: NotesBook): NotesBook {
-  if (last?.of !== book) last = { of: book, as: named(book, () => '') };
-  return last.as;
-}
-
 /** A book from the session, with the names this viewer has for the same data. */
 export function namesOn(book: NotesBook, mine: NotesBook): NotesBook {
   const names = new Map<string, string>();
@@ -50,13 +42,4 @@ export function namesOn(book: NotesBook, mine: NotesBook): NotesBook {
     return now;
   });
   return names.size ? named(book, (key, now) => now || (names.get(key) ?? '')) : book;
-}
-
-let board: { of: Plan; as: Plan } | null = null;
-
-/** The board as the others get it: without the name of the level it was drawn on; the same object for the same board. */
-export function planOff(plan: Plan): Plan {
-  if (!plan.level) return plan;
-  if (board?.of !== plan) board = { of: plan, as: { ...plan, level: '' } };
-  return board.as;
 }

@@ -119,6 +119,7 @@ export function installNativeHook(): void {
         await deriveOutcomeSliced(dataset);
         await lineUpSidesSliced(dataset);
         useStore.getState().setDataset(dataset);
+        (await import('../../session/dataRefs')).noteDataFiles(files);
       }
       return { rows: dataset.count, people: dataset.personLabels.length, groups: dataset.teamLabels.length, previewMs: t1 - t0, ingestMs: t2 - t1 };
     },

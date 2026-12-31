@@ -9,6 +9,7 @@
  */
 
 import { t } from '../i18n';
+import { noteOrigin } from '../state/dataOrigin';
 import { useStore } from '../state/store';
 import type { Dataset } from '../state/types';
 import { loader } from './loader';
@@ -27,6 +28,7 @@ export async function generatePerfData(opts: Partial<SynthOptions> & { rows: num
     const ds = await loader.synth({ ...DEFAULT_SYNTH, ...opts, rows: Math.round(opts.rows) }, (p) =>
       setLoad({ active: true, label: p.label, fraction: p.fraction, rowsSoFar: p.rows }),
     );
+    noteOrigin(ds, { kind: 'made' });
     setDataset(ds);
     setLoad({ active: false, label: '', fraction: null, rowsSoFar: ds.count, error: null });
     return ds;

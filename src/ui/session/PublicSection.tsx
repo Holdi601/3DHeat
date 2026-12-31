@@ -17,7 +17,7 @@ import { gameName } from '../../data/pickIdentity';
 import { useCatalogSelection } from '../../state/catalogSelection';
 import { GuestShareState, HostShareState } from './ShareState';
 import { PackChooser, PackPlanRow } from './SharePacks';
-import { dataOut, shareEntries, sizeText, type AskedData } from './shareFlow';
+import { dataOut, shareEntries, sizeText, type AskedData, type AskedLaps } from './shareFlow';
 import { OutHeld } from './OutAsk';
 import { directFirewall, goPublic, linkFingerprint, refreshPublic, stopPublic, usePublic, type CertKind, type DirectMode, type DirectStatus, type PublicMode, type PublicStatus } from '../../session/public';
 import { useSessionStore } from '../../session/store';
@@ -312,7 +312,7 @@ export function ShareAssets() {
   const dataShared = !!dataNeed && room.offers.some((o) => o.need === dataNeed.id);
   const lapNeed = room.needs.find((n) => n.kind === 'laps');
   const lapsShared = !!lapNeed && room.offers.some((o) => o.need === lapNeed.id);
-  const go = async (items: CatalogEntry[], data: AskedData | null = null, laps: { name: string; size: number } | null = null) => {
+  const go = async (items: CatalogEntry[], data: AskedData | null = null, laps: AskedLaps | null = null) => {
     if (showsAddress && !consent) {
       toast(t('session.share.needConsent'), 'warn');
       return;

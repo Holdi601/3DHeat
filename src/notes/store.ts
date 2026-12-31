@@ -17,7 +17,8 @@
 import { create } from 'zustand';
 import { loadAuthor, saveAuthor } from '../tactics/autosave';
 import { ownDocs, ownOf, ownRead } from '../state/sharedDocs';
-import { EMPTY_BOOK, NOTES_SCHEMA, newId, readBook, type AnalysisDoc, type DataNote, type NotesBook } from './model';
+import { madeOn } from '../state/madeOn';
+import { EMPTY_BOOK, NOTES_SCHEMA, newId, readBook, type AnalysisDoc, type DataNote, type DocBlock, type NotesBook } from './model';
 import { applyBookOps, diffBooks, isNoteBatch, type NoteBatch } from './ops';
 import type { Anchor } from './anchors';
 
@@ -76,6 +77,19 @@ export function onLocalBatch(fn: (b: NoteBatch) => void): () => void {
   return () => listeners.delete(fn);
 }
 
+/** A block with a picture or numbers made now: with what is on screen. */
+function stamped(blocks: AnalysisDoc['blocks'], was: AnalysisDoc['blocks']): AnalysisDoc['blocks'] {
+  let out: AnalysisDoc['blocks'] | null = null;
+  const made = (b: DocBlock | undefined) => (!b ? undefined : b.type === 'image' ? b.src : b.type === 'chart' ? b.data : b.type === 'chartBlock' ? b.block : 'thumb' in b ? b.thumb : undefined);
+  for (const [id, b] of Object.entries(blocks)) {
+    const now = made(b);
+    if (!now || now === made(was[id])) continue;
+    out ??= { ...blocks };
+    out[id] = { ...b, on: madeOn() } as DocBlock;
+  }
+  return out ?? blocks;
+}
+
 const appendLog = (log: NoteBatch[], b: NoteBatch) => [...(log.length >= LOG_KEEP ? log.slice(-LOG_KEEP + 1) : log), b];
 
 export const useNotes = create<NotesState>((set, get) => ({
@@ -104,13 +118,13 @@ export const useNotes = create<NotesState>((set, get) => ({
   },
   addNote: (n) => {
     const now = Date.now();
-    const note: DataNote = { ...n, id: n.id ?? newId('n'), author: get().author, created: now, updated: now };
+    const note: DataNote = { ...n, ...(n.shot ? { on: n.on ?? madeOn() } : {}), id: n.id ?? newId('n'), author: get().author, created: now, updated: now };
     get().commit({ ...get().book, notes: [...get().book.notes, note] });
     return note;
   },
   updateNote: (id, patch) => {
     const b = get().book;
-    get().commit({ ...b, notes: b.notes.map((n) => (n.id === id ? { ...n, ...patch, id, updated: Date.now() } : n)) });
+    get().commit({ ...b, notes: b.notes.map((n) => (n.id === id ? { ...n, ...patch, ...(patch.shot && patch.shot !== n.shot ? { on: madeOn() } : {}), id, updated: Date.now() } : n)) });
   },
   removeNote: (id) => {
     const b = get().book;
@@ -125,7 +139,7 @@ export const useNotes = create<NotesState>((set, get) => ({
   },
   updateDoc: (id, patch) => {
     const b = get().book;
-    get().commit({ ...b, docs: b.docs.map((d) => (d.id === id ? { ...d, ...patch, id, updated: Date.now() } : d)) });
+    get().commit({ ...b, docs: b.docs.map((d) => (d.id === id ? { ...d, ...patch, ...(patch.blocks ? { blocks: stamped(patch.blocks, d.blocks) } : {}), id, updated: Date.now() } : d)) });
   },
   removeDoc: (id) => {
     const b = get().book;

@@ -18,6 +18,7 @@
 
 import { readExprChartData, readExprChartSpec, type ExprChartData, type ExprChartSpec } from '../charts/exprSpec';
 import { readAnchor, type Anchor } from './anchors';
+import { readMadeOn } from '../state/madeOn';
 import { blockLine, heading } from './markdown';
 import { isSharedChartBlock, type SharedChartBlock } from './sharedChart';
 
@@ -44,20 +45,23 @@ export interface DataNote {
   tab?: string;
   /** A JPEG data URL. */
   shot?: string;
+  /** What was on screen when its picture was made (`state/madeOn.ts`). */
+  on?: string;
 }
 
+/** `on`: what was on screen when its picture or its numbers were made (`state/madeOn.ts`). */
 export type DocBlock =
-  | { id: string; type: 'view'; name: string; view: unknown; viewId?: string; thumb?: string }
+  | { id: string; type: 'view'; name: string; view: unknown; viewId?: string; thumb?: string; on?: string }
   | { id: string; type: 'insight'; anchor: Anchor; strength?: number; evidence?: Record<string, number | string>; view?: unknown }
-  | { id: string; type: 'heat'; anchor: Anchor; view?: unknown; thumb?: string }
-  | { id: string; type: 'chart'; spec: ExprChartSpec; data?: ExprChartData | null }
+  | { id: string; type: 'heat'; anchor: Anchor; view?: unknown; thumb?: string; on?: string }
+  | { id: string; type: 'chart'; spec: ExprChartSpec; data?: ExprChartData | null; on?: string }
   | { id: string; type: 'note'; noteId: string }
-  | { id: string; type: 'plan'; anchor: Anchor; thumb?: string }
-  | { id: string; type: 'image'; src: string; caption: string }
+  | { id: string; type: 'plan'; anchor: Anchor; thumb?: string; on?: string }
+  | { id: string; type: 'image'; src: string; caption: string; on?: string }
   /** A chart sent from elsewhere in the viewer, in the shared chart module's form (`sharedChart.ts`). */
-  | { id: string; type: 'chartBlock'; block: SharedChartBlock }
+  | { id: string; type: 'chartBlock'; block: SharedChartBlock; on?: string }
   /** A dashboard page, live in the preview (its tiles counted again), its last picture in an export (`dashboards/`). */
-  | { id: string; type: 'dashboard'; dashId: string; pageId: string; name: string; thumb?: string };
+  | { id: string; type: 'dashboard'; dashId: string; pageId: string; name: string; thumb?: string; on?: string };
 
 export type BlockType = DocBlock['type'];
 
@@ -125,6 +129,7 @@ export function readNote(v: unknown): DataNote | null {
     ...(o.view && typeof o.view === 'object' ? { view: o.view } : {}),
     ...(typeof o.tab === 'string' && /^(heat|match|plan|race|vehicle)$/.test(o.tab) ? { tab: o.tab } : {}),
     ...(shot ? { shot } : {}),
+    ...readMadeOn(o.on),
     ...(o.private === true ? { private: true } : {}),
   };
 }
@@ -133,7 +138,8 @@ export function readBlock(v: unknown, id: string): DocBlock | null {
   if (!v || typeof v !== 'object') return null;
   const o = v as Record<string, unknown>;
   const thumb = image(o.thumb);
-  const t = thumb ? { thumb } : {};
+  const on = readMadeOn(o.on);
+  const t = { ...(thumb ? { thumb } : {}), ...on };
   switch (o.type) {
     case 'view':
       return o.view && typeof o.view === 'object' ? { id, type: 'view', name: str(o.name, 200), view: o.view, ...(typeof o.viewId === 'string' ? { viewId: o.viewId } : {}), ...t } : null;
@@ -155,15 +161,15 @@ export function readBlock(v: unknown, id: string): DocBlock | null {
     }
     case 'chart': {
       const spec = readExprChartSpec(o.spec);
-      return spec ? { id, type: 'chart', spec, data: readExprChartData(o.data) } : null;
+      return spec ? { id, type: 'chart', spec, data: readExprChartData(o.data), ...on } : null;
     }
     case 'note':
       return typeof o.noteId === 'string' ? { id, type: 'note', noteId: o.noteId } : null;
     case 'chartBlock':
-      return isSharedChartBlock(o.block) ? { id, type: 'chartBlock', block: o.block } : null;
+      return isSharedChartBlock(o.block) ? { id, type: 'chartBlock', block: o.block, ...on } : null;
     case 'image': {
       const src = image(o.src);
-      return src ? { id, type: 'image', src, caption: str(o.caption, 400) } : null;
+      return src ? { id, type: 'image', src, caption: str(o.caption, 400), ...on } : null;
     }
     case 'dashboard':
       return typeof o.dashId === 'string' && typeof o.pageId === 'string' ? { id, type: 'dashboard', dashId: o.dashId.slice(0, 64), pageId: o.pageId.slice(0, 64), name: str(o.name, 200), ...t } : null;

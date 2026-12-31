@@ -10,6 +10,7 @@ import { merge3 } from '../../session/textMerge';
 import { useMemo, useState } from 'react';
 import { t, useLang, dateTime } from '../../i18n';
 import { anchorSubject, resolveAnchor } from '../../notes/anchors';
+import { subjectText } from '../../notes/subject';
 import { thumbnail } from '../../notes/capture';
 import { titler } from '../../notes/export';
 import { markdownToHtml } from '../../notes/markdown';
@@ -99,7 +100,7 @@ function Editor({ note, isNew }: { note: DataNote; isNew: boolean }) {
             >
               {choices.map((c, i) => (
                 <option key={i} value={i}>
-                  {t(`notes.kind.${c.kind}`)}: {anchorSubject(c).slice(0, 60)}
+                  {t(`notes.kind.${c.kind}`)}: {subjectText(c).slice(0, 60)}
                 </option>
               ))}
             </select>
@@ -107,13 +108,13 @@ function Editor({ note, isNew }: { note: DataNote; isNew: boolean }) {
         )}
         <div className="note-anchor" title={t('notes.editor.anchorTitle')}>
           <span className="note-kind">{t(`notes.kind.${note.anchor.kind}`)}</span>
-          <span className="note-subject">{anchorSubject(note.anchor)}</span>
+          <span className="note-subject">{subjectText(note.anchor)}</span>
           {!resolved.ok && <span className="note-unresolved">{t(`notes.unresolved.${resolved.reason ?? 'noData'}`)}</span>}
           {resolved.moved && <span className="dim">{t('notes.moved')}</span>}
         </div>
         <label className="field-line">
           <span>{t('notes.editor.title')}</span>
-          <input type="text" value={title} autoFocus placeholder={anchorSubject(note.anchor)} onChange={(e) => setTitle(e.target.value)} aria-label={t('notes.editor.title')} />
+          <input type="text" value={title} autoFocus placeholder={subjectText(note.anchor)} onChange={(e) => setTitle(e.target.value)} aria-label={t('notes.editor.title')} />
         </label>
         <div className="note-text-head">
           <span>{t('notes.editor.text')}</span>

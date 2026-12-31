@@ -22,7 +22,8 @@ import { localizeChart } from '../charts/format';
 import { colorChart, LIGHT_THEME } from '../charts/palette';
 import type { ChartData } from '../charts/types';
 import { int, num, t, dateTime } from '../i18n';
-import { anchorSubject, type Anchor } from './anchors';
+import type { Anchor } from './anchors';
+import { subjectText } from './subject';
 import { esc, inline, markdownToHtml, plainText } from './markdown';
 import { IMAGE_DATA_URL, NOTE_COLORS, type AnalysisDoc, type DataNote, type DocBlock, type NotesBook } from './model';
 import { dataUrlBytes, zip, type ZipFile } from './zip';
@@ -91,7 +92,7 @@ const table = (rows: [string, string][]) => `<table class="kv">${rows.map(([k, v
 
 /** A note's card: its colour, title, anchor and text. */
 export function noteCardHtml(n: DataNote, ctx: RenderContext): string {
-  return `<div class="note-card" style="border-left-color:${noteColor(n.color)}"><div class="note-card-head"><b>${esc(n.title || t('notes.untitled'))}</b> <span class="dim">${esc(t(`notes.kind.${n.anchor.kind}`))} · ${esc(anchorSubject(n.anchor))}</span>${button(ctx, 'jump-note', n.id, t('notes.jump'))}</div>${n.text ? `<div class="note-card-body">${markdownToHtml(n.text, { title: titler(ctx.book) })}</div>` : ''}${img(n.shot, '', 'shot')}${n.tags.length ? `<div class="tags">${n.tags.map((x) => `<span class="tag">${esc(x)}</span>`).join(' ')}</div>` : ''}</div>`;
+  return `<div class="note-card" style="border-left-color:${noteColor(n.color)}"><div class="note-card-head"><b>${esc(n.title || t('notes.untitled'))}</b> <span class="dim">${esc(t(`notes.kind.${n.anchor.kind}`))} · ${esc(subjectText(n.anchor))}</span>${button(ctx, 'jump-note', n.id, t('notes.jump'))}</div>${n.text ? `<div class="note-card-body">${markdownToHtml(n.text, { title: titler(ctx.book) })}</div>` : ''}${img(n.shot, '', 'shot')}${n.tags.length ? `<div class="tags">${n.tags.map((x) => `<span class="tag">${esc(x)}</span>`).join(' ')}</div>` : ''}</div>`;
 }
 
 /** A block of a document, drawn. */
@@ -265,7 +266,7 @@ function blockMarkdown(b: DocBlock | undefined, book: NotesBook, picture: (src: 
       const n = book.notes.find((x) => x.id === b.noteId);
       if (!n) return `*${t('notes.block.noteGone')}*`;
       const text = n.text.split('\n').map((l) => `> ${l}`).join('\n');
-      return `> **${n.title || t('notes.untitled')}** · ${t(`notes.kind.${n.anchor.kind}`)}: ${anchorSubject(n.anchor)}\n>\n${text}${n.shot ? `\n\n${picture(n.shot, n.id)}` : ''}`;
+      return `> **${n.title || t('notes.untitled')}** · ${t(`notes.kind.${n.anchor.kind}`)}: ${subjectText(n.anchor)}\n>\n${text}${n.shot ? `\n\n${picture(n.shot, n.id)}` : ''}`;
     }
     case 'plan': {
       const a = b.anchor as Extract<Anchor, { kind: 'plan' }>;
@@ -321,7 +322,7 @@ export function docToZip(doc: AnalysisDoc, book: NotesBook): Uint8Array {
 
 /** A note's search text: its title, text, tags, author and anchor. */
 export function noteSearchText(n: DataNote): string {
-  return `${n.title} ${plainText(n.text)} ${n.tags.join(' ')} ${n.author} ${anchorSubject(n.anchor)}`.toLowerCase();
+  return `${n.title} ${plainText(n.text)} ${n.tags.join(' ')} ${n.author} ${subjectText(n.anchor)}`.toLowerCase();
 }
 
 /** Hands a file to the browser to save. */

@@ -15,6 +15,7 @@
 
 import { create } from 'zustand';
 import { SIDE_LABELS, type SideTable } from '../../data/teamSides';
+import { noteOrigin } from '../../state/dataOrigin';
 import type { ColumnMapping, SplitRule } from '../../state/types';
 import { orderedRange } from './channels';
 import type { SourcePreview } from '../../data/sourcePreview';
@@ -532,7 +533,10 @@ export async function startPickTileHeat(
       ingest: (f, m, columns, expected) => loader.ingest(f, m, columns, files[0]?.name ?? '', 1, expected),
       discard: (d) => loader.discard?.(d),
       dataset: () => useStore.getState().dataset,
-      setDataset: (d) => useStore.getState().setDataset(d, { keepView: true }),
+      setDataset: (d) => {
+        if (d) noteOrigin(d, { kind: 'tiles', files });
+        useStore.getState().setDataset(d, { keepView: true });
+      },
     });
   }
   // Another split needed (the mode, the difference's column or its ranges): asked again, once the

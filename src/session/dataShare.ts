@@ -23,6 +23,7 @@ import { FileHash, fileSha256 } from './fileHash';
 import { session } from './client';
 import { handData, handPicked, loadedData } from './dataRefs';
 import { sessionCache } from './sessionCache';
+import { nextShareTurn, onShareOver, sameTurn, ShareOver, shareTurn } from './shareTurn';
 import { useSessionStore } from './store';
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -172,12 +173,15 @@ export const saidYesTo = (f: File): boolean => yes.has(f);
 let taken = '';
 export const takenData = (): string => taken;
 
-/** The session ended: what was shared in it is not shared in the next. */
+/** The session ended: what was shared in it, or was still going up, is not shared in the next. */
 export function forgetDataShare(): void {
+  nextShareTurn();
+}
+onShareOver(() => {
   last = null;
   yes = new WeakSet();
   taken = '';
-}
+});
 
 /** Files uploaded already, by the server they went to: not sent again while that server still has them. */
 const uploaded = new WeakMap<File, { server: string; hash: string; size: number }>();
@@ -191,14 +195,21 @@ export async function stillThere(hash: string): Promise<boolean> {
   }
 }
 
-async function upload(body: Blob, name: string): Promise<{ hash: string; size: number }> {
+/** One file up, in the session `turn` it was begun in: not a byte more once that is over. */
+async function upload(body: Blob, name: string, turn: number): Promise<{ hash: string; size: number }> {
   for (let attempt = 0; ; attempt++) {
+    sameTurn(turn);
     let status = 0;
     try {
       const res = await fetch(`${base()}/api/publish?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { Authorization: `Bearer ${session.hostToken()}` }, body });
       status = res.status;
-      if (res.ok) return (await res.json()) as { hash: string; size: number };
-    } catch {
+      if (res.ok) {
+        const got = (await res.json()) as { hash: string; size: number };
+        sameTurn(turn);
+        return got;
+      }
+    } catch (e) {
+      if (e instanceof ShareOver) throw e;
       /* the connection to the server dropped: tried again */
     }
     // Busy (two uploads run at once on the server) or dropped: again; refused: not.
@@ -208,9 +219,12 @@ async function upload(body: Blob, name: string): Promise<{ hash: string; size: n
   }
 }
 
-/** The host publishes one blob by its hash (a live session's snapshot, `liveFeed.ts`; a part of its laps, `lapShare.ts`). */
-export function publishBlob(body: Blob, name: string): Promise<{ hash: string; size: number }> {
-  return upload(body, name);
+/**
+ * The host publishes one blob by its hash (a live session's snapshot, `liveFeed.ts`; a part of its laps, `lapShare.ts`):
+ * `turn` is the session it was made for (`shareTurn`, taken before the work began), refused in any other.
+ */
+export function publishBlob(body: Blob, name: string, turn: number): Promise<{ hash: string; size: number }> {
+  return upload(body, name, turn);
 }
 
 /**
@@ -221,6 +235,7 @@ export function publishBlob(body: Blob, name: string): Promise<{ hash: string; s
 export async function publishLoadedData(of = loadedData()): Promise<boolean> {
   const { picked, links, files: tables } = of;
   if (!picked.length || of !== loadedData()) return false;
+  const turn = shareTurn();
   for (const f of [...tables, ...picked.map((p) => p.file)]) yes.add(f);
   const places = sharedPlaces(picked);
   const server = base();
@@ -234,7 +249,7 @@ export async function publishLoadedData(of = loadedData()): Promise<boolean> {
       const had = uploaded.get(p.file);
       let got = had && had.server === server && (await stillThere(had.hash)) ? had : null;
       if (!got) {
-        const r = await upload(p.file, p.file.name);
+        const r = await upload(p.file, p.file.name, turn);
         got = { server, hash: r.hash, size: r.size };
         uploaded.set(p.file, got);
       }
@@ -245,7 +260,7 @@ export async function publishLoadedData(of = loadedData()): Promise<boolean> {
     });
     const name = dataName(picked);
     const manifest: DataManifest = { format: '3dheat-share', version: 1, kind: 'data', name, files, ...(links.length ? { merges: links } : {}) };
-    const m = await upload(new Blob([JSON.stringify(manifest)], { type: 'application/json' }), 'shared-data-list');
+    const m = await upload(new Blob([JSON.stringify(manifest)], { type: 'application/json' }), 'shared-data-list', turn);
     last = { key: dataKey(picked, links), plain: dataKey(picked), manifest: m.hash, files: files.length, size: total, name };
     session.dataset({ name, hash: m.hash, size: total, published: true });
     return true;

@@ -81,6 +81,20 @@ class AppRegistry extends DocRegistry {
 
 export const registry: DocRegistry = new AppRegistry();
 
+/**
+ * What of the viewer's own documents goes to the others and how what comes back is put into them (`outGate.ts`): with
+ * the viewer's registry nothing goes without it.
+ */
+export interface DocGate {
+  out: (d: SharedDoc, own: object, shared?: object) => object;
+  in: (d: SharedDoc, now: object, own: object, shared?: object) => object;
+}
+let appGate: DocGate = { out: (d) => d.empty(), in: (_d, now) => now };
+export function setDocGate(g: DocGate): void {
+  appGate = g;
+}
+const OPEN: DocGate = { out: (_d, own) => own, in: (_d, now) => now };
+
 /** Adds a document to the shared layers (once per key; again replaces it). */
 export function registerSharedDoc(d: SharedDoc): void {
   registry.register(d);
@@ -222,7 +236,9 @@ interface DocSync {
   /** The viewer's state as of the last send or rebase, as its own store reads it (a newer version's fields it does not know left out): edits since are the next batch. */
   base: object;
   /** The document without its private entities, for the state it was read from. */
-  memo?: { from: object; shared: object };
+  memo?: { from: object; part: object };
+  /** The host opened a session file: its own document from it, which the next state from the server goes into (`expect`). */
+  own?: object;
   /** Corrections of merged text owed to the server (the host's, `correct`). */
   fixes?: DocOp[];
   /** The document as the server keeps it (text as sent), for a document with merging text. */
@@ -317,8 +333,13 @@ export class SharedSync implements OwnDocs {
     private send: (b: OutBatch) => void,
     private onTooBig: (n: number) => void = () => {},
     private reg: DocRegistry = registry,
+    private given?: DocGate,
   ) {
     this.unsub = reg.onChange(() => this.adopt());
+  }
+
+  private get gate(): DocGate {
+    return this.given ?? (this.reg === registry ? appGate : OPEN);
   }
 
   private adopt(): void {
@@ -376,9 +397,16 @@ export class SharedSync implements OwnDocs {
         for (const coll of new Set([...Object.keys(d.text ?? {}), ...Object.keys(d.young ?? {})])) if (Array.isArray(c[coll])) c[coll] = (c[coll] as Ent[]).map(clean);
         s.confirmed = c;
       }
-      this.rebase(s);
+      const { own } = s;
+      s.own = undefined;
+      this.rebase(s, own);
     }
     this.started = true;
+  }
+
+  /** The host has sent these to the server (`statesOut`): they come back without what was held back, which stays here. */
+  expect(states: Record<string, DocState>): void {
+    for (const s of this.byKey.values()) s.own = s.doc && states[s.key] && !OF_NOW.has(s.key) ? fromDocState(states[s.key], s.doc) : undefined;
   }
 
   /** A batch the host numbered. */
@@ -486,20 +514,24 @@ export class SharedSync implements OwnDocs {
   private read(s: DocSync): object {
     const d = s.doc!;
     const cur = d.get();
-    if (s.memo?.from === cur) return s.memo.shared;
-    const shared = sharedPart(cur, d.colls, d);
-    s.memo = { from: cur, shared };
-    return shared;
+    // What the others have of it already is what was read last.
+    return this.gate.out(d, this.part(s, cur), s.base);
+  }
+
+  private part(s: DocSync, cur: object): object {
+    if (s.memo?.from !== cur) s.memo = { from: cur, part: sharedPart(cur, s.doc!.colls, s.doc!) };
+    return s.memo!.part;
   }
 
   /** Puts a state in, with this viewer's private entities kept. */
-  private write(s: DocSync, state: object): void {
+  private write(s: DocSync, state: object, mine?: object): void {
     const d = s.doc!;
-    d.set(withPrivate(state, d.get(), d.colls, d));
-    const now = d.get();
+    const own = mine ?? d.get();
+    const had = mine ? {} : s.base;
+    d.set(withPrivate(this.gate.in(d, state, this.part(s, own), had), own, d.colls, d));
     // What the store made of it: a field of a newer version it leaves out, an entity it cannot read, is no edit of
     // this viewer's - said as one, everyone lost it.
-    s.memo = { from: now, shared: now === state ? state : sharedPart(now, d.colls, d) };
+    s.base = this.gate.out(d, this.part(s, d.get()), state);
   }
 
   /** The fields of a collection older versions do not know (`SharedDoc.young`). */
@@ -648,22 +680,21 @@ export class SharedSync implements OwnDocs {
     }
   }
 
-  private rebase(s: DocSync): void {
+  private rebase(s: DocSync, mine?: object): void {
     if (!s.doc) return;
     let local = s.confirmed;
     for (const b of s.pending) local = this.applyOps(s, local, b.ops);
     // Every collection there, even one nobody has added to yet.
     const missing = s.doc.colls.filter((c) => !Array.isArray((local as Record<string, unknown>)[c]));
     if (missing.length) local = { ...local, ...Object.fromEntries(missing.map((c) => [c, []])) };
-    this.write(s, local);
-    s.base = s.memo!.shared;
+    this.write(s, local, mine);
   }
 
-  /** Every document as it travels: for the session file, with those no module here knows. */
+  /** Every document as this viewer has it: for the session file, with those no module here knows. */
   states(): Record<string, DocState> {
     const out: Record<string, DocState> = {};
     for (const s of this.byKey.values()) {
-      if (s.doc) out[s.key] = toDocState(this.read(s), s.doc.colls);
+      if (s.doc) out[s.key] = toDocState(this.part(s, s.doc.get()), s.doc.colls);
       else if (s.raw) out[s.key] = s.raw;
     }
     return out;
@@ -694,6 +725,19 @@ export class SharedSync implements OwnDocs {
     this.byKey.clear();
     this.backup.clear();
   }
+}
+
+/** What is said of the host's screen as it is now, never out of a file. */
+const OF_NOW = new Set(['host-room', 'heattiles']);
+
+/** Saved states as they go to the session's server (`sessionFile.ts`): what may go of them. */
+export function statesOut(states: Record<string, DocState>): Record<string, DocState> {
+  return Object.fromEntries(
+    Object.entries(states).flatMap(([key, st]) => {
+      const d = sharedDoc(key);
+      return d && !OF_NOW.has(key) ? [[key, toDocState(appGate.out(d, sharedPart(fromDocState(st, d), d.colls, d)), d.colls)]] : [];
+    }),
+  );
 }
 
 /** Every registered document's state now (outside a session: the viewer's own). */

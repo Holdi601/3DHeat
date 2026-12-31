@@ -14,6 +14,9 @@ import { agreeShare, itemBytes, notAgreed, publishData, refreshShareIndex, share
 import { loadedData } from '../../session/dataRefs';
 import { publishLaps } from '../../session/lapShare';
 import { publishRoom } from '../../session/room';
+import { shareTurn } from '../../session/shareTurn';
+import type { LapTrace } from '../../race/lap';
+import { useRaceStore } from '../../state/raceStore';
 import { confirmDialog, toast } from '../shell/kit';
 import { askAgreement } from './agreement';
 
@@ -36,15 +39,25 @@ export interface AskedData {
   of: ReturnType<typeof loadedData>;
 }
 
+/** The loaded laps likewise. */
+export interface AskedLaps {
+  name: string;
+  size: number;
+  of?: readonly LapTrace[];
+}
+
 /**
  * Shares `items` (and the loaded data when `data`, the loaded laps when `laps`), after the warnings.
  * `rightsGiven`: the host ticked "I may share these" for its data already (no
  * extra question). `assetsAgreed`: the items' places the host answered the game
  * assets' notice for in the question it answered (the room's card). Returns how many were shared.
  */
-export async function shareEntries(all: CatalogEntry[], opts: { rightsGiven?: boolean; assetsAgreed?: string[]; data?: AskedData | null; laps?: { name: string; size: number } | null } = {}): Promise<number> {
+export async function shareEntries(all: CatalogEntry[], opts: { rightsGiven?: boolean; assetsAgreed?: string[]; data?: AskedData | null; laps?: AskedLaps | null } = {}): Promise<number> {
   const data = opts.data ?? null;
   const laps = opts.laps ?? null;
+  // The laps the host is asked about, in this session.
+  const askedLaps = laps?.of ?? useRaceStore.getState().laps;
+  const turn = shareTurn();
   if (!all.length && !data && !laps) return 0;
   const names = [...(data ? [data.name] : []), ...(laps ? [laps.name] : [])];
   let items = all;
@@ -69,6 +82,7 @@ export async function shareEntries(all: CatalogEntry[], opts: { rightsGiven?: bo
   }
   let n = 0;
   for (const it of items) {
+    if (turn !== shareTurn()) return n;
     // Marked confidential: the host decides for this one item, after a clear warning.
     let confidential = false;
     if (it.confidential) {
@@ -84,14 +98,14 @@ export async function shareEntries(all: CatalogEntry[], opts: { rightsGiven?: bo
   }
   if (data) {
     try {
-      if (await publishData(data.of)) n++;
+      if (turn === shareTurn() && (await publishData(data.of))) n++;
     } catch {
       toast(t('session.data.publishFailed'), 'bad');
     }
   }
   if (laps) {
     try {
-      if (await publishLaps(laps.name)) n++;
+      if (await publishLaps(laps.name, askedLaps, turn)) n++;
     } catch {
       toast(t('session.data.publishFailed'), 'bad');
     }

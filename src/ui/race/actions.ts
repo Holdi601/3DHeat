@@ -15,6 +15,8 @@ import { lapsIn, mistakeTable } from '../../race/stats';
 import { tableText } from '../../data/csvPlain';
 import { autoMap, type MappingHints } from '../../data/automap';
 import { loader } from '../../data/loader';
+import { lapsTag } from '../../session/lapShare';
+import { noteOrigin } from '../../state/dataOrigin';
 import { useStore } from '../../state/store';
 import { DEMO_CARS, syntheticLap } from '../../race/synthetic';
 import type { PickedFile } from '../../data/filePick';
@@ -270,6 +272,7 @@ export async function openMistakesInHeatmap(engine?: Engine | null): Promise<voi
   const race = useRaceStore.getState();
   const a = race.analysis;
   if (!a) return;
+  const tag = lapsTag(race.laps);
   const text = mistakeTable(a, lapsIn(a, race.mass.classes));
   const file = new File([text], 'mistakes.csv', { type: 'text/csv' });
   const preview = await loader.preview(file);
@@ -285,6 +288,8 @@ export async function openMistakesInHeatmap(engine?: Engine | null): Promise<voi
   const track = a.alignment.reference.track;
   const name = track ? t('race.ui.load.mistakesOn', { track }) : t('race.ui.load.mistakesOnCourse');
   const dataset = await loader.ingest([file], mapping, preview.columns, name, 1, size.rows);
+  // Of the laps: it goes to the others in a session as they do.
+  noteOrigin(dataset, { kind: 'laps', tag });
   useStore.getState().setDataset(dataset);
   race.setTab('heat');
   engine?.frameDataset(true);

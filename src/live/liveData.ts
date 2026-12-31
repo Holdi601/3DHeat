@@ -4,13 +4,17 @@
  * the level pick) takes such a swap for what it is, more of the same data.
  */
 
+import { shareTurn } from '../session/shareTurn';
+import { noteOrigin } from '../state/dataOrigin';
 import { sameData } from '../state/lineage';
 import type { Dataset } from '../state/types';
 
 const live = new WeakSet<Dataset>();
 
-export function markLiveData(d: Dataset): void {
+/** `sid`: the live match it is of; `fromHost`: the session's host's. Kept with it, also once nobody watches it any more. */
+export function markLiveData(d: Dataset, sid = '', fromHost = false): void {
   live.add(d);
+  noteOrigin(d, { kind: 'live', sid, fromHost, turn: shareTurn() });
 }
 
 /** A live view's dataset. */

@@ -11,18 +11,20 @@
  */
 
 import { memberOf } from '../data/container';
-import { isLiveData } from '../live/liveData';
-import { useLive } from '../live/live';
+import { tilePickFiles, useTileHeatShare } from '../render/heatTiles/tileHeat';
+import { currentCatalogSelection } from '../state/catalogSelection';
+import { originOf, type DataOrigin } from '../state/dataOrigin';
 import type { LapTrace } from '../race/lap';
 import { useRaceStore } from '../state/raceStore';
 import { useStore } from '../state/store';
 import { loadedDataset } from '../ui/replay/FigureOverlay';
 import { loadedData } from './dataRefs';
 import { dataKey, dataName, publishedData, saidYesTo, takenData } from './dataShare';
-import { useGoesOut, useHostOpen, type Out } from './goesOutState';
+import { alsoShown, hostMap, useGoesOut, useHostOpen, type Out } from './goesOutState';
 import { sayHave, useLacks } from './lacks';
 import { lapsTag, publishedLaps } from './lapShare';
-import { dataNeedId, shortHash } from './needIds';
+import { dataNeedId, levelNameOf, shortHash } from './needIds';
+import { onShareOver, shareTurn } from './shareTurn';
 import { useSessionStore } from './store';
 
 export { useGoesOut, useHostOpen, type Out };
@@ -37,15 +39,16 @@ export function saidNo(): void {
 export function forgetGoesOut(): void {
   no = new WeakSet();
   useGoesOut.setState({ answers: {}, waiting: {} });
-  useHostOpen.setState({ data: '', laps: '' });
+  useHostOpen.setState({ data: '', laps: '', level: '', map: false });
 }
+onShareOver(forgetGoesOut);
 
 /** The host's answer; it can be changed (the session panel). */
 export function answerOut(key: string, yes: boolean): void {
   useGoesOut.setState((s) => ({ answers: { ...s.answers, [key]: yes } }));
 }
 
-const inSession = () => !['off', 'closed'].includes(useSessionStore.getState().state);
+export const inSession = (): boolean => !['off', 'closed'].includes(useSessionStore.getState().state);
 const isHost = () => useSessionStore.getState().role === 'host';
 /** The others who are here. */
 const others = () => {
@@ -53,9 +56,11 @@ const others = () => {
   return members.filter((m) => m.connected && m.id !== me);
 };
 
+const saidOfAll = (files: readonly File[], said: (f: File) => boolean): boolean => files.length > 0 && files.every((f) => said(f) || said(memberOf(f)?.container ?? f));
+
 /** The host: whether `out` may go; not answered yet, it waits for the question while someone is here. `files`: what it is made of. */
 export function mayGoOut(out: Out, files: readonly File[] = []): boolean {
-  const all = (said: (f: File) => boolean) => files.length > 0 && files.every((f) => said(f) || said(memberOf(f)?.container ?? f));
+  const all = (said: (f: File) => boolean) => saidOfAll(files, said);
   if (all(saidYesTo)) {
     nothingOut(out.kind);
     return true;
@@ -111,6 +116,25 @@ export function lapsProof(who: number): string {
   return once(laps, who, () => `hl-${shortHash(`${who}|${laps.map((l) => `${l.count}|${at(l)}`).sort().join(';')}`)}`);
 }
 
+/** A member's map without its file's ending, as it may be called in the host's room. */
+const bare = (name: string) => name.replace(/\.(glb|gltf)$/i, '');
+/** The map on screen, by its name: only who has it can say that. */
+const mapProof = (who: number, name: string) => (name ? `hm-${shortHash(`${who}|map|${name.toLowerCase()}`)}` : '');
+function levelProof(who: number): string {
+  const { level } = useStore.getState();
+  const id = useHostOpen.getState().level;
+  return level && id ? mapProof(who, levelNameOf(id, { name: bare(level.name) }) ?? '') : '';
+}
+
+/** Whether the name of the map on screen (and of what stands on it) may go: the host shares it, or everyone has it. */
+export function levelMayGo(): boolean {
+  if (!inSession()) return true;
+  const { level } = useStore.getState();
+  if (!level) return false;
+  if (!isHost()) return useHostOpen.getState().map && !!levelProof(0);
+  return hostMap.of === level && (hostMap.shared || allHave((who) => mapProof(who, hostMap.name)));
+}
+
 /** Everyone else says they have it too (with nobody else here, nobody gets anything). */
 function allHave(proof: (who: number) => string): boolean {
   const { by } = useLacks.getState();
@@ -121,7 +145,7 @@ function allHave(proof: (who: number) => string): boolean {
 /** This viewer's, with its presence. */
 sayHave(() => {
   const { role, me } = useSessionStore.getState();
-  return role === 'host' || me === null ? [] : [dataProof(me), lapsProof(me)];
+  return role === 'host' || me === null ? [] : [dataProof(me), lapsProof(me), levelProof(me)];
 });
 
 // ------------------------------------------------------------ the loaded data, the laps
@@ -150,38 +174,92 @@ export function lapsShared(): boolean {
   return publishedLaps()?.tag === lapsTag(useRaceStore.getState().laps);
 }
 
-/** Whether what a view takes out of the loaded data may go to the others. */
+/** The files the dataset on screen was loaded from, when it is those the data panel has now. */
+function filesShown(o: DataOrigin | null = originOf(loadedDataset())): boolean {
+  return o?.kind === 'files' && o.of === loadedData();
+}
+
+/** Whether the heat map from tiles of `files` may go; a member's is the one the host gave it. */
+function tilesOpen(files: readonly File[]): boolean {
+  if (!isHost()) return !!useTileHeatShare.getState().doc.key;
+  return files.length > 0 && (useGoesOut.getState().answers[`tiles|${filesTag(files)}`] === true || saidOfAll(files, saidYesTo));
+}
+
+/**
+ * Whether what a view takes out of the dataset on screen may go to the others: by where that very dataset comes from
+ * (`state/dataOrigin.ts`), never by what else is loaded or was before. Nobody said where from: it may not.
+ */
 export function dataMayGo(): boolean {
   if (!inSession()) return true;
   const d = loadedDataset();
-  const live = useLive.getState();
-  if (d && isLiveData(d)) return !live.watching || live.fromHost || (isHost() && useGoesOut.getState().answers[`live|${live.watching}`] === true);
-  const l = loadedData();
-  // Made up here (the sample), of no recording.
-  if (!l.picked.length) return true;
-  if (!isHost()) return useHostOpen.getState().data === dataId(l) || takenData() === keyNow(l);
-  return dataShared(l) || allHave(dataProof);
+  // A heat map from tiles needs no dataset: its groups and filters go as it does.
+  if (!d) return tilesOpen(tilePickFiles() ?? []);
+  const o = originOf(d);
+  switch (o?.kind) {
+    case 'made':
+      return true;
+    case 'live':
+      return o.fromHost ? o.turn === shareTurn() : isHost() && useGoesOut.getState().answers[`live|${o.sid}`] === true;
+    case 'laps':
+      return o.tag === lapsTag(useRaceStore.getState().laps) && lapsMayGo();
+    case 'tiles':
+      return tilesOpen(o.files);
+    case 'files': {
+      if (!filesShown(o)) return false;
+      const l = loadedData();
+      if (!l.picked.length) return false;
+      if (!isHost()) return useHostOpen.getState().data === dataId(l) || takenData() === keyNow(l);
+      return dataShared(l) || allHave(dataProof);
+    }
+    default:
+      return false;
+  }
 }
+
+/** The host said Yes to the files the dataset on screen was loaded from, or it is of no recording: its names go to the room, for who comes next too. */
+export function dataForAll(): boolean {
+  const o = originOf(loadedDataset());
+  return o?.kind === 'made' || (filesShown(o) && dataShared());
+}
+/** The recordings the data panel loaded are on screen and may go: said in the room by their id. */
+export const dataOpen = (): boolean => filesShown() && dataMayGo();
 
 /** The same of the loaded laps. */
 export function lapsMayGo(): boolean {
   if (!inSession()) return true;
   const { laps } = useRaceStore.getState();
-  if (!laps.length) return true;
+  if (!laps.length) return false;
   if (!isHost()) return useHostOpen.getState().laps === lapsTag(laps);
   return lapsShared() || allHave(lapsProof);
+}
+
+const numbers = new WeakMap<object, number>();
+let numbered = 0;
+/** This very object, as a number. */
+function thisOne(o: object): number {
+  let n = numbers.get(o);
+  if (n === undefined) numbers.set(o, (n = ++numbered));
+  return n;
 }
 
 /** The host's view as video (`videoGate.ts`): what is in it, for the question; '' with nothing loaded. */
 export function shownKey(): string {
   const { laps } = useRaceStore.getState();
-  const data = loadedDataset() ? dataId() || 'live' : '';
-  return data || laps.length || useStore.getState().level ? `video|${data}|${laps.length ? lapsTag(laps) : ''}` : '';
+  const d = loadedDataset();
+  const o = originOf(d);
+  const data = !d ? '' : o?.kind === 'live' ? `live:${shortHash(o.sid)}` : o?.kind === 'files' && filesShown(o) && dataId() ? `${dataId()}:${thisOne(loadedData())}` : `n${thisOne(o ?? d)}`;
+  const { level } = useStore.getState();
+  const tiles = tilePickFiles();
+  // A map of the levels folder by its place there; one picked by hand is this very one.
+  const map = level ? `${level.name}/${currentCatalogSelection().level?.id ?? `n${thisOne(level)}`}` : '';
+  const parts = [data, laps.length ? lapsTag(laps) : '', map, tiles?.length ? filesTag(tiles) : '', alsoShown()];
+  return parts.some(Boolean) ? `video|${parts.join('|')}` : '';
 }
 
-/** The loaded data's name for the others: its file's, never a folder's; '' while nothing of it may go. */
+/** The name of the data on screen for the others: its file's, never a folder's; '' while nothing of it may go. */
 export function dataNameOut(): string {
   if (!dataMayGo()) return '';
-  const { picked } = loadedData();
-  return picked.length ? dataName(picked) : (useStore.getState().dataset?.name ?? '');
+  if (filesShown()) return dataName(loadedData().picked);
+  const kind = originOf(loadedDataset())?.kind;
+  return kind === 'live' || kind === 'made' || !inSession() ? (loadedDataset()?.name ?? '') : '';
 }

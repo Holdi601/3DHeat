@@ -292,7 +292,7 @@ function engineOf(m: Mods) {
 }
 
 async function modules() {
-  const [client, session, store, rounds, roundStore, docs, plan, race, replay, signs, bar, volumes, columns, nearMiss, debrief, marks, place, highlight, roundInfo, ghost, versus, people, laps, subset, notes] = await Promise.all([
+  const [client, session, store, rounds, roundStore, docs, plan, race, replay, signs, bar, volumes, columns, nearMiss, debrief, marks, place, highlight, roundInfo, ghost, versus, people, laps, subset, notes, origin] = await Promise.all([
     import('./client'),
     import('./store'),
     import('../state/store'),
@@ -318,8 +318,9 @@ async function modules() {
     import('./lapShare'),
     import('../state/matchSubset'),
     import('../notes/store'),
+    import('../state/dataOrigin'),
   ]);
-  return { client, session, store, rounds, roundStore, docs, plan, race, replay, signs, bar, volumes, columns, nearMiss, debrief, marks, place, highlight, roundInfo, ghost, versus, people, laps, subset, notes };
+  return { client, session, store, rounds, roundStore, docs, plan, race, replay, signs, bar, volumes, columns, nearMiss, debrief, marks, place, highlight, roundInfo, ghost, versus, people, laps, subset, notes, origin };
 }
 type Mods = Awaited<ReturnType<typeof modules>>;
 
@@ -391,6 +392,7 @@ export function together(line: Line = { delay: 160, jitter: 80, loss: 0.03 }, se
       mods.columns.installColumnDemand(v.store.useStore);
       v.client.session.setEngine(v.engine as never);
       if (o.data) {
+        v.origin.noteOrigin(o.data, { kind: 'made' });
         v.store.useStore.getState().setDataset(o.data);
         v.roundInfo.roundPlan(o.data);
       }

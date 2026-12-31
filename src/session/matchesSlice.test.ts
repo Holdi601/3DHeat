@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { appSlices } from './viewSlices';
 import { dataKey, useMatchSubset } from '../state/matchSubset';
+import { noteOrigin } from '../state/dataOrigin';
 import { useStore } from '../state/store';
+import { useSessionStore } from './store';
 import { synthRounds } from '../match/roundsSynth';
 import { DEFAULT_CHOICE } from '../data/wholeMatches';
 
@@ -32,17 +34,24 @@ describe('the matches slice', () => {
       count: 3,
     });
     expect(s.choice.filter.map).toBe('avg_x');
-    // Its names are said on once those matches are what is loaded; until then the rest of the choice alone.
-    const { hand: _hand, ...rest } = s.choice;
-    expect(slice.capture()).toEqual({ mode: s.mode, choice: rest });
+    // In a session its names are said on once those matches are what is loaded and may go; until then the rest of the choice alone.
+    useSessionStore.setState({ state: 'joined', role: 'host', me: 1, members: [] });
+    const { hand: _hand, filter, ...others } = s.choice;
+    const { from, to } = filter;
+    expect(slice.capture()).toEqual({ mode: s.mode, choice: { ...others, filter: { from, to } } });
+    const rest = { ...others, filter };
     const of = (n: number) => synthRounds('cs2', Array.from({ length: n }, (_, i) => ({ name: `m${i}`, rounds: [{ won: 0 as const, reason: 'x', kills: [[0, 5]] as [number, number][] }] })));
     const d = of(3);
+    noteOrigin(d, { kind: 'made' });
     useStore.setState({ dataset: d });
     useMatchSubset.setState({ loaded: { ids: ['m2', 'm1', 'm3'], key: dataKey(d) } as never });
     expect(slice.capture()).toEqual({ mode: s.mode, choice: s.choice });
     // Other data loaded since: what was loaded then says nothing of it.
-    useStore.setState({ dataset: of(2) });
+    const next = of(2);
+    noteOrigin(next, { kind: 'made' });
+    useStore.setState({ dataset: next });
     expect(slice.capture()).toEqual({ mode: s.mode, choice: rest });
+    useSessionStore.setState({ state: 'off', role: null, me: null });
     useStore.setState({ dataset: null });
     useMatchSubset.setState({ loaded: null });
     // Left out, the member's own stay.

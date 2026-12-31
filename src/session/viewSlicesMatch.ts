@@ -23,7 +23,6 @@ import { linkedGroups, readGroups } from '../versus/groupsLink';
 import type { VolumeFilter } from '../volumes/volume';
 import { STARTER, STARTERS, takenOutByOthers, useBar } from '../volumes/signs/bar';
 import { useVolumeStore } from '../volumes/store';
-import { dataMayGo, lapsMayGo } from './goesOut';
 import type { ViewSlice } from './viewSync';
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -132,7 +131,6 @@ export const matchSlices = (): ViewSlice[] => [
       const r = id === null ? null : planOf(d)?.rounds[id];
       return r ? { match: r.match, number: r.number } : null;
     },
-    open: dataMayGo,
     apply: (v) => {
       const d = loadedDataset();
       const o = obj(v);
@@ -182,7 +180,6 @@ export const matchSlices = (): ViewSlice[] => [
     key: 'racemass',
     deps: () => [useRaceStore.getState().mass],
     capture: () => useRaceStore.getState().mass,
-    open: lapsMayGo,
     apply: (v) => {
       const { mass, patchMass } = useRaceStore.getState();
       const o = obj(v);
@@ -199,7 +196,6 @@ export const matchSlices = (): ViewSlice[] => [
     key: 'groups',
     deps: () => linkedGroups()?.deps() ?? [],
     capture: () => linkedGroups()?.get() ?? null,
-    open: dataMayGo,
     apply: (v) => {
       const g = readGroups(v);
       if (g !== undefined) linkedGroups()?.put(g);

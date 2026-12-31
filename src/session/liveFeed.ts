@@ -17,6 +17,7 @@
  */
 
 import { mayGoOut, nothingOut } from './goesOut';
+import { shareTurn } from './shareTurn';
 import { feedPacked, hostSession, liveTuning, packRows, restoreInto, snapshotOf, endSession, gaps, stopRelay, useLive } from '../live/live';
 import type { Packet } from '../live/pack';
 import type { LiveSessionInfo } from '../live/protocol';
@@ -87,6 +88,8 @@ interface Relay {
   snap: Snap | null;
   snapAt: number;
   snapping: boolean;
+  /** The session it is for (`shareTurn.ts`). */
+  turn: number;
   /** Packets since the snapshot, for resending; their bytes. */
   log: Packet[];
   logBytes: number;
@@ -122,7 +125,7 @@ async function publishSnapshot(r: Relay, first: boolean): Promise<void> {
     const { bytes: b, received } = await snapshotOf(r.sid, first);
     if (relay !== r || !b.byteLength) return;
     const { publishBlob } = await import('./dataShare');
-    const got = await publishBlob(new Blob([b]), `live-${r.sid}.h3live`);
+    const got = await publishBlob(new Blob([b]), `live-${r.sid}.h3live`, r.turn);
     if (relay !== r) return;
     r.snap = { h: got.hash, b: got.size, n: received };
     r.snapAt = performance.now();
@@ -238,7 +241,7 @@ function hostTick(now: number, members: number): void {
   const s = st.sessions[sid];
   if (!s) return;
   if (!relay) {
-    relay = { sid, info: s.info, snap: null, snapAt: -Infinity, snapping: false, log: [], logBytes: 0, logFrom: 0, packing: false, packedAt: 0, infoAt: 0, waitingSnap: new Map() };
+    relay = { sid, info: s.info, snap: null, snapAt: -Infinity, snapping: false, turn: shareTurn(), log: [], logBytes: 0, logFrom: 0, packing: false, packedAt: 0, infoAt: 0, waitingSnap: new Map() };
     liveTuning.relayMs = RELAY_MS;
     void publishSnapshot(relay, true);
   }

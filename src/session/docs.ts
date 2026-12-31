@@ -20,7 +20,7 @@ import { registerSharedDoc } from './shared';
 import { MARK_COLLS, emptyMarks, useMarks, type MarksState } from './marks';
 import { tilePickFiles, useTileHeatShare } from '../render/heatTiles/tileHeat';
 import { filesTag, mayGoOut, nothingOut } from './goesOut';
-import { namesOff, namesOn, planOff } from './noteNames';
+import { namesOn } from './noteNames';
 import { useSessionStore } from './store';
 import { useVolumeStore, volumeGlides } from '../volumes/store';
 import { parseVolume, type Volume } from '../volumes/volume';
@@ -68,7 +68,7 @@ export function registerBuiltInDocs(): void {
     // board's own title is not in a collection and stays the last one typed.
     text: { notes: ['text'], layers: ['name'], figures: ['label'], areas: ['label'], tasks: ['label'], codes: ['name'] },
     // Under fog of war the whole plan is the document (the server sends each member their side's part of it).
-    get: () => planOff(usePlanStore.getState().full ?? usePlanStore.getState().plan),
+    get: () => usePlanStore.getState().full ?? usePlanStore.getState().plan,
     set: (state) => {
       const s = usePlanStore.getState();
       // The level it is drawn on comes without its name: this board's own, else the one on screen here.
@@ -111,8 +111,8 @@ export function registerBuiltInDocs(): void {
     colls: ['notes', 'docs'],
     // Several people typing in one note or analysis keep each other's words.
     text: { notes: ['title', 'text'], docs: ['title', 'body'] },
-    // Without the names of the data they are on (`noteNames.ts`): what they are on is told by its key.
-    get: () => namesOff(useNotes.getState().book),
+    // (They come without the names of the data they are on, `outTables.ts`: this viewer's, by its key.)
+    get: () => useNotes.getState().book,
     set: (state) => useNotes.setState((s) => ({ book: namesOn(readBook(state as NotesBook), s.book), rev: s.rev + 1 })),
     empty: () => EMPTY_BOOK,
     hasContent: (state) => ((state as NotesBook).notes?.length ?? 0) + ((state as NotesBook).docs?.length ?? 0) > 0,
