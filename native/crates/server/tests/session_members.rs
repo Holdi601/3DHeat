@@ -159,6 +159,9 @@ async fn refused(addr: SocketAddr, auth: &str, joined: bool, n: u64, token: &str
         let code = http(addr, "POST", "/v1", auth, &vec![0u8; 200 << 10]).await.0;
         // Refused while the rest is still on its way: the line may close before the answer is read (0).
         assert!(matches!(code, 413 | 0), "{when}: 200 KiB -> {code}");
+        // And the server is there for the next one.
+        let (code, got) = http(addr, "POST", "/v1", auth, &asking(Body::Hello(v1::Hello::default()))).await;
+        assert!(code == 200 && !got.is_empty(), "{when}: after 200 KiB -> {code}");
     }
 }
 
