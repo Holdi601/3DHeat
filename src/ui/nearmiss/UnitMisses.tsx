@@ -5,6 +5,10 @@ import { useColumnStore } from '../../data/columnStore';
 import { hasNearMisses, nearMissesOf, type MissKind, type NearMiss, type NearMissSet } from '../../nearmiss/model';
 import { MISS_KINDS, MISS_LOOK, missCss } from '../../nearmiss/look';
 import { groupMisses, summarize } from '../../nearmiss/stats';
+import { missesOnUnit } from '../../nearmiss/unit';
+import { useVehicleStore } from '../../state/vehicleStore';
+import { useVolumeStore } from '../../volumes/store';
+import { areaKeep } from '../../vehicle/area';
 import { Section, Segmented } from '../controls';
 import { RangeSlider } from '../vehicle/RangeSlider';
 import { PassBy } from './NearMissPanel';
@@ -12,16 +16,23 @@ import { t } from '../../i18n';
 import './nearmiss.css';
 import { SPAN_BINS, type FieldSpan } from '../../vehicle/mass/analyze';
 
-/** The near misses of one unit (every person's for a person's figure). */
+/** The near misses of one unit (every person's for a person's figure): `own` those the filters let through, null where it has none at all. */
 function useUnitMisses(dataset: Dataset | null, vehicle: string | null, figure: string | null): { set: NearMissSet; own: NearMiss[] } | null {
   // Read again once columns left in the files arrive.
   const columns = useColumnStore((c) => c.version);
+  const matches = useVehicleStore((s) => s.matches);
+  const shooters = useVehicleStore((s) => s.shooters);
+  const weapons = useVehicleStore((s) => s.weapons);
+  const areaBy = useVehicleStore((s) => s.areaBy);
+  useVolumeStore((s) => s.volumes);
+  useVolumeStore((s) => s.filter);
+  const keep = areaKeep();
   return useMemo(() => {
     if (!dataset || !vehicle || !hasNearMisses(dataset)) return null;
     const set = nearMissesOf(dataset);
-    const own = set.misses.filter((m) => figure === 'soldier' || m.vehicle === vehicle);
-    return own.length ? { set, own } : null;
-  }, [dataset, vehicle, figure, columns]);
+    if (!set.misses.some((m) => figure === 'soldier' || m.vehicle === vehicle)) return null;
+    return { set, own: missesOnUnit(set.misses, vehicle, figure, { matches, shooters, weapons, areaBy }, keep) };
+  }, [dataset, vehicle, figure, columns, matches, shooters, weapons, areaBy, keep]);
 }
 
 /** Hits, narrowly missed or both: on the Vehicles Display page, at the head of the look section. */
@@ -80,7 +91,7 @@ export function UnitMissRange({ dataset, vehicle, figure }: { dataset: Dataset |
 export function PassBySection({ dataset, vehicle, figure }: { dataset: Dataset | null; vehicle: string | null; figure: string | null }) {
   const nm = useNearMiss();
   const u = useUnitMisses(dataset, vehicle, figure);
-  if (!u) return null;
+  if (!u?.own.length) return null;
   const r = nm.unitRange;
   const own = r ? u.own.filter((m) => m.distance >= r[0] && m.distance <= r[1]) : u.own;
   const all = summarize(u.set, own);

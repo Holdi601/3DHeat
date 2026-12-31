@@ -38,6 +38,9 @@ export interface NearMiss {
   /** The dataset row. */
   row: number;
   session: number;
+  /** Its match and its weapon as the hits say theirs (`vehicle/hits.ts`): what the unit's filters pick by. */
+  match: string;
+  weaponSaid: string;
   time: number;
   /** The one narrowly missed (the row's person), and their track. */
   victim: string;
@@ -263,6 +266,8 @@ export function readNearMisses(d: Dataset): NearMissSet {
   const role = text(d, 'missRole');
   const shooter = text(d, 'other', 'attacker', 'shooter');
   const weapon = text(d, 'weapon');
+  const weaponSaid = text(d, 'weaponName', 'weapon');
+  const match = find(d, 'match') ? text(d, 'match') : (r: number) => (d.sessionId ? (d.sessionLabels[d.sessionId[r]] ?? '') : '');
   const ammo = text(d, 'ammoType', 'ammo');
   const vehicle = text(d, 'vehicle', 'unit', 'vehicleName', ...(isTacview(d) ? ['Name'] : []));
   const burst = text(d, 'burst');
@@ -300,6 +305,8 @@ export function readNearMisses(d: Dataset): NearMissSet {
     misses.push({
       row: r,
       session: d.sessionId ? d.sessionId[r] : 0,
+      match: match(r),
+      weaponSaid: weaponSaid(r),
       time: d.time ? d.time[r] : 0,
       victim: p >= 0 ? (d.personLabels[p] ?? '') : '',
       victimPerson: p,

@@ -26,7 +26,8 @@ import { INSTANCE_STRIDE, type FigureBatch, type FigureMesh } from '../figures/i
 import type { Rgb } from '../race/geometry';
 import { useNearMiss } from '../state/nearMissStore';
 import { nearMissesSoon } from '../nearmiss/model';
-import { missBounds, unitMisses, type UnitMiss } from '../nearmiss/unit';
+import { missBounds, missesOnUnit, unitMisses, type UnitMiss, type UnitPick } from '../nearmiss/unit';
+import { areaKeep } from './area';
 
 const WHITE: Rgb = [1, 1, 1];
 
@@ -111,7 +112,7 @@ export class VehicleStage {
     }
     // Near misses round the unit (docs/near-misses.md), beside or instead of the hits.
     const nm = useNearMiss.getState();
-    const misses = nm.unitShow !== 'hits' && tpl && view.vehicle ? this.missesOf(d, view.vehicle.id, view.figure!, tpl, nm.unitRange) : null;
+    const misses = nm.unitShow !== 'hits' && tpl && view.vehicle ? this.missesOf(d, view.vehicle.id, view.figure!, tpl, nm.unitRange, s) : null;
     if (nm.unitShow !== this.unitShown) {
       this.unitShown = nm.unitShow;
       this.frameWanted = view.figure !== null;
@@ -150,16 +151,16 @@ export class VehicleStage {
 
   /**
    * The near misses on the unit shown, placed round its figure: those whose victim's unit is this one (every person
-   * for a person's figure), in the distance range. Kept while nothing they come from changes.
+   * for a person's figure) and which the filters let through, in the distance range. Kept while nothing they come from changes.
    */
-  private missesOf(d: Dataset | null, vehicle: string, figure: string, tpl: { min: Vec3; max: Vec3 }, range: [number, number] | null): UnitMiss[] | null {
+  private missesOf(d: Dataset | null, vehicle: string, figure: string, tpl: { min: Vec3; max: Vec3 }, range: [number, number] | null, f: UnitPick): UnitMiss[] | null {
     const set = d ? nearMissesSoon(d) : null;
     if (!set) return null;
-    const key = [set, vehicle, figure, range?.[0], range?.[1]];
+    const keep = areaKeep();
+    const key = [set, vehicle, figure, range?.[0], range?.[1], f.matches, f.shooters, f.weapons, f.areaBy, keep];
     if (same(key, this.missKey)) return this.missList;
     this.missKey = key;
-    const person = figure === 'soldier';
-    const own = set.misses.filter((m) => (person || m.vehicle === vehicle) && (!range || (m.distance >= range[0] && m.distance <= range[1])));
+    const own = missesOnUnit(set.misses, vehicle, figure, f, keep).filter((m) => !range || (m.distance >= range[0] && m.distance <= range[1]));
     const centre: Vec3 = [(tpl.min[0] + tpl.max[0]) / 2, (tpl.min[1] + tpl.max[1]) / 2, (tpl.min[2] + tpl.max[2]) / 2];
     this.missList = unitMisses(own, { centre, groundY: tpl.min[1] });
     return this.missList;
