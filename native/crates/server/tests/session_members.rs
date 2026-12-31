@@ -54,17 +54,23 @@ async fn hear<T>(ws: &mut Ws, what: &str, mut pick: impl FnMut(server_msg::Body)
     }
 }
 
+/// The status and body of the answer. A request refused before its body is read may find the line closed and the answer
+/// lost with it: asked again, a few times (0: never heard one).
 async fn http(addr: SocketAddr, method: &str, path: &str, headers: &str, body: &[u8]) -> (u16, Vec<u8>) {
-    let mut s = TcpStream::connect(addr).await.unwrap();
-    let head = format!("{method} {path} HTTP/1.1\r\nHost: {addr}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n", body.len());
-    s.write_all(head.as_bytes()).await.unwrap();
-    // A body refused for its size may find the line closed already.
-    let _ = s.write_all(body).await;
-    let mut b = Vec::new();
-    let _ = tokio::time::timeout(Duration::from_secs(20), s.read_to_end(&mut b)).await;
-    let code = String::from_utf8_lossy(&b[..b.len().min(64)]).split(' ').nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
-    let at = b.windows(4).position(|w| w == b"\r\n\r\n").map_or(b.len(), |i| i + 4);
-    (code, b.split_off(at))
+    let mut ask = format!("{method} {path} HTTP/1.1\r\nHost: {addr}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n", body.len()).into_bytes();
+    ask.extend_from_slice(body);
+    for _ in 0..5 {
+        let mut s = TcpStream::connect(addr).await.unwrap();
+        let _ = s.write_all(&ask).await;
+        let mut b = Vec::new();
+        let _ = tokio::time::timeout(Duration::from_secs(20), s.read_to_end(&mut b)).await;
+        let code = String::from_utf8_lossy(&b[..b.len().min(64)]).split(' ').nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
+        if code != 0 {
+            let at = b.windows(4).position(|w| w == b"\r\n\r\n").map_or(b.len(), |i| i + 4);
+            return (code, b.split_off(at));
+        }
+    }
+    (0, Vec::new())
 }
 
 fn asking(body: Body) -> Vec<u8> {
