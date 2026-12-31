@@ -200,6 +200,47 @@ describe('double click and touch', () => {
   });
 });
 
+describe('pen and finger draw where a tool takes the press (no. 40)', () => {
+  it('a pen drags like a finger; with a tool in hand one pointer leaves the map, two fingers still move it', () => {
+    const { cam, fire, detach } = attached('Iso NE');
+    cleanup = detach;
+    cam.pivotAt = () => groundAt(cam, W / 2, H / 2);
+    const ground = groundAt(cam, 800, 450);
+    fire('pointerdown', { pointerType: 'pen', pointerId: 1, clientX: 800, clientY: 450 });
+    fire('pointermove', { pointerType: 'pen', pointerId: 1, clientX: 900, clientY: 400 });
+    fire('pointerup', { pointerType: 'pen', pointerId: 1 });
+    settle(cam);
+    expect(px(cam, ground)[0]).toBeCloseTo(900, 3);
+    let drawing = true;
+    cam.inkFilter = () => drawing;
+    const before = groundAt(cam, 800, 450);
+    for (const kind of ['pen', 'touch']) {
+      fire('pointerdown', { pointerType: kind, pointerId: 2, clientX: 800, clientY: 450 });
+      fire('pointermove', { pointerType: kind, pointerId: 2, clientX: 600, clientY: 300 });
+      fire('pointerup', { pointerType: kind, pointerId: 2 });
+    }
+    settle(cam);
+    expect(px(cam, before)[0]).toBeCloseTo(800, 3);
+    // The second finger: the router lets go (drawing false) and the two pinch as ever.
+    fire('pointerdown', { pointerType: 'touch', pointerId: 3, clientX: 700, clientY: 450 });
+    drawing = false;
+    fire('pointerdown', { pointerType: 'touch', pointerId: 4, clientX: 900, clientY: 450 });
+    fire('pointermove', { pointerType: 'touch', pointerId: 3, clientX: 600, clientY: 450 });
+    fire('pointermove', { pointerType: 'touch', pointerId: 4, clientX: 1000, clientY: 450 });
+    expect(cam.orthoHeight).toBeLessThan(1000);
+  });
+
+  it('the mouse is never the router\'s', () => {
+    const { cam, fire, detach } = attached('Iso NE');
+    cleanup = detach;
+    const ground = groundAt(cam, 800, 450);
+    fire('pointerdown', { pointerType: 'mouse', pointerId: 1, clientX: 800, clientY: 450 });
+    fire('pointermove', { pointerType: 'mouse', pointerId: 1, clientX: 900, clientY: 400 });
+    settle(cam);
+    expect(px(cam, ground)[0]).toBeCloseTo(800, 3);
+  });
+});
+
 describe('the cut', () => {
   const box: Bounds = { minX: -500, minY: 0, minZ: -500, maxX: 500, maxY: 100, maxZ: 500 } as Bounds;
 

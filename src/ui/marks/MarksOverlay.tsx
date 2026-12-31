@@ -175,6 +175,10 @@ export function MarksOverlay({ engine }: { engine: Engine }) {
         pressUp(env, x, y);
         bump();
       },
+      cancel: () => {
+        cancelDraft(env);
+        bump();
+      },
     };
     const canvas = engine.canvas;
     const onHover = (e: PointerEvent) => {

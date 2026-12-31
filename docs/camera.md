@@ -33,7 +33,7 @@ The camera is a free-fly camera with a perspective and a parallel projection, pr
 | `Shift+F` | Frame everything: the full extent of the data |
 | Click (without dragging) | Show what is under the pointer ([Inspecting the view](#inspecting-the-view)). The click that gives the view the focus shows nothing |
 | Double-click | Turn to look at that spot (in a [parallel view](#in-a-parallel-view): slide it to the middle). The first click's pick card is closed again |
-| Touch | One finger looks around, two fingers pinch to zoom toward their middle |
+| Touch or pen | One finger or the pen looks around, two fingers pinch to zoom toward their middle |
 | `Shift+C` | Copy the camera's position, yaw and pitch. `Shift` because a stray `C` overwrote the clipboard |
 | `G` | Go to a typed point |
 | `Esc` | Close the pick card (and stop following a unit) |
@@ -65,7 +65,7 @@ The isometric, top and elevation views ([Preset views](#preset-views)) are moved
 | `W` `A` `S` `D`, arrow keys | Move the map up, left, down, right (0.6 view heights a second) |
 | Double-click | Slide that spot to the middle of the view |
 | `Ctrl` + mouse wheel | Cut away the front ([The cut](#the-cut)). A trackpad pinch also reaches the page as a wheel with `Ctrl`, but with no key pressed: that one zooms. In a parallel view `Ctrl` does not fly down (`Q` still does) |
-| Touch | One finger moves the map, two fingers pinch to zoom, move together to pan, and twist to turn |
+| Touch or pen | One finger or the pen moves the map, two fingers pinch to zoom, move together to pan, and twist to turn. With a drawing tool in hand one finger or the pen draws instead ([Pen and finger](tactics-board.md#pen-and-finger)) |
 | Gamepad | The left stick pans, the right stick turns about the middle |
 
 Following a unit in a parallel view, the follow places the camera: drags and `A` / `D` turn the view about the unit, the wheel and `W` / `S` zoom, and the tilt stays the preset's. A member of a [session](multiplayer.md) following the host gets the host's projection and zoom with the position, so a host in the isometric view is followed in the isometric view.

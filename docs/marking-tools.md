@@ -39,6 +39,8 @@ With a tool in hand only the plain left button draws. Everything else still move
 
 With no tool in hand a click on a unit picks it as always.
 
+A pen or one finger on a touch screen marks as the plain left button does; two fingers move the map, and a second finger mid-mark drops the mark ([Tactics board](tactics-board.md#pen-and-finger)).
+
 ## On the ground or on a unit
 
 Where a mark starts decides what it belongs to. While a tool is in hand, the unit under the pointer has a dashed ring round it and its name ("on ..."): a mark started there goes with that unit.

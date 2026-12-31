@@ -53,6 +53,7 @@ import { HitMarkLayer, MAX_MARKS, hitMarksStep, stepStats, type HitMarks, type M
 import { forgetGpuTrackStore, gpuTrackStoreSliced, keyTime, kindIsStandIn, prioritiseLateKinds, registeredGpuTrackStore, takeModelAnswers, rowOfKey, trackFloats, TRACK_U32, type GpuTrackStore } from './gpuTracks/store';
 import { emptyPose, evaluateTrack, heldFor } from './gpuTracks/evaluate';
 import { rotateByQuat, type UnitFrame } from '../marks/frame';
+import { InkPointers } from '../marks/ink';
 import { marksTakeUndo, plainLeft, toolTakesPress } from '../marks/press';
 import { poseHeld } from '../marks/hold';
 import { AllTracks } from './gpuTracks/allTracks';
@@ -1153,6 +1154,8 @@ export class Engine {
     down: (x: number, y: number) => void;
     move: (x: number, y: number) => void;
     up: (x: number, y: number) => void;
+    /** A second finger came mid-gesture (marks/ink.ts): drop what the press began. */
+    cancel?: () => void;
   } | null = null;
   private readonly markMerge = new MarkMerge();
   private spawnDrawn: SpawnMarkDraw | null = null;
@@ -1366,6 +1369,8 @@ export class Engine {
     dataset: () => this.dataset,
   });
   private detachVolumes: (() => void) | null = null;
+  /** The volumes' left-button handlers, for a pen or a finger (marks/ink.ts): `down` says whether a volume took the press. */
+  private volumePress: { down: (e: MouseEvent) => boolean; move: (e: MouseEvent) => void; up: (e: MouseEvent) => void; cancel: () => void } | null = null;
   /** Bumped when the volumes change, for the overlay's redraw. */
   private volumeRev = 0;
   /** The volumes filter as last packed, and what it was packed from. */
@@ -1503,7 +1508,23 @@ export class Engine {
     window.addEventListener('mouseup', onUp, true);
     window.addEventListener('dblclick', onDbl, true);
     window.addEventListener('keydown', onKey, true);
+    // A pen or one finger works the volumes as the left button does (marks/ink.ts routes them here first).
+    this.volumePress = {
+      down: (e) => {
+        onDown(e);
+        return active;
+      },
+      move: onMove,
+      up: onUp,
+      cancel: () => {
+        if (!active) return;
+        active = false;
+        g.dropDrag();
+        this.invalidate(2);
+      },
+    };
     return () => {
+      this.volumePress = null;
       unsub();
       window.removeEventListener('mousedown', onDown, true);
       window.removeEventListener('mousemove', onMove, true);
@@ -1976,6 +1997,53 @@ export class Engine {
       this.measure.points.pop();
     };
 
+    // A pen or one finger (no. 40, marks/ink.ts): the volumes first, as their mouse handlers come first, then the
+    // board's and the marks' own handlers here, with the pointer event as the press. Where the left button would
+    // draw (the camera's `pressFilter`) one pointer draws; elsewhere it moves the view and a tap clicks. Two
+    // fingers always move the map.
+    let inkVolume = false;
+    const ink = new InkPointers({
+      takes: (e) => inkVolume || !!this.camera.pressFilter?.(e),
+      down: (e) => {
+        inkVolume = !!this.volumePress?.down(e);
+        if (inkVolume) return;
+        onMove(e);
+        onDown(e);
+      },
+      move: (e) => {
+        if (inkVolume) return this.volumePress?.move(e);
+        onMove(e);
+        onBoxMove(e);
+      },
+      up: (e) => {
+        if (inkVolume) {
+          inkVolume = false;
+          return this.volumePress?.up(e);
+        }
+        onUp(e);
+      },
+      cancel: () => {
+        if (inkVolume) {
+          inkVolume = false;
+          return this.volumePress?.cancel();
+        }
+        downAt = null;
+        this.boardBox = null;
+        if (marking) this.toolInput?.cancel?.();
+        if (stroking) usePlanStore.setState({ stroke: null });
+        marking = stroking = false;
+        this.invalidate(2);
+      },
+    });
+    this.camera.inkFilter = () => ink.owns;
+    const onInkDown = (e: PointerEvent) => ink.down(e);
+    const onInkMove = (e: PointerEvent) => ink.move(e);
+    const onInkUp = (e: PointerEvent) => ink.up(e);
+    const onInkLost = (e: PointerEvent) => ink.lost(e);
+    canvas.addEventListener('pointerdown', onInkDown);
+    canvas.addEventListener('pointermove', onInkMove);
+    canvas.addEventListener('pointerup', onInkUp);
+    canvas.addEventListener('pointercancel', onInkLost);
     canvas.addEventListener('mousemove', onMove);
     window.addEventListener('mousemove', onTravel);
     window.addEventListener('mousemove', onBoxMove);
@@ -1985,6 +2053,11 @@ export class Engine {
     canvas.addEventListener('contextmenu', onContext);
     window.addEventListener('blur', onWindowBlur);
     return () => {
+      this.camera.inkFilter = null;
+      canvas.removeEventListener('pointerdown', onInkDown);
+      canvas.removeEventListener('pointermove', onInkMove);
+      canvas.removeEventListener('pointerup', onInkUp);
+      canvas.removeEventListener('pointercancel', onInkLost);
       window.removeEventListener('blur', onWindowBlur);
       canvas.removeEventListener('mousemove', onMove);
       window.removeEventListener('mousemove', onTravel);

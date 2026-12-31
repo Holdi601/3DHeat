@@ -10,6 +10,7 @@ import {
 import { t } from '../i18n';
 import { typing, viewHasKeys } from '../ui/viewKeys';
 import { codesOf } from '../ui/shell/shortcuts';
+import { inks } from '../marks/ink';
 
 
 /** What covers the view's left edge when framing: its share of the view's width, and the view's width over its height. */
@@ -353,6 +354,8 @@ export class FlyCamera {
 
   /** Presses another tool takes (the board's box select); true leaves the camera still. */
   pressFilter: ((e: MouseEvent) => boolean) | null = null;
+  /** A tool has the one pen or finger down (marks/ink.ts): its drag draws, the camera stays. Two fingers move the map whatever this says. */
+  inkFilter: (() => boolean) | null = null;
   /** The pad's sticks pick on the quick wheel (ui/shell/RadialWheel.tsx): they fly nothing meanwhile. */
   padPaused = false;
   /** What the wheel does in perspective (`WheelAction`); Ctrl (held) does the other. */
@@ -608,7 +611,9 @@ export class FlyCamera {
     // Touch: one finger drags (pans a parallel view, looks in perspective),
     // two pinch to zoom about their middle, move together to pan a parallel
     // view and twist to turn it. Pointer events, so a pen or a touch screen
-    // on any browser that has them.
+    // on any browser that has them. A pen is a finger here (no. 40): where a
+    // tool takes the press (`inkFilter`, marks/ink.ts) one pointer draws and
+    // the camera leaves it; two fingers always move the map.
     const touches = new Map<number, { x: number; y: number }>();
     let pinch: { d: number; a: number; x: number; y: number } | null = null;
     const twoFinger = () => {
@@ -616,7 +621,7 @@ export class FlyCamera {
       return { d: Math.hypot(q.x - p.x, q.y - p.y), a: Math.atan2(q.y - p.y, q.x - p.x), x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
     };
     const onPointerDown = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch') return;
+      if (!inks(e.pointerType)) return;
       touchedAt = performance.now();
       e.preventDefault();
       canvas.setPointerCapture?.(e.pointerId);
@@ -626,7 +631,7 @@ export class FlyCamera {
       flownAt = performance.now();
     };
     const onPointerMove = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch') return;
+      if (!inks(e.pointerType)) return;
       const was = touches.get(e.pointerId);
       if (!was) return;
       touchedAt = performance.now();
@@ -635,6 +640,7 @@ export class FlyCamera {
       flownAt = handAt = performance.now();
       const parallel = this.projection === 'orthographic';
       if (touches.size === 1) {
+        if (this.inkFilter?.()) return;
         const dx = now.x - was.x;
         const dy = now.y - was.y;
         if (parallel && !this.followHeld) this.panOrthoPixels(dx, dy, canvas.clientHeight);
@@ -663,7 +669,7 @@ export class FlyCamera {
       pinch = next;
     };
     const onPointerUp = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch') return;
+      if (!inks(e.pointerType)) return;
       touchedAt = performance.now();
       touches.delete(e.pointerId);
       pinch = touches.size === 2 ? twoFinger() : null;

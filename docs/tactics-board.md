@@ -62,6 +62,10 @@ While a route (or a ruler) is being drawn, its last point shows how many waypoin
 
 **Backspace** takes the last point back. A finished route ends in a ring with a cross in its side's colour.
 
+### Pen and finger
+
+No mouse is needed. On a touch screen or a graphics tablet a pen or one finger does what the plain left button does: a tap is a click (two quick taps finish a route), and with **Draw** in hand a drag draws. Two fingers always move the map: pinch to zoom, move them together to pan, twist to turn. A second finger that comes while a line is being drawn drops that line, so a map moved mid-stroke leaves no stray mark. Where no tool takes the drag, one finger or the pen moves the view as before.
+
 ### Throws and launches
 
 A throw reaches only as far as its game's physics carry it. With **Throw** in hand, pick what is thrown (**Throws**) - the game's grenades, under-barrel grenades and rocket launchers - and, for a thrown one, the **Strength** and how the **Thrower** moves as it lets go: **Standing**, **Running**, **Jumping** or **Running jump**. The hint says how far that reaches on the flat. While the landing point is chosen, a ring round the thrower shows the reach and the dashed arc is the real flight; a landing past the ring comes in to its edge. The flight is worked out from the launch speed (for a thrown one times the strength, plus the share of the thrower's own running and jumping the game passes on), the game's gravity and the projectile's drag, to where it comes down at the landing point's height; a launcher's round ends where the game ends it. Bounces and rolling are not followed.

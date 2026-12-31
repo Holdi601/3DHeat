@@ -401,6 +401,12 @@ export class VolumeGestures {
     this.bump();
   }
 
+  /** A second finger came mid-drag (marks/ink.ts): the drag stops where it is; the polygon's corners stay. */
+  dropDrag(): void {
+    this.drag = null;
+    this.bump();
+  }
+
   /** The bar's own buttons: close what has been clicked, or take the last corner back. */
   close(): void {
     if (this.poly.length >= 3) this.finishPolygon();
