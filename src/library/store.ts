@@ -7,7 +7,6 @@
  */
 
 import { create } from 'zustand';
-import { useShell } from '../ui/shell/shellStore';
 import { lib, type Collection, type FacetAnswer, type Filter, type Item, type Job, type Root, type Status } from './api';
 
 export const PAGE = 200;
@@ -26,8 +25,9 @@ interface Kept {
 const KEY = 'heat3d.library';
 
 function kept(): Kept {
-  // The new layout's Library starts as its table of matches (LibraryTable.tsx).
-  const base: Kept = { layout: useShell.getState().layout === 'docks' ? 'groups' : 'grid', thumb: 220, sort: 'started', desc: true, inspector: true };
+  // In both layouts the Library starts as its picture cards; the new layout's table of matches (LibraryTable.tsx) is
+  // the other view, one click away.
+  const base: Kept = { layout: 'grid', thumb: 220, sort: 'started', desc: true, inspector: true };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Kept> | null;
     if (!raw) return base;

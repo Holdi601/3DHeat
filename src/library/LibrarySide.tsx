@@ -14,13 +14,14 @@ import { openTogether } from './groups';
 import { anyFilter, facetPlan, hasChoice, moreIsSet, type FacetKey } from './look';
 import { refreshSide, targets, useLibrary } from './store';
 
-type ListKey = 'game' | 'map' | 'mode' | 'type' | 'outcome' | 'kind' | 'format' | 'tag' | 'player' | 'converter' | 'year' | 'conv' | 'event' | 'team';
+type ListKey = 'game' | 'map' | 'mode' | 'type' | 'own' | 'outcome' | 'kind' | 'format' | 'tag' | 'player' | 'converter' | 'year' | 'conv' | 'event' | 'team';
 
 function label(dim: ListKey, v: string): string {
   if (v === '') return t('library.facet.none');
   if (dim === 'game') return gameName(v);
   if (dim === 'kind') return kindName(v);
   if (dim === 'conv') return t(`library.conv.${v}`);
+  if (dim === 'own' && (v === 'won' || v === 'lost' || v === 'draw')) return t(`library.own.${v}`);
   return v;
 }
 
@@ -133,7 +134,7 @@ function Sources() {
                 title={t('library.root.remove')}
                 aria-label={t('library.root.remove')}
                 onClick={async () => {
-                  if (!(await confirmDialog(t('library.root.removeAsk', { path: r.path }), t('library.root.remove')))) return;
+                  if (!(await confirmDialog(t('library.root.removeAsk', { path: r.path }), t('library.root.remove'), t('library.root.removeTitle')))) return;
                   await lib.removeRoot(r.id);
                   if (filter.root === r.id) patch({ root: undefined });
                   void refreshSide();
@@ -213,7 +214,7 @@ function Collections() {
               title={t('library.coll.delete')}
               aria-label={t('library.coll.delete')}
               onClick={async () => {
-                if (!(await confirmDialog(t('library.coll.deleteAsk', { name: c.name }), t('library.coll.delete')))) return;
+                if (!(await confirmDialog(t('library.coll.deleteAsk', { name: c.name }), t('library.coll.delete'), t('library.coll.deleteTitle')))) return;
                 await lib.deleteCollection(c.id);
                 if (filter.collection === c.id) patch({ collection: undefined });
                 void refreshSide();

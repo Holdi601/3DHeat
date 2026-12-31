@@ -155,7 +155,7 @@ pub fn open(path: &Path) -> Result<Connection> {
     c.execute_batch(SCHEMA)?;
     // Columns added after the first release: added to an older catalogue in place.
     // `typed`: by which `naming::VERSION` the mode and type were made (0: before there were types).
-    for (name, what) in [("event", "TEXT"), ("type", "TEXT"), ("typed", "INTEGER NOT NULL DEFAULT 0")] {
+    for (name, what) in [("event", "TEXT"), ("type", "TEXT"), ("typed", "INTEGER NOT NULL DEFAULT 0"), ("own", "TEXT")] {
         let there: bool = c.query_row("SELECT count(*) FROM pragma_table_info('items') WHERE name = ?1", params![name], |r| r.get::<_, i64>(0))? > 0;
         if !there {
             c.execute_batch(&format!("ALTER TABLE items ADD COLUMN {name} {what};"))?;
@@ -216,14 +216,14 @@ pub fn upsert(c: &mut Connection, batch: &[Scanned]) -> Result<Vec<i64>> {
     let mut ids = Vec::with_capacity(batch.len());
     {
         let mut up = tx.prepare_cached(
-            "INSERT INTO items (path, root, kind, format, name, title, game, map, mode, started, duration, players, teams, outcome, game_version, converter, converter_version, match_id, extra, size, mtime, qhash, sha256, has_thumb, deep, missing, added, scanned, error, stem, source_name, event, type, typed)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, 0, ?26, ?26, ?27, ?28, ?29, ?30, ?31, ?32)
+            "INSERT INTO items (path, root, kind, format, name, title, game, map, mode, started, duration, players, teams, outcome, game_version, converter, converter_version, match_id, extra, size, mtime, qhash, sha256, has_thumb, deep, missing, added, scanned, error, stem, source_name, event, type, typed, own)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, 0, ?26, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33)
              ON CONFLICT(path) DO UPDATE SET root = excluded.root, kind = excluded.kind, format = excluded.format, name = excluded.name, title = excluded.title, game = excluded.game, map = excluded.map, mode = excluded.mode,
                started = excluded.started, duration = excluded.duration, players = excluded.players, teams = excluded.teams, outcome = excluded.outcome, game_version = excluded.game_version,
                converter = excluded.converter, converter_version = excluded.converter_version, match_id = excluded.match_id, extra = excluded.extra, size = excluded.size, mtime = excluded.mtime,
                qhash = excluded.qhash, sha256 = COALESCE(excluded.sha256, CASE WHEN items.size = excluded.size AND items.mtime = excluded.mtime THEN items.sha256 END),
                has_thumb = excluded.has_thumb, deep = excluded.deep, missing = 0, scanned = excluded.scanned, error = excluded.error, stem = excluded.stem, source_name = excluded.source_name, event = excluded.event,
-               type = excluded.type, typed = excluded.typed
+               type = excluded.type, typed = excluded.typed, own = excluded.own
              RETURNING id",
         )?;
         let mut del_players = tx.prepare_cached("DELETE FROM players WHERE item = ?1")?;
@@ -240,7 +240,7 @@ pub fn upsert(c: &mut Connection, batch: &[Scanned]) -> Result<Vec<i64>> {
                 params![
                     s.path, s.root, s.kind, s.format, s.name, m.title, m.game, m.map, m.mode, m.started, m.duration, m.players, teams, m.outcome, m.game_version, m.converter, m.converter_version, m.match_id, extra, s.size,
                     s.mtime, s.qhash, s.sha256, s.thumb.is_some() as i64, m.deep as i64, now, s.error, crate::meta::display_stem(std::path::Path::new(&s.path)), m.source_name, m.event,
-                    m.match_type, crate::naming::VERSION
+                    m.match_type, crate::naming::VERSION, m.own
                 ],
                 |r| r.get(0),
             )?;
@@ -342,6 +342,8 @@ pub struct Filter {
     #[serde(rename = "type")]
     pub match_type: Vec<String>,
     pub outcome: Vec<String>,
+    /// How it ended for the player who recorded it: `won`, `lost`, `draw`.
+    pub own: Vec<String>,
     pub kind: Vec<String>,
     pub format: Vec<String>,
     pub tag: Vec<String>,
@@ -375,6 +377,7 @@ pub enum Dim {
     Mode,
     Type,
     Outcome,
+    Own,
     Kind,
     Format,
     Tag,
@@ -408,6 +411,7 @@ impl Filter {
                 "mode" => Some(&mut f.mode),
                 "type" => Some(&mut f.match_type),
                 "outcome" => Some(&mut f.outcome),
+                "own" => Some(&mut f.own),
                 "kind" => Some(&mut f.kind),
                 "format" => Some(&mut f.format),
                 "tag" => Some(&mut f.tag),
@@ -473,6 +477,9 @@ impl Filter {
         }
         if skip != Dim::Outcome {
             any_of(&mut w, &mut p, "i.outcome", &self.outcome);
+        }
+        if skip != Dim::Own {
+            any_of(&mut w, &mut p, "i.own", &self.own);
         }
         if skip != Dim::Kind {
             any_of(&mut w, &mut p, "i.kind", &self.kind);
@@ -611,13 +618,20 @@ pub struct Row {
     pub thumb_of: Option<i64>,
     /// A match whose replay (the original it was made from) is in the Library too.
     pub original: bool,
+    /// The title is the match's own (a source gave it), not its file's name.
+    pub named: bool,
+    /// The score its match document gives, as it gives it (an object by side, or a list).
+    pub score: Option<Value>,
+    /// How it ended for the player who recorded it: `won`, `lost`, `draw`; none where the file does not say.
+    pub own: Option<String>,
 }
 
 const ROW_COLS: &str = "i.id, i.kind, i.format, i.name, i.title, i.game, i.map, i.mode, i.started, i.duration, i.players, i.outcome, i.size, i.has_thumb, i.rating, i.flag, i.label, i.missing, i.conv, i.converter, i.converter_version, i.type, i.event, i.teams, json_extract(i.extra, '$.rows'), \
     CASE WHEN i.has_thumb = 1 THEN i.id ELSE coalesce( \
         (SELECT o.id FROM items o WHERE o.source = i.id AND o.has_thumb = 1 AND o.missing = 0 LIMIT 1), \
         (SELECT l.id FROM items l WHERE l.game = i.game AND l.map = i.map COLLATE NOCASE AND l.kind = 'level' AND l.has_thumb = 1 LIMIT 1)) END, \
-    i.kind = 'match' AND i.source IS NOT NULL AND EXISTS (SELECT 1 FROM items r WHERE r.id = i.source AND r.missing = 0)";
+    i.kind = 'match' AND i.source IS NOT NULL AND EXISTS (SELECT 1 FROM items r WHERE r.id = i.source AND r.missing = 0), \
+    i.title IS NOT NULL AND i.title IS NOT i.stem, json_extract(i.extra, '$.score'), i.own";
 
 fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
     Ok(Row {
@@ -648,6 +662,9 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
         rows: r.get::<_, Option<i64>>(24).ok().flatten().filter(|n| *n > 0),
         thumb_of: r.get(25)?,
         original: r.get::<_, i64>(26)? != 0,
+        named: r.get::<_, i64>(27)? != 0,
+        score: r.get::<_, Option<String>>(28).ok().flatten().and_then(|s| serde_json::from_str(&s).ok()),
+        own: r.get(29)?,
     })
 }
 
@@ -732,17 +749,18 @@ pub fn groups(c: &Connection, f: &Filter) -> Result<Vec<Group>> {
 
 /// New words for the mode and type of items already in the catalogue; everything else of them stays. A saved filter
 /// that names a mode's old word gets the new one too, so it goes on finding the same matches.
-pub fn set_words(c: &mut Connection, words: &[(i64, Option<String>, Option<String>)]) -> Result<()> {
+/// With them goes how the match ended for its recorder (`meta::own_result`), read from the same head.
+pub fn set_words(c: &mut Connection, words: &[(i64, Option<String>, Option<String>, Option<String>)]) -> Result<()> {
     let tx = c.transaction()?;
     let mut renamed = std::collections::BTreeSet::new();
-    for (id, mode, kind) in words {
+    for (id, mode, kind, own) in words {
         let old: Option<String> = tx.query_row("SELECT mode FROM items WHERE id = ?1", params![id], |r| r.get(0)).optional()?.flatten();
         if let (Some(old), Some(new)) = (old, mode) {
             if old != *new {
                 renamed.insert((old, new.clone()));
             }
         }
-        tx.execute("UPDATE items SET mode = ?1, type = ?2, typed = ?3 WHERE id = ?4", params![mode, kind, crate::naming::VERSION, id])?;
+        tx.execute("UPDATE items SET mode = ?1, type = ?2, typed = ?3, own = ?5 WHERE id = ?4", params![mode, kind, crate::naming::VERSION, id, own])?;
         reindex_tx(&tx, *id)?;
     }
     if !renamed.is_empty() {
@@ -774,6 +792,7 @@ pub fn facets(c: &Connection, f: &Filter) -> Result<Value> {
         ("mode", Dim::Mode, "i.mode"),
         ("type", Dim::Type, "i.type"),
         ("outcome", Dim::Outcome, "i.outcome"),
+        ("own", Dim::Own, "i.own"),
         ("kind", Dim::Kind, "i.kind"),
         ("format", Dim::Format, "i.format"),
         ("converter", Dim::Converter, "CASE WHEN i.converter IS NULL THEN NULL ELSE i.converter || ' ' || coalesce(i.converter_version, '') END"),
@@ -1364,5 +1383,34 @@ pub(crate) mod tests {
         assert_eq!((n, rows.len()), (10_000, 200));
         // Generous for a debug build on a busy machine.
         assert!(t.elapsed().as_millis() < 3000, "{:?}", t.elapsed());
+    }
+
+    /// The recorder's own result is a filter of its own; a title is told apart from a file's name; the score goes along.
+    #[test]
+    fn own_result_title_and_score_of_a_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = open(&dir.path().join("lib.sqlite")).unwrap();
+        let mut won = scanned("p/Field_Battle_Ranked_1.3dheat", "warthunder", "field", 1000);
+        won.meta.own = Some("won".into());
+        won.meta.title = Some("Field_Battle_Ranked_1".into());
+        let mut lost = scanned("p/two.3dheat", "warthunder", "field", 2000);
+        lost.meta.own = Some("lost".into());
+        lost.meta.title = Some("Alpha vs Bravo".into());
+        lost.meta.extra = json!({ "score": { "Alpha": 13, "Bravo": 9 } });
+        let ids = upsert(&mut c, &[won, lost, scanned("p/three.3dheat", "cs2", "nowhere", 3000)]).unwrap();
+        let count = |f: Filter| list(&c, &f, "started", true, 0, 10).unwrap().0;
+        assert_eq!(count(Filter { own: vec!["won".into()], ..Default::default() }), 1);
+        assert_eq!(count(Filter { own: vec!["won".into(), "lost".into()], ..Default::default() }), 2);
+        assert_eq!(count(Filter::from_query(&[("own".into(), "lost".into())])), 1);
+        let fc = facets(&c, &Filter { own: vec!["won".into()], ..Default::default() }).unwrap();
+        let own: Vec<(String, i64)> = fc["own"].as_array().unwrap().iter().map(|v| (v["v"].as_str().unwrap_or("").to_owned(), v["n"].as_i64().unwrap())).collect();
+        assert!(own.contains(&("won".into(), 1)) && own.contains(&("lost".into(), 1)) && own.contains(&(String::new(), 1)), "{own:?}");
+        let rows = list(&c, &Filter::default(), "started", false, 0, 10).unwrap().1;
+        assert_eq!(rows.iter().map(|r| (r.own.as_deref(), r.named)).collect::<Vec<_>>(), [(Some("won"), false), (Some("lost"), true), (None, true)]);
+        assert_eq!(rows[1].score, Some(json!({ "Alpha": 13, "Bravo": 9 })));
+        assert_eq!(rows[0].score, None);
+        // Read again by newer words: the result goes with them, the rest of the item stays.
+        set_words(&mut c, &[(ids[0], None, None, Some("draw".into()))]).unwrap();
+        assert_eq!(count(Filter { own: vec!["draw".into()], ..Default::default() }), 1);
     }
 }

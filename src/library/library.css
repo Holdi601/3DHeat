@@ -2491,3 +2491,27 @@ button.lib-chip {
   padding: 15vh var(--sp-4) 0;
   color: var(--text-dim);
 }
+
+/* The file name under the title of the details: there for who needs it, quiet. */
+.lib-insp-file {
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* How the match ended for the player who recorded it. */
+.lib-own.won {
+  color: var(--good, #4cc38a);
+}
+
+.lib-own.lost {
+  color: var(--bad, #ff5d5d);
+}
+
+/* Notices stand above the status line, clear of the content, while the Library is open. */
+body:has(.lib-root-view) .toast-host {
+  position: fixed;
+  bottom: 40px;
+}

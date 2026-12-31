@@ -159,7 +159,7 @@ try {
   // The Replay filter from the conversions off again.
   if (await page.getByRole('button', { name: 'Clear filters' }).count()) await page.getByRole('button', { name: 'Clear filters' }).click();
   await page.locator('.lib-search').fill('forest');
-  await until('search finds the map', async () => (await cards()) > 0 && (await page.locator('.lib-card .lib-sub', { hasText: 'forest_valley' }).count()) > 0);
+  await until('search finds the map', async () => (await cards()) > 0 && (await page.locator('.lib-card .lib-meta', { hasText: 'forest_valley' }).count()) > 0);
   await page.keyboard.press('Escape');
   await page.locator('.lib-scroll').click({ position: { x: 5, y: 5 } }).catch(() => {});
   await page.keyboard.press('l');
@@ -173,7 +173,10 @@ try {
   const facet = (name) => page.locator('.lib-facet', { has: page.getByRole('button', { name, exact: false }) });
   await facet('Type').locator('.lib-check', { hasText: 'Premier' }).first().click();
   await until('the type filter shows only its matches', async () => (await cards()) > 0 && (await page.locator('.lib-card .lib-sub', { hasText: 'Premier' }).count()) === (await cards()));
-  const names = await page.locator('.lib-card .lib-title').allInnerTexts();
+  // A card is called by its match; the file's name is its tooltip.
+  const names = await page.locator('.lib-card:not(.placeholder)').evaluateAll((els) => els.map((e) => e.title));
+  const titles = await page.locator('.lib-card .lib-title').allInnerTexts();
+  check('no card is called by its file name or "unknown"', titles.length > 0 && titles.every((x) => !/_match_|_Competitive_Premier_|unknown/i.test(x)), titles.slice(0, 3).join(' | '));
   check('files with old and with new names have the same type', names.some((n) => /_match_/.test(n)) && names.some((n) => /_Competitive_Premier_/.test(n)), names.join(', '));
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await page.locator('.lib-scroll').click({ position: { x: 5, y: 5 } }).catch(() => {});
@@ -221,6 +224,10 @@ try {
     await docked.reload({ waitUntil: 'domcontentloaded' });
     await docked.locator('.app').first().waitFor({ timeout: 120_000 });
     await docked.evaluate(async () => (await import('/src/library/store.ts')).useLibrary.getState().setOpen(true));
+    // It starts as the same picture cards as the Library window; the table is the other view.
+    await until(`the new layout's Library starts with picture cards (${lang})`, async () => (await docked.locator('.lib-card:not(.placeholder) img.lib-thumb-img').count()) >= 3, 60_000);
+    await docked.screenshot({ path: join(SHOTS, `19-docks-cards-${lang}.png`) });
+    await docked.locator('[data-usage="cmd:lib.groups"]').click();
     await until(`the table shows its matches (${lang})`, async () => (await docked.getByTestId('lib-line-mode').count()) > 0 && (await docked.locator('.lib-trow:not(.wait)').count()) > 0, 60_000);
     for (const width of [1366, 1600, 2560]) {
       await docked.setViewportSize({ width, height: width === 1366 ? 768 : width === 1600 ? 900 : 1440 });

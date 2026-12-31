@@ -230,8 +230,8 @@ function TopBar({ docked }: { docked: boolean }) {
             <button type="button" className={layout === 'list' ? 'on' : ''} onClick={() => setLayout('list')} title={`${t('library.layoutList')} (L)`}>
               ☰
             </button>
-            <button type="button" className={layout === 'groups' ? 'on' : ''} onClick={() => setLayout('groups')} title={`${t('library.layoutGroups')} (M)`} data-usage="cmd:lib.groups">
-              {t('library.layoutGroupsShort')}
+            <button type="button" className={layout === 'groups' ? 'on' : ''} onClick={() => setLayout('groups')} title={`${t(docked ? 'library.layoutTable' : 'library.layoutGroups')} (M)`} data-usage="cmd:lib.groups">
+              {t(docked ? 'library.layoutTableShort' : 'library.layoutGroupsShort')}
             </button>
           </span>
           {layout === 'grid' && <input className="lib-zoom" type="range" min={140} max={360} step={10} value={thumb} onChange={(e) => setThumb(Number(e.target.value))} aria-label={t('library.thumbSize')} />}
@@ -265,7 +265,7 @@ function TopBar({ docked }: { docked: boolean }) {
 /** The original replays of the selected matches, moved or put into the recycle bin, when their match is surely whole. */
 async function moveOriginals(what: 'move' | 'delete') {
   const ids = targets();
-  if (what === 'delete' && !(await confirmDialog(t('library.act.originalsAsk', { count: ids.length }), t('library.new.deleteOk')))) return;
+  if (what === 'delete' && !(await confirmDialog(t('library.act.originalsAsk', { count: ids.length }), t('library.new.deleteOk'), t('library.new.deleteTitle')))) return;
   const r = await lib.originals(ids, what).catch((e: Error) => (toast(e.message, 'bad'), null));
   if (!r) return;
   const kept = r.kept.length ? ` · ${t('library.act.originalsKept', { count: r.kept.length, reason: reasonWords(r.kept[0].reason) })}` : '';

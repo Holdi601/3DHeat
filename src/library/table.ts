@@ -6,7 +6,9 @@
  */
 
 import type { Filter, Group, Item } from './api';
+import { gameName, kindName } from './games';
 import type { MapGroups, ModeGroups } from './groups';
+import { shownTitle } from './look';
 
 /** With more matches than this every group starts folded: one line a map. */
 export const FOLD_OVER = 200;
@@ -176,4 +178,4 @@ export function eventShort(it: Pick<Item, 'name' | 'event' | 'started'>): string
 }
 
 /** A match by its two teams, else its own title. */
-export const matchName = (it: Pick<Item, 'name' | 'title' | 'teams'>): string => (it.teams?.length === 2 && it.teams.every(Boolean) ? it.teams.join(' – ') : it.title || it.name);
+export const matchName = (it: Parameters<typeof shownTitle>[0]): string => shownTitle(it, { game: gameName, kind: kindName });

@@ -63,6 +63,9 @@ pub struct Meta {
     pub tags: Vec<String>,
     /// What its match document says of its mode and type (`naming::facts`), until the words are made.
     pub facts: Value,
+    /// How it ended for the player who recorded it: `won`, `lost` or `draw`. Only where the file names that player,
+    /// the side they were on and the side that won (`own_result`); nothing is guessed.
+    pub own: Option<String>,
 }
 
 /// Reads the fast metadata of a classified file: headers, manifests, summaries.
@@ -513,6 +516,32 @@ pub fn apply_match_doc(m: &mut Meta, d: &Value) {
             merge_extra(&mut m.extra, json!({ "score": score }));
         }
     }
+    m.own = own_result(d, m.outcome.as_deref());
+}
+
+/// How the match ended for the player who recorded it, where the document says all of it: who recorded (`recorder`,
+/// a player marked `own`, or `authorUserId` matched to a player's `userId`: the viewer's rule, src/match/recorder.ts),
+/// that player's `team`, and the winner as one of the teams that played. A server's or a spectator's recording, a
+/// winner nobody told or a winner in other words than the players' teams: no answer.
+pub fn own_result(d: &Value, outcome: Option<&str>) -> Option<String> {
+    let players: Vec<&Value> = d.get("players").and_then(Value::as_array).map(|a| a.iter().filter(|p| p.is_object()).collect()).unwrap_or_default();
+    let me = match str_of(d, "recorder") {
+        Some(name) => players.iter().find(|p| p.get("name").and_then(Value::as_str) == Some(name.as_str())),
+        None => players.iter().find(|p| p.get("own") == Some(&Value::Bool(true))).or_else(|| {
+            let id = str_of(d, "authorUserId")?;
+            players.iter().find(|p| str_of(p, "userId").as_deref() == Some(id.as_str()))
+        }),
+    }?;
+    let mine = str_of(me, "team")?;
+    let winner = outcome?;
+    if winner.eq_ignore_ascii_case("draw") {
+        return Some("draw".into());
+    }
+    if winner.eq_ignore_ascii_case(&mine) {
+        return Some("won".into());
+    }
+    // Lost only to a side that played: a winner in words no player's team has says nothing about this player.
+    players.iter().any(|p| str_of(p, "team").is_some_and(|t| t.eq_ignore_ascii_case(winner))).then(|| "lost".into())
 }
 
 // ---------------------------------------------------------------------------
@@ -1295,5 +1324,35 @@ mod tests {
         assert_eq!(f[0].0, 5);
         assert_eq!(f[0].3, b"de_x");
         assert_eq!((f[1].0, f[1].2), (13, 300));
+    }
+
+    /// The recorder's own result: only where the document names the recorder, their side and a winner among the sides.
+    #[test]
+    fn own_result_only_where_the_file_says() {
+        let players = json!([{ "name": "Ann", "team": "1", "userId": 77 }, { "name": "Ben", "team": 2, "own": false }]);
+        let doc = |extra: Value| {
+            let mut d = json!({ "players": players });
+            d.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            d
+        };
+        // Named as the recorder, by the mark `own`, or by the author's id: the viewer's rule.
+        assert_eq!(own_result(&doc(json!({ "recorder": "Ann" })), Some("1")).as_deref(), Some("won"));
+        assert_eq!(own_result(&doc(json!({ "recorder": "Ann" })), Some("2")).as_deref(), Some("lost"));
+        assert_eq!(own_result(&doc(json!({ "recorder": "Ben" })), Some("2")).as_deref(), Some("won"));
+        assert_eq!(own_result(&doc(json!({ "authorUserId": "77" })), Some("draw")).as_deref(), Some("draw"));
+        let marked = json!({ "players": [{ "name": "Ann", "team": "ally", "own": true }, { "name": "Cy", "team": "enemy" }] });
+        assert_eq!(own_result(&marked, Some("enemy")).as_deref(), Some("lost"));
+        assert_eq!(own_result(&marked, Some("Ally")).as_deref(), Some("won"));
+        // Nobody to name (a server's or a tournament recording), no winner told, a winner in other words, a recorder
+        // who is not among the players or has no side: no answer.
+        assert_eq!(own_result(&doc(json!({})), Some("1")), None);
+        assert_eq!(own_result(&doc(json!({ "recorder": "Ann" })), None), None);
+        assert_eq!(own_result(&doc(json!({ "recorder": "Ann" })), Some("Red")), None);
+        assert_eq!(own_result(&doc(json!({ "recorder": "Zed" })), Some("1")), None);
+        assert_eq!(own_result(&json!({ "recorder": "Ann", "players": [{ "name": "Ann" }] }), Some("1")), None);
+        // Through the match document as a whole.
+        let mut m = Meta::default();
+        apply_match_doc(&mut m, &doc(json!({ "recorder": "Ann", "result": { "winner": "2" } })));
+        assert_eq!((m.outcome.as_deref(), m.own.as_deref()), (Some("2"), Some("lost")));
     }
 }

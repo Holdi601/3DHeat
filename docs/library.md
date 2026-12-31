@@ -134,10 +134,12 @@ A match's thumbnail is a small heat map of where the action was, drawn from its 
 ## Finding things
 
 - **Search** finds names, maps, games, modes, players, tags and notes, with word prefixes (`dus` finds `de_dust2`).
-- **Filters** on the left: rating and picks, game, map, mode, type, winner, year and tags. **More filters** holds the rest: a date range, event, teams, players, kind, converted, converter version, file type, only items with copies, only missing files. A group with nothing to choose (one game, a mode nobody told) is left out. Each value shows how many items it has. The count is taken over the other filters, so ticking a second game adds to the first.
+- **Filters** on the left: rating and picks, game, map, mode, type, your result, year and tags. **More filters** holds the rest: a date range, winner, event, teams, players, kind, converted, converter version, file type, only items with copies, only missing files. A group with nothing to choose (one game, a mode nobody told) is left out. Each value shows how many items it has. The count is taken over the other filters, so ticking a second game adds to the first.
+- **What an entry is called.** The two teams where the match names them (*Alpha – Bravo 13:9*; the score only where the file gives it by team), else the title its source gave it, else its map and mode. The second line adds the type, the date and the players. The file's name is in the tooltip and in the details.
+- **Your result** (won, lost, draw) is known only where the file itself names the player who recorded it, the side that player was on and the side that won: War Thunder and World of Warships replays (World of Warships from converter versions that write the winner), World of Tanks and Rainbow Six Siege where their match documents carry the same three things. A server's, a spectator's or a tournament recording has no such player, so it has no result of this kind. The filter shows only when at least one entry has one. Nothing is guessed.
 - **One entry per match.** A replay and the match made from it are one entry: the match, marked *Replay kept*. A replay that is not converted yet is an entry of its own. **More filters › Show replays beside their matches** lists every file; so do the *Converted* and *Kind › Replay* filters.
 - **Sort** by date played, date added, name, map, game, length, players, file size or rating.
-- **Grid, list, or groups by map, mode and type** (`G`, `L`, `M`). The slider sets the size of the pictures.
+- **Grid, list, or groups by map, mode and type** (`G`, `L`, `M`). The Library starts as the grid of picture cards, in the window of its own and as a page of the new layout; there the third view is the table by map, mode and type. The slider sets the size of the pictures.
 
 The grid draws only what is in sight and loads its items 200 at a time, so a library of 100,000 items scrolls like one of 100.
 

@@ -451,5 +451,14 @@
   "library.why.converterFailed": "Der Konverter konnte diese Datei nicht lesen.",
   "library.new.logTitle": "Wo das aufgeschrieben wird",
   "library.nothing": "Hier passt nichts zu dem, was du suchst.",
-  "library.facet.to": "Bis"
+  "library.facet.to": "Bis",
+  "library.own.won": "Gewonnen",
+  "library.own.lost": "Verloren",
+  "library.own.draw": "Unentschieden",
+  "library.facet.own": "Dein Ergebnis",
+  "library.new.deleteTitle": "Originale in den Papierkorb?",
+  "library.root.removeTitle": "Diesen Ordner aus der Bibliothek entfernen?",
+  "library.coll.deleteTitle": "Diese Sammlung löschen?",
+  "library.layoutTable": "Tabelle nach Karte, Modus und Typ",
+  "library.layoutTableShort": "Tabelle"
 }

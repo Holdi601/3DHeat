@@ -1,8 +1,10 @@
 /**
  * The Library at a glance, on a synthetic library (no real data), in English and German: every card has a picture,
  * a match and the replay it was made from are one card ("Replay kept"), the filter column holds only groups with
- * something to choose, and no workshop line stands in the window. Passes or fails by itself; the pictures are for
- * a person who wants to look.
+ * something to choose, no card is called by its file name, and no workshop line stands in the window; the same cards
+ * in the new layout's Library page. With REAL_DIR (a folder of real converted matches, read only, never written to):
+ * the filter by the recording player's own result. Passes or fails by itself; the pictures are for a person who wants
+ * to look, and stay on this machine.
  *
  *   node tools/look-library.mjs
  *
@@ -83,8 +85,11 @@ let failed = 1;
 try {
   await until('the library answers', () => call('GET', 'status'));
   for (const folder of [levels, files]) await call('POST', 'roots', { path: folder, watch: false });
+  // Real matches beside the made-up ones: read where they are, nothing written there, not watched.
+  const REAL = process.env.REAL_DIR && existsSync(process.env.REAL_DIR) ? process.env.REAL_DIR : null;
+  if (REAL) await call('POST', 'roots', { path: REAL, watch: false });
   const idle = () => call('GET', 'status').then((s) => !s.scan.running && s.scan.deepLeft === 0 && s.items > 40 && s);
-  await until('the folders are read', idle);
+  await until('the folders are read', idle, 600_000);
   // The stand-in converter makes matches of the replays (one fails, one needs a library the machine lacks).
   await call('POST', 'convert', { filter: { kind: ['replay'] } });
   await until('the replays are converted', async () => {
@@ -94,8 +99,11 @@ try {
   await wait(1500);
   const status = await call('GET', 'status');
 
-  const every = (await call('GET', 'items?limit=500')).items;
-  const folded = await call('GET', 'items?limit=500&fold=1');
+  const every = (await call('GET', 'items?limit=5000')).items;
+  const folded = await call('GET', 'items?limit=5000&fold=1');
+  const ownFacet = (await call('GET', 'facets?fold=1')).own?.filter((x) => x.v) ?? [];
+  if (REAL) check('real matches say how they ended for their recorder', ownFacet.length > 0, ownFacet.map((x) => `${x.v} ${x.n}`).join(', '));
+  else check('made-up matches name no recorder: no own result is made up', ownFacet.length === 0);
   const made = every.filter((i) => i.kind === 'match' && i.original);
   check('the stand-in converter made matches that know their replay', made.length >= 2, `${made.length}`);
   const twins = every.filter((i) => i.kind === 'replay' && i.conv === 'current');
@@ -180,13 +188,15 @@ try {
       });
       check(`${lang}: most cards in sight show a picture`, seen.cards > 0 && seen.pictures >= seen.cards * 0.8, `${seen.pictures} of ${seen.cards}`);
       check(`${lang}: at most seven filter groups, the rest under "More filters"`, seen.groups.length >= 2 && seen.groups.length <= 7 && seen.more, seen.groups.join(', '));
+      const titles = await page.locator('.lib-card:not(.placeholder)').evaluateAll((els) => els.map((e) => [e.querySelector('.lib-title')?.textContent ?? '', e.title]));
+      check(`${lang}: no card is called by its file name or "unknown"`, titles.length > 0 && titles.every(([shown, file]) => shown && !/unknown|\.3dheat|\.parquet|\.wrpl/i.test(shown) && shown !== file && shown !== file.replace(/\.[a-z0-9.]+$/i, '')), titles.slice(0, 4).map((x) => x[0]).join(' | '));
       check(`${lang}: no workshop line in the window`, !/\(none\)|\(keine\)|Last look|Letzter Scan|\b0 B\b|0[.,]0 h/.test(`${seen.side}\n${seen.status}`), seen.status.replace(/\s+/g, ' '));
       check(`${lang}: saving a filter is not offered before there is one`, !seen.saveLink);
       await page.screenshot({ path: join(SHOTS, `library-grid-${lang}.png`) });
       // The made matches: one card each, with "Replay kept".
       // Found the way a person would: by the date in its name.
       await page.locator('.lib-search').fill('2026.04');
-      await wait(1500);
+      await until(`${lang}: "2026.04" finds the matches of that month`, async () => (await page.locator('.lib-card:not(.placeholder)').count()) >= 1 && (await page.locator('.lib-card .lib-mark').count()) >= 1, 20_000);
       const kept = await page.locator('.lib-card .lib-mark').count();
       check(`${lang}: a converted match says its replay is kept`, kept >= 1, `${kept}`);
       await page.screenshot({ path: join(SHOTS, `library-replay-kept-${lang}.png`) });
@@ -200,6 +210,44 @@ try {
       const box = await page.locator('.lib-search').boundingBox();
       check(`${lang}: the search field keeps its width`, !!box && box.width >= 110, `${box?.width}`);
       await page.screenshot({ path: join(SHOTS, `library-nothing-${lang}.png`) });
+      await page.locator('.lib-search').fill('');
+      await page.locator('.lib-card:not(.placeholder)').first().waitFor({ timeout: 30_000 });
+      // A question names what it asks (RA-35), and a notice stands above the status line, clear of the content (RA-34).
+      await page.locator('.lib-root .lib-root-acts button').nth(1).click({ force: true });
+      const asked = await page.locator('.dialog-head h2').first().innerText().catch(() => '');
+      check(`${lang}: a question's title says what it asks`, /folder|Ordner/i.test(asked) && !/confirm|bestätigen/i.test(asked), asked);
+      await page.screenshot({ path: join(SHOTS, `library-question-${lang}.png`) });
+      await page.keyboard.press('Escape');
+      await wait(300);
+      await page.locator('.lib-root .lib-root-acts button').first().click({ force: true });
+      const toast = await page.locator('.toast').first().boundingBox({ timeout: 5000 }).catch(() => null);
+      check(`${lang}: a notice stands just above the status line`, !!toast && toast.y + toast.height <= 768 - 28 && toast.y >= 768 - 110, toast ? `${Math.round(toast.y)}..${Math.round(toast.y + toast.height)}` : 'none');
+      await page.screenshot({ path: join(SHOTS, `library-notice-${lang}.png`) });
+      if (REAL) {
+        // The own result: its filter is there, and picking "won" leaves only won matches.
+        const own = page.locator('.lib-facet', { has: page.locator('[data-usage="ctl:library.facets/library.facet.own"]') });
+        check(`${lang}: the filter by the own result is there`, (await own.count()) === 1);
+        if (await own.count()) {
+          if (!(await own.locator('.lib-check').count())) await own.locator('.lib-facet-head').click();
+          await own.locator('.lib-check').first().click();
+          await until(`${lang}: the own result filters`, async () => (await page.locator('.lib-card:not(.placeholder)').count()) > 0 && (await page.locator('.lib-card:not(.placeholder)').count()) === (await page.locator('.lib-card .lib-own').count()), 20_000);
+          await page.screenshot({ path: join(SHOTS, `library-own-result-${lang}.png`) });
+        }
+      }
+      // The new layout: its Library page starts with the same cards.
+      const docks = await ctx.newPage();
+      docks.on('pageerror', (e) => errors.push(String(e)));
+      await docks.addInitScript((l) => {
+        localStorage.setItem('heat3d.language', l);
+        localStorage.removeItem('heat3d.library');
+      }, lang);
+      await docks.goto(`${APP}?layout=docks&lang=${lang}`, { timeout: 300_000, waitUntil: 'domcontentloaded' });
+      await docks.locator('.app').first().waitFor({ timeout: 120_000 });
+      await docks.evaluate(async () => (await import('/src/library/store.ts')).useLibrary.getState().setOpen(true));
+      await until(`${lang}: the new layout's Library starts with picture cards`, () => docks.evaluate(() => [...document.querySelectorAll('.lib-root-view.docked .lib-card img.lib-thumb-img')].filter((i) => i.complete && i.naturalWidth > 0).length >= 3), 60_000);
+      const side = await docks.evaluate(() => ({ groups: [...document.querySelectorAll('.lib-side .lib-facet-head > span:first-child')].map((x) => x.textContent), more: !!document.querySelector('.lib-more-filters'), table: !!document.querySelector('[data-usage="cmd:lib.groups"]') }));
+      check(`${lang}: the same few filters there, the table one click away`, side.groups.length >= 2 && side.groups.length <= 7 && side.more && side.table, side.groups.join(', '));
+      await docks.screenshot({ path: join(SHOTS, `library-docks-${lang}.png`) });
       await ctx.close();
     }
     check('no errors in the page', errors.length === 0, errors.slice(0, 2).join(' | '));

@@ -12,6 +12,7 @@ import { toast } from '../ui/shell/kit';
 import { lib, type ItemDetail } from './api';
 import { date, formatName, gameName, kindName, length, size } from './games';
 import { groupFilter, openTogether } from './groups';
+import { shownTitle } from './look';
 import { ConvTag, Stars, Thumb } from './LibraryGrid';
 import { convertItems, installHint } from './LibraryQueue';
 import { openItems } from './open';
@@ -185,7 +186,11 @@ export function LibraryInspector() {
       <div className="lib-insp-thumb">
         <Thumb it={d} token={token} />
       </div>
-      <h3 title={d.name}>{d.title || d.name}</h3>
+      <h3 title={d.name}>{shownTitle(d, { game: gameName, kind: kindName })}</h3>
+      {/* The file's name has its place here, not on the card. */}
+      <div className="lib-insp-file" title={d.name}>
+        {d.name}
+      </div>
       <div className="lib-insp-sub">
         {gameName(d.game)} · {d.kind === 'replay' || d.kind === 'match' ? formatName(d.format) : kindName(d.kind)} <ConvTag it={d} />
       </div>

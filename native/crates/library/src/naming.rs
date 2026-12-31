@@ -19,7 +19,7 @@ use serde_json::{json, Map, Value};
 use unicode_normalization::UnicodeNormalization;
 
 /// Bumped when the words are worked out differently: the catalogue's matches are then asked again.
-pub const VERSION: i64 = 1;
+pub const VERSION: i64 = 2;
 
 /// A mode and a type, each only when known.
 pub type Words = (Option<String>, Option<String>);

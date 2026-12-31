@@ -115,7 +115,7 @@ function GameRule({ g, change }: { g: GameRow; change: (id: string, patch: Recor
   const r = g.rule;
   const set = (p: Record<string, unknown>) => change(g.id, p);
   const after = async (a: After) => {
-    if (a === 'delete' && !(await confirmDialog(t('library.new.deleteAsk', { game: g.name }), t('library.new.deleteOk')))) return;
+    if (a === 'delete' && !(await confirmDialog(t('library.new.deleteAsk', { game: g.name }), t('library.new.deleteOk'), t('library.new.deleteTitle')))) return;
     await set({ after: a });
   };
   const looks = g.doubtful + g.failed;

@@ -10,10 +10,11 @@ import { t, useLang } from '../i18n';
 import { thumbSrc, type Item } from './api';
 import { date, formatName, gameMark, gameName, kindName, length, size } from './games';
 import { openItems } from './open';
-import { anyFilter, pictureOf } from './look';
+import { anyFilter, pictureOf, secondWords, shownTitle } from './look';
 import { itemAt, loadPage, PAGE, useLibrary } from './store';
 
 const GAP = 12;
+const WORDS = { game: gameName, kind: kindName };
 const LIST_ROW = 34;
 
 /** Selects on click as a photo library does. */
@@ -89,7 +90,9 @@ export function Thumb({ it, token }: { it: Item; token: string | undefined }) {
 }
 
 export const Card = memo(function Card({ it, index, selected, focused, token }: { it: Item; index: number; selected: boolean; focused: boolean; token: string | undefined }) {
-  const title = it.title || it.name;
+  const title = shownTitle(it, WORDS);
+  const second = it.kind === 'level' || it.kind === 'models' ? [kindName(it.kind)] : secondWords(it, title);
+  const day = date(it.started, false);
   return (
     <div
       className={`lib-card${selected ? ' sel' : ''}${focused ? ' focus' : ''}${it.missing ? ' missing' : ''}`}
@@ -100,7 +103,7 @@ export const Card = memo(function Card({ it, index, selected, focused, token }: 
         if (e.button === 0) pick(e, index, it.id);
       }}
       onDoubleClick={() => void openItems([it.id])}
-      title={title}
+      title={it.name}
     >
       <div className="lib-thumb">
         <Thumb it={it} token={token} />
@@ -114,12 +117,9 @@ export const Card = memo(function Card({ it, index, selected, focused, token }: 
       </div>
       <div className="lib-meta">
         <div className="lib-title">{title}</div>
-        <div className="lib-sub">
-          {it.kind === 'level' || it.kind === 'models' ? kindName(it.kind) : [it.map, it.mode, it.type].filter(Boolean).join(' · ') || kindName(it.kind)}
-        </div>
+        <div className="lib-sub">{[...second, day, it.players ? t('library.players', { count: it.players }) : ''].filter(Boolean).join(' · ')}</div>
         <div className="lib-sub lib-row">
-          <span>{date(it.started, false)}</span>
-          {it.players ? <span>{t('library.players', { count: it.players })}</span> : null}
+          {it.own === 'won' || it.own === 'lost' || it.own === 'draw' ? <span className={`lib-own ${it.own}`}>{t(`library.own.${it.own}`)}</span> : null}
           <ConvTag it={it} />
           {it.rating > 0 && <Stars n={it.rating} />}
         </div>
@@ -266,7 +266,7 @@ const ListRow = memo(function ListRow({ it, index, selected, focused }: { it: It
         <Badge game={it.game} />
       </span>
       <span className="c-title" title={it.name}>
-        {it.title || it.name}
+        {shownTitle(it, WORDS)}
         <small>{it.kind === 'replay' || it.kind === 'match' ? formatName(it.format) : kindName(it.kind)}</small>
       </span>
       <span className="c-map">{it.map}</span>

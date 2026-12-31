@@ -47,6 +47,12 @@ export interface Item {
   thumbOf?: number | null;
   /** A match whose replay (the original it was made from) is in the Library too. */
   original?: boolean;
+  /** The title is the match's own (a source gave it), not its file's name. */
+  named?: boolean;
+  /** The score its match document gives, as it gives it. */
+  score?: unknown;
+  /** How it ended for the player who recorded it: `won`, `lost`, `draw`; none where the file does not say. */
+  own?: string | null;
 }
 
 export interface Filter {
@@ -57,6 +63,8 @@ export interface Filter {
   /** The type of match: ranked, pro, realistic ... */
   type?: string[];
   outcome?: string[];
+  /** How it ended for the recording player: won, lost, draw. */
+  own?: string[];
   kind?: string[];
   format?: string[];
   tag?: string[];

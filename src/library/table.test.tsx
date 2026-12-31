@@ -139,8 +139,11 @@ describe('a row', () => {
   });
 
   it('is named by its two teams', () => {
-    expect(matchName({ name: 'f', title: 'long title', teams: ['Ilex', 'Varn'] })).toBe('Ilex – Varn');
-    expect(matchName({ name: 'f', title: null, teams: null })).toBe('f');
+    const bare = { kind: 'match' as const, game: null, map: null, mode: null };
+    expect(matchName({ ...bare, name: 'f', title: 'long title', teams: ['Ilex', 'Varn'] })).toBe('Ilex – Varn');
+    // Never the file's name: what is known of the match, else the word for what it is (look.test.ts has the rule).
+    expect(matchName({ ...bare, name: 'f.3dheat', title: null, teams: null, map: 'de_alpha', mode: 'Competitive' })).toBe('de_alpha, Competitive');
+    expect(matchName({ ...bare, name: 'f.3dheat', title: null, teams: null })).not.toContain('f'.concat('.3dheat'));
   });
 
   it('five rows a group, and words for all of it in both languages', () => {

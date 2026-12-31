@@ -462,5 +462,14 @@
   "library.act.pickFirst": "Pick replays first",
   "library.why.converterFailed": "The converter could not read this file.",
   "library.new.logTitle": "Where this is written down",
-  "library.nothing": "Nothing here fits what you asked for."
+  "library.nothing": "Nothing here fits what you asked for.",
+  "library.own.won": "Won",
+  "library.own.lost": "Lost",
+  "library.own.draw": "Draw",
+  "library.facet.own": "Your result",
+  "library.new.deleteTitle": "Recycle the originals?",
+  "library.root.removeTitle": "Remove this folder from the Library?",
+  "library.coll.deleteTitle": "Delete this collection?",
+  "library.layoutTable": "Table by map, mode and type",
+  "library.layoutTableShort": "Table"
 }
