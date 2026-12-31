@@ -132,6 +132,7 @@
   "influence.kind.recoil": "Recoil",
   "influence.kind.status": "Status",
   "influence.kind.load": "Load",
+  "influence.kind.buff": "Map buff",
   "influence.state.moving": "Moving",
   "influence.state.airborne": "In the air",
   "influence.state.crouched": "Crouched",

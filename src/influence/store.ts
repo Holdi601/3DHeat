@@ -163,7 +163,7 @@ export function unitInfluencesAt(set: InfluenceSet, person: number, session: num
 }
 
 /** Kinds marked on the timeline: moments that come and go (not the states that change every second, not fitted items). */
-const MARKED = new Set(['consumable', 'damage', 'crew', 'status', 'load', 'instruction']);
+const MARKED = new Set(['consumable', 'damage', 'crew', 'status', 'load', 'instruction', 'buff']);
 
 /**
  * The timeline's influence marks of a unit (its persons) in `session` (-1: all): where each influence that comes and

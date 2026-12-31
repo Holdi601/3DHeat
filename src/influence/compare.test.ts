@@ -45,4 +45,10 @@ describe('with and without', () => {
   it('marks on the timeline where what comes and goes began, not what is fitted', () => {
     expect(influenceMarks(influencesOf(d), [A, B], -1)).toEqual([{ time: 20, effect: 1 }, { time: 50, effect: -1 }]);
   });
+
+  it("marks a map's buff where the ship got it", () => {
+    const withBuff = datasetOf([...rows, { time: 0, who: 'A', event: 'influence', inflId: 'buff:PCOM_Test', inflKind: 'buff', inflEffect: 1, inflWhat: 'reload', inflFactor: 0.8, inflFrom: 70, inflTo: 100 }]);
+    const a = withBuff.personLabels.indexOf('A');
+    expect(influenceMarks(influencesOf(withBuff), [a], -1).map((m) => m.time)).toEqual([20, 50, 70]);
+  });
 });
