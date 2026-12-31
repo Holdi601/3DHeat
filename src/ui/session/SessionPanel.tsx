@@ -33,7 +33,7 @@ import { confirmDialog, toast } from '../shell/kit';
 import { showInHost } from '../shell/placement';
 import { openSection } from '../shell/sections';
 import { showLoadGroup } from '../panels/OpenData';
-import { serverHint, defaultServer, JOIN_TODO, readPasted, urlIntent } from './sessionUrl';
+import { serverHint, defaultServer, isAddress, JOIN_TODO, readPasted, urlIntent } from './sessionUrl';
 import { GoPublic, ShareAssets, SharedByHost } from './PublicSection';
 import { MemberStandIns } from './SharePacks';
 import { directFirewall, fingerprintText, goPublic, lanFingerprint, linkFingerprint, recheckPublic, refreshPublic, stopPublic, usePublic, type PublicStatus } from '../../session/public';
@@ -139,14 +139,17 @@ function FriendLink() {
   const role = useSessionStore((s) => s.role);
   const [text, setText] = useState('');
   const [name, setName] = useState(keptName);
+  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   if (!appInvoke() || role !== 'host' || !alone || !inAppSession()) return null;
   const go = async () => {
     setBusy(true);
     keepOwnName(name);
-    await joinThere(text, name.trim(), '', '').finally(() => setBusy(false));
+    await joinThere(text, name.trim(), password, '').finally(() => setBusy(false));
   };
-  const link = readPasted(text).invite;
+  const { url, invite: link } = readPasted(text);
+  // An address without a link goes in by the session's password.
+  const address = !link && isAddress(url);
   return (
     <form
       className="session-sec session-join"
@@ -162,12 +165,18 @@ function FriendLink() {
         <span>{t('session.friend.paste')}</span>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="https://…#invite=…" spellCheck={false} autoComplete="off" />
       </label>
-      {link ? (
+      {link || address ? (
         <>
           <label className="session-field">
             <span>{t('session.join.name')}</span>
             <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} autoComplete="nickname" />
           </label>
+          {address && (
+            <label className="session-field">
+              <span>{t('session.join.password')}</span>
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+            </label>
+          )}
           <button type="submit" className="primary" disabled={busy || !name.trim()} data-testid="friend-join">
             {t('session.join.button')}
           </button>

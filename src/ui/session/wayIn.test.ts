@@ -4,7 +4,7 @@ import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 // 2026-12-31, the way in as a first-time user: what would make someone give up.
 vi.stubGlobal('location', { protocol: 'http:', host: '127.0.0.1:7878', hostname: '127.0.0.1', origin: 'http://127.0.0.1:7878', href: 'http://127.0.0.1:7878/', hash: '', search: '', pathname: '/' });
 
-const { readPasted, JOIN_TODO } = await import('./sessionUrl');
+const { isAddress, readPasted, JOIN_TODO } = await import('./sessionUrl');
 const { LONG_TRIES, reconnectHint } = await import('../../session/connText');
 const { versionGap } = await import('../../session/room');
 const { lanFingerprint } = await import('../../session/public');
@@ -24,6 +24,8 @@ describe('what is pasted to join with', () => {
   it('takes a plain address too, and says there is no link in it', () => {
     expect(readPasted('192.168.1.20:7878')).toEqual({ url: '192.168.1.20:7878', invite: '', fp: '' });
     expect(readPasted('')).toEqual({ url: '', invite: '', fp: '' });
+    for (const x of ['192.168.1.20:7878', 'https://192.168.1.20:7878', 'https://pc.example.org/', 'gamer-pc:7878', '[fe80::1]:7878']) expect(isAddress(x), x).toBe(true);
+    for (const x of ['', 'hello', 'come and play with us', 'https://']) expect(isAddress(x), x).toBe(false);
   });
 });
 

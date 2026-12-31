@@ -57,6 +57,11 @@ export function readPasted(text: string): { url: string; invite: string; fp: str
   };
 }
 
+/** Whether it can be a session server's address: a name with a dot, or a port behind it (half a word typed is neither). */
+export function isAddress(url: string): boolean {
+  return /^(https?:\/\/)?(\[[0-9a-f:]+\]|localhost|[\w-]+(\.[\w-]+)+|[\w-]+(?=:\d))(:\d{1,5})?(\/\S*)?$/i.test(url);
+}
+
 /** The server field's first value: the one named in the address, else this page's own (blank). */
 export function defaultServer(): string {
   return read().server;
