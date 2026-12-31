@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useEngine } from '../EngineContext';
 import { Check, Section, Segmented } from '../controls';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
@@ -10,7 +11,7 @@ import { canWriteAcmi, recordingAcmi, recordingCsv } from '../../data/exportReco
 import { geoFrame } from '../../world/geoFrame';
 import { sortUnits, unitsOf } from './units';
 import { download } from './stats';
-import { clock, usePlayhead } from './hooks';
+import { clock } from './hooks';
 import { useGlideslopes } from './GeoOverlay';
 import { altitudeCrossings } from './altitudeLimits';
 import { formatValue } from './fields';
@@ -65,7 +66,9 @@ function show(was: Dataset, next: Dataset, playhead: number, allSessions = false
  */
 function TimePanel() {
   const dataset = useStore((s) => s.dataset);
-  const now = usePlayhead(500);
+  // Asked for where a button is pressed: nothing shown here moves with it.
+  const engine = useEngine();
+  const now = () => engine?.live.playhead ?? 0;
   const [group, setGroup] = useState('');
   const [seconds, setSeconds] = useState(0);
   const [from, setFrom] = useState<number | null>(null);
@@ -89,7 +92,7 @@ function TimePanel() {
   const trim = reshape?.trim ?? null;
   const start = dataset.timeRange[0];
   const apply = (nextShifts: Record<string, number>, nextTrim: [number, number] | null, allSessions = false) =>
-    show(dataset, applyReshape(dataset, groups, nextShifts, nextTrim), now, allSessions);
+    show(dataset, applyReshape(dataset, groups, nextShifts, nextTrim), now(), allSessions);
   const chosen = groups.find((g) => g.name === group) ?? null;
   const name = (key: string) => groups.find((g) => g.name === key)?.label ?? key;
   const abs = (rel: number) => sourceSeconds(dataset, rel);
@@ -146,11 +149,11 @@ function TimePanel() {
 
       <div className="label-row">{t('replay.time.trim')}</div>
       <div className="row">
-        <button className="small" onClick={() => setFrom(now)}>
+        <button className="small" onClick={() => setFrom(now())}>
           {t('replay.time.from')}
         </button>
         <span className="mono">{clock((from ?? start) - start)}</span>
-        <button className="small" onClick={() => setTo(now)}>
+        <button className="small" onClick={() => setTo(now())}>
           {t('replay.time.to')}
         </button>
         <span className="mono">{clock((to ?? dataset.timeRange[1]) - start)}</span>

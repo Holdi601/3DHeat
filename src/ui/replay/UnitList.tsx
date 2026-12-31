@@ -1,5 +1,6 @@
 import { hiddenAt, hiddenSpans } from '../../data/acmiFlags';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEngine } from '../EngineContext';
 import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import type { Dataset, FilterSpec } from '../../state/types';
@@ -110,74 +111,39 @@ export function UnitList() {
   }, [index, query, inPlay, decoys, sort.by, sort.dir, language]);
   if (!dataset || !index || !groups || index.units.length === 0) return null;
   const visible = (u: Unit) => !allowed || u.persons.some((p) => allowed.has(p));
-  const live = (u: Unit) => u.spans.some(([a, b]) => a <= now && now <= b);
+  const live = (u: Unit) => liveAt(u, now);
 
+  // A side's colour and name, once a drawing and not once a row.
+  const sides = new Map<number, [string, string]>();
+  const sideOf = (team: number): [string, string] => {
+    let s = sides.get(team);
+    if (!s) sides.set(team, (s = team >= 0 ? [rgbToCss(teamBaseColor(team)), teamName(dataset, team)] : ['#9aa3ad', '—']));
+    return s;
+  };
   const row = (u: Unit) => {
-    const shown = visible(u);
-    const color = u.team >= 0 ? rgbToCss(teamBaseColor(u.team)) : '#9aa3ad';
+    const [colour, side] = sideOf(u.team);
+    const there = live(u);
+    // The vehicle the player is in at the playhead: a respawn in another vehicle shows the new one.
+    const v = vehicleNow(dataset, u, personAt(u, now), now);
     return (
-      <div
+      <UnitRow
         key={u.key}
-        className={`unit-row${live(u) ? '' : ' gone'}${follow === u.key ? ' followed' : ''}${selected === u.key ? ' selected' : ''}${target === u.key ? ' target' : ''}${shown ? '' : ' hidden'}`}
-        onClick={(e) => {
-          // Ctrl or Alt: look at it from the followed unit instead.
-          if ((e.ctrlKey || e.altKey) && follow && follow !== u.key) {
-            if (target === u.key) clearLook();
-            else lookAtUnit(u, personAt(u, now));
-            return;
-          }
-          if (follow === u.key) {
-            useReplayStore.getState().stopFollow();
-            return;
-          }
-          // Not in the match now: to when it next is, else only its card.
-          const next = live(u) ? null : u.spans.map((s) => s[0]).filter((a) => a > now).sort((a, b) => a - b)[0];
-          if (next !== undefined && next !== null) useStore.getState().seek(next + 0.05);
-          if (live(u) || next !== undefined) selectAndFollow(u, personAt(u, next ?? now));
-          else useReplayStore.getState().select(u.key);
-        }}
-        title={t('replay.units.rowTitle', { name: u.name, team: u.team >= 0 ? teamName(dataset, u.team) : '—' })}
-      >
-        <span className="swatch" style={{ background: color }} />
-        <span className="who">{u.name}</span>
-        {me === u.name && <span className="unit-me">{t('replay.me.you')}</span>}
-        <NoteBadge anchor={`unit:${u.key}`} />
-        {docks && postures && live(u) && <StanceSign sign={postureSign(postures, rowAtTime(dataset, personAt(u, now), now))} />}
-        {(() => {
-          // The vehicle the player is in at the playhead: a respawn in another vehicle shows the new one.
-          const v = vehicleNow(dataset, u, personAt(u, now), now);
-          const listed = [u.vehicleClass, u.nation].filter(Boolean).join(' · ');
-          return v && !u.name.startsWith(v) ? (
-            <span className="veh" title={listed ? `${v} · ${listed}` : undefined}>
-              {v}
-            </span>
-          ) : null;
-        })()}
-        {follow && follow !== u.key && (
-          <button
-            className={`look${target === u.key ? ' on' : ''}`}
-            title={target === u.key ? t('replay.lookAt.clearTitle') : t('replay.lookAt.rowTitle')}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (target === u.key) clearLook();
-              else lookAtUnit(u, personAt(u, now));
-            }}
-          >
-            ⌖
-          </button>
-        )}
-        {docks && <OnlyButton persons={u.persons} on={onlyShown(filters, u.persons)} />}
-        <button
-          className={`eye${shown ? '' : ' off'}`}
-          title={shown ? t('replay.units.hide') : t('replay.units.show')}
-          onClick={(e) => {
-            e.stopPropagation();
-            setUnitsShown(dataset, u.persons, !shown);
-          }}
-        >
-          {shown ? '◉' : '○'}
-        </button>
-      </div>
+        u={u}
+        dataset={dataset}
+        colour={colour}
+        side={side}
+        live={there}
+        shown={visible(u)}
+        followed={follow === u.key}
+        following={!!follow}
+        selected={selected === u.key}
+        target={target === u.key}
+        me={me === u.name}
+        vehicle={v && !u.name.startsWith(v) ? v : ''}
+        sign={docks && postures && there ? postureSign(postures, rowAtTime(dataset, personAt(u, now), now)) : null}
+        only={docks ? onlyShown(filters, u.persons) : null}
+        language={language}
+      />
     );
   };
 
@@ -226,6 +192,97 @@ export function UnitList() {
     </Section>
   );
 }
+
+/**
+ * One unit's row, drawn again only when something in it changes: the list asks twice a second while it plays, and
+ * hundreds of rows built anew each time were most of what the panel left for the garbage collector.
+ */
+export const UnitRow = memo(function UnitRow({ u, dataset, colour, side, live, shown, followed, following, selected, target, me, vehicle, sign, only }: {
+  u: Unit;
+  dataset: Dataset;
+  colour: string;
+  side: string;
+  live: boolean;
+  shown: boolean;
+  followed: boolean;
+  /** Some unit is followed. */
+  following: boolean;
+  selected: boolean;
+  target: boolean;
+  me: boolean;
+  /** What it is in now, where its name does not say so; '' none. */
+  vehicle: string;
+  sign: PostureSign | null;
+  /** It alone is shown; null: no button for it. */
+  only: boolean | null;
+  /** The words are in it, so a change of language draws the row again. */
+  language: string;
+}) {
+  const engine = useEngine();
+  const listed = [u.vehicleClass, u.nation].filter(Boolean).join(' · ');
+  return (
+    <div
+      className={`unit-row${live ? '' : ' gone'}${followed ? ' followed' : ''}${selected ? ' selected' : ''}${target ? ' target' : ''}${shown ? '' : ' hidden'}`}
+      onClick={(e) => {
+        const now = engine?.live.playhead ?? 0;
+        // Ctrl or Alt: look at it from the followed unit instead.
+        if ((e.ctrlKey || e.altKey) && following && !followed) {
+          if (target) clearLook();
+          else lookAtUnit(u, personAt(u, now));
+          return;
+        }
+        if (followed) {
+          useReplayStore.getState().stopFollow();
+          return;
+        }
+        // Not in the match now: to when it next is, else only its card.
+        const here = liveAt(u, now);
+        const next = here ? null : u.spans.map((s) => s[0]).filter((a) => a > now).sort((a, b) => a - b)[0];
+        if (next !== undefined && next !== null) useStore.getState().seek(next + 0.05);
+        if (here || next !== undefined) selectAndFollow(u, personAt(u, next ?? now));
+        else useReplayStore.getState().select(u.key);
+      }}
+      title={t('replay.units.rowTitle', { name: u.name, team: side })}
+    >
+      <span className="swatch" style={{ background: colour }} />
+      <span className="who">{u.name}</span>
+      {me && <span className="unit-me">{t('replay.me.you')}</span>}
+      <NoteBadge anchor={`unit:${u.key}`} />
+      <StanceSign sign={sign} />
+      {vehicle && (
+        <span className="veh" title={listed ? `${vehicle} · ${listed}` : undefined}>
+          {vehicle}
+        </span>
+      )}
+      {following && !followed && (
+        <button
+          className={`look${target ? ' on' : ''}`}
+          title={target ? t('replay.lookAt.clearTitle') : t('replay.lookAt.rowTitle')}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (target) clearLook();
+            else lookAtUnit(u, personAt(u, engine?.live.playhead ?? 0));
+          }}
+        >
+          ⌖
+        </button>
+      )}
+      {only !== null && <OnlyButton persons={u.persons} on={only} />}
+      <button
+        className={`eye${shown ? '' : ' off'}`}
+        title={shown ? t('replay.units.hide') : t('replay.units.show')}
+        onClick={(e) => {
+          e.stopPropagation();
+          setUnitsShown(dataset, u.persons, !shown);
+        }}
+      >
+        {shown ? '◉' : '○'}
+      </button>
+    </div>
+  );
+});
+
+const liveAt = (u: Unit, now: number) => u.spans.some(([a, b]) => a <= now && now <= b);
 
 /** "only": this player or team alone, everywhere; lit while it is. */
 function OnlyButton({ persons, on }: { persons: number[]; on: boolean }) {
