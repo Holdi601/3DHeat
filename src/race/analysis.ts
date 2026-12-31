@@ -278,7 +278,7 @@ export interface Analysis {
   start: Map<string, number>;
   /**
    * lapId -> seconds through each segment (NaN where the lap does not cover
-   * it), and before the first one when that is its own stretch (0 on a flying
+   * it, as the last one of a lap from a standstill beside flying laps), and before the first one when that is its own stretch (0 on a flying
    * lap, where it belongs to the last corner): which lap was quickest where,
    * and the best of them all put together.
    */
@@ -2715,16 +2715,18 @@ export function analyse(laps: LapTrace[], referenceId?: string): Analysis {
   }
   // Every lap's own time through every segment.
   const segmentTimes = new Map<string, { corners: number[]; start: number }>();
+  const circuitFlying = circuit && !isStart(ref, ref);
   for (const lap of alignment.laps) {
     const t = lap.channels.time;
     const span = (a: number, z: number) =>
       a >= lap.first && z <= lap.last && a <= z ? t[z] - t[a] : Number.NaN;
     const flying = circuit && !isStart(lap, ref);
+    // From a standstill beside flying laps: its run across the line is no run on from the last corner. Counted without
+    // it that corner was seconds quicker than anyone's, and its launch was added to the best of all.
+    const launched = circuitFlying && !flying;
     segmentTimes.set(lap.lap.id, {
-      corners: segments.map(
-        (seg) => span(seg.start, seg.end) + (seg.wrap ? (flying ? span(seg.wrap[0], seg.wrap[1]) : 0) : 0),
-      ),
-      start: nS && !flying ? span(Math.max(lap.first, ref.first), segments[0].start) : 0,
+      corners: segments.map((seg) => span(seg.start, seg.end) + (!seg.wrap ? 0 : flying ? span(seg.wrap[0], seg.wrap[1]) : launched ? Number.NaN : 0)),
+      start: nS && !flying ? (launched ? Number.NaN : span(Math.max(lap.first, ref.first), segments[0].start)) : 0,
     });
   }
   // Losses first, costliest first; then gains and draws.
