@@ -112,6 +112,18 @@ export function bundleOf(doc: DashDoc, dashId: string): DashBundle | null {
   return { schema: DASH_SCHEMA, dashboard, pages, tiles: doc.tiles.filter((t) => ids.has(t.pageId)) };
 }
 
+/** Filters without the values of these slicers; the list itself where there are none. */
+const withoutSlicers = (fs: FilterDef[] | undefined, gone: ReadonlySet<string>) => (fs?.some((f) => f.slicer && gone.has(f.slicer)) ? fs.filter((f) => !(f.slicer && gone.has(f.slicer))) : fs);
+
+/** A document without the values of these slicers, wherever they are kept: narrowed by none that is not there to change. */
+function dropSlicers(d: DashDoc, gone: ReadonlySet<string>): DashDoc {
+  const free = <T extends { filters?: FilterDef[] }>(x: T): T => {
+    const filters = withoutSlicers(x.filters, gone);
+    return filters === x.filters ? x : { ...x, filters };
+  };
+  return { dashboards: d.dashboards.map(free), pages: d.pages.map(free), tiles: d.tiles };
+}
+
 /** The dashboard a page or tile belongs to. */
 function dashOfPage(doc: DashDoc, pageId: string): string | null {
   return doc.pages.find((p) => p.id === pageId)?.dashId ?? null;
@@ -224,7 +236,8 @@ export const useDash = create<DashState>((set, get) => {
       const rest = d.pages.filter((p) => p.id !== pageId);
       const s = get();
       const nextPage = rest.find((p) => p.dashId === dashId)!.id;
-      commit({ ...d, pages: rest, tiles: d.tiles.filter((t) => t.pageId !== pageId) }, dashId, { extra: s.page[dashId] === pageId ? { page: { ...s.page, [dashId]: nextPage } } : {} });
+      const gone = d.tiles.filter((t) => t.pageId === pageId);
+      commit(dropSlicers({ ...d, pages: rest, tiles: d.tiles.filter((t) => t.pageId !== pageId) }, new Set(gone.map((t) => t.id))), dashId, { extra: s.page[dashId] === pageId ? { page: { ...s.page, [dashId]: nextPage } } : {} });
     },
     addTile: (pageId, kind, at, extra) => {
       const d = doc();
@@ -234,23 +247,29 @@ export const useDash = create<DashState>((set, get) => {
     },
     patchTile: (tileId, patch) => {
       const d = doc();
-      commit({ ...d, tiles: d.tiles.map((t) => (t.id === tileId ? { ...t, ...patch, id: tileId } : t)) }, dashOfTile(d, tileId));
+      const was = d.tiles.find((t) => t.id === tileId);
+      const now = was && { ...was, ...patch, id: tileId };
+      let next: DashDoc = { ...d, tiles: d.tiles.map((t) => (t.id === tileId ? now! : t)) };
+      if (was?.kind === 'slicer' && now) {
+        // Its value goes where it counts now; one of another field is none.
+        const all = !!now.opts?.allPages;
+        const value = [...d.dashboards, ...d.pages].flatMap((x) => x.filters ?? []).find((f) => f.slicer === tileId);
+        const other = now.kind !== 'slicer' || now.axis?.[0] !== was.axis?.[0];
+        if (value && (other || all !== !!was.opts?.allPages)) {
+          next = dropSlicers(next, new Set([tileId]));
+          const dashId = dashOfTile(d, tileId);
+          const put = <T extends { id: string; filters?: FilterDef[] }>(x: T, id: string | null): T => (x.id === id ? { ...x, filters: [...(x.filters ?? []), value] } : x);
+          if (!other) next = all ? { ...next, dashboards: next.dashboards.map((x) => put(x, dashId)) } : { ...next, pages: next.pages.map((p) => put(p, now.pageId)) };
+        }
+      }
+      commit(next, dashOfTile(d, tileId));
     },
     removeTile: (tileId) => {
       const d = doc();
       const dashId = dashOfTile(d, tileId);
       const s = get();
       // Its slicer value goes with it.
-      const strip = (fs: FilterDef[] | undefined) => (fs?.some((f) => f.slicer === tileId) ? fs.filter((f) => f.slicer !== tileId) : fs);
-      commit(
-        {
-          dashboards: d.dashboards.map((x) => (x.id === dashId && strip(x.filters) !== x.filters ? { ...x, filters: strip(x.filters) } : x)),
-          pages: d.pages.map((p) => (strip(p.filters) !== p.filters ? { ...p, filters: strip(p.filters) } : p)),
-          tiles: d.tiles.filter((t) => t.id !== tileId),
-        },
-        dashId,
-        { extra: s.picked === tileId ? { picked: null } : {} },
-      );
+      commit(dropSlicers({ ...d, tiles: d.tiles.filter((t) => t.id !== tileId) }, new Set([tileId])), dashId, { extra: s.picked === tileId ? { picked: null } : {} });
     },
     duplicateTile: (tileId) => {
       const d = doc();
@@ -275,7 +294,11 @@ export const useDash = create<DashState>((set, get) => {
     setSlicer: (tileId, f) => {
       const d = doc();
       const t = d.tiles.find((x) => x.id === tileId);
-      if (!t) return;
+      if (!t) {
+        // Left behind by a slicer that is gone: its chip takes it off.
+        if (!f) commit(dropSlicers(d, new Set([tileId])), d.dashboards.find((x) => x.filters?.some((y) => y.slicer === tileId))?.id ?? dashOfPage(d, d.pages.find((p) => p.filters?.some((y) => y.slicer === tileId))?.id ?? ''));
+        return;
+      }
       const dashId = dashOfTile(d, tileId);
       const put = (fs: FilterDef[] | undefined) => {
         const rest = (fs ?? []).filter((x) => x.slicer !== tileId);
