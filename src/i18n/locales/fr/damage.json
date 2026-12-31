@@ -185,5 +185,6 @@
   "damage.part.citadel": "Citadel",
   "damage.part.shipHull": "Hull",
   "damage.part.depthCharges": "Depth charges",
-  "damage.killed.partOnly": "{parts} hit"
+  "damage.killed.partOnly": "{parts} hit",
+  "damage.out.tankNone": "This file names no part of your tank that was hit. Either none was, or the replay is from an older game version or an older converter."
 }

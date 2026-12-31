@@ -185,5 +185,6 @@
   "damage.part.citadel": "Zitadelle",
   "damage.part.shipHull": "Rumpf",
   "damage.part.depthCharges": "Wasserbomben",
-  "damage.killed.partOnly": "{parts} getroffen"
+  "damage.killed.partOnly": "{parts} getroffen",
+  "damage.out.tankNone": "Diese Datei nennt kein getroffenes Teil deines Panzers. Entweder wurde keines getroffen, oder das Replay stammt aus einer älteren Spielversion oder von einem älteren Konverter."
 }

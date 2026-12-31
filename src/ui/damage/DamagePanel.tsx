@@ -462,7 +462,7 @@ function Repairs({ log, view, now, seek, nameOf }: { log: DamageLog; view: Damag
   return (
     <Section title={t('damage.out.title')}>
       {!followed ? (
-        <div className="dmg-hint">{t(log.partStates ? 'damage.out.notFollowed' : 'damage.out.old')}</div>
+        <div className="dmg-hint">{t(log.game === 'wot' && !log.moduleRows.length ? 'damage.out.tankNone' : log.partStates ? 'damage.out.notFollowed' : 'damage.out.old')}</div>
       ) : view.outages.length === 0 ? (
         <div className="dmg-hint">{t('damage.out.none')}</div>
       ) : (

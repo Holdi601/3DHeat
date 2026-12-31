@@ -935,7 +935,8 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   const partStates = !!find(d, ['moduleState']);
   const followed = new Set<number>(moduleRowsBy.keys());
   for (const e of events) if (e.partsKnown || (wows && partStates)) followed.add(e.victimPerson);
-  if (wot && partStates) for (const p of recorder) followed.add(p);
+  // No row at all: nothing was hit, or this game version's replays do not say. The file does not tell which.
+  if (wot && moduleRows.length) for (const p of recorder) followed.add(p);
   followed.delete(-1);
   return { events, notes: keptNotes, byVictim, byAttacker, notesBy, byRow, moduleRows, moduleRowsBy, game, has, followed, partStates };
 }

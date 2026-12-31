@@ -121,6 +121,14 @@ describe('World of Tanks: the own tank', () => {
     expect(log.events[0]).toMatchObject({ amount: 390, healthAfter: 1000, knockedOut: ['track_l', 'crew_3'], damaged: ['module_25'] });
   });
 
+  it('without any row of a part it is not said that nothing was hit', () => {
+    const none = dataset([
+      { time: 0, event: 'position', ...me, partName: '', moduleState: '' },
+      { time: 10, event: 'struck', ...me, other: 'Foxtrot', value: 390 },
+    ]);
+    expect(damageLogOf(Object.assign(none, { metresPerUnit: 1 })).followed.size).toBe(0);
+  });
+
   it('says when it could not drive, and what is out now', () => {
     const p = person(d, 'M');
     expect([...log.followed]).toEqual([p]);
