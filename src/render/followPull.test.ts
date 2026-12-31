@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { FollowPull, PULL_MARGIN_M, PULL_MIN_M, clearDistance } from './followPull';
 import { Inspector } from './inspector';
 import type { ModelLevel } from './level';
-import { levelIndexBuffers, prebuiltIndex, runToEnd, surfaceIndexSteps, type LevelIndexHolder } from './levelIndex';
+import { turnedLevel } from '../state/levelFit';
+import { indexArrived, indexToSend, levelIndexBuffers, prebuiltIndex, runToEnd, surfaceIndexSteps, type LevelIndexHolder } from './levelIndex';
 
 describe('the follow camera pulled in front of a wall', () => {
   it('stays where it was set while nothing is in the way', () => {
@@ -145,14 +146,14 @@ describe('the line from the unit to the camera, on the level', () => {
     const level = room();
     const index = runToEnd(surfaceIndexSteps({ vertices: level.vertices.slice(), indices: level.indices.slice(), structureIndices: level.structureIndices!.slice() }));
     expect(levelIndexBuffers(index).length).toBeGreaterThan(2);
-    const holder: LevelIndexHolder = { index: null, vertexCount: level.vertices.length };
+    const holder: LevelIndexHolder = { index: null };
     const withIndex = { ...level, lineIndex: holder } as ModelLevel;
     const inspector = new Inspector();
     inspector.setLevel(withIndex);
     // Not arrived yet: nothing to ask (the page's own build is started meanwhile).
     expect(inspector.firstSolid(0, 0.9, 0, 0, 2, 10)).toBeNull();
     // Arrived: the very next question meets the wall, with no idle time in between.
-    holder.index = index;
+    holder.index = indexArrived(indexToSend(index), level);
     expect(inspector.firstSolid(0, 0.9, 0, 0, 2, 10)).toBeCloseTo(0.5, 3);
     // A replay's struck parts make a new level object over the same vertices: it keeps the index.
     const struck = { ...withIndex, indices: level.indices.slice() } as ModelLevel;
@@ -161,6 +162,8 @@ describe('the line from the unit to the camera, on the level', () => {
     expect(again.firstSolid(0, 0.9, 0, 0, 2, 10)).toBeCloseTo(0.5, 3);
     // An index made for other vertices is never taken.
     expect(prebuiltIndex({ vertices: new Float32Array(6), lineIndex: holder })).toBeNull();
+    // Nor by a level turned or sized since: as many vertices, elsewhere (its clicks met the surface as it was before).
+    expect(prebuiltIndex(turnedLevel(withIndex, { turn: true, scale: 1 }))).toBeNull();
   });
 
   it('the model worker sends the index after the level, and the loader hands it on', () => {

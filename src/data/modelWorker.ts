@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { distinctShapes, type LevelPlants } from '../render/plants';
+import { distinctShapes, type LevelPlants, type PlantShape } from '../render/plants';
 import { buildWireframe, classifyParts, setOfPart, splitByClass, type PartClass } from './classify';
 import { blendImageUvs, blendTable, buildAtlas, type BuiltAtlas } from './atlas';
 import { joinPlantUvs, splitPlantUvs } from './plantAtlas';
@@ -12,8 +12,8 @@ import { buffersIn } from './transferables';
 import { takeApart, type Hole } from './bufferPieces';
 import { shapeHash } from './shapeHash';
 import { packParts, partBuffers, type PackedParts } from './partTable';
-import { placedSurfaceSteps, type ModelLevel } from '../render/level';
-import { levelIndexBuffers, runToEnd, surfaceIndexSteps, type LevelIndex } from '../render/levelIndex';
+import { indexToSend, levelIndexBuffers, runToEnd, surfaceIndexSteps, type LevelIndex } from '../render/levelIndex';
+import { placedGridSteps, placedShapeSteps, shapesToIndex } from '../render/placedPick';
 
 /**
  * Model parsing, classification and simplification, off the main thread.
@@ -405,14 +405,15 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest | ModelNext>) => {
       );
       return;
     }
-    // The surface index's own copy of what it needs, the placed structures in it (`placedSurfaceSteps`), made before
-    // the level's arrays go to the page; the grids over it after, while the page already draws the level.
-    const own = { kind: 'model', vertices: packed.vertices, indices: groundIndices, structureIndices, waterIndices, navIndices, plants: raw.plants ?? null } as unknown as ModelLevel;
-    const placed = runToEnd(placedSurfaceSteps(own));
+    // The surface index's own copies of what it needs, made before the level's arrays go to the page; the grids over
+    // them after, while the page already draws the level. The placements are too many to copy: sorted before.
+    const plants = raw.plants ?? null;
+    const placedIndex = runToEnd(placedGridSteps(plants));
+    const placedShapes = placedIndex && plants ? copiesOf(shapesToIndex(placedIndex, plants)) : [];
     const forIndex = {
-      vertices: placed === own ? packed.vertices.slice() : placed.vertices,
+      vertices: packed.vertices.slice(),
       indices: groundIndices.slice(),
-      structureIndices: placed === own ? structureIndices.slice() : (placed.structureIndices ?? new Uint32Array(0)),
+      structureIndices: structureIndices.slice(),
       waterIndices: waterIndices.slice(),
       navIndices: navIndices.slice(),
     };
@@ -470,12 +471,23 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest | ModelNext>) => {
         ]),
       ],
     );
-    const index = runToEnd(surfaceIndexSteps(forIndex));
+    const own = runToEnd(surfaceIndexSteps(forIndex));
+    if (placedIndex && plants) runToEnd(placedShapeSteps(placedIndex, placedShapes));
+    const index = indexToSend({ ...own, placed: placedIndex && plants && { index: placedIndex, plants } });
     post({ id, kind: 'index', index }, levelIndexBuffers(index));
   } catch (err) {
     post({ id, kind: 'error', message: errorMsg(err) });
   }
 };
+
+/** The shapes' vertices and indices once more, one that several share still shared. */
+function copiesOf(shapes: (PlantShape | null)[]): (Pick<PlantShape, 'vertices' | 'indices'> | null)[] {
+  const copies = new Map<PlantShape, Pick<PlantShape, 'vertices' | 'indices'>>();
+  return shapes.map((s) => {
+    if (s && !copies.has(s)) copies.set(s, { vertices: s.vertices.slice(), indices: s.indices.slice() });
+    return s && copies.get(s)!;
+  });
+}
 
 /** `a` with `b` behind it in one store of their own: the one they lie in already, or a new one. */
 function laidTogether(a: Uint32Array, b: Uint32Array): Uint32Array {

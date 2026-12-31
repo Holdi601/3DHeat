@@ -12,8 +12,9 @@ import { turnedLevel } from '../state/levelFit';
 import { modelLevelFrom } from '../ui/panels/LevelPanel';
 import { surfacedLevel } from '../ui/panels/levelSurfaces';
 import { movedPlants } from '../ui/worldPlacement';
-import { levelStructureTriangles, placedSurfaceSteps, plantStructuresColoured, structureDraw, type ModelLevel } from './level';
+import { levelStructureTriangles, plantStructuresColoured, structureDraw, type ModelLevel } from './level';
 import { onlyIndicesChanged, onlyTexturesChanged } from './levelIndices';
+import { placedSurfaceSteps } from './placedFlat.testkit';
 import { distinctShapes, plantKindOf, PLANT_FLOATS, PLANT_X, PLANT_Y, PLANT_Z, type LevelPlants } from './plants';
 
 const town = (o: Parameters<typeof townLevel>[0] = {}) => {

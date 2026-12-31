@@ -6,7 +6,7 @@ import { msg as message, say } from './msg';
 import type { Breakables } from './breakables';
 import type { MirroredGame } from './frames';
 import type { LevelPlants } from '../render/plants';
-import type { LevelIndexHolder } from '../render/levelIndex';
+import { indexArrived, type LevelIndexHolder } from '../render/levelIndex';
 import { unpackParts } from './partTable';
 import { rememberShape } from './shapeHash';
 
@@ -139,10 +139,12 @@ export class ModelLoader {
       this.active = { id, resolve, reject, onProgress };
       // The level's surface index, a little after the level: put in its holder, then the worker is done.
       let holder: LevelIndexHolder | null = null;
+      let level: Parameters<typeof indexArrived>[1] | null = null;
       worker.onmessage = (ev: MessageEvent<ModelResponse>) => {
         const msg = ev.data;
         if (msg.kind === 'index') {
-          if (holder && msg.id === id) holder.index = msg.index;
+          if (holder && level && msg.id === id) holder.index = indexArrived(msg.index, level);
+          level = null;
           worker.terminate();
           if (this.indexWorker === worker) this.indexWorker = null;
           return;
@@ -163,7 +165,8 @@ export class ModelLoader {
         if (msg.kind === 'done' && msg.holes) putTogether(msg.holes.map((h) => (h.holder ? h : { ...h, holder: msg })) as Hole[], pieces);
         // A level read whole: its worker goes on to make the surface index; otherwise it is done.
         if (msg.kind === 'done' && !msg.sameShape && msg.vertices.length > 0) {
-          holder = { index: null, vertexCount: msg.vertices.length };
+          holder = { index: null };
+          level = { vertices: msg.vertices, indices: msg.groundIndices, structureIndices: msg.structureIndices, waterIndices: msg.waterIndices, navIndices: msg.navIndices, plants: msg.plants };
           this.indexWorker?.terminate();
           this.indexWorker = worker;
         } else worker.terminate();

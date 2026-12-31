@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Inspector } from './inspector';
-import { placedSurfaceSteps, type ModelLevel } from './level';
+import type { ModelLevel } from './level';
 import { buildPlants, PLANT_FLOATS, plantPlacement, type PlantShape } from './plants';
 
 /** A pyramid `h` tall on a 2 x 2 base: a stand-in building. */
@@ -52,25 +52,6 @@ const run = <T>(g: Generator<unknown, T, unknown>): T => {
 };
 
 describe('placed structures in the level surface (clicks, objectives, labels)', () => {
-  it('adds each placed structure in its finest shape after the level own vertices, not the plants', () => {
-    const level = town();
-    const s = run(placedSurfaceSteps(level));
-    expect(s).not.toBe(level);
-    expect(Array.from(s.vertices.subarray(0, level.vertices.length))).toEqual(Array.from(level.vertices));
-    expect(s.indices).toBe(level.indices);
-    // Two houses of 4 triangles each; the tree is not a structure.
-    expect(s.structureIndices!.length).toBe(2 * 12);
-    expect(s.vertices.length).toBe(level.vertices.length + 2 * 5 * 6);
-    const apex = (i: number) => Array.from(s.vertices.subarray(i * 6, i * 6 + 3)).map((x) => +x.toFixed(4));
-    const apexes = [];
-    for (let i = 4; i < s.vertices.length / 6; i++) if (s.vertices[i * 6 + 1] > 9) apexes.push(apex(i));
-    expect(apexes).toEqual(expect.arrayContaining([[20, 10, 20], [60, 25, 60]]));
-    // The same level gives the same surface; a level without placed structures is its own.
-    expect(run(placedSurfaceSteps(level))).toBe(s);
-    const bare = town(false);
-    expect(run(placedSurfaceSteps(bare))).toBe(bare);
-  });
-
   it('the objectives meet a placed roof, and the ground under it', () => {
     const inspector = new Inspector();
     inspector.setLevel(town());

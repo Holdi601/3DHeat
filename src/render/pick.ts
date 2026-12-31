@@ -425,6 +425,8 @@ export function raycastSurface(
   ray: Ray,
   maxT = Infinity,
   accept: ((x: number, y: number, z: number) => boolean) | null = null,
+  /** As `accept`, by the ray's length to the hit and the triangle's id. */
+  acceptTriangle: ((t: number, id: number) => boolean) | null = null,
 ): SurfaceHit | null {
   const { origin: o, dir: d } = ray;
   let best = maxT;
@@ -447,6 +449,7 @@ export function raycastSurface(
       // Geometry the view is not drawing - sliced away, or past the distance
       // cull - is not there to click, and the ray goes on through it.
       if (accept && !accept(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t)) return;
+      if (acceptTriangle && !acceptTriangle(t, id)) return;
       best = t;
       bestId = id;
     }
