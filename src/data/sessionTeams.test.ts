@@ -238,13 +238,15 @@ describe("the side of each person", () => {
       const g = findEngagements(d);
       for (;;) {
         const r = g.next();
-        if (r.done)
-          return Object.fromEntries(
-            r.value.exchanges.map((x) => [
-              `${d.personLabels[x.a]}-${d.personLabels[x.b]}`,
-              x.byA + x.byB,
-            ]),
-          );
+        if (r.done) {
+          // A pair has one in each session they fought in.
+          const hits: Record<string, number> = {};
+          for (const x of r.value.exchanges) {
+            const pair = `${d.personLabels[x.a]}-${d.personLabels[x.b]}`;
+            hits[pair] = (hits[pair] ?? 0) + x.byA + x.byB;
+          }
+          return hits;
+        }
       }
     };
     const d = load(CS2);
