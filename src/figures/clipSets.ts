@@ -96,12 +96,14 @@ export function personClipsHere(name: string): boolean {
   return !!clipSource(name)?.skin && !!builds(name)?.person;
 }
 
-/** What to draw a build of a figure as, and where its poses are; null: not (yet) with its own clips. Asks for what is missing. */
-export function clipsFor(name: string, drawn: Template): { mesh: FigureMesh; set: PoseSet; base: number } | null {
+/**
+ * What to draw a build of a figure as (the finest and the tiniest have no clips: then as `like`), and where its poses are; null: not (yet) with its own clips. Asks for what is missing.
+ */
+export function clipsFor(name: string, drawn: Template, like: Template = drawn): { mesh: FigureMesh; set: PoseSet; base: number } | null {
   if (sources.size === 0 || clipSource(name)?.skin) return null;
   const b = builds(name);
   if (!b?.set) return null;
-  const mesh = b.meshes.get(drawn);
+  const mesh = b.meshes.get(drawn) ?? b.meshes.get(like);
   if (!mesh) return null;
   const base = poseStore.baseOf(b.set);
   return base < 0 ? null : { mesh, set: b.set, base };

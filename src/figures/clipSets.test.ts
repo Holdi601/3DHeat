@@ -36,6 +36,8 @@ describe('figures with their own clips', () => {
     expect(clipsFor(NAME, build)).toMatchObject({ mesh, base: 0 });
     // A build with no mesh of its own (the tiny one) moves as built.
     expect(clipsFor(NAME, {} as Template)).toBeNull();
+    // The finest build, close to the camera, has none of its own: moved as the full one, not by the built walk.
+    expect(clipsFor(NAME, {} as Template, build)).toMatchObject({ mesh, base: 0 });
   });
 
   it('is asked for again after it was let go', () => {

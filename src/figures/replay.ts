@@ -1037,9 +1037,9 @@ export class FigureReplay {
    * A figure moved by its own clips (`clipSets.ts`): the mesh and words to draw now; null: its built movement (no
    * clips, not on the GPU yet, or none for this moment). Of the playhead alone, as `personWords`.
    */
-  private ownClips(d: Dataset, row: number, kind: string, drawn: Template, fr: Frame3, size: number, time: number | undefined): { mesh: FigureMesh; words: ReturnType<typeof clipWords> } | null {
+  private ownClips(d: Dataset, row: number, kind: string, drawn: Template, like: Template, fr: Frame3, size: number, time: number | undefined): { mesh: FigureMesh; words: ReturnType<typeof clipWords> } | null {
     if (row < 0 || !d.personId || time === undefined) return null;
-    const clips = clipsFor(kind, drawn);
+    const clips = clipsFor(kind, drawn, like);
     if (!clips) return null;
     const id = d.personId[row];
     const units = unitsPerMetreOf(d);
@@ -1586,7 +1586,7 @@ export class FigureReplay {
       const alpha = swap ? whole * swap.model : whole;
       let standInDrawn = !swap;
       let limbs: Limbs | undefined;
-      const own = this.cpuPlace || o.clips === false ? null : (this.ownPerson(d, row, kind!, drawn, level >= 2 ? (t.far?.() ?? t) : t, level >= 2, fr, o.scale, o.time, aim) ?? this.ownClips(d, row, kind!, drawn, fr, o.scale, o.time));
+      const own = this.cpuPlace || o.clips === false ? null : (this.ownPerson(d, row, kind!, drawn, level >= 2 ? (t.far?.() ?? t) : t, level >= 2, fr, o.scale, o.time, aim) ?? this.ownClips(d, row, kind!, drawn, level >= 2 ? (t.far?.() ?? t) : t, fr, o.scale, o.time));
       if (this.cpuPlace) placeFrame(this.tris, drawn, fr, scale, shown);
       else if (own) {
         const level0 = relativeFrame(fr, o.origin);
