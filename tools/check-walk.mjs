@@ -108,6 +108,10 @@ try {
       };
       const fr = e.figureReplay;
       const idx = end(personRowsSteps(d));
+      // Only a person's own places: a shot's row has the muzzle's, which is no step.
+      const { positionRows } = await import('/src/figures/motion.ts');
+      const places = positionRows(d);
+      const theirs = (r) => !places.own || places.own[places.ids(r)] === 1;
       const cols = postureColumns(d);
       const acts = actionsOf(d);
       const wcol = weaponCodes(d.attrs.find((a) => /^weapon_?(state|pose)$/i.test(a.name)));
@@ -142,7 +146,7 @@ try {
         const rows = [];
         for (let k = a; k < b; k++) {
           const r = idx.rows[k];
-          if (Number.isFinite(d.px[r]) && (!rows.length || d.time[r] - d.time[rows[rows.length - 1]] > 1e-3)) rows.push(r);
+          if (theirs(r) && Number.isFinite(d.px[r]) && (!rows.length || d.time[r] - d.time[rows[rows.length - 1]] > 1e-3)) rows.push(r);
         }
         // Nor who never looks anywhere: doors and things on the ground.
         if (rows.length < 20 || (d.yaw && !rows.some((r) => Number.isFinite(d.yaw[r])))) continue;
@@ -152,6 +156,9 @@ try {
         people.push({ p, kind, person: !!t?.person || /person/.test(JSON.stringify(t?.domain ?? '')) });
         const tr = end(trackSteps(d, cols, { rows, from: 0, to: rows.length }, 0.9, p));
         const t0 = d.time[rows[0]];
+        // A recording may have a place a second only (Arma 3): out of sight is where one is missing.
+        const steps = rows.slice(1).map((r, i) => d.time[r] - d.time[rows[i]]).sort((a, b) => a - b);
+        const apart = Math.max(0.3, 1.5 * steps[steps.length >> 1]);
         const t1 = d.time[rows[rows.length - 1]];
         const yawAt = (s) => {
           let lo = 0;
@@ -174,7 +181,7 @@ try {
           const even = 1 - (hi - lo) / Math.max(0.5, hi);
           const [y, row] = yawAt(s);
           // Between two rounds, or where they are out of sight, there is nothing to see.
-          if ([-0.5, -0.25, 0, 0.25, 0.5].some((o) => s + o - d.time[yawAt(s + o)[1]] > 0.3)) continue;
+          if ([-0.5, -0.25, 0, 0.25, 0.5].some((o) => s + o - d.time[yawAt(s + o)[1]] > apart)) continue;
           const turn = Math.abs(((yawAt(s + 0.4)[0] - yawAt(s - 0.4)[0] + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
           const up = m.level < 0.2;
           const fwd = Math.abs(m.legs) < 0.4 && !back;
