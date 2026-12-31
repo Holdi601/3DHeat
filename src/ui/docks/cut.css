@@ -76,11 +76,34 @@
   visibility: hidden;
 }
 
+/* DESIGN.md RA-4: at rest it is the mock's button, icon over word in a frame, and a map without floors keeps the whole
+   bar at one place under the tool rail's tools on every tab, open or not, so it never moves under the pointer. */
+.cut-bar.flat {
+  top: var(--cut-flat-top, 168px);
+  transform: none;
+}
+
+.cut-head .cut-icon {
+  display: none;
+}
+
 .cut-bar.rest.flat:not(:hover, :focus-within) > .cut-head > span {
-  padding: 3px 7px;
-  border-radius: 5px;
-  background: rgba(8, 9, 11, 0.7);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 40px;
+  padding: 6px 5px 5px;
+  border-radius: 7px;
+  background: rgba(8, 9, 11, 0.78);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   color: var(--cut-ink);
+  font-size: 10.5px;
+  line-height: 1;
+}
+
+.cut-bar.rest.flat:not(:hover, :focus-within) .cut-head .cut-icon {
+  display: block;
 }
 
 @media (max-width: 1499px) {

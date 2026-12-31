@@ -12,6 +12,8 @@ const PATHS = {
   vehicle: 'M3 15l2-5h14l2 5v3H3v-3Zm4-5 1.5-4h7L17 10M7 18v2m10-2v2',
   // The earth seen a little from above (World map tab): the parallels bow, so it reads as a 3D ball, not a flat web icon.
   globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3.3 10.2c5.3 2.4 12.1 2.4 17.4 0M4.6 16.3c4.4 1.9 10.4 1.9 14.8 0M12 3c2.4 2.6 3.6 5.6 3.6 9s-1.2 6.4-3.6 9c-2.4-2.6-3.6-5.6-3.6-9S9.6 5.6 12 3Z',
+  // Three sheets on each other: the Cut, which takes layers of a map away (DESIGN.md RA-4).
+  layers: 'M12 4 3 8.5l9 4.5 9-4.5L12 4ZM3 12.5l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5-2 4.5 4.5',
   // A letter with something to say: a report to the developer.
   report: 'M4 5h16v11h-8l-5 4v-4H4V5Zm8 2.8v4M12 14v.1',

@@ -55,3 +55,14 @@ describe('the More row of the cut bar (DESIGN.md R3-1)', () => {
     expect(src).toContain('{(eye || more) && <WallsButton />}');
   });
 });
+
+describe('the small Cut button (DESIGN.md RA-4)', () => {
+  it('is an icon over its word in a frame, at one place on a map without floors, open or not', () => {
+    const css = readFileSync(new URL('./cut.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\.cut-bar\.flat \{\s*top: var\(--cut-flat-top, 168px\);\s*transform: none;/);
+    expect(css).toMatch(/\.cut-bar\.rest\.flat:not\(:hover, :focus-within\) > \.cut-head > span \{[^}]*flex-direction: column;[^}]*box-shadow: inset 0 0 0 1px/);
+    expect(css).toMatch(/\.cut-bar\.rest\.flat:not\(:hover, :focus-within\) \.cut-head \.cut-icon \{\s*display: block;/);
+    const src = readFileSync(new URL('./CutBar.tsx', import.meta.url), 'utf8');
+    expect(src).toContain('<Icon name="layers" size={15} className="cut-icon" />');
+  });
+});
