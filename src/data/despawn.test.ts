@@ -93,6 +93,18 @@ describe('things leave when their data does', () => {
     expect(shown(19)).toEqual([0, 1]);
   });
 
+  // Real Tacview recordings, 2026-12-31: every aircraft shot down hung in the air where it was hit until the end of the
+  // recording: at its last instant the file has "Removed" and then "death", and only the last row was asked.
+  it('ends who was removed and killed at the same instant, in whatever order the rows are', () => {
+    const last = (p: number, ...events: string[]): Row[] => [...track(p, 0, 5, 0.1), ...events.map((event) => ({ p, t: 5, event }))];
+    const d = dataset([...track(0, 0, 20, 0.1), ...last(1, 'Removed', 'death'), ...last(2, 'damage', 'Removed', 'damage', 'death'), ...last(3, 'damage', 'death')], 4);
+    expect(Array.from(endsOf(d).end).map((t) => (t === Infinity ? t : Math.round(t)))).toEqual([Infinity, 5, 5, Infinity]);
+    const shown = shownAt(d);
+    expect(shown(4)).toEqual([0, 1, 2, 3]);
+    // Killed without being removed: its data does not say it is gone.
+    expect(shown(5.1)).toEqual([0, 3]);
+  });
+
   // User test 2026-12-20 (War Thunder, Match replay playing): a released bomb stood frozen in the sky over the town
   // for the rest of the match - the data ends its units with despawn rows, and a bomb's fall ended without one.
   it('ends a munition shortly after its last row even where the data ends things with end rows', () => {

@@ -164,10 +164,15 @@ export function endsOf(d: Dataset): Ends {
           continue;
         }
       }
-      if (removed && evIds && removed[evIds(last)]) {
-        end[p] = time[last];
-        hold[p] = 0;
-        continue;
+      // Its removal, anywhere among the rows of its last instant: who was shot down has their death written after it.
+      if (removed && evIds) {
+        let k = b - 1;
+        while (k > a && !removed[evIds(idx.rows[k])] && time[idx.rows[k - 1]] === time[last]) k--;
+        if (removed[evIds(idx.rows[k])]) {
+          end[p] = time[last];
+          hold[p] = 0;
+          continue;
+        }
       }
       if (explicit && !(munition && munition[p])) {
         hold[p] = Infinity;
