@@ -1353,13 +1353,16 @@ ${TILE_VS}
 // Painted ground's layer weights (ModelLevel.uvBlend), normalised bytes; the constant 0 on a mesh without.
 layout(location = 5) in vec4 aBlend;
 uniform mat4 uViewProj;
+uniform vec3 uCameraPos;
 out vec3 vNormal;
 out vec3 vWorld;
+out vec3 vNear;
 out vec3 vColour;
 out vec2 vUv;
 void main() {
   vNormal = aNormal;
   vWorld = aPos;
+  vNear = aPos - uCameraPos;
   vColour = aColour;
   vUv = aUv;
   vTile = tileRect(aTile);
@@ -1399,6 +1402,9 @@ export const MESH_FS = `#version 300 es
 precision highp float;
 in vec3 vNormal;
 in vec3 vWorld;
+// The position as seen from the camera. The derivatives are taken from it: 850 km from a map's middle a float32
+// steps 6 cm, a pixel near the camera spans 2 mm, and a face's normal from vWorld was noise (black dots).
+in vec3 vNear;
 in vec3 vColour;
 in vec2 vUv;
 in vec4 vTile;
@@ -1431,8 +1437,8 @@ ${SURFACE_GLSL}
 void main() {
   // Derivatives first, before anything can discard. A discarded fragment stops
   // contributing to its quad, and its neighbours' derivatives go with it.
-  vec3 dp1 = dFdx(vWorld);
-  vec3 dp2 = dFdy(vWorld);
+  vec3 dp1 = dFdx(vNear);
+  vec3 dp2 = dFdy(vNear);
   vec3 faceRaw = cross(dp1, dp2);
   vec2 duv1 = dFdx(vUv);
   vec2 duv2 = dFdy(vUv);
@@ -1470,10 +1476,6 @@ ${CULL_TEST}
     // pixel. Exact, free, and needs no second copy of the geometry — the
     // alternative is splitting every shared vertex, which quadruples a level's
     // vertex buffer to say something the rasteriser already knows.
-    //
-    // Precision is not the problem it looks like at these coordinates: a level
-    // spans +/-185,000cm, where a float32 step is 0.016cm, and one pixel of a
-    // wall ten metres away spans 0.8cm. Fifty steps to work with.
     float len = length(faceRaw);
     if (len > 1e-9) {
       // Oriented by the smooth normal, because the sign of that cross product
@@ -1489,7 +1491,7 @@ ${CULL_TEST}
   // out in dark triangles through the front.
   if (uTexture > 1.5 && dot(n, uCameraPos - vWorld) < 0.0) n = -n;
   // Ground seen from below is a ceiling (MESH_WGSL, webgpu/shaders.ts).
-  if (uFresnel <= 0.0 && uTexture < 1.5 && dot(faceRaw, n) * dot(faceRaw, uCameraPos - vWorld) < 0.0) n = -n;
+  if (uFresnel <= 0.0 && uTexture < 1.5 && dot(faceRaw, n) * dot(faceRaw, -vNear) < 0.0) n = -n;
   // The texture's normal, roughness and metal (SURFACE_GLSL), where the level has them and a pixel is near enough.
   vec4 surf = vec4(0.5, 0.5, 1.0, 0.0);
   float sw = 0.0;
@@ -1570,7 +1572,7 @@ ${CULL_TEST}
   // A thin shade round the follow cut where it goes through a surface, so the hole reads as cut, not as missing.
   outColor.rgb *= 1.0 - ${FOLLOW_CUT_RIM_SHADE} * followEdge(vWorld, max(length(dp1), length(dp2)));
   // Seen from behind, by the flat face: a corner's smooth normal turns away before its faces do.
-  bool behind = dot(faceRaw, vNormal) * dot(faceRaw, uCameraPos - vWorld) < 0.0;
+  bool behind = dot(faceRaw, vNormal) * dot(faceRaw, -vNear) < 0.0;
   // The open roofs from above: a plan, not a haze of see-through walls (planLook.ts).
   if (planned()) {
     outColor = vec4(planShade(vWorld, n, behind), uOpacity * cutFade);
@@ -1945,6 +1947,7 @@ uniform vec4 uPalette[16];
 uniform float uSide;
 out vec3 vNormal;
 out vec3 vWorld;
+out vec3 vNear;
 out vec3 vColour;
 out vec2 vUv;
 out vec4 vTile;
@@ -1984,7 +1987,8 @@ void main() {
   uint cls = texelFetch(uClasses, ivec3(ivec2(round(q)), layer), 0).r;
   vColour = uPalette[int(min(cls, 15u))].rgb;
   vec3 world = vec3(aA.x + gm.x * aA.z, h, aA.y + gm.y * aA.z);
-  if (aGrid.z > 0.5) world.y -= aA.w;
+  vNear = vec3((aA.x - uCameraPos.x) + gm.x * aA.z, h - uCameraPos.y, (aA.y - uCameraPos.z) + gm.y * aA.z);
+  if (aGrid.z > 0.5) { world.y -= aA.w; vNear.y -= aA.w; }
   vWorld = world;
   vUv = vec2(-1.0);
   vTile = vec4(0.0);
@@ -2007,8 +2011,10 @@ layout(location = 5) in vec4 aR0;
 layout(location = 6) in vec4 aR1;
 layout(location = 7) in vec4 aR2;
 uniform mat4 uViewProj;
+uniform vec3 uCameraPos;
 out vec3 vNormal;
 out vec3 vWorld;
+out vec3 vNear;
 out vec3 vColour;
 out vec2 vUv;
 out vec4 vTile;
@@ -2017,6 +2023,7 @@ void main() {
   vec3 world = vec3(dot(aR0.xyz, aCorner) + aR0.w, dot(aR1.xyz, aCorner) + aR1.w, dot(aR2.xyz, aCorner) + aR2.w);
   vNormal = normalize(vec3(dot(aR0.xyz, aNormal), dot(aR1.xyz, aNormal), dot(aR2.xyz, aNormal)) + vec3(0.0, 1e-6, 0.0));
   vWorld = world;
+  vNear = vec3(dot(aR0.xyz, aCorner) + (aR0.w - uCameraPos.x), dot(aR1.xyz, aCorner) + (aR1.w - uCameraPos.y), dot(aR2.xyz, aCorner) + (aR2.w - uCameraPos.z));
   vColour = vec3(0.75);
   vUv = vec2(-1.0);
   vTile = vec4(0.0);
@@ -2061,8 +2068,10 @@ layout(location = 5) in vec4 aRow0;
 layout(location = 6) in vec4 aRow1;
 layout(location = 7) in vec4 aRow2;
 uniform mat4 uViewProj;
+uniform vec3 uCameraPos;
 out vec3 vNormal;
 out vec3 vWorld;
+out vec3 vNear;
 out vec3 vColour;
 out vec2 vUv;
 void main() {
@@ -2070,6 +2079,7 @@ void main() {
   // Through the same rows and made unit again: exact for a turn and an even size, close for a stretched rock.
   vNormal = normalize(vec3(dot(aRow0.xyz, aNormal), dot(aRow1.xyz, aNormal), dot(aRow2.xyz, aNormal)) + vec3(0.0, 1e-6, 0.0));
   vWorld = world;
+  vNear = vec3(dot(aRow0.xyz, aPos) + (aRow0.w - uCameraPos.x), dot(aRow1.xyz, aPos) + (aRow1.w - uCameraPos.y), dot(aRow2.xyz, aPos) + (aRow2.w - uCameraPos.z));
   vColour = aColour;
   vUv = aUv;
   vTile = tileRect(aTile);

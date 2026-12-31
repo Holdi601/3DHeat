@@ -283,6 +283,9 @@ struct MeshOut {
   @location(4) @interpolate(flat) tile : vec4<f32>,
   // Painted ground's layer weights (a blend set's tile only); 0 elsewhere.
   @location(5) weights : vec4<f32>,
+  // The position as seen from the camera. The derivatives are taken from it: 850 km from a map's middle a float32
+  // steps 6 cm, a pixel near the camera spans 2 mm, and a face's normal from 'world' was noise (black dots).
+  @location(6) near : vec3<f32>,
 };
 
 @vertex
@@ -302,6 +305,7 @@ fn vsMesh(
   var out : MeshOut;
   out.normal = normal;
   out.world = position;
+  out.near = position - u.camera.xyz;
   out.colour = meshColour(colour);
   out.uv = meshUv(uv);
   out.tile = meshTile(tile);
@@ -369,8 +373,8 @@ fn cutLine(p : vec3<f32>, perPixel : vec3<f32>) -> f32 {
 fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
   // Derivatives first, unconditionally: they are only defined in uniform
   // control flow, and everything below this point can discard.
-  let dp1 = dpdx(in.world);
-  let dp2 = dpdy(in.world);
+  let dp1 = dpdx(in.near);
+  let dp2 = dpdy(in.near);
   let faceRaw = cross(dp1, dp2);
   let duv1 = dpdx(in.uv);
   let duv2 = dpdy(in.uv);
@@ -424,7 +428,7 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
   }
   // Ground seen from below is a ceiling: lit as the floor it is above, a room's ceiling was the brightest thing in it.
   // By the flat face: a hill's smooth normals turn away from the camera a little before its faces do.
-  if (u.tint.w <= 0.0 && u.cullCfg.w < 1.5 && dot(faceRaw, n) * dot(faceRaw, u.camera.xyz - in.world) < 0.0) {
+  if (u.tint.w <= 0.0 && u.cullCfg.w < 1.5 && dot(faceRaw, n) * dot(faceRaw, -in.near) < 0.0) {
     n = -n;
   }
   // The texture's normal, roughness and metal (levelSurface), where the level has them and a pixel is near enough.
@@ -507,7 +511,7 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
   // A thin shade round the follow cut where it goes through a surface, so the hole reads as cut, not as missing.
   shadeOut = shadeOut * (1.0 - 0.45 * followEdge(in.world, max(length(dp1), length(dp2))));
   // Seen from behind, by the flat face: a corner's smooth normal turns away before its faces do.
-  let behind = dot(faceRaw, in.normal) * dot(faceRaw, u.camera.xyz - in.world) < 0.0;
+  let behind = dot(faceRaw, in.normal) * dot(faceRaw, -in.near) < 0.0;
   // The open roofs from above: a plan, not a haze of see-through walls (planLook.ts).
   if (planned()) { return vec4<f32>(planShade(in.world, n, behind), u.cfg.z * fade); }
   // The inside of what the cut goes through (planLook.ts).
@@ -534,6 +538,7 @@ fn vsBox(
   let n = vec3<f32>(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal));
   out.normal = normalize(n + vec3<f32>(0.0, 1e-6, 0.0));
   out.world = world;
+  out.near = boxPoint(corner, r0 - vec4<f32>(0.0, 0.0, 0.0, u.camera.x), r1 - vec4<f32>(0.0, 0.0, 0.0, u.camera.y), r2 - vec4<f32>(0.0, 0.0, 0.0, u.camera.z));
   out.colour = vec3<f32>(0.75);
   out.uv = vec2<f32>(-1.0);
   out.tile = vec4<f32>(0.0);

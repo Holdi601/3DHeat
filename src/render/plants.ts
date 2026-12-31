@@ -1009,6 +1009,7 @@ fn vsPlant(
   // Through the same rows and made unit again: exact for a turn and an even size, close for a stretched rock.
   out.normal = normalize(vec3<f32>(dot(row0.xyz, normal), dot(row1.xyz, normal), dot(row2.xyz, normal)) + vec3<f32>(0.0, 1e-6, 0.0));
   out.world = world;
+  out.near = vec3<f32>(dot(row0.xyz, position) + (row0.w - u.camera.x), dot(row1.xyz, position) + (row1.w - u.camera.y), dot(row2.xyz, position) + (row2.w - u.camera.z));
   out.colour = meshColour(colour);
   out.uv = meshUv(uv);
   out.tile = meshTile(tile);
