@@ -1,10 +1,10 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useReducer, useRef } from 'react';
 import { domainOf, wrongForDomain } from './kindFields';
 import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { t } from '../../i18n';
-import { flightSeries, PARAM_BY_ID, paramKindIn, sampleIndex, valueAt, available, type FlightSeries } from '../../data/flight';
+import { flightSeries, flightSeriesReady, requestFlightSeries, PARAM_BY_ID, paramKindIn, sampleIndex, valueAt, available, type FlightSeries } from '../../data/flight';
 import { fieldName, formatValue } from './fields';
 import { useUnits } from '../../state/unitsStore';
 
@@ -62,7 +62,16 @@ export function TrackGraph({ person }: { person: number }) {
   const units = useUnits();
   const marker = useRef<SVGLineElement>(null);
   const readout = useRef<HTMLDivElement>(null);
-  const series = useMemo<FlightSeries | null>(() => (dataset ? flightSeries(dataset, person, session) : null), [dataset, person, session]);
+  // Worked out beside the page: a man's ten minutes at 120 rows a second took half a second here, at every pick.
+  const [, look] = useReducer((n: number) => n + 1, 0);
+  const ready = !!dataset && flightSeriesReady(dataset, person, session);
+  const series: FlightSeries | null = ready ? flightSeries(dataset, person, session) : null;
+  useEffect(() => {
+    if (dataset && !ready) requestFlightSeries(dataset, person, session);
+  }, [dataset, person, session, ready]);
+  useAnimationFrame(() => {
+    if (dataset && flightSeriesReady(dataset, person, session)) look();
+  }, !!dataset && !ready);
   const dom = dataset ? domainOf(dataset, person) : 'air';
   // As the card: no airspeed for who walks. What was picked for an aircraft stays picked for it.
   const has = useMemo(() => (series ? available(series).filter((id) => !wrongForDomain(id, dom)) : []), [series, dom]);

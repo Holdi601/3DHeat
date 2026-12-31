@@ -20,7 +20,7 @@
  */
 
 import type { AttributeColumn, Dataset } from '../../state/types';
-import { flightSeries, PARAM_BY_ID, type FlightSeries } from '../../data/flight';
+import { flightSeries, flightSeriesReady, requestFlightSeries, PARAM_BY_ID, type FlightSeries } from '../../data/flight';
 import { convertTo, unitOf, type ValueKind } from '../../units/format';
 import type { UnitPrefs } from '../../units/units';
 import { eventRows } from './replayData';
@@ -209,6 +209,20 @@ function attr(d: Dataset, name: string): AttributeColumn | undefined {
 function textAt(a: AttributeColumn | undefined, row: number): string {
   if (!a?.categories) return '';
   return a.categories[cell(a, row)] ?? '';
+}
+
+/** Whether every unit's series (`computeStats` reads them all) is worked out; asks for those that are not. */
+export function unitSeriesReady(d: Dataset, session: number): boolean {
+  let all = true;
+  for (const u of unitsOf(d).units) {
+    if (u.kind === 'weapon' || isRecording(d, u)) continue;
+    for (const p of u.persons) {
+      if (flightSeriesReady(d, p, session)) continue;
+      all = false;
+      requestFlightSeries(d, p, session);
+    }
+  }
+  return all;
 }
 
 /**
