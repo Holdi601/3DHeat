@@ -21,6 +21,7 @@
 
 import type { AttributeColumn, Dataset } from '../state/types';
 import { cell, rowReader } from '../data/packed';
+import { ANY_MATCH, whoseRows } from '../data/matchRows';
 
 /** The ranges' kinds, in the order the legend lists them. A torpedo's kind is `torpedo`, its name `torpedo:<ammo>`. */
 export const DATA_RANGE_KINDS = [
@@ -99,14 +100,21 @@ export interface RangeSpell {
 }
 
 export interface DataRangeSet {
-  /** Per person, its range rows in time order: each time a fitting was written, its ranges. */
-  byPerson: Map<number, { t: number; ranges: DataRange[] }[]>;
-  /** Per person, its consumables' working spells. */
+  /** How many persons there are: a unit is a person, of each match on its own where several are loaded (`unitOf`). */
+  persons: number;
+  /** Per unit, its range rows in time order: each time a fitting was written, its ranges. */
+  byUnit: Map<number, { t: number; ranges: DataRange[] }[]>;
+  /** Per unit, its consumables' working spells. */
   spells: Map<number, RangeSpell[]>;
-  /** The recording player's persons (`own` 1). */
+  /** The recording player's units (`own` 1). */
   own: Set<number>;
   /** Kinds any unit has, for the legend. */
   kinds: Set<DataRangeKind>;
+}
+
+/** Whose ranges a person's are in a match (`whoseRows`); the person themselves where the data is one. */
+export function unitOf(set: DataRangeSet, person: number, match: number): number {
+  return match === ANY_MATCH ? person : person + set.persons * match;
 }
 
 /** A range name's kind; null for one this viewer does not know. */
@@ -175,13 +183,13 @@ export function* dataRangeSteps(d: Dataset): Generator<void, DataRangeSet | null
   const ownCol = column(d, 'own');
   const own = ownCol ? (ownCol.kind === 'category' ? (r: number) => /^(1|true|yes)$/i.test(txt(ownCol)(r)) : (r: number) => cell(ownCol, r) > 0) : () => false;
   const time = d.time;
-  const pid = d.personId;
-  const out: DataRangeSet = { byPerson: new Map(), spells: new Map(), own: new Set(), kinds: new Set() };
+  const whose = d.personId ? whoseRows(d) : null;
+  const out: DataRangeSet = { persons: Math.max(1, d.personLabels?.length ?? 1), byUnit: new Map(), spells: new Map(), own: new Set(), kinds: new Set() };
   const ownSeen = new Set<number>();
   for (let r = 0; r < d.count; r++) {
     if ((r & (STEP - 1)) === STEP - 1) yield;
     const e = evIds(r);
-    const p = pid ? pid[r] : -1;
+    const p = whose ? whose.at(r) : -1;
     if (p >= 0 && ownCol && !ownSeen.has(p)) {
       ownSeen.add(p);
       if (own(r)) out.own.add(p);
@@ -206,8 +214,8 @@ export function* dataRangeSteps(d: Dataset): Generator<void, DataRangeSet | null
       continue;
     }
     out.kinds.add(kind);
-    const list = out.byPerson.get(p) ?? [];
-    if (!list.length) out.byPerson.set(p, list);
+    const list = out.byUnit.get(p) ?? [];
+    if (!list.length) out.byUnit.set(p, list);
     let at = list.find((x) => x.t === t);
     if (!at) {
       at = { t, ranges: [] };
@@ -221,7 +229,7 @@ export function* dataRangeSteps(d: Dataset): Generator<void, DataRangeSet | null
     if (same >= 0) at.ranges[same] = range;
     else at.ranges.push(range);
   }
-  for (const list of out.byPerson.values()) list.sort((a, b) => a.t - b.t);
+  for (const list of out.byUnit.values()) list.sort((a, b) => a.t - b.t);
   for (const list of out.spells.values()) list.sort((a, b) => a.from - b.from);
   return out;
 }
@@ -232,9 +240,9 @@ function push<T>(m: Map<number, T[]>, k: number, v: T): void {
   else m.set(k, [v]);
 }
 
-/** A unit's ranges at `t`: the fitting last written by then (its first before that). */
-export function rangesOf(set: DataRangeSet, person: number, t: number): DataRange[] {
-  const list = set.byPerson.get(person);
+/** A person's ranges at `t` of a match: the fitting last written by then (its first before that). */
+export function rangesOf(set: DataRangeSet, person: number, t: number, match = ANY_MATCH): DataRange[] {
+  const list = set.byUnit.get(unitOf(set, person, match));
   if (!list?.length) return [];
   let at = list[0];
   for (const x of list) if (x.t <= t) at = x;
@@ -245,8 +253,8 @@ export function rangesOf(set: DataRangeSet, person: number, t: number): DataRang
 export const isConsumable = (r: DataRange): boolean => Number.isFinite(r.seconds);
 
 /** The working spell of a consumable's range at `t`, or null when it is not working. */
-export function spellAt(set: DataRangeSet, person: number, r: DataRange, t: number): RangeSpell | null {
-  const list = set.spells.get(person);
+export function spellAt(set: DataRangeSet, person: number, r: DataRange, t: number, match = ANY_MATCH): RangeSpell | null {
+  const list = set.spells.get(unitOf(set, person, match));
   if (!list) return null;
   let found: RangeSpell | null = null;
   for (const s of list) {
@@ -264,15 +272,15 @@ export interface ActiveRange {
   left: number;
 }
 
-/** A unit's ranges shown at `t`: every range always there, a consumable's only while it works. */
-export function activeRanges(set: DataRangeSet, person: number, t: number): ActiveRange[] {
+/** A person's ranges shown at `t` of a match: every range always there, a consumable's only while it works. */
+export function activeRanges(set: DataRangeSet, person: number, t: number, match = ANY_MATCH): ActiveRange[] {
   const out: ActiveRange[] = [];
-  for (const r of rangesOf(set, person, t)) {
+  for (const r of rangesOf(set, person, t, match)) {
     if (!isConsumable(r)) {
       out.push({ range: r, metres: r.metres, left: NaN });
       continue;
     }
-    const s = spellAt(set, person, r, t);
+    const s = spellAt(set, person, r, t, match);
     if (s) out.push({ range: r, metres: Number.isFinite(s.metres) ? s.metres : r.metres, left: s.until - t });
   }
   return out;

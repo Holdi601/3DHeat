@@ -21,7 +21,8 @@ import { VIEW_ASPECT, VIEW_REACH, ViewFov, gameViewDistance } from './view';
 import { PASSIVE_SENSOR, RecordedRadars, gameSensors, sectorShape, sensorBands, sensorsFor, type SensorSpec } from './sensors';
 import { localRangesReady, localSight } from './local';
 import { slotsAt, withSlots } from './recorded';
-import { AIR_KINDS, DATA_RANGE_COLOURS, DataRangeReader, activeRanges, rangesOf, type DataRange, type DataRangeKind, type DataRangeSet } from './dataRanges';
+import { matchOfRow } from '../data/matchRows';
+import { AIR_KINDS, DATA_RANGE_COLOURS, DataRangeReader, activeRanges, rangesOf, unitOf, type DataRange, type DataRangeKind, type DataRangeSet } from './dataRanges';
 
 /** Counts the local catalogues' arrivals (`local.ts`): the units' weapons and sensors are worked out again. */
 let localStamp = 0;
@@ -138,11 +139,11 @@ export class RangeLayer {
     return this.recorded.step(d) || more;
   }
 
-  private weaponsOf(person: number, figure: string | null, vehicle: string): UnitWeapon[] {
-    const key = `${person}\u0001${figure ?? ''}\u0001${vehicle}`;
+  private weaponsOf(person: number, match: number, figure: string | null, vehicle: string): UnitWeapon[] {
+    const key = `${person}\u0001${match}\u0001${figure ?? ''}\u0001${vehicle}`;
     let w = this.weapons.get(key);
     if (!w) {
-      w = unitWeapons(figure, this.loadouts.of(person), RANGES, this.game, vehicle);
+      w = unitWeapons(figure, this.loadouts.of(person, match), RANGES, this.game, vehicle);
       this.weapons.set(key, w);
     }
     return w;
@@ -164,7 +165,7 @@ export class RangeLayer {
     }
     const s = c.settings;
     const set = this.recorded.set;
-    if (set && set.byPerson.size) return this.buildRecorded(set, tracks, c);
+    if (set && set.byUnit.size) return this.buildRecorded(d, set, tracks, c);
     const teams = new Set<number>();
     for (const tr of tracks) if (c.selected.has(tr.person)) teams.add(tr.team);
     const chosen: { tr: RangeTrack; figure: string | null; weapons: WeaponRange[]; colours: [number, number, number][]; palette: [number, number, number][]; all: UnitWeapon[]; sensors: SensorSpec[]; dist: number }[] = [];
@@ -172,7 +173,7 @@ export class RangeLayer {
       const ok = s.units === 'all' || c.selected.has(tr.person) || (s.units === 'team' && tr.team >= 0 && teams.has(tr.team));
       if (!ok || tr.row < 0) continue;
       const figure = c.kindOf(tr.row);
-      const all = this.weaponsOf(tr.person, figure, c.vehicleOf(tr.person));
+      const all = this.weaponsOf(tr.person, matchOfRow(d, tr.row), figure, c.vehicleOf(tr.person));
       // Each weapon its colour in the team's family, by its place in all the unit carries (kept when kinds are turned off).
       const team = c.colourOf(tr.person);
       const palette = all.map((_, i) => weaponColour(team, i));
@@ -301,22 +302,25 @@ export class RangeLayer {
    * `maxUnits`; each range of a kind turned on as a ring on the water at its true reach (a dome for the ranges against
    * aircraft when asked), a consumable's only while it works. Not cut by the line of sight: the game's are not.
    */
-  private buildRecorded(set: DataRangeSet, tracks: readonly RangeTrack[], c: RangeContext): RangeDraw | null {
+  private buildRecorded(d: Dataset, set: DataRangeSet, tracks: readonly RangeTrack[], c: RangeContext): RangeDraw | null {
     this.uncut = 0;
     const s = c.settings;
     const g = s.groups;
     let ownTeam = -1;
-    for (const tr of tracks) if (set.own.has(tr.person) && tr.team >= 0) ownTeam = tr.team;
+    for (const tr of tracks) if (tr.row >= 0 && set.own.has(unitOf(set, tr.person, matchOfRow(d, tr.row))) && tr.team >= 0) ownTeam = tr.team;
     const ownKnown = set.own.size > 0;
-    const chosen: { tr: RangeTrack; dist: number; picked: boolean }[] = [];
+    const chosen: { tr: RangeTrack; match: number; dist: number; picked: boolean }[] = [];
     for (const tr of tracks) {
-      if (tr.row < 0 || !set.byPerson.has(tr.person)) continue;
-      const own = set.own.has(tr.person);
+      if (tr.row < 0) continue;
+      const match = matchOfRow(d, tr.row);
+      const unit = unitOf(set, tr.person, match);
+      if (!set.byUnit.has(unit)) continue;
+      const own = set.own.has(unit);
       const picked = c.selected.has(tr.person);
       const side = ownTeam < 0 || tr.team < 0 ? null : tr.team === ownTeam ? 'ally' : 'enemy';
       const ok = (g.picked && picked) || (g.own && own) || (g.allies && !own && side === 'ally') || (g.enemies && side === 'enemy');
       if (!ok) continue;
-      chosen.push({ tr, picked, dist: Math.hypot(tr.x - c.camera[0], tr.y - c.camera[1], tr.z - c.camera[2]) });
+      chosen.push({ tr, match, picked, dist: Math.hypot(tr.x - c.camera[0], tr.y - c.camera[1], tr.z - c.camera[2]) });
     }
     chosen.sort((a, b) => Number(b.picked) - Number(a.picked) || a.dist - b.dist);
     const total = chosen.length;
@@ -324,8 +328,8 @@ export class RangeLayer {
     const units: RangeUnit[] = [];
     const infos: DataRangeInfo[] = [];
     let key = 'd';
-    for (const { tr } of chosen) {
-      const now = activeRanges(set, tr.person, c.t);
+    for (const { tr, match } of chosen) {
+      const now = activeRanges(set, tr.person, c.t, match);
       const rings: NonNullable<RangeUnit['rings']> = [];
       for (const a of now) {
         if (!s.kinds[a.range.kind]) continue;
@@ -339,7 +343,7 @@ export class RangeLayer {
       }
       units.push({ person: tr.person, x: tr.x - c.origin[0], y: tr.y + RING_LIFT * c.k - c.origin[1], z: tr.z - c.origin[2], fwd: tr.fwd, height: 0, speed: 0, weapons: [], slot: -1, rings });
       const on = new Map(now.map((a) => [a.range, a.metres]));
-      infos.push({ person: tr.person, ranges: rangesOf(set, tr.person, c.t).map((r) => ({ range: r, metres: on.get(r) ?? r.metres, on: on.has(r) })) });
+      infos.push({ person: tr.person, ranges: rangesOf(set, tr.person, c.t, match).map((r) => ({ range: r, metres: on.get(r) ?? r.metres, on: on.has(r) })) });
       key += `|${tr.person}:${now.map((a) => `${a.range.name}=${a.metres}`).join(',')}`;
     }
     buildShells(units, s, c.k, RANGES.colours, this.out);

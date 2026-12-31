@@ -25,7 +25,9 @@ import { isOverlay } from '../../match/overlay';
 import { cameraTracks } from '../../render/lookAids';
 import { catalogItem } from '../../figures/unitcatalog';
 import { rowsOf } from '../../state/lineage';
-import { onTeamsShown, personsHere } from '../../data/sessionTeams';
+import { onTeamsShown, personsHere, sessionShown } from '../../data/sessionTeams';
+import { matchIdsOf } from '../../data/matchRows';
+import { sessionRowsNow } from '../../data/sessionIndex';
 import { soon } from '../../data/slices';
 import { cell, rowReader } from '../../data/packed';
 import { rideAt, ridersSoon } from '../../data/riders';
@@ -76,9 +78,51 @@ function giveTeams(units: readonly Unit[], d: Dataset): void {
   for (const u of units) u.team = team[(here && u.persons.length > 1 ? u.persons.find((p) => here[p]) : undefined) ?? u.persons[0]];
 }
 
+/** What a unit drove as the load knows it, kept while another match's is shown. */
+type Ride = Pick<Unit, 'vehicle' | 'vehicles' | 'vehicleClass' | 'nation'>;
+const rides = new WeakMap<UnitIndex, { session: number; own: Map<Unit, Ride> }>();
+
+/**
+ * Each unit's vehicle as the match on show has it: a player of several battles loaded together drove another in each,
+ * and the load knows a person's first only.
+ */
+function giveVehicles(index: UnitIndex, d: Dataset): void {
+  const session = sessionShown(d);
+  const had = rides.get(index);
+  if (session === (had?.session ?? -1)) return;
+  if (had) for (const [u, r] of had.own) Object.assign(u, r);
+  rides.delete(index);
+  const rows = session >= 0 && matchIdsOf(d).count ? sessionRowsNow(d, session) : null;
+  const { display, raw } = vehicleColumns(d);
+  if (!rows || !d.personId || !(display || raw)) return;
+  const own = new Map<Unit, Ride>();
+  const seen = new Uint8Array(index.personUnit.length);
+  for (let i = 0; i < rows.length; i++) {
+    const p: number = d.personId[rows[i]];
+    if (seen[p]) continue;
+    seen[p] = 1;
+    const u: Unit | undefined = index.units[index.personUnit[p]];
+    if (!u) continue;
+    const k = trackSlot(u, p);
+    const now = vehicleAt(display, raw, rows[i]);
+    if (!now.vehicle || now.vehicle === u.vehicles[k]) continue;
+    if (!own.has(u)) own.set(u, { vehicle: u.vehicle, vehicles: u.vehicles, vehicleClass: u.vehicleClass, nation: u.nation });
+    u.vehicles = u.vehicles.slice();
+    u.vehicles[k] = now.vehicle;
+    if (k === 0) {
+      u.vehicle = now.vehicle;
+      u.vehicleClass = now.listed?.class;
+      u.nation = now.listed?.nation;
+    }
+  }
+  rides.set(index, { session, own });
+}
+
 onTeamsShown((d) => {
   const index = cache.get(rowsOf(d));
-  if (index) giveTeams(index.units, d);
+  if (!index) return;
+  giveTeams(index.units, d);
+  giveVehicles(index, d);
 });
 
 function attr(d: Dataset, names: string[]): AttributeColumn | null {
@@ -107,6 +151,19 @@ function saysWhether(a: AttributeColumn | null, d: Dataset): boolean {
   if (a.kind !== 'category') return a.min >= 0 && a.max <= 1;
   const said = (a.categories ?? []).filter((c) => c.trim());
   return said.length > 0 && said.every((c) => /^([01](\.0)?|true|false|yes|no|y|n)$/i.test(c.trim()));
+}
+
+/** The columns that name a vehicle: as the game shows it, and its id. */
+function vehicleColumns(d: Dataset): { display: AttributeColumn | null; raw: AttributeColumn | null } {
+  return { display: attr(d, ['VehicleName', 'vehicleName', 'vehicle_name', 'vehicleDisplayName']), raw: attr(d, ['Vehicle', 'vehicle', 'Name', 'unitType']) };
+}
+
+/** The vehicle a row names, and what the game's catalogue lists for its id. */
+function vehicleAt(display: AttributeColumn | null, raw: AttributeColumn | null, row: number): { vehicle: string; listed: ReturnType<typeof catalogItem> } {
+  const id = text(raw, row);
+  // The game's catalogue names an id the data gives no display name for (DCS `F-16C_50`).
+  const listed = id ? catalogItem(id) : undefined;
+  return { vehicle: text(display, row) || listed?.name || prettyVehicle(id), listed };
 }
 
 const TRUE = /^(1|1\.0|true|yes|y|ai|bot)$/i;
@@ -259,8 +316,7 @@ export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
   const named = attr(d, ['player']);
   const whether = saysWhether(named, d) ? named : null;
   const player = (whether ? null : named) ?? attr(d, ['Pilot', 'playerName', 'player_name']);
-  const display = attr(d, ['VehicleName', 'vehicleName', 'vehicle_name', 'vehicleDisplayName']);
-  const vehicleRaw = attr(d, ['Vehicle', 'vehicle', 'Name', 'unitType']);
+  const { display, raw: vehicleRaw } = vehicleColumns(d);
   const typeCol = attr(d, ['type', 'Type']);
   const kindCol = attr(d, ['kind']);
   // A drone or a gadget a player sent out (`figures/tactical.ts`) is a unit of its own, as a weapon's flight is.
@@ -305,10 +361,7 @@ export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
     const sent = text(sentCol, first).trim().toLowerCase();
     const weapon = (!!sent && sent !== 'aircraft') || effect || (!!pawnCol && OBJECT_PAWN.test(text(pawnCol, first))) || /^w[0-9a-f]/i.test(lifeText) || (acmi && WEAPON_TYPE.test(type)) || (!!kindCol && /^(weapon|projectile|missile|rocket|bomb|shell|torpedo)$/i.test(kind));
     const who = text(player, first).trim();
-    const vehicleId = text(vehicleRaw, first);
-    // The game's catalogue names an id the data gives no display name for (DCS `F-16C_50`).
-    const listed = vehicleId ? catalogItem(vehicleId) : undefined;
-    const vehicle = text(display, first) || listed?.name || prettyVehicle(vehicleId);
+    const { vehicle, listed } = vehicleAt(display, vehicleRaw, first);
     let ai: boolean;
     const flag = text(aiCol, first);
     const pf = text(playerFlag, first);
@@ -398,6 +451,7 @@ export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
   giveTeams(units, d);
   const out: UnitIndex = { units, byKey, personUnit, aiFrom };
   cache.set(rowsOf(d), out);
+  giveVehicles(out, d);
   return out;
 }
 

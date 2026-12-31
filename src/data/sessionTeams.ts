@@ -33,7 +33,7 @@ interface Shown {
 const shown = new WeakMap<object, Shown>();
 const listeners = new Set<(d: Dataset) => void>();
 
-/** Told when the persons' sides are others than before, the dataset's arrays already the new ones. */
+/** Told when another session is shown or the persons' sides are others than before, the dataset's arrays already the new ones. */
 export function onTeamsShown(cb: (d: Dataset) => void): () => void {
   listeners.add(cb);
   return () => listeners.delete(cb);
@@ -43,6 +43,12 @@ export function onTeamsShown(cb: (d: Dataset) => void): () => void {
 export function personsHere(d: Dataset): Uint8Array | null {
   const s = d.teamId ? shown.get(d.teamId) : undefined;
   return s && s.personId === d.personId ? s.here : null;
+}
+
+/** The session whose sides are shown; -1 without one. */
+export function sessionShown(d: Dataset): number {
+  const s = d.teamId ? shown.get(d.teamId) : undefined;
+  return s && s.personId === d.personId ? s.session : -1;
 }
 
 /** Every person's place in their team, and the teams' sizes, as the load works them out. */
@@ -119,7 +125,8 @@ export function showTeamsOf(d: Dataset, session: number): boolean {
   }
   // Only among several sessions can a person have been on another side.
   const want = d.sessionId && d.sessionLabels.length > 1 ? session : -1;
-  if (s.session !== want) {
+  const moved = s.session !== want;
+  if (moved) {
     const next =
       want < 0
         ? { roster: s.own, here: null }
@@ -131,7 +138,7 @@ export function showTeamsOf(d: Dataset, session: number): boolean {
   Object.assign(d, s.roster);
   const base = rowsOf(d);
   if (base !== d && base.teamId === d.teamId) Object.assign(base, s.roster);
-  if (changed || want >= 0) for (const cb of listeners) cb(d);
+  if (changed || moved || want >= 0) for (const cb of listeners) cb(d);
   return changed;
 }
 

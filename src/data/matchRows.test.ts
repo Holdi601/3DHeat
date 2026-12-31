@@ -15,11 +15,13 @@ import { replayUnits } from '../tactics/debrief';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { aliveChart } from '../ui/chartsBar/alive';
 import { rowAtTime, vehicleFieldText } from '../ui/replay/kindFields';
-import type { Unit } from '../ui/replay/units';
+import { Loadouts } from '../ranges/loadout';
+import { unitsOf, vehicleOf, type Unit } from '../ui/replay/units';
 import { bodiesOf, bodyAt } from './bodies';
 import { deadAt, deathsOf } from './deaths';
 import { matchOfSession, matchOfSessions } from './matchRows';
 import { saidRowsSteps } from './saidRows';
+import { showTeamsOf } from './sessionTeams';
 import type { SliceJob } from './slices';
 
 /** Two matches loaded together, both from second 0: Bramblewick (0) plays in both, Oskarine (1) in the first, Thistle (2) in the second. */
@@ -105,6 +107,28 @@ describe('a player of two matches loaded together', () => {
     const died = (session: number) => replayUnits(d, session).find((u) => u.key === 'Bramblewick')!.death;
     expect(died(0)).toBeCloseTo(70, 1);
     expect(died(1)).toBeCloseTo(20.1, 1);
+  });
+
+  it('drives, in the lists and on the card, the vehicle of the match shown', () => {
+    const d = table(rows());
+    d.attrs.push(words2(Array.from({ length: d.count }, (_, r) => (d.personId![r] ? 'Heron barge' : d.sessionId![r] ? 'Lantern sloop' : 'Copper cutter'))));
+    d.personTeam = Uint16Array.of(0, 1, 1);
+    d.personSlot = Uint16Array.of(0, 0, 1);
+    d.teamSizes = Uint32Array.of(1, 2) as unknown as Dataset['teamSizes'];
+    const me = () => unitsOf(d).byKey.get('#0')!;
+    const says = (session: number) => {
+      showTeamsOf(d, session);
+      return [vehicleOf(me(), 0), me().vehicle];
+    };
+    expect([says(-1), says(1), says(0), says(1), says(-1)]).toEqual(['Copper cutter', 'Lantern sloop', 'Copper cutter', 'Lantern sloop', 'Copper cutter'].map((v) => [v, v]));
+  });
+
+  it('carries the weapons of the match shown only', () => {
+    const d = table(rows([{ t: 10, p: 0, m: 0, event: 'shot', other: 'harpoon' }, { t: 10, p: 0, m: 1, event: 'shot', other: 'mortar' }]));
+    d.attrs[2].name = 'weapon';
+    const l = new Loadouts();
+    while (l.step(d));
+    expect([l.of(0, 0), l.of(0, 1), l.of(1, 0)]).toEqual([['harpoon'], ['mortar'], []]);
   });
 
   it('does only what they do in the match shown', () => {

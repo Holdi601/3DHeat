@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
-import { DataRangeReader, activeRanges, dataRangeSteps, kindOfRange, parseApplied, rangesOf, type DataRangeSet } from './dataRanges';
+import { DataRangeReader, activeRanges, dataRangeSteps, kindOfRange, parseApplied, rangesOf, unitOf, type DataRangeSet } from './dataRanges';
 import { RangeLayer, useRangeInfo, type RangeContext, type RangeTrack } from './layer';
 import { DEFAULT_RANGES, readRanges, type RangeSettings } from './settings';
 import { RING_FLAG, SHELL_FLOATS } from './shells';
@@ -130,6 +130,42 @@ describe('recorded ranges (World of Warships)', () => {
     // Others: the figures' scale (metres without hints).
     expect(gameUnitsPerMetreOf({ attrs: [] })).toBe(1);
     expect(gameUnitsPerMetreOf({ entitySize: 12, attrs: [] })).toBeCloseTo(15, 9);
+  });
+});
+
+describe('a player of two battles loaded together', () => {
+  // Person 0 sails a cruiser with a radar in the first and a destroyer in the second, both from second 0; person 1
+  // recorded the second.
+  const rows: (Row & { m: number })[] = [
+    { m: 0, p: 0, t: 0, ev: 'range', name: 'concealSurface', value: 9810, own: 1 },
+    { m: 0, p: 0, t: 0, ev: 'range', name: 'radar', value: 9000, seconds: 25, own: 1 },
+    { m: 0, p: 0, t: 100, ev: 'range_on', name: 'radar', value: 9000, seconds: 20, own: 1 },
+    { m: 1, p: 0, t: 2, ev: 'range', name: 'concealSurface', value: 5600, own: 0 },
+    { m: 1, p: 0, t: 2, ev: 'range', name: 'radar', value: 7500, seconds: 25, own: 0 },
+    { m: 1, p: 1, t: 2, ev: 'range', name: 'concealSurface', value: 6630, own: 1 },
+  ];
+  const d = table(rows);
+  d.sessionId = Uint32Array.from(rows.map((r) => r.m));
+  d.sessionLabels = ['first', 'second'];
+
+  it('has the ranges, the consumables and the recorder of the battle asked for', () => {
+    const set = read(d);
+    const at = (p: number, t: number, m: number) => activeRanges(set, p, t, m).map((a) => `${a.range.name} ${a.metres}`);
+    expect(at(0, 110, 0)).toEqual(['concealSurface 9810', 'radar 9000']);
+    expect(at(0, 110, 1)).toEqual(['concealSurface 5600']);
+    expect([set.own.has(unitOf(set, 0, 0)), set.own.has(unitOf(set, 0, 1)), set.own.has(unitOf(set, 1, 1))]).toEqual([true, false, true]);
+  });
+
+  it('is drawn with those of the battle its row is of', () => {
+    const layer = new RangeLayer();
+    while (layer.step(d));
+    const c: RangeContext = { settings: { ...DEFAULT_RANGES, groups: { own: true, allies: true, enemies: true, picked: true } }, kindOf: () => 'cruiser', vehicleOf: () => '', selected: new Set([0]), colourOf: () => [1, 0, 0], camera: [0, 100, 0], origin: [0, 0, 0], k: 1 / 30, t: 110, floorY: 0 };
+    const shown = (row: number) => {
+      layer.build(d, [{ person: 0, row, x: 0, y: 0, z: 0, fwd: [0, 0, -1], team: 0 }], c);
+      return useRangeInfo.getState().data!.units[0].ranges.map((r) => [r.range.name, r.metres, r.on]);
+    };
+    expect(shown(0)).toEqual([['concealSurface', 9810, true], ['radar', 9000, true]]);
+    expect(shown(3)).toEqual([['concealSurface', 5600, true], ['radar', 7500, false]]);
   });
 });
 

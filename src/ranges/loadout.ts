@@ -6,11 +6,14 @@
  * recording says it launched (their `Parent`).
  *
  * Found in one pass over the rows, a slice a frame (`step`), so a table of
- * millions of rows never stalls a frame.
+ * millions of rows never stalls a frame. Of several matches loaded together, a
+ * unit's names are kept match by match: a player of two of them drove another
+ * vehicle in each.
  */
 
 import type { AttributeColumn, Dataset } from '../state/types';
 import { cell, rowReader } from '../data/packed';
+import { ANY_MATCH, whoseRows } from '../data/matchRows';
 
 /** Columns that name a weapon, a round or a loadout. */
 export const WEAPON_COLUMN = /^(weapons?|weapon[ _]?(name|type|class|id)|loadout|ammo|ammunition|ammo[ _]?(name|type)|munition|ordnance|primary|secondary|(primary|secondary)[ _]?(weapon|class)|gun|equipment|kit|inflictor)$/i;
@@ -30,9 +33,10 @@ export class Loadouts {
   private parent: AttributeColumn | null = null;
   private name: AttributeColumn | null = null;
   private next = 0;
-  /** Per person, the category labels seen (column index * 2^24 + category). */
+  private persons = 1;
+  /** Per person (of each match on its own, `whoseRows`), the category labels seen (column index * 2^24 + category). */
   private seen = new Map<number, Set<number>>();
-  /** Weapon person -> its launcher's ACMI id, and its name. */
+  /** Weapon person (of its match) -> its launcher's ACMI id, and its name. */
   private launched = new Map<number, { parent: string; name: string }>();
   private labels: Map<number, string[]> | null = null;
   /** Bumped when the labels change, for caches over them. */
@@ -47,13 +51,13 @@ export class Loadouts {
   step(d: Dataset, slice = SLICE): boolean {
     if (d !== this.d) this.reset(d);
     if (this.labels) return false;
-    const pid = d.personId;
+    const whose = d.personId ? whoseRows(d).at : null;
     const end = Math.min(d.count, this.next + slice);
-    if (pid && (this.cols.length || this.parent)) {
+    if (whose && (this.cols.length || this.parent)) {
       const own = this.ownEvent;
       const ev = this.event ? rowReader(this.event) : null;
       for (let r = this.next; r < end; r++) {
-        const p = pid[r];
+        const p = whose(r);
         if (this.parent) {
           const pc = cell(this.parent, r);
           const parent = this.parent.categories![pc];
@@ -81,14 +85,15 @@ export class Loadouts {
     return [...s];
   }
 
-  /** The labels found for a person (empty until `done`). */
-  of(person: number): readonly string[] {
-    return this.labels?.get(person) ?? [];
+  /** The labels found for a person in a match (empty until `done`). */
+  of(person: number, match = ANY_MATCH): readonly string[] {
+    return this.labels?.get(match === ANY_MATCH ? person : person + this.persons * match) ?? [];
   }
 
   private reset(d: Dataset): void {
     this.d = d;
     this.next = 0;
+    this.persons = Math.max(1, d.personLabels?.length ?? 1);
     this.seen = new Map();
     this.launched = new Map();
     this.labels = null;
@@ -117,9 +122,10 @@ export class Loadouts {
         const id = /#([0-9a-f]+)$/i.exec(l ?? '')?.[1]?.toLowerCase();
         if (id) byId.set(id, p);
       });
-      for (const [, w] of this.launched) {
+      for (const [by, w] of this.launched) {
         const p = byId.get(w.parent);
-        if (p !== undefined && w.name) add(p, w.name);
+        // The launcher's of the weapon's own match.
+        if (p !== undefined && w.name) add(p + by - (by % this.persons), w.name);
       }
     }
     this.labels = out;
