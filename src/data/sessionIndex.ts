@@ -37,6 +37,55 @@ export function sessionRowsFromIndex(
   return ix.rows.subarray(ix.start[session], ix.start[session + 1]);
 }
 
+/** The list last read off the rows without the index, by session column: asked for twice as a match opens. */
+const readOff = new WeakMap<
+  ArrayLike<number>,
+  { session: number; count: number; rows: Int32Array }
+>();
+
+/** Session `session`'s rows, from the index or read off every row; null without sessions. */
+export function sessionRowsNow(d: Dataset, session: number): Int32Array | null {
+  const { sessionId, sessionRows, count } = d;
+  if (!sessionId) return null;
+  // Worked out between frames after the load: the list as it is.
+  const indexed = sessionRowsFromIndex(d, session);
+  if (indexed) return indexed;
+  const had = readOff.get(sessionId);
+  if (had && had.session === session && had.count === count) return had.rows;
+  const rows = readRows(sessionId, sessionRows, count, session);
+  readOff.set(sessionId, { session, count, rows });
+  return rows;
+}
+
+function readRows(
+  sessionId: ArrayLike<number>,
+  sessionRows: ArrayLike<number> | null | undefined,
+  count: number,
+  session: number,
+): Int32Array {
+  // The count the load kept, as the list's size: one pass over every row, not two, as the Match tab opens on a
+  // match. A count that falls short (a dataset made from another) is counted again.
+  const hint =
+    sessionRows && session < sessionRows.length ? sessionRows[session] : -1;
+  if (hint >= 0) {
+    const list = new Int32Array(hint);
+    let k = 0;
+    let i = 0;
+    for (; i < count; i++) {
+      if (sessionId[i] !== session) continue;
+      if (k === hint) break;
+      list[k++] = i;
+    }
+    if (i === count) return k === hint ? list : list.subarray(0, k);
+  }
+  let n = 0;
+  for (let i = 0; i < count; i++) if (sessionId[i] === session) n++;
+  const list = new Int32Array(n);
+  n = 0;
+  for (let i = 0; i < count; i++) if (sessionId[i] === session) list[n++] = i;
+  return list;
+}
+
 /** The index, a step at a time (`soon`/`inFrames`); null without a session column. */
 export function* sessionIndexSteps(d: Dataset): SliceJob<SessionIndex | null> {
   const sid = d.sessionId;

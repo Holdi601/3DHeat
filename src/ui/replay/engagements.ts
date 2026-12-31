@@ -24,6 +24,7 @@
 import { CANON } from '../../data/canonical';
 import { otherColumn } from '../../render/direction';
 import type { Dataset } from '../../state/types';
+import { sidesSteps } from '../../data/sessionTeams';
 import { personAt, unitsOf } from './units';
 import { cell, rowReader } from '../../data/packed';
 
@@ -104,6 +105,16 @@ function column(d: Dataset, re: RegExp): ((row: number) => number) | null {
   return a ? rowReader(a) : null;
 }
 
+/** `sidesSteps`, its steps told as the beginning of the work. */
+function* sidesSoFar(d: Dataset): Generator<number, (person: number, row: number) => number, void> {
+  const g = sidesSteps(d);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+    yield 0;
+  }
+}
+
 export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<number, Engagements, void> {
   const none = { exchanges: [], maxSpan: 0 };
   const ev = d.attrs.find((a) => a.name === CANON.event && a.categories) ?? d.attrs.find((a) => /^event(_?type)?$/i.test(a.name.trim()) && a.categories);
@@ -149,9 +160,10 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
     const by = new Map(d.personLabels.map((l, i) => [l, i]));
     return { at: rowReader(col), person: Int32Array.from(col.categories!, (c) => by.get(c) ?? -1) };
   })();
-  const team = (p: number) => index.units[index.personUnit[p]]?.team ?? -1;
+  // By the session of the row: a player of two battles, or of both halves of one, is on another side in each.
+  const side = yield* sidesSoFar(d);
   const isWeapon = (p: number) => index.units[index.personUnit[p]]?.kind === 'weapon';
-  const contacts: Array<[number, number, number]> = [];
+  const contacts: Array<[number, number, number, number]> = [];
   // When each track was killed: its own death row, or a kill row naming it.
   const died = new Map<number, number>();
   const deathKind = ev.categories!.map((c) => (/^(death|died|destroyed)$/i.test(c.trim()) ? 1 : /^kill(ed)?$/i.test(c.trim()) ? 2 : 0));
@@ -166,16 +178,18 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
     if (b >= 0 && isWeapon(b) && launcher) b = -1;
     if (dk === 2 && b >= 0) died.set(b, time[r]);
     if (a < 0 || b < 0 || a === b) continue;
-    const ta = team(a);
-    const tb = team(b);
+    const ta = side(a, r);
+    const tb = side(b, r);
     if (ta >= 0 && ta === tb) continue;
-    contacts.push([time[r], a, b]);
+    contacts.push([time[r], a, b, r]);
   }
   contacts.sort((x, y) => x[0] - y[0]);
   // Pairs: contacts grouped into exchanges by the gap between them.
   const open = new Map<string, Exchange>();
   const out: Exchange[] = [];
-  for (const [t, from, to] of contacts) {
+  /** A row of each exchange, for the sides in its session. */
+  const rowOf = new Map<Exchange, number>();
+  for (const [t, from, to, r] of contacts) {
     const a = Math.min(from, to);
     const b = Math.max(from, to);
     const key = `${a}:${b}`;
@@ -187,6 +201,7 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
     if (!x) {
       x = { a, b, t0: t, t1: t, byA: 0, byB: 0, hardEnd: t, reason: 'contact', by: -1, hardStart: t };
       open.set(key, x);
+      rowOf.set(x, r);
     }
     x.t1 = t;
     if (from === a) x.byA++;
@@ -218,6 +233,7 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
   };
   // Per exchange, who else fought each side in it: to tell a retreat from being outnumbered.
   const sides = (x: Exchange, p: number) => {
+    const row = rowOf.get(x)!;
     const foes = new Set<number>();
     const friends = new Set<number>();
     for (const y of out) {
@@ -231,7 +247,7 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
       if (y.t1 < x.t0 - GAP_S) continue;
       for (const f of foes) {
         const mate = y.a === f ? y.b : y.b === f ? y.a : -1;
-        if (mate >= 0 && mate !== p && team(mate) === team(p)) friends.add(mate);
+        if (mate >= 0 && mate !== p && side(mate, row) === side(p, row)) friends.add(mate);
       }
     }
     return { foes: foes.size, friends: friends.size + 1 };

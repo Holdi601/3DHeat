@@ -21,7 +21,7 @@ import type { MovesSection } from '../outcome/types';
 
 /** The member's `format` and its version: a reader takes its own major, a newer one is worked out again. */
 export const SUMMARY_FORMAT = '3dheat-summary';
-export const SUMMARY_VERSION = 3;
+export const SUMMARY_VERSION = 4;
 /** The container role and member name (`<match>.summary.json`). */
 export const SUMMARY_ROLE = 'summary';
 
@@ -267,7 +267,14 @@ export interface IndexEntry {
   head: SummaryHead;
 }
 
+/**
+ * Version 3 gave a player one side for the whole match, wrong from half-time on where the teams change ends (CS2):
+ * its matches of several rounds are worked out again, the others read as they are.
+ */
+const fine = (s: { version?: number; outcome?: { r?: number[] } | null }): boolean =>
+  s.version === SUMMARY_VERSION || (s.version === 3 && !(s.outcome?.r && s.outcome.r.length > 3));
+
 /** Whether a kept summary is one this version reads, and not of a game whose places were in mirror image when it was written (`data/frames.ts`): else it is worked out again. */
-export function readableSummary(s: { format?: string; version?: number; game?: string | null; frame?: string } | null | undefined): boolean {
-  return !!s && s.format === SUMMARY_FORMAT && s.version === SUMMARY_VERSION && !needsTurn(s.game, s.frame);
+export function readableSummary(s: { format?: string; version?: number; game?: string | null; frame?: string; outcome?: { r?: number[] } | null } | null | undefined): boolean {
+  return !!s && s.format === SUMMARY_FORMAT && fine(s) && !needsTurn(s.game, s.frame);
 }

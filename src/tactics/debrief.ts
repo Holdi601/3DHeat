@@ -169,7 +169,7 @@ export function replayUnits(d: Dataset, session = -1): ReplayUnit[] {
       pilot,
       group: textOf(groupCols, rs),
       type: textOf(typeCols, rs),
-      team: d.teamId && d.personTeam ? (d.teamLabels[d.personTeam[p]] ?? '') : '',
+      team: d.teamId ? (d.teamLabels[d.teamId[rs[0]]] ?? '') : '',
       t: Float64Array.from(rs, (r) => time[r]),
       x: Float32Array.from(rs, (r) => d.px[r]),
       y: Float32Array.from(rs, (r) => (d.pyTrue ?? d.py)[r]),

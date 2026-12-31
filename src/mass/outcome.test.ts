@@ -4,7 +4,7 @@ import { discoverNiches, roundsTable } from './niche';
 import { discoverPlaces, scanFrame, type PlaceJob, type PlaceMatch } from './scan';
 import { MassStore } from './store';
 import { SummaryBuilder, summaryColumns } from './summarize';
-import { UR_STRIDE, type OutcomeSection, type SummaryGrid, type SummaryHead } from './types';
+import { readableSummary, UR_STRIDE, type OutcomeSection, type SummaryGrid, type SummaryHead } from './types';
 
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -27,19 +27,22 @@ const COLUMNS = ['time', 'x', 'y', 'z', 'track', 'event', 'team', 'vehicle', 'ai
 const NUMERIC = new Set(['time', 'x', 'y', 'z', 'won', 'round']);
 
 /** Four rounds of two sides of two; side `T` wins rounds 1 and 3. T's first player holds `Mid` (x 100) and fires an AWP. */
-function roundsMatch() {
+function roundsMatch(sides: readonly boolean[] = [false, false, false, false], perRound = true) {
   const cols = summaryColumns(COLUMNS, (c) => NUMERIC.has(c), SPEC);
   const b = new SummaryBuilder(SPEC, cols, { id: 'r', manifest: { game: 'test', map: 'm1' } });
   const rows: Record<string, unknown[]> = Object.fromEntries(COLUMNS.map((c) => [c, []]));
   const push = (r: Record<string, unknown>) => COLUMNS.forEach((c) => rows[c].push(r[c] ?? null));
-  for (let round = 1; round <= 4; round++) {
+  for (let round = 1; round <= sides.length; round++) {
+    // Who plays which side this round: the two teams change ends where `sides` says.
+    const who = (n: string) => (sides[round - 1] ? { t1: 'c1', t2: 'c2', c1: 't1', c2: 't2' }[n]! : n);
+    const unit = (n: string) => (perRound ? `${who(n)}#${round}` : who(n));
     const tWins = round % 2 === 1;
     const t0 = (round - 1) * 100;
     for (const [track, team, x, place] of [['t1', 'T', 100, 'Mid'], ['t2', 'T', 300, 'A'], ['c1', 'CT', 500, 'B'], ['c2', 'CT', 700, 'B']] as const) {
       const won = (team === 'T') === tWins ? 1 : 0;
-      for (let s = 0; s <= 20; s++) push({ time: t0 + s, x: x + (round === 4 && track === 't1' ? 400 : 0), y: 0, z: 10, track: `${track}#${round}`, event: 'position', team, vehicle: 'agent', ai: false, player: track, won, round, place: round === 4 && track === 't1' ? 'B' : place, buy: round === 1 ? 'pistol' : 'full' });
+      for (let s = 0; s <= 20; s++) push({ time: t0 + s, x: x + (round === 4 && track === 't1' ? 400 : 0), y: 0, z: 10, track: unit(track), event: 'position', team, vehicle: 'agent', ai: false, player: who(track), won, round, place: round === 4 && track === 't1' ? 'B' : place, buy: round === 1 ? 'pistol' : 'full' });
     }
-    push({ time: t0 + 10, x: 100, y: 0, z: 10, track: `t1#${round}`, event: 'kill', team: 'T', vehicle: 'agent', ai: false, player: 't1', won: tWins ? 1 : 0, round, weapon: 'AWP', other: `c1#${round}` });
+    push({ time: t0 + 10, x: 100, y: 0, z: 10, track: unit('t1'), event: 'kill', team: 'T', vehicle: 'agent', ai: false, player: who('t1'), won: tWins ? 1 : 0, round, weapon: 'AWP', other: unit('c1') });
   }
   const n = rows.time.length;
   b.add(Object.fromEntries(COLUMNS.map((c) => [c, rows[c]])), n);
@@ -49,7 +52,7 @@ function roundsMatch() {
 describe('the summary counts rounds by result', () => {
   const s = roundsMatch();
   it('per side, unit, player and weapon', () => {
-    expect(s.version).toBe(3);
+    expect(s.version).toBe(4);
     const T = s.teams.find((t) => t.name === 'T')!;
     expect(T.rounds).toEqual([2, 4]);
     expect(s.teams.find((t) => t.name === 'CT')!.rounds).toEqual([2, 4]);
@@ -91,6 +94,42 @@ describe('the summary counts rounds by result', () => {
     expect(rowsT1.every((r) => o.weapons[r[3]] === 'AWP')).toBe(true);
     expect(rowsT1.map((r) => o.places[r[4]])).toEqual(['Mid', 'Mid', 'Mid', 'B']);
     expect(rowsT1.map((r) => r[5])).toEqual([1, 2, 2, 2]);
+  });
+});
+
+/** A CS2 match: one track a player for the whole match, the sides changed at half-time and again in overtime. */
+describe('the summary of a match whose teams change ends', () => {
+  const OVERTIME = [false, false, true, true, false, true];
+  const swapped = roundsMatch(OVERTIME, false);
+  // The same rounds with a track a round: each on one side, so right by itself.
+  const truth = roundsMatch(OVERTIME, true);
+
+  it('counts each round for the side played in it', () => {
+    const named = (s: typeof truth) => Object.fromEntries(s.teams.map((t) => [t.name, { rounds: t.rounds, kills: t.kills, deaths: t.deaths, presence: t.presence, players: t.players }]));
+    expect(named(swapped)).toEqual(named(truth));
+    expect(swapped.teams.find((t) => t.name === 'T')!.rounds).toEqual([3, 6]);
+    expect(swapped.weapons).toEqual(truth.weapons);
+    expect(swapped.outcome!.r).toEqual(truth.outcome!.r);
+    expect(swapped.outcome!.u.length).toBe(truth.outcome!.u.length);
+  });
+
+  it('puts the time in each cell to the side that was there', () => {
+    expect(swapped.grid!.pt).toEqual(truth.grid!.pt);
+    expect(swapped.grid!.pw).toEqual(truth.grid!.pw);
+    expect(swapped.grid!.e).toEqual(truth.grid!.e);
+  });
+
+  it('still counts each player once, on no side of their own', () => {
+    expect([swapped.units, swapped.ai, swapped.players]).toEqual([4, 0, 4]);
+    expect(swapped.playerStats.map((p) => [p.name, p.units, swapped.teams[p.team]?.name ?? '']).sort()).toEqual([['c1', 1, ''], ['c2', 1, ''], ['t1', 1, ''], ['t2', 1, '']]);
+  });
+
+  it('is worked out again where an older version had mixed them', () => {
+    expect(readableSummary({ ...swapped, version: 3 })).toBe(false);
+    // A match of one round, or without a result, keeps its summary: nobody changed ends in it.
+    expect(readableSummary({ ...swapped, version: 3, outcome: null })).toBe(true);
+    expect(readableSummary({ ...swapped, version: 3, outcome: { ...swapped.outcome!, r: swapped.outcome!.r.slice(0, 3) } })).toBe(true);
+    expect(readableSummary(swapped)).toBe(true);
   });
 });
 

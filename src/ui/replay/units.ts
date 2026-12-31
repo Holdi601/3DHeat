@@ -25,6 +25,7 @@ import { isOverlay } from '../../match/overlay';
 import { cameraTracks } from '../../render/lookAids';
 import { catalogItem } from '../../figures/unitcatalog';
 import { rowsOf } from '../../state/lineage';
+import { onTeamsShown, personsHere } from '../../data/sessionTeams';
 import { soon } from '../../data/slices';
 import { cell, rowReader } from '../../data/packed';
 
@@ -42,7 +43,7 @@ export interface Unit {
   kind: UnitKind;
   /** A decoy, a shell or debris (`figures/symbolClass.ts`): no label, and out of the lists unless asked for. */
   decoy?: boolean;
-  /** Team index into `teamLabels`, -1 for none. */
+  /** Team index into `teamLabels` in the session shown, -1 for none. */
   team: number;
   /** Its tracks (person ids), in the order they first appear. */
   persons: number[];
@@ -65,6 +66,19 @@ export interface UnitIndex {
 }
 
 const cache = new WeakMap<Dataset, UnitIndex>();
+
+/** Each unit's team as the dataset has it now: that of the session shown, by its track in it (`data/sessionTeams.ts`). */
+function giveTeams(units: readonly Unit[], d: Dataset): void {
+  const team = d.personTeam;
+  if (!team) return;
+  const here = personsHere(d);
+  for (const u of units) u.team = team[(here && u.persons.length > 1 ? u.persons.find((p) => here[p]) : undefined) ?? u.persons[0]];
+}
+
+onTeamsShown((d) => {
+  const index = cache.get(rowsOf(d));
+  if (index) giveTeams(index.units, d);
+});
 
 function attr(d: Dataset, names: string[]): AttributeColumn | null {
   for (const n of names) {
@@ -353,6 +367,8 @@ export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
   }
   const order = yield* sortSteps(keys);
   for (let r = 0; r < order.length; r++) units[order[r]].rank = r;
+  // Again as it is done: another session may have been picked meanwhile.
+  giveTeams(units, d);
   const out: UnitIndex = { units, byKey, personUnit, aiFrom };
   cache.set(rowsOf(d), out);
   return out;

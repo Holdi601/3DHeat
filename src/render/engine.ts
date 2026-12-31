@@ -74,6 +74,7 @@ import type { LevelChanges } from '../world/levelChanges';
 import { drawFits, geometryBusy, LevelDamage } from './levelDamage';
 import { wantObjectives, wantTimeline } from '../state/objectivesLazy';
 import { objectivesOfOneMode, toWorld, type Objective } from '../match/objectives';
+import { showTeamsAt } from '../data/sessionTeams';
 import { replayTeamIndex, sessionOfMatch, teamPointsOf, teamsBySpawns } from '../data/teamSpawns';
 import { ObjectiveLayerDraw, objectiveSources, stateKey, type GroundAt, type ObjectiveGame, type ObjectiveSource } from './objectives';
 import { withPlaceLines } from '../mass/placeLines';
@@ -5655,6 +5656,8 @@ export class Engine {
     const linesMade = !!(teamDrawn && this.cursor && !gpuStore && !gpuPending);
     if (!compositeOnly) this.rimsHow = rimsWay(linesMade && !!this.damageNow && !!this.dataset, teamDrawn, this.inRooms || this.planOn);
     if (linesMade && this.cursor && !compositeOnly) {
+      // Every round played as one match: the sides of the round on (the store has those of the one picked).
+      if (s.team.session < 0 && this.dataset) showTeamsAt(this.dataset, showAll ? range[0] : this.playhead);
       const visible = this.personVisibility(s.teamVisibility, drawnFilters(s.filters));
       // `all` mode ignores the playhead, so the cursor is placed at the end and
       // every sample in range is drawn rather than one live position per person.

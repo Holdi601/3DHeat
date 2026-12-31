@@ -32,6 +32,7 @@ import {
   type SplitRule,
   type ViewMode,
 } from './types';
+import { showTeamsOf } from '../data/sessionTeams';
 import { NO_GAME, savedMirror, saveMirror, type AxisMirror } from './axisMirror';
 import { savedSpeed } from './playbackSpeed';
 import { SettleContext } from './settle';
@@ -1292,6 +1293,12 @@ export const useStore = Object.assign(<T,>(selector: (s: AppState) => T): T => {
   useContext(SettleContext);
   return store(selector);
 }, store);
+
+// The persons' sides are those of the session shown (CS2's rounds after half-time, another battle of several):
+// before anything drawn or listed from the new state.
+useStore.subscribe((s, prev) => {
+  if (s.dataset && (s.dataset !== prev.dataset || s.team.session !== prev.team.session)) showTeamsOf(s.dataset, s.team.session);
+});
 
 // A bar width set (the slider, a key, the number, a session's view) is kept for the dataset shown (render/barSize.ts).
 useStore.subscribe((s, prev) => {

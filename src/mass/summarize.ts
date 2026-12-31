@@ -153,6 +153,10 @@ export function pow2At(v: number): number {
 
 interface Unit {
   team: number;
+  /** The team as the data said it last, compared before anything is looked up. */
+  said: unknown;
+  /** The same unit on another side (`sideUnit`): counted once in the match's units. */
+  again: boolean;
   /** 0 unknown, 1 player, 2 AI. */
   actor: number;
   player: string;
@@ -299,7 +303,10 @@ export function summaryColumns(columns: string[], numeric: (c: string) => boolea
  */
 export class SummaryBuilder {
   private readonly units: Unit[] = [];
+  /** Each track's unit now (on the side it plays now, `sideUnit`). */
   private readonly unitOf = new Map<string, number>();
+  /** A track that changed sides: its unit on each of them, by track and team slot. */
+  private readonly sideUnits = new Map<string, number>();
   private readonly teamNames: string[] = [];
   private readonly teamOf = new Map<string, number>();
   private readonly vehKey: string[] = [];
@@ -543,12 +550,45 @@ export class SummaryBuilder {
   // ---- rows
 
   private unitFor(key: string, team: string, r: number, c: Columns): number {
-    let u = this.unitOf.get(key);
-    if (u !== undefined) return u;
-    u = this.units.length;
+    const had = this.unitOf.get(key);
+    if (had !== undefined) return had;
+    return this.newUnit(key, this.teamSlot(team), r, c);
+  }
+
+  /**
+   * The track's unit for a row that says another team than its last: the players of CS2 change ends at half-time
+   * and in overtime. A side's rounds, kills and places are its own, so a player is a unit on each side they play.
+   */
+  private sideUnit(key: string, uIdx: number, said: unknown, r: number, c: Columns): number {
+    const u = this.units[uIdx];
+    u.said = said;
+    const team = text(said).trim();
+    // A row without a team is still the player's; a player without one so far has it now.
+    if (!team) return uIdx;
+    const slot = this.teamSlot(team);
+    if (slot === u.team) return uIdx;
+    if (u.team === MAX_TEAMS) {
+      u.team = slot;
+      return uIdx;
+    }
+    this.sideUnits.set(`${key}\0${u.team}`, uIdx);
+    let on = this.sideUnits.get(`${key}\0${slot}`);
+    if (on === undefined) {
+      on = this.newUnit(key, slot, r, c);
+      this.units[on].again = true;
+      this.sideUnits.set(`${key}\0${slot}`, on);
+    } else this.unitOf.set(key, on);
+    this.units[on].said = said;
+    return on;
+  }
+
+  private newUnit(key: string, team: number, r: number, c: Columns): number {
+    const u = this.units.length;
     this.unitOf.set(key, u);
     this.units.push({
-      team: this.teamSlot(team),
+      team,
+      said: undefined,
+      again: false,
       actor: this.actorAt(r, c),
       player: '',
       pname: '',
@@ -750,7 +790,8 @@ export class SummaryBuilder {
         }
       }
       const key = tr ? text(tr[i]) : '';
-      const uIdx = key ? this.unitFor(key, team ? text(team[i]).trim() : '', i, c) : -1;
+      let uIdx = key ? this.unitFor(key, team ? text(team[i]).trim() : '', i, c) : -1;
+      if (uIdx >= 0 && team && this.units[uIdx].said !== team[i]) uIdx = this.sideUnit(key, uIdx, team[i], i, c);
       const u = uIdx >= 0 ? this.units[uIdx] : null;
       if (u) this.learn(u, i, c);
       if (u && !END[kind]) this.once!.row(uIdx, t, kind === SPAWN, kind === POSITION, aliveCol ? num(aliveCol[i]) : NaN);
@@ -1192,7 +1233,9 @@ export class SummaryBuilder {
       if (u.actor !== 1 || !u.player || !driven(u)) return;
       let p = pBy.get(u.player);
       if (!p) pBy.set(u.player, (p = { id: u.player, name: u.pname, team: slotOut(u.team), units: 0, presence: 0, kills: 0, deaths: 0, hits: 0, launches: 0, won: null, vehicles: [], _veh: new Map() }));
-      p.units++;
+      if (!u.again) p.units++;
+      // On no side of their own where they played both.
+      if (p.team !== slotOut(u.team)) p.team = T;
       p.presence += u.presence;
       p.kills += kills(u.ev);
       p.deaths += deaths(u.ev);
@@ -1271,9 +1314,9 @@ export class SummaryBuilder {
       started: m.started ?? str(doc?.started) ?? null,
       duration: round1(typeof doc?.timePlayed === 'number' && doc.timePlayed > 0 ? doc.timePlayed : duration),
       rows: this.rows,
-      units: this.units.length,
+      units: this.units.filter((u) => !u.again).length,
       players,
-      ai: this.units.filter((u) => u.actor === 2).length,
+      ai: this.units.filter((u) => u.actor === 2 && !u.again).length,
       teams,
       winner,
       events: evOf(this.events),

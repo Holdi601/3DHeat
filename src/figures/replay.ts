@@ -75,6 +75,7 @@ import { FRESH, markSlicePending, runSlice, sliceLeft, type SliceJob } from '../
 import { wreckColour } from './wreck';
 import { chaffMetres, decoyAlpha, farLook, glyphPx } from '../render/symbols/lod';
 import { dartMesh } from '../render/symbols/darts';
+import type { Kitbag } from './infantry';
 import { carryOfWeapon, hiddenRow, loadoutColumns, loadoutFigure, tacticalColumns, tacticalFigure, tacticalKey, textAt, type LoadoutColumns, type TacticalColumns } from './tactical';
 import { drawPlacedGadgets } from './gadgetLayer';
 import { LEAN_MAX, leanFrom, posed, stanceFrom } from './posture';
@@ -366,12 +367,19 @@ export class FigureReplay {
   private readonly unitKinds = new Map<string, string | null>();
   /** Per person: its symbol word without the moving bit (`symbolClass.ts`). */
   private readonly words = new Map<number, number>();
+  /** The persons' sides the words were made with. */
+  private wordTeams: Dataset['personTeam'] = null;
   /** Per person: when its first row is, for a decoy's age, and its last. */
   private readonly lives = new Map<number, [number, number]>();
 
   /** The symbol word for a row (cached per person). */
   wordOf(d: Dataset, row: number, kind: string | null): number {
     if (d !== this.dataset) this.attach(d);
+    // The persons' sides are those of the session shown (`data/sessionTeams.ts`).
+    if (d.personTeam !== this.wordTeams) {
+      this.wordTeams = d.personTeam;
+      this.words.clear();
+    }
     const p = d.personId ? d.personId[row] : -1 - row;
     let w = this.words.get(p);
     if (w === undefined) {
@@ -581,7 +589,7 @@ export class FigureReplay {
 
   /** A table that names each soldier's gun (`loadoutColumns`), and the gun class each person last held. */
   private loadout: LoadoutColumns | null = null;
-  private readonly lastGun = new Map<number, string>();
+  private readonly lastGun = new Map<number, Kitbag>();
 
   /** The figure of a person the data says nothing more of: the soldier with the gun the row names (`loadoutKind`), else the plain soldier. */
   soldierKind(d: Dataset, row: number): string {
@@ -597,12 +605,13 @@ export class FigureReplay {
     const p = d.personId ? d.personId[row] : -1;
     const carry = carryOfWeapon(w);
     if (carry) {
+      if (p >= 0) this.lastGun.set(p, carry);
       const k = loadoutFigure(carry, side);
-      if (p >= 0) this.lastGun.set(p, k);
       return CATALOG[k] ? k : null;
     }
-    const k = p >= 0 ? this.lastGun.get(p) : undefined;
-    return k ?? (CATALOG[loadoutFigure('rifle', side)] ? loadoutFigure('rifle', side) : null);
+    // The gun they held last, on the side the row says: with a knife out as the teams change ends too.
+    const k = loadoutFigure((p >= 0 ? this.lastGun.get(p) : undefined) ?? 'rifle', side);
+    return CATALOG[k] ? k : null;
   }
 
   /** Whether the data has columns that say what things are; without them everything is a person. */

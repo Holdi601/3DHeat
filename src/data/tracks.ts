@@ -4,7 +4,7 @@ import type { Dataset } from '../state/types';
 import { lowerBound, upperBound } from '../render/sampling';
 import { bodyAt, type Bodies } from './bodies';
 import { holdLimit, type Ends } from './despawn';
-import { sessionRowsFromIndex } from './sessionIndex';
+import { sessionRowsNow } from './sessionIndex';
 
 /** Floats per cube instance: x,y,z, r,g,b, yaw,pitch. */
 export const CUBE_STRIDE = 8;
@@ -44,6 +44,8 @@ export class TrackCursor {
   /** Each person's first row in the walk (-1: none), worked out at the first step back. */
   private firstRows: Int32Array | null = null;
   private readonly colors: Float32Array;
+  /** The persons' teams the colours were made with. */
+  private colorsOf: Dataset['personTeam'] = null;
   /**
    * Tacview's Visible and Disabled (ACMI 2.2), per row where the recording
    * writes them: Visible 0 hides an object that is still there (a fog of war,
@@ -117,6 +119,7 @@ export class TrackCursor {
 
   /** Every person's colour afresh from the team palette (`render/colors.ts`), as when another palette is picked. */
   recolor(): void {
+    this.colorsOf = this.dataset.personTeam;
     for (let p = 0; p < this.persons; p++) {
       // A unit of no side (a level's tram) neutral grey, not a team's colour (`unitColor`).
       const [r, g, b] = unitColor(this.dataset, p, this.persons);
@@ -133,9 +136,11 @@ export class TrackCursor {
    * rebuild path rather than the cheap forward one.
    */
   setSession(session: number): void {
+    // Its persons' sides are others now (`sessionTeams.ts`): so are their colours.
+    if (this.dataset.personTeam !== this.colorsOf) this.recolor();
     if (session === this.session) return;
     this.session = session;
-    this.sessionList = session >= 0 ? this.rowsOfSession(session) : null;
+    this.sessionList = session >= 0 ? sessionRowsNow(this.dataset, session) : null;
     this.lastTime = Number.NEGATIVE_INFINITY;
     this.head = 0;
     this.scanTo = 0;
@@ -143,34 +148,6 @@ export class TrackCursor {
     this.firstRows = null;
     this.prevRow.fill(-1);
     this.nextRow.fill(-1);
-  }
-
-  private rowsOfSession(session: number): Int32Array | null {
-    const { sessionId, sessionRows, count } = this.dataset;
-    if (!sessionId) return null;
-    // Worked out between frames after the load (`sessionIndex.ts`): the list as it is.
-    const indexed = sessionRowsFromIndex(this.dataset, session);
-    if (indexed) return indexed;
-    // The count the load kept, as the list's size: one pass over every row, not two, as the Match tab opens on a
-    // match. A count that falls short (a dataset made from another) is counted again.
-    const hint = sessionRows && session < sessionRows.length ? sessionRows[session] : -1;
-    if (hint >= 0) {
-      const list = new Int32Array(hint);
-      let k = 0;
-      let i = 0;
-      for (; i < count; i++) {
-        if (sessionId[i] !== session) continue;
-        if (k === hint) break;
-        list[k++] = i;
-      }
-      if (i === count) return k === hint ? list : list.subarray(0, k);
-    }
-    let n = 0;
-    for (let i = 0; i < count; i++) if (sessionId[i] === session) n++;
-    const list = new Int32Array(n);
-    n = 0;
-    for (let i = 0; i < count; i++) if (sessionId[i] === session) list[n++] = i;
-    return list;
   }
 
   /** Where in a walk over the rows this row falls: an index into the session's list, or the row itself. */

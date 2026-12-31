@@ -154,7 +154,7 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
       pl = byName.get(id);
       if (pl === undefined) {
         byName.set(id, (pl = players.length));
-        players.push({ name, team: unit.team, units: [] });
+        players.push({ name, team: d.teamId ? -1 : unit.team, units: [] });
       }
       players[pl].units.push(u);
       playerOfUnit.set(u, pl);
@@ -227,6 +227,8 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
       if (team >= 0) {
         (round.roster.get(team) ?? round.roster.set(team, new Set()).get(team)!).add(u);
         teamIn.set(`${ri}:${u}`, team);
+        // Their side in this match, not in another one loaded with it.
+        if (players[u].team < 0) players[u].team = team;
       }
     }
     if (wonCol) {
