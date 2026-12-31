@@ -385,6 +385,11 @@ export function libraryBack(): 'setup' | 'add' | 'queue' | 'selection' | 'closed
   return 'closed';
 }
 
+/** Whether the grid hears a key: not under a window that asks something, and not Enter on a button, which presses that button. */
+export function gridHears(e: Pick<KeyboardEvent, 'key'>, el: Pick<Element, 'closest'> | null, asked = !!document.querySelector('.dialog-scrim')): boolean {
+  return !asked && !(e.key === 'Enter' && el?.closest('button, a, summary, [role="button"]'));
+}
+
 /** The keys of a photo library, on the grid. */
 function useLibraryKeys() {
   useEffect(() => {
@@ -398,6 +403,7 @@ function useLibraryKeys() {
         if (e.key === 'Escape') el.blur();
         return;
       }
+      if (!gridHears(e, el?.closest ? el : null)) return;
       // Esc goes back to the viewer from every page of the Library, one step at a time (`libraryBack`).
       if (hit('libClear', e)) {
         e.preventDefault();
