@@ -16,7 +16,9 @@ import { hasVolleys, volleyLogSteps, type Volley, type VolleyLog } from '../../s
 import { KEEP_MAX, KEEP_MIN, type EndKind } from '../../salvo/aimLines';
 import { END_COLOURS } from '../../render/salvoLines';
 import { isUpright, luckOfMany, ringRadius, summarise, turnedKey, upLiftOf, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
-import { ShotInfluences } from '../influence/ShotInfluences';
+import { ShotInfluences, useInfluences } from '../influence/ShotInfluences';
+import { measuredSpread, spreadWith } from '../../influence/spread';
+import { influenceName } from '../../influence/words';
 import './salvo.css';
 
 /**
@@ -230,9 +232,43 @@ function sayValues(v: Volley, w: Verdict): Record<string, string | number> {
 /** What affected the volley: the shooter's influences at the moment and the target's on shells fired at it. */
 function VolleyInfluences({ v }: { v: Volley }) {
   const dataset = useStore((s) => s.dataset);
+  const d = dataset ? rowsOf(dataset) : null;
   return (
-    <ShotInfluences dataset={dataset ? rowsOf(dataset) : null} session={v.session} shooter={v.person} target={v.targetPerson}
-      targetName={v.target} time={v.time} />
+    <>
+      <ShotInfluences dataset={d} session={v.session} shooter={v.person} target={v.targetPerson} targetName={v.target} time={v.time} />
+      <VolleySpread v={v} dataset={d} />
+    </>
+  );
+}
+
+/**
+ * The spread across the line of fire three ways, never mixed: from the gun (the game files), with what was on (the
+ * game's factors applied: worked out), and measured (the farthest shell end of this volley).
+ */
+function VolleySpread({ v, dataset }: { v: Volley; dataset: ReturnType<typeof rowsOf> | null }) {
+  const u = useUnits();
+  const set = useInfluences(dataset);
+  if (isUpright(v) || !(v.dispH > 0)) return null;
+  const w = spreadWith(set, v.session, v.person, v.targetPerson, v.time);
+  if (!w.by.length && !w.unsized.length) return null;
+  const m = measuredSpread(v);
+  const names = (list: typeof w.by) => list.map((s) => influenceName(s)).join(', ');
+  return (
+    <div className="infl-card infl-spread" data-influence-card="spread">
+      <div className="infl-title">{t('influence.spread.title')}</div>
+      <table>
+        <tbody>
+          <tr><th>{t('influence.spread.gun')}</th><td>± {formatDistance(v.dispH, u, 0)}</td></tr>
+          {w.by.length > 0 && (
+            <tr title={names(w.by)}><th>{t('influence.spread.with')}</th><td>± {formatDistance(v.dispH * w.factor, u, 0)}</td></tr>
+          )}
+          {Number.isFinite(m.side) && (
+            <tr><th>{t('influence.spread.measured', { n: m.ends })}</th><td>± {formatDistance(m.side, u, 0)}</td></tr>
+          )}
+        </tbody>
+      </table>
+      {w.unsized.length > 0 && <div className="infl-none">{t('influence.spread.unsized', { list: names(w.unsized) })}</div>}
+    </div>
   );
 }
 

@@ -4,7 +4,8 @@ import { buildActiveFilters } from '../render/filterTables';
 import { useStore } from '../state/store';
 import { matchesOf } from '../match/matches';
 import type { Dataset } from '../state/types';
-import { influenceRecorded, influenceSideSpans, registerInfluenceFiles, setSideReader } from './sideFile';
+import { influenceRecorded, influenceSideSpans, influenceStatus, registerInfluenceFiles, setSideReader } from './sideFile';
+import { measuredSpread, spreadWith } from './spread';
 import { influencesOf, shotInfluences } from './store';
 import type { SideRead } from './sideFileRead';
 
@@ -118,5 +119,63 @@ describe('influence side file', () => {
     // No filter: the presum fast path stays on.
     expect(after.filters).toBe(0);
     expect(after.events).not.toContain('influence');
+  });
+
+  it('puts a closed span of a match of rounds on its own round, an open one on its round and the later ones', async () => {
+    const rs: Row[] = [];
+    for (let r = 0; r < 3; r++) for (const who of ['A', 'B']) for (let k = 0; k < 5; k++) rs.push({ time: r * 100 + k * 10, who, event: 'position', x: k, y: 0, z: 1, match: 'm1' });
+    rs.sort((a, b) => a.time - b.time);
+    const d = datasetOf(rs);
+    d.roleColumns = { person: 'name' };
+    d.sessionId = Uint32Array.from(rs, (r) => Math.floor(r.time / 100));
+    d.sessionLabels = ['1', '2', '3'];
+    d.sessionStart = new Float32Array([0, 100, 200]);
+    setSideReader(async () => ({ status: 'ok', version: '4', rows: [
+      { time: 212, name: 'A', inflId: 'flash', inflName: 'Flashed', inflKind: 'status', inflEffect: -1, inflWhat: 'sight', inflFrom: 212, inflTo: 215, inflOn: 'own', inflSource: 'recorded' },
+      { time: 105, name: 'B', inflId: 'buff', inflEffect: 1, inflFrom: 105, inflOn: 'own', inflSource: 'recorded' },
+    ] }));
+    registerInfluenceFiles([file('m1.3dheat')]);
+    influenceSideSpans(d);
+    await tick();
+    const set = influencesOf(d);
+    const A = d.personLabels.indexOf('A');
+    const B = d.personLabels.indexOf('B');
+    expect(shotInfluences(set, 2, A, -1, 213).own.map((s) => s.id)).toEqual(['flash']);
+    expect(shotInfluences(set, 0, A, -1, 13).own).toEqual([]);
+    expect(shotInfluences(set, 1, B, -1, 120).own.map((s) => s.id)).toEqual(['buff']);
+    expect(shotInfluences(set, 2, B, -1, 220).own.map((s) => s.id)).toEqual(['buff']);
+    expect(shotInfluences(set, 0, B, -1, 106).own).toEqual([]);
+  });
+
+  it('tells a missing side file from one too new or unreadable', async () => {
+    const d = load();
+    setSideReader(async (f) => (f.name.startsWith('b1') ? { status: 'newer', version: '5', rows: [] } : { status: 'unreadable', version: '', rows: [] }));
+    registerInfluenceFiles([file('b1.3dheat'), file('b2.3dheat')]);
+    influenceSideSpans(d);
+    await tick();
+    influenceSideSpans(d);
+    expect(influenceStatus(d, 0)).toBe('newer');
+    expect(influenceStatus(d, 1)).toBe('unreadable');
+    // Not "not recorded": the match may well have them.
+    expect(influenceRecorded(d, 0)).toBeNull();
+  });
+
+  it('works the spread out with the game factors of both sides, and measures the shells apart', async () => {
+    const d = load();
+    setSideReader(reader([]));
+    registerInfluenceFiles([file('b1.3dheat'), file('b2.3dheat')]);
+    influenceSideSpans(d);
+    await tick();
+    const set = influencesOf(d);
+    const A = d.personLabels.indexOf('A');
+    const B = d.personLabels.indexOf('B');
+    // A's upgrade changes the reload and the traverse, not the spread; B's makes shells fired at it 5 % wider.
+    const w = spreadWith(set, 0, A, B, 2);
+    expect(w.factor).toBeCloseTo(1.05, 6);
+    expect(w.by.map((s) => s.id)).toEqual(['PCM027']);
+    expect(spreadWith(set, 0, B, A, 2).factor).toBe(1);
+    const m = measuredSpread({ aim: [0, 0, 0], right: [1, 0], dispH: 200, ellipseSide: 10, ends: [{ at: [3, 0, 1] }, { at: [-6, 0, 2] }] });
+    expect(m).toEqual({ side: 120, ends: 2 });
+    expect(measuredSpread({ aim: [0, 0, 0], right: [1, 0], dispH: 200, ellipseSide: 10, ends: [{ at: [3, 0, 1] }] }).side).toBeNaN();
   });
 });

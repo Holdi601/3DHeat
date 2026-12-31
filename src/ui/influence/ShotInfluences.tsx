@@ -5,7 +5,7 @@ import { EMPTY_INFLUENCES, influencesOf, shotInfluences, unitInfluencesAt, type 
 import type { InfluenceSpan } from '../../influence/types';
 import { effectWord, influenceName, spanChanges } from '../../influence/words';
 import '../../influence/rows';
-import { influenceRecorded } from '../../influence/sideFile';
+import { influenceStatus } from '../../influence/sideFile';
 import '../../influence/cs2States';
 import './influence.css';
 
@@ -84,16 +84,19 @@ export function ShotInfluences({ dataset, session, shooter, target, targetName, 
   useLang();
   const set = useInfluences(dataset);
   // A match converted without its influences says so, never "nothing affected it".
-  const recorded = influenceRecorded(dataset, session);
+  const status = influenceStatus(dataset, session);
+  const missing = status === 'missing' || status === 'newer' || status === 'unreadable';
   const notRecorded = (
     <div className="infl-card" data-influence-card="shot">
       <div className="infl-title">{t('influence.title')}</div>
-      <div className="infl-none" data-influence-missing="">{t('influence.notForMatch')}</div>
+      <div className="infl-none" data-influence-missing={status ?? ''}>
+        {t(status === 'newer' ? 'influence.newerFormat' : status === 'unreadable' ? 'influence.unreadable' : 'influence.notForMatch')}
+      </div>
     </div>
   );
-  if (!set.spans.length) return set.partial ? <div className="infl-card infl-loading">{t('influence.loading')}</div> : recorded === false ? notRecorded : null;
+  if (!set.spans.length) return set.partial ? <div className="infl-card infl-loading">{t('influence.loading')}</div> : missing ? notRecorded : null;
   const { own, incoming } = shotInfluences(set, session, shooter, target, time);
-  if (!own.length && !incoming.length && recorded === false) return notRecorded;
+  if (!own.length && !incoming.length && missing) return notRecorded;
   return (
     <div className="infl-card" data-influence-card="shot">
       <div className="infl-title">{t('influence.title')}</div>

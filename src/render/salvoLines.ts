@@ -12,6 +12,9 @@
  *   its words over the view (`ui/salvo/SalvoLabels.tsx`, from `labels`);
  * - each shell's flight from its gun to its end while it flies (faint afterwards for the newest volley).
  *
+ * Where the shooter's influences (or the target's on shells fired at it) change the spread by the game's factors, a
+ * second ellipse, violet, shows the spread with them (`influence/spread.ts`).
+ *
  * What the model works out (the ellipse, the lead, the arrow) is dashed; what the replay recorded (the shells' ends)
  * is solid. Of each shooter the last `aids.salvoKeep` volleys stay drawn (`keptVolleys`), older ones dimmer and
  * without their ellipse and lead.
@@ -33,6 +36,9 @@ import { unitCategory } from '../ui/replay/objectType';
 import { volleysSoon, type Vec3, type Volley } from '../salvo/volleys';
 import { isUpright, ringRadius } from '../salvo/verdict';
 import { aimEnds, aimFix, keptVolleys, type AimEnd, type AimFix, type EndKind } from '../salvo/aimLines';
+import { rowsOf } from '../state/lineage';
+import { influencesOf } from '../influence/store';
+import { spreadWith } from '../influence/spread';
 
 const STRIDE = 7;
 /** Seconds after its shells land that `volleysAt` still counts a volley (tools look for a busy moment with it). */
@@ -46,6 +52,8 @@ const AMBER = [1, 0.78, 0.25];
 const PALE = [1, 0.92, 0.7];
 const RED = [1, 0.35, 0.3];
 const CYAN = [0.4, 0.85, 1];
+/** The spread with what was on: a colour of its own (cyan is the lead).*/
+const VIOLET = [0.78, 0.62, 1];
 
 /** The colours of the shells' ends (the panel's legend shows the same, `endColour`). */
 export const END_COLOURS: Record<EndKind, readonly [number, number, number]> = {
@@ -157,7 +165,12 @@ export class SalvoLayer {
       this.n = baseCount;
     }
     const scale = d.axes?.scale || 1;
-    for (const k of shown) this.volley(k.v, t, scale, k.fade * (k.newest ? 1 : OLDER), k.newest);
+    // What was on that changed the spread, for the newest volleys' second ellipse (worked out, dashed).
+    const infl = influencesOf(rowsOf(d));
+    for (const k of shown) {
+      const f = k.newest && infl.spans.length ? spreadWith(infl, k.v.session, k.v.person, k.v.targetPerson, k.v.time).factor : 1;
+      this.volley(k.v, t, scale, k.fade * (k.newest ? 1 : OLDER), k.newest, f);
+    }
     return { data: this.buf, count: this.n };
   }
 
@@ -294,7 +307,7 @@ export class SalvoLayer {
     if (newest) this.fix(v, scale, fade, true);
   }
 
-  private volley(v: Volley, t: number, scale: number, fade0: number, newest: boolean): void {
+  private volley(v: Volley, t: number, scale: number, fade0: number, newest: boolean, spread = 1): void {
     const flight = Number.isFinite(v.seconds) ? v.seconds : 10;
     const land = v.time + flight;
     const fade = fade0;
@@ -314,6 +327,8 @@ export class SalvoLayer {
       this.ellipse(c, f, rt, es, ea, AMBER, 0.9 * fade);
       const half = ringRadius(v.sigma, 0.5);
       this.ellipse(c, f, rt, es * half, ea * half, PALE, 0.45 * fade);
+      // With what was on (upgrades, skills, consumables; the target's on shells fired at it): the game's factors.
+      if (Math.abs(spread - 1) > 1e-3) this.ellipse(c, f, rt, es * spread, ea * spread, VIOLET, 0.85 * fade);
     }
     this.cross(c, f, rt, Math.max(es * 0.18, 0.3), AMBER, fade);
     // The target where the shells arrived, and where its course led.

@@ -55,6 +55,14 @@ function workerRead(file: File, keys: string[]): Promise<SideRead> {
       waiting.delete(e.data.id);
       done?.(e.data);
     };
+    // A worker that cannot start or dies: every read still waiting is unreadable, and the next one starts a new worker.
+    worker.onerror = () => {
+      worker?.terminate();
+      worker = null;
+      const all = [...waiting.values()];
+      waiting.clear();
+      for (const done of all) done({ status: 'unreadable', version: '', rows: [] });
+    };
   }
   const id = nextId++;
   return new Promise((resolve) => {
@@ -71,8 +79,8 @@ function keysOf(d: Dataset): string[] {
 
 interface Result {
   spans: InfluenceSpan[];
-  /** Session -> whether its match has a side file (false: not recorded). Sessions of no match file are absent. */
-  recorded: Map<number, boolean>;
+  /** Session -> how its match's side file was read. Sessions of no match file are absent. */
+  recorded: Map<number, SideStatus>;
 }
 
 
@@ -121,20 +129,28 @@ function build(d: Dataset, plan: Plan, answers: readonly (SideRead | null)[]): R
   d.personLabels.forEach((l, i) => person.set(l, i));
   const origin = clockOrigin(d);
   const joiner = new SpanJoiner(origin);
-  const recorded = new Map<number, boolean>();
+  const recorded = new Map<number, SideStatus>();
   const later = new Map<number, number[]>();
+  const starts = d.sessionStart;
   answers.forEach((a, i) => {
     if (!plan.asked[i] || !a) return;
     const ss = plan.sessions[i];
-    for (const s of ss) recorded.set(s, a.status === 'ok');
+    for (const s of ss) recorded.set(s, a.status);
     if (a.status !== 'ok') return;
-    const session = ss[0] ?? 0;
-    if (ss.length > 1) later.set(session, ss.slice(1));
+    // A match of rounds: each row on the round it starts in (the last to begin by then), an open one in the later
+    // rounds too (`SpanJoiner.finish`).
+    ss.forEach((s, j) => later.set(s, ss.slice(j + 1)));
+    const roundAt = (t: number): number => {
+      if (ss.length < 2 || !starts) return ss[0] ?? 0;
+      let at = ss[0];
+      for (const s of ss) if (starts[s] <= t) at = s;
+      return at;
+    };
     const key = plan.keys.find((k) => a.rows.length > 0 && k in a.rows[0]);
     let row: Record<string, unknown> = {};
     const r: InfluenceRow = {
       row: -1,
-      session,
+      session: ss[0] ?? 0,
       person: -1,
       unit: '',
       time: 0,
@@ -154,10 +170,12 @@ function build(d: Dataset, plan: Plan, answers: readonly (SideRead | null)[]): R
       r.person = person.get(unit) ?? -1;
       const t = typeof x.time === 'number' ? x.time : typeof x.time === 'bigint' ? Number(x.time) : 0;
       r.time = t - origin;
+      const from = r.num('inflFrom');
+      r.session = roundAt(Number.isFinite(from) ? from - origin : r.time);
       joiner.add(r);
     }
   });
-  return { spans: joiner.finish((s) => later.get(s) ?? null), recorded };
+  return { spans: joiner.finish((s) => (later.get(s)?.length ? later.get(s)! : null)), recorded };
 }
 
 interface Held {
@@ -212,16 +230,25 @@ export function influenceSideSpans(d: Dataset): readonly InfluenceSpan[] | null 
   return r.spans.length ? r.spans : null;
 }
 
+/** How a match's side file was read: `ok`, `missing` (not recorded for this match), `newer` (a format this 3DHeat does not read yet), `unreadable`. */
+export type SideStatus = SideRead['status'];
+
 /**
- * Whether a session's match has its influences recorded: true with a side file, false without one ("not recorded for
- * this match"), null when unknown (not read yet, or the session is of no match file).
+ * How a session's match has its influences: its side file's status, null when unknown (not read yet, or the session is
+ * of no match file). With `session` -1: `ok` when any match has them.
  */
-export function influenceRecorded(d: Dataset | null, session: number): boolean | null {
+export function influenceStatus(d: Dataset | null, session: number): SideStatus | null {
   if (!d || !files.size) return null;
   const r = heldOf(rowsOf(d))?.result;
   if (!r) return null;
-  if (session < 0) return r.recorded.size ? [...r.recorded.values()].some(Boolean) : null;
+  if (session < 0) return r.recorded.size ? ([...r.recorded.values()].includes('ok') ? 'ok' : [...r.recorded.values()][0]) : null;
   return r.recorded.get(session) ?? null;
+}
+
+/** Whether a session's match has its influences recorded: false only without a side file. Null when unknown. */
+export function influenceRecorded(d: Dataset | null, session: number): boolean | null {
+  const s = influenceStatus(d, session);
+  return s === null ? null : s === 'missing' ? false : s === 'ok' ? true : null;
 }
 
 registerInfluenceSource('side file', influenceSideSpans);

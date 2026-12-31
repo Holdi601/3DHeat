@@ -20,6 +20,13 @@ game's own values read from your install. When the game gives no number, the lin
 nothing of this kind, the section does not show. A match converted before its converter wrote influences says **Not recorded for this match**, never that
 nothing affected the shot: convert it again to get them.
 
+**Spread with and without.** Where something that was on changes the spread by a known amount (World of Warships
+first), the volley shows the spread across the line of fire three ways, never mixed: **from the gun** (the game
+files), **with what was on** (the gun's spread times the game's factors of the shooter's influences and of the
+target's on shells fired at it: worked out, not measured), and **measured** (the farthest shell end of that volley
+from its centre). In the replay a second, violet dashed ellipse beside the gun's amber one shows the spread with
+what was on. Influences on the spread without a known size are named but left out of the sum.
+
 Influences are kept apart from the match's positions and events. They never add to the heat, the event lists or the
 row and event counts, and they are read only when a card or line asks for them.
 
