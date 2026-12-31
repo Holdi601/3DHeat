@@ -20,7 +20,7 @@ import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COL
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
 import { PAINT_WASH, SKIN_DARK, SKIN_HUE, SKIN_SAT, SKIN_SPARE, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
 import { POSE_ROW } from '../figures/clipFigure';
-import { ACTION, AIM_STEP, ANKLE, ARMS_BOUND, ARMS_UP, CROUCH_DROP, ELBOW_WAY, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, SWING, WEAPON_ADS_LIFT, WEAPON_ARMS, WEAPON_HOLD, REACH_STEP, LEVEL_STEPS, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
+import { ACTION, AIM_STEP, ANKLE, BEHIND, HEEL, SWEEP, ARMS_BOUND, ARMS_UP, CROUCH_DROP, ELBOW_WAY, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, SWING, WEAPON_ADS_LIFT, WEAPON_ARMS, WEAPON_HOLD, REACH_STEP, LEVEL_STEPS, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
 import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
 
 /** `values[i]` for an integer shader variable `v` as a chain of choices (no arrays indexed at run time). GLSL. */
@@ -341,18 +341,32 @@ export function withLogDepth(fs: string): string {
 /** A person's limb (`personRig.ts` `personArticulate`): the gait word A (yaw slot), the pose word B (elevation slot), the stance word C (the up axis's x). GLSL ES 3.0. */
 function glslPerson(): string {
   return `
-vec3 personLegAt(float psi, float beta, float S, float lift, float R, float L) {
+// The leg of personRig.ts legAt: the foot's way and height, the hip's height, the foot's own turn.
+vec4 personLegAt(float psi, float beta, float S, float lift, float R, float L, float run) {
+  float half0 = beta * S * 0.5;
+  float back = min(${f(BEHIND)} * L, 0.3 * half0);
+  float fore = half0 - back;
+  float aft = half0 + back;
+  float over = sqrt(max(R * R - fore * fore, 0.0));
+  float heel = min(${f(HEEL)} * L, R - over);
+  float low = over + heel;
+  float toe = low - sqrt(max(R * R - aft * aft, 0.0));
+  float foot = ${f(ANKLE)} * L;
   if (psi < beta) {
-    float xf = beta * S * 0.5 - S * psi;
-    return vec3(xf, 0.0, sqrt(max(R * R - xf * xf, 0.0)) + ${f(ANKLE)} * L);
+    float xf = fore - S * psi;
+    float z = sqrt(max(R * R - xf * xf, 0.0));
+    float hip = min(low + (0.4 - 0.7 * run) * max(0.0, z - low), R);
+    float e = max(0.0, hip - z);
+    return vec4(xf, e, hip + foot, xf > 0.0 ? e / (0.1 * L) : -e / (0.16 * L));
   }
-  float u = (psi - beta) / (1.0 - beta);
+  float q = (psi - beta) / (1.0 - beta);
   float m = -S * (1.0 - beta);
-  float u2 = u * u;
-  float u3 = u2 * u;
-  float xf = (2.0 * u3 - 3.0 * u2 + 1.0) * (-beta * S * 0.5) + (u3 - 2.0 * u2 + u) * m + (3.0 * u2 - 2.0 * u3) * (beta * S * 0.5) + (u3 - u2) * m;
-  float su = sin(${f(Math.PI)} * u);
-  return vec3(xf, lift * su, sqrt(max(R * R - xf * xf, 0.0)) + ${f(ANKLE)} * L + 0.3 * L * su);
+  float q2 = q * q;
+  float q3 = q2 * q;
+  float way = 3.0 * q2 - 2.0 * q3;
+  float xs = (way - 1.0) * aft + (q3 - 2.0 * q2 + q) * m + way * fore + (q3 - q2) * m;
+  float su = sin(${f(Math.PI)} * q);
+  return vec4(xs, mix(toe, heel, way) + lift * su, min(low + 0.12 * L * su, R) + foot, mix(-toe / (0.16 * L), heel / (0.1 * L), way));
 }
 vec3 personRotZ(vec3 o, vec2 c, float a, float w, bool point) {
   if (w <= 0.0) return o;
@@ -479,21 +493,23 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
   float vn = v / L;
   float run = smoothstep(1.8, 3.6, vn);
   float S = v > 0.0 ? L * (1.0 + 0.43 * max(vn, 0.5)) * min(1.0, vn / 0.5) * up : 0.0;
-  float beta = 0.62 - 0.24 * run;
+  float beta = min(0.62 - 0.24 * run, ${f(SWEEP)} * L / max(S, 1e-4));
   float lift = L * (0.1 + 0.18 * run) * min(1.0, vn / 0.5) * up;
   float R = ${f(0.995 - ANKLE)} * L;
-  vec3 fl = personLegAt(phase, beta, S, lift, R, L);
-  vec3 fr = personLegAt(fract(phase + 0.5), beta, S, lift, R, L);
+  vec4 fl = personLegAt(phase, beta, S, lift, R, L, run);
+  vec4 fr = personLegAt(fract(phase + 0.5), beta, S, lift, R, L, run);
   // In the air one knee up, the other leg behind; crouched and still one foot before the other.
   air = air * up * alive;
   float apart = 0.2 * L * crouch * (1.0 - min(1.0, vn / 0.5)) * (1.0 - air);
-  fl = mix(fl, vec3(0.12, 0.3, 1.0) * L, air) + vec3(apart, 0.0, 0.0);
-  fr = mix(fr, vec3(-0.18, 0.16, 1.0) * L, air) - vec3(apart, 0.0, 0.0);
+  fl = mix(fl, vec4(0.12, 0.3, 1.0, 0.0) * L, air) + vec4(apart, 0.0, 0.0, 0.0);
+  fr = mix(fr, vec4(-0.18, 0.16, 1.0, 0.0) * L, air) - vec4(apart, 0.0, 0.0, 0.0);
   // On a ladder (personRig.ts climbArms): a hand and the other foot up in turn.
   float climb = act == ${ACTION.cuffed} && raw < 63 ? min(1.0, float(raw) / 62.0) * up : 0.0;
   float turn = sin(${f(2 * Math.PI)} * phase);
-  fl = mix(fl, vec3(0.24, 0.2 + 0.2 * turn, 1.0) * L, climb);
-  fr = mix(fr, vec3(0.24, 0.2 - 0.2 * turn, 1.0) * L, climb);
+  fl = mix(fl, vec4(0.24, 0.2 + 0.2 * turn, 1.0, 0.0) * L, climb);
+  fr = mix(fr, vec4(0.24, 0.2 - 0.2 * turn, 1.0, 0.0) * L, climb);
+  fl.w *= 1.0 - crouch;
+  fr.w *= 1.0 - crouch;
   float hipY = min(${f(0.995)} * L, min(fl.z, fr.z)) - crouch * (${f(CROUCH_DROP)} - 0.1 * min(1.0, vn / 0.5)) * L;
   aim *= alive;
   bool holds = abs(limb - 1.0) < 0.5 || (limb > 6.5 && limb < 7.5);
@@ -527,7 +543,7 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
   vec3 o = p0;
   if (limb > 1.5 && limb < 3.5) {
     bool left = limb < 2.5;
-    vec3 f = left ? fl : fr;
+    vec4 f = left ? fl : fr;
     // Lying: the legs a little apart, drawn up in turn while crawling.
     float s = left ? -1.0 : 1.0;
     float crawl = lie * (0.1 + min(1.0, vn / 0.3) * (0.25 + 0.25 * sin(${f(2 * Math.PI)} * phase + (left ? 0.0 : ${f(Math.PI)}))));
@@ -542,7 +558,7 @@ vec3 personPose(vec3 p0, float A, float B, float C, bool point) {
     float th2 = th1 - (${f(Math.PI)} - K);
     float th1r = atan(Q.x - P.x, P.y - Q.y);
     // The foot flat on the ground as far as an ankle goes.
-    if (point) o = personRotZ(o, vec2(Q.x, ${f(ANKLE)} * L), -clamp(th2, ${f(-FOOT_DOWN)}, ${f(FOOT_UP)}) * up, 1.0 - smoothstep(0.07 * L, 0.11 * L, p0.y), point);
+    if (point) o = personRotZ(o, vec2(Q.x, ${f(ANKLE)} * L), (f.w - clamp(th2, ${f(-FOOT_DOWN)}, ${f(FOOT_UP)})) * up, 1.0 - smoothstep(0.07 * L, 0.11 * L, p0.y), point);
     o = personRotZ(o, Q.xy, th2 - th1 + th1r, wQ, point);
     o = personRotZ(o, P.xy, th1 - th1r, wP, point);
     // The legs the way they walk.
@@ -634,18 +650,32 @@ fn personHoldArm(p0 : vec3<f32>, s : vec3<f32>, e : vec3<f32>, f : f32, side : f
   let o = personTurnArc(p0, select(vec3<f32>(0.0), s, point), was, eb, wP);
   return personTurnArc(o, select(vec3<f32>(0.0), s + eb * a, point), fore, to, wQ);
 }
-fn personLegAt(psi : f32, beta : f32, S : f32, lift : f32, R : f32, L : f32) -> vec3<f32> {
+// The leg of personRig.ts legAt.
+fn personLegAt(psi : f32, beta : f32, S : f32, lift : f32, R : f32, L : f32, run : f32) -> vec4<f32> {
+  let half0 = beta * S * 0.5;
+  let back = min(${f(BEHIND)} * L, 0.3 * half0);
+  let fore = half0 - back;
+  let aft = half0 + back;
+  let over = sqrt(max(R * R - fore * fore, 0.0));
+  let heel = min(${f(HEEL)} * L, R - over);
+  let low = over + heel;
+  let toe = low - sqrt(max(R * R - aft * aft, 0.0));
+  let foot = ${f(ANKLE)} * L;
   if (psi < beta) {
-    let xf = beta * S * 0.5 - S * psi;
-    return vec3<f32>(xf, 0.0, sqrt(max(R * R - xf * xf, 0.0)) + ${f(ANKLE)} * L);
+    let xf = fore - S * psi;
+    let z = sqrt(max(R * R - xf * xf, 0.0));
+    let hip = min(low + (0.4 - 0.7 * run) * max(0.0, z - low), R);
+    let e = max(0.0, hip - z);
+    return vec4<f32>(xf, e, hip + foot, select(-e / (0.16 * L), e / (0.1 * L), xf > 0.0));
   }
-  let u = (psi - beta) / (1.0 - beta);
+  let q = (psi - beta) / (1.0 - beta);
   let m = -S * (1.0 - beta);
-  let u2 = u * u;
-  let u3 = u2 * u;
-  let xf = (2.0 * u3 - 3.0 * u2 + 1.0) * (-beta * S * 0.5) + (u3 - 2.0 * u2 + u) * m + (3.0 * u2 - 2.0 * u3) * (beta * S * 0.5) + (u3 - u2) * m;
-  let su = sin(${f(Math.PI)} * u);
-  return vec3<f32>(xf, lift * su, sqrt(max(R * R - xf * xf, 0.0)) + ${f(ANKLE)} * L + 0.3 * L * su);
+  let q2 = q * q;
+  let q3 = q2 * q;
+  let way = 3.0 * q2 - 2.0 * q3;
+  let xs = (way - 1.0) * aft + (q3 - 2.0 * q2 + q) * m + way * fore + (q3 - q2) * m;
+  let su = sin(${f(Math.PI)} * q);
+  return vec4<f32>(xs, mix(toe, heel, way) + lift * su, min(low + 0.12 * L * su, R) + foot, mix(-toe / (0.16 * L), heel / (0.1 * L), way));
 }
 fn personRotZ(o : vec3<f32>, c : vec2<f32>, a : f32, w : f32, point : bool) -> vec3<f32> {
   if (w <= 0.0) { return o; }
@@ -745,21 +775,23 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   let vn = v / L;
   let run = smoothstep(1.8, 3.6, vn);
   let S = select(0.0, L * (1.0 + 0.43 * max(vn, 0.5)) * min(1.0, vn / 0.5) * up, v > 0.0);
-  let beta = 0.62 - 0.24 * run;
+  let beta = min(0.62 - 0.24 * run, ${f(SWEEP)} * L / max(S, 1e-4));
   let lift = L * (0.1 + 0.18 * run) * min(1.0, vn / 0.5) * up;
   let R = ${f(0.995 - ANKLE)} * L;
-  var fl : vec3<f32> = personLegAt(phase, beta, S, lift, R, L);
-  var fr : vec3<f32> = personLegAt(fract(phase + 0.5), beta, S, lift, R, L);
+  var fl : vec4<f32> = personLegAt(phase, beta, S, lift, R, L, run);
+  var fr : vec4<f32> = personLegAt(fract(phase + 0.5), beta, S, lift, R, L, run);
   // In the air one knee up, the other leg behind; crouched and still one foot before the other.
   air = air * up * alive;
   let apart = 0.2 * L * crouch * (1.0 - min(1.0, vn / 0.5)) * (1.0 - air);
-  fl = mix(fl, vec3<f32>(0.12, 0.3, 1.0) * L, air) + vec3<f32>(apart, 0.0, 0.0);
-  fr = mix(fr, vec3<f32>(-0.18, 0.16, 1.0) * L, air) - vec3<f32>(apart, 0.0, 0.0);
+  fl = mix(fl, vec4<f32>(0.12, 0.3, 1.0, 0.0) * L, air) + vec4<f32>(apart, 0.0, 0.0, 0.0);
+  fr = mix(fr, vec4<f32>(-0.18, 0.16, 1.0, 0.0) * L, air) - vec4<f32>(apart, 0.0, 0.0, 0.0);
   // On a ladder (personRig.ts climbArms): a hand and the other foot up in turn.
   let climb = select(0.0, min(1.0, f32(raw) / 62.0) * up, act == ${ACTION.cuffed} && raw < 63i);
   let turn = sin(${f(2 * Math.PI)} * phase);
-  fl = mix(fl, vec3<f32>(0.24, 0.2 + 0.2 * turn, 1.0) * L, climb);
-  fr = mix(fr, vec3<f32>(0.24, 0.2 - 0.2 * turn, 1.0) * L, climb);
+  fl = mix(fl, vec4<f32>(0.24, 0.2 + 0.2 * turn, 1.0, 0.0) * L, climb);
+  fr = mix(fr, vec4<f32>(0.24, 0.2 - 0.2 * turn, 1.0, 0.0) * L, climb);
+  fl.w *= 1.0 - crouch;
+  fr.w *= 1.0 - crouch;
   let hipY = min(${f(0.995)} * L, min(fl.z, fr.z)) - crouch * (${f(CROUCH_DROP)} - 0.1 * min(1.0, vn / 0.5)) * L;
   aim *= alive;
   let holds = abs(limb - 1.0) < 0.5 || (limb > 6.5 && limb < 7.5);
@@ -808,7 +840,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     let th2 = th1 - (${f(Math.PI)} - K);
     let th1r = atan2(Q.x - P.x, P.y - Q.y);
     // The foot flat on the ground as far as an ankle goes.
-    if (point) { o = personRotZ(o, vec2<f32>(Q.x, ${f(ANKLE)} * L), -clamp(th2, ${f(-FOOT_DOWN)}, ${f(FOOT_UP)}) * up, 1.0 - smoothstep(0.07 * L, 0.11 * L, p0.y), point); }
+    if (point) { o = personRotZ(o, vec2<f32>(Q.x, ${f(ANKLE)} * L), (f.w - clamp(th2, ${f(-FOOT_DOWN)}, ${f(FOOT_UP)})) * up, 1.0 - smoothstep(0.07 * L, 0.11 * L, p0.y), point); }
     o = personRotZ(o, Q.xy, th2 - th1 + th1r, wQ, point);
     o = personRotZ(o, P.xy, th1 - th1r, wP, point);
     // The legs the way they walk.

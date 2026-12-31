@@ -821,12 +821,55 @@ export const ANKLE = 0.08;
 export const FOOT_UP = 0.35;
 export const FOOT_DOWN = 0.75;
 
-/** One leg's foot now: forward of the hip, lift, and how high the hip may be over it (`R` the leg's reach to the ankle). */
-function legAt(psi: number, beta: number, S: number, lift: number, R: number, L: number): [number, number, number] {
+/** The ground a foot covers under the body in one step at most, leg lengths: a runner is in the air between two steps. */
+export const SWEEP = 1;
+/** How much farther a foot goes behind the hip than before it, and how high the ankle is over a heel that lands, leg lengths. */
+export const BEHIND = 0.08;
+export const HEEL = 0.03;
+
+/** What both legs share at a pace (`legAt`): the foot's way on the ground, the hip's height over the ankle, the ankle's height at the step's two ends. */
+interface Pace {
+  S: number;
+  beta: number;
+  lift: number;
+  R: number;
+  L: number;
+  /** How far before the hip a foot lands, and behind it leaves. */
+  fore: number;
+  aft: number;
+  low: number;
+  heel: number;
+  toe: number;
+  /** How much of the leg's own height over a standing foot the hip follows: a little up walking, down running. */
+  bob: number;
+}
+
+function paceOf(S: number, run: number, lift: number, L: number): Pace {
+  const beta = Math.min(0.62 - 0.24 * run, (SWEEP * L) / Math.max(S, 1e-4));
+  const R = (0.995 - ANKLE) * L;
+  const half = (beta * S) / 2;
+  const back = Math.min(BEHIND * L, 0.3 * half);
+  const fore = half - back;
+  const aft = half + back;
+  const over = Math.sqrt(Math.max(R * R - fore * fore, 0));
+  const heel = Math.min(HEEL * L, R - over);
+  const low = over + heel;
+  return { S, beta, lift, R, L, fore, aft, low, heel, toe: low - Math.sqrt(Math.max(R * R - aft * aft, 0)), bob: 0.4 - 0.7 * run };
+}
+
+/** One leg's foot now: forward of the hip, the ankle's height over a flat foot's, how high the hip is over it, the foot's own turn (toes up). */
+function legAt(psi: number, g: Pace): [number, number, number, number] {
+  const { S, beta, R, L, fore, aft, low } = g;
   const foot = ANKLE * L;
+  const up = g.heel / (0.1 * L);
+  const down = -g.toe / (0.16 * L);
   if (psi < beta) {
-    const xf = (beta * S) / 2 - S * psi;
-    return [xf, 0, Math.sqrt(Math.max(R * R - xf * xf, 0)) + foot];
+    const xf = fore - S * psi;
+    const z = Math.sqrt(Math.max(R * R - xf * xf, 0));
+    const hip = Math.min(low + g.bob * Math.max(0, z - low), R);
+    // Farther than the leg reaches the heel is off the ground, landing the toes are.
+    const e = Math.max(0, hip - z);
+    return [xf, e, hip + foot, xf > 0 ? e / (0.1 * L) : -e / (0.16 * L)];
   }
   // Forward again in the air, leaving and meeting the ground at the speed it moved back on it (a cubic: no jolt
   // where the foot lifts or lands).
@@ -834,9 +877,10 @@ function legAt(psi: number, beta: number, S: number, lift: number, R: number, L:
   const m = -S * (1 - beta);
   const u2 = u * u;
   const u3 = u2 * u;
-  const xf = (2 * u3 - 3 * u2 + 1) * ((-beta * S) / 2) + (u3 - 2 * u2 + u) * m + (-2 * u3 + 3 * u2) * ((beta * S) / 2) + (u3 - u2) * m;
+  const way = 3 * u2 - 2 * u3;
+  const xf = (1 - way) * -aft + (u3 - 2 * u2 + u) * m + way * fore + (u3 - u2) * m;
   const su = Math.sin(PI * u);
-  return [xf, lift * su, Math.sqrt(Math.max(R * R - xf * xf, 0)) + foot + 0.3 * L * su];
+  return [xf, mix(g.toe, g.heel, way) + g.lift * su, Math.min(low + 0.12 * L * su, R) + foot, mix(down, up, way)];
 }
 
 /** Rotates (x, y) about (cx, cy) by `a`, blended by `w`, into `o` (z untouched). */
@@ -1131,11 +1175,10 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
   const vn = v / L;
   const run = smoothstep(1.8, 3.6, vn);
   const S = gaitStride(v, L) * up;
-  const beta = 0.62 - 0.24 * run;
-  const lift = L * (0.1 + 0.18 * run) * Math.min(1, vn / 0.5) * up;
-  const R = (0.995 - ANKLE) * L;
-  const fl = legAt(phase, beta, S, lift, R, L);
-  const fr = legAt(phase + 0.5 - Math.floor(phase + 0.5), beta, S, lift, R, L);
+  const pace = paceOf(S, run, L * (0.1 + 0.18 * run) * Math.min(1, vn / 0.5) * up, L);
+  const R = pace.R;
+  const fl = legAt(phase, pace);
+  const fr = legAt(phase + 0.5 - Math.floor(phase + 0.5), pace);
   // In the air one knee up, the other leg behind; crouched and still one foot before the other.
   const air = st.air * up * alive;
   const set = 0.2 * L * crouch * (1 - Math.min(1, vn / 0.5)) * (1 - air);
@@ -1145,6 +1188,10 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
   fr[0] = mix(fr[0], -0.18 * L, air) - set;
   fr[1] = mix(fr[1], 0.16 * L, air);
   fr[2] = mix(fr[2], L, air);
+  // In the air and on a ladder the feet hang level; crouched the shin leans so far that they tip by themselves.
+  const tip = (1 - air) * (1 - climb) * (1 - crouch);
+  fl[3] *= tip;
+  fr[3] *= tip;
   if (climb > 0) {
     [0.24 * L, (0.2 + 0.2 * turn) * L, L].forEach((q, i) => (fl[i] = mix(fl[i], q, climb)));
     [0.24 * L, (0.2 - 0.2 * turn) * L, L].forEach((q, i) => (fr[i] = mix(fr[i], q, climb)));
@@ -1196,7 +1243,7 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     const th2 = th1 - (PI - K);
     const th1r = Math.atan2(Q0 - P0, P1 - Q1);
     // The foot flat on the ground as far as an ankle goes.
-    if (point) rotZ(out, Q0, ANKLE * L, -clamp(th2, -FOOT_DOWN, FOOT_UP) * up, 1 - smoothstep(0.07 * L, 0.11 * L, y), point);
+    if (point) rotZ(out, Q0, ANKLE * L, (f[3] - clamp(th2, -FOOT_DOWN, FOOT_UP)) * up, 1 - smoothstep(0.07 * L, 0.11 * L, y), point);
     rotZ(out, Q0, Q1, th2 - th1 + th1r, wQ, point);
     rotZ(out, P0, P1, th1 - th1r, wP, point);
     // The legs the way they walk.

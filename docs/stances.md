@@ -81,7 +81,7 @@ They are label values and card values (**Weapon held**, **State**, **Side**), an
 
 ## The movement
 
-- The foot on the ground stays where it stands while the body passes over it; the stride grows with the speed. Moving backwards they step backwards, going aside the legs turn that way and the upper body keeps looking where the player looked.
+- The foot on the ground stays where it stands while the body passes over it; the stride grows with the speed. The heel comes up before the foot leaves and the toes are up as it lands, the hips stay nearly level, and a runner is in the air between two steps. Moving backwards they step backwards, going aside the legs turn that way and the upper body keeps looking where the player looked.
 - Everything follows from the time on the playhead alone. Slow motion, playing backwards and jumping to a moment show the same pose at the same time.
 - In crowds of thousands of people - many matches played over each other -, drawn whole on the graphics card, everyone walks, crouches, lies and jumps too. There a killed person falls, but the actions (reload, plant) and the hands up or bound are not played.
 - Counter-Strike people hold the weapon, knife or grenade their row names, from the model pack, at the ready; another one comes up from below. Without that column in the load the hands are empty. A knife or a grenade is held in the right hand alone, the left arm swings; at its `throw` row the grenade goes over the shoulder and leaves the hand, at a `slash` row the knife comes down. On a long gun the left hand goes forward to the handguard (where the model names no place for it, an estimate from its length).

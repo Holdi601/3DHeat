@@ -475,4 +475,37 @@ describe('people: the shaders', () => {
       expect(s).toContain('personTint(');
     }
   });
+
+  it('walks and runs level at any speed: no lunges, a foot down in every step, none under the ground', () => {
+    const t = CATALOG.soldier.build();
+    t.rig ??= syntheticRig(t) ?? undefined;
+    const m = meshOf(t);
+    const D = m.data;
+    const all = Array.from({ length: m.count }, (_, v) => v * MESH_STRIDE);
+    const head = all.reduce((a, p) => (D[p + 1] > D[a + 1] ? p : a), 0);
+    const soles = all.filter((p) => D[p + 1] < 0.05 && D[p + KIND_AT] === PERSON_KIND);
+    expect(soles.length).toBeGreaterThan(20);
+    const out = [0, 0, 0];
+    const y = (p: number, A: number) => {
+      articulate(D, p, D[p], D[p + 1], D[p + 2], A, poseWord(1, 0, 0, 0, 0), true, out, 0, stanceWord(0, false, 0, 0));
+      return out[1];
+    };
+    for (const v of [0.6, 1.4, 2.5, 4, 6.35, 9, 14]) {
+      let [lo, hi, under, highest] = [9, 0, 9, 0];
+      for (let i = 0; i < 48; i++) {
+        const A = gaitWord(speedQ(v), i / 48);
+        const h = y(head, A);
+        lo = Math.min(lo, h);
+        hi = Math.max(hi, h);
+        const low = Math.min(...soles.map((p) => y(p, A)));
+        under = Math.min(under, low);
+        highest = Math.max(highest, low);
+      }
+      expect(hi - lo, `${v} m/s: the head goes up and down`).toBeLessThan(0.1);
+      expect(D[head + 1] - lo, `${v} m/s: lower than standing`).toBeLessThan(0.13);
+      expect(under, `${v} m/s: feet under the ground`).toBeGreaterThan(-0.05);
+      expect(under, `${v} m/s: a foot comes down`).toBeLessThan(0.03);
+      expect(highest, `${v} m/s: off the ground between two steps`).toBeLessThan(v > 10 ? 0.32 : v > 3 ? 0.25 : 0.06);
+    }
+  });
 });

@@ -101,18 +101,32 @@ fn personHoldArm(p0 : vec3<f32>, s : vec3<f32>, e : vec3<f32>, f : f32, side : f
   let o = personTurnArc(p0, select(vec3<f32>(0.0), s, point), was, eb, wP);
   return personTurnArc(o, select(vec3<f32>(0.0), s + eb * a, point), fore, to, wQ);
 }
-fn personLegAt(psi : f32, beta : f32, S : f32, lift : f32, R : f32, L : f32) -> vec3<f32> {
+// The leg of personRig.ts legAt.
+fn personLegAt(psi : f32, beta : f32, S : f32, lift : f32, R : f32, L : f32, run : f32) -> vec4<f32> {
+  let half0 = beta * S * 0.5;
+  let back = min(0.08 * L, 0.3 * half0);
+  let fore = half0 - back;
+  let aft = half0 + back;
+  let over = sqrt(max(R * R - fore * fore, 0.0));
+  let heel = min(0.03 * L, R - over);
+  let low = over + heel;
+  let toe = low - sqrt(max(R * R - aft * aft, 0.0));
+  let foot = 0.08 * L;
   if (psi < beta) {
-    let xf = beta * S * 0.5 - S * psi;
-    return vec3<f32>(xf, 0.0, sqrt(max(R * R - xf * xf, 0.0)) + 0.08 * L);
+    let xf = fore - S * psi;
+    let z = sqrt(max(R * R - xf * xf, 0.0));
+    let hip = min(low + (0.4 - 0.7 * run) * max(0.0, z - low), R);
+    let e = max(0.0, hip - z);
+    return vec4<f32>(xf, e, hip + foot, select(-e / (0.16 * L), e / (0.1 * L), xf > 0.0));
   }
-  let u = (psi - beta) / (1.0 - beta);
+  let q = (psi - beta) / (1.0 - beta);
   let m = -S * (1.0 - beta);
-  let u2 = u * u;
-  let u3 = u2 * u;
-  let xf = (2.0 * u3 - 3.0 * u2 + 1.0) * (-beta * S * 0.5) + (u3 - 2.0 * u2 + u) * m + (3.0 * u2 - 2.0 * u3) * (beta * S * 0.5) + (u3 - u2) * m;
-  let su = sin(3.14159265 * u);
-  return vec3<f32>(xf, lift * su, sqrt(max(R * R - xf * xf, 0.0)) + 0.08 * L + 0.3 * L * su);
+  let q2 = q * q;
+  let q3 = q2 * q;
+  let way = 3.0 * q2 - 2.0 * q3;
+  let xs = (way - 1.0) * aft + (q3 - 2.0 * q2 + q) * m + way * fore + (q3 - q2) * m;
+  let su = sin(3.14159265 * q);
+  return vec4<f32>(xs, mix(toe, heel, way) + lift * su, min(low + 0.12 * L * su, R) + foot, mix(-toe / (0.16 * L), heel / (0.1 * L), way));
 }
 fn personRotZ(o : vec3<f32>, c : vec2<f32>, a : f32, w : f32, point : bool) -> vec3<f32> {
   if (w <= 0.0) { return o; }
@@ -212,21 +226,23 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   let vn = v / L;
   let run = smoothstep(1.8, 3.6, vn);
   let S = select(0.0, L * (1.0 + 0.43 * max(vn, 0.5)) * min(1.0, vn / 0.5) * up, v > 0.0);
-  let beta = 0.62 - 0.24 * run;
+  let beta = min(0.62 - 0.24 * run, 1.0 * L / max(S, 1e-4));
   let lift = L * (0.1 + 0.18 * run) * min(1.0, vn / 0.5) * up;
   let R = 0.915 * L;
-  var fl : vec3<f32> = personLegAt(phase, beta, S, lift, R, L);
-  var fr : vec3<f32> = personLegAt(fract(phase + 0.5), beta, S, lift, R, L);
+  var fl : vec4<f32> = personLegAt(phase, beta, S, lift, R, L, run);
+  var fr : vec4<f32> = personLegAt(fract(phase + 0.5), beta, S, lift, R, L, run);
   // In the air one knee up, the other leg behind; crouched and still one foot before the other.
   air = air * up * alive;
   let apart = 0.2 * L * crouch * (1.0 - min(1.0, vn / 0.5)) * (1.0 - air);
-  fl = mix(fl, vec3<f32>(0.12, 0.3, 1.0) * L, air) + vec3<f32>(apart, 0.0, 0.0);
-  fr = mix(fr, vec3<f32>(-0.18, 0.16, 1.0) * L, air) - vec3<f32>(apart, 0.0, 0.0);
+  fl = mix(fl, vec4<f32>(0.12, 0.3, 1.0, 0.0) * L, air) + vec4<f32>(apart, 0.0, 0.0, 0.0);
+  fr = mix(fr, vec4<f32>(-0.18, 0.16, 1.0, 0.0) * L, air) - vec4<f32>(apart, 0.0, 0.0, 0.0);
   // On a ladder (personRig.ts climbArms): a hand and the other foot up in turn.
   let climb = select(0.0, min(1.0, f32(raw) / 62.0) * up, act == 6 && raw < 63i);
   let turn = sin(6.28318531 * phase);
-  fl = mix(fl, vec3<f32>(0.24, 0.2 + 0.2 * turn, 1.0) * L, climb);
-  fr = mix(fr, vec3<f32>(0.24, 0.2 - 0.2 * turn, 1.0) * L, climb);
+  fl = mix(fl, vec4<f32>(0.24, 0.2 + 0.2 * turn, 1.0, 0.0) * L, climb);
+  fr = mix(fr, vec4<f32>(0.24, 0.2 - 0.2 * turn, 1.0, 0.0) * L, climb);
+  fl.w *= 1.0 - crouch;
+  fr.w *= 1.0 - crouch;
   let hipY = min(0.995 * L, min(fl.z, fr.z)) - crouch * (0.4 - 0.1 * min(1.0, vn / 0.5)) * L;
   aim *= alive;
   let holds = abs(limb - 1.0) < 0.5 || (limb > 6.5 && limb < 7.5);
@@ -275,7 +291,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     let th2 = th1 - (3.14159265 - K);
     let th1r = atan2(Q.x - P.x, P.y - Q.y);
     // The foot flat on the ground as far as an ankle goes.
-    if (point) { o = personRotZ(o, vec2<f32>(Q.x, 0.08 * L), -clamp(th2, -0.75, 0.35) * up, 1.0 - smoothstep(0.07 * L, 0.11 * L, p0.y), point); }
+    if (point) { o = personRotZ(o, vec2<f32>(Q.x, 0.08 * L), (f.w - clamp(th2, -0.75, 0.35)) * up, 1.0 - smoothstep(0.07 * L, 0.11 * L, p0.y), point); }
     o = personRotZ(o, Q.xy, th2 - th1 + th1r, wQ, point);
     o = personRotZ(o, P.xy, th1 - th1r, wP, point);
     // The legs the way they walk.
