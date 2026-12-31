@@ -69,9 +69,9 @@ export async function probe(name, { dist, out }, run) {
       void browser.close();
     }
   }, 5000);
+  const errors = [];
   try {
     const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-    const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => m.type() === 'error' && !/Failed to load resource|ERR_/.test(m.text()) && errors.push(m.text()));
     const shot = (n) => page.screenshot({ path: join(out, `${n}.png`) });
@@ -111,10 +111,11 @@ export async function probe(name, { dist, out }, run) {
     };
     const cam = () => page.evaluate(() => globalThis.__globeCamera.get());
     await run({ page, check, shot, errors, settle, cam, drop, out });
-    check(!errors.length, `no errors on the page${errors.length ? `: ${[...new Set(errors)].slice(0, 5).join(' | ').slice(0, 900)}` : ''}`);
   } catch (e) {
     check(false, `the probe ran to its end: ${e instanceof Error ? e.message.slice(0, 600) : e}`);
   } finally {
+    // Also after a probe that broke off: an error on the page is often why.
+    check(!errors.length, `no errors on the page${errors.length ? `: ${[...new Set(errors)].slice(0, 5).join(' | ').slice(0, 900)}` : ''}`);
     clearInterval(watchdog);
     await browser.close().catch(() => undefined);
     server.close();
