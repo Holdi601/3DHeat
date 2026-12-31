@@ -43,7 +43,11 @@ const b = await chromium.launch({
 async function open(width, file) {
   const height = { 1366: 768, 2560: 1440 }[width] ?? 900;
   const ctx = await b.newContext({ viewport: { width, height } });
-  await ctx.addInitScript((l) => localStorage.setItem('heat3d.language', l), lang);
+  await ctx.addInitScript((l) => {
+    localStorage.setItem('heat3d.language', l);
+    // Pictures for review are taken after the crash-report line is answered (DESIGN.md RA-1).
+    localStorage.setItem('heat3d.crash.settings', JSON.stringify({ send: true, told: true }));
+  }, lang);
   const p = await ctx.newPage();
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
@@ -261,7 +265,11 @@ async function tanks(width) {
 async function startTabs(width) {
   at = `${width} ${lang} start`;
   const ctx = await b.newContext({ viewport: { width, height: 900 } });
-  await ctx.addInitScript((l) => localStorage.setItem('heat3d.language', l), lang);
+  await ctx.addInitScript((l) => {
+    localStorage.setItem('heat3d.language', l);
+    // Pictures for review are taken after the crash-report line is answered (DESIGN.md RA-1).
+    localStorage.setItem('heat3d.crash.settings', JSON.stringify({ send: true, told: true }));
+  }, lang);
   const p = await ctx.newPage();
   await p.goto(`${url}?layout=docks`, { waitUntil: 'load' });
   await p.waitForFunction(() => !!window.__3dheat, null, { timeout: 120_000 });

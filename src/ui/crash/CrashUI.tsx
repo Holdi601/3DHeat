@@ -52,9 +52,24 @@ export function CrashSettingsRow({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-export function CrashHost() {
+/**
+ * The crash window, and in the classic layout the notices too. In the docks layout the notices stand in the caption
+ * row over the view like every other notice (DESIGN.md RA-1, `CrashNotices` in App.tsx), not as a bar across the window.
+ */
+export function CrashHost({ notices = true }: { notices?: boolean }) {
   useLang();
   const open = useCrashReports((s) => s.open);
+  return (
+    <>
+      {notices && <CrashNotices />}
+      {open && <CrashWindow onClose={() => useCrashReports.setState({ open: false, shown: null })} />}
+    </>
+  );
+}
+
+/** After a crash or freeze: what happened; on first start: that reports are sent, readable before anything is sent. */
+export function CrashNotices() {
+  useLang();
   const told = useCrashReports((s) => s.told);
   const send = useCrashReports((s) => s.send);
   const [notice, setNotice] = useState<KeptReport[]>([]);
@@ -131,7 +146,6 @@ export function CrashHost() {
           </button>
         </div>
       )}
-      {open && <CrashWindow onClose={() => useCrashReports.setState({ open: false, shown: null })} />}
     </>
   );
 }

@@ -54,3 +54,21 @@
   background: rgba(0, 0, 0, 0.25);
   border-radius: 6px;
 }
+
+/* DESIGN.md RA-1: in the docks layout a notice of the caption row over the view, not a bar across the window. */
+.dock-caption .crash-notice {
+  grid-column: auto;
+  grid-row: auto;
+  flex-flow: row wrap;
+  gap: 4px 12px;
+  padding: 5px 12px;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12.5px;
+}
+
+.dock-caption .crash-notice span {
+  flex: 1 1 300px;
+  min-width: 0;
+}

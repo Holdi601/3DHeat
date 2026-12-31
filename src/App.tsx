@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { notePick } from './usage/hooks';
 import { installUsage, setUsageEngine } from './usage/track';
 import { UsageHost } from './ui/usage/UsageUI';
-import { CrashHost } from './ui/crash/CrashUI';
+import { CrashHost, CrashNotices } from './ui/crash/CrashUI';
 import { ReportsHost } from './ui/reports/ReportsWindow';
 import { restoreWorkspace, startWorkspaceKeep } from './session/workspaceKeep';
 import { RestoredBar } from './ui/panels/RestoredBar';
@@ -483,6 +483,7 @@ export function App() {
         {docks && <Rail />}
         {docks && (
           <div className="dock-caption">
+            <CrashNotices />
             <UpdateBanner />
             <AppUpdateBanner />
             <ShareStoppedLine />
@@ -875,7 +876,7 @@ export function App() {
         <ConfirmHost />
         <LevelsFolderHost />
         <UsageHost />
-        <CrashHost />
+        <CrashHost notices={!docks} />
         <div className="timeline-bar">{vehicleTab ? null : globeTab ? <GlobeCharts /> : planTab ? <>{docks && <TravelCharts />}<BoardBar charts={docks} /></> : raceTab ? <RaceBar /> : <>{docks && <ChartsBar />}<Timeline rows={docks ? <Transport /> : undefined} /></>}</div>
       </div>
     </EngineContext.Provider>

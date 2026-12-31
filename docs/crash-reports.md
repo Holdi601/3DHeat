@@ -64,7 +64,7 @@ Your report goes to the developer's **private** storage (a private GitHub reposi
 
 ## Reports 3DHeat writes by itself
 
-When something goes wrong (a crash, an error, a freeze, a lost graphics device, a dropped session), 3DHeat writes a short report and sends it to its developers by itself, so the problem gets fixed without you having to describe it. Reports are **on by default**; the first start says so in one line.
+When something goes wrong (a crash, an error, a freeze, a lost graphics device, a dropped session), 3DHeat writes a short report and sends it to its developers by itself, so the problem gets fixed without you having to describe it. Reports are **on by default**; the first start says so in one line, in the row over the view (the classic layout: under the window), until you press **OK**.
 
 ## Switching them off
 
