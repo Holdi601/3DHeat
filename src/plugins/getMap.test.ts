@@ -115,7 +115,7 @@ describe('fetching it', () => {
     await vi.waitFor(() => expect(asked).toHaveLength(1));
     await stopMap();
     expect(await got).toBe(false);
-    expect(asked[1][0]).toBe('/cancel/heat3d-warthunder');
+    expect(asked[1][0]).toBe('/cancel/heat3d-warthunder?first=1');
     expect(useMapGet.getState().now).toBe(null);
   });
 });

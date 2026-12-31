@@ -23,7 +23,8 @@
 //!   or an extract finishes); `POST /extract/{id}` with `{"game","new","changed","outdated","maps"}`
 //!   as JSON starts an extract (202; `"content":["catalog"]` names content entries; while the tool extracts or
 //!   the content check asks it, the extract waits its turn, with `"first":true` before all others: what runs
-//!   makes room for it and goes on after it); `POST /cancel/{id}` stops it and the ones waiting.
+//!   makes room for it and goes on after it); `POST /cancel/{id}` stops it and the ones waiting,
+//!   with `?first=1` only the one asked for with `first`.
 //! - `POST /levels/remove/{id}` with `{"paths":["cs2/de_nuke.glb"]}` takes fetched maps out of the levels
 //!   folder again (`level_files.rs`): `{"levels","bytes"}`. The game is not touched, and they can be fetched again.
 //! - New content (`content_watch`, docs/extractors.md "New content"): `GET /content` its state
@@ -190,8 +191,17 @@ async fn extract(State(m): State<M>, Path(id): Path<String>, body: axum::body::B
     }
 }
 
-async fn cancel(State(m): State<M>, Path(id): Path<String>) -> Response {
-    m.cancel_extract(&id);
+#[derive(serde::Deserialize)]
+struct CancelQuery {
+    first: Option<String>,
+}
+
+async fn cancel(State(m): State<M>, Path(id): Path<String>, Query(q): Query<CancelQuery>) -> Response {
+    if q.first.is_some() {
+        m.cancel_first(&id);
+    } else {
+        m.cancel_extract(&id);
+    }
     Json(m.state()).into_response()
 }
 

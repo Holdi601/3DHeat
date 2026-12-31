@@ -542,12 +542,33 @@ impl Manager {
         self.inner.lock().unwrap().queued.get(id).map_or(0, |q| q.len())
     }
 
-    /// Stops an extract under way (the map in progress is not finished), and the ones that waited for it.
+    /// Stops an extract under way (the map in progress is not finished), and the ones that waited for it. Every map of
+    /// a game stopped is not wanted any more: the regular look does not go on with it by itself.
     pub fn cancel_extract(&self, id: &str) -> bool {
+        let (stopped, all) = {
+            let mut inner = self.inner.lock().unwrap();
+            let waited = inner.queued.remove(id).unwrap_or_default();
+            inner.gave_way.remove(id);
+            let all = inner.at_work.get(id).into_iter().chain(&waited).any(|r| r.all_new());
+            (inner.cancels.get(id).map(|c| c.notify_one()).is_some() || !waited.is_empty(), all)
+        };
+        if all && self.wants_all(id) {
+            let _ = self.change(|s| _ = s.all_maps.remove(id));
+        }
+        stopped
+    }
+
+    /// Stops only the map somebody waited for (`first`); what made room for it goes on.
+    pub fn cancel_first(&self, id: &str) -> bool {
         let mut inner = self.inner.lock().unwrap();
-        let waited = inner.queued.remove(id).is_some_and(|q| !q.is_empty());
-        inner.gave_way.remove(id);
-        inner.cancels.get(id).map(|c| c.notify_one()).is_some() || waited
+        let mut waited = false;
+        if let Some(q) = inner.queued.get_mut(id) {
+            let before = q.len();
+            q.retain(|r| !r.first);
+            waited = q.len() != before;
+        }
+        let at_work = inner.at_work.get(id).is_some_and(|r| r.first);
+        (at_work && inner.cancels.get(id).map(|c| c.notify_one()).is_some()) || waited
     }
 }
 

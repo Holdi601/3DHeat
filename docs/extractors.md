@@ -56,7 +56,7 @@ A game can have more than 150 maps and tens of gigabytes of them, and you need t
 1. **The map of the match you open.** With the game set up it starts by itself; a line over the view says so and has **Stop**. Otherwise the line **No map under this match** offers **Get this map** (or adds the game and gets it). It goes before everything else: an extract under way makes room and goes on after it.
 2. **The maps of your other matches**, of all replays and matches in the [Library](library.md): right after you add a game, and at each regular look.
 3. **What a game update brought**, when you have at least as many of the game's maps as are new, or when no more than five are new.
-4. **All the others only when you ask**: **Get all maps…** on **Your games** says first about how long that takes and how much room it needs. From then on, new maps of that game all come by themselves.
+4. **All the others only when you ask**: **Get all maps…** on **Your games** says first about how long that takes and how much room it needs. From then on, new maps of that game all come by themselves, until you stop it before it is through.
 
 **Get the maps of my matches and new content automatically** (on by default, in the Extractors section and on **Your games**) lets the opened match and the regular look fetch by themselves. It only adds files: changed or outdated maps and lists are never replaced without your click. Turn it off and every new thing waits for **Extract now**. **Look for new things now** looks at once.
 
