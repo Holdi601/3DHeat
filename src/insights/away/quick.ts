@@ -74,6 +74,8 @@ export function* tellingRows(ds: Dataset): Generator<void, Uint32Array | null, v
       }
       if (turned) {
         keep = true;
+        // Another match, round or side: dead in the one before says nothing here.
+        since[p] = NaN;
         if (last[p] >= 0) mark(last[p]);
       }
       const t = time[r];
