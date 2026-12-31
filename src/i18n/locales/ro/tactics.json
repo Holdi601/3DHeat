@@ -440,7 +440,7 @@
   "tactics.mission.game": "Joc",
   "tactics.mission.pick": "Alegeți un fișier {ext}…",
   "tactics.mission.missing": "{name} nu este deschis în această sesiune: alegeți-l din nou pentru a scrie în el sau scrieți o misiune nouă.",
-  "tactics.mission.other": "{name} este altă misiune decât cea din care provine acest plan: grupurile planului se adaugă, iar ale ei rămân cum sunt.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "Salvează {ext}",
   "tactics.mission.setOn": "Se desfășoară pe {map}.",
   "tactics.mission.levelFound": "Nivelul ei, {name}, se încarcă din folderul de niveluri.",

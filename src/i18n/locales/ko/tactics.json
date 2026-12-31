@@ -440,7 +440,7 @@
   "tactics.mission.game": "게임",
   "tactics.mission.pick": "{ext} 파일 고르기…",
   "tactics.mission.missing": "{name}이(가) 이 세션에서 열려 있지 않습니다. 다시 골라서 쓰거나, 새 미션으로 쓰세요.",
-  "tactics.mission.other": "{name}은(는) 이 계획이 나온 임무와 다른 임무입니다. 계획의 그룹이 추가되고 원래 있던 그룹은 그대로 남습니다.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "{ext} 저장",
   "tactics.mission.setOn": "배경: {map}.",
   "tactics.mission.levelFound": "미션의 레벨 {name}을(를) 레벨 폴더에서 불러옵니다.",

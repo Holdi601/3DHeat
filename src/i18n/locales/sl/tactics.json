@@ -440,7 +440,7 @@
   "tactics.mission.game": "Igra",
   "tactics.mission.pick": "Izberi datoteko {ext}…",
   "tactics.mission.missing": "{name} v tej seji ni odprt: znova ga izberite, da vanj zapišete, ali zapišite novo misijo.",
-  "tactics.mission.other": "{name} je druga misija kot tista, iz katere je ta načrt: skupine načrta se dodajo, njene lastne pa ostanejo, kot so.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "Shrani {ext}",
   "tactics.mission.setOn": "Dogaja se na {map}.",
   "tactics.mission.levelFound": "Njen nivo, {name}, se naloži iz mape z nivoji.",

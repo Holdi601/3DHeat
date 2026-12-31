@@ -440,7 +440,7 @@
   "tactics.mission.game": "Гульня",
   "tactics.mission.pick": "Выбраць файл {ext}…",
   "tactics.mission.missing": "{name} не адкрыты ў гэтым сеансе: выберыце яго зноў, каб запісаць у яго, або запішыце новую місію.",
-  "tactics.mission.other": "{name} — іншая місія, не тая, з якой узяты гэты план: групы плана дадаюцца, а яе ўласныя застаюцца як ёсць.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "Захаваць {ext}",
   "tactics.mission.setOn": "Месца дзеяння: {map}.",
   "tactics.mission.levelFound": "Яе ўзровень, {name}, загружаны з тэчкі ўзроўняў.",

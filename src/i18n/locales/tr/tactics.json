@@ -443,7 +443,7 @@
   "tactics.mission.game": "Oyun",
   "tactics.mission.pick": "Bir {ext} dosyası seç…",
   "tactics.mission.missing": "{name} bu oturumda açık değil: içine yazmak için yeniden seçin ya da yeni bir görev yazın.",
-  "tactics.mission.other": "{name}, bu planın geldiği görevden başka bir görev: planın grupları eklenir, kendi grupları olduğu gibi kalır.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "{ext} kaydet",
   "tactics.mission.setOn": "Harita: {map}.",
   "tactics.mission.levelFound": "Bölümü, {name}, bölümler klasöründen yüklendi.",

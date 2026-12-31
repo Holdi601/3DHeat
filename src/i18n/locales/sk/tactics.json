@@ -440,7 +440,7 @@
   "tactics.mission.game": "Hra",
   "tactics.mission.pick": "Vybrať súbor {ext}…",
   "tactics.mission.missing": "{name} nie je v tejto relácii otvorený: vyberte ho znova, aby ste doň mohli zapísať, alebo zapíšte novú misiu.",
-  "tactics.mission.other": "{name} je iná misia než tá, z ktorej tento plán pochádza: skupiny plánu sa pridajú a jej vlastné zostanú, ako sú.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "Uložiť {ext}",
   "tactics.mission.setOn": "Odohráva sa na {map}.",
   "tactics.mission.levelFound": "Jej level, {name}, sa načíta z priečinka levelov.",

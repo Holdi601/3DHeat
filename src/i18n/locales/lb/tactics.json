@@ -440,7 +440,7 @@
   "tactics.mission.game": "Spill",
   "tactics.mission.pick": "E {ext}-Fichier wielen…",
   "tactics.mission.missing": "{name} ass an dëser Sessioun net op: wielt en nach eng Kéier, fir dran ze schreiwen, oder schreift eng nei Missioun.",
-  "tactics.mission.other": "{name} ass eng aner Missioun wéi déi, aus där dëse Plang kënnt: D'Gruppe vum Plang kommen derbäi, hir eege bleiwe wéi se sinn.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "{ext} späicheren",
   "tactics.mission.setOn": "Spillt op {map}.",
   "tactics.mission.levelFound": "Hire Level, {name}, gëtt aus dem Level-Ordner gelueden.",

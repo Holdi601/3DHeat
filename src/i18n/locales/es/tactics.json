@@ -443,7 +443,7 @@
   "tactics.mission.game": "Juego",
   "tactics.mission.pick": "Elegir un archivo {ext}…",
   "tactics.mission.missing": "{name} no está abierto en esta sesión: elígelo de nuevo para escribir en él, o escribe una misión nueva.",
-  "tactics.mission.other": "{name} es otra misión, no la de la que viene este plan: los grupos del plan se añaden y los suyos quedan como están.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "Guardar {ext}",
   "tactics.mission.setOn": "Ambientada en {map}.",
   "tactics.mission.levelFound": "Su nivel, {name}, se carga desde la carpeta de niveles.",
