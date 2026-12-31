@@ -33,7 +33,7 @@
   "volumes.row.exclude": "uitsluiten",
   "volumes.row.duplicate": "Dupliceren",
   "volumes.row.delete": "Verwijderen",
-  "volumes.row.droppedManyTitle": "Not applied to the heat filter: at most 256 volumes and 4,096 outline points in all fit the graphics card in one pass. Statistics and export still count it.",
+  "volumes.row.droppedManyTitle": "Niet toegepast op het warmtefilter: maximaal 256 volumes en 4.096 omtrekpunten passen in één keer op de grafische kaart. Statistieken en export tellen het nog steeds.",
   "volumes.row.droppedTitle": "Niet toegepast op het heatfilter: hooguit 8 volumes en 64 omtrekpunten in totaal bereiken de GPU. Statistieken en export tellen het nog wel mee.",
   "volumes.edit.floor": "Vloer",
   "volumes.edit.ceil": "Plafond",

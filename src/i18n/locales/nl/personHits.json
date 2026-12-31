@@ -135,5 +135,6 @@
   "phits.hit.surfaces": "{n, plural, one {# oppervlak} other {# oppervlakken}}: {list}",
   "phits.hit.surfaceCount": "{n, plural, one {# oppervlak} other {# oppervlakken}}",
   "phits.hit.grates": "{n, plural, one {# hek of rooster} other {# hekken of roosters}}",
+  "phits.hit.traced": "berekend uit de schade en de kaart",
   "phits.hit.recorded": "opgenomen door het spel"
 }

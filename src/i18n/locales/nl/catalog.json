@@ -26,7 +26,7 @@
   "catalog.models.game": "Spelmodellen (volledig detail)",
   "catalog.models.simple": "Eenvoudige figuren",
   "catalog.models.inUse": "Spelmodellen voor {used} van {all} eenheden.",
-  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
+  "catalog.models.borrowed": "{count} daarvan zijn hetzelfde voertuig uit een ander spel.",
   "catalog.models.loading": "Nog aan het laden: {count}.",
   "catalog.models.failed": "Niet geladen: {count} (getoond als eenvoudige figuren).",
   "catalog.models.notUsed": "{game}-modellen staan op deze pc maar worden niet gebruikt.",
@@ -48,7 +48,7 @@
   "catalog.models.note": "{status} Wijzigen onder {where}.",
   "catalog.models.other": "Modellen van {game}",
   "catalog.models.otherHint": "Voertuigen die {game} ook heeft, zien eruit als de modellen van {game}. De rest ziet eruit zoals altijd.",
-  "catalog.models.distance": "Figure detail distance",
-  "catalog.models.distanceHint": "How far away figures keep their detailed model. Higher looks better from further away but needs a faster computer. Only on your screen.",
-  "catalog.models.distanceLowered": "Lowered to {now} for now to keep the picture smooth (many units on screen)."
+  "catalog.models.distance": "Afstand figuurdetail",
+  "catalog.models.distanceHint": "Hoe ver weg figuren hun gedetailleerde model houden. Hoger ziet er beter uit van verder weg, maar heeft een snellere computer nodig. Alleen op jouw scherm.",
+  "catalog.models.distanceLowered": "Voor nu verlaagd naar {now} om het beeld soepel te houden (veel eenheden op het scherm)."
 }

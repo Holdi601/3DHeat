@@ -3,6 +3,8 @@
   "catalog.pick": "Вибрати теку…",
   "catalog.pickTitle": "Проіндексувати теку з витягнутими рівнями, розкладками й пакетами (без локального сервера)",
   "catalog.hashing": "{count} файлів ще чекають відбитка",
+  "catalog.armaNoLevel": "У папці levels немає рівня для {world} (Arma Reforger): запис показується без нього, на власних висотах. Витягни світ інструментом Reforger, щоб побачити його на землі.",
+  "catalog.armaNoLevel3": "У папці levels немає рівня для {world} (Arma 3): запис показується на плоскій землі, на власних висотах. Витягни світ інструментом Arma 3, щоб побачити його на землі.",
   "catalog.game": "Гра",
   "catalog.gameOption": "{game} ({count, plural, one {# мапа} few {# мапи} many {# мап} other {# мапи}})",
   "catalog.map": "Мапа",
@@ -24,7 +26,7 @@
   "catalog.models.game": "Моделі з гри (повна деталізація)",
   "catalog.models.simple": "Прості фігури",
   "catalog.models.inUse": "Моделі з гри для {used} з {all} юнітів.",
-  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
+  "catalog.models.borrowed": "{count} з них — та сама техніка з іншої гри.",
   "catalog.models.loading": "Ще завантажується: {count}.",
   "catalog.models.failed": "Не завантажено: {count} (показано простими фігурами).",
   "catalog.models.notUsed": "Моделі {game} є на цьому ПК, але не використовуються.",
@@ -46,7 +48,7 @@
   "catalog.models.note": "{status} Змінити: {where}.",
   "catalog.models.other": "Моделі {game}",
   "catalog.models.otherHint": "Техніка, яка є і в {game}, виглядає як моделі {game}. Решта виглядає як звичайно.",
-  "catalog.models.distance": "Figure detail distance",
-  "catalog.models.distanceHint": "How far away figures keep their detailed model. Higher looks better from further away but needs a faster computer. Only on your screen.",
-  "catalog.models.distanceLowered": "Lowered to {now} for now to keep the picture smooth (many units on screen)."
+  "catalog.models.distance": "Відстань деталізації фігур",
+  "catalog.models.distanceHint": "На якій відстані моделі залишаються детальними. Чим більше, тим краще видно здалеку, але потрібен потужніший комп’ютер. Тільки на твоєму екрані.",
+  "catalog.models.distanceLowered": "Тимчасово знижено до {now}, щоб картинка не гальмувала (багато юнітів на екрані)."
 }

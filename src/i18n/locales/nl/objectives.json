@@ -44,6 +44,6 @@
   "objectives.placeAllTitle": "Een figuur op elk spawnpunt van deze groep",
   "objectives.placeHint": "Spawns van de lay-out: plaats daar de gekozen figuur",
   "objectives.placeMore": "+{count} meer",
-  "objectives.layoutNone": "None",
-  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
+  "objectives.layoutNone": "Geen",
+  "objectives.layoutSeveral": "Er zijn wedstrijden van meerdere modi geladen. Kies een modus om de zones, speelgebieden en spawnpunten te zien."
 }
