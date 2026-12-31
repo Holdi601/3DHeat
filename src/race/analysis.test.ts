@@ -36,6 +36,47 @@ describe('synthetic circuit', () => {
   });
 });
 
+describe('a lap from standstill beside flying laps', () => {
+  /** The lap begun at a standstill: up to its own speed over the first 60 m. */
+  const launched = (id: string): LapTrace => {
+    const lap = syntheticLap(GRIP, {}, id);
+    const { speed, time, x, z } = lap.channels;
+    const was = time.slice();
+    let far = 0;
+    let clock = time[0];
+    for (let i = 0; i < lap.count; i++) {
+      const d = i ? Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]) : 0;
+      const before = i ? speed[i - 1] : 0;
+      far += d;
+      const slow = far < 60;
+      if (slow) speed[i] = Math.max(0.5, speed[i] * Math.sqrt(far / 60));
+      if (i) clock += slow ? (2 * d) / (before + speed[i]) : was[i] - was[i - 1];
+      time[i] = clock;
+    }
+    lap.seconds = time[lap.count - 1] - time[0];
+    return lap;
+  };
+
+  it('is not the quickest through the last corner for leaving out the run across the line', () => {
+    const [ref, lap, start] = [syntheticLap(GRIP, {}, 'ref'), syntheticLap(GRIP, { brakeEarly: { corner: 2, metres: 40 } }, 'lap'), launched('start')];
+    const { segmentTimes: times, segments } = analyse([ref, lap, start], 'ref');
+    const last = segments.length - 1;
+    expect(segments[last].wrap![1]).toBeGreaterThan(10);
+    const of = (id: string) => times.get(id)!;
+    // The best through every corner put together is a flying lap: no slower than the reference, no launch in it.
+    const best = segments.reduce((sum, _, k) => sum + Math.min(...['ref', 'lap', 'start'].map((id) => of(id).corners[k]).filter(Number.isFinite)), 0);
+    const starts = ['ref', 'lap', 'start'].map((id) => of(id).start).filter((x) => x > 0);
+    expect(of('start').corners[last]).toBeNaN();
+    expect(starts).toEqual([]);
+    expect(best).toBeLessThanOrEqual(ref.seconds + 0.02);
+    expect(best).toBeGreaterThan(ref.seconds - 0.1);
+    // Among laps that all begin at a standstill the launch counts.
+    const own = analyse([start, launched('two')], 'start').segmentTimes.get('start')!;
+    expect(own.start).toBeGreaterThan(1);
+    expect(own.corners[last]).toBeGreaterThan(1);
+  });
+});
+
 describe('align', () => {
   it('puts a lap driven to the side on the same distance axis', () => {
     const ref = syntheticLap(GRIP, {}, 'ref');
