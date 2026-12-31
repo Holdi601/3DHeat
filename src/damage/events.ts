@@ -99,6 +99,11 @@ export class DamageEvents {
     return this.maybe.healthAfter[i];
   }
 
+  /** The row it was read from. */
+  rowAt(i: number): number {
+    return this.whole.row[i];
+  }
+
   personAt(k: 'victimPerson' | 'attackerPerson', i: number): number {
     return this.whole[k][i];
   }

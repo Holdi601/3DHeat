@@ -23,6 +23,7 @@ import { figureOfVehicle } from '../../vehicle/scene';
 import { namesOf, packUnitOf, platesOf, platesOfHits } from '../../vehicle/plates';
 import { category, domainOf, domainOfWord, firstRow, type Domain } from './domain';
 import { damageLogReady, hitsUpTo } from '../../damage/read';
+import { damageOfMatch } from '../../damage/ofMatch';
 
 export { domainOf, domainOfWord, type Domain };
 
@@ -248,7 +249,7 @@ export function vehicleFieldText(c: VehicleFieldContext, id: string): string {
       // The damage window's count, where it knows more than the marks: a file without the place of each hit has none of
       // those, and the card said 0 beside a window full of hits.
       const log = damageLogReady(d);
-      const known = log && id !== 'lastPlate' ? hitsUpTo(log, person, time, id === 'hitsTaken' ? 'taken' : 'dealt') : 0;
+      const known = log && id !== 'lastPlate' ? hitsUpTo(damageOfMatch(d, log, match), person, time, id === 'hitsTaken' ? 'taken' : 'dealt') : 0;
       // The hits as worked out for the replay's marks: never worked out here, in a frame.
       if (hitsHeld(d) < 0) return known ? String(known) : '';
       const set = hitsOf(d);

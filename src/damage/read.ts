@@ -365,17 +365,20 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   const byVehicle = new Map<string, number>();
   /** Who plays a hero in a match: `other` names the hero, not the player. */
   const byHero = new Map<string, number>();
-  const heroOfP = new Map<number, string>();
-  /** Each track's last time per life (`person\0life`). */
+  const heroOfP = new Map<string, string>();
+  // Loaded together, matches run on one clock, and a player of several is one track: what it sat in, what burned on it
+  // and who hit it a moment before is asked by the track and the match.
+  const inMatch = (p: number, m: string) => `${p}\u0000${m}`;
+  /** Each track's last time per match and life. */
   const lastTime = new Map<string, number>();
-  const livedTo = (p: number, lf: string, t: number) => {
-    const k = `${p}\u0000${lf}`;
+  const livedTo = (p: number, m: string, lf: string, t: number) => {
+    const k = `${inMatch(p, m)}\u0000${lf}`;
     lastTime.set(k, Math.max(lastTime.get(k) ?? t, t));
   };
   /** Per track, what its last row said it is, and the latest time of its life so far. */
   const who: ({ t: number; match: string | null; life: string; name: string; hero: string; vehicle: string } | undefined)[] = [];
   const nameOf = new Map<number, string>();
-  const vehicleOfP = new Map<number, string>();
+  const vehicleOfP = new Map<string, string>();
   const labels = new Map<string, number>();
   d.personLabels.forEach((l, i) => {
     if (l) labels.set(l, i);
@@ -383,8 +386,8 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
 
   const raws: Raw[] = [];
   const notes: DamageNote[] = [];
-  const marks: { person: number; life: string; time: number; severity: DamageResult; by: string; row: number }[] = [];
-  const modulesLost: { person: number; life: string; time: number; part: string; row: number }[] = [];
+  const marks: { person: number; match: string; life: string; time: number; severity: DamageResult; by: string; row: number }[] = [];
+  const modulesLost: { person: number; match: string; life: string; time: number; part: string; row: number }[] = [];
   const open = new Map<string, Raw>();
   const moduleRows: ModuleRow[] = [];
   const repairs: DamageNote[] = [];
@@ -448,8 +451,9 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
     // texts put together a row were gigabytes of them over an evening's battles, and the collections those bring).
     if (w && (w.match !== m || w.life !== life(r) || w.name !== player(r) || (heroCol && w.hero !== heroCol(r)) || w.vehicle !== vehicle(r))) {
       const lf = life(r);
-      if (w.match === null || w.life !== lf) {
-        if (w.match !== null) livedTo(p, w.life, w.t);
+      const pm = inMatch(p, m);
+      if (w.match !== m || w.life !== lf) {
+        if (w.match !== null) livedTo(p, w.match, w.life, w.t);
         w.t = -Infinity;
       }
       w.match = m;
@@ -462,10 +466,10 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       if (nm && !nameOf.has(p)) nameOf.set(p, nm);
       if (nm && !byName.has(`${m}\u0000${nm}`)) byName.set(`${m}\u0000${nm}`, p);
       const h = heroCol?.(r);
-      if (h && !heroOfP.has(p)) heroOfP.set(p, h);
+      if (h && !heroOfP.has(pm)) heroOfP.set(pm, h);
       if (h && !byHero.has(`${m}\u0000${h}`)) byHero.set(`${m}\u0000${h}`, p);
       const v = vehicle(r);
-      if (v && !vehicleOfP.has(p)) vehicleOfP.set(p, v);
+      if (v && !vehicleOfP.has(pm)) vehicleOfP.set(pm, v);
       if (v && !byVehicle.has(`${m}\u0000${v}`)) byVehicle.set(`${m}\u0000${v}`, p);
     }
     if (w && t > w.t) w.t = t;
@@ -491,15 +495,15 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       e.weapon = weaponName(r) || weaponCol(r);
       e.attacker = other(r);
       raws.push(e);
-      open.set(`${span}\u0000${p}\u0000${spanId(r) || '_'}`, e);
+      open.set(`${span}\u0000${inMatch(p, m)}\u0000${spanId(r) || '_'}`, e);
       continue;
     }
     if (spanEnd) {
       const id = spanId(r) || '_';
-      let key = `${spanEnd}\u0000${p}\u0000${id}`;
+      let key = `${spanEnd}\u0000${inMatch(p, m)}\u0000${id}`;
       if (!open.has(key)) {
         // No id: the oldest of the unit's still open.
-        for (const k of open.keys()) if (k.startsWith(`${spanEnd}\u0000${p}\u0000`)) {
+        for (const k of open.keys()) if (k.startsWith(`${spanEnd}\u0000${inMatch(p, m)}\u0000`)) {
           key = k;
           break;
         }
@@ -522,16 +526,16 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       const part = modulePart(r);
       if (part && MODULE_STATES.includes(st)) {
         const g = gunId(r);
-        moduleRows.push({ time: t, person: p, life: life(r), id: Number.isFinite(g) ? `${part} ${g + 1}` : part, state: st, health: fin(partHealth(r)) ?? fin(amountCol(r)), by: other(r), row: r });
+        moduleRows.push({ time: t, person: p, life: life(r), match: m, id: Number.isFinite(g) ? `${part} ${g + 1}` : part, state: st, health: fin(partHealth(r)) ?? fin(amountCol(r)), by: other(r), row: r });
       }
       continue;
     }
     if (MODULE.test(ev)) {
-      modulesLost.push({ person: p, life: life(r), time: t, part: modulePart(r) || weaponCol(r), row: r });
+      modulesLost.push({ person: p, match: m, life: life(r), time: t, part: modulePart(r) || weaponCol(r), row: r });
       continue;
     }
     if (CREW_LOST.test(ev)) {
-      modulesLost.push({ person: p, life: life(r), time: t, part: crewRole(r) || 'crew', row: r });
+      modulesLost.push({ person: p, match: m, life: life(r), time: t, part: crewRole(r) || 'crew', row: r });
       continue;
     }
     if (REPAIR.test(ev)) {
@@ -540,7 +544,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
     }
     const mk = MARK.exec(ev);
     if (mk) {
-      marks.push({ person: p, life: life(r), time: t, severity: 'critical', by: weaponCol(r), row: r });
+      marks.push({ person: p, match: m, life: life(r), time: t, severity: 'critical', by: weaponCol(r), row: r });
       continue;
     }
     if (BAILOUT.test(ev) || EJECT.test(ev)) {
@@ -694,7 +698,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       raws.push(e);
     }
   }
-  who.forEach((w, p) => w && livedTo(p, w.life, w.t));
+  who.forEach((w, p) => w && livedTo(p, w.match ?? '', w.life, w.t));
   yield;
 
   // Each event's victim and attacker tracks, where the rows only named them.
@@ -724,25 +728,26 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       const p = byHero.get(`${e.match}\u0000${e.attacker}`);
       if (p !== undefined) {
         e.attackerPerson = p;
-        e.attackerVehicle = heroOfP.get(p) ?? '';
+        e.attackerVehicle = heroOfP.get(inMatch(p, e.match)) ?? '';
         e.attacker = nameOf.get(p) || d.personLabels[p] || e.attacker;
       }
     }
     if (!e.victim && e.victimPerson >= 0) e.victim = nameOf.get(e.victimPerson) ?? '';
-    if (!e.victimVehicle && e.victimPerson >= 0) e.victimVehicle = vehicleOfP.get(e.victimPerson) ?? '';
-    if (!e.attackerVehicle && e.attackerPerson >= 0) e.attackerVehicle = vehicleOfP.get(e.attackerPerson) ?? '';
+    if (!e.victimVehicle && e.victimPerson >= 0) e.victimVehicle = vehicleOfP.get(inMatch(e.victimPerson, e.match)) ?? '';
+    if (!e.attackerVehicle && e.attackerPerson >= 0) e.attackerVehicle = vehicleOfP.get(inMatch(e.attackerPerson, e.match)) ?? '';
     if (!e.life && e.victimLife) e.life = e.victimLife;
     // A fire never put out burns to the last row of the unit's life.
-    if (isOverTime(e.kind) && !e.tick && e.end === null && e.victimPerson >= 0) e.end = lastTime.get(`${e.victimPerson}\u0000${e.life}`) ?? e.time;
+    if (isOverTime(e.kind) && !e.tick && e.end === null && e.victimPerson >= 0) e.end = lastTime.get(`${inMatch(e.victimPerson, e.match)}\u0000${e.life}`) ?? e.time;
   }
   yield;
 
   // By victim, in time order, to join rows that tell one thing twice.
-  const perVictim = new Map<number, Raw[]>();
+  const perVictim = new Map<string, Raw[]>();
   for (const e of raws) {
     if (e.victimPerson < 0) continue;
-    let l = perVictim.get(e.victimPerson);
-    if (!l) perVictim.set(e.victimPerson, (l = []));
+    const k = inMatch(e.victimPerson, e.match);
+    let l = perVictim.get(k);
+    if (!l) perVictim.set(k, (l = []));
     l.push(e);
   }
   let n = 0;
@@ -871,7 +876,8 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
 
   // War Thunder's critical / severe records: the shooter's hit nearest in time, else one of its own.
   for (const mk of marks) {
-    const evs = perVictim.get(mk.person) ?? [];
+    const pm = inMatch(mk.person, mk.match);
+    const evs = perVictim.get(pm) ?? [];
     let best: Raw | null = null;
     for (const h of evs) {
       if (h.dropped || isOverTime(h.kind) || h.tick) continue;
@@ -883,20 +889,20 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       const e = base(mk.row, 'unknown', false);
       e.victimPerson = mk.person;
       e.victim = nameOf.get(mk.person) ?? '';
-      e.victimVehicle = vehicleOfP.get(mk.person) ?? '';
+      e.victimVehicle = vehicleOfP.get(pm) ?? '';
       e.life = mk.life;
       // War Thunder writes the shooter's vehicle in `weapon` on these rows.
       e.attackerVehicle = mk.by;
       e.attackerRecorded = false;
       e.result = mk.severity;
       raws.push(e);
-      if (!perVictim.has(mk.person)) perVictim.set(mk.person, []);
-      perVictim.get(mk.person)!.push(e);
+      if (!perVictim.has(pm)) perVictim.set(pm, []);
+      perVictim.get(pm)!.push(e);
     }
   }
   // Destroyed modules (older War Thunder tables): onto the hit of that moment.
   for (const ml of modulesLost) {
-    const evs = perVictim.get(ml.person) ?? [];
+    const evs = perVictim.get(inMatch(ml.person, ml.match)) ?? [];
     let hit: Raw | null = null;
     for (const h of evs) if (!h.dropped && !isOverTime(h.kind) && !h.tick && h.time <= ml.time + 0.1 && h.time >= ml.time - 0.6) hit = h;
     if (hit) {
@@ -918,7 +924,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   if (wot) {
     for (const x of moduleRows) {
       if (x.state === 'repaired' || !x.by) continue;
-      const hit = (perVictim.get(x.person) ?? []).find((h) => !h.dropped && h.attacker === x.by && Math.abs(h.time - x.time) <= 0.15);
+      const hit = (perVictim.get(inMatch(x.person, x.match)) ?? []).find((h) => !h.dropped && h.attacker === x.by && Math.abs(h.time - x.time) <= 0.15);
       if (!hit) continue;
       (x.state === 'damaged' ? hit.damaged : hit.knockedOut).push(x.id);
       if (hit.result === 'none' || hit.result === 'unknown') hit.result = 'damage';
@@ -927,22 +933,23 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   const mended = new Map<string, number>();
   for (const rp of repairs.sort((a, b) => a.time - b.time)) {
     if (++n % 256 === 0) yield;
-    const k = `${rp.person}\u0000${rp.life}`;
+    const pm = inMatch(rp.person, rp.match);
+    const k = `${pm}\u0000${rp.life}`;
     const since = mended.get(k) ?? -Infinity;
     const hurt =
-      (perVictim.get(rp.person) ?? []).some((h) => !h.dropped && h.life === rp.life && h.result !== 'none' && h.time > since && h.time <= rp.time) ||
-      (moduleRowsBy.get(rp.person) ?? []).map((i) => moduleRows[i]).some((x) => x.life === rp.life && x.state !== 'repaired' && x.time > since && x.time <= rp.time);
+      (perVictim.get(pm) ?? []).some((h) => !h.dropped && h.life === rp.life && h.result !== 'none' && h.time > since && h.time <= rp.time) ||
+      (moduleRowsBy.get(rp.person) ?? []).map((i) => moduleRows[i]).some((x) => x.life === rp.life && x.match === rp.match && x.state !== 'repaired' && x.time > since && x.time <= rp.time);
     if (!hurt) continue;
     mended.set(k, rp.time);
     notes.push(rp);
   }
   // Deaths: the killer's last hit before is the killing one.
-  const seen = new Map<number, number>();
+  const seen = new Map<string, number>();
   const keptNotes: DamageNote[] = [];
   for (const nt of notes.sort((a, b) => a.time - b.time)) {
     if (nt.what === 'death') {
       // `dead` and `death` of one moment (War Thunder writes both): one death.
-      const prev = seen.get(nt.person);
+      const prev = seen.get(inMatch(nt.person, nt.match));
       if (prev !== undefined && Math.abs(keptNotes[prev].time - nt.time) < 1) {
         const k = keptNotes[prev];
         if (!k.by) k.by = nt.by;
@@ -951,13 +958,14 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
         k.part ??= nt.part;
         continue;
       }
-      seen.set(nt.person, keptNotes.length);
+      seen.set(inMatch(nt.person, nt.match), keptNotes.length);
     }
     keptNotes.push(nt);
   }
   for (const nt of keptNotes) {
     if (nt.what !== 'death') continue;
-    const evs = perVictim.get(nt.person) ?? [];
+    const pm = inMatch(nt.person, nt.match);
+    const evs = perVictim.get(pm) ?? [];
     // What burns on after the end is a wreck: the fire on the unit was as long as the unit.
     for (const e of evs) if (!e.dropped && isOverTime(e.kind) && e.end !== null && e.life === nt.life && e.time <= nt.time && e.end > nt.time) e.end = nt.time;
     let hit: Raw | null = null;
@@ -974,11 +982,11 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       const e = base(nt.row, kindOfWeapon(nt.weapon), false);
       e.victimPerson = nt.person;
       e.victim = nameOf.get(nt.person) ?? '';
-      e.victimVehicle = vehicleOfP.get(nt.person) ?? '';
+      e.victimVehicle = vehicleOfP.get(pm) ?? '';
       e.life = nt.life;
       e.attacker = nt.by;
       e.attackerPerson = lookup(nt.match, '', nt.by, '', nt.by);
-      e.attackerVehicle = e.attackerPerson >= 0 ? (vehicleOfP.get(e.attackerPerson) ?? '') : '';
+      e.attackerVehicle = e.attackerPerson >= 0 ? (vehicleOfP.get(inMatch(e.attackerPerson, nt.match)) ?? '') : '';
       e.weapon = nt.weapon;
       e.result = 'kill';
       raws.push(e);

@@ -8,6 +8,8 @@ import { useSoon } from '../useSoon';
 import { usePlayhead } from '../replay/hooks';
 import { unitsSteps, type Unit } from '../replay/units';
 import { rowsOf } from '../../state/lineage';
+import { matchOfSession } from '../../data/matchRows';
+import { volleysOfMatch } from '../../damage/ofMatch';
 import { useUnits } from '../../state/unitsStore';
 import { formatDistance } from '../../units/format';
 import { CloseX } from '../shell/wayBack';
@@ -62,11 +64,19 @@ export const useSalvoUi = create<SalvoUi>((set) => ({
   set: (p) => set(p),
 }));
 
-/** The volley log of the dataset on show, worked out between frames; undefined until then (or without volleys). */
-export function useVolleyLog(): VolleyLog | undefined {
+/** The volley log of the dataset on show, of all its matches, worked out between frames; undefined until then (or without volleys). */
+function useWholeLog(): VolleyLog | undefined {
   const dataset = useStore((s) => s.dataset);
   const has = useMemo(() => hasVolleys(dataset), [dataset]);
   return useSoon(volleyLogSteps, has && dataset ? rowsOf(dataset) : null);
+}
+
+/** The volleys of the match on show (of all of them where all play at once); undefined until they are worked out. */
+export function useVolleyLog(): VolleyLog | undefined {
+  const dataset = useStore((s) => s.dataset);
+  const session = useStore((s) => s.team.session);
+  const log = useWholeLog();
+  return log && dataset ? volleysOfMatch(dataset, log, matchOfSession(dataset, session)) : undefined;
 }
 
 /** How many volleys a unit fired, for the card's button (null while read or none). */
@@ -112,6 +122,7 @@ function SalvoBody({ unitKey }: { unitKey: string }) {
   const ui = useSalvoUi();
   const index = useSoon(unitsSteps, dataset ? rowsOf(dataset) : null) ?? null;
   const log = useVolleyLog();
+  const whole = useWholeLog();
   const unit = index?.byKey.get(unitKey) ?? null;
   const now = usePlayhead(250);
   const game = useGame();
@@ -156,7 +167,7 @@ function SalvoBody({ unitKey }: { unitKey: string }) {
       ) : ui.tab === 'volleys' ? (
         <VolleysView volleys={mine} now={now} seek={seek} />
       ) : (
-        <SummaryView log={log} mine={mine} />
+        <SummaryView log={whole ?? log} mine={mine} />
       )}
     </div>
   );

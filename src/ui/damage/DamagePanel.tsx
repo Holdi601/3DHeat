@@ -10,6 +10,8 @@ import { partLabel as placeLabel } from '../replay/burning';
 import { weaponWords, weaponWordsOf } from '../replay/killedText';
 import { personAt, prettyVehicle, unitsSteps, vehicleOf, type Unit, type UnitIndex } from '../replay/units';
 import { damageLogSteps } from '../../damage/read';
+import { damageOfMatch } from '../../damage/ofMatch';
+import { matchOfSession } from '../../data/matchRows';
 import {
   COVERAGE_KEYS,
   DAMAGE_KINDS,
@@ -24,6 +26,7 @@ import {
   type DamageKind,
   type DamageLog,
   type DamageNote,
+  type ModuleRow,
   type ModuleTrack,
   type PartRow,
 } from '../../damage/model';
@@ -68,10 +71,18 @@ export const useDamageUi = create<DamageUi>((set) => ({
   set: (p) => set(p),
 }));
 
-/** The damage log of the dataset on show, worked out between frames; undefined until then. */
-export function useDamageLog(): DamageLog | undefined {
+/** The damage log of the dataset on show, of all its matches, worked out between frames; undefined until then. */
+function useWholeLog(): DamageLog | undefined {
   const dataset = useStore((s) => s.dataset);
   return useSoon(damageLogSteps, dataset ? rowsOf(dataset) : null);
+}
+
+/** The damage log of the match on show (of all of them where all play at once); undefined until it is worked out. */
+export function useDamageLog(): DamageLog | undefined {
+  const dataset = useStore((s) => s.dataset);
+  const session = useStore((s) => s.team.session);
+  const log = useWholeLog();
+  return log && dataset ? damageOfMatch(dataset, log, matchOfSession(dataset, session)) : undefined;
 }
 
 /** How many damage events a unit took, for the card's button (null while the log is read). */
@@ -103,9 +114,10 @@ function DamageBody({ unitKey }: { unitKey: string }) {
   const ui = useDamageUi();
   const index = useSoon(unitsSteps, dataset ? rowsOf(dataset) : null) ?? null;
   const log = useDamageLog();
+  const whole = useWholeLog();
   const unit = index?.byKey.get(unitKey) ?? null;
   const now = usePlayhead(250);
-  const view = useMemo(() => (log && unit ? viewOf(log, unit, ui.side, ui.scope) : null), [log, unit, ui.side, ui.scope]);
+  const view = useMemo(() => (log && unit ? viewOf(log, unit, ui.side, ui.scope, whole) : null), [log, whole, unit, ui.side, ui.scope]);
   const hidden = useMemo(() => new Set(ui.hidden), [ui.hidden]);
   const nameOf = useCallback((person: number, raw: string, vehicle: string) => unitName(index, person) || raw || (vehicle ? prettyVehicle(vehicle) : ''), [index]);
 
@@ -150,6 +162,8 @@ export interface DamageViewData {
   notes: DamageNote[];
   /** The parts knocked out on them, and until when (damage taken only). */
   outages: Outage[];
+  /** The parts' changes of state (damage taken only). */
+  modules: ModuleRow[];
   /** The persons whose damage this is (the unit's, or every unit of its type). */
   persons: number[];
   typeName: string;
@@ -161,8 +175,11 @@ export interface DamageViewData {
   t1: number;
 }
 
-/** The events on show: the unit's (or its type's) damage taken or dealt. */
-export function viewOf(log: DamageLog, unit: Pick<Unit, 'persons' | 'spans'>, side: 'taken' | 'dealt', scope: 'unit' | 'type'): DamageViewData {
+/**
+ * The events on show: the unit's damage taken or dealt in the match on show (`log`), or its type's in all of them
+ * (`whole`): there only what the players did and took in one of the type, not in what else they drove.
+ */
+export function viewOf(log: DamageLog, unit: Pick<Unit, 'persons' | 'spans'>, side: 'taken' | 'dealt', scope: 'unit' | 'type', whole: DamageLog = log): DamageViewData {
   const own = new Set(unit.persons);
   // The unit's vehicle as its rows name it, for "every unit of this type".
   const vehicles = new Map<string, number>();
@@ -172,24 +189,35 @@ export function viewOf(log: DamageLog, unit: Pick<Unit, 'persons' | 'spans'>, si
   vehicles.delete('');
   const type = [...vehicles.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
   const sameType = new Set<number>();
+  // The matches and lives in which they were in one of the type.
+  const lives = new Set<string>();
   if (type) {
-    const ev = log.events;
+    const ev = whole.events;
     for (let i = 0; i < ev.length; i++) {
-      if (ev.textAt('victimVehicle', i) === type && ev.personAt('victimPerson', i) >= 0) sameType.add(ev.personAt('victimPerson', i));
-      if (ev.textAt('attackerVehicle', i) === type && ev.personAt('attackerPerson', i) >= 0) sameType.add(ev.personAt('attackerPerson', i));
+      const [victim, attacker] = [ev.personAt('victimPerson', i), ev.personAt('attackerPerson', i)];
+      if (victim >= 0 && ev.textAt('victimVehicle', i) === type) {
+        sameType.add(victim);
+        lives.add(`${victim}|${ev.textAt('match', i)}|${ev.textAt('life', i)}`);
+        lives.add(`${victim}|${ev.textAt('match', i)}`);
+      }
+      if (attacker >= 0 && ev.textAt('attackerVehicle', i) === type) sameType.add(attacker);
     }
   }
   const typeTrack = unit.persons.find((p) => (log.byVictim.get(p) ?? []).some((i) => log.events.textAt('victimVehicle', i) === type) || (log.byAttacker.get(p) ?? []).some((i) => log.events.textAt('attackerVehicle', i) === type)) ?? -1;
-  const persons = scope === 'type' && type ? [...sameType] : [...own];
+  const ofType = scope === 'type' && !!type;
+  if (ofType) log = whole;
+  const inIt = (x: { person: number; match: string; life: string }) => !ofType || lives.has(x.life ? `${x.person}|${x.match}|${x.life}` : `${x.person}|${x.match}`);
+  const persons = ofType ? [...sameType] : [...own];
   const map = side === 'taken' ? log.byVictim : log.byAttacker;
   const idx: number[] = [];
   for (const p of persons) for (const i of map.get(p) ?? []) idx.push(i);
   idx.sort((a, b) => a - b);
-  const events = log.events.of(idx);
+  const events = log.events.of(ofType ? idx.filter((i) => log.events.textAt(side === 'taken' ? 'victimVehicle' : 'attackerVehicle', i) === type) : idx);
   const notes: DamageNote[] = [];
-  if (side === 'taken') for (const p of persons) for (const i of log.notesBy.get(p) ?? []) notes.push(log.notes[i]);
+  if (side === 'taken') for (const p of persons) for (const i of log.notesBy.get(p) ?? []) if (inIt(log.notes[i])) notes.push(log.notes[i]);
   notes.sort((a, b) => a.time - b.time);
-  const outages = side === 'taken' ? persons.flatMap((p) => outagesFor(log, p)).sort((a, b) => a.t0 - b.t0) : [];
+  const outages = side === 'taken' ? persons.flatMap((p) => outagesFor(log, p)).filter(inIt).sort((a, b) => a.t0 - b.t0) : [];
+  const modules = side === 'taken' ? persons.flatMap((p) => (log.moduleRowsBy.get(p) ?? []).map((i) => log.moduleRows[i])).filter(inIt) : [];
   let t0 = Infinity;
   let t1 = -Infinity;
   for (const [a, b] of unit.spans) {
@@ -201,7 +229,7 @@ export function viewOf(log: DamageLog, unit: Pick<Unit, 'persons' | 'spans'>, si
     t1 = Math.max(t1, e.end ?? e.time);
   }
   if (!Number.isFinite(t0)) [t0, t1] = [0, 1];
-  return { events, notes, outages, persons, typeName: type, typeTrack: type ? typeTrack : -1, typeCount: sameType.size, t0, t1: Math.max(t1, t0 + 1) };
+  return { events, notes, outages, modules, persons, typeName: type, typeTrack: type ? typeTrack : -1, typeCount: sameType.size, t0, t1: Math.max(t1, t0 + 1) };
 }
 
 /** The vehicle of a track in the words of its card: the recording's or the catalogue's name, '' where it has none. */
@@ -354,7 +382,7 @@ function DamageView({
       </Section>
 
       <Section title={t('damage.list')} open={false}>
-        <EventRows log={log} persons={view.persons} events={shown} notes={view.notes} side={side} seek={seek} nameOf={nameOf} now={Math.floor(now)} />
+        <EventRows modules={view.modules} events={shown} notes={view.notes} side={side} seek={seek} nameOf={nameOf} now={Math.floor(now)} />
       </Section>
     </div>
   );
@@ -630,11 +658,10 @@ function Timeline({ view, events, now, seek }: { view: DamageViewData; events: D
 }
 
 /** Every event as a line; drawn again once a second at most as the replay plays (`now` in whole seconds). */
-const EventRows = memo(EventLines, (a, b) => a.log === b.log && a.persons === b.persons && a.events === b.events && a.notes === b.notes && a.side === b.side && a.now === b.now);
+const EventRows = memo(EventLines, (a, b) => a.modules === b.modules && a.events === b.events && a.notes === b.notes && a.side === b.side && a.now === b.now);
 
 function EventLines({
-  log,
-  persons,
+  modules,
   events,
   notes,
   side,
@@ -642,8 +669,7 @@ function EventLines({
   nameOf,
   now,
 }: {
-  log: DamageLog;
-  persons: number[];
+  modules: ModuleRow[];
   events: DamageEvent[];
   notes: DamageNote[];
   side: 'taken' | 'dealt';
@@ -654,13 +680,20 @@ function EventLines({
   type Line = { time: number; e?: DamageEvent; n?: DamageNote; back?: string[] };
   const lines: Line[] = useMemo(() => {
     // Parts that worked again, those of one moment on one line; an aircraft made whole has its own line for it.
-    const back = side === 'taken' ? persons.flatMap((p) => backTogether((log.moduleRowsBy.get(p) ?? []).map((i) => log.moduleRows[i]))) : [];
+    const units = new Map<string, ModuleRow[]>();
+    for (const m of modules) {
+      const k = `${m.person}|${m.match}`;
+      const l = units.get(k);
+      if (l) l.push(m);
+      else units.set(k, [m]);
+    }
+    const back = [...units.values()].flatMap((l) => backTogether(l));
     return [
       ...events.map((e) => ({ time: e.time, e })),
       ...notes.map((n) => ({ time: n.time, n })),
       ...back.map((b) => ({ time: b.time, back: b.parts.map((p) => p.id) })),
     ].sort((a, b) => a.time - b.time);
-  }, [log, persons, events, notes, side]);
+  }, [modules, events, notes]);
   // Long lists: 400 lines round the playhead.
   const at = Math.max(0, lines.findIndex((l) => l.time > now) - 200);
   const shown = lines.length > 400 ? lines.slice(at, at + 400) : lines;

@@ -12,6 +12,7 @@ import { isPlate, moduleGroup, type DamageEvent, type DamageKind, type DamageLog
 export interface Outage {
   person: number;
   life: string;
+  match: string;
   /** The part's id. */
   id: string;
   group: ModuleGroup;
@@ -45,7 +46,7 @@ export function abilityOf(id: string): Ability | null {
   return null;
 }
 
-/** The outages among one unit's module rows (time order), the lives apart; `deaths` the unit's deaths. */
+/** The outages among one unit's module rows in one match (time order), the lives apart; `deaths` the unit's deaths in it. */
 export function outagesOf(rows: readonly ModuleRow[], deaths: readonly { time: number; life: string }[]): Outage[] {
   const out: Outage[] = [];
   const open = new Map<string, Outage>();
@@ -61,7 +62,7 @@ export function outagesOf(rows: readonly ModuleRow[], deaths: readonly { time: n
     const k = `${r.life}\u0000${r.id}`;
     const had = open.get(k);
     if ((r.state === 'out' || r.state === 'destroyed') && !had) {
-      const o: Outage = { person: r.person, life: r.life, id: r.id, group: moduleGroup(r.id), t0: r.time, t1: null, ended: 'open', until: r.time, health: null, by: r.by };
+      const o: Outage = { person: r.person, life: r.life, match: r.match, id: r.id, group: moduleGroup(r.id), t0: r.time, t1: null, ended: 'open', until: r.time, health: null, by: r.by };
       open.set(k, o);
       out.push(o);
     } else if (r.state === 'repaired' && had && r.health !== 0) {
@@ -83,7 +84,7 @@ export function outagesOf(rows: readonly ModuleRow[], deaths: readonly { time: n
 
 const cache = new WeakMap<DamageLog, Map<number, Outage[]>>();
 
-/** A track's outages, worked out once per log. */
+/** A track's outages, each match for itself, worked out once per log. */
 export function outagesFor(log: DamageLog, person: number): Outage[] {
   let m = cache.get(log);
   if (!m) cache.set(log, (m = new Map()));
@@ -91,7 +92,8 @@ export function outagesFor(log: DamageLog, person: number): Outage[] {
   if (!l) {
     const rows = (log.moduleRowsBy.get(person) ?? []).map((i) => log.moduleRows[i]);
     const deaths = (log.notesBy.get(person) ?? []).map((i) => log.notes[i]).filter((n) => n.what === 'death');
-    m.set(person, (l = rows.length ? outagesOf(rows, deaths) : []));
+    const matches = [...new Set(rows.map((r) => r.match))];
+    m.set(person, (l = matches.flatMap((x) => outagesOf(rows.filter((r) => r.match === x), deaths.filter((n) => n.match === x)))));
   }
   return l;
 }

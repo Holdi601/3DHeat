@@ -279,6 +279,7 @@ export interface ModuleRow {
   time: number;
   person: number;
   life: string;
+  match: string;
   /** The module's id: its part word, with its number where there are several (`main_turret 2`). */
   id: string;
   state: ModuleState;
@@ -388,9 +389,12 @@ export function moduleTracks(log: { events: Pick<DamageEvents, 'at'> }, eventIdx
 /** A module's state at `time`: its last change at or before it; 'ok' before any. A destroyed module stays destroyed. */
 export function moduleStateAt(t: ModuleTrack, time: number): ModuleState | 'ok' {
   let s: ModuleState | 'ok' = 'ok';
+  let gone = false;
   for (const c of t.changes) {
     if (c.time > time) break;
-    s = s === 'destroyed' && c.state === 'damaged' ? 'destroyed' : c.state;
+    // Also one that burned after: with the fire out it is destroyed still.
+    if (c.state === 'destroyed' || c.state === 'repaired') gone = c.state === 'destroyed';
+    s = gone && c.state === 'damaged' ? 'destroyed' : c.state;
   }
   return s;
 }

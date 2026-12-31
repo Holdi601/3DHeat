@@ -69,6 +69,9 @@ describe('War Thunder: shots, fires, criticals, deaths', () => {
     expect(moduleStateAt(engine, 17)).toBe('damaged');
     const ammo = mods.find((m) => m.id === 'ammo_turret_01_dm')!;
     expect(moduleStateAt(ammo, 25)).toBe('destroyed');
+    // Destroyed, then on fire: destroyed again once the fire is out.
+    const burnt = { ...engine, changes: [{ time: 1, state: 'destroyed' as const, event: 0 }, { time: 1.1, state: 'burning' as const, event: 1 }, { time: 9, state: 'damaged' as const, event: 1 }] };
+    expect([1, 5, 9].map((x) => moduleStateAt(burnt, x))).toEqual(['destroyed', 'burning', 'destroyed']);
     expect(mods.find((m) => m.id === 'driver_dm')!.group).toBe('crew');
   });
 
