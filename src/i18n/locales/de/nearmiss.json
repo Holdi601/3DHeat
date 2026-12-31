@@ -75,5 +75,12 @@
   "nearmiss.match.showTitle": "Knappe Fehlschüsse im Replay zeichnen: eine Linie vom Schützen bis zur nächsten Stelle und dort eine Markierung",
   "nearmiss.jump": "Knappe Fehlschüsse",
   "nearmiss.here.title": "Abstand der Fehlschüsse hier",
-  "nearmiss.here.value": "Median {median}, Mittel {mean} ({n, plural, one {# Fehlschuss} other {# Fehlschüsse}})"
+  "nearmiss.here.value": "Median {median}, Mittel {mean} ({n, plural, one {# Fehlschuss} other {# Fehlschüsse}})",
+  "nearmiss.legend.title": "Knapp verfehlt",
+  "nearmiss.legend.hit": "Treffer (Scheibe auf der Oberfläche)",
+  "nearmiss.legend.beside": "Seitlich vorbei",
+  "nearmiss.legend.over": "Darüber hinweg",
+  "nearmiss.legend.under": "Darunter durch",
+  "nearmiss.legend.short": "Zu kurz eingeschlagen",
+  "nearmiss.legend.cover": "Von Deckung gestoppt"
 }

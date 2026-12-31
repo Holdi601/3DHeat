@@ -1,0 +1,6 @@
+/* The near-miss legend over the Vehicles view (UnitMisses.tsx): each kind's mark as the view draws it. */
+.miss-legend .miss-icon {
+  margin-right: 6px;
+  vertical-align: middle;
+  flex: none;
+}

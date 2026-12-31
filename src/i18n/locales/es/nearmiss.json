@@ -75,5 +75,12 @@
   "nearmiss.match.showTitle": "Dibujar casi aciertos en la repetición: una línea desde el tirador hasta donde el tiro pasó más cerca, y una marca ahí",
   "nearmiss.jump": "Casi aciertos",
   "nearmiss.here.title": "Distancia del fallo aquí",
-  "nearmiss.here.value": "mediana {median}, media {mean} ({n, plural, one {# fallo} other {# fallos}})"
+  "nearmiss.here.value": "mediana {median}, media {mean} ({n, plural, one {# fallo} other {# fallos}})",
+  "nearmiss.legend.title": "Narrowly missed",
+  "nearmiss.legend.hit": "Hit (disc on the surface)",
+  "nearmiss.legend.beside": "Passed beside",
+  "nearmiss.legend.over": "Passed over",
+  "nearmiss.legend.under": "Passed under",
+  "nearmiss.legend.short": "Landed short",
+  "nearmiss.legend.cover": "Stopped by cover"
 }

@@ -75,5 +75,12 @@
   "nearmiss.match.showTitle": "Dessiner les tirs frôlés dans le replay : une ligne du tireur vers l'endroit où le tir a été le plus proche, et un marqueur à cet endroit",
   "nearmiss.jump": "Tirs frôlés",
   "nearmiss.here.title": "Distance de tir manqué ici",
-  "nearmiss.here.value": "médiane {median}, moyenne {mean} ({n, plural, one {# tir manqué} other {# tirs manqués}})"
+  "nearmiss.here.value": "médiane {median}, moyenne {mean} ({n, plural, one {# tir manqué} other {# tirs manqués}})",
+  "nearmiss.legend.title": "Narrowly missed",
+  "nearmiss.legend.hit": "Hit (disc on the surface)",
+  "nearmiss.legend.beside": "Passed beside",
+  "nearmiss.legend.over": "Passed over",
+  "nearmiss.legend.under": "Passed under",
+  "nearmiss.legend.short": "Landed short",
+  "nearmiss.legend.cover": "Stopped by cover"
 }

@@ -22,6 +22,7 @@ import { usePersonHits } from '../../person/client';
 import { HeatLegendView } from './HeatLegend';
 import { PersonBodyView } from './PersonBodyView';
 import { hitDetailRows } from '../../vehicle/hitText';
+import { MissLegend } from '../nearmiss/UnitMisses';
 
 /** mm:ss.s from the start of the recording. */
 function clock(s: number): string {
@@ -116,6 +117,7 @@ function VehicleDatasetOverlay() {
             ))}
           </div>
         )}
+        <MissLegend dataset={dataset} vehicle={view.vehicle.id} figure={view.figure} />
         {s.showPoints && view.hits.length > 0 && <div className="vehicle-hud-tip">{t('vehicle.hud.clickTip')}</div>}
         {view.hits.length === 0 && <div className="vehicle-hud-sub">{t('vehicle.hud.none', { n: int(view.all.length) })}</div>}
       </div>

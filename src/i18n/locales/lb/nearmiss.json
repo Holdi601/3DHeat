@@ -75,5 +75,12 @@
   "nearmiss.match.showTitle": "Draw near misses in the replay: a line from the shooter to where the shot came closest, and a mark there",
   "nearmiss.jump": "Near misses",
   "nearmiss.here.title": "Miss distance here",
-  "nearmiss.here.value": "median {median}, mean {mean} ({n, plural, one {# miss} other {# misses}})"
+  "nearmiss.here.value": "median {median}, mean {mean} ({n, plural, one {# miss} other {# misses}})",
+  "nearmiss.legend.title": "Narrowly missed",
+  "nearmiss.legend.hit": "Hit (disc on the surface)",
+  "nearmiss.legend.beside": "Passed beside",
+  "nearmiss.legend.over": "Passed over",
+  "nearmiss.legend.under": "Passed under",
+  "nearmiss.legend.short": "Landed short",
+  "nearmiss.legend.cover": "Stopped by cover"
 }

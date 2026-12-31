@@ -42,9 +42,13 @@ Only the heat's copy of the rows moves when you pick a place: the replay, the tr
 
 On the Vehicles tab (the heat on a vehicle or a person), the **Display** page has a switch **Hits / Narrowly missed /
 Both** at the head of the look section. Near misses are drawn round the figure, in its own frame (they turn with the
-hull, like the hits), at their true distance: as small blobs in the air, warmer and bigger where many passed, and as
-flat marks on the ground for shots that landed short. A miss is never painted on the armour. The camera frames them
-too. The **Filter** page has a **Miss distance** range for them.
+hull, like the hits), at their true distance, each kind in its own shape and colour: a sky-blue diamond where a shot
+passed beside, a purple pyramid pointing up where it passed over, a blue one pointing down where it passed under, a
+yellow cube where cover stopped it, and an orange ring flat on the ground where it landed short. Hits stay flat discs on
+the surface, so a miss never reads as a hit; the colours stay apart for the common kinds of colour blindness, and the
+shape alone tells the kind as well. Where many passed the marks are bigger and less see-through. A legend over the view
+names the kinds the unit has and how many of each are drawn. A miss is never painted on the armour. The camera frames
+them too. The **Filter** page has a **Miss distance** range for them.
 
 The **Analyse** page has **How far shots pass by**: the sentence and histogram for this unit, then the same per
 distance band (for example *Usually 1.1 m too low, at over 800 m*), weapon, shooter or unit.

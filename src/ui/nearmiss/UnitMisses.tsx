@@ -2,12 +2,14 @@ import { useMemo } from 'react';
 import type { Dataset } from '../../state/types';
 import { useNearMiss } from '../../state/nearMissStore';
 import { useColumnStore } from '../../data/columnStore';
-import { hasNearMisses, nearMissesOf, type NearMiss, type NearMissSet } from '../../nearmiss/model';
+import { hasNearMisses, nearMissesOf, type MissKind, type NearMiss, type NearMissSet } from '../../nearmiss/model';
+import { MISS_KINDS, MISS_LOOK, missCss } from '../../nearmiss/look';
 import { groupMisses, summarize } from '../../nearmiss/stats';
 import { Section, Segmented } from '../controls';
 import { RangeSlider } from '../vehicle/RangeSlider';
 import { PassBy } from './NearMissPanel';
 import { t } from '../../i18n';
+import './nearmiss.css';
 import { SPAN_BINS, type FieldSpan } from '../../vehicle/mass/analyze';
 
 /** The near misses of one unit (every person's for a person's figure). */
@@ -105,4 +107,66 @@ export function PassBySection({ dataset, vehicle, figure }: { dataset: Dataset |
       ))}
     </Section>
   );
+}
+
+/** A kind's mark as the view draws it (`nearmiss/look.ts`), small, for the legend. */
+export function MissIcon({ kind }: { kind: MissKind }) {
+  const look = MISS_LOOK[kind];
+  const fill = missCss(kind);
+  const stroke = 'rgba(0, 0, 0, 0.6)';
+  let mark;
+  if (look.shape === 'diamond') mark = <polygon points="6,0.8 11.2,6 6,11.2 0.8,6" fill={fill} stroke={stroke} />;
+  else if (look.shape === 'up') mark = <polygon points="6,0.8 11.2,11 0.8,11" fill={fill} stroke={stroke} />;
+  else if (look.shape === 'down') mark = <polygon points="0.8,1 11.2,1 6,11.2" fill={fill} stroke={stroke} />;
+  else if (look.shape === 'ring') mark = <circle cx="6" cy="6" r="3.9" fill="none" stroke={fill} strokeWidth="2.6" />;
+  else mark = <rect x="1.5" y="1.5" width="9" height="9" fill={fill} stroke={stroke} />;
+  return (
+    <svg className="miss-icon" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+      {mark}
+    </svg>
+  );
+}
+
+/**
+ * What the marks round the unit are, by kind, with how many of each are drawn: over the Vehicles view, under the
+ * hits' legend, while misses are shown. Only the kinds the unit has; the counts are the marks drawn (the miss
+ * distance range applied).
+ */
+export function MissLegend({ dataset, vehicle, figure }: { dataset: Dataset | null; vehicle: string | null; figure: string | null }) {
+  const nm = useNearMiss();
+  const u = useUnitMisses(dataset, vehicle, figure);
+  const counts = useMemo(() => (u ? missKindCounts(u.own, nm.unitRange) : null), [u, nm.unitRange]);
+  if (!u || !counts || nm.unitShow === 'hits') return null;
+  const kinds = MISS_KINDS.filter((k) => counts[k] > 0);
+  if (!kinds.length) return null;
+  return (
+    <div className="vehicle-legend miss-legend" data-nearmiss="unit-legend">
+      <div className="vehicle-hud-sub">{t('nearmiss.legend.title')}</div>
+      {nm.unitShow === 'both' && (
+        <div>
+          <svg className="miss-icon" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+            <circle cx="6" cy="6" r="4.6" fill="rgb(235, 235, 235)" stroke="rgb(20, 20, 26)" strokeWidth="1.6" />
+          </svg>
+          {t('nearmiss.legend.hit')}
+        </div>
+      )}
+      {kinds.map((k) => (
+        <div key={k}>
+          <MissIcon kind={k} />
+          {t(`nearmiss.legend.${k}`)} <span className="vehicle-filter-n">{counts[k]}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Marks drawn per kind: misses with a place round the unit, within the distance range. */
+export function missKindCounts(own: readonly NearMiss[], range: readonly [number, number] | null): Record<MissKind, number> {
+  const out: Record<MissKind, number> = { beside: 0, over: 0, under: 0, short: 0, cover: 0 };
+  for (const m of own) {
+    if (!m.local) continue;
+    if (range && (m.distance < range[0] || m.distance > range[1])) continue;
+    out[m.kind]++;
+  }
+  return out;
 }
