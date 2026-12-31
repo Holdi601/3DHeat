@@ -103,6 +103,7 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 - **Recordings written out** as CSV keep whole numbers to the last digit (long player ids), and a game's own rows of movement are positions in the Tacview file.
 - **Unit card, "Affecting it now"** is filled in every game, and only by the match shown.
 - **Loading a map:** a fault while one map's surface is prepared no longer ends the loading of the next one.
+- **Dashboards, "relative time" into the match:** the last minutes are those of each match; they were counted back from the end of the longest one, so shorter matches were left out.
 
 ## 0.3.0
 

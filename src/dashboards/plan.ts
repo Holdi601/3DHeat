@@ -157,6 +157,10 @@ export function filterClause(cat: Catalog, f: FilterDef): Clause | null {
       }
       const secs = Math.abs(n) * (f.unit === 'sec' ? 1 : 60);
       const [lo, hi] = field.time === 'match' ? [0, cat.matchSpan] : [field.lo, field.hi];
+      // The last minutes of a match are its own, not those of the longest one loaded.
+      if (n > 0 && field.time === 'match' && cat.sessionStart && cat.sessionEnd) {
+        return { k: 'range', key: field.key, lo: hi - secs, hi: Infinity, los: playedOf(cat).map(([from, to]) => to - from - secs) };
+      }
       return n > 0 ? { k: 'range', key: field.key, lo: hi - secs, hi: Infinity } : { k: 'range', key: field.key, lo: -Infinity, hi: lo + secs };
     }
   }
@@ -845,7 +849,7 @@ export function shownBy(cat: Catalog, clauses: readonly Clause[]): Shown {
   for (const c of clauses) {
     if (c.k === 'in' && c.key === K.session) only((m) => c.values.includes(m) !== !!c.out);
     else if (c.k === 'range' && c.key === K.time) shown = cutShown(shown, () => [[c.lo, c.hi]]);
-    else if (c.k === 'range' && c.key === K.matchTime) shown = cutShown(shown, (m) => [[played[m][0] + c.lo, played[m][0] + c.hi]]);
+    else if (c.k === 'range' && c.key === K.matchTime) shown = cutShown(shown, (m) => [[played[m][0] + (c.los?.[m] ?? c.lo), played[m][0] + c.hi]]);
     else if (c.k === 'view') {
       const s = c.scope;
       shown = cutShown(shown, () => [s.lifetimeNow !== null ? [s.lifetimeNow - s.defaultLifetime, s.lifetimeNow] : [s.timeLo, s.timeHi]]);

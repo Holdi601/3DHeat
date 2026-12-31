@@ -78,6 +78,7 @@ export function queryColumns(qs: readonly QuerySpec[]): Set<string> {
         case 'in':
         case 'range':
           out.add(c.key);
+          if (c.k === 'range' && c.los) out.add(K.session);
           break;
         case 'expr':
           rn(c.node);

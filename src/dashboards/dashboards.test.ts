@@ -265,6 +265,26 @@ describe('totals and rates that do not simply add up', () => {
   });
 });
 
+describe('the last seconds of a match', () => {
+  it('are those of each match, not of the longest one', () => {
+    const ds = data();
+    const [t0, t1] = [ds.sessionStart![0], ds.sessionEnd![2]];
+    const at = [0, 0.1, 0.4, 1].map((k) => t0 + (t1 - t0) * k);
+    ds.sessionStart = Float32Array.from(at.slice(0, 3));
+    ds.sessionEnd = Float32Array.from(at.slice(1));
+    ds.sessionId = Uint32Array.from(ds.time!, (t) => (t < at[1] ? 0 : t < at[2] ? 1 : 2));
+    const r = rig({}, ds);
+    const secs = ((at[1] - at[0]) / 2) | 0;
+    const last = { id: 'f', field: 'mtime', op: 'relative' as const, n: secs, unit: 'sec' as const };
+    const by = run(r, tile(r, 'table', { axis: ['session'], values: [{ agg: 'count' }, { agg: 'perMin' }], filters: [last] })).data;
+    if (by.kind !== 'table') throw new Error(by.kind);
+    const want = [0, 1, 2].map((m) => brute(ds, (i) => ds.sessionId![i] === m && ds.time![i] >= ds.sessionEnd![m] - secs).n);
+    expect([...by.rows].sort((a, b) => a.cell - b.cell).map((x) => x.values[0])).toEqual(want);
+    // And a minute of it is a minute of those.
+    for (const x of by.rows) expect(x.values[1]).toBeCloseTo(want[x.cell] / (secs / 60), 1);
+  });
+});
+
 describe('calculated columns', () => {
   it('may be worked out from the time into the match and from each other, whatever their order', () => {
     const b = makeDashboard('Test').dashboard;

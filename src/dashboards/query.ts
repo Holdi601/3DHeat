@@ -46,7 +46,8 @@ export type DimSpec = { k: 'cat'; key: string; size: number } | { k: 'bin'; key:
 
 export type Clause =
   | { k: 'in'; key: string; values: number[]; out?: boolean }
-  | { k: 'range'; key: string; lo: number; hi: number }
+  /** `los`: the lower bound by match, where each has its own (the last minutes of every match). */
+  | { k: 'range'; key: string; lo: number; hi: number; los?: number[] }
   | { k: 'view'; scope: AggScope }
   | { k: 'expr'; node: RNode }
   | { k: 'volume'; volume: Volume }
@@ -255,6 +256,14 @@ export function clauseBits(s: Store, c: Clause): Uint32Array {
       if (!col) return b;
       const lo = c.lo;
       const hi = c.hi;
+      const ses = s.cols['@session'];
+      if (c.los && ses) {
+        const los = c.los;
+        packBlocks(b, 0, n, (a, e, o) => {
+          for (let i = a; i < e; i++) o[i - a] = col[i] >= los[ses[i]] && col[i] <= hi ? 1 : 0;
+        });
+        return b;
+      }
       if (c.key === '@time' && s.sorted) {
         setRange(b, lo === -Infinity ? 0 : bound(col, n, lo, false), hi === Infinity ? n : bound(col, n, hi, true));
         return b;
