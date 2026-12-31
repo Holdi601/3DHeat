@@ -5,6 +5,8 @@ import { sourceFiles } from '../../tools/source-files.mjs';
 import { localizeChart } from '../charts/format';
 import type { ChartData } from '../charts/types';
 import { CANON } from './canonical';
+import { t } from '../i18n';
+import { valueLabel } from './valueWords';
 import { lineWidthOf, LINE_WIDTHS } from '../ui/panels/VolumePanel';
 
 const SRC = join(import.meta.dirname, '..');
@@ -27,6 +29,13 @@ describe('words and numbers in the chosen language (DESIGN.md RA-14)', () => {
     expect(d.groups[0].label).toBe('Tank');
     // A name that is not a class value stays as the data has it.
     expect(d.groups[1].label).toBe('tank');
+  });
+
+  it('leaves a value the word list does not know as the data has it', () => {
+    // A table of one's own with a column of the same name and words of its own.
+    expect(valueLabel(CANON.event, 'kill')).toBe(t('heat.filterPanel.event.kill'));
+    expect(valueLabel(CANON.event, 'Bomb planted')).toBe('Bomb planted');
+    expect(valueLabel(CANON.vehicleClass, 'Destroyer')).toBe('Destroyer');
   });
 
   it("never writes numbers or times the browser's way instead of the chosen language's", () => {
