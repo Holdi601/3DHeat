@@ -291,6 +291,27 @@ fn what_waited_before_the_option_is_offered_and_taken_in_on_a_yes() {
     assert_eq!((ask(&w.lib)["count"].as_i64(), take(Value::Null)["taken"].as_i64()), (Some(0), Some(0)));
 }
 
+/// Converting was off for a while and deleting was not: a replay of that time is an older one all the same.
+#[test]
+fn an_older_replay_keeps_its_original_where_deleting_was_on_before() {
+    let w = world("older-delete", json!({ "convert": true, "after": "delete" }));
+    let convert = |on: bool| {
+        std::thread::sleep(Duration::from_millis(30));
+        w.lib.change_settings(&json!({ "replays": { "games": { "warthunder": { "convert": on } } } })).unwrap();
+        std::thread::sleep(Duration::from_millis(30));
+    };
+    convert(false);
+    let old = w.write("whole-between.wrpl");
+    convert(true);
+    let new = w.write("whole-after.wrpl");
+    jobs::start(&w.lib);
+    assert_eq!(intake::take_older(&w.lib, None).unwrap()["taken"], 1);
+    run(&w.lib);
+    assert_eq!(w.state(&old), ("kept".into(), Some("before".into())));
+    assert!(old.exists() && !in_bin("whole-between.wrpl"));
+    assert_eq!(w.state(&new).0, "deleted", "a new one goes as always");
+}
+
 #[test]
 fn originals_move_into_the_library() {
     let w = world("move", json!({ "convert": true, "after": "move" }));

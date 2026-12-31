@@ -256,6 +256,27 @@ def test_an_update_comes_first_and_what_was_set_up_begins_when_it_fails(app, mon
     assert a.root.state() == "withdrawn" and "no connection" in a.tray.told[0] and a.offered.version == "2.0.0"
 
 
+def test_a_cancelled_update_holds_nothing_back(app, monkeypatch):
+    monkeypatch.setattr(update, "available", lambda *a, **k: update.Release(version="2.0.0", tag="v2.0.0", notes="", url=""))
+    monkeypatch.setattr(update, "auto_wanted", lambda *a: True)
+
+    def apply(target, release, *, restart_args=None, log=None, progress=None):
+        import time
+
+        while True:  # a slow download, until the user cancels it
+            progress("download", 1, 100)
+            time.sleep(0.02)
+
+    monkeypatch.setattr(update, "apply", apply)
+    a = app(lambda: "run")
+    drain(a, lambda: a.update_win is not None and a.update_win.stage == "work")
+    a._begin_by_itself()  # the last look for an update, 15 s after the start
+    assert a.started == []
+    a.update_win.close()
+    drain(a, lambda: a.started, 2.0)
+    assert a.update_win is None and a.started == ["run"]
+
+
 def test_the_switch_says_what_it_did(app, monkeypatch):
     a, got = app(None), []
     monkeypatch.setattr(autostart, "switch", lambda id, name, on: got.append(on))

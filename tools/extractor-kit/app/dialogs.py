@@ -439,6 +439,7 @@ class UpdateWindow:
         if stage == "cancelled":
             self._gone()
             a.flash("The update was cancelled.", "dim")
+            a._begin_by_itself()
         elif stage == "failed":
             self.why, self.stage = done, "failed"
             if self._unseen():  # the user opens the window when it suits: the offer is there again then

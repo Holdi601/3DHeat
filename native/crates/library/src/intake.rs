@@ -702,8 +702,9 @@ fn settle(lib: &Library, r: &Row) -> Result<bool> {
     if !doubts.is_empty() {
         return done("doubtful", Some(&words(&doubts)), json!({}));
     }
-    // Only what was written after deleting was switched on for the game.
-    if !rule.delete_since.is_some_and(|d| r.oldest >= d) {
+    // Only what was written after both deleting and converting were switched on for the game: one the user took in later
+    // (`take_older`) may be from between the two.
+    if !rule.delete_since.is_some_and(|d| r.oldest >= d.max(rule.since)) {
         return done("kept", Some("before"), json!({}));
     }
     match delete_original(lib, &now, &files, &line) {
