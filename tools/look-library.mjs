@@ -200,7 +200,7 @@ try {
       // The made matches: one card each, with "Replay kept".
       // Found the way a person would: by the date in its name.
       await page.locator('.lib-search').fill('2026.04');
-      await until(`${lang}: "2026.04" finds the matches of that month`, async () => (await page.locator('.lib-card:not(.placeholder)').count()) >= 1 && (await page.locator('.lib-card .lib-mark').count()) >= 1, 20_000);
+      await until(`${lang}: "2026.04" finds the matches of that month`, async () => { const n = await page.locator('.lib-card:not(.placeholder)').count(); return n >= 1 && n <= 12 && (await page.locator('.lib-card .lib-mark').count()) >= 1; }, 20_000);
       const kept = await page.locator('.lib-card .lib-mark').count();
       check(`${lang}: a converted match says its replay is kept`, kept >= 1, `${kept}`);
       await page.screenshot({ path: join(SHOTS, `library-replay-kept-${lang}.png`) });
@@ -233,7 +233,7 @@ try {
         check(`${lang}: the filter by the own result is there`, (await own.count()) === 1);
         if (await own.count()) {
           if (!(await own.locator('.lib-check').count())) await own.locator('.lib-facet-head').click();
-          await own.locator('.lib-check').first().click();
+          await own.locator('.lib-check', { hasText: /^\s*(Won|Gewonnen)/ }).first().click();
           await until(`${lang}: the own result filters`, async () => (await page.locator('.lib-card:not(.placeholder)').count()) > 0 && (await page.locator('.lib-card:not(.placeholder)').count()) === (await page.locator('.lib-card .lib-own').count()), 20_000);
           await page.screenshot({ path: join(SHOTS, `library-own-result-${lang}.png`) });
         }
@@ -253,6 +253,9 @@ try {
       await until(`${lang}: the new layout's filter column is filled`, () => docks.evaluate(() => document.querySelectorAll('.lib-side .lib-facet-head').length >= 2), 20_000);
       const side = await docks.evaluate(() => ({ groups: [...document.querySelectorAll('.lib-side .lib-facet-head > span:first-child')].map((x) => x.textContent), more: !!document.querySelector('.lib-more-filters'), table: !!document.querySelector('[data-usage="cmd:lib.groups"]') }));
       check(`${lang}: the same few filters there, the table one click away`, side.groups.length >= 2 && side.groups.length <= 7 && side.more && side.table, side.groups.join(', '));
+      // Nothing of the bar is cut off or pushed out of the page: its last button ends inside the window.
+      const last = await docks.locator('.lib-root-view.docked .lib-top > *').last().boundingBox();
+      check(`${lang}: the new layout's Library bar fits the window`, !!last && last.x + last.width <= 1366 && (await docks.evaluate(() => { const b = document.querySelector('.lib-root-view.docked .lib-top'); return b.scrollWidth <= b.clientWidth + 1; })), last ? `${Math.round(last.x + last.width)}` : 'none');
       await docks.screenshot({ path: join(SHOTS, `library-docks-${lang}.png`) });
       await ctx.close();
     }
