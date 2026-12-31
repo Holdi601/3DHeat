@@ -222,6 +222,20 @@ describe('two recordings of one match', () => {
     expect(m.rows.filter((r) => r.event === 'kill').every((r) => r[RECORDED_BY] === `${m.report.recordings[0].title} + ${m.report.recordings[1].title}`)).toBe(true);
   });
 
+  it('three recordings, one numbering its shots by itself or not at all: each shot once', async () => {
+    const w = makeWorld(25);
+    for (const third of ['own', 'none']) {
+      const rows = viewRows(w, { me: 2, sight: 1000, ownIds: true });
+      if (third === 'none') for (const r of rows) r.shot = NaN;
+      const m = await together([
+        record(w, { me: 0, sight: 1000 }, 'a', { recorder: w.names[0], ...ID }),
+        record(w, { me: 1, sight: 1000 }, 'b', { recorder: w.names[1], ...ID }),
+        { file: tableOf(rows, {}, 'c.parquet'), doc: docOf({ recorder: w.names[2], ...ID }) },
+      ]);
+      expect(count(m.rows, 'shot'), third).toBe(w.shots.filter((s) => s.t < 599.98).length);
+    }
+  });
+
   it('damage learned late, as one sum, is not counted on top of the hits', async () => {
     const w = makeWorld(18);
     const rowsA = viewRows(w, { me: 0, sight: 1000 });

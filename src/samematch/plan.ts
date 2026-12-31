@@ -103,17 +103,17 @@ function unlike(a: Ev, b: Ev, kind: EventKind, named: boolean, far: number): num
 const SAME_ID_S = 15;
 
 /**
- * The kinds of event whose numbers (`TableFacts.id`) are the game's own, the same in both recordings: where both have a
- * person's number, it is nearly always the same moment. Elsewhere a number is each file's own count, and the more one
- * file misses the further apart the moments of its numbers are.
+ * The kinds of event whose numbers (`TableFacts.id`) are the game's own, the same in both recordings (`f` and `g`):
+ * where both have a person's number, it is nearly always the same moment. Elsewhere a number is each file's own count,
+ * and the more one file misses the further apart the moments of its numbers are.
  */
-function numberedKinds(events: ReadonlyMap<string, Ev[][]>, f: number): Set<string> {
+function numberedKinds(events: ReadonlyMap<string, Ev[][]>, f: number, g: number): Set<string> {
   const n = new Map<string, { all: number; near: number; at: number }>();
   for (const [key, byFile] of events) {
     const mine = byFile[f];
     if (!mine.length) continue;
     const theirs = new Map<number, number[]>();
-    for (const l of byFile.slice(0, f)) for (const e of l) if (Number.isFinite(e.id)) (theirs.get(e.id) ?? theirs.set(e.id, []).get(e.id)!).push(e.t);
+    for (const e of byFile[g]) if (Number.isFinite(e.id)) (theirs.get(e.id) ?? theirs.set(e.id, []).get(e.id)!).push(e.t);
     if (!theirs.size) continue;
     const kind = key.slice(0, key.indexOf('\u0000'));
     let c = n.get(kind);
@@ -333,7 +333,9 @@ export function planMerge(input: PlanInput[]): MergePlan {
 
   // ---------------------------------------------------------------- events
   const wide = Math.max(...input.map((i) => extentOf(i.facts)));
-  const numbered = input.map((_, f) => (f === 0 ? new Set<string>() : numberedKinds(events, f)));
+  // By two recordings: a third one's numbers can be its own count, or missing.
+  const numbered = input.map((_, f) => input.slice(0, f).map((_x, g) => numberedKinds(events, f, g)));
+  const sameNumbers = (f: number, g: number, k: string): boolean => (f === g ? true : f > g ? numbered[f][g].has(k) : numbered[g][f].has(k));
   for (const [key, byFile] of events) {
     const cut = key.indexOf('\u0000');
     const kind = eventKindOf(key.slice(0, cut));
@@ -352,30 +354,33 @@ export function planMerge(input: PlanInput[]): MergePlan {
       const tol = toleranceOf(kind, Math.max(input[f].sure, 0));
       const free: Ev[] = [];
       // The nearest first over the whole list, not the first that fits: a burst keeps its order.
-      const pairs: { a: Ev; b: Ev; c: number }[] = [];
-      const byId = numbered[f].has(key.slice(0, cut)) || order.slice(0, n).some((x) => numbered[x.f].has(key.slice(0, cut)));
+      const pairs: { a: Ev; b: Ev; c: number; byId: boolean }[] = [];
+      const idWith = input.map((_, g) => sameNumbers(f, g, key.slice(0, cut)));
+      const byId = (a: Ev, b: Ev) => idWith[a.file] && Number.isFinite(a.id) && Number.isFinite(b.id);
       let lo = 0;
       const had = all.length;
-      if (byId) {
+      if (order.slice(0, n).some((x) => idWith[x.f])) {
         const at = new Map<number, Ev[]>();
-        for (const a of all) if (Number.isFinite(a.id)) (at.get(a.id) ?? at.set(a.id, []).get(a.id)!).push(a);
-        for (const b of l) for (const a of at.get(b.id) ?? []) if (Math.abs(a.t - b.t) <= SAME_ID_S) pairs.push({ a, b, c: Math.abs(a.t - b.t) + (Math.abs(a.value - b.value) > 0.001 * Math.abs(a.value) ? 0.01 : 0) });
-      } else for (const b of l) {
+        for (const a of all) if (idWith[a.file] && Number.isFinite(a.id)) (at.get(a.id) ?? at.set(a.id, []).get(a.id)!).push(a);
+        for (const b of l) for (const a of at.get(b.id) ?? []) if (Math.abs(a.t - b.t) <= SAME_ID_S) pairs.push({ a, b, c: Math.abs(a.t - b.t) + (Math.abs(a.value - b.value) > 0.001 * Math.abs(a.value) ? 0.01 : 0), byId: true });
+      }
+      for (const b of l) {
         while (lo < had && all[lo].t < b.t - tol) lo++;
         for (let i = lo; i < had && all[i].t <= b.t + tol; i++) {
+          if (byId(all[i], b)) continue;
           const c = unlike(all[i], b, kind, person > 0, wide * 0.01);
-          if (c <= tol) pairs.push({ a: all[i], b, c });
+          if (c <= tol) pairs.push({ a: all[i], b, c, byId: false });
         }
       }
       pairs.sort((p, q) => p.c - q.c || p.b.t - q.b.t || p.a.t - q.a.t || p.b.row - q.b.row || p.a.row - q.a.row);
       const paired = new Set<Ev>();
-      for (const { a, b } of pairs) {
+      for (const { a, b, byId: numberSaysIt } of pairs) {
         if (paired.has(b) || a.seen & (1 << f)) continue;
         paired.add(b);
         a.seen |= 1 << f;
         counts.twice++;
         // A shell first seen in the air is the same shot: the one seen from the muzzle stands for it.
-        if (byId && b.t < a.t - 0.1 && !isOwn(a.file, person)) {
+        if (numberSaysIt && b.t < a.t - 0.1 && !isOwn(a.file, person)) {
           fills.push({ file: b.file, row: b.row, from: a.file, fromRow: a.row });
           const was = files[a.file].differs.get(a.row);
           if (was) {
@@ -389,7 +394,7 @@ export function planMerge(input: PlanInput[]): MergePlan {
         const said: string[] = [];
         if (a.other && b.other && a.other !== b.other) said.push(input[f].facts.other!.labels[input[f].facts.other!.ids[b.row]]);
         if (a.weapon && b.weapon && a.weapon !== b.weapon) said.push(b.weapon);
-        if (Number.isFinite(a.value) && Number.isFinite(b.value) && !byId && Math.abs(a.value - b.value) > 0.01 * Math.max(1, Math.abs(a.value))) said.push(String(Number(b.value.toPrecision(6))));
+        if (Number.isFinite(a.value) && Number.isFinite(b.value) && !numberSaysIt && Math.abs(a.value - b.value) > 0.01 * Math.max(1, Math.abs(a.value))) said.push(String(Number(b.value.toPrecision(6))));
         if (said.length) {
           const was = files[a.file].differs.get(a.row);
           files[a.file].differs.set(a.row, `${was ? `${was}; ` : ''}${input[f].title}: ${said.join(', ')}`);
