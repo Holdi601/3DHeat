@@ -69,6 +69,8 @@ interface Entry {
   method: number;
   csize: number;
   usize: number;
+  /** CRC-32 of its bytes, uncompressed. */
+  crc: number;
   /** Offset of its local header. */
   lho: number;
 }
@@ -135,6 +137,7 @@ async function centralDirectory(file: Blob): Promise<Entry[]> {
   for (let i = 0; i < count; i++) {
     if (u32(cd, p) !== 0x02014b50) throw new Error('bad central directory');
     const method = u16(cd, p + 10);
+    const crc = u32(cd, p + 16);
     let csize = u32(cd, p + 20);
     let usize = u32(cd, p + 24);
     const n = u16(cd, p + 28);
@@ -154,7 +157,7 @@ async function centralDirectory(file: Blob): Promise<Entry[]> {
       }
       e += 4 + len;
     }
-    out.push({ name, method, csize, usize, lho });
+    out.push({ name, method, csize, usize, crc, lho });
     p += 46 + n + m + k;
   }
   return out;
