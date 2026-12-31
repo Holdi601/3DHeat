@@ -12,6 +12,7 @@ vi.mock('./native/build', () => ({
 
 import { ensureColumns, installColumnDemand, keepRead, useColumnStore, type ColumnHost } from './columnStore';
 import { columnsPending, columnsRead } from './columnWant';
+import { filterIsActive } from '../render/filterTables';
 import { holdShared, mappedBytes, releaseOwned } from './native/shared';
 
 let handle = 7;
@@ -30,16 +31,17 @@ function shown(later: string[]) {
     native: { handle: ++handle, onDemand: later.map((name) => ({ name, kind: 'number' })) },
   } as unknown as Dataset;
   const subs = new Set<() => void>();
-  let s = { dataset: null as Dataset | null, filters: [] as unknown[], split: { kind: 'teams' }, heat: { weightBy: null }, lines: { column: null }, budgets: { ram: 1e12 }, setFilters: () => {} };
-  const store = { getState: () => s, subscribe: (f: () => void) => (subs.add(f), () => subs.delete(f)) } as unknown as ColumnHost & { subscribe: (f: () => void) => () => void };
   const set = (p: object) => {
     s = { ...s, ...p };
     for (const f of subs) f();
   };
+  let s = { dataset: null as Dataset | null, filters: [] as unknown[], split: { kind: 'teams' }, heat: { weightBy: null }, lines: { column: null }, budgets: { ram: 1e12 }, setFilters: (filters: unknown[]) => (told.push(filters), set({ filters })) };
+  const told: unknown[][] = [];
+  const store = { getState: () => s, subscribe: (f: () => void) => (subs.add(f), () => subs.delete(f)) } as unknown as ColumnHost & { subscribe: (f: () => void) => () => void };
   const undo = installColumnDemand(store);
   undoLast = undo;
   set({ dataset });
-  return { dataset, set, undo };
+  return { dataset, set, undo, told, state: () => s };
 }
 
 /**
@@ -99,6 +101,69 @@ describe('columns read once go back to the files', () => {
     await Promise.resolve();
     expect(dataset.attrs).toHaveLength(2);
     expect(useColumnStore.getState().entries.turretYaw.state).toBe('resident');
+    undo();
+  });
+});
+
+/** Longer than arrivals are gathered. */
+const settled = () => new Promise((r) => setTimeout(r, 60));
+const speed = (over: object = {}) => ({ kind: 'range', column: 'speed', min: 0, max: 1, ...over });
+
+describe('who is told that a column is here', () => {
+  it('nobody, for columns no setting reads', async () => {
+    const { set, undo, told, dataset } = shown(['a', 'b', 'c']);
+    set({ filters: [{ kind: 'teams', allowed: [0] }] });
+    await ensureColumns(['a', 'b', 'c']);
+    await settled();
+    expect(dataset.attrs).toHaveLength(3);
+    expect(told).toHaveLength(0);
+    undo();
+  });
+
+  it('the view, once, for a filter, a split, a weight or a line set before its column was there', async () => {
+    for (const over of [{ filters: [speed()] }, { split: { kind: 'range', column: 'speed', positive: [0, 1], negative: [1, 2] } }, { heat: { weightBy: 'speed' } }, { lines: { column: 'speed' } }]) {
+      const { set, undo, told, dataset, state } = shown(['speed', 'other']);
+      const before = state().filters;
+      // Setting it asks for the column.
+      set(over);
+      await ensureColumns(['speed']);
+      await settled();
+      expect(dataset.attrs.map((a) => a.name)).toEqual(['speed']);
+      expect(told, JSON.stringify(over)).toHaveLength(1);
+      // The same filters in a new list.
+      expect(told[0]).toEqual('filters' in over ? over.filters : before);
+      expect(told[0]).not.toBe('filters' in over ? over.filters : before);
+      undo();
+    }
+  });
+
+  it('once for several that come together, used and unused', async () => {
+    const { set, undo, told } = shown(['speed', 'height', 'other']);
+    set({ filters: [speed(), speed({ column: 'height' })] });
+    await ensureColumns(['speed', 'height', 'other']);
+    await settled();
+    expect(told).toHaveLength(1);
+    undo();
+  });
+
+  it('nobody again for a filter set on a column already here: it applies at once', async () => {
+    const { set, undo, told, dataset } = shown(['speed']);
+    await ensureColumns(['speed']);
+    await settled();
+    set({ filters: [speed()] });
+    await settled();
+    expect(told).toHaveLength(0);
+    expect(filterIsActive(dataset, speed({ max: 0.5 }) as never)).toBe(true);
+    undo();
+  });
+
+  it('a filter waits for its column and applies once it is here', async () => {
+    const { set, undo, dataset } = shown(['speed']);
+    const f = speed({ max: 0.5 }) as never;
+    set({ filters: [f] });
+    expect(filterIsActive(dataset, f)).toBe(false);
+    await ensureColumns(['speed']);
+    expect(filterIsActive(dataset, f)).toBe(true);
     undo();
   });
 });

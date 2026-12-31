@@ -5,6 +5,7 @@ import type { ColumnWorkerRequest, ColumnWorkerResponse } from './columnWorker';
 import { say, type Msg } from './msg';
 import { heldBytes } from './packed';
 import { residentBytes, stringBytes } from './resident';
+import { markSlicePending } from './slices';
 import { setColumnAsk, setColumnDone } from './columnWant';
 import { disownShared } from './native/shared';
 import { onMemoryRefused } from './pageRoom';
@@ -160,7 +161,7 @@ function readNative(e: ColumnEntry, ds: Dataset, source: string): Promise<void> 
       if (!col) throw new Error(`the core has no column ${e.name}`);
       if (!cur.attrs.some((a) => a.name === col.name)) cur.attrs.push(col);
       patch(e.name, { state: 'resident', bytes: columnBytes(col), fraction: 1, lastUsed: performance.now() }, true);
-      st.setFilters([...st.filters]);
+      arrived(e.name);
     } catch (err) {
       patch(e.name, { state: 'error', error: err instanceof Error ? err.message : String(err) }, true);
     }
@@ -239,6 +240,32 @@ export function pinnedColumns(s: {
   if (s.heat.weightBy) out.add(s.heat.weightBy);
   if (s.lines.column) out.add(s.lines.column);
   return out;
+}
+
+/** How long columns that arrive are gathered before the view is told, ms: a frame. */
+const TELL_MS = 16;
+const landed = new Set<string>();
+let telling: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * A column is here. Where the view's settings read it, they apply from now: the same filters in a new list, which
+ * every consumer takes as a change - once for the columns that come together, and not for a column no setting reads:
+ * told of each, the whole page worked its filters, lists and counts out anew ten times while a panel read ten columns
+ * (320 ms in one frame). Readers of other columns ask for them (`columnsPending`) or follow `version`; the picture is
+ * drawn on for them.
+ */
+function arrived(name: string): void {
+  markSlicePending();
+  landed.add(name);
+  telling ??= setTimeout(() => {
+    telling = null;
+    const names = [...landed];
+    landed.clear();
+    const st = host?.getState();
+    if (!st?.dataset) return;
+    const used = pinnedColumns(st);
+    if (names.some((n) => used.has(n))) st.setFilters([...st.filters]);
+  }, TELL_MS);
 }
 
 /** The parts of the store the columns answer to. */
@@ -375,9 +402,7 @@ function receive(res: ColumnWorkerResponse): void {
   const col = res.column;
   if (!ds.attrs.some((a) => a.name === col.name)) ds.attrs.push(col);
   patch(p.name, { state: 'resident', bytes: columnBytes(col), fraction: 1, lastUsed: performance.now() }, true);
-  // A filter on the column applies from now: the same specs in a new list,
-  // which every consumer of the filters takes as a change.
-  st.setFilters([...st.filters]);
+  arrived(p.name);
   p.resolve();
 }
 
