@@ -1,7 +1,6 @@
 {
   "levels.from": "Mapas de:",
   "levels.change": "Mudar",
-  "levels.welcomeTitle": "Bem-vindo! Onde estão os teus mapas?",
   "levels.changeTitle": "Onde estão os teus mapas?",
   "levels.intro": "O 3DHeat usa os mapas e modelos de unidades dos teus jogos a partir de uma pasta. Escolhe a pasta que os contém.",
   "levels.finding": "A procurar mapas neste computador…",

@@ -1,7 +1,6 @@
 {
   "levels.from": "地圖來自：",
   "levels.change": "變更",
-  "levels.welcomeTitle": "歡迎！你的地圖在哪裡？",
   "levels.changeTitle": "你的地圖在哪裡？",
   "levels.intro": "3DHeat 從一個資料夾讀取你遊戲的地圖和單位模型。請選擇存放它們的資料夾。",
   "levels.finding": "正在這台電腦上尋找地圖…",

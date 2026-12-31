@@ -49,6 +49,7 @@ What the viewer keeps in your browser (`localStorage`) between visits. Nothing o
 | `heat3d.kbLayout` |  | `src/ui/shell/keyboardLayout.ts` |
 | `heat3d.language` | the language picked | `src/i18n/index.ts` |
 | `heat3d.level.turns` | which levels that do not say so were turned, or put to size, by hand | `src/state/levelFit.ts` |
+| `heat3d.levels.asked` | the question at the start where your maps are was answered with "Not now" | `src/ui/levels/LevelsFolder.tsx` |
 | `heat3d.levelDetail` |  | `src/render/levelDetail.ts` |
 | `heat3d.library` |  | `src/library/store.ts` |
 | `heat3d.mirror` | the one axis mirroring for every game of earlier versions, removed at the next start | `src/state/axisMirror.ts` |

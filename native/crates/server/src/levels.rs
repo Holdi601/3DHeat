@@ -83,9 +83,12 @@ impl Levels {
         self.library.is_some()
     }
 
-    /// Uses `dir` from now on, and keeps it (an existing folder only).
+    /// Uses `dir` from now on, and keeps it: an existing folder, or the one in use, which is made if it is not there yet.
     pub fn set(&self, dir: &Path) -> Result<(), String> {
         let lib = self.library.as_ref().ok_or("the app's settings could not be opened")?;
+        if !dir.exists() && dir == self.current() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
         if !dir.is_dir() {
             return Err("not a folder".into());
         }
@@ -373,6 +376,22 @@ mod tests {
         assert!(is_map("r6_clubhouse.glb"));
         assert!(!is_map("r6_clubhouse.surfaces.glb"));
         assert!(!is_map("de_dust2.surfaces.glb"));
+    }
+
+    #[test]
+    fn the_folder_in_use_is_made_when_it_is_kept_and_no_other() {
+        let base = std::env::temp_dir().join(format!("heat3d-levels-made-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let l = Levels::new(Some(Arc::new(Library::open(&base).unwrap())), None);
+        let there = l.current();
+        if !there.exists() {
+            l.set(&there).unwrap();
+            assert!(there.is_dir() && l.source() == Source::Chosen);
+        }
+        assert!(l.set(&base.join("typed-wrong")).is_err());
+        assert!(!base.join("typed-wrong").exists());
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

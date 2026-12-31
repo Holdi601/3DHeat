@@ -1,7 +1,6 @@
 {
   "levels.from": "지도 위치:",
   "levels.change": "변경",
-  "levels.welcomeTitle": "환영합니다! 지도가 어디에 있나요?",
   "levels.changeTitle": "지도가 어디에 있나요?",
   "levels.intro": "3DHeat는 게임의 지도와 유닛 모델을 한 폴더에서 가져옵니다. 그 폴더를 골라 주세요.",
   "levels.finding": "이 컴퓨터에서 지도를 찾는 중…",

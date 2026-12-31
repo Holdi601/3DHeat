@@ -2,20 +2,24 @@
  * The levels folder: where 3DHeat takes the games' maps and unit models from.
  *
  * In the app (native/crates/server/src/levels.rs, the `levels_status` and
- * `levels_choose` commands): a welcome at the first start finds the folders
- * on this computer that hold maps (the one set by `HEAT3D_LEVELS`, the one
- * the browser version reads, the extractors' standard folder, the usual
- * places) and lets the user take one or pick another; Settings and the Map
+ * `levels_choose` commands): the start looks for the folders on this computer
+ * that hold maps (the one set by `HEAT3D_LEVELS`, the one the browser version
+ * reads, the extractors' standard folder, the usual places). Only when one of
+ * them holds more than the folder in use does it ask, once, and never while
+ * the games question (`plugins/Welcome.tsx`) is open: someone new has no maps
+ * yet and could not answer. Settings and the Map
  * panel show "Maps from: … (Change)". In a browser the line shows the folder
  * the local server reads, without Change (that folder is set where the server
  * starts).
  */
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { t, useLang } from "../../i18n";
 import { appInvoke, inApp } from "../../appHost";
 import { Dialog } from "../shell/kit";
 import { useStore } from "../../state/store";
+import { useGames } from "../../plugins/gamesStore";
+import { welcomeDue } from "../../plugins/plugins";
 
 export interface FoundFolder {
   path: string;
@@ -79,20 +83,44 @@ export async function refreshLevels(): Promise<LevelsStatus | null> {
   return s;
 }
 
+/** The folder to select: the fullest one found (the list's order), the one in use when it holds as much. */
+export function bestFolder(s: LevelsStatus): string {
+  const best = s.candidates.find((c) => c.maps + c.modelPacks > 0) ?? s.current;
+  const cur = s.candidates.find((c) => c.why.includes("current"));
+  return cur && cur.maps >= best.maps && cur.modelPacks >= best.modelPacks
+    ? cur.path
+    : best.path;
+}
+
+/** Whether the start asks for the maps folder: nobody chose one, and another folder holds more than the one in use. */
+export function askAtStart(s: LevelsStatus): boolean {
+  return !s.chosen && s.canChoose && bestFolder(s) !== s.current.path;
+}
+
+/** The question of the start was answered with "Not now" (this computer's own page storage). */
+const ASKED_KEY = "heat3d.levels.asked";
+
+function asked(): boolean {
+  try {
+    return localStorage.getItem(ASKED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** The games question is open, due, or not looked at yet: one question at a time. */
+export function gamesQuestionFirst(
+  g: Pick<ReturnType<typeof useGames.getState>, "looked" | "welcome" | "state">,
+): boolean {
+  return !g.looked || g.welcome || (!!g.state && welcomeDue(g.state));
+}
+
 /** Opens the dialog and looks for folders. */
 export function openLevelsDialog(kind: "welcome" | "change" = "change"): void {
   useLevels.setState({ dialog: kind, finding: true, error: "" });
   void status(true).then((s) => {
     if (!s) return useLevels.setState({ finding: false });
-    // Selected: the fullest folder found (the list's order), the one in use when it holds as much.
-    const best =
-      s.candidates.find((c) => c.maps + c.modelPacks > 0) ?? s.current;
-    const cur = s.candidates.find((c) => c.why.includes("current"));
-    const picked =
-      cur && cur.maps >= best.maps && cur.modelPacks >= best.modelPacks
-        ? cur.path
-        : best.path;
-    useLevels.setState({ status: s, finding: false, picked });
+    useLevels.setState({ status: s, finding: false, picked: bestFolder(s) });
   });
 }
 
@@ -153,22 +181,49 @@ function whyOf(f: FoundFolder): string {
 export function LevelsFolderHost() {
   useLang();
   const { status: s, finding, dialog, picked, error } = useLevels();
+  // What the start found worth asking about; it waits until the games question is answered.
+  const [due, setDue] = useState<LevelsStatus | null>(null);
+  const wait = useGames(gamesQuestionFirst);
   useEffect(() => {
     if (!inApp()) return;
-    void refreshLevels().then((st) => {
-      // The first start: the user has not picked a folder yet.
-      if (st && !st.chosen && st.canChoose && !useLevels.getState().dialog)
-        openLevelsDialog("welcome");
+    let stop = false;
+    void refreshLevels().then(async (st) => {
+      if (!st || st.chosen || !st.canChoose || asked()) return;
+      const all = await status(true);
+      if (!stop && all && askAtStart(all)) setDue(all);
     });
+    return () => {
+      stop = true;
+    };
   }, []);
+  useEffect(() => {
+    if (!due || wait) return;
+    setDue(null);
+    if (!useLevels.getState().dialog)
+      useLevels.setState({
+        status: due,
+        dialog: "welcome",
+        finding: false,
+        error: "",
+        picked: bestFolder(due),
+      });
+  }, [due, wait]);
   if (!dialog) return null;
-  const close = () => useLevels.setState({ dialog: null });
+  const close = () => {
+    if (dialog === "welcome")
+      try {
+        localStorage.setItem(ASKED_KEY, "1");
+      } catch {
+        // Blocked storage: the next start asks again.
+      }
+    useLevels.setState({ dialog: null });
+  };
   const list = s?.candidates ?? [];
   const anyMaps = list.some((c) => c.maps + c.modelPacks > 0);
   const welcome = dialog === "welcome";
   return (
     <Dialog
-      title={t(welcome ? "levels.welcomeTitle" : "levels.changeTitle")}
+      title={t("levels.changeTitle")}
       onClose={close}
       className="levels-dialog"
       wide

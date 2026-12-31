@@ -1,7 +1,6 @@
 {
   "levels.from": "Kartor från:",
   "levels.change": "Ändra",
-  "levels.welcomeTitle": "Välkommen! Var finns dina kartor?",
   "levels.changeTitle": "Var finns dina kartor?",
   "levels.intro": "3DHeat hämtar kartor och enhetsmodeller för dina spel från en mapp. Välj mappen där de finns.",
   "levels.finding": "Letar efter kartor på den här datorn…",
