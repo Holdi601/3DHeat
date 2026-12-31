@@ -65,6 +65,8 @@ function Window({ doc }: { doc: AnalysisDoc }) {
   const [mode, setMode] = useState<Mode>('split');
   const [body, setBody] = useState(doc.body);
   const [title, setTitle] = useState(doc.title);
+  /** The title typed and not kept yet: Esc takes the window away without its box losing the focus first. */
+  const typedTitle = useRef<string | null>(null);
   const [chart, setChart] = useState<{ block: string | null } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const text = useRef<HTMLTextAreaElement>(null);
@@ -103,6 +105,12 @@ function Window({ doc }: { doc: AnalysisDoc }) {
     if (document.activeElement?.getAttribute('data-doc-title') !== 'yes') setTitle(doc.title);
   }, [doc.title]);
 
+  const keepTitle = () => {
+    const typed = typedTitle.current;
+    typedTitle.current = null;
+    const cur = typed === null ? undefined : useNotes.getState().book.docs.find((d) => d.id === doc.id);
+    if (cur && typed!.trim() && typed!.trim() !== cur.title) useNotes.getState().updateDoc(doc.id, { title: typed!.trim() });
+  };
   const flush = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
@@ -121,7 +129,7 @@ function Window({ doc }: { doc: AnalysisDoc }) {
   };
   const bodyRef = useRef(body);
   bodyRef.current = body;
-  useEffect(() => () => flush(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => (keepTitle(), flush()), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const edit = (v: string) => {
     setBody(v);
@@ -377,8 +385,8 @@ function Window({ doc }: { doc: AnalysisDoc }) {
             className="analysis-title"
             data-doc-title="yes"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            onBlur={() => title !== doc.title && useNotes.getState().updateDoc(doc.id, { title: title.trim() || doc.title })}
+            onChange={(e) => (setTitle(e.target.value), (typedTitle.current = e.target.value))}
+            onBlur={() => (keepTitle(), !title.trim() && setTitle(doc.title))}
             aria-label={t('notes.doc.title')}
             title={t('notes.doc.title')}
           />

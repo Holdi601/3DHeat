@@ -4007,7 +4007,11 @@ await step('data notes: on a unit and a heat spot, a jump back, an analysis with
   if (!/class="block view"/.test(html)) throw new Error('the view block is not in the export');
   const outside = [...html.matchAll(/\b(?:src|href)="([^"]*)"/g)].map((m) => m[1]).filter((u) => !u.startsWith('data:') && !u.startsWith('#'));
   if (outside.length) throw new Error(`the export reaches outside: ${outside[0]}`);
-  await page.locator('.analysis-window .analysis-head button[aria-label="Close"]').click();
+  // A title typed is kept when Esc closes the window from inside its box.
+  await page.locator('.analysis-title').fill('Corner talk');
+  await page.locator('.analysis-title').press('Escape');
+  await page.locator('.analysis-window').waitFor({ state: 'detached', timeout: 5000 });
+  if (!(await page.evaluate(async () => (await import('/src/notes/store.ts')).useNotes.getState().book.docs.some((d) => d.title === 'Corner talk')))) throw new Error('the title typed was lost with Esc');
   return `notes on a ${kinds[0]} and a ${kinds[1]}, ${pins} pins, jumped back, analysis with a view (${thumb ? 'thumbnail' : 'no thumbnail'}), HTML ${Math.round(html.length / 1024)} kB`;
 });
 
