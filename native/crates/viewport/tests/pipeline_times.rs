@@ -11,6 +11,7 @@
 
 use heat3d_viewport::renderer::Renderer;
 use heat3d_viewport::wgpu;
+use std::io::Write;
 use std::time::Duration;
 
 /// Each part's most CPU time, in references: about four times the most it took in 20 runs on 2026-12-22 (on 32
@@ -70,6 +71,20 @@ fn process_cpu() -> Duration {
     Duration::from_nanos((t(k) + t(u)) * 100)
 }
 
+/// A line in the log also when the test passes: the test harness keeps back only what `eprintln!` writes, not the
+/// process's own stderr. A green run's numbers are what a budget is set by (red runs only showed them until 2026-12-31).
+macro_rules! say {
+    ($($t:tt)*) => {{
+        let line = format!($($t)*);
+        let _ = writeln!(std::io::stderr(), "{line}");
+        if let Some(path) = std::env::var_os("GITHUB_STEP_SUMMARY") {
+            if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(path) {
+                let _ = writeln!(f, "    {line}");
+            }
+        }
+    }};
+}
+
 #[test]
 fn no_shader_holds_the_start() {
     // No debug flags, as the released app: with them the shader compiler does not optimise, and is quick.
@@ -93,12 +108,12 @@ fn no_shader_holds_the_start() {
     let r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
     let (took, cpu) = (at.elapsed(), process_cpu() - cpu);
     let refs = |d: Duration| d.as_secs_f64() / one.as_secs_f64();
-    eprintln!("reference {one:?}; made in {took:?} by the clock, {cpu:?} of CPU ({:.0} references)", refs(cpu));
+    say!("pipeline_times: reference {one:?}; made in {took:?} by the clock, {cpu:?} of CPU ({:.0} references)", refs(cpu));
     let mut over = Vec::new();
     for p in &r.pipeline_parts {
         let part = p.cpu.expect("a thread's CPU time on Windows");
         let budget = BUDGET.iter().find(|b| b.0 == p.what).map(|b| b.1);
-        eprintln!("  {}: {part:?} of CPU, {:.1} references (budget {budget:?}), {:?} by the clock", p.what, refs(part), p.wall);
+        say!("  {}: {part:?} of CPU, {:.1} references (budget {budget:?}), {:?} by the clock", p.what, refs(part), p.wall);
         match budget {
             None => over.push(format!("{} has no budget here", p.what)),
             Some(b) if refs(part) > b => over.push(format!("{} took {part:?}, {:.0} references (budget {b})", p.what, refs(part))),
