@@ -421,7 +421,7 @@ export const COMMANDS: readonly CommandSpec[] = [
           lost: r2(c.lost),
           ...(c.brakesLater === null ? {} : { brakes_later: Math.round(c.brakesLater) }),
           slowest: Math.round(c.slowest),
-          slowest_diff: Math.round(c.slowest) - Math.round(c.otherSlowest),
+          slowest_diff: Math.round(c.slowest - c.otherSlowest),
           text: a.corner === undefined ? c.why : `${c.why} ${c.advice}`.trim(),
           ...(a.corner === undefined ? {} : { against: c.against }),
         })), ...(a.corner === undefined ? [{ label: 'total', lost: r2(list.reduce((s, c) => s + c.lost, 0)) }] : [])] as Json,

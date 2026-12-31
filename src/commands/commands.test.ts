@@ -158,7 +158,7 @@ describe('the command layer', () => {
     const all = await r.run('race_corners', {});
     expect(all).toMatchObject({ ok: true, step: { done: { key: 'corners', values: { name: 'Red car #1' } } } });
     expect((all as { step: { done: { result: unknown[] } } }).step.done.result).toEqual([
-      { label: 'T1', lost: 0.41, brakes_later: -12, slowest: 89, slowest_diff: -3, text: 'braked 12 m earlier' },
+      { label: 'T1', lost: 0.41, brakes_later: -12, slowest: 89, slowest_diff: -4, text: 'braked 12 m earlier' },
       { label: 'T2-T3', lost: -0.1, slowest: 140, slowest_diff: 2, text: '' },
       { label: 'total', lost: 0.31 },
     ]);

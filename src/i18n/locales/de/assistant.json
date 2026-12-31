@@ -100,7 +100,7 @@
   "assistant.idea.lose": "Wo verliere ich die meiste Zeit?",
   "assistant.idea.brake": "In welchen Kurven bremse ich zu früh oder zu spät?",
   "assistant.idea.practise": "Welche Kurve soll ich zuerst üben, und wie?",
-  "assistant.col.lost": "Verloren (s)",
+  "assistant.col.lost": "Verlust (s)",
   "assistant.col.brakesLater": "Bremst später (m)",
   "assistant.col.slowest": "Langsamster Punkt (km/h)",
   "assistant.col.slowestDiff": "Dort schneller um (km/h)",

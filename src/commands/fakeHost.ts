@@ -84,7 +84,7 @@ export function fakeHost(data: DataInfo | null = DATA) {
     showFinding: (n) => n === 1 && ((s.finding = n), true),
     laps: () => ({ laps: [{ name: 'Red car #1', seconds: 91.2 }, { name: 'Red car #2', seconds: 90.1 }], shown: 'Red car #1', reference: 'Red car #2' }),
     corners: () => [
-      { label: 'T1', corner: 1, against: 'Red car #2', lost: 0.413, brakesLater: -12.4, slowest: 88.6, otherSlowest: 92.1, why: 'braked 12 m earlier', advice: 'Brake later.' },
+      { label: 'T1', corner: 1, against: 'Red car #2', lost: 0.413, brakesLater: -12.4, slowest: 88.6, otherSlowest: 92.4, why: 'braked 12 m earlier', advice: 'Brake later.' },
       { label: 'T2-T3', corner: 2, against: 'Red car #2', lost: -0.1, brakesLater: null, slowest: 140, otherSlowest: 138, why: '', advice: '' },
     ],
     showCorner: (n) => (s.calls++, Promise.resolve(n <= 3 && ((s.corner = n), true))),
