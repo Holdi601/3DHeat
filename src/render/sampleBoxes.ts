@@ -123,9 +123,12 @@ export class SampleBoxes {
     this.draws.length = 0;
   }
 
-  /** Blocks are still to be made: frames go on. */
+  /** The card's pipeline for them is still compiled (`webgpu/sampleBoxes.ts`, said by each frame's draw). */
+  compiling = false;
+
+  /** Blocks are still to be made, or the card is not ready to draw them: frames go on. */
   get filling(): boolean {
-    return this.waiting > 0;
+    return this.waiting > 0 || this.compiling;
   }
 
   private dropAll(): void {
@@ -135,6 +138,7 @@ export class SampleBoxes {
 
   /** This frame's boxes. */
   frame(v: SampleView, now: () => number = () => performance.now()): void {
+    this.compiling = false;
     const was = this.view;
     if (was && was.owner !== v.owner) this.lost();
     const rows = Math.max(0, v.hi - v.lo);

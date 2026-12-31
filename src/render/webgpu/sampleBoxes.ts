@@ -9,8 +9,8 @@ export class GpuSampleBoxes {
   private readonly bufs = new Map<number, { buf: GPUBuffer; groups: Partial<Record<Kind, GPUBindGroup>> }>();
   private readonly module: GPUShaderModule;
   private readonly indices: GPUBuffer;
-  readonly box: GPURenderPipeline;
-  private lookMade: GPURenderPipeline | null = null;
+  /** Null until compiled: made in the background, so the switch to the raw samples holds no frame. */
+  private readonly made: Partial<Record<Kind, GPURenderPipeline | null>> = {};
 
   constructor(
     private readonly device: GPUDevice,
@@ -20,24 +20,34 @@ export class GpuSampleBoxes {
     const idx = boxIndices();
     this.indices = device.createBuffer({ label: 'sample box indices', size: idx.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.indices, 0, idx);
-    this.box = this.pipeline('box');
+    this.pipeline('box');
   }
 
-  get look(): GPURenderPipeline {
-    return (this.lookMade ??= this.pipeline('look'));
-  }
-
-  private pipeline(kind: Kind): GPURenderPipeline {
+  /** The kind's pipeline, asked for once; null while it is compiled. */
+  private pipeline(kind: Kind): GPURenderPipeline | null {
+    const had = this.made[kind];
+    if (had !== undefined) return had;
+    this.made[kind] = null;
     const box = kind === 'box';
-    return this.device.createRenderPipeline({
+    const desc: GPURenderPipelineDescriptor = {
       label: `sample ${kind}`,
       layout: 'auto',
       vertex: { module: this.module, entryPoint: box ? 'vsBox' : 'vsBoxLook' },
       fragment: { module: this.module, entryPoint: box ? 'fsBox' : 'fsBoxLook', targets: [this.targets[kind]] },
       primitive: { topology: box ? 'triangle-list' : 'line-list' },
       depthStencil: { ...this.targets.depth, depthWriteEnabled: box },
-    });
+    };
+    this.device.createRenderPipelineAsync(desc).then(
+      (p) => (this.made[kind] = p),
+      (e: unknown) => {
+        this.failed = true;
+        console.error(`${desc.label}: no pipeline`, e);
+      },
+    );
+    return null;
   }
+
+  private failed = false;
 
   /** What came since the last frame goes up, what is over goes. */
   upload(s: SampleBoxes): void {
@@ -54,9 +64,13 @@ export class GpuSampleBoxes {
     }
   }
 
-  /** Draws what `s` names of the blocks; `scene`: the scene's uniforms for the pipeline. */
+  /** Draws what `s` names of the blocks; `scene`: the scene's uniforms for the pipeline. Nothing, and frames asked for (`compiling`), until it is compiled. */
   draw(pass: GPURenderPassEncoder, s: SampleBoxes, kind: Kind, scene: (p: GPURenderPipeline) => GPUBindGroup): void {
-    const p = this[kind];
+    const p = this.pipeline(kind);
+    if (!p) {
+      s.compiling = !this.failed;
+      return;
+    }
     pass.setPipeline(p);
     pass.setBindGroup(0, scene(p));
     if (kind === 'box') pass.setIndexBuffer(this.indices, 'uint32');
