@@ -15,7 +15,7 @@ describe('the follow camera pulled in front of a wall', () => {
   it('comes in to just this side of the surface met', () => {
     expect(clearDistance(0.5, 4, 1)).toBeCloseTo(2 - PULL_MARGIN_M, 9);
     // In centimetres, a figure drawn twice its size: everything scales.
-    expect(clearDistance(0.5, 400, 200)).toBeCloseTo(200 - PULL_MARGIN_M * 200, 6);
+    expect(clearDistance(0.75, 800, 200)).toBeCloseTo(600 - PULL_MARGIN_M * 200, 6);
   });
 
   it('never nearer than a little off the unit: there the follow cut does the rest', () => {
@@ -23,6 +23,12 @@ describe('the follow camera pulled in front of a wall', () => {
     expect(clearDistance(0, 4, 1)).toBe(PULL_MIN_M);
     // Nor further than asked when the distance set is shorter than that.
     expect(clearDistance(0.01, 0.4, 1)).toBe(0.4);
+  });
+
+  it('a wall right behind a person in a doorway: the camera stays far enough to show them whole, not their back alone', () => {
+    // The mission's doorway: a wall 0.85 m behind the player put the camera 0.6 m off, their back filling the picture.
+    expect(PULL_MIN_M).toBeGreaterThanOrEqual(1.4);
+    expect(clearDistance(0.85 / 3.5, 3.5, 1)).toBeGreaterThanOrEqual(1.4);
   });
 
   it('is there at once on the first frame and on a new unit', () => {

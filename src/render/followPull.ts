@@ -12,8 +12,11 @@
 
 /** Metres (times the unit's drawn size) this side of the surface met: the near plane and the camera's own width. */
 export const PULL_MARGIN_M = 0.25;
-/** Never nearer than this many metres (times the size): inside a person's head the follow cut does the rest. */
-export const PULL_MIN_M = 0.6;
+/**
+ * Never nearer than this many metres (times the size): nearer, the person's back filled the whole picture (a wall right
+ * behind them in a doorway, 2026-12-31); the follow cut opens the rest of the wall between.
+ */
+export const PULL_MIN_M = 1.4;
 /** The line starts this many metres (times the size) above where the unit stands: its chest, not the floor under it. */
 export const PULL_LIFT_M = 0.9;
 /**

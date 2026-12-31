@@ -35,7 +35,7 @@ describe('the follow camera among people', () => {
     // A wall 0.9 m behind the person: the line from the pivot meets it a little way out.
     const want = 4;
     const back = clearDistance(0.9 / want, want, 1);
-    expect(back).toBeLessThan(1);
+    expect(back).toBeLessThan(want);
     expect(back).toBeGreaterThanOrEqual(PULL_MIN_M);
     const e = eyeAt(back);
     // Upper chest to head height, not the knees it was at when the camera turned about the feet (0.2 m).
