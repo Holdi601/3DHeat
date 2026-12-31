@@ -4,6 +4,7 @@ import type { Dataset } from '../state/types';
 import { MotionModel } from '../figures/motion';
 import { VertexBuffer } from '../race/geometry';
 import { WorkedOutMarks, type WorkedOutView } from '../figures/workedOutMarks';
+import { matchOfRow } from './matchRows';
 import { onlyRecorded, workedOutAt, workedOutRows } from './workedOut';
 import { toggleRecorded } from '../ui/replay/WorkedOutNote';
 
@@ -31,6 +32,14 @@ describe('worked-out places', () => {
     const at = (p: number, t: number) => workedOutAt(d, rows, p, t);
     expect([at(0, 0), at(0, 2), at(0, 4), at(0, 9), at(0, 10)]).toEqual([false, true, true, true, false]);
     expect([at(1, 0), at(1, 5)]).toEqual([false, false]);
+  });
+
+  it('goes by the match shown where the same unit is in two matches on one clock', () => {
+    const d = match(['recorded', 'order', 'recorded', 'order', 'recorded', 'recorded']);
+    d.attrs.push(text('matchId', ['m1', 'm2', 'm1', 'm2', 'm1', 'm1']) as unknown as Dataset['attrs'][number]);
+    const rows = workedOutRows(d)!;
+    const [m1, m2] = [matchOfRow(d, 0), matchOfRow(d, 1)];
+    expect([workedOutAt(d, rows, 0, 6, m1), workedOutAt(d, rows, 0, 9, m1), workedOutAt(d, rows, 0, 9, m2), workedOutAt(d, rows, 0, 2, m2)]).toEqual([false, false, true, false]);
   });
 
   it('is silent for data that says nothing of it, or whose places are all exact (played by the game itself)', () => {

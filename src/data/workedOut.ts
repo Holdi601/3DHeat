@@ -6,6 +6,7 @@
  */
 
 import { personRows } from './flight';
+import { ANY_MATCH, matchOfRow } from './matchRows';
 import { rowReader } from './packed';
 import type { AttributeColumn, Dataset, FilterSpec } from '../state/types';
 
@@ -41,9 +42,10 @@ export function onlyRecorded(d: Dataset): FilterSpec | null {
 /**
  * Whether person `p`'s place at `t` is worked out. Between two samples it is as sure as the one it goes to: a unit
  * the replay named a second ago and that walks on by an order is already at a guess. By the rows, not by the motion
- * model's knots, which leave out every sample on a straight way.
+ * model's knots, which leave out every sample on a straight way. `match`: its rows of that match alone, where one is
+ * said (matches loaded together run on one clock).
  */
-export function workedOutAt(d: Dataset, guess: (row: number) => boolean, p: number, t: number): boolean {
+export function workedOutAt(d: Dataset, guess: (row: number) => boolean, p: number, t: number, match = ANY_MATCH): boolean {
   const idx = personRows(d);
   if (!idx || !d.time || p < 0 || p + 1 >= idx.start.length) return false;
   const end = idx.start[p + 1];
@@ -55,5 +57,10 @@ export function workedOutAt(d: Dataset, guess: (row: number) => boolean, p: numb
     if (d.time[idx.rows[mid]] <= t) lo = mid;
     else hi = mid;
   }
-  return guess(idx.rows[lo]) || (lo + 1 < end && t > d.time[idx.rows[lo]] && guess(idx.rows[lo + 1]));
+  let next = lo + 1;
+  if (match !== ANY_MATCH) {
+    while (matchOfRow(d, idx.rows[lo]) !== match) if (--lo < idx.start[p]) return false;
+    while (next < end && matchOfRow(d, idx.rows[next]) !== match) next++;
+  }
+  return guess(idx.rows[lo]) || (next < end && t > d.time[idx.rows[lo]] && guess(idx.rows[next]));
 }

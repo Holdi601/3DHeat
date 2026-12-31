@@ -592,7 +592,7 @@ export function ReplayOverlay() {
       // A squadron: how many planes it has now (`data/squadrons.ts`).
       const planes = planesAt(dataset, tr.person, now, matchOfRow(dataset, tr.row));
       if (planes !== null) head.push(t('replay.planes', { n: planes }));
-      const lines = [(guessRows && workedOutAt(dataset, guessRows, tr.person, now) ? '≈ ' : '') + head.join(' · ')];
+      const lines = [(guessRows && workedOutAt(dataset, guessRows, tr.person, now, matchOfRow(dataset, tr.row)) ? '≈ ' : '') + head.join(' · ')];
       if (nums.length) lines.push(nums.join(' · '));
       const inIt = riders?.inside.get(tr.person);
       if (inIt) lines.push(namesOf(inIt.map((p) => ui.units[ui.personUnit[p]]?.name || dataset.personLabels[p] || '')));

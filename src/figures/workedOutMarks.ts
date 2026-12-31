@@ -7,6 +7,7 @@ import type { VertexBuffer } from '../race/geometry';
 import type { Dataset } from '../state/types';
 import { workedOutAt, workedOutRows } from '../data/workedOut';
 import { deadAt, type Deaths } from '../data/deaths';
+import { matchOfSession } from '../data/matchRows';
 import { dashedRing } from './lastKnown';
 import { emptySample, type MotionModel } from './motion';
 
@@ -42,9 +43,10 @@ export class WorkedOutMarks {
     const rows = workedOutRows(d);
     if (!rows) return 0;
     const persons = d.personLabels.length;
+    const match = matchOfSession(d, v.session);
     for (let p = 0; p < persons; p++) {
       if (v.shown && !v.shown(p)) continue;
-      if (!workedOutAt(d, rows, p, v.t) || (v.deaths && deadAt(v.deaths, p, v.t)) || m.fadeAt(p, v.t) <= 0) continue;
+      if (!workedOutAt(d, rows, p, v.t, match) || (v.deaths && deadAt(v.deaths, p, v.t, match)) || m.fadeAt(p, v.t) <= 0) continue;
       if (!m.at(p, v.t, v.session, this.s)) continue;
       // Its track is over: nothing stands there any more.
       const k = m.knotAt(p, v.t);

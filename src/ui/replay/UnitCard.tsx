@@ -211,7 +211,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
                 : t(now < tracksShown(unit).spans[0][0] ? 'replay.card.notYet' : 'replay.card.gone');
       // A place the replay does not hold is said to be one before anything else of it.
       const rows = tr ? workedOutRows(dataset) : null;
-      const about = !!rows && workedOutAt(dataset, rows, tr!.person, now);
+      const about = !!rows && workedOutAt(dataset, rows, tr!.person, now, matchOfRow(dataset, tr!.row));
       const words = about ? [t('replay.workedOut.card'), s].filter(Boolean).join(' · ') : s;
       if (status.current.textContent !== words) status.current.textContent = words;
       status.current.classList.toggle('uc-guess', about || (guessed && s === t('docks.stance.assumed')) || (rides && s === t('docks.stance.sitsAssumed')));
