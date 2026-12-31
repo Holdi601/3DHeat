@@ -38,10 +38,10 @@ pub mod testkit;
 pub mod thumb;
 pub mod verify;
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, RwLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use anyhow::{anyhow, Context, Result};
 use rusqlite::{params, Connection};
@@ -91,6 +91,17 @@ pub struct Library {
     levels_follow: Mutex<Option<Box<dyn Fn(&Path) + Send + Sync>>>,
     /// Put into thumbnail addresses, so a page of another origin cannot guess them.
     pub thumb_token: String,
+}
+
+/// When something last came into `dir` or went out of it, or out of a folder up to `depth` below; none where it is not there.
+fn newest_dir(dir: &Path, depth: usize) -> Option<SystemTime> {
+    let mut t = std::fs::metadata(dir).ok().filter(|m| m.is_dir())?.modified().ok()?;
+    if depth > 0 {
+        for e in std::fs::read_dir(dir).ok()?.flatten().filter(|e| e.file_type().is_ok_and(|k| k.is_dir())) {
+            t = t.max(newest_dir(&e.path(), depth - 1).unwrap_or(t));
+        }
+    }
+    Some(t)
 }
 
 impl Library {
@@ -404,16 +415,41 @@ impl Library {
         }
     }
 
-    /// Lists the converted folders by themselves (`list_converted`), now and every minute after, as soon
-    /// as a converter made one. The app and `3dheat library serve` start it; a test's library does not
+    /// The watched folders to look through now: all of them the first time (`seen` none yet: what came while the app was
+    /// closed), then those holding a converted folder in which a file came or went since. Only the folders' own times
+    /// are read, no file. (2026-12-31: a mission converted after the last look was not in the Library for ten minutes
+    /// after the start, nor for as long after its conversion.)
+    pub fn changed_converted(&self, seen: &mut Option<HashMap<PathBuf, SystemTime>>) -> Result<Vec<i64>> {
+        let first = seen.is_none();
+        let seen = seen.get_or_insert_with(HashMap::new);
+        let mut changed = vec![];
+        for d in self.converted_dirs() {
+            if let Some(t) = newest_dir(&d, 3) {
+                if seen.insert(d.clone(), t) != Some(t) {
+                    changed.push(normal_path(&d));
+                }
+            }
+        }
+        let c = self.reader()?;
+        let mut st = c.prepare("SELECT id, path FROM roots WHERE watch = 1 ORDER BY id")?;
+        let roots = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, PathBuf::from(r.get::<_, String>(1)?))))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(roots.into_iter().filter(|(_, p)| first || changed.iter().any(|d| d.starts_with(p))).map(|(id, _)| id).collect())
+    }
+
+    /// Lists the converted folders by themselves (`list_converted`), now and twice a minute after, as soon
+    /// as a converter made one, and looks through what changed in them (`changed_converted`). The app and `3dheat library serve` start it; a test's library does not
     /// (it would take in the folders beside the levels folder its machine names).
     pub fn start_listing_converted(self: &Arc<Self>) {
         let l = self.clone();
-        let _ = std::thread::Builder::new().name("heat3d-library-converted".into()).spawn(move || loop {
-            if let Err(e) = l.list_converted() {
-                eprintln!("3DHeat Library: the converted folders: {e:#}");
+        let _ = std::thread::Builder::new().name("heat3d-library-converted".into()).spawn(move || {
+            let mut seen = None;
+            loop {
+                match l.list_converted().and_then(|_| l.changed_converted(&mut seen)) {
+                    Ok(ids) => ids.into_iter().for_each(|id| l.queue_scan(id)),
+                    Err(e) => eprintln!("3DHeat Library: the converted folders: {e:#}"),
+                }
+                std::thread::sleep(Duration::from_secs(30));
             }
-            std::thread::sleep(Duration::from_secs(60));
         });
     }
 

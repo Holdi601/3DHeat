@@ -1,20 +1,21 @@
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Item } from '../../library/api';
-import { LatestMatches, latestLine } from './LatestMatches';
+import { LatestMatches, latestLine, LOOK_MS, watchLatest } from './LatestMatches';
+import { lib } from '../../library/api';
 
 const item = (id: number, title: string): Item => ({
   id,
   kind: 'match',
   format: '3dheat',
-  name: `${title}.3dheat`,
+  name: `match-${id}.3dheat`,
   title,
   game: null,
   map: 'Demo valley',
   mode: 'Conquest',
   type: null,
-  started: 1_800_000_000,
+  started: 1_800_000_000_000,
   duration: 840,
   players: 10,
   outcome: 'Won',
@@ -49,6 +50,16 @@ describe('the start page with nothing loaded', () => {
   it('says when, how long and how it ended in one line', () => {
     expect(latestLine({ started: null, duration: 840, outcome: 'Won' })).toBe('14 min · Won');
   });
+  it('says the year it was played in', () => {
+    // The Library's times are milliseconds: read as seconds, the first card said the year 58968 (2026-12-31).
+    expect(latestLine({ started: new Date(2026, 11, 31, 17, 54).getTime(), duration: null, outcome: null })).toMatch(/2026/);
+  });
+  it('calls a match by its map and mode, not by the name of its file', () => {
+    const file = 'Gas-Station_Barricaded-Suspects_Single-Player_2026-12-31-155543-x';
+    const html = renderToStaticMarkup(<LatestMatches got={{ items: [{ ...item(1, file), name: `${file}.3dheat`, game: 'readyornot', map: 'RoN_Gas', mode: 'Barricaded-Suspects', type: 'Single-Player' }], total: 1 }} />);
+    expect(html).toContain('<b title="' + file);
+    expect(html).toContain('>Gas Station, Barricaded-Suspects</b>');
+  });
   it('hides the page, lens, rails, transport and read-outs around it', () => {
     const app = readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8');
     expect(app).toContain("${startEmpty ? ' start-empty' : ''}");
@@ -78,5 +89,38 @@ describe('the start page with nothing loaded', () => {
     const panel = readFileSync(new URL('./HeatPanel.tsx', import.meta.url), 'utf8');
     expect(panel.indexOf("heat.heatPanel.saturation')")).toBeLessThan(panel.indexOf('<PartFold on={docks} id="heat.shape">'));
     expect(panel.indexOf('<PartFold on={docks} id="heat.shape">')).toBeLessThan(panel.indexOf("heat.heatPanel.centreIntensity')"));
+  });
+});
+
+// 2026-12-31: converted while the start page was open, and it showed the old ones until it was left.
+describe('a match converted a moment ago', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  const answer = (...items: Item[]) => ({ total: items.length, offset: 0, items });
+
+  it('comes onto the start page by itself, and only what is new is drawn again', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('document', { hidden: false });
+    const ask = vi.spyOn(lib, 'items').mockResolvedValueOnce(answer()).mockResolvedValueOnce(answer()).mockResolvedValue(answer(item(1, 'New')));
+    const put = vi.fn();
+    const stop = watchLatest(put);
+    await vi.advanceTimersByTimeAsync(LOOK_MS * 4 + 10);
+    expect(put.mock.calls.map(([l]) => l.total)).toEqual([0, 1]);
+    stop();
+    const n = ask.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(LOOK_MS * 3);
+    expect(ask).toHaveBeenCalledTimes(n);
+  });
+
+  it('is not asked for for ever where there is no Library', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('document', { hidden: false });
+    const ask = vi.spyOn(lib, 'items').mockRejectedValue(new Error('404'));
+    watchLatest(() => {});
+    await vi.advanceTimersByTimeAsync(LOOK_MS * 30);
+    expect(ask).toHaveBeenCalledTimes(5);
   });
 });

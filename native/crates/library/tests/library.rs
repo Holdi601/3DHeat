@@ -448,6 +448,40 @@ fn converted_folders_are_listed_by_themselves() {
     assert!(lib.list_converted().unwrap().is_empty(), "the user took them out");
 }
 
+/// 2026-12-31: a mission converted beside the app was not to be found: the folder was looked through ten minutes after
+/// the start, and every ten minutes. All of it at the start, and a folder as soon as a match came into it.
+#[test]
+fn a_match_that_came_into_the_converted_folder_is_looked_for_at_once() {
+    let t = tempfile::tempdir().unwrap();
+    let lib = Arc::new(Library::open(&t.path().join("data")).unwrap());
+    let own = t.path().join("out");
+    lib.set_settings(Settings { output_dir: own.clone(), library_dir: t.path().join("library"), levels_dir: Some(t.path().join("levels")), ..lib.settings() }).unwrap();
+    let replays = t.path().join("replays");
+    std::fs::create_dir_all(&replays).unwrap();
+    let watched = lib.add_root(&replays, true).unwrap();
+    let mut seen = None;
+    // Before the first conversion there is no such folder: the others are looked through once, not at every turn.
+    assert_eq!(lib.changed_converted(&mut seen).unwrap(), [watched], "at the start every watched folder");
+    assert!(lib.changed_converted(&mut seen).unwrap().is_empty());
+    // One for each of these games, whatever wrote it.
+    for (i, (game, map)) in [("readyornot", "RoN-Gas"), ("warthunder", "Made-Up"), ("wows", "Isle")].into_iter().enumerate() {
+        // Folders' times are kept coarsely by some disks.
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let name = format!("{map}_Mode_Type_{i}.3dheat");
+        write(&own.join(game).join(map).join(&name), &testkit::container(game, map, &name, "heat3d-x", "1.0.0"));
+        let added = lib.list_converted().unwrap();
+        let look = lib.changed_converted(&mut seen).unwrap();
+        assert_eq!(added.len(), usize::from(i == 0));
+        assert_eq!(look.len(), 1, "only the folder it came into");
+        assert_ne!(look[0], watched);
+        for id in look {
+            lib.scan_now(id).unwrap();
+        }
+        assert_eq!(detail(&lib, find(&lib, &name))["game"], game);
+        assert!(lib.changed_converted(&mut seen).unwrap().is_empty(), "nothing came since");
+    }
+}
+
 /// The extractors' own update puts a new version in place and takes the old one away while replays wait: they are
 /// converted with the new one.
 #[test]
