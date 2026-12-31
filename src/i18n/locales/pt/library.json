@@ -260,7 +260,6 @@
   "library.status.deep": "{count} ficheiros ainda a ler em segundo plano",
   "library.status.outdated": "{count, plural, one {# feito por um conversor antigo} other {# feitos por um conversor antigo}}",
   "library.status.unconverted": "{count, plural, one {# repetição não convertida} other {# repetições não convertidas}}",
-  "library.status.lastScan": "Última análise: {count} ficheiros em {seconds} s",
   "library.maps.needs": "precisa de {id}",
   "library.hint.retry": "O registo diz o que correu mal. Corrige isso e depois clica em Tentar novamente.",
   "library.welcome.maps": "Configura primeiro os mapas dos teus jogos"

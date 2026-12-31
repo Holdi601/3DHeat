@@ -247,7 +247,6 @@
   "library.status.deep": "{count} bestanden nog op de achtergrond gelezen",
   "library.status.outdated": "{count, plural, one {# gemaakt door een oudere converter} other {# gemaakt door een oudere converter}}",
   "library.status.unconverted": "{count, plural, one {# replay niet omgezet} other {# replays niet omgezet}}",
-  "library.status.lastScan": "Laatste scan: {count} bestanden in {seconds} s",
   "library.maps.needs": "heeft {id} nodig",
   "library.hint.retry": "Het logboek zegt wat er misging. Los dat op, druk dan op Opnieuw.",
   "library.welcome.maps": "Stel eerst de maps van je games in"

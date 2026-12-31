@@ -246,7 +246,6 @@
   "library.status.deep": "{count} filer læses stadig i baggrunden",
   "library.status.outdated": "{count, plural, one {# lavet af en ældre konverter} other {# lavet af en ældre konverter}}",
   "library.status.unconverted": "{count, plural, one {# replay ikke konverteret} other {# replays ikke konverteret}}",
-  "library.status.lastScan": "Sidste kig: {count} filer på {seconds} s",
   "library.maps.needs": "kræver {id}",
   "library.hint.retry": "Loggen fortæller, hvad der gik galt. Ret det, og tryk på Prøv igen.",
   "library.welcome.maps": "Sæt først dine spils baner op"

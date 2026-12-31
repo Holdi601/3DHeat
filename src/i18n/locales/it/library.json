@@ -256,7 +256,6 @@
   "library.status.deep": "{count} file ancora in lettura in background",
   "library.status.outdated": "{count, plural, one {# creato da un convertitore vecchio} other {# creati da un convertitore vecchio}}",
   "library.status.unconverted": "{count, plural, one {# replay non convertito} other {# replay non convertiti}}",
-  "library.status.lastScan": "Ultimo controllo: {count} file in {seconds} s",
   "library.maps.needs": "serve {id}",
   "library.hint.retry": "Il log dice cosa è andato storto. Correggilo, poi premi Riprova.",
   "library.welcome.maps": "Configura prima le mappe dei tuoi giochi"

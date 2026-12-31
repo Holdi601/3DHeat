@@ -257,7 +257,6 @@
   "library.status.deep": "{count} filer läses fortfarande i bakgrunden",
   "library.status.outdated": "{count, plural, one {# skapad av en äldre konverterare} other {# skapade av en äldre konverterare}}",
   "library.status.unconverted": "{count, plural, one {# repris ej konverterad} other {# repriser ej konverterade}}",
-  "library.status.lastScan": "Senaste sökning: {count} filer på {seconds} s",
   "library.maps.needs": "behöver {id}",
   "library.hint.retry": "Loggen säger vad som gick fel. Fixa det, tryck sedan på Försök igen.",
   "library.welcome.maps": "Ställ in kartorna för dina spel först"

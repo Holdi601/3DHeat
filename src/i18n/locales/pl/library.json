@@ -259,7 +259,6 @@
   "library.status.deep": "{count} plików wciąż odczytywanych w tle",
   "library.status.outdated": "{count, plural, one {# zrobione przez starszy konwerter} few {# zrobione przez starszy konwerter} many {# zrobionych przez starszy konwerter} other {# zrobionych przez starszy konwerter}}",
   "library.status.unconverted": "{count, plural, one {# powtórka nieprzekonwertowana} few {# powtórki nieprzekonwertowane} many {# powtórek nieprzekonwertowanych} other {# powtórek nieprzekonwertowanych}}",
-  "library.status.lastScan": "Ostatnie skanowanie: {count} plików w {seconds} s",
   "library.maps.needs": "wymaga {id}",
   "library.hint.retry": "W logu jest napisane, co poszło nie tak. Napraw to i kliknij Ponów.",
   "library.welcome.maps": "Najpierw ustaw mapy swoich gier"
