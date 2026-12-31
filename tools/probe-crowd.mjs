@@ -14,7 +14,7 @@
  *   node tools/probe-crowd.mjs --dist <dir> [--parts crowd,filter,hits] [--backend webgpu|webgl2] [--out <dir>]
  *        [--units 51000] [--files 20] [--rows 40] [--data <folder> --take 20] [--max-ms 0] [--profile] [--soft]
  *
- * Hold the GPU lock (agent rules) for anything but `--build`. Starts with 25 GB free (`--need-gb`) and ends its own
+ * Hold the GPU lock (agent rules) for anything but `--build`. Starts with 12 GB of RAM free (`--need-gb`) and ends its own
  * browser above 10 GB (`--limit-gb`).
  */
 import { mkdirSync, readdirSync, statSync, writeFileSync, existsSync } from 'node:fs';
@@ -48,11 +48,11 @@ const UNITS = Number(arg('units', 51_000));
 const FILES = Number(arg('files', 20));
 const ROWS = Number(arg('rows', 40)) * 1e6;
 const MAX_MS = Number(arg('max-ms', 0));
-const NEED = Number(arg('need-gb', 25));
+const NEED = Number(arg('need-gb', 12));
 mkdirSync(OUT, { recursive: true });
 if (!existsSync(path.join(DIST, 'index.html'))) throw new Error(`no build in ${DIST} (--build <dir> first)`);
 if (freemem() < NEED * 2 ** 30) {
-  console.log(`not run: ${(freemem() / 2 ** 30).toFixed(1)} GB free, ${NEED} GB needed (--need-gb)`);
+  console.log(`not run: ${(freemem() / 2 ** 30).toFixed(1)} GB of RAM free, ${NEED} GB needed (--need-gb)`);
   process.exit(2);
 }
 

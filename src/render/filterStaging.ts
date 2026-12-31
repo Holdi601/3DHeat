@@ -26,6 +26,11 @@ export interface StageOps<T> {
    * Absent: always.
    */
   ready?(chunk: number, column: string): boolean;
+  /**
+   * Whether the pass that tests the columns is compiled: until then the heat goes on with the filters it draws.
+   * Compiled in the frame of the first filter, it held the picture for a tenth of a second and more. Absent: always.
+   */
+  passReady?(): boolean;
   /** Whether the chunk's column is on the GPU already. */
   resident(chunk: number, column: string): boolean;
   /** The column's rows in the dataset, or null when it has none (nothing to upload). */
@@ -98,7 +103,8 @@ export class FilterStaging<T> {
   choose(requested: ActiveFilter[], ops: StageOps<T>, budgetMs = FILTER_UPLOAD_MS, now: () => number = () => performance.now()): ActiveFilter[] {
     const key = requested.map((f) => f.key).join(';');
     const chunks = ops.chunkCount();
-    if (key === this.requestKey && chunks === this.chunksSeen && this.fills.size === 0) {
+    const ready = requested.length === 0 || ops.passReady?.() !== false;
+    if (ready && key === this.requestKey && chunks === this.chunksSeen && this.fills.size === 0) {
       this.pending = false;
       return (this.shown = requested);
     }
@@ -115,12 +121,12 @@ export class FilterStaging<T> {
       }
     }
     this.chunksSeen = chunks;
-    if (requested.length === 0 || this.queue(requested, ops)) {
+    if (requested.length === 0 || (this.queue(requested, ops) && ready)) {
       this.pending = false;
       return (this.shown = requested);
     }
     this.flush(ops, now() + budgetMs, now);
-    if (this.fills.size === 0) {
+    if (this.fills.size === 0 && ready) {
       this.pending = false;
       return (this.shown = requested);
     }

@@ -420,6 +420,10 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     // A chunk given back has nothing to stage.
     resident: (c, column) => !!this.chunks[c]?.evicted || this.filterColumns.has(`${c}:${column}`),
     source: (column) => (this.dataset ? filterColumnData(this.dataset, column) : null),
+    passReady: () => {
+      this.prepareFilterPass();
+      return !!this.filterPassPipeline;
+    },
     ready: (c, column) => !this.fullNative || column === UNDER_COLUMN || isPairColumn(column) || this.coreColumnReady(c, column),
     reserve: (c) => {
       const bytes = Math.max(4, this.chunks[c].rows * 4);
@@ -1198,6 +1202,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   private prewarm(): void {
     if (this.prewarmed) return;
     this.prewarmed = true;
+    this.prepareFilterPass();
     setTimeout(() => {
       const formats: GPUTextureFormat[] = this.heatF32 ? ['r32float', 'rgba32float'] : ['r16float', 'rgba16float'];
       try {
@@ -5384,11 +5389,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     if (stale.length === 0) return;
 
     const device = this.device;
-    this.filterPassPipeline ??= device.createComputePipeline({
-      label: 'filter pass',
-      layout: 'auto',
-      compute: { module: device.createShaderModule({ label: 'filter pass', code: FILTER_PASS_WGSL }), entryPoint: 'main' },
-    });
+    // Compiled already, off the frame (`prepareFilterPass`): the filters are not drawn before it is.
+    this.filterPassPipeline ??= device.createComputePipeline(this.filterPassDesc());
     const slots = filters.length * 2;
     if (!this.filterPassParams || this.filterPassParams.size < slots * 256) {
       this.filterPassParams?.destroy();
@@ -5446,6 +5448,35 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       chunk.passKeys = dispatched === filters.length ? keys : dispatched > 0 ? [PARTIAL_PASS] : [];
     }
     pass.end();
+  }
+
+  private filterPassAsked = false;
+  private filterPassDesc(): GPUComputePipelineDescriptor {
+    return {
+      label: 'filter pass',
+      layout: 'auto',
+      compute: { module: this.device.createShaderModule({ label: 'filter pass', code: FILTER_PASS_WGSL }), entryPoint: 'main' },
+    };
+  }
+
+  /** The filter pass compiled in the background: at `prewarm`, or as the first filter comes where that is sooner. */
+  private prepareFilterPass(): void {
+    if (this.filterPassAsked) return;
+    this.filterPassAsked = true;
+    const desc = this.filterPassDesc();
+    this.device.createComputePipelineAsync(desc).then(
+      (p) => {
+        this.filterPassPipeline ??= p;
+      },
+      () => {
+        // Refused, or the device is lost: on use then, which says why.
+        try {
+          this.filterPassPipeline ??= this.device.createComputePipeline(desc);
+        } catch {
+          // The device is gone, and the renderer with it.
+        }
+      },
+    );
   }
 
   /** The filters this frame draws; see `Renderer.prepareFilters` and `FilterStaging`. */

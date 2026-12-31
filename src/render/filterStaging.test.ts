@@ -58,6 +58,33 @@ describe('FilterStaging', () => {
     expect(s.pending).toBe(false);
   });
 
+  // The pass that tests the columns was compiled in the frame of the first filter, which waited for it (2026-12-31).
+  it('draws the previous filters until the pass is compiled, the columns on their way meanwhile', () => {
+    const { ops, resident } = fakeOps(1, 8);
+    let compiled = true;
+    ops.passReady = () => compiled;
+    const s = new FilterStaging<{ chunk: number }>();
+    const settle = (f: ActiveFilter[]) => {
+      let got = s.choose(f, ops, 3, tickClock());
+      for (let i = 0; i < 9; i++) got = s.choose(f, ops, 3, tickClock());
+      return got.map((x) => x.key);
+    };
+    const before = [filter('m0', 10)];
+    expect(settle(before)).toEqual(['m0<=10']);
+    compiled = false;
+    const next = [filter('m1', 5)];
+    expect(settle(next)).toEqual(['m0<=10']);
+    expect(s.pending).toBe(true);
+    expect(resident.has('0:m1')).toBe(true);
+    // No filter needs no pass.
+    expect(settle([])).toEqual([]);
+    expect(s.pending).toBe(false);
+    settle(next);
+    compiled = true;
+    expect(settle(next)).toEqual(['m1<=5']);
+    expect(s.pending).toBe(false);
+  });
+
   it('spreads the writes: no frame writes more than its budget allows', () => {
     const { ops, writes } = fakeOps(8, FILTER_SLICE_ROWS * 4);
     const s = new FilterStaging<{ chunk: number }>();

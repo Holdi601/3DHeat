@@ -23,7 +23,7 @@ A file that is JSON of another kind is skipped with a message saying it is no OC
 
 Everything the recording holds:
 
-- **Units** - players and AI - with their side, group, role, name, and whether a player played them; their position and facing at every captured frame; alive, unconscious or dead; the vehicle they sit in.
+- **Units** - players and AI - with their side, group, role, name, and whether a player played them (the **Match** tab's list keeps players and AI apart by it); their position and facing at every captured frame; alive, unconscious or dead; the vehicle they sit in.
 - **Vehicles** with their class (car, truck, APC, tank, helicopter, plane, boat, static weapon) and name, their crew, and their side (their crew's, or their last crew's when empty).
 - **Events** where they happened: kills and hits with the weapon and the distance, on the victim and on the shooter; every shot with where it went; getting in and out of vehicles; players connecting and leaving; flags and zones taken; the mission's end; messages, tickets and counters.
 - **Near misses**, worked out from the shots: which enemy each shot narrowly missed, by how far and on which side ([Near misses](near-misses.md)).

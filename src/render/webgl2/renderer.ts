@@ -45,6 +45,7 @@ import {
   GlError,
   probeFloatSupport,
   UniformCache,
+  programStillCompiling,
   warmPrograms,
   type ClipControl,
   type FloatTargetSupport,
@@ -374,6 +375,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     chunkRows: (c) => this.filterRows(c),
     resident: (c, column) => this.filterTextures.has(`${c}:${column}`),
     source: (column) => (this.dataset ? filterColumnData(this.dataset, column) : null),
+    passReady: () => !!this.filterPassProg || !programStillCompiling(this.gl, FULLSCREEN_VS, FILTER_PASS_FS, 'filter pass'),
     reserve: (c) => {
       const cost = ROW_TEX_WIDTH * Math.ceil(this.filterRows(c) / ROW_TEX_WIDTH) * 4;
       if (this.gpuBytesUsed + cost > this.gpuBudgetBytes) this.evictFilterTextures(new Set(), cost);
@@ -711,6 +713,8 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       GlFigures.warm(gl);
       new GlTracks(gl);
       new GlSymbols(gl);
+      // The first filter's pass likewise (`ensurePassMasks`).
+      compileProgram(gl, FULLSCREEN_VS, FILTER_PASS_FS, 'filter pass');
     });
     gl.bindVertexArray(null);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
