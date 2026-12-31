@@ -591,3 +591,23 @@
 .vs-sample.few {
   color: var(--warm);
 }
+
+/* DESIGN.md RA-7: in the new layout Compare is the mock's centred window (shots/242), not a low sheet over the bottom
+   of the view: as tall as the view allows, so the groups on the left stand in full beside the table. */
+.app.docks .vs-window {
+  left: 50%;
+  right: auto;
+  top: 50%;
+  bottom: auto;
+  width: min(1080px, calc(100% - 24px));
+  height: min(calc(100% - 24px), 700px);
+  transform: translate(-50%, -50%);
+  animation-name: vs-rise-centre;
+}
+
+@keyframes vs-rise-centre {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 12px));
+  }
+}

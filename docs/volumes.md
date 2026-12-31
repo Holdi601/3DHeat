@@ -50,7 +50,7 @@ The **Area** tool on the left rail draws a polygon, and a small bar at the top o
 - Click a volume to select it. Drag its body to move it, corners to reshape it (Shift on a corner scales).
 - Press on an edge of a polygon to add a corner there, and drag it on. Delete with the mouse over a corner takes that corner away (three always stay).
 - The **yellow** handles set floor and ceiling, the **cyan** handle turns it.
-- Alt+drag copies, Del removes, Ctrl+Z / Ctrl+Y undo and redo, Ctrl+D duplicates. **Remove all** deletes every volume.
+- Alt+drag copies, Del removes, Ctrl+Z / Ctrl+Y undo and redo, Ctrl+D duplicates. **Remove all** deletes every volume. In the new layout the rail's undo and redo arrows step back through area changes too (whichever was changed last, marks or areas), **Save…**, **Load…** and **Remove all** stand under **More**, and floor and ceiling are typed in metres.
 - Exact values: Floor, Ceiling, Turn / Pitch / Roll (boxes), Radius (spheres, cylinders).
 
 Each volume row has a show checkbox, a colour, a name, **include** or **exclude**, duplicate and delete. Volumes are saved in the browser. Where the loaded data says which map it is from, they belong to the **map**: the next match on it has the same areas, and an area you change or remove is changed for all of them. Other data keeps its own. **Save...** / **Load...** write and read a `volumes.json` file.

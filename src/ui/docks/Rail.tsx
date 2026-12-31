@@ -25,6 +25,7 @@ import { bindActions, hit, keyText, runShortcut } from '../shell/shortcuts';
 import { typing } from '../viewKeys';
 import { copyPicture, textMarked } from './picture';
 import { useEyeLevel } from './eyeLevel';
+import { undoTarget, useLastEdited, watchLastEdited } from './railUndo';
 
 /** The saved views with a button of their own. */
 export const SLOTS = 3;
@@ -81,8 +82,10 @@ function MarkTools({ tab }: { tab: string }) {
   useEffect(() => {
     if (tool !== 'off') useVolumeStore.getState().cancelDraw();
   }, [tool]);
-  const undo = useMarks((s) => s.past.length > 0);
-  const redo = useMarks((s) => s.future.length > 0);
+  useEffect(watchLastEdited, []);
+  const last = useLastEdited((s) => s.last);
+  const undoOn = undoTarget(last, useMarks((s) => s.past.length), useVolumeStore((s) => s.past.length));
+  const redoOn = undoTarget(last, useMarks((s) => s.future.length), useVolumeStore((s) => s.future.length));
   return (
     <>
       <RailButton icon="cursor" label={t('docks.rail.select')} title={t('docks.rail.selectTitle')} keys={tool === 'off' && !area ? undefined : 'Esc'} on={tool === 'off' && !area} usage="tool:select" onClick={() => (useMarks.getState().setTool('off'), useVolumeStore.getState().cancelDraw())} />
@@ -90,7 +93,12 @@ function MarkTools({ tab }: { tab: string }) {
       <RailButton icon="pin" label={t('docks.rail.pin')} title={t('marks.tool.pin')} keys={first('markPin')} on={tool === 'pin'} usage="tool:pin" onClick={() => runShortcut('markPin')} />
       <RailButton icon="ruler" label={t('marks.tool.measure')} keys={first('markMeasure')} on={tool === 'measure'} usage="tool:measure" onClick={() => runShortcut('markMeasure')} />
       {(tab === 'heat' || tab === 'match') && <AreaTool />}
-      <UndoRedo undo={undo} redo={redo} onUndo={() => runShortcut('markUndo')} onRedo={() => runShortcut('markRedo')} />
+      <UndoRedo
+        undo={undoOn !== null}
+        redo={redoOn !== null}
+        onUndo={() => (undoOn === 'areas' ? useVolumeStore.getState().undo() : runShortcut('markUndo'))}
+        onRedo={() => (redoOn === 'areas' ? useVolumeStore.getState().redo() : runShortcut('markRedo'))}
+      />
     </>
   );
 }

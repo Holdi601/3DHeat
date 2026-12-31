@@ -210,19 +210,29 @@ export function NumberField({
   onChange,
   step = 1,
   hint,
+  unit,
 }: {
   label: string;
   value: number;
   onChange: (v: number) => void;
   step?: number;
   hint?: string;
+  /** Written after the box ("m"), so a number is never shown without what it counts. */
+  unit?: string;
 }) {
   return (
     <div className="field">
       <div className="label">
         <span>{label}</span>
       </div>
-      <NumberBox value={value} digits={4} step={step} onChange={onChange} />
+      {unit ? (
+        <div className="number-unit">
+          <NumberBox value={value} digits={4} step={step} onChange={onChange} />
+          <span>{unit}</span>
+        </div>
+      ) : (
+        <NumberBox value={value} digits={4} step={step} onChange={onChange} />
+      )}
       {hint && <div className="hint">{hint}</div>}
     </div>
   );

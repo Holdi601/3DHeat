@@ -2604,3 +2604,19 @@ html.native-viewport .stage {
   height: 100%;
   object-fit: cover;
 }
+
+/* A number box with what it counts after it ("2.0 m"; ui/controls.tsx NumberField `unit`). */
+.number-unit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.number-unit > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.number-unit > span {
+  color: var(--text-dim);
+}

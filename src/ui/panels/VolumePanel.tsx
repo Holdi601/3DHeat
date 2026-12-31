@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, NumberField, Section, Segmented, Slider } from '../controls';
 import { useEngine } from '../EngineContext';
 import { num, t, useLang } from '../../i18n';
+import { useShell } from '../shell/shellStore';
+import { unitsPerMetre } from '../replay/replayData';
 import { useStore } from '../../state/store';
 import { selectedVolume, useVolumeStore, type DrawKind } from '../../volumes/store';
 import { GL_VOLUMES, GPU_VOLUMES, gpuVolumeFit, type VolumeLayout } from '../../volumes/gpu';
@@ -83,6 +85,7 @@ export function VolumePanel() {
   const engine = useEngine();
   const dataset = useStore((s) => s.dataset);
   const vs = useVolumeStore();
+  const docks = useShell((s) => s.layout === 'docks');
   const { volumes, selected, filter, drawing, ngonSides, statsLayout, focusNonce } = vs;
   const sel = selectedVolume(vs);
   const layout = engine?.live.backend === 'webgl2' ? GL_VOLUMES : GPU_VOLUMES;
@@ -225,7 +228,22 @@ export function VolumePanel() {
       {sel && <VolumeEditor v={sel} />}
       {dataset && sel && <AreaGroup v={sel} />}
 
-      <div className="row" style={{ flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+      {/* Undo and Redo are the rail's arrows in the new layout; Save, Load and Remove all stand behind More (DESIGN.md RA-7). */}
+      {docks && (
+        <details className="area-io-more">
+          <summary>{t('shell.more.more')}</summary>
+          <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>
+            <button disabled={volumes.length === 0} onClick={() => downloadBlob('volumes.json', new Blob([volumesToJson(volumes)], { type: 'application/json' }))}>
+              {t('volumes.io.save')}
+            </button>
+            <button onClick={() => fileRef.current?.click()}>{t('volumes.io.load')}</button>
+            <button disabled={volumes.length === 0} onClick={vs.clear}>
+              {t('volumes.io.clear')}
+            </button>
+          </div>
+        </details>
+      )}
+      <div className="row" style={{ flexWrap: 'wrap', gap: 4, marginTop: 6, display: docks ? 'none' : undefined }}>
         <button disabled={vs.past.length === 0} onClick={vs.undo} title={t('volumes.io.undoTitle')}>
           {t('volumes.io.undo')}
         </button>
@@ -350,17 +368,22 @@ function VolumeRow({ v, selected, dropped }: { v: Volume; selected: boolean; dro
   );
 }
 
+/** A height in world units as metres with one decimal. */
+export const heightMetres = (units: number, upm: number): number => Math.round((units / upm) * 10) / 10;
+
 /** Typed heights and turn for the selected volume. */
 function VolumeEditor({ v }: { v: Volume }) {
   const vs = useVolumeStore.getState();
   const bounds = useStore((s) => s.dataset?.bounds ?? null);
+  const upm = useStore((s) => (s.dataset ? unitsPerMetre(s.dataset) : 1));
   const [floor, ceil] = shapeHeights(v.shape);
   const s = v.shape;
   const deg = 180 / Math.PI;
   return (
     <div style={{ marginTop: 4 }}>
-      <NumberField label={t('volumes.edit.floor')} value={Number(floor.toFixed(3))} onChange={(f) => vs.update(v.id, { shape: withHeights(s, f, ceil) })} />
-      <NumberField label={t('volumes.edit.ceil')} value={Number(ceil.toFixed(3))} onChange={(c) => vs.update(v.id, { shape: withHeights(s, floor, c) })} />
+      {/* In metres with one decimal ("2.0 m"), never bare world units (DESIGN.md RA-7). */}
+      <NumberField label={t('volumes.edit.floor')} unit="m" step={0.1} value={heightMetres(floor, upm)} onChange={(f) => vs.update(v.id, { shape: withHeights(s, f * upm, ceil) })} />
+      <NumberField label={t('volumes.edit.ceil')} unit="m" step={0.1} value={heightMetres(ceil, upm)} onChange={(c) => vs.update(v.id, { shape: withHeights(s, floor, c * upm) })} />
       {s.kind !== 'sphere' && (
         <button title={t('docks.area.wholeTitle')} onClick={() => vs.update(v.id, { shape: withHeights(s, ...wholeHeight(bounds, floor, ceil)) })}>
           {t('docks.area.whole')}
