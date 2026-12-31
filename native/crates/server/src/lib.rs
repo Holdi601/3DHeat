@@ -151,16 +151,21 @@ pub async fn spawn_local_with(core: Arc<Core>, web: Option<PathBuf>, owner_key: 
 
 /// The window's loopback port: the one in `keep` when it is free, else any free one, then noted in `keep`. The
 /// same port from one start to the next keeps the window's origin, and with it what the page saved (its settings).
+/// Taken by another 3DHeat that is open, its note stays: this one keeps a port of its own beside it (`-2`, `-3`).
 async fn bind_window(keep: Option<&std::path::Path>) -> Result<tokio::net::TcpListener> {
-    if let Some(f) = keep {
-        if let Some(port) = std::fs::read_to_string(f).ok().and_then(|s| s.trim().parse::<u16>().ok()).filter(|p| *p >= 1024) {
-            if let Ok(l) = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await {
-                return Ok(l);
-            }
+    let mut note = None;
+    for n in 1..=4 {
+        let Some(f) = keep.map(|f| if n == 1 { f.to_path_buf() } else { f.with_file_name(format!("{}-{n}.txt", f.file_stem().unwrap_or_default().to_string_lossy())) }) else { break };
+        let Some(port) = std::fs::read_to_string(&f).ok().and_then(|s| s.trim().parse::<u16>().ok()).filter(|p| *p >= 1024) else {
+            note = Some(f);
+            break;
+        };
+        if let Ok(l) = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await {
+            return Ok(l);
         }
     }
     let l = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.context("binding a loopback port")?;
-    if let (Some(f), Ok(a)) = (keep, l.local_addr()) {
+    if let (Some(f), Ok(a)) = (note, l.local_addr()) {
         if let Some(d) = f.parent() {
             let _ = std::fs::create_dir_all(d);
         }
@@ -233,4 +238,27 @@ pub async fn spawn_local_levels(
         }
     });
     Ok(addr)
+}
+
+#[cfg(test)]
+mod window_port {
+    use super::bind_window;
+
+    /// Two apps open at once: the second must not take the first one's place at the next start.
+    #[tokio::test]
+    async fn a_second_app_leaves_the_first_ones_port_alone() {
+        let dir = std::env::temp_dir().join(format!("heat3d-window-port-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let keep = dir.join("window-port.txt");
+        let first = bind_window(Some(&keep)).await.unwrap();
+        let second = bind_window(Some(&keep)).await.unwrap();
+        let (a, b) = (first.local_addr().unwrap().port(), second.local_addr().unwrap().port());
+        assert_ne!(a, b);
+        drop((first, second));
+        let first = bind_window(Some(&keep)).await.unwrap();
+        assert_eq!(first.local_addr().unwrap().port(), a, "the next start finds the settings its page saved");
+        let second = bind_window(Some(&keep)).await.unwrap();
+        assert_eq!(second.local_addr().unwrap().port(), b, "and so does a second app beside it");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
