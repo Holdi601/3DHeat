@@ -15,7 +15,7 @@ import { allFields, fieldName, fieldShort, fieldText, isNumeric, type FieldConte
 import { personAt, trackStart, unitsOf, unitsSoon, type Unit } from './units';
 import { soon } from '../../data/slices';
 import { groundProbe, teamName } from './replayView';
-import { labelCategory, labelRank, labelSpot, ruleFields, spotDx, spotDy } from './labelRules';
+import { labelCategory, labelRank, labelSigns, labelSpot, ruleFields, spotDx, spotDy } from './labelRules';
 import type { LabelRule } from '../../state/replayStore';
 import { isScenery, unitCategory } from './objectType';
 import { isOverlay } from '../../match/overlay';
@@ -122,6 +122,8 @@ interface LabelText {
   fields: unknown;
   prefs: unknown;
   follow: number | null;
+  /** Whether it carries the line of what acts on the unit (`labelSigns`). */
+  signs: boolean;
   /** The frame it was last asked for, made, and drawn (-1: not yet). */
   frame: number;
   made: number;
@@ -550,16 +552,19 @@ export function ReplayOverlay() {
       warmed.current = dataset;
       nativeLabels.warm('replay-label', labelChars(ui.units));
     }
-    const makeWords = (tr: (typeof live)[number], unit: Unit, base: LabelRule): LabelText => {
+    const makeWords = (tr: (typeof live)[number], unit: Unit, base: LabelRule, withSigns: boolean): LabelText => {
       const ctx = ctxOf(unit, tr.person, tr);
       const head: string[] = [];
       const nums: string[] = [];
       let signs = '';
       for (const f of ruleFields(dataset, base, r.labelFields, unitCategory(dataset, unit))) {
+        if (f === 'influences' && !withSigns) continue;
         const v = fieldText(ctx, f, team);
         if (!v) continue;
         // What acts on the unit now: a line of its own under the rest.
-        if (f === 'influences') signs = v;
+        if (f === 'influences') {
+          if (withSigns) signs = v;
+        }
         else if (isNumeric(f)) nums.push(`${fieldShort(f)} ${v}`);
         else head.push(v);
       }
@@ -573,7 +578,7 @@ export function ReplayOverlay() {
       // Sized from the text rather than measured: a layout read per label per frame costs more than it buys.
       let longest = 0;
       for (const l of lines) longest = Math.max(longest, l.length);
-      const words = { text: lines.join('\n'), w: longest * 6.2 + 12, h: lines.length * 14 + 4, rule: base, fields: r.labelFields, prefs, follow: r.follow, frame: fno, made: fno, shown: -1 };
+      const words = { text: lines.join('\n'), w: longest * 6.2 + 12, h: lines.length * 14 + 4, rule: base, fields: r.labelFields, prefs, follow: r.follow, signs: withSigns, frame: fno, made: fno, shown: -1 };
       cache.set(tr.person, words);
       return words;
     };
@@ -582,6 +587,7 @@ export function ReplayOverlay() {
     const teamColours: string[] = [];
     const colourOf = (unit: Unit) => (unit.team >= 0 ? (teamColours[unit.team] ??= rgbToCss(teamBaseColor(unit.team))) : '#9aa3ad');
     let fresh = 0;
+    let near = 0;
     for (let o = 0; o < nc; o++) {
       const ci = order[o];
       const tr = live[c.track[ci]];
@@ -592,14 +598,17 @@ export function ReplayOverlay() {
       const py = c.sy[ci];
       const onScreen = px >= -50 && py >= -50 && px <= W + 50 && py <= H + 50;
       let words = cache.get(tr.person);
+      // In order of importance, then the nearest first: the first few in view carry the line of what acts on them.
+      const withSigns = labelSigns(rank, onScreen, near);
+      if (rank > 2 && onScreen) near++;
       // Words never made: at most `TEXTS_PER_FRAME` a frame beside the ones in question, the rest in the frames after
       // (thousands of labels turned on at once made all their words in one frame).
       if (!words && rank > 2 && fresh >= TEXTS_PER_FRAME) continue;
       if (!words) fresh++;
-      if (!words || rank <= 2 || words.rule !== base || words.fields !== r.labelFields || words.prefs !== prefs || words.follow !== r.follow) words = makeWords(tr, unit, base);
+      if (!words || rank <= 2 || words.rule !== base || words.fields !== r.labelFields || words.prefs !== prefs || words.follow !== r.follow || words.signs !== withSigns) words = makeWords(tr, unit, base, withSigns);
       // Its turn to be made afresh: where it was drawn last frame. A label covered keeps its words (only their size
       // is read) until it is drawn again, and is made afresh then if they are older than its turn.
-      else if ((tr.person + fno) % period === 0 && words.shown === fno - 1) words = makeWords(tr, unit, base);
+      else if ((tr.person + fno) % period === 0 && words.shown === fno - 1) words = makeWords(tr, unit, base, withSigns);
       words.frame = fno;
       const w = words.w * scale;
       const h = words.h * scale;
@@ -619,7 +628,7 @@ export function ReplayOverlay() {
       out.push(b);
       grid.add(b);
       nameBoxes.push({ key: tr.person, x: atX + w / 2, y: atY + h / 2, w, h, far: 0, at: [tr.x, tr.y, tr.z] });
-      if (fno - words.made > period) words = makeWords(tr, unit, base);
+      if (fno - words.made > period) words = makeWords(tr, unit, base, withSigns);
       words.shown = fno;
       seen.add(tr.person);
       // Placed exactly where the GPU places its figure from the next frame on (`Engine.labelPlaced`).

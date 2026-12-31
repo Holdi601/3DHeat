@@ -31,6 +31,18 @@ export function labelRank(special: 0 | 1 | 2 | null, priority: number): number {
   return special !== null ? special : 3 + (5 - Math.max(1, Math.min(5, priority)));
 }
 
+/**
+ * Labels that carry the line of what acts on their unit now (field 'influences'), beside the followed, selected and paired
+ * units' (rank 0-2): the nearest few in view. On every label a crowded scene became a wall of names (24 ships: wide
+ * labels, some left out).
+ */
+export const NEAR_SIGNS = 3;
+
+/** Whether a label carries that line; `near`: labels in view of rank 3 or more before it, nearest first. */
+export function labelSigns(rank: number, onScreen: boolean, near: number): boolean {
+  return rank <= 2 || (onScreen && near < NEAR_SIGNS);
+}
+
 /** Where a label goes beside its unit, in the order tried: above, right, left, below, above right, above left. */
 export function spotDx(spot: number, w: number, m: number): number {
   return spot === 0 || spot === 3 ? -w / 2 : spot === 1 ? m + 2 : spot === 2 ? -w - m - 2 : spot === 4 ? m : -w - m;

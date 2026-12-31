@@ -28,8 +28,9 @@ target's on shells fired at it: worked out, not measured), and **measured** (the
 from its centre). In the replay a second, violet dashed ellipse beside the gun's amber one shows the spread with
 what was on. Influences on the spread without a known size are named but left out of the sum.
 
-**At the figure.** A unit's label in the replay has a last line with what acts on it now: up to three signs
-with names, its own influences first, then "+n" for the rest ("▲ Aiming Upgrade  ▼ Concealment"). Where the
+**At the figure.** The labels of the followed and the selected unit, and of the three nearest units in view, have
+a last line with what acts on the unit now: up to three signs with names, its own influences first, then "+n" for the
+rest ("▲ Aiming Upgrade  ▼ Concealment"). The other labels leave it out, so a crowded scene stays readable. Where the
 strength changes from moment to moment (stamina, suppression), the line and the unit card show the value at the
 playhead. An aircraft pulling 4 g or more shows **High G** with the most it pulled in that turn, worked out from its
 own track. The line is the label field **What acts on it**; turn it off in the label settings like any other field.
