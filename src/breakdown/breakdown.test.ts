@@ -176,6 +176,14 @@ describe('breakdown', () => {
     expect(weaponClassOf('High Explosive Grenade')).toBe('utility');
     expect(weaponClassOf('MAC-10')).toBe('smg');
     expect(weaponClassOf('')).toBeNull();
+    expect([...binEdges(0, 0.7)].map(String)).toEqual(['0', '0.1', '0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8']);
+    // An M249 is no M24: CS2's machine gun stood among the snipers.
+    for (const w of ['M249', 'M249 SAW', 'M240B', 'PKP']) expect(weaponClassOf(w), w).toBe('mg');
+    for (const w of ['M24', 'M110', 'AWP']) expect(weaponClassOf(w), w).toBe('sniper');
+    for (const w of ['AKM', 'M4', 'sg556', 'L85A2']) expect(weaponClassOf(w), w).toBe('rifle');
+    // One name, two weapons: VALORANT's is told by its other guns.
+    expect(weaponClassOf('Stinger')).toBe('launcher');
+    expect(weaponClassOf('Stinger', ['Vandal', 'Stinger'])).toBe('smg');
     expect(Array.from(binEdges(0, 1))).toEqual([-0.5, 0.5, 1.5]);
     expect(binEdges(0, 6000).length).toBeGreaterThan(4);
   });
