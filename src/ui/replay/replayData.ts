@@ -11,6 +11,7 @@ import { idsFor, Words } from '../../data/words';
 import { t } from '../../i18n';
 import { rowsOf } from '../../state/lineage';
 import { rowReader } from '../../data/packed';
+import { matchIdsOf } from '../../data/matchRows';
 
 import { markerWords } from './trackName';
 
@@ -295,7 +296,7 @@ export interface EventBursts {
 /**
  * The event list's lines: consecutive events of one kind by one unit against
  * one other (a burst of hits, a stick of bombs) within `gap` seconds of each
- * other are one line. `idx` are indices into `ev`, in time order; `keyOf` says
+ * other are one line, of one match where several are loaded. `idx` are indices into `ev`, in time order; `keyOf` says
  * by whom against whom, as a number. In steps, and as columns: a tournament's
  * list has a line for each of millions of shots.
  */
@@ -314,11 +315,12 @@ export function* eventBurstsSteps(d: Dataset, ev: EventRows, idx: Uint32Array, k
     return m;
   });
   const at = (i: number) => (d.time ? d.time[ev.rows[i]] : 0);
+  const matches = matchIdsOf(d);
   for (let k = 0; k < n; k++) {
     if ((k & (BURST_STEP - 1)) === BURST_STEP - 1) yield;
     const i = idx[k];
     const t = at(i);
-    const key = keyOf(i);
+    const key = matches.count ? keyOf(i) * (matches.count + 1) + matches.at(ev.rows[i]) + 1 : keyOf(i);
     const of = open[ev.labels.ids[i]];
     const l = of.get(key);
     if (l !== undefined && t - last[l] <= gap) {

@@ -267,14 +267,22 @@ describe('units', () => {
     const ev = eventRows(d)!;
     const idx = ev.rows.map((_, i) => i);
     const other = d.attrs.find((a) => a.name === 'other')!;
-    const steps = eventBurstsSteps(d, ev, idx, (i) => ev.persons[i] * 1000 + (other.data as Uint32Array)[ev.rows[i]]);
-    let s = steps.next();
-    while (!s.done) s = steps.next();
-    const bursts = s.value;
+    const all = <T>(steps: Generator<void, T, void>): T => {
+      for (;;) {
+        const s = steps.next();
+        if (s.done) return s.value;
+      }
+    };
+    const bursts = all(eventBurstsSteps(d, ev, idx, (i) => ev.persons[i] * 1000 + (other.data as Uint32Array)[ev.rows[i]]));
     expect(Array.from(bursts.first, (i, l) => [ev.labels.at(i), bursts.count[l]])).toEqual([
       ['shot', 3],
       ['death', 1],
     ]);
+    // The later two in another match loaded with it: a line of its own.
+    const first = ev.rows[bursts.first[0]];
+    const two: Dataset = { ...wtLike(), sessionId: new Uint16Array(d.count).fill(1, first + 1), sessionLabels: ['one', 'two'] };
+    const split = all(eventBurstsSteps(two, eventRows(two)!, idx, () => 0));
+    expect(Array.from(split.count).filter((_, l) => ev.labels.at(split.first[l]) === 'shot')).toEqual([1, 2]);
     expect(defaultEventKinds(['kill', 'explosion', 'flak', 'gun_shot', 'shot'])).toEqual(['kill', 'shot']);
     expect(markedInView('kill')).toBe(true);
     expect(markedInView('shot')).toBe(false);
