@@ -41,7 +41,22 @@ import { mostMatchesMap } from './mostMatches';
 import { LatestMatches, useLatestMatches } from './LatestMatches';
 
 /** The kinds of file the drop zone and the pickers take, as the drop zone lists them. */
-export const DATA_EXTENSIONS = '.parquet · .csv · .tsv · .3dheat · .acmi · .json · .jsonl · .gpx · .kml · .kmz · .nmea · .igc · .fit';
+const DATA_EXTENSIONS = '.parquet · .csv · .tsv · .3dheat · .acmi · .json · .jsonl · .gpx · .kml · .kmz · .nmea · .igc · .fit';
+
+/** What the drop field takes, under its words: in the app also what a game wrote itself. */
+export function DropKinds() {
+  return (
+    <span style={{ opacity: 0.7 }}>
+      {DATA_EXTENSIONS}
+      {inNativeApp() && (
+        <>
+          <br />
+          {t('opening.dropToo')}
+        </>
+      )}
+    </span>
+  );
+}
 
 /** The size of the start screen's sample: enough to look like something, quick on any machine. */
 const SAMPLE_ROWS = 1_000_000;

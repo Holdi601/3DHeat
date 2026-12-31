@@ -56,7 +56,7 @@ import { useSessionOpen } from '../../session/sessionOpen';
 import { Icon } from '../shell/Icon';
 import { useShell } from '../shell/shellStore';
 import { DatasetSummary, WorkspaceActions } from './DatasetPanel';
-import { DATA_EXTENSIONS, openSessionFile, RecentSession } from './OpenData';
+import { DropKinds, openSessionFile, RecentSession } from './OpenData';
 import { downloadSession } from '../../session/sessionFile';
 import { SessionOpenReport } from '../session/SessionPanel';
 import { useEngine } from '../EngineContext';
@@ -793,7 +793,7 @@ export function SourcePanel() {
         >
           {t('heat.sourcePanel.drop')}
           <br />
-          <span style={{ opacity: 0.7 }}>{DATA_EXTENSIONS}</span>
+          <DropKinds />
         </div>
         </ClassicOnly>
 

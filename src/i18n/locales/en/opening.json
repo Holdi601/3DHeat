@@ -32,6 +32,7 @@
   "opening.web": "This is a replay straight from the game. The 3DHeat app can open it, the browser cannot.",
   "opening.noPath": "3DHeat cannot tell where this file is. Open the Library, add the folder the replay is in, and convert it there.",
   "opening.unread": "{count, plural, one {3DHeat cannot open {name}.} other {3DHeat cannot open any of these # files.}} It opens replays of your games, tables (.csv, .parquet), Tacview recordings, GPS tracks and lap files.",
+  "opening.dropToo": "Replays and demos as your game wrote them, too",
   "opening.formats": "Replays and demos as your game wrote them, converted matches (.3dheat), tables (.csv, .parquet), Tacview recordings, GPS tracks and lap files. Your files stay on this computer.",
   "opening.empty": "{count, plural, one {{name} is empty.} other {These # files are empty.}}",
   "opening.leftOut": "{count, plural, one {One replay in there was} other {# replays in there were}} not opened. Open replays without other files.",

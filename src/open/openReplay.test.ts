@@ -174,6 +174,18 @@ describe("a game's own replay, opened", () => {
     expect(h.opened).toHaveLength(1);
   });
 
+  it('looks for a newer add-on when none is known yet', async () => {
+    // After a start the app knows of none until somebody asks (2026-12-31, a walk through the real app).
+    vi.spyOn(lib, 'bring').mockResolvedValue({ items: [item('converting')] });
+    queue([job('failed', { message: 'unknown message 999', extractor: 'heat3d-cs2' })]);
+    let updates: object[] = [];
+    const act = vi.fn(async () => void (updates = [{ id: 'heat3d-cs2', from: '1.0.0', to: '1.1.0' }]));
+    useGames.setState({ act, reload: async () => ({ plugins: [{ id: 'cs2', installed: true, programs: [], updates }] }) as never });
+    await openReplays([demo()]);
+    expect(act).toHaveBeenCalledWith('POST', '/plugins/refresh');
+    expect(now()?.step).toMatchObject({ is: 'failed', update: 'cs2' });
+  });
+
   it('asks which game a file is from when several write such files', async () => {
     vi.spyOn(lib, 'bring').mockResolvedValue({ items: [item('needs', { name: 'x.replay', game: null, extractor: 'heat3d-squad' })] });
     await openReplays([demo('x.replay')]);

@@ -32,6 +32,7 @@
   "opening.web": "Das ist ein Replay direkt aus dem Spiel. Die 3DHeat-App kann es öffnen, der Browser nicht.",
   "opening.noPath": "3DHeat weiß nicht, wo diese Datei liegt. Öffne die Bibliothek, füge den Ordner mit dem Replay hinzu und wandle es dort um.",
   "opening.unread": "{count, plural, one {3DHeat kann {name} nicht öffnen.} other {3DHeat kann keine dieser # Dateien öffnen.}} Es öffnet Replays deiner Spiele, Tabellen (.csv, .parquet), Tacview-Aufnahmen, GPS-Strecken und Rundendateien.",
+  "opening.dropToo": "Auch Replays und Demos, wie dein Spiel sie geschrieben hat",
   "opening.formats": "Replays und Demos, wie dein Spiel sie geschrieben hat, konvertierte Matches (.3dheat), Tabellen (.csv, .parquet), Tacview-Aufnahmen, GPS-Tracks und Rundendateien. Deine Dateien bleiben auf diesem Computer.",
   "opening.empty": "{count, plural, one {{name} ist leer.} other {Diese # Dateien sind leer.}}",
   "opening.leftOut": "{count, plural, one {Ein Replay darin wurde} other {# Replays darin wurden}} nicht geöffnet. Öffne Replays ohne andere Dateien.",

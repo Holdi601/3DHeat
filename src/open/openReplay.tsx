@@ -165,10 +165,16 @@ async function follow(r: number, ask: () => Promise<{ items: Brought[] }>): Prom
   await show(r, ids, items[0]?.extractor);
 }
 
+/** How long the look for a newer add-on may take, before the failure is said without it. */
+const LOOK_MS = 15_000;
+
 /** The plugin of this converter, where a newer version of it is out: a game's patch often changes its replays. */
 async function newerFor(extractor: string | null | undefined): Promise<string | undefined> {
-  const s = extractor ? await useGames.getState().reload().catch(() => null) : null;
-  return s?.plugins.find((p) => p.updates.some((u) => u.id === extractor))?.id;
+  if (!extractor) return undefined;
+  const { reload, act } = useGames.getState();
+  const known = async () => (await reload().catch(() => null))?.plugins.find((p) => p.updates.some((u) => u.id === extractor))?.id;
+  // The app looks for newer add-ons only when Your games asks it to: a replay that fails is the moment to.
+  return (await known()) ?? (await Promise.race([act('POST', '/plugins/refresh').then(known, () => undefined), new Promise<undefined>((go) => setTimeout(go, LOOK_MS))]));
 }
 
 /** The plugins that open this replay: its converter's own, or all that read such a file where the game is not known. */
