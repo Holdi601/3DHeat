@@ -507,6 +507,8 @@ export async function composeAtlas(
     atlasTime('atlas draw', started);
     let at = performance.now();
     const px = ctx.getImageData(0, 0, plan.width, plan.height).data;
+    // The canvas's own pixels go now (256 MB of an 8k atlas), not when the collector gets to it.
+    canvas.width = canvas.height = 0;
     for (const { outer, cutoff } of settle) {
       const [x, y, w, h] = outer;
       for (let r = y; r < y + h; r++) settleAlpha(px.subarray((r * plan.width + x) * 4, (r * plan.width + x + w) * 4), cutoff);
@@ -675,6 +677,7 @@ export async function composeSurface(images: RawImage[], plan: AtlasPlan, tiling
   }
   const n = nrm.getImageData(0, 0, width, height).data;
   const m = mr.getImageData(0, 0, width, height).data;
+  for (const { canvas } of [nrm, mr]) canvas.width = canvas.height = 0;
   const out = new Uint8Array(width * height * 4);
   for (let o = 0; o < out.length; o += 4) {
     out[o] = n[o];
