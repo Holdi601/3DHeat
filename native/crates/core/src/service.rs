@@ -171,13 +171,19 @@ impl Core {
 
     /// Answers one request frame from a caller with `access`.
     pub fn handle_as(&self, request: &[u8], access: Access) -> Vec<u8> {
+        self.handle_shown(request, access, None)
+    }
+
+    /// As `handle_as`, for a session's member: of the heat, only what the session shows now (`shown`: the pyramids'
+    /// keys). None: every heat the owner shared.
+    pub fn handle_shown(&self, request: &[u8], access: Access, shown: Option<&[String]>) -> Vec<u8> {
         let (env, data) = match unframe(request) {
             Ok(x) => x,
             Err(e) => return reply(0, error(ErrorCode::Invalid, format!("bad frame: {e}")), Payload::default()),
         };
         let id = env.id;
         let mut payload = Payload::default();
-        let body = match self.dispatch(env.body, data, &mut payload, access) {
+        let body = match self.dispatch(env.body, data, &mut payload, access, shown) {
             Ok(b) => b,
             Err(e) => {
                 payload = Payload::default();
@@ -194,9 +200,9 @@ impl Core {
         reply(id, body, payload)
     }
 
-    fn dispatch(&self, body: Option<Body>, data: &[u8], out: &mut Payload, access: Access) -> Result<Body> {
+    fn dispatch(&self, body: Option<Body>, data: &[u8], out: &mut Payload, access: Access, shown: Option<&[String]>) -> Result<Body> {
         let body = body.ok_or_else(|| anyhow!("empty request"))?;
-        if !access.paths && !for_members(&body) {
+        if !access.paths && !for_members(&body, shown) {
             bail!(Denied(kind_of(&body).into()));
         }
         *self.served.lock().unwrap().entry(kind_of(&body).into()).or_default() += 1;
@@ -1370,13 +1376,15 @@ fn pyramid_of(st: crate::tiles::Status, z: Option<(f64, f64)>, t: Option<(f64, f
     })
 }
 
-/// What a caller from elsewhere may ask: the heat the host shares, by its key (`src/render/heatTiles/tileHeat.ts`).
-fn for_members(b: &Body) -> bool {
-    match b {
-        Body::ReadHeatTiles(_) => true,
-        Body::HeatTileQuery(q) => q.dataset == 0 && q.files.is_empty() && !q.key.is_empty(),
-        _ => false,
-    }
+/// What a caller from elsewhere may ask: the heat the host shares, by its key (`src/render/heatTiles/tileHeat.ts`),
+/// while the session shows it (`shown`).
+fn for_members(b: &Body, shown: Option<&[String]>) -> bool {
+    let key = match b {
+        Body::ReadHeatTiles(r) => &r.key,
+        Body::HeatTileQuery(q) if q.dataset == 0 && q.files.is_empty() => &q.key,
+        _ => return false,
+    };
+    !key.is_empty() && shown.is_none_or(|s| s.contains(key))
 }
 
 fn kind_of(b: &Body) -> &'static str {

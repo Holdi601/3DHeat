@@ -292,3 +292,87 @@ async fn members_reach_only_what_the_host_shares() {
     running.stop().await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The heat the host shares is a member's while the host shows it, and nobody's after.
+#[tokio::test]
+async fn a_shared_heat_ends_with_the_sharing() {
+    if std::env::var_os("HEAT3D_TEST_MEMBER_OF").is_some() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("heat3d-session-heat-{}", auth::token()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let core = Arc::new(Core::new());
+    let own = dir.join("a.parquet");
+    std::fs::copy(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vectors/build/a.parquet"), &own).unwrap();
+    let ask = |x: &str| v1::HeatTileQuery { files: vec![v1::FileRef { source: Some(v1::file_ref::Source::Path(own.to_string_lossy().into())), member: String::new() }], x: x.into(), y: "y".into(), share: true, ..Default::default() };
+    let shared = |x: &str| match unframe(&core.handle(&asking(Body::HeatTileQuery(ask(x))))).unwrap().0.body {
+        Some(Body::HeatPyramid(p)) => p.key,
+        other => panic!("{other:?}"),
+    };
+    let (first, second) = (shared("x"), shared("z"));
+    assert_ne!(first, second);
+
+    let mut cfg = ServeConfig::new("127.0.0.1:0".parse().unwrap(), dir.join("state"));
+    cfg.tls = TlsMode::Off;
+    cfg.host_token = Some(HOST.into());
+    cfg.session.cost = Cost::TEST;
+    cfg.session.waiting_room = false;
+    cfg.mount.push(("/v1".into(), heat3d_server::data_router(core.clone(), Some(auth::token()), false)));
+    let running = start(cfg).await.unwrap();
+    let addr = running.addr;
+    let welcome = |b| match b {
+        server_msg::Body::Welcome(w) => Some(w),
+        _ => None,
+    };
+    let mut host = open(addr, "host", true).await;
+    hear(&mut host, "the host's welcome", welcome).await;
+    let mut guest = open(addr, "guest", false).await;
+    let mine = format!("Authorization: Bearer {}\r\n", hear(&mut guest, "the guest's welcome", welcome).await.resume);
+    // What a member is told of a heat: 'heat', or the refusal's words. A header of its own changes nothing.
+    let told = |key: String| {
+        let head = format!("{mine}x-heat3d-shown: {key}\r\n");
+        async move {
+            let mut out = Vec::new();
+            for q in [Body::HeatTileQuery(v1::HeatTileQuery { key: key.clone(), ..Default::default() }), Body::ReadHeatTiles(v1::ReadHeatTiles { key, tiles: vec![0], budget_bytes: 0 })] {
+                let (code, got) = http(addr, "POST", "/v1", &head, &asking(q)).await;
+                assert_eq!(code, 200);
+                out.push(match unframe(&got).unwrap().0.body {
+                    Some(Body::HeatPyramid(_) | Body::HeatTiles(_)) => "heat".to_string(),
+                    Some(Body::Error(e)) => e.message,
+                    other => panic!("{other:?}"),
+                });
+            }
+            out
+        }
+    };
+    let heat = ["heat", "heat"];
+    // The host says which heat it shows, and the server took it.
+    let mut rid = 10;
+    let mut show = async |json: String, unset: Vec<String>| {
+        rid += 1;
+        let op = proto::Op { kind: proto::OpKind::Meta as i32, json, unset, ..Default::default() };
+        say(&mut host, rid, client_msg::Body::Batch(proto::Batch { doc: "heattiles".into(), id: format!("b{rid}"), ops: vec![op], at: 0.0 })).await;
+        let code = hear(&mut host, "the change", |b| match b {
+            server_msg::Body::Ack(a) if a.rid == rid => Some(a.code),
+            _ => None,
+        })
+        .await;
+        assert_eq!(code, proto::Err::Ok as i32);
+    };
+
+    let never = told("no-such-heat".into()).await;
+    assert_ne!(never, heat);
+    // Built and marked for sharing, but not shown yet.
+    assert_eq!(told(first.clone()).await, never);
+    show(format!(r#"{{"key":"{first}"}}"#), vec![]).await;
+    assert_eq!(told(first.clone()).await, heat);
+    assert_eq!(told(second.clone()).await, never);
+    show(format!(r#"{{"key":"{second}"}}"#), vec![]).await;
+    assert_eq!(told(second.clone()).await, heat);
+    // The host stops: neither, and the same words as for one that never was.
+    show("{}".into(), vec!["key".into()]).await;
+    assert_eq!(told(first.clone()).await, never);
+    assert_eq!(told(second.clone()).await, never);
+    running.stop().await;
+    let _ = std::fs::remove_dir_all(&dir);
+}

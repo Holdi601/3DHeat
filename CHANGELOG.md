@@ -93,7 +93,7 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 - **Two games with a map of the same name** (Korea in War Thunder and IL-2, `MP_Naval` in two Battlefields): the next recording gets the map of its own game, and in a session you get the host's map, not the other game's from your folder.
 - **Back to the data's map** works on maps with tiled terrain too, and a map you pick while another is still loading is the one you get.
 - **What stands out** forgets the findings of a file when you open the next one.
-- **Sessions:** members reach only what the host shares.
+- **Sessions:** members reach only what the host shares, for as long as it is shared.
 - **Aim & shells in CS2** calls a wall a wall: such a shot was said to have gone into the ground, or not to be known
   well enough. Bad luck is in the summary of single shots, and War Thunder's notes on rough gun angles stay with it.
 

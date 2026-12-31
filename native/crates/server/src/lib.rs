@@ -108,7 +108,10 @@ async fn frame(State(s): State<Shared>, ConnectInfo(peer): ConnectInfo<SocketAdd
         return StatusCode::FORBIDDEN.into_response();
     };
     let core = s.core.clone();
-    match tokio::task::spawn_blocking(move || core.handle_as(&body, access)).await {
+    // A session's member: the heat the session shows now, as its gateway names it; none named, none shown.
+    let shown: Option<Vec<String>> = (s.remote && !access.paths)
+        .then(|| headers.get(heat3d_session::gateway::SHOWN_MARK).and_then(|v| v.to_str().ok()).unwrap_or("").split(',').filter(|k| !k.is_empty()).map(str::to_string).collect());
+    match tokio::task::spawn_blocking(move || core.handle_shown(&body, access, shown.as_deref())).await {
         Ok(out) => ([(header::CONTENT_TYPE, "application/x-heat3d-frame")], out).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }

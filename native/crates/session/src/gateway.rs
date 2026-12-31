@@ -1456,23 +1456,26 @@ async fn mounted(State(gw): State<Arc<Gateway>>, req: Request) -> Response {
     if parts.method != Method::POST {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
-    if !gw
-        .session
-        .lock()
-        .unwrap()
-        .asset_token_ok(&bearer(&parts.headers))
-    {
-        return StatusCode::UNAUTHORIZED.into_response();
-    }
+    let shown = {
+        let s = gw.session.lock().unwrap();
+        if !s.asset_token_ok(&bearer(&parts.headers)) {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        s.heat_shown(now_ms()).join(",")
+    };
     let pq = parts
         .uri
         .path_and_query()
         .map(|p| p.as_str())
         .unwrap_or("/");
-    gw.host
-        .http(to_core(Method::POST, pq, &parts.headers, body))
-        .await
+    let mut r = to_core(Method::POST, pq, &parts.headers, body);
+    r.headers_mut().insert(HeaderName::from_static(SHOWN_MARK), HeaderValue::from_str(&shown).unwrap_or(HeaderValue::from_static("")));
+    gw.host.http(r).await
 }
+
+/// The header by which the data API knows the heat the session shows (its keys, by commas): a member may read no
+/// other. Only the gateway sets it (`to_core` copies no client header of this name).
+pub const SHOWN_MARK: &str = "x-heat3d-shown";
 
 /// The header by which the core knows a request is the host's own. Only the
 /// gateway sets it, and only after checking the host's token: no client

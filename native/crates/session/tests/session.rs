@@ -1121,6 +1121,33 @@ fn the_host_replaces_the_state_and_everyone_gets_it() {
     assert!(w.s.load_docs(r#"{"docs":{"bad name":{}}}"#).is_err());
 }
 
+/// Members read the heat the host shows: the one before it for a moment, none once the host shows none.
+#[test]
+fn a_shared_heat_ends_with_the_sharing() {
+    use heat3d_session::session::HEAT_GRACE_MS;
+    let mut w = World::new(false);
+    let (host, _) = w.host();
+    let (a, _) = w.member(host, "a", Role::Elevated, 2);
+    let shows = |json: &str, unset: &[&str]| Op { kind: OpKind::Meta as i32, json: json.into(), unset: unset.iter().map(|u| u.to_string()).collect(), ..Default::default() };
+    assert!(w.s.heat_shown(w.now).is_empty());
+    w.send(host, batch("heattiles", "h1", vec![shows(r#"{"key":"aa11","sx":1}"#, &[])]));
+    assert_eq!(w.s.heat_shown(w.now), ["aa11"]);
+    // Another heat: members still draw the last one while it loads.
+    w.send(host, batch("heattiles", "h2", vec![shows(r#"{"key":"bb22"}"#, &[])]));
+    assert_eq!(w.s.heat_shown(w.now), ["bb22", "aa11"]);
+    assert_eq!(w.s.heat_shown(w.now + HEAT_GRACE_MS + 1000), ["bb22"]);
+    // Nobody else says what is shown: an earlier heat does not come back by a member's hand.
+    let outs = w.send(a, batch("heattiles", "a1", vec![shows(r#"{"key":"aa11"}"#, &[])]));
+    assert_ne!(ack_code(&outs, a, &w.s), Some(proto::Err::Ok));
+    assert_eq!(w.s.heat_shown(w.now + HEAT_GRACE_MS + 1000), ["bb22"]);
+    // The sharing ends: nothing, at once.
+    w.send(host, batch("heattiles", "h3", vec![shows("{}", &["key", "sx"])]));
+    assert!(w.s.heat_shown(w.now).is_empty());
+    // A key that is none (it goes into a header) is shown to nobody.
+    w.send(host, batch("heattiles", "h4", vec![shows(r#"{"key":"a,b\r\nx: y"}"#, &[])]));
+    assert!(w.s.heat_shown(w.now).is_empty());
+}
+
 #[test]
 fn connections_per_address_and_session_are_bounded() {
     let cfg = Config {

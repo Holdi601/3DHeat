@@ -222,6 +222,9 @@ pub struct Session {
     next_invite: u64,
     lockout: Lockout,
     docs: BTreeMap<String, Doc>,
+    /// The heat shown before the one now, and until when members may still read it (`note_heat`).
+    heat_now: String,
+    heat_before: Option<(String, i64)>,
     room: usize,
     seq: u64,
     log: VecDeque<Sequenced>,
@@ -241,6 +244,9 @@ pub struct Session {
     /// Bytes of operations a second the whole session takes in: every batch goes out to everyone.
     op_bytes: crate::limits::Bucket,
 }
+
+/// How long members may read the last heat once the host shows another.
+pub const HEAT_GRACE_MS: i64 = 10_000;
 
 fn msg(body: server_msg::Body) -> ServerMsg {
     ServerMsg { body: Some(body) }
@@ -338,6 +344,8 @@ impl Session {
             next_invite: 1,
             lockout: Lockout::default(),
             docs: BTreeMap::new(),
+            heat_now: String::new(),
+            heat_before: None,
             room: doc::MAX_ENTITIES,
             seq: 0,
             log: VecDeque::new(),
@@ -442,6 +450,25 @@ impl Session {
                     .members
                     .values()
                     .any(|m| m.conn.is_some() && auth::same_token(&m.resume, t) && !self.held(m.id)))
+    }
+
+    /// The heat members may read now: the one the host shows, and the one before it for a moment.
+    pub fn heat_shown(&self, now_ms: i64) -> Vec<&str> {
+        let before = self.heat_before.as_ref().filter(|(_, until)| now_ms < *until).map(|(k, _)| k.as_str());
+        Some(self.heat_now.as_str()).filter(|k| !k.is_empty()).into_iter().chain(before).collect()
+    }
+
+    /// The heat the host shows changed (its document). Another one: members still draw the last while the next one
+    /// loads (`HEAT_GRACE_MS`). None: the sharing ends at once.
+    fn note_heat(&mut self, now_ms: i64) {
+        let key = self.docs.get(roles::HEAT_DOC).and_then(|d| d.meta.get("key")).and_then(|k| k.as_str()).unwrap_or("");
+        let fit = !key.is_empty() && key.len() <= 128 && key.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.:".contains(&b));
+        let key = if fit { key.to_string() } else { String::new() };
+        if key == self.heat_now {
+            return;
+        }
+        let last = std::mem::replace(&mut self.heat_now, key);
+        self.heat_before = (!last.is_empty() && !self.heat_now.is_empty()).then_some((last, now_ms + HEAT_GRACE_MS));
     }
 
     // ------------------------------------------------------------ connecting
@@ -1300,6 +1327,9 @@ impl Session {
                 0,
             )];
         }
+        if b.doc == roles::HEAT_DOC {
+            self.note_heat(now_ms);
+        }
         self.state_bytes += cost;
         self.seq += 1;
         let s = Sequenced {
@@ -1908,6 +1938,7 @@ impl Session {
             return Err(OpError::Full);
         }
         self.docs = docs;
+        self.note_heat(0);
         self.room = doc::MAX_ENTITIES - count;
         self.state_bytes = json.len();
         self.seq += 1;

@@ -32,10 +32,14 @@ fn draw_colls(doc: &str) -> Option<&'static [&'static str]> {
     }
 }
 
-/// A document only the host writes (`host-...`: the room's state, which every member's viewer follows).
+/// A document only the host writes (`host-...`: the room's state, which every member's viewer follows; the heat
+/// the host shows, from the host's own files).
 pub fn host_doc(name: &str) -> bool {
-    name.starts_with("host-")
+    name.starts_with("host-") || name == HEAT_DOC
 }
+
+/// The document naming the heat the host shows: its pyramid's key (`src/session/docs.ts`).
+pub const HEAT_DOC: &str = "heattiles";
 
 /// Whether a member of role `role` and client key `me` may apply `op` to `doc` (named `name`).
 pub fn may_op(role: Role, me: &str, name: &str, doc: Option<&Doc>, op: &Checked) -> bool {
