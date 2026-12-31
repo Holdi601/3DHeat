@@ -16,7 +16,7 @@ import { rowsOf } from '../../state/lineage';
 import type { Dataset } from '../../state/types';
 import type { UnitSystem } from '../../state/replayStore';
 import { formatIn } from '../../units/format';
-import { vehicleOf, type Unit } from './units';
+import { vehicleNow, type Unit } from './units';
 import { useReplayStore } from '../../state/replayStore';
 import { geoFrame } from '../../world/geoFrame';
 import { formatLatLon, toMgrs } from '../../world/mgrs';
@@ -25,6 +25,8 @@ import { declination } from '../../world/wmm';
 import { operatorLabel } from '../../figures/tactical';
 import { postureColumns, postureHeld, postureSign, type PostureColumns } from '../../figures/personMotion';
 import { rowReader } from '../../data/packed';
+import { damageLogReady, healthAfterLast } from '../../damage/read';
+import { deadAt, deathsSoon } from '../../data/deaths';
 import { gameUnitsPerMetreOf } from '../../data/worldUnits';
 
 /** Fields that are not flight parameters. */
@@ -207,7 +209,7 @@ export function fieldText(c: FieldContext, id: string, teamLabel: (team: number)
       const op = operatorLabel(c.d, c.person, c.time);
       if (op) return op;
       // The vehicle of the life on show: a player who switched from a tank to an SPAA is named by the SPAA.
-      const v = vehicleOf(c.unit, c.person);
+      const v = vehicleNow(c.d, c.unit, c.person, c.time);
       return v && v !== c.unit.name && !c.unit.name.startsWith(v) ? v : '';
     }
     case 'stance': {
@@ -286,10 +288,19 @@ export function fieldText(c: FieldContext, id: string, teamLabel: (team: number)
     );
   const def = PARAM_BY_ID[id];
   if (!def) return '';
-  const { v, estimate } = paramValue(c, id);
+  const said = paramValue(c, id);
+  const estimate = said.estimate;
+  // World of Tanks and World of Warships say the health only when something takes of it.
+  const log = id === 'health' && !Number.isFinite(said.v) ? damageLogReady(c.d) : null;
+  const over = id === 'health' && (log?.has.health || said.v > 0) ? deathsSoon(c.d) : null;
+  // The last health before the end stands on in some files (Squad): what is destroyed has none left.
+  const v = over && deadAt(over, c.person, c.time) ? 0 : log ? healthAfterLast(log, c.person, c.time) : said.v;
   if (!Number.isFinite(v)) return '';
   if (id === 'heading' || id === 'course') return (estimate ? '~' : '') + headingText(c, v);
-  return (estimate ? '~' : '') + formatValue(paramKindIn(c.d, id), v, c.units);
+  const kind = paramKindIn(c.d, id);
+  // Points of health: "0", not "0.00".
+  if (id === 'health' && kind === 'number') return num(v, v > 0 && v < 1 ? 1 : 0);
+  return (estimate ? '~' : '') + formatValue(kind, v, c.units);
 }
 
 /** Fields whose value is a number, which a label writes with its abbreviation. */

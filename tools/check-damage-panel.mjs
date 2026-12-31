@@ -172,7 +172,7 @@ try {
   await win.waitFor({ timeout: 10_000 });
   await page.waitForTimeout(600);
   const text = (await win.textContent()) ?? '';
-  report('opens', text.includes('red tank') && text.includes('4 hits'), `window: ${text.slice(0, 120)}`);
+  report('opens', text.includes('red tank') && text.includes('3 hits') && text.includes('1 fire'), `window: ${text.slice(0, 120)}`);
   const kinds = await page.$$eval('.dmg-kindrow .dmg-label', (l) => l.map((x) => x.textContent));
   report('kinds', ['Penetration', 'No penetration', 'Explosion', 'Fire'].every((k) => kinds.includes(k)), `by type: ${kinds.join(', ')}`);
   const fireStriped = await page.$$eval('.dmg-kindrow', (rows) => {
@@ -183,7 +183,7 @@ try {
   });
   report('fire apart from hits', /gradient/.test(fireStriped.fire) && !/gradient/.test(fireStriped.pen), `fire chip ${fireStriped.fire.slice(0, 40)}, penetration chip ${fireStriped.pen || 'flat'}`);
   report('missing said', text.includes('Not in this recording') && text.includes('how much damage'), 'the panel says the data has no hit points');
-  report('by part and enemy', text.includes('Body side') && text.includes('blue tank'), 'parts and the enemy listed');
+  report('by part and enemy', text.includes('Hull side') && text.includes('blue tank'), 'parts and the enemy listed');
   const modsAt = () => page.$$eval('.dmg-mod', (m) => Object.fromEntries(m.map((x) => [x.textContent, x.className.replace('dmg-mod ', '')])));
   const at12 = await modsAt();
   report('engine burns at 12 s', at12.Engine === 'st-burning' && at12.Driver === 'st-damaged', JSON.stringify(at12));
@@ -226,7 +226,7 @@ try {
   await page.locator('.dmg-tools .seg button', { hasText: 'Dealt' }).click();
   await page.waitForTimeout(400);
   const dealt = (await page.locator('.dmg-window').textContent()) ?? '';
-  report('dealt', dealt.includes('4 hits') && dealt.includes('By target') && dealt.includes('red tank'), dealt.slice(0, 160));
+  report('dealt', dealt.includes('3 hits') && dealt.includes('1 fire') && dealt.includes('By target') && dealt.includes('red tank'), dealt.slice(0, 160));
   report('no errors', errors.length === 0, errors.length ? errors.slice(0, 3).join(' | ') : 'none');
 } finally {
   await browser.close();

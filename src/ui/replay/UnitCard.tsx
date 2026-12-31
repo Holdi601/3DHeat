@@ -8,7 +8,8 @@ import { t, useLang } from '../../i18n';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { datasetFields, fieldName, fieldShort, fieldText, inFieldOrder, stanceAssumed } from './fields';
 import { FieldPicker } from './FieldPicker';
-import { personAt, trackSlot, vehicleOf, type Unit, unitsSteps } from './units';
+import { personAt, trackSlot, vehicleNow, vehicleOf, type Unit, unitsSteps } from './units';
+import { rideAt, ridersSoon, vehicleKey } from '../../data/riders';
 import { postureColumns, postureSign } from '../../figures/personMotion';
 import { useSoon } from '../useSoon';
 import { rowsOf } from '../../state/lineage';
@@ -24,13 +25,14 @@ import { personRows } from '../../data/flight';
 import { NoteBadge } from '../notes/NoteBadge';
 import { noteAbout } from '../notes/actions';
 import { unitAnchorOf } from '../../notes/capture';
-import { domainOf, wrongForDomain, type Domain } from './kindFields';
+import { domainAt, isVehicleField, wrongForDomain, type Domain } from './kindFields';
 import { damageCountOf, useDamageLog, useDamageUi } from '../damage/DamagePanel';
 import { useSalvoUi, useVolleyLog, volleyCountOf } from '../salvo/SalvoPanel';
 import { burningOn, firesSoon, type BurningOn } from '../../data/fires';
 import { burningText } from './burning';
 import { partsText } from './partsNow';
 import { killedText, whoText } from './killedText';
+import { Aboard } from './Aboard';
 import { killedBy } from '../../damage/killedBy';
 import { deadAt, deathsSoon } from '../../data/deaths';
 import { useShell } from '../shell/shellStore';
@@ -130,7 +132,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
   const postures = useMemo(() => (dataset ? postureColumns(dataset) : null), [dataset]);
   const on = !!engine && !!dataset && !!unit && mode === 'team';
   // Air, ground, sea or on foot, by the life on show: a player who swaps a tank for an aircraft gets the aircraft's card.
-  const domain: Domain = dataset && unit ? domainOf(dataset, personAt(unit, now)) : 'air';
+  const domain: Domain = dataset && unit ? domainAt(dataset, personAt(unit, now), now) : 'air';
   const cardFields = useReplayStore((s) => s[CARD_KEY[domain]]);
   // The new layout: the values are the folded part "Right now", its header saying the two main ones (DELTA4.md, 4).
   const docks = useShell((s) => s.layout === 'docks');
@@ -147,7 +149,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
     let html = '';
     let headText = '';
     if (tr) {
-      const dom = domainOf(dataset, tr.person);
+      const dom = domainAt(dataset, tr.person, now);
       const prefs = unitPrefs();
       const c = {
         d: dataset,
@@ -162,7 +164,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
         ref: refTr ? { person: refTr.person, pos: refTr } : null,
         groundAt: groundProbe(engine, dataset),
       };
-      if (head.current) headText = headValues(dom, fields, (f) => fieldText(c, f, (i) => teamName(dataset, i))).join(' · ');
+      if (head.current) headText = headValues(dom, fields, (f) => ((v) => (v && f === 'health' ? `${fieldName(f)} ${v}` : v))(fieldText(c, f, (i) => teamName(dataset, i)))).join(' · ');
       // Folded, the values are not worked out at all: only the header's two.
       if (body.current) for (const f of inFieldOrder(r[CARD_KEY[dom]])) {
         // Only what this data can have: no row of dashes for a recording without fuel, no Mach number for a tank.
@@ -171,7 +173,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
         if (!c.ref && isRelative(f)) continue;
         const v = fieldText(c, f, (i) => teamName(dataset, i));
         // Who it is says nothing when empty; a flight value says it has none now.
-        if (!v && (f === 'vehicle' || f === 'team' || f === 'kind' || f === 'stance' || f === 'weapon' || f === 'state' || f === 'side')) continue;
+        if (!v && (isVehicleField(f) || f === 'health' || f === 'vehicle' || f === 'team' || f === 'kind' || f === 'stance' || f === 'weapon' || f === 'state' || f === 'side')) continue;
         html += `<span>${esc(fieldName(f))}</span><b>${v ? esc(v) : '—'}</b>`;
       }
     }
@@ -187,15 +189,19 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
     if (status.current) {
       // Tacview's Visible 0 and Disabled 1 at the unit's row now: hidden or out of combat, not destroyed.
       const at = tr ? tr.row : rowAt(dataset, personAt(unit, now), now);
-      const guessed = !!tr && stanceAssumed(dataset, tr.person, at);
+      // Who sits in a vehicle does not stand, crouch or lie: the lines below say what they sit in.
+      const rides = !!tr && !!rideAt(ridersSoon(dataset), tr.person, now);
+      const guessed = !!tr && !rides && stanceAssumed(dataset, tr.person, at);
       const s =
         at >= 0 && flagAt(dataset, 'Visible', at) < 0.5
           ? t('replay.card.hidden')
           : at >= 0 && flagAt(dataset, 'Disabled', at) >= 0.5
             ? t('replay.card.disabled')
-            : tr
-              ? ((sign) => (sign ? t(`docks.stance.${sign}`) : guessed ? t('docks.stance.assumed') : ''))(postureSign(postures, at))
-              : t(now < unit.spans[0][0] ? 'replay.card.notYet' : 'replay.card.gone');
+            : rides
+              ? ''
+              : tr
+                ? ((sign) => (sign ? t(`docks.stance.${sign}`) : guessed ? t('docks.stance.assumed') : ''))(postureSign(postures, at))
+                : t(now < unit.spans[0][0] ? 'replay.card.notYet' : 'replay.card.gone');
       if (status.current.textContent !== s) status.current.textContent = s;
       status.current.classList.toggle('uc-guess', guessed && s === t('docks.stance.assumed'));
     }
@@ -207,7 +213,8 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
     }
     if (parts.current) {
       // The parts and crew knocked out now, whether it can drive and shoot, and what has just come back.
-      const s = damageLog && tr ? partsText(damageLog, tr.person, now) : '';
+      const over = tr ? deathsSoon(dataset) : null;
+      const s = damageLog && tr && !(over && deadAt(over, tr.person, now)) ? partsText(damageLog, tr.person, now) : '';
       if (parts.current.textContent !== s) parts.current.textContent = s;
     }
     if (killed.current) {
@@ -218,7 +225,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
         damageLog && index && deaths && deadAt(deaths, p, now)
           ? killedText(killedBy(damageLog, dataset, p, now), !!own && own === unit.name, (q, raw, vehicle) => {
               const u = q >= 0 ? index.units[index.personUnit[q]] : undefined;
-              return whoText(u?.name || raw, u ? vehicleOf(u, q) : vehicle);
+              return whoText(u?.name || raw, u ? vehicleNow(dataset, u, q, now) : vehicle);
             })
           : '';
       if (killed.current.textContent !== s) killed.current.textContent = s;
@@ -227,6 +234,8 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
 
   if (!on || !unit || !dataset || !index) return null;
   const color = unit.team >= 0 ? rgbToCss(teamBaseColor(unit.team)) : '#9aa3ad';
+  // A vehicle's own track is no player, though the file says of nobody in it that they are not one (Arma Reforger).
+  const isVehicle = ((p, riders) => !!riders && !riders.byRider.has(p) && !!vehicleKey(riders, p, -1))(personAt(unit, now), ridersSoon(dataset));
   const r = useReplayStore.getState;
   const playhead = () => engine?.live.playhead ?? 0;
   return (
@@ -256,7 +265,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
               {following ? t('replay.card.following') : t('replay.card.follow')}
             </button>
           )}
-          {!second && unit.kind === 'player' && <MeButton name={unit.name} game={meGame(dataset)} />}
+          {!second && unit.kind === 'player' && !isVehicle && <MeButton name={unit.name} game={meGame(dataset)} />}
           {!second && (
             <button className={`small uc-dmg${damageOpen ? ' on' : ''}`} onClick={() => useDamageUi.getState().open(unit.key)} title={t('damage.openTitle')}>
               {t('damage.open')}
@@ -298,7 +307,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
         </span>
       </div>
       <div className="uc-sub">
-        {[vehicleOf(unit, personAt(unit, playhead())), unit.team >= 0 ? teamName(dataset, unit.team) : '', t(`replay.kind.${unit.kind}`)].filter(Boolean).join(' · ')}
+        {[vehicleNow(dataset, unit, personAt(unit, now), now), unit.team >= 0 ? teamName(dataset, unit.team) : '', t(`replay.kind.${isVehicle ? 'vehicle' : unit.kind}`)].filter(Boolean).join(' · ')}
       </div>
       {following && !second && (
         <label className="uc-look" title={t('replay.lookAt.pickTitle')}>
@@ -322,6 +331,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
         </label>
       )}
       <div className="uc-status" ref={status} />
+      <Aboard dataset={dataset} index={index} unit={unit} />
       <div className="uc-burning" ref={burning} />
       <div className="uc-parts" ref={parts} />
       <div className="uc-killed" ref={killed} data-testid="card-killed" />

@@ -60,7 +60,7 @@ function placed(x: number, y: number, z: number): boolean {
 }
 
 /** Event labels whose rows are positions of the thing itself (as `figures/motion.ts`). */
-const POSITION_EVENT = /^(position|pos|move|moved|sample|state|tick|update|spawn|spawned|alive)?$/i;
+const POSITION_EVENT = /^(position|pos|move|moved|sample|state|tick|update|spawn|spawned|alive|vehicle|seated)?$/i;
 const POSITION_LIKE = /^(position|pos|move|sample|state|tick)$/i;
 /** Event labels whose rows are somewhere else: what was fired, where it struck. */
 const ELSEWHERE_EVENT = /^(shot|shots|tracer|impact|impacts|torpedo|explosion|flak|projectile|bullet|shell|weapon_fire|fire|fired)$/i;

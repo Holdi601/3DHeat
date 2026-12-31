@@ -54,7 +54,8 @@
  * Object (name and id), Side (WEST, EAST, GUER, CIV; a vehicle's is its
  * crew's, or its last crew's when empty, else CIV), Heading (degrees), Vehicle (a vehicle's own
  * name), Type (Infantry, Car, Tank, Helicopter...), Alive (1, 0 dead, 2
- * unconscious), InVehicle, Riding (the vehicle a unit is in), Crew, Group,
+ * unconscious), InVehicle, Riding (the vehicle a unit is in),
+ * RidingUnit (that vehicle's own track), Crew, Group,
  * Role, Player, Shots (fired in that frame), Event, Killer, Victim, Weapon,
  * Distance, Mission, World, Recording, TargetX/Y/Z (where a shot went),
  * Text (a marker's or an event's own text), Color, Shape (a marker's shape,
@@ -573,7 +574,7 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
   const GPITCH = new GrowableF64();
   // The rows that are near misses, few among many: their columns are made when asked for (`few` below).
   const missRows = new Map<number, OcapMiss>();
-  const S = { Object: [] as string[], Side: [] as string[], Vehicle: [] as string[], Type: [] as string[], Riding: [] as string[], Group: [] as string[], Role: [] as string[], Event: [] as string[], Killer: [] as string[], Victim: [] as string[], Weapon: [] as string[], Text: [] as string[], Color: [] as string[], Shape: [] as string[], GameDate: [] as string[], UTC: [] as string[], Faction: [] as string[], Unit: [] as string[], Figure: [] as string[], Detail: [] as string[] };
+  const S = { Object: [] as string[], Side: [] as string[], Vehicle: [] as string[], Type: [] as string[], Riding: [] as string[], RidingUnit: [] as string[], Group: [] as string[], Role: [] as string[], Event: [] as string[], Killer: [] as string[], Victim: [] as string[], Weapon: [] as string[], Text: [] as string[], Color: [] as string[], Shape: [] as string[], GameDate: [] as string[], UTC: [] as string[], Faction: [] as string[], Unit: [] as string[], Figure: [] as string[], Detail: [] as string[] };
   // What each vehicle is, worked out once.
   const unitOf = new Map<number, string>();
   const unitWord = (e: RawEntity): string => {
@@ -707,6 +708,7 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
     S.Vehicle.push(t.unit || e.type === 'marker' || e.type === 'mission' ? '' : str(e.name));
     S.Type.push(typeWord(e, t.unit));
     S.Riding.push(v ? str(v.name) : '');
+    S.RidingUnit.push(v ? label(v) : '');
     S.Group.push(t.unit ? s.group : '');
     S.Role.push(t.unit ? s.role : '');
     S.Event.push(ev ? shortEvent(ev.event) : '');
@@ -894,10 +896,10 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
   // The recording's own fields, but for what the table already holds row by row.
   const own: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(doc as Record<string, unknown>)) if (!['entities', 'events', 'Markers', 'times'].includes(k)) own[k] = v;
-  const columns = ['Time', 'Frame', 'X', 'Y', 'Z', 'Object', 'Side', 'Heading', 'Vehicle', 'Type', 'Alive', 'InVehicle', 'Riding', 'Crew', 'Group', 'Role', 'Player', 'Shots', 'Event', 'Killer', 'Victim', 'Weapon', 'Distance', 'Mission', 'World', 'Recording', 'TargetX', 'TargetY', 'TargetZ', 'Text', 'Color', 'Shape', 'GameDate', 'UTC', 'TimeMultiplier', 'Info', 'Game', 'Map', 'Faction', 'Unit', 'Figure', 'Won', 'Winner', 'EndReason', 'Date', 'Duration', 'Detail', 'TurretYaw', 'GunPitch', ...(downed ? ['Downed'] : []), ...(missRows.size ? [...MISS_TEXT, ...MISS_NUM] : [])];
+  const columns = ['Time', 'Frame', 'X', 'Y', 'Z', 'Object', 'Side', 'Heading', 'Vehicle', 'Type', 'Alive', 'InVehicle', 'Riding', 'RidingUnit', 'Crew', 'Group', 'Role', 'Player', 'Shots', 'Event', 'Killer', 'Victim', 'Weapon', 'Distance', 'Mission', 'World', 'Recording', 'TargetX', 'TargetY', 'TargetZ', 'Text', 'Color', 'Shape', 'GameDate', 'UTC', 'TimeMultiplier', 'Info', 'Game', 'Map', 'Faction', 'Unit', 'Figure', 'Won', 'Winner', 'EndReason', 'Date', 'Duration', 'Detail', 'TurretYaw', 'GunPitch', ...(downed ? ['Downed'] : []), ...(missRows.size ? [...MISS_TEXT, ...MISS_NUM] : [])];
   const data: (Float64Array | string[])[] = [
     TIME.finish(), FRAME.finish(), X.finish(), Y.finish(), Z.finish(), S.Object, S.Side, HEAD.finish(), S.Vehicle, S.Type,
-    alive, INVEH.finish(), S.Riding, CREW.finish(), S.Group, S.Role, PLAYER.finish(), SHOTS.finish(),
+    alive, INVEH.finish(), S.Riding, S.RidingUnit, CREW.finish(), S.Group, S.Role, PLAYER.finish(), SHOTS.finish(),
     S.Event, S.Killer, S.Victim, S.Weapon, DIST.finish(), fill(mission), fill(world), fill(recording),
     TX.finish(), TY.finish(), TZ.finish(), S.Text, S.Color, S.Shape, S.GameDate, S.UTC, MULT.finish(), fill(JSON.stringify(own)),
     fill(game), fill(map), S.Faction, S.Unit, S.Figure, WON.finish(), fill(winner), fill(endText), fill(date), new Float64Array(n).fill(duration), S.Detail,
@@ -1010,7 +1012,7 @@ export function ocapHints(t?: Partial<Pick<OcapTable, 'game'>>): {
       angleUnit: 'degrees',
       // Unit before Vehicle: the figures take the first name they know. Date, Duration and EndReason, the same on
       // every row of a recording, stay in the table for the mapping step and the mass analysis.
-      extra: ['Unit', 'Figure', 'Vehicle', 'Type', 'Game', 'Map', 'Faction', 'Won', 'Winner', 'Event', 'Alive', 'InVehicle', 'Riding', 'Group', 'Role', 'Player', 'Shots', 'Killer', 'Victim', 'Weapon', 'Distance', 'Crew', 'Mission', 'World', 'Frame', 'TargetX', 'TargetY', 'TargetZ', 'Text', 'Color', 'Shape', 'GameDate', 'TimeMultiplier', 'TurretYaw', 'GunPitch', 'Downed', ...MISS_TEXT, ...MISS_NUM],
+      extra: ['Unit', 'Figure', 'Vehicle', 'Type', 'Game', 'Map', 'Faction', 'Won', 'Winner', 'Event', 'Alive', 'InVehicle', 'Riding', 'RidingUnit', 'Group', 'Role', 'Player', 'Shots', 'Killer', 'Victim', 'Weapon', 'Distance', 'Crew', 'Mission', 'World', 'Frame', 'TargetX', 'TargetY', 'TargetZ', 'Text', 'Color', 'Shape', 'GameDate', 'TimeMultiplier', 'TurretYaw', 'GunPitch', 'Downed', ...MISS_TEXT, ...MISS_NUM],
     },
   };
 }

@@ -119,6 +119,6 @@ describe('a unit card by what the unit is', () => {
   });
 
   it('is asked wherever a unit is told in numbers: the card, the pointer, the graph, the picture from the seat', () => {
-    for (const f of ['UnitCard', 'ReplayOverlay', 'TrackGraph', 'CockpitHud']) expect(readFileSync(`src/ui/replay/${f}.tsx`, 'utf8'), f).toMatch(/domainOf\(/);
+    for (const f of ['UnitCard', 'ReplayOverlay', 'TrackGraph', 'CockpitHud']) expect(readFileSync(`src/ui/replay/${f}.tsx`, 'utf8'), f).toMatch(/domain(Of|At)\(/);
   });
 });

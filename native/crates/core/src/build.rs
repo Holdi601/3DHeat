@@ -1865,7 +1865,7 @@ pub struct Rows<'a> {
 
 /// Event labels that are movement samples (`EVENT_MAP` of `canonical.ts`: its `position` words).
 pub fn is_position_label(label: &str) -> bool {
-    matches!(label.trim().to_ascii_lowercase().as_str(), "" | "position" | "pos" | "sample" | "move" | "vehicle")
+    matches!(label.trim().to_ascii_lowercase().as_str(), "" | "position" | "pos" | "sample" | "move" | "vehicle" | "seated")
 }
 
 /// The event column (`canonical.ts` `EVENT_COLUMN`, the page's `Event type` first) and its position labels,

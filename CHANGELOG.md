@@ -4,6 +4,9 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 
 ## Unreleased
 
+- **Who sits in the vehicle:** a vehicle's card lists the people in it with their seats, a person's card says what they sit in and with whom; click a name to go there. Arma 3 (the file names no seats), Squad and, with the next converter, Arma Reforger. Who rides is drawn in the vehicle and no longer runs beside it at 90 km/h.
+- **Damage window, plainer:** hits, fires and floods are counted apart (*83 hits, 5 fires, 1 flood*), one enemy is one line, equal modules share a line, and parts, rounds and vehicles have the names people use. Squad shows fires and how much each hit took.
+- **Unit card:** the name is readable at every width, values a recording does not hold are left out instead of shown as a dash, a Squad soldier's card names the vehicle they are in now.
 - **Race analysis, playing laps costs far less:** the driven lines and the coloured track are built and sent to the graphics card once, when a lap, a map or a setting changes, not again for every picture. **Find my best lap** also takes a rally run, from the start to the finish of a stage, when your lap tool knows the game.
 - **What killed me:** when a unit is dead, its card says in one sentence what did it: which part was hit, by whom, with what, from how far and how long after the first hit. It says only what the recording holds, in every game with kills.
 - **World of Warships, fires and floods:** the **Damage** window lists each with its place on the ship, how long it lasted, what it did and who caused it. Floods show their place now, and with two fires at once each has its own damage.

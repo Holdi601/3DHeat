@@ -105,7 +105,7 @@ export function* eventKindsSteps(ev: EventRows): Generator<void, EventKinds, voi
  * Warships; `turret` and `aim`: where a gun points; `currency_3`: Deadlock's running count of a currency by its number, thousands a match;
  * `ability_object`: where something of an ability is).
  */
-const NOT_EVENTS = /^(position|positions|pos|sample|move|movement|tick|frame|state|alive|unit|turret|aim|currency_\d+|ability_object|none|-)$/i;
+const NOT_EVENTS = /^(position|positions|pos|sample|move|movement|tick|frame|state|alive|unit|turret|vehicle|seated|projectile|aim|currency_\d+|ability_object|none|-)$/i;
 
 /**
  * An event label as its kind and its text: ACMI events read "Kind: text"

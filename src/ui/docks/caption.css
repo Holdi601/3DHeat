@@ -106,6 +106,18 @@
   margin-right: 8px;
 }
 
+/* Seven switches in German at 1366 ran into the count of matches: the count gives way, never the switches. */
+.caption-row > .map-row {
+  flex: none;
+}
+
+.caption-row > .map-row ~ .caption-count {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .map-row button {
   display: inline-flex;
   align-items: center;

@@ -61,7 +61,7 @@ const NAMES: [RegExp, string][] = [
   [/^bow$/, 'bow'],
   [/^midship$/, 'midship'],
   [/^citadel$/, 'citadel'],
-  [/^hull_section/, 'shipHull'],
+  [/^hull(_section.*)?$/, 'shipHull'],
   [/^depth_charge/, 'depthCharges'],
   [/^amidships_fore$/, 'amidshipsFore'],
   [/^amidships_aft$/, 'amidshipsAft'],
@@ -71,6 +71,9 @@ const NAMES: [RegExp, string][] = [
   // World of Tanks: a number where the replay names no part.
   [/^crew_\d+$/, 'crewMember'],
 ];
+
+/** A plate by what it is on and where (War Thunder): `body_top`, `turret_03_side`, `superstructure_front`. */
+const PLATE = /^(turret|body|hull|superstructure|gun_mask)(?:_0*(\d+))?_(front|side|back|rear|top|bottom)(?:_dm)?$/;
 
 /** A person's parts, as the shooters' tables name them. */
 const BODY = /^(head|chest|stomach|(?:left|right)_(?:arm|leg)|body|legs)$/;
@@ -82,6 +85,11 @@ export function partLabel(id: string): string {
   if (nr) return t('damage.part.numbered', { n: nr[1] });
   const body = BODY.exec(n);
   if (body) return t(`phits.region.${body[1]}`);
+  const plate = PLATE.exec(n);
+  if (plate) {
+    const on = plate[1] === 'superstructure' ? t('damage.part.superstructure') : plate[1] === 'gun_mask' ? t('damage.part.gunMask') : t(plate[1] === 'turret' ? 'vehicle.part.turret' : 'vehicle.part.hull');
+    return t(`damage.plate.${plate[3] === 'rear' ? 'back' : plate[3]}`, { part: plate[2] && plate[2] !== '1' ? `${on} ${plate[2]}` : on });
+  }
   const hit = NAMES.find(([re]) => re.test(n));
   if (!hit) {
     const w = partWords(id);

@@ -28,6 +28,7 @@ import { rowsOf } from '../../state/lineage';
 import { onTeamsShown, personsHere } from '../../data/sessionTeams';
 import { soon } from '../../data/slices';
 import { cell, rowReader } from '../../data/packed';
+import { rideAt, ridersSoon } from '../../data/riders';
 
 export type UnitKind = 'player' | 'ai' | 'weapon';
 
@@ -123,12 +124,17 @@ export function prettyVehicle(id: string): string {
   if (!id) return '';
   // Squad's damage classes: `BP_Kinetic_DamageType`, `SQDamageType_Collision`.
   if (/DamageType/.test(id)) id = id.replace(/^(BP_|SQ)+/, '').replace(/_?DamageType_?/, '') || id;
+  // Unreal's own mark on every class (Squad): not part of the name.
+  id = id.replace(/^BP_/, '') || id;
+  // World of Warships' ship index (`PWSB014-Yavuz-Sultan-Selim`) and World of Tanks' nation and number (`usa:A92_M60`).
+  if (/^P[A-Z]{3}\d{3}[-_]/.test(id)) id = id.slice(8).replace(/-(19|20)\d\d$/, '').replace(/-(?=[A-Z])/g, ' ') || id;
+  else id = id.replace(/^[a-z]+:([A-Za-z]+\d+[_ ])?/, '') || id;
   return id.replace(COUNTRY, '').replace(/_+/g, ' ').trim() || id;
 }
 
 /** A vehicle's name for a sentence, without the game's own number before it: `china:Ch67_BZ_79`, `PUSC014-Dunedin`. */
 export function vehicleWords(id: string): string {
-  return prettyVehicle(id.replace(/^[a-z]+:[A-Za-z]+\d+[_ ]/, '').replace(/^P[A-Z]{3}\d{3}-/, '')).replace(/(?<=[a-z])-(?=[A-Z])/g, ' ');
+  return prettyVehicle(id);
 }
 
 /**
@@ -416,6 +422,16 @@ export function trackStart(u: Unit, person: number): number {
 export function vehicleOf(u: Unit, person: number): string {
   const i = trackSlot(u, person);
   return (i >= 0 && u.vehicles[i]) || u.vehicle;
+}
+
+/**
+ * What a unit is in at `t`, for its card, lists and labels: the vehicle they ride where the file has no track for it
+ * (Squad: the pilot of a helicopter read as the tank they drove later), nothing while such a one walks, else the track's.
+ */
+export function vehicleNow(d: Dataset, u: Unit, person: number, t: number): string {
+  const riders = ridersSoon(d);
+  if (!riders?.byRider.get(person)?.some((r) => r.vehicle < 0 && r.key)) return vehicleOf(u, person);
+  return vehicleWords(rideAt(riders, person, t)?.name ?? '');
 }
 
 /** The unit's track at `time`: the life that spans it, else the last that started before it, else the first. */

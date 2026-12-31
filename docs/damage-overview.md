@@ -12,10 +12,11 @@ In **Match** replay, click a unit to open its card, then press **Damage** on the
 
 - **Taken / Dealt**: the damage the unit took, or the damage it did to others.
 - **This unit / Every <type> in the loaded matches**: only this unit, or every unit of the same vehicle or ship type in all loaded matches added together.
+- The first line counts hits, fires, floods and bleeding apart: *83 hits, 5 fires, 1 flood*, with the damage they did and how much of it came from fire or flooding.
 - **By type**: each kind of damage (penetration, hit, no penetration, explosion, torpedo, fire, flooding, bleeding...), with a count, the damage where the recording has it, and the seconds a fire or flood lasted. This list is also the legend and the filter: click a type to hide or show it everywhere in the window.
-- **By part hit**: the part or module that was struck, such as `body side`, `citadel` or `head`.
-- **By enemy** (by target when showing Dealt): who did the damage, with their vehicle and the weapons or rounds they used.
-- **Modules now**: each module's state at the playhead (OK, damaged, destroyed, burning, flooding). It changes as the replay plays. Where a local model pack has the unit's damage model, the full module list comes from it.
+- **By part hit**: the part or module that was struck, such as *hull side*, *citadel* or *head*.
+- **By enemy** (by target when showing Dealt): who did the damage, with their vehicle and the weapons or rounds they used. One enemy is one line, however many vehicles or rounds they used. *Not known* means that the recording does not say who it was.
+- **Modules now**: each module's state at the playhead (OK, damaged, destroyed, burning, flooding). It changes as the replay plays. Equal modules in the same state share a line (*Turret ×3*). Where a local model pack has the unit's damage model, the full module list comes from it.
 - **Knocked out and working again**: when the unit could not drive and when it could not shoot, for how long, and which part kept it from it (track, engine, transmission or driver; gun breech, barrel or gunner). Below it every part that was knocked out, by whom, and when it worked again. A part still broken at the unit's death says so. Where the recording does not follow the unit's parts, the section says that instead of showing an empty list. Under the parts come its fires and floods: where on it, how long, how much damage each did, and who caused it where the recording names them.
 - **Timeline**: dots are hits, striped bars are damage over time, orange bars are the times in which a part was out (the green end is the moment it worked again), ✕ is the unit's death, the white line is the playhead. Click it to jump to that time.
 - **Every event**: one line for each hit, fire, flood, death or bail-out, showing when, the kind, the damage, who did it, with what, where it struck and which modules it damaged or destroyed. *Works again* lines tell when parts were repaired or a crew member took over. Click a line to jump there. Events later than the playhead are dimmed.
@@ -41,7 +42,9 @@ After its death the card says **what killed it** in one sentence, *What killed y
 | Dota 2 | each hurt with attacker, ability, damage and health left | parts, modules |
 | Arma (OCAP) | hits and kills with the shooter and weapon | how much damage, parts |
 | World of Tanks | each shell with its shooter, damage and health left; for your own tank (converter 0.8 or newer) which track was off and for how long, and which other parts and crew members were hit | names of the parts other than the tracks and the crew members' roles (the replay has a number); parts and crew of all other tanks |
-| Squad, IL-2, other converters | each hit the victim's rows hold, with what they carry | depends on the converter |
+| Squad | each hit on a vehicle or soldier with its damage and the health left, worked out from the health before and after; fires, with how long and how much they took; who sits in the vehicle | parts; who fired, where the recording does not name them |
+| Arma Reforger (3DHeat's recorder) | who hit whom with what and from which vehicle, the hit zone, parts of a vehicle damaged, out and repaired, fires and bleeding, who sits where. Written after the recorder's own format; no real recording has been tried yet | ammunition names where the game gives none |
+| IL-2, other converters | each hit the victim's rows hold, with what they carry | depends on the converter |
 
 ## For converter authors
 

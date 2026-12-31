@@ -1,13 +1,14 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { useStore } from '../../state/store';
 import { rowsOf } from '../../state/lineage';
-import { int as num, t, useLang } from '../../i18n';
+import { int as num, num as tenths, t, useLang } from '../../i18n';
 import { useSoon } from '../useSoon';
 import { usePlayhead } from '../replay/hooks';
 import { partLabel as placeLabel } from '../replay/burning';
-import { personAt, prettyVehicle, unitsSteps, type Unit, type UnitIndex } from '../replay/units';
+import { weaponWords } from '../replay/killedText';
+import { personAt, prettyVehicle, unitsSteps, vehicleOf, type Unit, type UnitIndex } from '../replay/units';
 import { damageLogSteps } from '../../damage/read';
 import {
   COVERAGE_KEYS,
@@ -24,6 +25,7 @@ import {
   type DamageLog,
   type DamageNote,
   type ModuleTrack,
+  type PartRow,
 } from '../../damage/model';
 import { partLabel, partList } from '../../damage/partName';
 import { backTogether, burnsOf, disabledOf, outagesFor, type Outage } from '../../damage/repairs';
@@ -105,10 +107,11 @@ function DamageBody({ unitKey }: { unitKey: string }) {
   const now = usePlayhead(250);
   const view = useMemo(() => (log && unit ? viewOf(log, unit, ui.side, ui.scope) : null), [log, unit, ui.side, ui.scope]);
   const hidden = useMemo(() => new Set(ui.hidden), [ui.hidden]);
+  const nameOf = useCallback((person: number, raw: string, vehicle: string) => unitName(index, person) || raw || (vehicle ? prettyVehicle(vehicle) : ''), [index]);
 
   if (!dataset || !unit) return null;
   const seek = (time: number) => useStore.getState().seek(time);
-  const nameOf = (person: number, raw: string, vehicle: string) => unitName(index, person) || raw || (vehicle ? prettyVehicle(vehicle) : '');
+  const vehicleName = (person: number, id: string) => vehicleSaid(index, person) || prettyVehicle(id);
 
   return (
     <div className="dmg-window" role="dialog" aria-label={t('damage.title')}>
@@ -129,14 +132,14 @@ function DamageBody({ unitKey }: { unitKey: string }) {
         {view && view.typeName && view.typeCount > 1 && (
           <select value={ui.scope} onChange={(e) => ui.set({ scope: e.target.value as 'unit' | 'type' })} title={t('damage.scopeTitle')}>
             <option value="unit">{t('damage.scope.unit')}</option>
-            <option value="type">{t('damage.scope.type', { vehicle: view.typeName })}</option>
+            <option value="type">{t('damage.scope.type', { vehicle: vehicleName(view.typeTrack, view.typeName) })}</option>
           </select>
         )}
       </div>
       {!log || !view ? (
         <div className="dmg-empty">{t('damage.loading')}</div>
       ) : (
-        <DamageView log={log} view={view} unit={unit} now={now} hidden={hidden} seek={seek} nameOf={nameOf} />
+        <DamageView log={log} view={view} unit={unit} now={now} hidden={hidden} seek={seek} nameOf={nameOf} vehicleName={vehicleName} />
       )}
     </div>
   );
@@ -150,6 +153,8 @@ export interface DamageViewData {
   /** The persons whose damage this is (the unit's, or every unit of its type). */
   persons: number[];
   typeName: string;
+  /** A track of the unit's in that vehicle, -1 none: its name as the card says it. */
+  typeTrack: number;
   typeCount: number;
   /** The span of time drawn in the timeline. */
   t0: number;
@@ -173,6 +178,7 @@ export function viewOf(log: DamageLog, unit: Pick<Unit, 'persons' | 'spans'>, si
       if (e.attackerVehicle === type && e.attackerPerson >= 0) sameType.add(e.attackerPerson);
     }
   }
+  const typeTrack = unit.persons.find((p) => (log.byVictim.get(p) ?? []).some((i) => log.events[i].victimVehicle === type) || (log.byAttacker.get(p) ?? []).some((i) => log.events[i].attackerVehicle === type)) ?? -1;
   const persons = scope === 'type' && type ? [...sameType] : [...own];
   const map = side === 'taken' ? log.byVictim : log.byAttacker;
   const idx: number[] = [];
@@ -194,7 +200,14 @@ export function viewOf(log: DamageLog, unit: Pick<Unit, 'persons' | 'spans'>, si
     t1 = Math.max(t1, e.end ?? e.time);
   }
   if (!Number.isFinite(t0)) [t0, t1] = [0, 1];
-  return { events, notes, outages, persons, typeName: type ? prettyVehicle(type) : '', typeCount: sameType.size, t0, t1: Math.max(t1, t0 + 1) };
+  return { events, notes, outages, persons, typeName: type, typeTrack: type ? typeTrack : -1, typeCount: sameType.size, t0, t1: Math.max(t1, t0 + 1) };
+}
+
+/** The vehicle of a track in the words of its card: the recording's or the catalogue's name, '' where it has none. */
+function vehicleSaid(index: UnitIndex | null, person: number): string {
+  if (!index || person < 0 || person >= index.personUnit.length) return '';
+  const u = index.units[index.personUnit[person]];
+  return u ? vehicleOf(u, person) : '';
 }
 
 function unitName(index: UnitIndex | null, person: number): string {
@@ -211,6 +224,7 @@ function DamageView({
   hidden,
   seek,
   nameOf,
+  vehicleName,
 }: {
   log: DamageLog;
   view: DamageViewData;
@@ -219,11 +233,12 @@ function DamageView({
   hidden: Set<DamageKind>;
   seek: (t: number) => void;
   nameOf: (person: number, raw: string, vehicle: string) => string;
+  vehicleName: (person: number, id: string) => string;
 }) {
   const ui = useDamageUi();
   const side = ui.side;
   const shown = useMemo(() => view.events.filter((e) => !hidden.has(e.kind)), [view.events, hidden]);
-  const sum = useMemo(() => summarise(shown, side), [shown, side]);
+  const sum = useMemo(() => summarise(shown, side, (p) => nameOf(p, '', '')), [shown, side, nameOf]);
   const all = useMemo(() => summarise(view.events, side), [view.events, side]);
   const missing = COVERAGE_KEYS.filter((k) => !log.has[k]);
   const missingLine = missing.length > 0 && <div className="dmg-missing">{t('damage.missing', { what: missing.map((k) => t(`damage.cov.${k}`)).join(', ') })}</div>;
@@ -240,15 +255,18 @@ function DamageView({
   // Bars by damage where the data has it, else by count.
   const measure = (r: { amount: number | null; count: number }) => (log.has.amount ? (r.amount ?? 0) : r.count);
   const maxKind = Math.max(1, ...sum.byKind.map(measure));
+  const partRows = partsAlike(sum.byPart).slice(0, 8).map((p) => ({ ...p, value: measure(p) }));
   const maxWho = Math.max(1, ...sum.byAttacker.map(measure));
 
   return (
     <div className="dmg-body">
       {missingLine}
       <div className="dmg-total">
-        <b>{t('damage.hits', { n: sum.count })}</b>
+        {/* Hits, fires and floods each by their own count: a fire is not a hit. */}
+        <b>{t('damage.hits', { n: sum.byKind.reduce((s, k) => s + (isOverTime(k.key) ? 0 : k.count), 0) })}</b>
+        {sum.byKind.filter((k) => isOverTime(k.key)).map((k) => <b key={k.key}>{t(`damage.times.${k.key}`, { n: k.count })}</b>)}
         {sum.total !== null && <b>{t('damage.points', { n: num(sum.total) })}</b>}
-        {sum.overTimeTotal !== null && sum.overTimeTotal > 0 && <span>{t('damage.overTimeShare', { n: num(sum.overTimeTotal) })}</span>}
+        {sum.overTimeTotal !== null && sum.overTimeTotal > 0 && <span>{((k) => t(k.length === 1 ? `damage.from.${k[0].key}` : 'damage.overTimeShare', { n: num(sum.overTimeTotal!) }))(sum.byKind.filter((k) => isOverTime(k.key) && k.amount))}</span>}
         {side === 'taken' && view.persons.length > 1 && ui.scope === 'unit' && <span>{t('damage.lives', { n: view.persons.length })}</span>}
       </div>
 
@@ -287,10 +305,10 @@ function DamageView({
               // A person's: the small figure beside the list, each part in the colour of the damage it took.
               <div className="dmg-body-row">
                 <BodyFigure shares={body} />
-                <Bars rows={sum.byPart.slice(0, 8).map((p) => ({ key: p.key, label: p.key ? partLabel(p.key) : t('damage.unknownPart'), kinds: p.kinds, value: measure(p), count: p.count, amount: p.amount }))} />
+                <Bars rows={partRows.map((p) => (p.label ? p : { ...p, label: t('damage.unknownPart') }))} />
               </div>
             ) : (
-              <Bars rows={sum.byPart.slice(0, 8).map((p) => ({ key: p.key, label: p.key ? partLabel(p.key) : t('damage.unknownPart'), kinds: p.kinds, value: measure(p), count: p.count, amount: p.amount }))} />
+              <Bars rows={partRows.map((p) => (p.label ? p : { ...p, label: t('damage.unknownPart') }))} />
             ))(bodyShares(sum.byPart.map((p) => ({ key: p.key, value: measure(p), count: p.count, amount: p.amount }))))}
         </Section>
       )}
@@ -299,10 +317,11 @@ function DamageView({
         <Section title={t(side === 'taken' ? 'damage.byEnemy' : 'damage.byTarget')}>
           <div className="dmg-rows">
             {sum.byAttacker.slice(0, 8).map((a) => {
-              const who = a.key || a.vehicle ? `${a.key || prettyVehicle(a.vehicle)}${a.key && a.vehicle ? ` · ${prettyVehicle(a.vehicle)}` : ''}` : t('damage.unknownEnemy');
+              const name = a.key || nameOf(a.person, '', '');
+              const who = name || a.vehicle ? [name, a.vehicle && ((v) => (v === name ? '' : v))(vehicleName(a.person, a.vehicle))].filter(Boolean).join(' · ') : t('damage.unknownEnemy');
               const weapons = a.weapons.filter((w) => w.key).slice(0, 3);
               return (
-                <div key={`${a.key}|${a.vehicle}`} className="dmg-row dmg-enemy">
+                <div key={`${a.key}|${a.person}|${a.vehicle}`} className="dmg-row dmg-enemy">
                   <span className="dmg-label" title={who}>
                     {who}
                   </span>
@@ -315,7 +334,7 @@ function DamageView({
                   </span>
                   {weapons.length > 0 && (
                     <span className="dmg-weapons">
-                      {weapons.map((w) => `${(DAMAGE_KINDS as readonly string[]).includes(w.key) ? t(`damage.kind.${w.key}`) : prettyVehicle(w.key)} ×${w.count}`).join(', ')}
+                      {weapons.map((w) => `${(DAMAGE_KINDS as readonly string[]).includes(w.key) ? t(`damage.kind.${w.key}`) : weaponWords(w.key)} ×${w.count}`).join(', ')}
                     </span>
                   )}
                 </div>
@@ -349,6 +368,23 @@ function Section({ title, children, open = true }: { title: string; children: Re
       {isOpen && children}
     </details>
   );
+}
+
+/** The parts struck by their name: two plates of one name are one line. */
+export function partsAlike(parts: readonly PartRow[]): (PartRow & { label: string })[] {
+  const out = new Map<string, PartRow & { label: string }>();
+  for (const p of parts) {
+    const label = p.key ? partLabel(p.key) : '';
+    const had = out.get(label);
+    if (!had) {
+      out.set(label, { ...p, label });
+      continue;
+    }
+    had.count += p.count;
+    had.amount = p.amount === null ? had.amount : (had.amount ?? 0) + p.amount;
+    had.kinds = DAMAGE_KINDS.filter((k) => had.kinds.includes(k) || p.kinds.includes(k));
+  }
+  return [...out.values()].sort((a, b) => (a.key === '' ? 1 : 0) - (b.key === '' ? 1 : 0) || (b.amount ?? 0) - (a.amount ?? 0) || b.count - a.count);
 }
 
 function Bars({ rows }: { rows: { key: string; label: string; kinds: DamageKind[]; value: number; count: number; amount: number | null }[] }) {
@@ -387,6 +423,19 @@ export function lifeEvents(log: DamageLog, person: number, now: number): number[
   return ev.filter((i) => log.events[i].life === life);
 }
 
+/** Modules of one name in one state as one chip: a ship's six anti-air guns, not the same words six times. */
+export function alike(tracks: readonly ModuleTrack[], now: number): { label: string; state: ReturnType<typeof moduleStateAt>; ids: string[] }[] {
+  const out = new Map<string, { label: string; state: ReturnType<typeof moduleStateAt>; ids: string[] }>();
+  for (const m of tracks) {
+    const state = moduleStateAt(m, now);
+    const label = partLabel(m.id);
+    const had = out.get(`${label}|${state}`);
+    if (had) had.ids.push(m.id);
+    else out.set(`${label}|${state}`, { label, state, ids: [m.id] });
+  }
+  return [...out.values()];
+}
+
 function Modules({ log, unit, now }: { log: DamageLog; unit: Unit; now: number }) {
   const person = personAt(unit, now);
   const idx = useMemo(() => lifeEvents(log, person, now), [log, person, now]);
@@ -417,14 +466,12 @@ function Modules({ log, unit, now }: { log: DamageLog; unit: Unit; now: number }
         {[...groups.entries()].map(([g, list]) => (
           <div key={g} className="dmg-mgroup">
             <span className="dmg-mname">{t(`damage.group.${g}`)}</span>
-            {list.map((m) => {
-              const s = moduleStateAt(m, now);
-              return (
-                <span key={m.id} className={`dmg-mod st-${s}`} title={`${m.id} · ${t(`damage.state.${s}`)}`}>
-                  {partLabel(m.id)}
-                </span>
-              );
-            })}
+            {alike(list, now).map((m) => (
+              <span key={m.ids[0]} className={`dmg-mod st-${m.state}`} title={`${m.ids.join(', ')} · ${t(`damage.state.${m.state}`)}`}>
+                {m.label}
+                {m.ids.length > 1 && ` ×${m.ids.length}`}
+              </span>
+            ))}
           </div>
         ))}
         {known.length > 0 && <div className="dmg-hint">{t('damage.modulesFromModel')}</div>}
@@ -436,7 +483,7 @@ function Modules({ log, unit, now }: { log: DamageLog; unit: Unit; now: number }
 /** How an outage ended: how long it lasted where the part worked again, else what ended it. */
 function lasted(o: Pick<Outage, 'ended' | 't0' | 'until'>): string {
   const s = Math.max(0, o.until - o.t0);
-  return o.ended === 'repaired' ? t('damage.out.for', { s: s < 10 ? s.toFixed(1) : Math.round(s) }) : t(o.ended === 'death' ? 'damage.out.untilDeath' : 'damage.out.open');
+  return o.ended === 'repaired' ? t('damage.out.for', { s: s < 10 ? tenths(s, s % 1 ? 1 : 0) : Math.round(s) }) : t(o.ended === 'death' ? 'damage.out.untilDeath' : 'damage.out.open');
 }
 
 /**
@@ -447,9 +494,9 @@ function lasted(o: Pick<Outage, 'ended' | 't0' | 'until'>): string {
 function Repairs({ log, view, now, seek, nameOf }: { log: DamageLog; view: DamageViewData; now: number; seek: (t: number) => void; nameOf: (person: number, raw: string, vehicle: string) => string }) {
   const disabled = useMemo(() => disabledOf(view.outages), [view.outages]);
   const burns = useMemo(() => burnsOf(view.events, view.notes), [view.events, view.notes]);
-  // Only the games whose files can say it.
-  if (log.game !== 'warthunder' && log.game !== 'wows' && log.game !== 'wot') return null;
   const followed = view.persons.some((p) => log.followed.has(p));
+  // Only the games whose files can say it, and any file that does.
+  if (log.game !== 'warthunder' && log.game !== 'wows' && log.game !== 'wot' && !followed && !burns.length) return null;
   const line = (key: string, o: Pick<Outage, 'ended' | 't0' | 'until'>, what: string, parts: string, strong: boolean) => (
     <button key={key} className={`dmg-line${o.t0 > now ? ' later' : ''}`} onClick={() => seek(o.t0)} title={t('damage.jump')}>
       <span className="dmg-t">{clock(o.t0)}</span>
@@ -461,7 +508,7 @@ function Repairs({ log, view, now, seek, nameOf }: { log: DamageLog; view: Damag
   );
   return (
     <Section title={t('damage.out.title')}>
-      {!followed ? (
+      {!followed && !log.game ? null : !followed ? (
         <div className="dmg-hint">{t(log.game === 'wot' && !log.moduleRows.length ? 'damage.out.tankNone' : log.partStates ? 'damage.out.notFollowed' : 'damage.out.old')}</div>
       ) : view.outages.length === 0 ? (
         <div className="dmg-hint">{t('damage.out.none')}</div>
@@ -480,7 +527,7 @@ function Repairs({ log, view, now, seek, nameOf }: { log: DamageLog; view: Damag
               <span className="dmg-chip" style={{ background: kindFill(b.kind) }} />
               <span>
                 {t(`damage.kind.${b.kind}`)}
-                {b.part && ` (${placeLabel(b.part)})`}
+                {((words) => words && ` (${words})`)([b.vehicle && prettyVehicle(b.vehicle), b.part && placeLabel(b.part)].filter(Boolean).join(', '))}
               </span>
               <span className={b.died ? 'dmg-res bad' : 'dmg-w'}>{b.died ? t('damage.out.untilDeath') : t('damage.out.for', { s: Math.round(b.t1 - b.t0) })}</span>
               {b.amount !== null && <span className="dmg-amt">{t('damage.points', { n: num(b.amount) })}</span>}
@@ -633,7 +680,7 @@ function EventLines({
               <span className="dmg-t">{clock(n.time)}</span>
               <b className={n.what === 'repair' ? 'dmg-back' : undefined} title={n.what === 'repair' ? t('damage.note.repairTitle') : undefined}>{t(`damage.note.${n.what}`)}</b>
               {n.by && <span>{t('damage.note.by', { who: nameOf(-1, n.by, '') })}</span>}
-              {n.weapon && <span className="dmg-w">{prettyVehicle(n.weapon)}</span>}
+              {n.weapon && <span className="dmg-w">{weaponWords(n.weapon)}</span>}
             </button>
           );
         }
@@ -657,7 +704,7 @@ function EventLines({
                 {who}
               </span>
             )}
-            {(e.ammo || e.weapon) && <span className="dmg-w">{prettyVehicle(e.ammo || e.weapon)}</span>}
+            {((w) => w && w !== t(`damage.kind.${e.kind}`) && <span className="dmg-w">{w}</span>)(weaponWords(e.ammo || e.weapon))}
             {e.part && <span className="dmg-part">{partLabel(e.part)}</span>}
             {e.knockedOut.length > 0 && (
               <span className="dmg-res bad">

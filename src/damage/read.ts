@@ -185,6 +185,31 @@ export function damageLogReady(d: Dataset): DamageLog | null {
   return cache.get(d) ?? null;
 }
 
+/** The hits a unit took or dealt up to `time`; fires, floods and bleeding are not hits. */
+export function hitsUpTo(log: DamageLog, person: number, time: number, side: 'taken' | 'dealt'): number {
+  let n = 0;
+  for (const i of (side === 'taken' ? log.byVictim : log.byAttacker).get(person) ?? []) {
+    const e = log.events[i];
+    if (e.time > time) break;
+    if (!isOverTime(e.kind)) n++;
+  }
+  return n;
+}
+
+/** The health a unit had left after what last hurt it in this life, for files that say it only then; NaN where none does. */
+export function healthAfterLast(log: DamageLog, person: number, time: number): number {
+  let died = -Infinity;
+  for (const i of log.notesBy.get(person) ?? []) if (log.notes[i].what === 'death' && log.notes[i].time < time) died = Math.max(died, log.notes[i].time);
+  let v = NaN;
+  for (const i of log.byVictim.get(person) ?? []) {
+    const e = log.events[i];
+    if (e.time > time) break;
+    // The death of this very moment is part of the life; one longer ago ended it.
+    if (e.healthAfter !== null && (e.time >= died - 0.5 || time - died < 0)) v = Math.max(0, e.healthAfter);
+  }
+  return v;
+}
+
 /** `damageSteps`, kept per dataset (for `useSoon`). */
 export function* damageLogSteps(d: Dataset): SliceJob<DamageLog> {
   const had = cache.get(d);
@@ -237,7 +262,12 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   const event = text(d, 'event', 'events');
   const player = text(d, 'player', 'name');
   const other = text(d, 'other');
-  const life = text(d, 'life');
+  // Squad's vehicles stand under the name of the player who claimed them: each entity a life of its own, so the
+  // helicopter somebody left burning is not the fire on the tank they sit in now.
+  const entity = num(d, 'entity');
+  const claimed = !!find(d, ['pawn']) && !!find(d, ['seat']) && !!find(d, ['entity']) && !find(d, ['life']);
+  const said = text(d, 'life');
+  const life: Text = claimed ? (r) => (Number.isFinite(entity(r)) ? String(entity(r)) : '') : said;
   const otherLife = text(d, 'otherLife');
   const vehicle = text(d, 'Vehicle', 'vehicle');
   const otherVehicle = text(d, 'otherVehicle');
@@ -277,7 +307,8 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   const shooterVehicle = text(d, 'ShooterVehicle');
   const weaponType = text(d, 'WeaponType');
   // OCAP: the victim and killer by name.
-  const ocap = !!find(d, ['Victim']) && !!find(d, ['Killer']);
+  // Arma Reforger's converted tables have the two as entity numbers, and the killer's name in `other` like the rest.
+  const ocap = find(d, ['Victim'])?.kind === 'category' && find(d, ['Killer'])?.kind === 'category';
   const victimCol = text(d, 'Victim');
   const killerCol = text(d, 'Killer');
   // Dota 2: the hero hurt and the ability.
@@ -682,6 +713,25 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
     if (++n % 256 === 0) yield;
     evs.sort((a, b) => a.time - b.time || a.row - b.row);
     if (wot) joinTankHits(evs);
+    // Squad says each loss twice: what did it, and the health it left. One hit, or one tick of a fire: a helicopter
+    // that burned for six minutes showed 370 hits.
+    if (claimed) {
+      const left = new Map<string, number>();
+      for (const h of evs) {
+        if (h.dropped || h.healthAfter === null) continue;
+        // The points lost: the health before less the health after, as the file gives no other number.
+        const before = left.get(h.life);
+        if (before !== undefined && h.amount === null && before > h.healthAfter) h.amount = Math.round((before - Math.max(0, h.healthAfter)) * 1000) / 1000;
+        left.set(h.life, h.healthAfter);
+        if (h.weapon || h.attacker || h.tick) continue;
+        const same = evs.find((s) => s !== h && !!s.weapon && !s.dropped && s.healthAfter === null && s.life === h.life && Math.abs(s.time - h.time) <= 0.02);
+        if (!same) continue;
+        same.healthAfter = h.healthAfter;
+        same.amount ??= h.amount;
+        if (same.result === 'unknown') same.result = h.result;
+        h.dropped = true;
+      }
+    }
     const direct = evs.filter((e) => !isOverTime(e.kind) && !e.tick && e.kind !== 'crash' && !e.dropped);
     // The recording player's dealt damage names the attacker of the victim's `hurt` of that moment.
     for (const e of evs) {
@@ -741,7 +791,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
         else e.tick = false;
         continue;
       }
-      const span = evs.find((s) => s !== e && !s.tick && s.kind === e.kind && s.time <= e.time + 0.1 && (s.end ?? Infinity) + 0.5 >= e.time);
+      const span = evs.find((s) => s !== e && !s.tick && s.kind === e.kind && s.life === e.life && s.time <= e.time + 0.1 && (s.end ?? Infinity) + 0.5 >= e.time);
       if (span) {
         if (!span.amountSaid) span.amount = (span.amount ?? 0) + (e.amount ?? 0);
         if (e.healthAfter !== null) span.healthAfter = e.healthAfter;
@@ -752,7 +802,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
         e.dropped = true;
         continue;
       }
-      if (last && last.kind === e.kind && last.attacker === e.attacker && e.time - (last.end ?? last.time) <= TICK_GAP) {
+      if (last && last.kind === e.kind && last.life === e.life && last.attacker === e.attacker && e.time - (last.end ?? last.time) <= TICK_GAP) {
         last.end = e.time;
         last.amount = last.amount === null && e.amount === null ? null : (last.amount ?? 0) + (e.amount ?? 0);
         if (e.healthAfter !== null) last.healthAfter = e.healthAfter;
@@ -871,6 +921,8 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   for (const nt of keptNotes) {
     if (nt.what !== 'death') continue;
     const evs = perVictim.get(nt.person) ?? [];
+    // What burns on after the end is a wreck: the fire on the unit was as long as the unit.
+    for (const e of evs) if (!e.dropped && isOverTime(e.kind) && e.end !== null && e.life === nt.life && e.time <= nt.time && e.end > nt.time) e.end = nt.time;
     let hit: Raw | null = null;
     for (const h of evs) {
       if (h.dropped || h.time > nt.time + 0.2 || h.time < nt.time - KILL_WINDOW) continue;

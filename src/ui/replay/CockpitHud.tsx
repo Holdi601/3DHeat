@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { domainOf } from './kindFields';
+import { domainAt } from './kindFields';
 import { useStore } from '../../state/store';
 import { watchSize } from '../watchSize';
 import { useReplayStore } from '../../state/replayStore';
@@ -208,7 +208,7 @@ export function CockpitHud() {
     const left = cx - w * 0.14 - 10;
     const right = cx + w * 0.14 + 10;
     // Who drives, sails or walks has a speed over the ground; Mach and angle of attack are an aircraft's.
-    if (domainOf(dataset, follow) !== 'air') box(left, cy, fmt('gs'), 'right');
+    if (domainAt(dataset, follow, engine.live.playhead) !== 'air') box(left, cy, fmt('gs'), 'right');
     else {
       box(left, cy, fmt('ias'), 'right');
       box(right, cy, fmt('alt'), 'left');

@@ -10,7 +10,7 @@ import { SortControl } from '../sort/SortControl';
 import { useSort } from '../sort/useSort';
 import { usePlayhead, useRowsDataset } from './hooks';
 import { sortedUnits, unitSorts, UNIT_SORT } from './unitOrder';
-import { personAt, unitsInPlaySteps, vehicleOf, type Unit, type UnitKind, unitsSteps } from './units';
+import { personAt, unitsInPlaySteps, vehicleNow, type Unit, type UnitKind, unitsSteps } from './units';
 import { useSoonWith, useSoon } from '../useSoon';
 import { rowsOf } from '../../state/lineage';
 import { useStagedCount } from '../Staged';
@@ -145,7 +145,7 @@ export function UnitList() {
         {docks && postures && live(u) && <StanceSign sign={postureSign(postures, rowAtTime(dataset, personAt(u, now), now))} />}
         {(() => {
           // The vehicle the player is in at the playhead: a respawn in another vehicle shows the new one.
-          const v = vehicleOf(u, personAt(u, now));
+          const v = vehicleNow(dataset, u, personAt(u, now), now);
           const listed = [u.vehicleClass, u.nation].filter(Boolean).join(' · ');
           return v && !u.name.startsWith(v) ? (
             <span className="veh" title={listed ? `${v} · ${listed}` : undefined}>

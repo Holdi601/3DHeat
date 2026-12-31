@@ -321,6 +321,8 @@ export const MODULE_GROUPS: readonly ModuleGroup[] = ['crew', 'engine', 'fuel', 
 
 const GROUP_RULES: [RegExp, ModuleGroup][] = [
   [/driver|commander|gunner|loader|pilot|radio|operator|crew|captain|bombardier|navigator|head|chest|stomach|arm|leg|neck|body/i, 'crew'],
+  [/^(torpedo_tube|main_turret|aa_mount)/i, 'weapon'],
+  [/^(fore|aft|midship|amidships_)/i, 'structure'],
   [/ammo|magazine|shell_rack|ammunition|bomb_bay|torpedo_tube/i, 'ammo'],
   [/fuel|tank_l|tank_r|fuel_tank/i, 'fuel'],
   [/engine|transmission|radiator|oil|water|turbine|boiler|propulsion|prop|cooler|supercharger|gearbox/i, 'engine'],
@@ -393,7 +395,7 @@ export function moduleTracks(log: Pick<DamageLog, 'events'>, eventIdx: readonly 
   for (const r of rows) track(r.id).changes.push({ time: r.time, state: r.state, event: -1 });
   for (const t of tracks.values()) t.changes.sort((a, b) => a.time - b.time);
   const order = (t: ModuleTrack) => MODULE_GROUPS.indexOf(t.group);
-  return [...tracks.values()].sort((a, b) => order(a) - order(b) || a.id.localeCompare(b.id));
+  return [...tracks.values()].sort((a, b) => order(a) - order(b) || a.id.localeCompare(b.id, 'en', { numeric: true }));
 }
 
 /** A module's state at `time`: its last change at or before it; 'ok' before any. A destroyed module stays destroyed. */
@@ -431,7 +433,9 @@ export interface WeaponRow {
 }
 
 export interface AttackerRow {
+  /** Their name, '' where the events name none; `person` is their track then, -1 for none. */
   key: string;
+  person: number;
   vehicle: string;
   count: number;
   amount: number | null;
@@ -454,6 +458,9 @@ export interface DamageSummary {
   modulesDestroyed: number;
 }
 
+/** A flight recording's label of one life, `Viper (F-16C_50) #1903`: the same pilot had one a life, and was as many enemies. */
+const plainName = (label: string) => label.replace(/\s*\([^()]*\) #[0-9a-f]+$/i, '');
+
 const add = (a: number | null, b: number | null): number | null => (b === null ? a : (a ?? 0) + b);
 
 /**
@@ -461,8 +468,9 @@ const add = (a: number | null, b: number | null): number | null => (b === null ?
  * what). Works on any list: a life's, a unit's, every unit of one type over
  * many matches, damage taken or dealt. Each list sorted most first.
  * `side` 'dealt' groups by the unit hit rather than the attacker.
+ * `trackName`: what a track is called, where the events name it only now and then.
  */
-export function summarise(events: readonly DamageEvent[], side: 'taken' | 'dealt' = 'taken'): DamageSummary {
+export function summarise(events: readonly DamageEvent[], side: 'taken' | 'dealt' = 'taken', trackName: (person: number) => string = () => ''): DamageSummary {
   const kinds = new Map<DamageKind, KindRow>();
   const parts = new Map<string, PartRow & { kindSet: Set<DamageKind> }>();
   const who = new Map<string, AttackerRow & { weaponMap: Map<string, WeaponRow> }>();
@@ -471,6 +479,18 @@ export function summarise(events: readonly DamageEvent[], side: 'taken' | 'dealt
   let recordedKinds = 0;
   let modulesDamaged = 0;
   let modulesDestroyed = 0;
+  // One enemy, one line: a file names the shooter in one event and gives only their ship or track in the next.
+  const nameOf = new Map<number, string>();
+  const vehiclesOf = new Map<string, Set<string>>();
+  const person = (e: DamageEvent) => (side === 'taken' ? e.attackerPerson : e.victimPerson);
+  const named = (e: DamageEvent) => plainName(side === 'taken' ? e.attacker : e.victim) || nameOf.get(person(e)) || (person(e) >= 0 ? plainName(trackName(person(e))) : '');
+  const whoOf = (e: DamageEvent) => named(e) || (person(e) >= 0 ? `\u0001${person(e)}` : '');
+  for (const e of events) if (person(e) >= 0 && named(e)) nameOf.set(person(e), named(e));
+  for (const e of events) {
+    const v = side === 'taken' ? e.attackerVehicle : e.victimVehicle;
+    const w = whoOf(e);
+    if (v && w) vehiclesOf.set(w, (vehiclesOf.get(w) ?? new Set()).add(v));
+  }
   for (const e of events) {
     total = add(total, e.amount);
     if (isOverTime(e.kind)) overTimeTotal = add(overTimeTotal, e.amount);
@@ -488,11 +508,12 @@ export function summarise(events: readonly DamageEvent[], side: 'taken' | 'dealt
     p.count++;
     p.amount = add(p.amount, e.amount);
     p.kindSet.add(e.kind);
-    const name = side === 'taken' ? e.attacker : e.victim;
-    const vehicle = side === 'taken' ? e.attackerVehicle : e.victimVehicle;
-    const whoKey = name || vehicle ? `${name}\u0000${vehicle}` : '';
+    const name = named(e);
+    const only = vehiclesOf.get(whoOf(e));
+    const vehicle = (side === 'taken' ? e.attackerVehicle : e.victimVehicle) || (only?.size === 1 ? [...only][0] : '');
+    const whoKey = whoOf(e) || vehicle ? `${whoOf(e)}\u0000${vehicle}` : '';
     let a = who.get(whoKey);
-    if (!a) who.set(whoKey, (a = { key: name, vehicle, count: 0, amount: null, weapons: [], weaponMap: new Map() }));
+    if (!a) who.set(whoKey, (a = { key: name, person: person(e), vehicle, count: 0, amount: null, weapons: [], weaponMap: new Map() }));
     a.count++;
     a.amount = add(a.amount, e.amount);
     const wKey = e.ammo || e.weapon || (isOverTime(e.kind) ? e.kind : '');

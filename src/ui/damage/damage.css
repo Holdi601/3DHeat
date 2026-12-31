@@ -1,11 +1,12 @@
 /* The damage overview of a picked unit (Match replay): a window at the right of the view. */
 .dmg-window {
   position: absolute;
-  top: 12px;
+  /* Under the toolbar, whose right half it covered on a small screen. */
+  top: 58px;
   right: 12px;
   width: 380px;
   max-width: calc(100% - 24px);
-  max-height: calc(100% - 96px);
+  max-height: calc(100% - 142px);
   z-index: var(--z-panel);
   display: flex;
   flex-direction: column;
@@ -18,6 +19,11 @@
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   pointer-events: auto;
+}
+/* The new layout has its tools at the side. */
+.app.docks .dmg-window {
+  top: 12px;
+  max-height: calc(100% - 96px);
 }
 .dmg-head {
   display: flex;

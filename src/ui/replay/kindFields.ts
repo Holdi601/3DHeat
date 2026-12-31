@@ -14,6 +14,7 @@
 import type { Dataset } from '../../state/types';
 import { t } from '../../i18n';
 import { personRows } from '../../data/flight';
+import { rideAt, ridersSoon } from '../../data/riders';
 import { unitsPerMetreOf } from '../../data/worldUnits';
 import { aimSoon, type AimNow } from '../../figures/aim';
 import { catalogItem } from '../../figures/unitcatalog';
@@ -21,6 +22,7 @@ import { hitsHeld, hitsOf, penetrated, type HitSet, type VehicleHit } from '../.
 import { figureOfVehicle } from '../../vehicle/scene';
 import { namesOf, packUnitOf, platesOf, platesOfHits } from '../../vehicle/plates';
 import { rowReader } from '../../data/packed';
+import { damageLogReady, hitsUpTo } from '../../damage/read';
 
 export type Domain = 'air' | 'ground' | 'sea' | 'person';
 
@@ -283,8 +285,8 @@ function upTo(list: VehicleHit[] | undefined, time: number): VehicleHit[] {
 }
 
 /** The words for a count of hits and how many of them went through: "12 · 4 through". */
-function hitCount(hits: VehicleHit[]): string {
-  if (!hits.length) return '0';
+function hitCount(hits: VehicleHit[], atLeast: number): string {
+  if (!hits.length) return String(atLeast);
   let through = 0;
   let known = 0;
   for (const h of hits) {
@@ -293,7 +295,8 @@ function hitCount(hits: VehicleHit[]): string {
     known++;
     if (p) through++;
   }
-  return known ? t('replay.vehicle.hits', { n: hits.length, through }) : String(hits.length);
+  const n = Math.max(atLeast, hits.length);
+  return known ? t('replay.vehicle.hits', { n, through }) : String(n);
 }
 
 /** A round's game name made readable: "125mm_3bm46" as "125mm 3bm46". */
@@ -364,14 +367,20 @@ export function vehicleFieldText(c: VehicleFieldContext, id: string): string {
     case 'hitsTaken':
     case 'hitsDealt':
     case 'lastPlate': {
+      // The damage window's count, where it knows more than the marks: a file without the place of each hit has none of
+      // those, and the card said 0 beside a window full of hits.
+      const log = damageLogReady(d);
+      const known = log && id !== 'lastPlate' ? hitsUpTo(log, person, time, id === 'hitsTaken' ? 'taken' : 'dealt') : 0;
       // The hits as worked out for the replay's marks: never worked out here, in a frame.
-      if (hitsHeld(d) < 0) return '';
+      if (hitsHeld(d) < 0) return known ? String(known) : '';
       const set = hitsOf(d);
       const ix = hitIndexOf(set);
       const key = hitKeyOf(d, person);
-      if (id === 'hitsDealt') return hitCount(upTo(ix.dealt.get(key), time));
+      // Still being read (a long match): no count yet is not "0".
+      if (!log && id !== 'lastPlate' && !(id === 'hitsTaken' ? ix.taken : ix.dealt).get(key)) return '';
+      if (id === 'hitsDealt') return hitCount(upTo(ix.dealt.get(key), time), known);
       const taken = upTo(ix.taken.get(key), time);
-      if (id === 'hitsTaken') return hitCount(taken);
+      if (id === 'hitsTaken') return hitCount(taken, known);
       const last = taken[taken.length - 1];
       return last ? plateText(set, last) : '';
     }
@@ -396,5 +405,18 @@ function plateText(set: HitSet, h: VehicleHit): string {
       return p.mm !== null ? t('replay.vehicle.plate', { name, mm: Math.round(p.mm), what }) : `${name} · ${what}`;
     }
   }
-  return what;
+  // Without the plate there is no armour to name: "Armour struck last: Killing shot" said nothing.
+  return '';
+}
+
+/**
+ * What a person is at `t` for their card: where the file has no track for the vehicle itself (Squad), who drives it is
+ * the vehicle meanwhile - a helicopter's values in the helicopter - and somebody on foot before and after.
+ */
+export function domainAt(d: Dataset, person: number, t: number): Domain {
+  const riders = ridersSoon(d);
+  if (!riders?.byRider.get(person)?.some((r) => r.vehicle < 0 && r.key)) return domainOf(d, person);
+  const ride = rideAt(riders, person, t);
+  if (!ride?.moves) return 'person';
+  return domainOfWord(ride.type) ?? domainOfWord(catalogItem(ride.name)?.domain ?? '') ?? 'ground';
 }

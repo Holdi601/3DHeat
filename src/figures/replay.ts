@@ -48,6 +48,8 @@ import { figureFor, heroColumnName, HERO_COLUMN } from './match';
 import { SWING_MACH } from './specs/swing';
 import { classify, Domain, isEffectDomain, noseOnFlight, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
 import { deadAt, deadSince, deathsSoon, type Deaths } from '../data/deaths';
+import { rideAt, ridersSoon, seatIn, type Riders } from '../data/riders';
+import { ridePlace } from './ridePlace';
 import { ACTION, climbArms, climbPhase, gaitWord, itemAway, movingFigure, packRigOf, poseWord, reachBits, speedQ, stanceWord, WEAPON, type TeamTint } from './personRig';
 import { heldItemsFor, type HeldItems } from './heldItems';
 import { ZIPLINE_COLUMNS, CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
@@ -943,9 +945,43 @@ export class FigureReplay {
   private framePeople: PersonMotions | null = null;
   /** Everybody stands and glides (`ui/peopleMove.ts` off). */
   private frameStill = false;
+  /** The person being drawn sits in a vehicle (`data/riders.ts`): low and still, whatever way they are carried. */
+  private sits = false;
+  private frameRiders: Riders | null = null;
+  /** The box each person has this frame, where anybody rides. */
+  private readonly boxOf = new Map<number, number>();
+  private readonly seatAt: Vec3 = [0, 0, 0];
   private readonly now = personNow();
   /** A row's posture alone, while its person is still being worked out (`personMotion.ts`). */
   private posture: PostureColumns | null | undefined;
+
+  /**
+   * Where the person of `row` sits in the vehicle they ride, by the vehicle as it is on show this frame: its own box, or
+   * that of the one who drives it where only they have its places (Squad). Null: on foot, or the vehicle is not on show.
+   */
+  private seatNow(d: Dataset, row: number, cubes: Float32Array, rows: Int32Array, o: FigureReplayOptions): { at: Vec3; yaw: number } | null {
+    const riders = this.frameRiders;
+    if (!riders || row < 0 || !d.personId || o.time === undefined) return null;
+    const p = d.personId[row];
+    const ride = rideAt(riders, p, o.time, o.session ?? -1);
+    if (!ride?.key) return null;
+    const { carrier, nth } = seatIn(riders, ride, o.time);
+    const box = this.boxOf.get(carrier);
+    if (box === undefined || rows[box] < 0) return null;
+    const kind = this.kindOf(d, rows[box]);
+    if (!kind || CATALOG[kind]?.domain === 'person') return null;
+    const t = this.templateSoon(kind);
+    if (!t) return null;
+    const c = box * CUBE_STRIDE;
+    const ex = o.exact && o.exact.length >= (box + 1) * 3 ? o.exact : null;
+    const at = ex ? [ex[box * 3], ex[box * 3 + 1], ex[box * 3 + 2]] : [cubes[c], cubes[c + 1], cubes[c + 2]];
+    const yaw = cubes[c + 6];
+    const fr = poseFrame({ x: at[0], y: at[1], z: at[2], yaw: Math.PI - yaw, pitch: 0, roll: 0 });
+    const i = this.boxOf.get(p)!;
+    const own = ride.moves ? (o.exact && o.exact.length >= (i + 1) * 3 ? [o.exact[i * 3], o.exact[i * 3 + 1], o.exact[i * 3 + 2]] : [cubes[i * CUBE_STRIDE], cubes[i * CUBE_STRIDE + 1], cubes[i * CUBE_STRIDE + 2]]) : null;
+    ridePlace({ o: at, f: fr.f, r: fr.r, min: t.min, max: t.max, scale: o.scale }, own, nth, this.seatAt);
+    return { at: this.seatAt, yaw };
+  }
 
   /** Whether the person of the last `personWords` has just thrown what their row still names. */
   private thrown = false;
@@ -981,6 +1017,7 @@ export class FigureReplay {
       prog = Math.min(1, Math.max(0, (time - since) / FALL_S));
       prog = prog * prog * (3 - 2 * prog);
     } else [act, prog] = actionAt(this.frameActions, id, time);
+    if (this.sits && !dead) return [gaitWord(0, 0), poseWord(tint, 0, 0, ACTION.weapon, WEAPON.low / 63), stanceWord(1, false, 0, 0)];
     if (this.frameStill && !dead) return [gaitWord(0, 0), poseWord(tint, 0, pitch, 0, 0), stanceWord(0, false, 0, 0)];
     const own = this.framePeople?.everyRowOf(id) ?? null;
     const items = beside ? this.heldItems(d) : null;
@@ -1052,10 +1089,10 @@ export class FigureReplay {
     const zip = every && !this.frameStill ? changeAt(d.time!, every, at, ARMS_S, (r) => (this.zipCol!(r) > 0 ? 1 : 0)) : null;
     const poses = clipPoses(clips.set, {
       time,
-      speed: track && !this.frameStill ? track.at(at, fr.o[0] / units, fr.o[2] / units, this.now).speed / big : 0,
+      speed: track && !this.frameStill && !this.sits ? track.at(at, fr.o[0] / units, fr.o[2] / units, this.now).speed / big : 0,
       gone: track ? track.goneAt(at) / big : 0,
-      low: track && !this.frameStill ? Math.min(1, this.now.level) : 0,
-      flat: track && !this.frameStill ? Math.max(0, this.now.level - 1) : 0,
+      low: this.sits ? 1 : track && !this.frameStill ? Math.min(1, this.now.level) : 0,
+      flat: track && !this.frameStill && !this.sits ? Math.max(0, this.now.level - 1) : 0,
       zip: zip ? (zip.now ? zip.share : zip.before ? 1 - zip.share : 0) : 0,
       dead: since,
       actions: actionsAbout(this.frameClips?.get(id), time),
@@ -1136,7 +1173,7 @@ export class FigureReplay {
     const z = far ? NaN : fr.o[2] / units;
     const yaw = Math.atan2(fr.f[0], -fr.f[2]);
     const dead = this.frameDeaths?.any ? deadSince(this.frameDeaths, id, time) : NaN;
-    const key = `${this.poserOf(own.poser)}|${t}|${far ? '' : `${x}|${z}|${yaw}|${row}`}|${dead}|${big}|${this.frameStill}`;
+    const key = `${this.poserOf(own.poser)}|${t}|${far ? '' : `${x}|${z}|${yaw}|${row}`}|${dead}|${big}|${this.frameStill}|${this.sits}`;
     if (slot.key !== key) {
       const s = this.person;
       track!.at(t, x, z, yaw, dead, big, s);
@@ -1145,9 +1182,14 @@ export class FigureReplay {
         s.hold = s.held = 'ready';
         if (!Number.isFinite(dead)) s.down = NaN;
       }
+      if (this.sits && !Number.isFinite(dead)) {
+        s.speed = s.lean = s.feet = s.turning = 0;
+        s.level = 1;
+        s.down = NaN;
+      }
       s.person = id;
       s.pitch = 0;
-      if (aim) {
+      if (aim && !this.sits) {
         aim.at(row, time, aimNow);
         if (Number.isFinite(aimNow.pitch)) s.pitch = aimNow.pitch;
       }
@@ -1425,6 +1467,9 @@ export class FigureReplay {
     this.frameClips = o.time !== undefined && d.personId && anyClips() ? clipActionsSoon(d, abilityFacts) : null;
     this.frameTint = teamTintLevel();
     this.frameStill = !peopleMove();
+    this.frameRiders = o.time !== undefined && d.personId ? ridersSoon(d) : null;
+    this.boxOf.clear();
+    if (this.frameRiders?.byRider.size) for (let i = 0; i < count; i++) if (rows[i] >= 0) this.boxOf.set(d.personId![rows[i]], i);
     this.said = !this.tactical && d.time && d.personId && this.names.length ? saidRowsSoon(d, this.names) : null;
     for (let i = 0; i < count; i++) {
       const c = i * CUBE_STRIDE;
@@ -1491,7 +1536,11 @@ export class FigureReplay {
         continue;
       }
       let yaw = cubes[c + 6];
-      if (!d.yaw && row >= 0 && d.personId) {
+      // Sitting in a vehicle on show: inside it, facing as it does.
+      const seat = CATALOG[kind!]?.domain === 'person' ? this.seatNow(d, row, cubes, rows, o) : null;
+      this.sits = !!seat;
+      if (seat) yaw = seat.yaw;
+      if (!d.yaw && !seat && row >= 0 && d.personId) {
         // No heading in the data: the way the figure last moved.
         const p = d.personId[row];
         const seen = this.lastSeen.get(p);
@@ -1522,7 +1571,8 @@ export class FigureReplay {
       let scale = o.scale;
       if (o.minPixels && o.minPixels > 0 && o.pixelSize && !(look && look.trueSize)) {
         const need = (o.minPixels * o.pixelSize(cubes[c], cubes[c + 1], cubes[c + 2])) / longest(t);
-        if (need > scale) scale = need;
+        // One in a vehicle never larger than the vehicle they are in.
+        if (need > scale && !seat) scale = need;
       }
       if (row >= 0 && d.personId) {
         this.drawnScale.set(d.personId[row], scale / Math.max(1e-9, o.scale));
@@ -1537,9 +1587,9 @@ export class FigureReplay {
       const air = t.anchor === 'centre';
       let fr: Frame3;
       const ex = o.exact && o.exact.length >= (i + 1) * 3 ? o.exact : null;
-      const px = ex ? ex[i * 3] : cubes[c];
-      const py = ex ? ex[i * 3 + 1] : cubes[c + 1];
-      const pz = ex ? ex[i * 3 + 2] : cubes[c + 2];
+      const px = seat ? seat.at[0] : ex ? ex[i * 3] : cubes[c];
+      const py = seat ? seat.at[1] : ex ? ex[i * 3 + 1] : cubes[c + 1];
+      const pz = seat ? seat.at[2] : ex ? ex[i * 3 + 2] : cubes[c + 2];
       if (air && o.poses && o.posed && o.posed[i]) {
         fr = frameOfQuat(o.poses.subarray(i * 4, i * 4 + 4), [px, py, pz]);
       } else {

@@ -39,7 +39,7 @@ describe('what killed a unit, in one sentence', () => {
     expect(say(d, 'B', 61)).toBe('What killed you: Ammunition, Turret hit by Alpha (tank a), with 3BM60, from 1200 m, 4 s after the first hit');
     expect(say(d, 'B', 61, false)).toMatch(/^What killed it: Ammunition/);
     await setLanguage('de');
-    expect(say(d, 'B', 61)).toBe('Das hat dich erwischt: Munition, Turm getroffen von Alpha (tank a), mit 3BM60, aus 1200 m, 4 s nach dem ersten Treffer');
+    expect(say(d, 'B', 61)).toBe('Das hat dich erwischt: Munition, Turm getroffen von Alpha (tank a), durch 3BM60, aus 1200 m, 4 s nach dem ersten Treffer');
     await setLanguage('en');
   });
 
@@ -158,7 +158,7 @@ describe('fires and floods', () => {
     expect(burnsOf(log.events, log.notes).map((b) => [b.kind, partLabel(b.part), b.t0, b.t1, b.died, b.by, b.amount])).toEqual([
       ['fire', 'Bow', 10, 30, false, '', 420],
       ['fire', 'Stern', 11, 20, false, 'Tango', 50],
-      ['flooding', 'Rear', 12, 41, true, 'Tango', 800],
+      ['flooding', 'Rear half', 12, 41, true, 'Tango', 800],
     ]);
   });
 });

@@ -8,6 +8,27 @@ import { prettyVehicle, vehicleWords } from './units';
 /** Damage without a shot: said by what it was, and by whom where the file says so. */
 const BY_KIND = ['fire', 'flooding', 'ram', 'ammo_rack'] as const;
 
+/** A weapon or round in words: Squad's damage classes as what they mean, any other by its own name. */
+export function weaponWords(id: string): string {
+  if (/kinetic_?damagetype/i.test(id)) return t('damage.weapon.kinetic');
+  if (/damagetype_?collision/i.test(id)) return t('damage.weapon.collision');
+  if (/^sqburningdamage/i.test(id)) return t('damage.kind.fire');
+  // War Thunder's belts as the game writes them: `ap_i` is AP-I, `he_frag_i_t` HE-FRAG-I-T.
+  if (/^(ap|he|hef|apds|apcr|apc|sap|i|t)(_(ap|he|frag|fs|cr|c|bc|ds|sap|hc|i|t))+$/.test(id)) return id.toUpperCase().replace(/_/g, '-');
+  // World of Warships' own words, and War Thunder's long names of its rounds, in the reader's language.
+  const ship = /^(main_gun|secondary_gun|torpedo|aircraft|bomb|rocket|depth_charge)$/.exec(id);
+  if (ship) return t(`damage.weapon.${ship[1]}`);
+  if (/ (shell|bullet|round)$/i.test(id)) {
+    if (/smoke/i.test(id)) return t('damage.weapon.smokeRound');
+    if (/shaped|high[- ]explosive[- ]anti[- ]tank/i.test(id)) return t('damage.weapon.heat');
+    if (/sabot|composite/i.test(id)) return t('damage.weapon.sabot');
+    if (/armou?r[- ]piercing/i.test(id)) return t(/incendiary/i.test(id) ? 'damage.weapon.apIncendiary' : 'damage.weapon.kinetic');
+    if (/high[- ]explosive|fragmentation/i.test(id)) return t('damage.weapon.explosive');
+    if (/incendiary/i.test(id)) return t('damage.weapon.incendiary');
+  }
+  return prettyVehicle(id);
+}
+
 /** A killer as a sentence names them: the player with the vehicle, else the vehicle; Dota's `hero_warlock` as words. */
 export function whoText(name: string, vehicle: string): string {
   const n = name.replace(/^(npc_dota_)?hero_(\w)/, (_, _p, c: string) => c.toUpperCase()).replace(/_(?=[a-z])/g, /^(npc_dota_)?hero_/.test(name) ? ' ' : '_');
@@ -25,7 +46,7 @@ export function killedText(k: KilledBy | null, own: boolean, nameOf: (person: nu
   const parts = partsInWords(k.parts, 3);
   const who = k.self ? '' : nameOf(k.byPerson, k.by, k.byVehicle);
   const kind = (BY_KIND as readonly string[]).includes(k.kind) ? k.kind : '';
-  const ammo = k.ammo ? prettyVehicle(k.ammo) : k.kind === 'torpedo' ? t('damage.kind.torpedo') : '';
+  const ammo = k.ammo ? weaponWords(k.ammo) : k.kind === 'torpedo' ? t('damage.kind.torpedo') : '';
   let head: string;
   let withAmmo = !!ammo;
   if (k.self) head = t('damage.killed.self');

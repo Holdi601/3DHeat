@@ -321,9 +321,13 @@
 .unit-card .uc-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  /* The buttons go under the name before they squeeze it: five of them left one letter of it. */
+  flex-wrap: wrap;
+  gap: 3px 6px;
 }
 .unit-card .uc-head b {
+  flex: 1 1 110px;
+  min-width: 0;
   color: var(--text);
   font-size: 12px;
   font-weight: 600;
@@ -334,6 +338,7 @@
 .unit-card .uc-actions {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
   gap: 3px;
 }
 .unit-card .uc-actions button {
@@ -373,6 +378,27 @@
 .unit-card .uc-grid b {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+/* Who sits in it, or what the person sits in and with whom. */
+.unit-card .uc-aboard {
+  margin-bottom: 3px;
+  padding-left: 6px;
+  border-left: 3px solid var(--accent);
+}
+.unit-card .uc-aboard ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 1px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.unit-card .uc-aboard li {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.unit-card .uc-aboard small {
+  color: var(--text-dim);
 }
 .unit-card .uc-killed:empty,
 .unit-card .uc-parts:empty {
