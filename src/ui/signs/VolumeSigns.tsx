@@ -248,8 +248,7 @@ export function VolumeSigns() {
   function place(): void {
     if (!engine || !root.current) return;
     if (labelsWanted()) labelsFromScreen('signs', root.current, engine.canvas, true);
-    const w = root.current.clientWidth;
-    const h = root.current.clientHeight;
+    const [w, h] = engine.viewSize();
     const on = (p: { x: number; y: number } | null, m = 40) => !!p && p.x > -m && p.y > -m && p.x < w + m && p.y < h + m;
     // The buttons, at their corners.
     for (const v of shown) {

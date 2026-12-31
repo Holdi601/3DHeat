@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * The replay's overlays read no element's size or place in their frame callbacks (`useAnimationFrame`): a read there
+ * The page's overlays read no element's size or place in their frame callbacks (`useAnimationFrame`): a read there
  * makes the browser lay out the whole page whenever React has just changed it - 200 ms of the frame the Match tab
  * opened in with 17 War Thunder matches at 4K (the labels' overlay reading its own size). Sizes come from a
- * ResizeObserver; the hover card, measured only while a person points at a unit, is the one read left (and a colour
+ * ResizeObserver, those over the whole view from `engine.viewSize()`; the hover card, measured only while a person points at a unit, is the one read left (and a colour
  * read once).
  */
 const READ = /\b(clientWidth|clientHeight|getBoundingClientRect|offsetWidth|offsetHeight|offsetTop|offsetLeft|getComputedStyle)\b/;
@@ -28,13 +28,13 @@ function frameBodies(src: string): string[] {
   return out;
 }
 
-describe('layout reads in the replay overlays', () => {
-  const dir = __dirname;
-  const files = readdirSync(dir).filter((f) => f.endsWith('.tsx'));
+describe('layout reads in the overlays', () => {
+  const dir = join(__dirname, '..');
+  const files = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => f.endsWith('.tsx') && !f.includes('.test.'));
 
   it('finds the frame callbacks', () => {
     const n = files.reduce((a, f) => a + frameBodies(readFileSync(join(dir, f), 'utf8')).length, 0);
-    expect(n).toBeGreaterThanOrEqual(3);
+    expect(n).toBeGreaterThanOrEqual(20);
   });
 
   it('none in a frame callback but the hovered card', () => {
@@ -48,5 +48,13 @@ describe('layout reads in the replay overlays', () => {
       }
     }
     expect(bad).toEqual([]);
+  });
+
+  it('none in what the signs do each frame, called from their callback', () => {
+    const src = readFileSync(join(dir, 'signs', 'VolumeSigns.tsx'), 'utf8').replace(/\r/g, '');
+    const at = src.indexOf('  function place(): void {');
+    const body = src.slice(at, src.indexOf('\n  }\n', at));
+    expect(body.length).toBeGreaterThan(500);
+    expect(body.split('\n').filter((l) => READ.test(l))).toEqual([]);
   });
 });

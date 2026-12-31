@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { num, t, useLang } from '../i18n';
 import { formatPoint, worldToData } from '../render/pose';
 import { labelsFrom, labelsWanted } from '../session/videoLabels';
@@ -20,6 +20,7 @@ import { noteHere } from './notes/actions';
 import { heatToAnalysis } from './notes/from';
 import { dataKey } from '../notes/anchors';
 import { nativeLabels } from '../render/native/labels/layer';
+import { watchRect } from '../render/native/watchRect';
 import { CloseX } from './shell/wayBack';
 
 /**
@@ -49,6 +50,19 @@ export function PickCard() {
   const ring = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
 
+  const marked = !!engine && !!pick?.point;
+  /** Where the column the ring sits in starts on the canvas: read as it may change, never in the frame. */
+  const column = useRef({ x: 0, y: 0 });
+  useEffect(() => {
+    const hud = marked ? ring.current?.parentElement : null;
+    if (!hud) return;
+    const read = () => {
+      column.current = { x: hud.offsetLeft, y: hud.offsetTop };
+    };
+    read();
+    return watchRect(hud, read);
+  }, [marked, pick?.kind]);
+
   // The ring follows the point as the camera moves, without React.
   useAnimationFrame(() => {
     const el = ring.current;
@@ -62,12 +76,9 @@ export function PickCard() {
     }
     el.style.display = '';
     // Canvas pixels, less where the column it sits in starts on the canvas.
-    const hud = el.parentElement;
-    const ox = hud?.offsetLeft ?? 0;
-    const oy = hud?.offsetTop ?? 0;
-    el.style.transform = `translate(${at.x - ox - 9}px, ${at.y - oy - 9}px)`;
+    el.style.transform = `translate(${at.x - column.current.x - 9}px, ${at.y - column.current.y - 9}px)`;
     if (p) nativeLabels.anchor(el, p.x, p.y, p.z);
-  }, !!engine && !!pick?.point);
+  }, marked);
 
   if (!pick) return null;
   const close = () => engine?.inspector.clear();

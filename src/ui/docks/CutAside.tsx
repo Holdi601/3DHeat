@@ -82,7 +82,8 @@ function SideHandle({ place }: { place: CutPlace }) {
     const { side } = useStore.getState().slice;
     if (!engine || !side) return;
     const y = ground(place);
-    const mid = engine.planeAt(engine.canvas.clientWidth / 2, engine.canvas.clientHeight / 2, y) ?? engine.cameraPose().position;
+    const [w, h] = engine.viewSize();
+    const mid = engine.planeAt(w / 2, h / 2, y) ?? engine.cameraPose().position;
     const p = handleOf(side, mid);
     at.current = { x: p.x, y, z: p.z };
     stand(engine, el.current, p, y);

@@ -47,6 +47,19 @@ const AIR = new Set(['fighter', 'attack', 'bomber', 'otherAir', 'helicopter']);
 const SIZE_AIR = 16;
 const SIZE_GROUND = 8;
 
+/** Each caption's width with the words it was read for: read as they change, not each frame (a read lays the page out). */
+const captionWidths = new WeakMap<HTMLElement, { words: string; w: number }>();
+function captionWidth(tag: HTMLElement): number {
+  const box = tag.firstElementChild as HTMLElement | null;
+  if (!box) return 200;
+  const words = box.textContent ?? '';
+  const known = captionWidths.get(box);
+  if (known && known.words === words && known.w > 0) return known.w;
+  const w = box.offsetWidth;
+  captionWidths.set(box, { words, w });
+  return w;
+}
+
 /** The kill being shown at `now`: the next one to come, or the one just done, or the last. */
 export function beatAt(beats: Beat[], now: number): number {
   for (let i = 0; i < beats.length; i++) if (beats[i].time >= now - BEAT_HOLD) return i;
@@ -174,9 +187,7 @@ export function CasterCinema() {
       setPhase(next);
     }
 
-    const canvas = engine.canvas;
-    const W = canvas.clientWidth;
-    const H = canvas.clientHeight;
+    const [W, H] = engine.viewSize();
     const cur = engine.cameraPose();
     const tNow = performance.now();
     const dt = Math.min(0.1, Math.max(0, (tNow - d.t) / 1000));
@@ -332,7 +343,7 @@ export function CasterCinema() {
         if (tag.style.display === 'none') tag.style.display = '';
         if (role === 'cap') {
           // Beside the ring, on the side with room: the replay's own label of the unit is above it, the subtitle below.
-          const w = tag.firstElementChild ? (tag.firstElementChild as HTMLElement).offsetWidth : 200;
+          const w = captionWidth(tag);
           const right = mk.x + mk.r + 14 + w <= W - 8 || mk.x - mk.r - 14 - w < 8;
           const x = right ? Math.min(W - 8 - w, mk.x + mk.r + 14) : Math.max(8, mk.x - mk.r - 14 - w);
           const y = Math.max(60, Math.min(H - 200, mk.y - 24));

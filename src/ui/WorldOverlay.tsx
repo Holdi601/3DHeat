@@ -105,8 +105,7 @@ export function WorldOverlay() {
       host.appendChild(el);
       nodes.current.push(el);
     }
-    const w = host.clientWidth;
-    const h = host.clientHeight;
+    const [w, h] = engine.viewSize();
     nodes.current.forEach((el, i) => {
       const s = shown[i];
       const p = s ? engine.project(s.l.x, s.l.y, s.l.z) : null;

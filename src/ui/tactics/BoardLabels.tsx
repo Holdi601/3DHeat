@@ -52,8 +52,7 @@ export function BoardLabels() {
     applyLive(poses, at.step);
     const scale = Math.max(0.05, s.plan.figureScale);
     // Every place first, then every write: a read of the layout between writes would lay the page out each time.
-    const w = engine.canvas.clientWidth;
-    const h = engine.canvas.clientHeight;
+    const [w, h] = engine.viewSize();
     const out = shown.current;
     out.length = labels.length;
     let n = 0;
