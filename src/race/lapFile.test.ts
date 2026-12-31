@@ -14,7 +14,9 @@ const laps = (): LapTrace[] => [
     ...syntheticLap(DEMO_CARS[1], { offset: 1.2 }, 'b'),
     game: 'another-game',
     meta: { slip: 'physical', surface: 'loose' },
-    car: { id: 'car_7', name: 'Örtlicher Wagen 日本', class: 'S1', pi: 801 },
+    car: { id: 'car_7', name: 'Örtlicher Wagen 日本', driver: 'Fahrerin Ö', class: 'S1', pi: 801 },
+    number: 7,
+    place: 2,
   },
 ];
 

@@ -4,7 +4,7 @@
  * which the session's view names the reference, the focus and the hidden laps.
  *
  * A gzip member of `H3DLAPS1`, a little-endian uint32 header length, the header as UTF-8 JSON
- * (`{version: 1, frame: "right-handed", laps: [{id, game, track, car, seconds, complete, count, meta, source, coach, channels: [name, ...]}]}`),
+ * (`{version: 1, frame: "right-handed", laps: [{id, game, track, car, seconds, number, place, complete, count, meta, source, coach, channels: [name, ...]}]}`),
  * then each lap's channels in that order: `count` float32 each, their bytes sorted by place (all first bytes, all
  * second bytes, ...), which gzip packs far better than the numbers as they are.
  */
@@ -67,7 +67,7 @@ export async function encodeLaps(laps: readonly LapTrace[]): Promise<Uint8Array>
   const header = {
     version: 1,
     frame: FRAME_MARK,
-    laps: laps.map((l) => ({ id: l.id, game: l.game, track: l.track, car: l.car, seconds: l.seconds, complete: l.complete, count: l.count, meta: l.meta, source: l.source, coach: l.coach, channels: Object.keys(l.channels).filter((n) => l.channels[n].length === l.count) })),
+    laps: laps.map((l) => ({ id: l.id, game: l.game, track: l.track, car: l.car, seconds: l.seconds, number: l.number, place: l.place, complete: l.complete, count: l.count, meta: l.meta, source: l.source, coach: l.coach, channels: Object.keys(l.channels).filter((n) => l.channels[n].length === l.count) })),
   };
   const head = new TextEncoder().encode(JSON.stringify(header));
   const size = header.laps.reduce((n, l) => n + l.count * l.channels.length * 4, 0);
@@ -95,7 +95,7 @@ const clean = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o
 
 function carOf(v: unknown): CarInfo {
   const c = (v ?? {}) as Record<string, unknown>;
-  return clean({ ordinal: number(c.ordinal), id: text(c.id, 200), name: text(c.name, 200), class: text(c.class, 20), pi: number(c.pi), drivetrain: text(c.drivetrain, 20), peakKw: number(c.peakKw) });
+  return clean({ ordinal: number(c.ordinal), id: text(c.id, 200), name: text(c.name, 200), driver: text(c.driver, 200), class: text(c.class, 20), pi: number(c.pi), drivetrain: text(c.drivetrain, 20), peakKw: number(c.peakKw) });
 }
 function metaOf(v: unknown): LapMeta | undefined {
   if (!v || typeof v !== 'object') return undefined;
@@ -155,8 +155,9 @@ export async function decodeLaps(data: Uint8Array): Promise<LapTrace[]> {
     const coach = sharedCoach(l.coach);
     const track = text(l.track, 200);
     const meta = metaOf(l.meta);
+    const nth = clean({ number: number(l.number), place: number(l.place) });
     const source = text(l.source, 200) ?? '';
-    out.push({ id, label: source, source, game: text(l.game, 100) ?? 'unknown', ...(track ? { track } : {}), car: carOf(l.car), seconds: number(l.seconds) ?? channels.time[count - 1], complete: l.complete === true, channels, count, ...(meta ? { meta } : {}), ...(coach ? { coach } : {}) });
+    out.push({ id, label: source, source, game: text(l.game, 100) ?? 'unknown', ...(track ? { track } : {}), car: carOf(l.car), seconds: number(l.seconds) ?? channels.time[count - 1], ...nth, complete: l.complete === true, channels, count, ...(meta ? { meta } : {}), ...(coach ? { coach } : {}) });
   }
   return out;
 }
