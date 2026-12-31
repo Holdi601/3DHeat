@@ -4,6 +4,7 @@
  * ticked by themselves; a level or a game's models are never offered.
  */
 
+import { rawAnswer } from '../data/native/rawAnswer';
 import { listReports } from '../crash/reports';
 import { reportFacts } from '../crash/capture';
 import { scrubReport, scrubRules } from '../crash/report';
@@ -182,7 +183,7 @@ export async function itemsOf(list: Content[], topic: string, words: string): Pr
   const dump = on.find((c) => c.id === 'dump');
   if (dump) {
     for (let i = 0; i < 2; i++) {
-      const b = (await tauri()!.invoke('report_dump', { index: i }).catch(() => null)) as ArrayBuffer | null;
+      const b = rawAnswer(await tauri()!.invoke('report_dump', { index: i }).catch(() => null)) as ArrayBuffer | null;
       if (b) items.push({ path: `crash/page-${i + 1}.dmp`, data: new Blob([b]) });
     }
   }

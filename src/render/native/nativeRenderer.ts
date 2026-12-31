@@ -63,6 +63,7 @@ import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, 
 import { KeptTrails } from './keptTrails';
 import { watchRect } from './watchRect';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
+import { rawAnswer } from '../../data/native/rawAnswer';
 import { AGAIN, frameLost, GoneFlight, WorldFlight } from './packetLoss';
 import { INSTANCE_STRIDE, MESH_STRIDE, type FigureMesh } from '../../figures/instances';
 import { gpuEvictions, noteDrawn, releaseUndrawn } from '../../figures/meshBudget';
@@ -2278,7 +2279,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
   async readHeatField(maxSamples: number, allChannels = false): Promise<Float32Array | null> {
     try {
       // The field of the frame just sent, as the web engine reads the frame it has just submitted.
-      const got = (await this.invoke('viewport_read_heat', { max: allChannels ? 0 : Math.max(1, maxSamples), after: this.sentSeq })) as ArrayBuffer;
+      const got = rawAnswer(await this.invoke('viewport_read_heat', { max: allChannels ? 0 : Math.max(1, maxSamples), after: this.sentSeq }));
       return got && got.byteLength >= 4 ? new Float32Array(got) : null;
     } catch {
       return null;
@@ -2295,7 +2296,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
       // into the page's own array and given back at once.
       const shared = sharedAvailable() ? CAPTURE_SHARED_IDS + ++this.captures : null;
       if (shared !== null) prepareShared();
-      const got = (await this.invoke('viewport_capture', { after: this.sentSeq, shared })) as ArrayBuffer;
+      const got = rawAnswer(await this.invoke('viewport_capture', { after: this.sentSeq, shared }));
       const u = new Uint32Array(got, 0, 2);
       if (shared === null || got.byteLength > 8) return { width: u[0], height: u[1], rgba: new Uint8Array(got, 8) };
       const buf = await takeShared(shared, 10_000);

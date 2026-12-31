@@ -4,6 +4,8 @@
  * and IndexedDB for the ZIPs.
  */
 
+import { rawAnswer } from '../data/native/rawAnswer';
+
 interface Tauri {
   invoke(cmd: string, args?: unknown, options?: { headers?: Record<string, string> }): Promise<unknown>;
 }
@@ -59,7 +61,7 @@ export async function readZip(id: string, from: number, len: number): Promise<Bl
   if (!t) return ((await zips('readonly', (s) => s.get(id))) as Blob | undefined)?.slice(from, from + len) ?? null;
   const out: ArrayBuffer[] = [];
   for (let at = from; at < from + len; at += PIECE) {
-    const b = (await t.invoke('reports_zip_read', { id, from: at, len: Math.min(PIECE, from + len - at) }).catch(() => null)) as ArrayBuffer | null;
+    const b = rawAnswer(await t.invoke('reports_zip_read', { id, from: at, len: Math.min(PIECE, from + len - at) }).catch(() => null)) as ArrayBuffer | null;
     if (!b) return null;
     out.push(b);
   }
