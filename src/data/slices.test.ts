@@ -219,6 +219,60 @@ describe('work between frames', () => {
     expect(ground.steps).toBe(60);
   });
 
+  it('a panel somebody waits for gets on in frames whose own jobs spend it all: milliseconds at a turn, not one tiny step', () => {
+    const loop = frames();
+    sliceBudget.ms = 4;
+    let over = false;
+    const small = (done: { steps: number }) =>
+      (function* (): SliceJob<void> {
+        while (!over) {
+          const end = performance.now() + 0.05;
+          while (performance.now() < end) {
+            /* a step's work */
+          }
+          done.steps++;
+          yield;
+        }
+      })();
+    const tiny = { steps: 0 };
+    void soon(() => small(tiny), {});
+    const hidden = { steps: 0 };
+    void inFrames(small(hidden));
+    loop.frame();
+    // Every frame's engine jobs take the whole budget from here on, for half a second.
+    const engine = (function* (): SliceJob<void> {
+      for (;;) yield;
+    })();
+    const before = tiny.steps;
+    let turns = 0;
+    const until = performance.now() + 500;
+    let asked: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => asked.push(f));
+    loop.frame();
+    while (performance.now() < until) {
+      sliceFrame();
+      runSlice(engine);
+      const had = tiny.steps;
+      const now = asked;
+      asked = [];
+      for (const f of now) f(performance.now());
+      if (tiny.steps > had) turns++;
+      expect(tiny.steps - had).toBeLessThanOrEqual(3 / 0.05 + 1);
+    }
+    expect(turns).toBeGreaterThan(2);
+    expect((tiny.steps - before) / turns).toBeGreaterThan(5);
+    expect(hidden.steps).toBe(0);
+    // Nothing is left in the queue for the next test.
+    over = true;
+    for (let n = 0; inFramesPending() && n < 50; n++) {
+      sliceFrame();
+      const now = asked;
+      asked = [];
+      for (const f of now) f(performance.now());
+    }
+    expect(inFramesPending()).toBe(0);
+  });
+
   it('tells the asker of a job that failed, and goes on with the ones behind it', async () => {
     const loop = frames();
     sliceBudget.ms = 4;

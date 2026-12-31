@@ -95,8 +95,11 @@ export const WAIT = 2;
 /** A job: yields at its checkpoints, `FRESH` before a big step it cannot split, `WAIT` while it waits. */
 export type SliceJob<T> = Generator<void | typeof FRESH | typeof WAIT, T, void>;
 
-/** Runs `g` for what is left of this frame's budget: its value when done, else `undefined` (more next frame). */
-export function runSlice<T>(g: SliceJob<T>): { value: T } | undefined {
+/**
+ * Runs `g` for what is left of this frame's budget: its value when done, else `undefined` (more next frame).
+ * `atLeast`: milliseconds it goes on whatever the budget.
+ */
+export function runSlice<T>(g: SliceJob<T>, atLeast = 0): { value: T } | undefined {
   if (sliceBudget.ms === Infinity) {
     for (;;) {
       const r = g.next();
@@ -110,7 +113,7 @@ export function runSlice<T>(g: SliceJob<T>): { value: T } | undefined {
     windowStart = now;
     spent = 0;
   }
-  const end = Math.min(now + Math.max(0, budget() - spent), frameDriven ? windowStart + FRAME_WORK_MS : Infinity);
+  const end = Math.max(now + atLeast, Math.min(now + Math.max(0, budget() - spent), frameDriven ? windowStart + FRAME_WORK_MS : Infinity));
   let t = now;
   // One step at least a frame, so a job always moves on.
   for (;;) {
@@ -246,6 +249,11 @@ let pumping = false;
 let lastQueuedStep = -Infinity;
 /** Milliseconds a queued job waits at most while the frames' jobs spend the whole budget. */
 const STARVED_MS = 100;
+/**
+ * What a panel's job gets then, ms: not one step, however small. A step is a fraction of a millisecond, and 600 of
+ * them at ten a second kept the damage window of a big Arma mission at "Reading the damage" for a minute.
+ */
+const SHOWN_MS = 3;
 
 /**
  * Runs the queued jobs in what the frame's budget leaves. Asked for by the frame after the engine's own (its
@@ -255,7 +263,8 @@ const STARVED_MS = 100;
 function pump(): void {
   pumping = false;
   const now = performance.now();
-  if (sliceLeft(now) <= 0 && now - lastQueuedStep < STARVED_MS) {
+  const starved = now - lastQueuedStep >= STARVED_MS;
+  if (sliceLeft(now) <= 0 && !starved) {
     schedule();
     return;
   }
@@ -263,7 +272,7 @@ function pump(): void {
     const job = queued[0];
     let r: { value: unknown } | undefined;
     try {
-      r = runSlice(job.g);
+      r = runSlice(job.g, starved && job.shown ? SHOWN_MS : 0);
     } catch (e) {
       // Its asker is told, and the jobs behind it go on.
       queued.splice(queued.indexOf(job), 1);

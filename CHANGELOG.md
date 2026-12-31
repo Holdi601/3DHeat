@@ -7,6 +7,7 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 - **Suspicious play, the newest CS2 matches:** a shot fired right after being hit no longer counts as going elsewhere than the view. With 3DHeat-CS2 1.15.0 the newest matches are checked for silent aim and fake angles again; convert them again for it.
 - **Who sits in the vehicle:** a vehicle's card lists the people in it with their seats, a person's card says what they sit in and with whom; click a name to go there. Arma 3 (the file names no seats), Squad and, with the next converter, Arma Reforger. Who rides is drawn in the vehicle and no longer runs beside it at 90 km/h.
 - **Damage window, plainer:** hits, fires and floods are counted apart (*83 hits, 5 fires, 1 flood*), one enemy is one line, equal modules share a line, and parts, rounds and vehicles have the names people use. Squad shows fires and how much each hit took.
+- **Big Arma 3 missions:** the **Damage** window of a mission with millions of moments no longer stays at *Reading the damage* for a minute.
 - **Arma Reforger, vehicles that were hit:** each hit and each repair counted as a short death of the vehicle. Now only its end does.
 - **Unit card:** the name is readable at every width, values a recording does not hold are left out instead of shown as a dash, a Squad soldier's card names the vehicle they are in now.
 - **App, a map that stayed invisible:** in the app's own 3D view, a map that was ready only after the heat had settled showed nothing until you moved the view. It appears by itself now.
