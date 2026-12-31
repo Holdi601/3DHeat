@@ -27,9 +27,9 @@ Without such a tool, or in a plain browser, there is no button. A lap that was n
 1. Open the **Race analysis** tab.
 2. Press **Load lap files…** and pick your lap **and** the simulation's file, together or one after the other.
 3. The simulated lap is in the list as a lap of its own, driven by "Simulation". It drives along as a ghost, and the charts compare its speed with yours. From a whole session, the lap it was made for is picked by itself.
-4. Press **Analyse** and read **Best possible lap (simulated)** from the top. Every line is one corner. The three with the most time come first, **Show all corners** opens the rest. Click a line: the cars line up before the corner and drive through it.
+4. Press **Analyse** and read **Best possible lap (simulated)** from the top. Every line is one corner. The three where another lap gained the most come first, **Show all corners** opens the rest. Click a line: the cars line up before the corner and drive through it.
 
-Load several laps of the same car, not only one: where another lap was faster through the corner, the line says what was different there, for example *Lap 4 was 0.45 s faster here, with the brakes on 8 m later, 5 km/h more at the slowest point and full throttle 20 m earlier.*
+Load several laps of the same car, not only one: where another lap was faster through the corner, the line says what was different there, for example *Lap 4 was 0.45 s faster here, with the brakes on 8 m later, 5 km/h more at the slowest point and full throttle 20 m earlier.* Below it is what its line did: *turned in 10 m later and 1.5 m further out at the slowest point.* One more lap already helps; with only one lap loaded the list says so.
 
 ## What it tells you
 
@@ -38,8 +38,9 @@ Load several laps of the same car, not only one: where another lap was faster th
 | the big number | the time between your lap and the best lap |
 | **driving** | what you would gain on your own line by using more of the car's grip |
 | **line** | what a better line adds |
-| **Measured** | another loaded lap of the same car was faster here: by how much, and what it did differently with the brakes, the slowest point, the throttle and the speed on the way out. Both laps were really driven |
-| **Calculated** | the simulation's next step: one change in one corner, and what it gives. It is much smaller than the whole gap, so that you can really drive it on the next lap. "already worked in corner 6" means you did the same there |
+| **Measured** | another loaded lap of the same car was faster here: by how much, and what it did differently with the brakes, the slowest point, the throttle, the speed on the way out and the line. Both laps were really driven |
+| **Rule of thumb** | no other loaded lap was faster here, so there is only what is right in most corners: more speed at the slowest point, then full throttle earlier |
+| **Calculated only** (opened) | the simulation's next step: one change in one corner, and what it gives. It is much smaller than the whole gap, so that you can really drive it on the next lap. "already worked in corner 6" means you did the same there |
 | **How sure** (opened) | which recorded lap came closest to the simulated one in this corner. A corner nobody has driven nearly that fast is marked as not very sure |
 | **On paper** (opened) | what the car's physics would allow beyond that. No recorded driver has shown it, so it is not counted |
 | **The recording does not say …** | what is not known about your lap, such as the setup or the fuel, and how far that can move the best lap. A corner where this matters says so when you open it, and counts as less sure |
@@ -48,7 +49,19 @@ Load several laps of the same car, not only one: where another lap was faster th
 
 A rally stage works the same way: the run from the start to the finish takes the place of the lap.
 
-**Which to follow first?** The measured line. Tried on five circuits (13 corners) with the simulation shown only the slower laps of a driver: the three corners it named held 78 % of the time the held-back fast laps really gained. Where a known lap was faster with more speed at the slowest point, the fast laps had more there too in 9 of 9 corners; for the throttle it was 8 of 10. What the simulation says about the line could not be confirmed that way.
+**Which to follow first?** The measured line. It was checked like this: the simulation and the list saw only a driver's slower laps, and what they said was compared with the fast laps of the same driver, which were held back. The list was set up on 22 groups of laps (one driver, one car, one circuit) and then checked once on 40 others, each with another car or another circuit (four of them driven by a computer):
+
+| Checked on the 40 groups kept out | Result |
+|---|---|
+| The first three corners, with one more lap loaded | 93 % of the most time any three corners held |
+| The first three corners, with a single lap | 83 % (picked at random: 49 %) |
+| Another lap was faster with more speed at the slowest point | the fast laps had more there too in 89 % of the corners |
+| ... with full throttle earlier | 85 % |
+| ... with the brakes on later | 79 % |
+| ... turned in earlier or later | 88 % |
+| ... drove further in or out | 77 % |
+
+The simulation's own next step did not do better than the rule of thumb on the first 22 groups: right in 75 % of the corners against 83 %. That is why it is only in the opened row.
 
 Corners are judged whole: from the first braking for a corner to the first braking for the next one. A corner braked late and left slowly is one result, not a good and a bad one.
 
@@ -65,7 +78,7 @@ An ordinary `heat3d-lap` file ([file formats](race-loading-laps.md#file-formats)
 | `best`, `paper` | seconds of the best lap, and of the car's lap with all its grip |
 | `laps` | every lap it was checked against: `name`, `level` (how good the driver is, in words), `seconds` |
 | `corners` | one entry per corner, see below |
-| `order` | corner numbers, biggest next step first |
+| `order` | corner numbers that have a next step, the most time to the best lap first |
 | `unsure` | what the recording does not say: `missing`, a list of `kind` (`setup`, `setupGuessed`, `fuel`, `tyres`: how warm they were, `compound`: which ones were fitted, `crew`: the weight of the people on board, `trackGrip`, `air`, `driver`, `car`: a car not checked against fast drivers yet, `parts`: parts of the car the simulation leaves out, with `parts` one or more of `hybrid`, `drs`, `movingWings`, `wet`: a wet road, slower only, `damage`: not counted, without a number, `ownLaps`: worked out from recorded laps alone, `gap`: the recorder lost a piece of the lap, with `corners` the numbers of the corners left out, without a number) and `seconds` (how far it can move the best lap) |
 | `influences` | optional: what the car carried or drove on that cost the best lap time, worked out with the game's own values. Each has `inflId` (`fuel`, `tyre-temp`, `tyre-pressure`, `track-grip`), `inflSeconds`, and `inflLevel` (litres) for fuel or `inflFactor` (0.97 = 3 % less grip) for the others. `inflChecked: true` only when real laps confirmed the size of the time; without it the line says "Calculated, not checked against real laps" |
 | `setup` | `known` (whether the driven setup was known), `from` (`given`, `guessed`: the one saved last before the drive, `standard`), `gain` in seconds, `changes`: `kind` (`wing`, `antiRollFront`, `antiRollRear`, `brakeBias`, `finalDrive`), `from`, `to`, `unit` |

@@ -5,7 +5,7 @@
  */
 
 import { create } from 'zustand';
-import { formatLength } from '../units/format';
+import { formatIn, formatLength } from '../units/format';
 import { setMarkedText } from '../i18n';
 import { lengthArg as markLength, reword, speedArg as markSpeed } from '../units/inText';
 import { DEFAULT_UNIT_SETTINGS, toAltitude, readUnitSettings, resolveUnits, type Quantity, type UnitPrefs, type UnitPreset, type UnitSettings } from '../units/units';
@@ -88,6 +88,16 @@ setMarkedText((text) => reword(text, unitPrefs()));
 /** A speed (m/s) for a sentence: in the viewer's unit, its unit word put right where the sentence has one (`units/inText.ts`). */
 export function speedArg(ms: number, digits = 0): string {
   return markSpeed(ms, unitPrefs(), digits);
+}
+
+/** A speed (m/s) with its unit, for a sentence that has no unit word of its own. */
+export function speedSaid(ms: number, digits = 0): string {
+  return formatIn('speed', ms, unitPrefs(), digits);
+}
+
+/** A length (metres) with its unit, as `speedSaid`. */
+export function lengthSaid(m: number, digits = 0): string {
+  return formatIn('length', m, unitPrefs(), digits);
 }
 
 /** A length (metres) for a sentence, as `speedArg`. */

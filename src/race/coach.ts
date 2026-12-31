@@ -8,7 +8,7 @@
  */
 
 import { num, t } from '../i18n';
-import { lengthArg, speedArg } from '../state/unitsStore';
+import { lengthSaid, speedSaid } from '../state/unitsStore';
 import type { Alignment } from './align';
 import type { LapTrace } from './lap';
 
@@ -220,18 +220,18 @@ export function stepSentence(c: Coach, k: CoachCorner): string {
   let text: string;
   switch (ch.kind) {
     case 'brakeLater':
-      text = t('race.ui.coach.step.brakeLater', { ...at, distance: lengthArg(ch.metres) });
+      text = t('race.ui.coach.step.brakeLater', { ...at, distance: lengthSaid(ch.metres) });
       break;
     case 'carrySpeed':
-      text = t('race.ui.coach.step.carrySpeed', { ...at, speed: speedArg(ch.kmh / 3.6) });
+      text = t('race.ui.coach.step.carrySpeed', { ...at, speed: speedSaid(ch.kmh / 3.6) });
       break;
     case 'driveOut':
-      text = t('race.ui.coach.step.driveOut', { ...at, speed: speedArg(ch.kmh / 3.6) });
+      text = t('race.ui.coach.step.driveOut', { ...at, speed: speedSaid(ch.kmh / 3.6) });
       break;
     case 'line': {
       // the one place where the line is furthest off says it plainest
       const [where, by] = ([['turnIn', ch.turnIn], ['middle', ch.middle], ['exit', ch.exit]] as const).reduce((a, b) => (Math.abs(b[1]) > Math.abs(a[1]) ? b : a));
-      text = t('race.ui.coach.step.line', { ...at, distance: lengthArg(Math.abs(by), 1), where, side: by > 0 ? 'out' : 'in' });
+      text = t('race.ui.coach.step.line', { ...at, distance: lengthSaid(Math.abs(by), 1), where, side: by > 0 ? 'out' : 'in' });
     }
   }
   return n.shownIn && n.shownIn !== k.corner ? `${text} ${t('race.ui.coach.step.shown', { name, corner: n.shownIn })}` : text;

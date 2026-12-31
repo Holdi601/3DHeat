@@ -35,13 +35,19 @@ it('a best lap learned from laps alone says so', () => {
 describe('a corner of the simulated best lap', () => {
   it('puts what a driven lap shows first and keeps measured and calculated apart', () => {
     const k = corner({ next: { change: { kind: 'brakeLater', metres: 8 }, gain: 0.15 } });
-    const row = (over: { quicker?: string; basis?: boolean }) => renderToStaticMarkup(<CornerRow coach={coach} k={k} rank={1} top={1} open={false} onOpen={() => {}} {...over} />);
-    const measured = row({ quicker: 'Corner 1: lap 4 was 0.45 s faster here.', basis: true });
+    const row = (over: { quicker?: string; gain?: number; basis?: boolean }) => renderToStaticMarkup(<CornerRow coach={coach} k={k} rank={1} top={1} open={false} onOpen={() => {}} {...over} />);
+    const measured = row({ quicker: 'Corner 1: lap 4 was 0.45 s faster here.', gain: 0.45, basis: true });
+    // The number beside a row is the one it is sorted by.
+    expect(measured).toMatch(/0\.45 s<\/span>.*measured<\/span>/);
+    expect(measured).not.toContain('0.40 s');
+    expect(row({ basis: true })).toMatch(/0\.40 s<\/span>.*calculated<\/span>/);
     expect(measured.indexOf('lap 4 was')).toBeLessThan(measured.indexOf('Measured:'));
-    expect(measured.indexOf('Measured:')).toBeLessThan(measured.indexOf('Calculated, on top of that: Corner 1: brake'));
-    expect(row({ basis: true })).toContain('Calculated: no other loaded lap of this car was faster here.');
-    // No recorded lap to go by: nothing is said about one.
-    expect(row({})).not.toContain('Calculated');
+    expect(measured).not.toContain('Rule of thumb');
+    // Nothing driven to go by: the simple rule, which the simulation's own step did not beat on laps held back.
+    expect(row({ basis: true })).toMatch(/Corner 1: carry more speed at the slowest point.*Rule of thumb.*No other loaded lap/);
+    expect(row({})).toContain('The recorded lap is not loaded');
+    for (const h of [measured, row({ basis: true })]) expect(h).not.toContain('Calculated only');
+    expect(html(k)).toContain('Calculated only, no better than the rule of thumb when checked: Corner 1: brake 8 m later than in Ann&#x27;s lap, worth 0.15 s.');
   });
 
   it('splits its time into driving and line once opened', () => {
