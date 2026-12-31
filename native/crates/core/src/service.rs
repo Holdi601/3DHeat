@@ -65,11 +65,20 @@ pub struct Access {
     /// Name files by path on this machine. The app's own window may; a client of
     /// the server from elsewhere may not, and names only files the host shared.
     pub paths: bool,
+    /// The page load that asks (`Core::page_opened`): what it makes here goes with it. 0: not told, kept until closed.
+    pub page: u64,
 }
 
 impl Access {
-    pub const OWNER: Access = Access { paths: true };
-    pub const REMOTE: Access = Access { paths: false };
+    pub const OWNER: Access = Access { paths: true, page: 0 };
+    pub const REMOTE: Access = Access { paths: false, page: 0 };
+}
+
+/// What a page load holds here, by handle or token: none of it can be asked for again once that page is gone.
+#[derive(Default)]
+struct PageHeld {
+    handles: Vec<u64>,
+    builds: Vec<String>,
 }
 
 pub struct Core {
@@ -97,6 +106,8 @@ pub struct Core {
     hits: Mutex<HashMap<u64, crate::hits::HitStore>>,
     /// "Find what stands out" under way (`search.rs`).
     pub searches: crate::search::Searches,
+    /// The page loads there are now, and what each holds (`page_opened`, `page_gone`).
+    pages: Mutex<HashMap<u64, PageHeld>>,
 }
 
 /// A build of blocks nobody added to for this long is given up (a load whose page went away).
@@ -125,6 +136,68 @@ impl Core {
             builds: Mutex::new(HashMap::new()),
             hits: Mutex::new(HashMap::new()),
             searches: Default::default(),
+            pages: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// A page was loaded: its number, for `Access::page`.
+    pub fn page_opened(&self) -> u64 {
+        let page = self.next.fetch_add(1, Ordering::Relaxed);
+        self.pages.lock().unwrap().insert(page, PageHeld::default());
+        page
+    }
+
+    /// That page is gone (reloaded, crashed, its window closed) and gave nothing back: its datasets, chunks, hits and
+    /// half-read builds go here. A dataset of gigabytes stayed until the app ended, beside the new page's.
+    pub fn page_gone(&self, page: u64) {
+        let Some(held) = self.pages.lock().unwrap().remove(&page) else { return };
+        for h in held.handles {
+            self.close(h);
+        }
+        for t in &held.builds {
+            self.builds.lock().unwrap().remove(t);
+        }
+    }
+
+    pub fn page_known(&self, page: u64) -> bool {
+        self.pages.lock().unwrap().contains_key(&page)
+    }
+
+    fn close(&self, handle: u64) {
+        self.datasets.lock().unwrap().remove(&handle);
+        self.built.lock().unwrap().remove(&handle);
+        self.chunk_sets.lock().unwrap().remove(&handle);
+        self.hits.lock().unwrap().remove(&handle);
+        self.searches.closed(handle);
+    }
+
+    /// Notes what an answer left here for `page`; for a page gone meanwhile it goes at once.
+    fn hold_for(&self, page: u64, begun: Option<String>, answer: &Body) {
+        if page == 0 {
+            return;
+        }
+        let handle = match answer {
+            Body::DatasetInfo(d) => d.handle,
+            Body::DatasetBuilt(d) => d.handle,
+            Body::ChunkSet(c) => c.handle,
+            Body::HitStoreInfo(h) => h.handle,
+            _ => 0,
+        };
+        if handle == 0 && begun.is_none() {
+            return;
+        }
+        if let Some(held) = self.pages.lock().unwrap().get_mut(&page) {
+            if handle != 0 && !held.handles.contains(&handle) {
+                held.handles.push(handle);
+            }
+            held.builds.extend(begun);
+            return;
+        }
+        if handle != 0 {
+            self.close(handle);
+        }
+        if let Some(t) = begun {
+            self.builds.lock().unwrap().remove(&t);
         }
     }
 
@@ -186,8 +259,15 @@ impl Core {
         };
         let id = env.id;
         let mut payload = Payload::default();
+        let begun = match &env.body {
+            Some(Body::BeginBuild(b)) => Some(b.token.clone()),
+            _ => None,
+        };
         let body = match self.dispatch(env.body, data, &mut payload, access, shown) {
-            Ok(b) => b,
+            Ok(b) => {
+                self.hold_for(access.page, begun, &b);
+                b
+            }
             Err(e) => {
                 payload = Payload::default();
                 let code = if e.downcast_ref::<Unsupported>().is_some() {
@@ -230,10 +310,10 @@ impl Core {
             }
             Body::OpenDataset(o) => self.open_dataset(o, access)?,
             Body::CloseDataset(c) => {
-                self.datasets.lock().unwrap().remove(&c.handle);
-                self.built.lock().unwrap().remove(&c.handle);
-                self.chunk_sets.lock().unwrap().remove(&c.handle);
-                self.searches.closed(c.handle);
+                self.close(c.handle);
+                if let Some(held) = self.pages.lock().unwrap().get_mut(&access.page) {
+                    held.handles.retain(|&h| h != c.handle);
+                }
                 Body::Closed(v1::Closed {})
             }
             Body::ReadColumns(r) => self.read_columns(r, out, access)?,
@@ -255,8 +335,16 @@ impl Core {
             Body::ShareUpload(r) => self.share_upload(r, access)?,
             Body::AppendBlock(r) => self.append_block(r, data)?,
             Body::ScanCsvBlock(r) => self.scan_csv_block(r, data, access)?,
-            Body::FinishBuild(r) => self.finish_build(r)?,
+            Body::FinishBuild(r) => {
+                if let Some(held) = self.pages.lock().unwrap().get_mut(&access.page) {
+                    held.builds.retain(|t| *t != r.token);
+                }
+                self.finish_build(r)?
+            }
             Body::DropBuild(r) => {
+                if let Some(held) = self.pages.lock().unwrap().get_mut(&access.page) {
+                    held.builds.retain(|t| *t != r.token);
+                }
                 self.builds.lock().unwrap().remove(&r.token);
                 Body::Closed(v1::Closed {})
             }

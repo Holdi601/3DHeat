@@ -91,6 +91,7 @@ import { onStageCover, stageCovered } from './stageCover';
 import { nativeLabels, nativeLabelsWanted } from './labels/layer';
 import { INLINE_BYTES, KeptPoints, RUN_FLOATS, colourRuns, samePoints, splitArray } from './keptArrays';
 import { PERSON_STRIDE } from '../peopleThrough';
+import { PAGE_LOAD } from '../../data/native/pageLoad';
 import { FRAME, FrameChannel, SHOW, channelWanted, type Body } from './frameChannel';
 
 interface Tauri {
@@ -285,8 +286,6 @@ const POSE_SLICE = 0xfffffffc;
 const FRAME_FAILURES_LOST = 30;
 /** The last viewport being stopped (`dispose`): the next start waits for it. */
 let stopping: Promise<unknown> = Promise.resolve();
-/** This page load, to the viewport (`viewport_start`). */
-const PAGE_LOAD = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 function clampU16(v: number): number {
   return v < 0 ? 0 : v > 65535 ? 65535 : (v + 0.5) | 0;

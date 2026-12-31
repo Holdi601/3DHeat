@@ -43,7 +43,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{ConnectInfo, DefaultBodyLimit, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -103,10 +103,19 @@ pub fn data_router(core: Arc<Core>, owner_key: Option<String>, cors: bool) -> Ro
     r
 }
 
-async fn frame(State(s): State<Shared>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, body: Bytes) -> Response {
-    let Some(access) = s.access(peer, &headers) else {
+/// `?page=`: the app window's page load that asks (`Core::page_opened`; `core.ts`).
+#[derive(serde::Deserialize)]
+struct Asker {
+    page: Option<u64>,
+}
+
+async fn frame(State(s): State<Shared>, ConnectInfo(peer): ConnectInfo<SocketAddr>, Query(asker): Query<Asker>, headers: HeaderMap, body: Bytes) -> Response {
+    let Some(mut access) = s.access(peer, &headers) else {
         return StatusCode::FORBIDDEN.into_response();
     };
+    if access.paths {
+        access.page = asker.page.unwrap_or(0);
+    }
     let core = s.core.clone();
     // A session's member: the heat the session shows now, as its gateway names it; none named, none shown.
     let shown: Option<Vec<String>> = (s.remote && !access.paths)

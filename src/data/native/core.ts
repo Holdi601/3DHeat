@@ -21,11 +21,14 @@ import {
   type Buffer as PayloadBuffer,
   type Envelope,
 } from './gen/heat3d/v1/heat3d_pb';
+import { PAGE_LOAD } from './pageLoad';
 
 /** Where the core answers, and the key that makes a request the owner's. */
 export interface CoreEndpoint {
   url: string;
   key: string;
+  /** This page load's number in the core: what it leaves there goes when the page does (reloaded, crashed, closed). */
+  page?: number;
   /** A session member's token: the host's core through the session's gateway, with a member's rights. */
   bearer?: string;
 }
@@ -45,8 +48,8 @@ let endpoint: Promise<CoreEndpoint> | null = null;
  */
 export function coreEndpoint(): Promise<CoreEndpoint> {
   endpoint ??= (async () => {
-    const tauri = (globalThis as unknown as { __TAURI_INTERNALS__?: { invoke(cmd: string): Promise<unknown> } }).__TAURI_INTERNALS__;
-    const got = (await tauri?.invoke('core_endpoint').catch(() => null)) as CoreEndpoint | null | undefined;
+    const tauri = (globalThis as unknown as { __TAURI_INTERNALS__?: { invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown> } }).__TAURI_INTERNALS__;
+    const got = (await tauri?.invoke('core_endpoint', { page: PAGE_LOAD }).catch(() => null)) as CoreEndpoint | null | undefined;
     return got?.url ? got : { url: schemeUrl(), key: '' };
   })();
   return endpoint;
@@ -103,7 +106,7 @@ export async function call<C extends NonNullable<Body['case']>>(at: CoreEndpoint
     const headers: Record<string, string> = { 'content-type': 'text/plain' };
     if (at.key) headers['x-heat3d-key'] = at.key;
     if (at.bearer) headers.authorization = `Bearer ${at.bearer}`;
-    res = await fetch(at.url, { method: 'POST', body: req, headers });
+    res = await fetch(at.page ? `${at.url}?page=${at.page}` : at.url, { method: 'POST', body: req, headers });
   } catch (err) {
     // No core at this address (or none reachable from here): the caller reads the file itself.
     throw new NativeError(ErrorCode.IO, `native core not reachable: ${err instanceof Error ? err.message : String(err)}`);

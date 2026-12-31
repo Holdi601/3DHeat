@@ -65,6 +65,9 @@ use tauri::Manager;
 struct Endpoint {
     url: String,
     key: String,
+    /// The number of the page load that asked (`Pages`), for its requests to the core.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    page: Option<u64>,
 }
 
 /// A folder picker (the Library's, the levels folder's: `title` in the page's language): a folder's path, or none when cancelled.
@@ -204,9 +207,49 @@ async fn open_viewer(app: tauri::AppHandle, base: tauri::State<'_, ViewerBase>, 
     Ok(())
 }
 
+/// Each window's page load now: the name it gave itself, and its number in the core (`Core::page_opened`).
+#[derive(Default)]
+pub(crate) struct Pages(std::sync::Mutex<std::collections::HashMap<String, (String, u64)>>);
+
+impl Pages {
+    /// The number of the window's page load `load`: a new load ends the one before it, whose data nobody can ask for.
+    fn of(&self, core: &Core, label: &str, load: String) -> u64 {
+        let mut all = self.0.lock().unwrap();
+        if let Some((l, page)) = all.get(label) {
+            if *l == load {
+                return *page;
+            }
+        }
+        let page = core.page_opened();
+        let before = all.insert(label.to_owned(), (load, page));
+        drop(all);
+        if let Some((_, before)) = before {
+            core.page_gone(before);
+        }
+        page
+    }
+
+    fn closed(&self, core: &Core, label: &str) {
+        let page = self.0.lock().unwrap().remove(label);
+        if let Some((_, page)) = page {
+            core.page_gone(page);
+        }
+    }
+}
+
+/// The window was closed: what its page held in the core goes with it.
+pub(crate) fn window_gone(window: &tauri::Window) {
+    if let (Some(pages), Some(base)) = (window.try_state::<Pages>(), window.try_state::<ViewerBase>()) {
+        pages.closed(&base.core, window.label());
+    }
+}
+
+/// `page`: this page load's own name (`pageLoad.ts`).
 #[tauri::command]
-fn core_endpoint(endpoint: tauri::State<'_, Option<Endpoint>>) -> Option<Endpoint> {
-    endpoint.inner().clone()
+fn core_endpoint(window: tauri::WebviewWindow, endpoint: tauri::State<'_, Option<Endpoint>>, pages: tauri::State<'_, Pages>, base: tauri::State<'_, ViewerBase>, page: Option<String>) -> Option<Endpoint> {
+    let mut e = endpoint.inner().clone()?;
+    e.page = page.map(|load| pages.of(&base.core, window.label(), load));
+    Some(e)
 }
 
 pub(crate) fn random_key() -> String {
@@ -264,6 +307,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::State::default())
         .manage(viewport::Viewports::default())
+        .manage(Pages::default())
         .invoke_handler(ipc_stats::counted(tauri::generate_handler![
             core_endpoint,
             ai::ai_here,
@@ -366,7 +410,7 @@ fn main() {
             let addr = tauri::async_runtime::block_on(heat3d_server::spawn_local_levels(core.clone(), web.clone(), key.clone(), library, levels, Some(keep_port)))
                 .map_err(|e| crash::native_error("error", "app: the window's core server did not start (the heat3d scheme is used)", &format!("{e:#}")))
                 .ok();
-            app.manage(addr.map(|a| Endpoint { url: format!("http://{a}/v1"), key }));
+            app.manage(addr.map(|a| Endpoint { url: format!("http://{a}/v1"), key, page: None }));
             let served = match (addr, &web) {
                 (Some(a), Some(_)) => Some(format!("http://{a}/")),
                 _ => None,
@@ -467,4 +511,24 @@ fn main() {
 
 fn tokio_runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("a Tokio runtime")
+}
+
+#[cfg(test)]
+mod page_tests {
+    use super::{Core, Pages};
+
+    // A reload (or a page whose renderer died) and a closed window left their whole load in the core until the app ended.
+    #[test]
+    fn a_new_page_load_ends_the_one_before_it_in_its_window_only() {
+        let (core, pages) = (Core::new(), Pages::default());
+        let first = pages.of(&core, "main", "a".into());
+        assert_eq!(pages.of(&core, "main", "a".into()), first, "the same page asking twice");
+        let other = pages.of(&core, "viewer-1", "b".into());
+        let second = pages.of(&core, "main", "c".into());
+        assert!(first != second && other != first && other != second);
+        assert!(!core.page_known(first));
+        assert!(core.page_known(second) && core.page_known(other));
+        pages.closed(&core, "viewer-1");
+        assert!(!core.page_known(other) && core.page_known(second));
+    }
 }

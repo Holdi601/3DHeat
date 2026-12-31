@@ -121,6 +121,9 @@ pub fn attach(window: &WebviewWindow) {
                 }
                 crate::viewport::closed(&w);
             }
+            if let tauri::WindowEvent::Destroyed = e {
+                crate::window_gone(&w);
+            }
         });
     }
     #[cfg(not(target_os = "linux"))]

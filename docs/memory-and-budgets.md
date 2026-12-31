@@ -191,6 +191,8 @@ The desktop app is bound by the machine only: its memory, its graphics card and 
 
 One level is in memory at a time: opening another lets the one before go, in the page, in its workers and on the graphics card. A level picked by hand stays drawn until the next one is read, so for that moment both are held. What stays from earlier levels is small: the library's list of names, and compiled shaders.
 
+**Reloading the page or closing a window of the app.** The core belongs to the whole app, not to one window. When a page is reloaded, starts again after a crash, or its window is closed, the core lets go of the matches, hits and half-read loads that page had asked for; the other windows keep theirs.
+
 ## For developers
 
 ### Levels one after the other
