@@ -149,6 +149,12 @@ export class ModelLoader {
           if (this.indexWorker === worker) this.indexWorker = null;
           return;
         }
+        // The index could not be made: the level stays without one, and the worker's memory comes back.
+        if (holder && msg.kind === 'error') {
+          worker.terminate();
+          if (this.indexWorker === worker) this.indexWorker = null;
+          return;
+        }
         if (!this.active || msg.id !== this.active.id) return;
         if (msg.kind === 'progress') {
           this.active.onProgress?.({ label: say(msg.label), fraction: msg.fraction });
@@ -216,11 +222,14 @@ export class ModelLoader {
         }
       };
       worker.onerror = (ev) => {
-        const done = this.active;
-        this.active = null;
         worker.terminate();
         if (this.worker === worker) this.worker = null;
-        done?.reject(new Error(ev.message || say(message('data.modelLoader.crashed'))));
+        if (this.indexWorker === worker) this.indexWorker = null;
+        // A worker at its level's index is done with its load: the load running now is another's.
+        if (this.active?.id !== id) return;
+        const done = this.active;
+        this.active = null;
+        done.reject(new Error(ev.message || say(message('data.modelLoader.crashed'))));
       };
       worker.postMessage({ id, file, targetTriangles, overrides, ...(only ? { only } : {}), ...(this.atlasMax ? { atlasMax: this.atlasMax } : {}), ...(surfaces ? { surfaces } : {}), ...(sameShapeAs ? { sameShapeAs } : {}) } satisfies ModelRequest);
     });
