@@ -161,4 +161,27 @@ describe('the rows a story is told from', () => {
     for (let r = 0; r < ds.count; r++) seen.set(ds.personId![r], [seen.get(ds.personId![r])?.[0] ?? r, r]);
     for (const [a, b] of seen.values()) expect(rows.has(a) && rows.has(b)).toBe(true);
   });
+
+  it('hold a death early in the second match of somebody who died late in the first', () => {
+    // One person, a row a second, no kill rows: dead from 300 s to the end of the first match, 100-120 s in the second.
+    const each = 400, n = 2 * each;
+    const dead = (r: number) => (r < each ? r >= 300 : r - each >= 100 && r - each < 120);
+    const base = synthMatches({ matches: 1, seed: 9 });
+    const ds = {
+      ...base,
+      count: n,
+      personLabels: ['a'],
+      personId: new Uint32Array(n),
+      teamId: new Uint32Array(n),
+      sessionLabels: ['1', '2'],
+      sessionId: Uint32Array.from({ length: n }, (_, r) => (r < each ? 0 : 1)),
+      time: Float32Array.from({ length: n }, (_, r) => r % each),
+      attrs: [
+        { name: CANON.event, kind: 'category', min: 0, max: 0, categories: ['position'], data: new Uint32Array(n) },
+        { name: 'alive', kind: 'number', min: 0, max: 1, data: Float32Array.from({ length: n }, (_, r) => (dead(r) ? 0 : 1)) },
+      ],
+    } as Dataset;
+    const rows = [...drain(tellingRows(ds))!];
+    for (const at of [300, each + 100]) expect(rows).toContain(at);
+  });
 });
