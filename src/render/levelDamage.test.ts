@@ -35,6 +35,9 @@ function covered(tris: Float32Array, x: number, y: number): boolean {
   return false;
 }
 
+/** A clock that stands still: a loaded PC must not end a step's time early. */
+const still = () => 0;
+
 describe('holes cut into a mesh', () => {
   const mesh = { tris: Float32Array.from([...wall(0, 0), ...wall(0, 0.05)]), edges: Float32Array.from([0, 1.5, 0, 2, 1.5, 0]) };
 
@@ -185,16 +188,16 @@ describe('a hatch in a floor', () => {
     const hole = (t: number, more: object) => ({ t, kind: 'hole', part: '5', p: [1.1, -1.1, 0.4], ...more });
     const ch = parseLevelChanges({ format: 'heat3d-level-changes', rounds: [{ round: 1, changes: [hole(10, { r: 0.1 }), hole(20, { box: [0.5, 0.5, 0.45], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }), hole(30, { r: 0.1 })] }] }, 'm')!;
     const d = new LevelDamage();
-    while (d.update(l, ch, 0, false));
+    while (d.update(l, ch, 0, false, still));
     const left = () => d.tiles.reduce((s, t) => s + t.structureIndices.length, 0);
     const whole = left();
-    d.update(l, ch, 11, false);
+    d.update(l, ch, 11, false, still);
     expect(left()).toBeGreaterThan(whole);
-    d.update(l, ch, 21, false);
+    d.update(l, ch, 21, false, still);
     expect(left()).toBe(0);
-    d.update(l, ch, 31, false);
+    d.update(l, ch, 31, false, still);
     expect(left()).toBe(0);
-    d.update(l, ch, 9, false);
+    d.update(l, ch, 9, false, still);
     expect(left()).toBe(whole);
   });
 
@@ -206,8 +209,8 @@ describe('a hatch in a floor', () => {
     for (const [corners, open] of [[lying, true], [upright, false]] as const) {
       const l = { ...level(), vertices: Float32Array.from(corners.flatMap((p) => [...p, 0, 1, 0])), structureIndices: Uint32Array.from([0, 1, 2, 3, 4, 5]), structureEdges: new Uint32Array(0), structureGlass: 0, breakables: { ids: ['5'], ranges: Uint32Array.from([0, 0, 6]) } } as unknown as ModelLevel;
       const d = new LevelDamage();
-      while (d.update(l, c, 0, false));
-      const gone = (t: number) => (d.update(l, c, t, false), d.tiles.every((x) => !x.structureIndices.length));
+      while (d.update(l, c, 0, false, still));
+      const gone = (t: number) => (d.update(l, c, t, false, still), d.tiles.every((x) => !x.structureIndices.length));
       expect([gone(11), gone(12.5), gone(31), gone(11)]).toEqual([false, open, open, false]);
     }
   });
@@ -232,7 +235,7 @@ describe('the struck parts of the level', () => {
   it('leave the level once and are drawn as they are at the time, both ways', () => {
     const l = level();
     const d = new LevelDamage();
-    while (d.update(l, c, 0, false));
+    while (d.update(l, c, 0, false, still));
     const drawn = d.drawn(l) as ModelLevel;
     expect([...drawn.structureIndices!]).toEqual([0, 1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17]);
     expect([...drawn.structureEdges!]).toEqual([0, 1, 12, 13]);
@@ -240,25 +243,25 @@ describe('the struck parts of the level', () => {
     expect(d.tiles.length).toBe(1);
     expect(whole(d)).toBe(true);
     const v = d.version;
-    d.update(l, c, 9, false);
+    d.update(l, c, 9, false, still);
     expect(d.version).toBe(v);
-    d.update(l, c, 11, false);
+    d.update(l, c, 11, false, still);
     expect(whole(d)).toBe(false);
     expect(d.version).toBe(v + 1);
-    d.update(l, c, 9, false);
+    d.update(l, c, 9, false, still);
     expect(whole(d)).toBe(true);
-    d.update(l, c, 41, false);
+    d.update(l, c, 41, false, still);
     expect(whole(d)).toBe(false);
-    d.update(l, c, 35, false);
+    d.update(l, c, 35, false, still);
     expect(whole(d)).toBe(true);
-    d.update(l, c, null, false);
+    d.update(l, c, null, false, still);
     expect(whole(d)).toBe(true);
     // The look changed with a slider: the same triangles.
     const dim = { ...l, opacity: 0.5 };
     const again = d.drawn(dim) as ModelLevel;
     expect(again.opacity).toBe(0.5);
     expect(again.structureIndices).toBe(drawn.structureIndices);
-    d.update(l, null, null, false);
+    d.update(l, null, null, false, still);
     expect(d.drawn(l)).toBe(l);
     expect(d.tiles.length).toBe(0);
   });
@@ -266,9 +269,9 @@ describe('the struck parts of the level', () => {
   it('carry their edges only while the level draws edges', () => {
     const l = level();
     const d = new LevelDamage();
-    while (d.update(l, c, 0, false));
+    while (d.update(l, c, 0, false, still));
     expect(d.tiles[0].structureEdges.length).toBe(2);
-    while (d.update({ ...l, showStructureWire: false }, c, 0, false));
+    while (d.update({ ...l, showStructureWire: false }, c, 0, false, still));
     expect(d.tiles[0].structureEdges.length).toBe(0);
     expect(whole(d)).toBe(true);
   });
@@ -276,38 +279,38 @@ describe('the struck parts of the level', () => {
   it('a replaced tile stays until the renderer has sent the new one', () => {
     const l = level();
     const d = new LevelDamage();
-    while (d.update(l, c, 0, false));
-    expect(d.update(l, c, 11, true)).toBe(true);
+    while (d.update(l, c, 0, false, still));
+    expect(d.update(l, c, 11, true, still)).toBe(true);
     expect(d.tiles.length).toBe(2);
-    d.update(l, c, 11, false);
+    d.update(l, c, 11, false, still);
     expect(d.tiles.length).toBe(1);
   });
 
   it('changing again and again while the renderer sends keeps one old tile, not all', () => {
     const l = level();
     const d = new LevelDamage();
-    while (d.update(l, c, 0, false));
-    for (const t of [11, 9, 11, 9, 11]) d.update(l, c, t, true);
+    while (d.update(l, c, 0, false, still));
+    for (const t of [11, 9, 11, 9, 11]) d.update(l, c, t, true, still);
     expect(d.tiles.length).toBe(2);
   });
 
   it('the level keeps its walls until their tiles are on the GPU', () => {
     const l = level();
     const d = new LevelDamage();
-    for (let i = 0; i < 20; i++) d.update(l, c, 11, true);
+    for (let i = 0; i < 20; i++) d.update(l, c, 11, true, still);
     expect(d.tiles.length).toBeGreaterThan(0);
     expect(d.drawn(l)).toBe(l);
     expect(d.rims).toBeNull();
-    d.update(l, c, 11, false);
+    d.update(l, c, 11, false, still);
     expect(d.drawn(l)).not.toBe(l);
   });
 
   it('outline the holes of walls and floors, cut by the holes after them', () => {
     const l = level();
     const d = new LevelDamage();
-    while (d.update(l, c, 9, false));
+    while (d.update(l, c, 9, false, still));
     expect(d.rims).toBeNull();
-    d.update(l, c, 11, false);
+    d.update(l, c, 11, false, still);
     const r = d.rims!;
     expect(r.count).toBeGreaterThanOrEqual(20);
     expect(r.data.length).toBe(r.count * 7);
@@ -317,7 +320,7 @@ describe('the struck parts of the level', () => {
     expect(r.data[6]).toBeCloseTo(RIM_ALPHA, 5);
     expect(RIM_ALPHA).toBeLessThanOrEqual(0.5);
     expect(d.rims).toBe(r);
-    d.update(l, c, 9, false);
+    d.update(l, c, 9, false, still);
     expect(d.rims).toBeNull();
     // A second hole over the first: no line is left inside it.
     const mesh = { tris: Float32Array.from(wall(0, 0)), edges: new Float32Array(0) };
@@ -336,11 +339,11 @@ describe('the struck parts of the level', () => {
   it('a level without breakable parts, or without the struck ones, is left alone', () => {
     const d = new LevelDamage();
     const plain = { ...level(), breakables: null };
-    expect(d.update(plain, c, 11, false)).toBe(false);
+    expect(d.update(plain, c, 11, false, still)).toBe(false);
     expect(d.drawn(plain)).toBe(plain);
     const l = level();
     const other = parseLevelChanges({ ...doc, rounds: [{ round: 1, changes: [doc.rounds[0].changes[3]] }] }, 'm')!;
-    while (d.update(l, other, 11, false));
+    while (d.update(l, other, 11, false, still));
     expect(d.drawn(l)).toBe(l);
     expect(d.active).toBe(false);
   });
