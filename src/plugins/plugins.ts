@@ -9,6 +9,7 @@
  * manager builds in.
  */
 
+import { t } from '../i18n';
 import { ask, findManager, type Check, type Extract, type Held, type Job, type MapCounts, type MapStatus, type Route, type Settings } from '../extractors/manager';
 
 export interface ManifestGame {
@@ -35,6 +36,8 @@ export interface Manifest {
   }[];
   companions?: string[];
   capabilities: Partial<Record<Cap, { program: string; verb?: string; live?: boolean; manual?: boolean }>>;
+  /** The replays its games write, and how their files are called (`*.dem`). */
+  replays?: { game: string; format: string; patterns?: string[] }[];
 }
 
 export type Cap = 'maps' | 'catalogue' | 'models' | 'replays';
@@ -209,6 +212,24 @@ export function pluginProgress(p: Plugin): number | null {
 export function pluginError(p: Plugin): string | null {
   return p.setup?.error ?? p.programs.find((x) => x.needed && x.job?.error)?.job?.error ?? null;
 }
+
+/** What keeps a game from being added, told from the manager's words: no internet, or its part is not out yet. */
+export type Hold = 'noNet' | 'notOut' | null;
+export function holdOf(error: string | null | undefined): Hold {
+  if (!error) return null;
+  if (/could not be reached|the download broke off/i.test(error)) return 'noNet';
+  return /no release published yet/i.test(error) ? 'notOut' : null;
+}
+
+/** An error of the manager as a sentence for the player: what stands in the way, not which program said so. */
+export function errorSentence(error: string): string {
+  const hold = holdOf(error);
+  if (hold) return t(hold === 'noNet' ? 'games.noNet' : 'games.notOutYet');
+  return t('games.failed', { error: error.replace(/(^|; )heat3d-[\w-]+: /g, '$1') });
+}
+
+/** Its part is not out yet, as far as was looked up. */
+export const notOutYet = (p: Plugin): boolean => !p.installed && p.programs.some((x) => x.needed && !x.installed && holdOf(x.latestError) === 'notOut');
 
 /** `?only=` for the plugin's updates the user confirmed. */
 export const updatesQuery = (u: PluginUpdate[]) => u.map((x) => `${encodeURIComponent(x.id)}@${encodeURIComponent(x.to)}`).join(',');

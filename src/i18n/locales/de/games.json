@@ -44,6 +44,8 @@
   "games.install": "Hinzufügen",
   "games.finish": "Fertig hinzufügen",
   "games.notOut": "Noch nicht zum Herunterladen bereit ({why})",
+  "games.noNet": "3DHeat kommt nicht ins Internet. Prüfe deine Verbindung und versuch es dann noch einmal.",
+  "games.notOutYet": "Noch nicht erschienen",
   "games.needsApp": "Version {version} braucht 3DHeat {app} oder neuer. Aktualisiere zuerst 3DHeat.",
   "games.update": "Update auf {to}",
   "games.remove": "Entfernen",

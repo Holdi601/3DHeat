@@ -44,6 +44,8 @@
   "games.install": "Add",
   "games.finish": "Finish adding",
   "games.notOut": "Not ready to download yet ({why})",
+  "games.noNet": "3DHeat cannot reach the internet. Check your connection, then try again.",
+  "games.notOutYet": "Not out yet",
   "games.needsApp": "Version {version} needs 3DHeat {app} or newer. Update 3DHeat first.",
   "games.update": "Update to {to}",
   "games.remove": "Remove",

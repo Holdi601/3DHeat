@@ -44,6 +44,18 @@ const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 /// Windows: the child below normal priority (the unattended content check).
 #[cfg(windows)]
 const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+/// How an error without internet begins (the page knows it by these words: `holdOf`, src/plugins/plugins.ts).
+const NO_NET: &str = "GitHub could not be reached";
+
+/// How long an answer about a release counts (`error`: it was one).
+fn remembered(error: Option<&str>, cache_for: Duration) -> Duration {
+    match error {
+        None => cache_for,
+        // Without internet: whoever connects and presses again is not told "no" from memory.
+        Some(e) if e.starts_with(NO_NET) => Duration::from_secs(5).min(cache_for),
+        Some(_) => Duration::from_secs(600).min(cache_for),
+    }
+}
 
 /// Where and how the manager works.
 #[derive(Clone, Debug)]
@@ -373,7 +385,7 @@ impl Manager {
             .header("X-GitHub-Api-Version", "2022-11-28")
             .send()
             .await
-            .map_err(|e| format!("GitHub could not be reached ({})", e.without_url()))?;
+            .map_err(|e| format!("{NO_NET} ({})", e.without_url()))?;
         match r.status().as_u16() {
             200 => {}
             404 => return Err("no release published yet".into()),
@@ -444,8 +456,7 @@ impl Manager {
         let e = self.entry(id)?.clone();
         if !fresh {
             if let Some((at, r)) = self.inner.lock().unwrap().latest.get(id) {
-                let keep = if r.is_ok() { self.cfg.cache_for } else { Duration::from_secs(600).min(self.cfg.cache_for) };
-                if at.elapsed() < keep {
+                if at.elapsed() < remembered(r.as_ref().err().map(String::as_str), self.cfg.cache_for) {
                     return r.clone();
                 }
             }
@@ -925,6 +936,14 @@ mod tests {
         assert!(c.checks[0].ok && !c.checks[1].ok);
         assert!(parse_check(b"Traceback").error.is_some());
         assert!(parse_check(b"{\"id\":\"x\"}").error.is_some());
+    }
+
+    #[test]
+    fn no_internet_is_not_remembered_for_long() {
+        let h = Duration::from_secs(3600);
+        assert_eq!(remembered(None, h), h);
+        assert_eq!(remembered(Some("no release published yet"), h), Duration::from_secs(600));
+        assert_eq!(remembered(Some(&format!("{NO_NET} (error sending request)")), h), Duration::from_secs(5));
     }
 
     #[test]

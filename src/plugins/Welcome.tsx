@@ -12,7 +12,7 @@ import { extractorIcon, hideBroken } from '../extractors/icon';
 import { Dialog } from '../ui/shell/kit';
 import { openData } from '../ui/panels/OpenData';
 import { useGames, usePluginsPoll } from './gamesStore';
-import { pluginError, pluginProgress, pluginStatus, welcomeDue, welcomeGames } from './plugins';
+import { errorSentence, notOutYet, pluginError, pluginProgress, pluginStatus, welcomeDue, welcomeGames } from './plugins';
 import './games.css';
 
 /** Asks the manager once at the start whether the welcome is due. */
@@ -41,9 +41,11 @@ function Welcome() {
   const [maps, setMaps] = useState(true);
   const [started, setStarted] = useState<string[] | null>(null);
   usePluginsPoll(true);
+  // Which games' parts are out: asked once, so none is ticked that cannot be added yet.
+  useEffect(() => void act('POST', '/plugins/refresh').catch(() => undefined), [act]);
   if (!state) return null;
   const games = welcomeGames(state);
-  const picked = chosen ?? new Set(games.filter((p) => p.detected).map((p) => p.id));
+  const picked = new Set([...(chosen ?? games.filter((p) => p.detected).map((p) => p.id))].filter((id) => !games.some((p) => p.id === id && notOutYet(p))));
   const close = (answered: boolean) => {
     if (answered && !started) void act('POST', '/plugins/welcome?done=1').catch(() => undefined);
     useGames.getState().setWelcome(false);
@@ -68,7 +70,7 @@ function Welcome() {
                   <span>{p.name}</span>
                   <span className="hint">
                     {err
-                      ? t('games.failed', { error: err })
+                      ? errorSentence(err)
                       : s === 'busy'
                         ? pct != null
                           ? t('games.downloading', {
@@ -110,6 +112,7 @@ function Welcome() {
                 <input
                   type="checkbox"
                   checked={picked.has(p.id)}
+                  disabled={notOutYet(p)}
                   data-testid={`welcome-pick-${p.id}`}
                   onChange={(e) => {
                     const next = new Set(picked);
@@ -120,7 +123,11 @@ function Welcome() {
                 />
                 <img src={extractorIcon(p.main, 24)} alt="" width={20} height={20} onError={hideBroken} />
                 <span>{p.name}</span>
-                {p.detected && <span className="games-badge b-found">{t('games.status.found')}</span>}
+                {notOutYet(p) ? (
+                  <span className="games-badge">{t('games.notOutYet')}</span>
+                ) : (
+                  p.detected && <span className="games-badge b-found">{t('games.status.found')}</span>
+                )}
               </label>
             </li>
           ))}

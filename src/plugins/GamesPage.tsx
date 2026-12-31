@@ -21,6 +21,8 @@ import {
   contentAction,
   contentToGet,
   MANIFESTS,
+  errorSentence,
+  holdOf,
   pluginError,
   pluginProgress,
   pluginStatus,
@@ -279,6 +281,8 @@ export function Card({ p, state, inside = false }: { p: Plugin; state: PluginsSt
   const err = pluginError(p);
   const size = p.programs.filter((x) => x.needed && !x.installed).reduce((s, x) => s + (x.latestSize ?? 0), 0);
   const notOut = p.programs.find((x) => x.needed && !x.installed && x.latestError)?.latestError;
+  // Without internet the button stays: the next press looks again.
+  const noNet = holdOf(notOut) === 'noNet';
   const held = p.programs.filter((x) => x.needed).map(heldBack).find((h) => !!h);
   const counts = p.maps?.counts;
   const busy = status === 'busy' || status === 'extracting';
@@ -334,7 +338,7 @@ export function Card({ p, state, inside = false }: { p: Plugin; state: PluginsSt
             : t('games.extracting')}
         </div>
       )}
-      {err && <div className="games-error">{t('games.failed', { error: err })}</div>}
+      {err && !(notOut && !p.installed) && <div className="games-error">{errorSentence(err)}</div>}
       {!inside && p.installed && counts && counts.new > 0 && !busy && (
         <div className="games-new">
           {t('games.newMaps', { count: counts.new })}{' '}
@@ -363,12 +367,12 @@ export function Card({ p, state, inside = false }: { p: Plugin; state: PluginsSt
       <div className="games-actions">
         {status === 'unavailable' && <span className="hint">{t('games.unavailable')}</span>}
         {!inside && (status === 'found' || status === 'missing' || status === 'partial' || (status === 'failed' && !p.installed)) && (
-          <button type="button" className="primary" disabled={!!notOut && !p.partial} onClick={() => void install()} data-testid={`games-install-${p.id}`}>
+          <button type="button" className="primary" disabled={!!notOut && !noNet && !p.partial} onClick={() => void install()} data-testid={`games-install-${p.id}`}>
             {status === 'partial' ? t('games.finish') : t('games.install')}
             {size > 0 && <span className="games-size"> {formatBytes(size)}</span>}
           </button>
         )}
-        {notOut && !p.installed && <span className="hint">{t('games.notOut', { why: notOut })}</span>}
+        {notOut && !p.installed && <span className="hint">{holdOf(notOut) ? errorSentence(notOut) : t('games.notOut', { why: notOut })}</span>}
         {!inside && status === 'update' && (
           <button type="button" className="primary" onClick={() => setAsking(true)} data-testid={`games-update-${p.id}`}>
             {t('games.update', { to: p.updates[0].to })}

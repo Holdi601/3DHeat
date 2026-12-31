@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { INDEX } from '../extractors/manager';
-import { contentAction, contentToGet, MANIFESTS, pluginProgress, pluginStatus, welcomeDue, welcomeGames, type Plugin, type PluginContent, type PluginsState } from './plugins';
+import { contentAction, contentToGet, errorSentence, holdOf, MANIFESTS, notOutYet, pluginProgress, pluginStatus, welcomeDue, welcomeGames, type Plugin, type PluginContent, type PluginsState } from './plugins';
 
 const plugin = (over: Partial<Plugin> = {}): Plugin => ({
   id: 'x',
@@ -149,5 +149,32 @@ describe('the catalogue and models buttons', () => {
   it('a content extract counts as getting', () => {
     const run = { running: true, total: 1, ok: 0, failed: 0, maps: [], error: null, finished: false };
     expect(pluginStatus(plugin({ installed: true, catalogue: c([], { extract: run }) }))).toBe('extracting');
+  });
+});
+
+/** 2026-12-31, the first hour of a new user: without internet "Add" went dead for ten minutes, with the program's own words. */
+describe('what keeps a game from being added', () => {
+  const lacks = (latestError: string | null) => plugin({ programs: [{ id: 'heat3d-x', needed: true, installed: false, latestError }] as unknown as Plugin['programs'] });
+
+  it('knows no internet from a part that is not out', () => {
+    expect(holdOf('GitHub could not be reached (error sending request)')).toBe('noNet');
+    expect(holdOf('heat3d-x: the download broke off (timed out)')).toBe('noNet');
+    expect(holdOf('no release published yet')).toBe('notOut');
+    expect(holdOf('the disk is full')).toBe(null);
+    expect(holdOf(null)).toBe(null);
+  });
+
+  it('says it without the program that failed', () => {
+    for (const e of ['heat3d-x: GitHub could not be reached (dns error)', 'heat3d-x: no release published yet', 'heat3d-x: the disk is full; heat3d-y: the disk is full']) {
+      expect(errorSentence(e)).not.toMatch(/heat3d-|GitHub|dns|release published/);
+    }
+    expect(errorSentence('heat3d-x: the disk is full')).toMatch(/the disk is full/);
+  });
+
+  it('marks a game as not out yet only by what was looked up', () => {
+    expect(notOutYet(lacks('no release published yet'))).toBe(true);
+    expect(notOutYet(lacks('GitHub could not be reached (dns error)'))).toBe(false);
+    expect(notOutYet(lacks(null))).toBe(false);
+    expect(notOutYet({ ...lacks('no release published yet'), installed: true })).toBe(false);
   });
 });

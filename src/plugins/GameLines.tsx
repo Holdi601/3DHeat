@@ -19,7 +19,7 @@ import { failedLine, foldLines, gameLine, mapLines, mapsHeld, orderLines, withNe
 import { Card, contentWords, getContent, UpdateDialog } from './GamesPage';
 import { chooseFolder, FolderDialog, FolderOf } from './GameFolder';
 import { useGames } from './gamesStore';
-import { pluginProgress, pluginStatus, type Plugin, type PluginsState } from './plugins';
+import { errorSentence, pluginProgress, pluginStatus, type Plugin, type PluginsState } from './plugins';
 
 const say = (e: unknown) => toast(String((e as Error).message ?? e), 'bad', 6000);
 const act = (path: string, json?: unknown) => useGames.getState().act('POST', path, json).catch(say);
@@ -143,7 +143,7 @@ export function stateWords(p: Plugin): string {
     if (p.models?.extract?.running && p.models.program !== p.maps?.program) return t('games.gettingModels');
     return t('games.extracting');
   }
-  if (status === 'failed') return t('games.failed', { error: failedLine(p) });
+  if (status === 'failed') return errorSentence(failedLine(p));
   switch (step) {
     case 'update':
       return t('games.line.tool', { to: p.updates[0]?.to ?? '' });
