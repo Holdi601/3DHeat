@@ -151,6 +151,8 @@ try {
   });
   await step('Save ZIP: the logs without names, no match file', async () => {
     const wait = page.waitForEvent('download');
+    // Behind More since DESIGN.md RA-28.
+    await id(page, 'reports-more').locator('summary').click();
     await id(page, 'reports-save').click();
     const files = unzip(await import('node:fs').then(async (fs) => fs.readFileSync(await (await wait).path())));
     const all = Object.entries(files).map(([n, b]) => n + '\n' + b.toString('latin1')).join('\n');
@@ -160,7 +162,7 @@ try {
     expect(relay.issues.size === 0, 'something was sent');
   });
   await step('sent in parts; the ZIP that arrives is whole; the thread shows it', async () => {
-    await id(page, 'reports-words').fill('The heat <b>vanished</b> when I zoomed');
+    await id(page, 'reports-words').fill('The heat vanished when I zoomed in on the bridge');
     await id(page, 'reports-send').click();
     await id(page, 'reports-thread').waitFor();
     await page.waitForFunction(() => /Sent/.test(document.querySelector('[data-testid="reports-mine"]')?.textContent ?? ''));

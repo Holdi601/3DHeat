@@ -1,6 +1,7 @@
 {
   "reports.title": "Berichte",
   "reports.open": "Berichte: sag uns, was nicht geht oder fehlt, und lies die Antworten",
+  "reports.word": "Bericht",
   "reports.openUnread": "{count, plural, one {Berichte: # neue Antwort} other {Berichte: # neue Antworten}}",
   "reports.cmdWords": "Fehler Absturz Problem Wunsch Hilfe kaputt melden Feedback bug crash",
   "reports.tab.new": "Melden",
@@ -76,6 +77,7 @@
   "reports.resume": "Weiter",
   "reports.delete": "Meinen Bericht und die Dateien löschen",
   "reports.delete.ask": "Deine Worte, die Antworten und die Dateien werden hier und beim Entwickler gelöscht. Das lässt sich nicht rückgängig machen.",
+  "reports.delete.title": "Diesen Bericht löschen?",
   "reports.tellMore": "Mehr dazu sagen",
   "reports.sentByItself": "Was 3DHeat selbst gesendet hat"
 }

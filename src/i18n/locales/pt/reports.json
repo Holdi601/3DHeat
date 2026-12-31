@@ -1,6 +1,7 @@
 {
   "reports.title": "Reports",
   "reports.open": "Reports: tell us what is broken or missing, read the answers",
+  "reports.word": "Report",
   "reports.openUnread": "{count, plural, one {Reports: # new answer} other {Reports: # new answers}}",
   "reports.cmdWords": "bug crash problem feedback wish support error broken",
   "reports.tab.new": "Tell us",
@@ -76,6 +77,7 @@
   "reports.resume": "Continue",
   "reports.delete": "Delete my report and files",
   "reports.delete.ask": "Your words, the answers and the files are deleted here and at the developer's. This cannot be undone.",
+  "reports.delete.title": "Delete this report?",
   "reports.tellMore": "Tell us more",
   "reports.sentByItself": "What 3DHeat sent by itself"
 }

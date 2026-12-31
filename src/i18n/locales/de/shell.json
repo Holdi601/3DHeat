@@ -1,6 +1,7 @@
 {
   "shell.hint": "<kbd>Strg</kbd><kbd>K</kbd> Befehle · <kbd>F1</kbd> Tasten · <kbd>Umschalt</kbd><kbd>F1</kbd> Hilfe · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fliegen, ziehen zum Schauen",
   "shell.close": "Schließen",
+  "shell.when.today": "Heute {time}",
   "shell.confirm.title": "Bitte bestätigen",
   "shell.confirm.ok": "OK",
   "shell.confirm.cancel": "Abbrechen",

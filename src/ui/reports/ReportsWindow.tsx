@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { num, t, useLang, dateTime } from '../../i18n';
+import { num, t, useLang, shortWhen } from '../../i18n';
 import { hello } from '../../reports/client';
 import { gather, itemsOf, type Content, type ContentId } from '../../reports/kit';
 import { addReply, addReport, markRead, openReports, pause, refresh, removeReport, sendReports, unread, unreadOf, useReports, useReportsWindow, type Mine, type Topic } from '../../reports/store';
@@ -166,12 +166,16 @@ function TellUs({ words }: { words: { current: string } }) {
       )}
       <div className="dialog-actions">
         <input ref={file} type="file" accept=".zip,application/zip" hidden onChange={(e) => (void pick(e.target.files?.[0]), (e.target.value = ''))} data-testid="reports-file" />
-        <button type="button" onClick={() => file.current?.click()} disabled={busy !== null}>
-          {t('reports.addZip')}
-        </button>
-        <button type="button" onClick={() => void save()} disabled={busy !== null || !list || large} data-testid="reports-save">
-          {t('reports.saveZip')}
-        </button>
+        {/* DESIGN.md RA-28: Send is the one main button; the two ZIP buttons wait behind More. */}
+        <details className="reports-more" data-testid="reports-more">
+          <summary>{t('shell.more.more')}</summary>
+          <button type="button" onClick={() => file.current?.click()} disabled={busy !== null}>
+            {t('reports.addZip')}
+          </button>
+          <button type="button" onClick={() => void save()} disabled={busy !== null || !list || large} data-testid="reports-save">
+            {t('reports.saveZip')}
+          </button>
+        </details>
         <button type="submit" className="primary" disabled={!text.trim() || busy !== null || large || (along && !list && !saved)} data-testid="reports-send">
           {busy === null ? t('reports.send') : t('reports.packing', { percent: `${num(Math.min(1, busy) * 100)} %` })}
         </button>
@@ -238,7 +242,7 @@ function MyReports() {
                 <button type="button" className={m === current ? 'on' : ''} aria-current={m === current} onClick={() => useReportsWindow.setState({ shown: m.localId })}>
                   <b>{nameOf(m)}</b>
                   <small>
-                    {new Date(m.at).toLocaleDateString()} · {stateText(m, going)}
+                    {shortWhen(m.at)} · {stateText(m, going)}
                   </small>
                   {unreadOf(m) > 0 && <span className="reports-count inline">{t('reports.new', { count: unreadOf(m) })}</span>}
                 </button>
@@ -319,7 +323,7 @@ function Thread({ m }: { m: Mine }) {
         </form>
       )}
       {!m.deleting && (
-        <button type="button" className="reports-delete" onClick={() => void confirmDialog(t('reports.delete.ask'), t('reports.delete')).then((yes) => (yes ? removeReport(m.localId) : undefined))} data-testid="reports-delete">
+        <button type="button" className="reports-delete" onClick={() => void confirmDialog(t('reports.delete.ask'), t('reports.delete'), t('reports.delete.title')).then((yes) => (yes ? removeReport(m.localId) : undefined))} data-testid="reports-delete">
           {t('reports.delete')}
         </button>
       )}
@@ -328,11 +332,11 @@ function Thread({ m }: { m: Mine }) {
 }
 
 /** As plain text, always: what the developer wrote is no page of ours. */
-function Words({ who, at, text }: { who: 'you' | 'developer'; at: Date | null; text: string }) {
+export function Words({ who, at, text }: { who: 'you' | 'developer'; at: Date | null; text: string }) {
   return (
     <div className={`reports-said ${who}`}>
       <small>
-        {t(who === 'you' ? 'reports.you' : 'reports.developer')} · {at ? dateTime(at) : t('reports.reply.waiting')}
+        {t(who === 'you' ? 'reports.you' : 'reports.developer')} · {at ? shortWhen(at) : t('reports.reply.waiting')}
       </small>
       <div>{text}</div>
     </div>

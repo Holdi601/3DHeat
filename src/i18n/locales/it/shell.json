@@ -3,6 +3,7 @@
   "shell.hint.click": "<kbd>Ctrl</kbd><kbd>K</kbd> comandi · <kbd>F1</kbd> tasti · <kbd>Shift</kbd><kbd>F1</kbd> aiuto · clicca sulla vista per darle la tastiera",
   "shell.viewKeys.hint": "Prima clicca sulla vista: i suoi tasti funzionano solo quando è attiva, quindi scrivere altrove non fa nulla.",
   "shell.close": "Chiudi",
+  "shell.when.today": "Today {time}",
   "shell.confirm.title": "Conferma",
   "shell.confirm.ok": "OK",
   "shell.confirm.cancel": "Annulla",

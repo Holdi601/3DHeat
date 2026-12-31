@@ -3,6 +3,7 @@
   "shell.hint.click": "<kbd>Ctrl</kbd><kbd>K</kbd> commando's · <kbd>F1</kbd> toetsen · <kbd>Shift</kbd><kbd>F1</kbd> hulp · klik op de weergave zodat die het toetsenbord krijgt",
   "shell.viewKeys.hint": "Klik eerst op de weergave: de toetsen werken alleen als die actief is, dus typen ergens anders doet niets.",
   "shell.close": "Sluiten",
+  "shell.when.today": "Today {time}",
   "shell.confirm.title": "Bevestig alstublieft",
   "shell.confirm.ok": "OK",
   "shell.confirm.cancel": "Annuleren",

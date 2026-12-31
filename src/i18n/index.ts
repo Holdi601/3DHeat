@@ -159,6 +159,26 @@ export function dateTime(at: number | string | Date): string {
   return d.toLocaleString(current, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+/** A day as the current language writes it: "30 Dec 2026". */
+export function dateOnly(at: number | string | Date): string {
+  const d = at instanceof Date ? at : new Date(at);
+  return Number.isFinite(d.getTime()) ? d.toLocaleDateString(current, { dateStyle: 'medium' }) : '—';
+}
+
+/** A time of day as the current language writes it, without seconds: "23:59" or "11:59 PM". */
+export function timeOnly(at: number | string | Date): string {
+  const d = at instanceof Date ? at : new Date(at);
+  return Number.isFinite(d.getTime()) ? d.toLocaleTimeString(current, { timeStyle: 'short' }) : '—';
+}
+
+/** When, as short as it can be said (DESIGN.md RA-27): "Today 23:59", "30 Dec", or "30 Dec 2025" in another year. */
+export function shortWhen(at: number | string | Date, now = new Date()): string {
+  const d = at instanceof Date ? at : new Date(at);
+  if (!Number.isFinite(d.getTime())) return '—';
+  if (d.toDateString() === now.toDateString()) return t('shell.when.today', { time: timeOnly(d) });
+  return d.toLocaleDateString(current, d.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 /**
  * Items joined the language's way: "a, b and c" (`and`), "a, b or c" (`or`),
  * or one after the other with the language's comma (`unit`: "a, b, c",

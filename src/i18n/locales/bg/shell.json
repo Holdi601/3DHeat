@@ -1,6 +1,7 @@
 {
   "shell.hint": "<kbd>Ctrl</kbd><kbd>K</kbd> commands · <kbd>F1</kbd> keys · <kbd>Shift</kbd><kbd>F1</kbd> help · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly, drag to look",
   "shell.close": "Close",
+  "shell.when.today": "Today {time}",
   "shell.confirm.title": "Please confirm",
   "shell.confirm.ok": "OK",
   "shell.confirm.cancel": "Cancel",

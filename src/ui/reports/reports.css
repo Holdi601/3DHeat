@@ -210,3 +210,21 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* DESIGN.md RA-27: "Report" beside the icon in the top row from 1600 px; the tooltip says the rest. */
+.reports-word {
+  display: none;
+}
+
+@media (min-width: 1600px) {
+  .reports-btn:has(.reports-word) {
+    width: auto;
+    gap: 5px;
+    padding: 0 8px;
+  }
+
+  .reports-btn .reports-word {
+    display: inline;
+    font-size: 12.5px;
+  }
+}

@@ -21,7 +21,7 @@ import { GAMES, gamePreset } from '../../tactics/games';
 import { figureLabel } from '../../tactics/names';
 import type { ArrowStyle, Plan } from '../../tactics/plan';
 import { clock } from '../../tactics/timing';
-import { has, num, t, useLang, dateTime } from '../../i18n';
+import { has, num, t, useLang, dateTime, timeOnly } from '../../i18n';
 import { useHelpStore } from '../../state/helpStore';
 import { useEngine } from '../EngineContext';
 import { SortControl } from '../sort/SortControl';
@@ -438,7 +438,7 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
             {autosave.full
               ? t('tactics.autosave.full')
               : autosave.at
-                ? t(autosave.restored ? 'tactics.autosave.restored' : 'tactics.autosave.kept', { at: new Date(autosave.at).toLocaleTimeString() })
+                ? t(autosave.restored ? 'tactics.autosave.restored' : 'tactics.autosave.kept', { at: timeOnly(autosave.at) })
                 : t('tactics.autosave.none')}
           </div>
         </Section>

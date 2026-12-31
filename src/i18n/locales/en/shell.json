@@ -3,6 +3,7 @@
   "shell.hint.click": "<kbd>Ctrl</kbd><kbd>K</kbd> commands · <kbd>F1</kbd> keys · <kbd>Shift</kbd><kbd>F1</kbd> help · click the view to give it the keys",
   "shell.viewKeys.hint": "Click the view first: its keys work only while it has the focus, so typing elsewhere sets nothing off.",
   "shell.close": "Close",
+  "shell.when.today": "Today {time}",
   "shell.confirm.title": "Please confirm",
   "shell.confirm.ok": "OK",
   "shell.confirm.cancel": "Cancel",

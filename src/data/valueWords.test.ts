@@ -38,7 +38,7 @@ describe('words and numbers in the chosen language (DESIGN.md RA-14)', () => {
     const left = new Set(['data/msg.ts', 'ui/globe/GlobeView.tsx']);
     const bad = files(SRC)
       .map((p) => [p.slice(SRC.length + 1).replace(/\\/g, '/'), readFileSync(p, 'utf8')] as const)
-      .filter(([rel, s]) => !left.has(rel) && /\.toLocaleString\(\)/.test(s))
+      .filter(([rel, s]) => !left.has(rel) && /\.toLocale(Date|Time)?String\(\)/.test(s))
       .map(([rel]) => rel);
     expect(bad).toEqual([]);
   }, 60_000);

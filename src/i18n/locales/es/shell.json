@@ -3,6 +3,7 @@
   "shell.hint.click": "<kbd>Ctrl</kbd><kbd>K</kbd> comandos · <kbd>F1</kbd> teclas · <kbd>Shift</kbd><kbd>F1</kbd> ayuda · haz clic en la vista para darle el teclado",
   "shell.viewKeys.hint": "Haz clic primero en la vista: sus teclas solo funcionan mientras tiene el foco, así que escribir en otro sitio no hace nada.",
   "shell.close": "Cerrar",
+  "shell.when.today": "Today {time}",
   "shell.confirm.title": "Por favor confirma",
   "shell.confirm.ok": "OK",
   "shell.confirm.cancel": "Cancelar",

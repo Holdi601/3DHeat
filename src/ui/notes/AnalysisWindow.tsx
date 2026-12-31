@@ -22,7 +22,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { ChartView } from '../../charts/ChartView';
 import { applyMarkFilter } from '../signs/markFilter';
 import { EngineContext } from '../EngineContext';
-import { t, useLang } from '../../i18n';
+import { t, useLang, timeOnly } from '../../i18n';
 import { blockChartData, docBodyHtml, docToHtml, docToMarkdown, docToZip, download, fileName, printDoc } from '../../notes/export';
 import { jumpTo } from '../../notes/jump';
 import { outline, type AnalysisDoc } from '../../notes/model';
@@ -196,7 +196,7 @@ function Window({ doc }: { doc: AnalysisDoc }) {
     if (v === 'viewNow') {
       if (!engine) return;
       const thumb = await viewThumb(engine);
-      put({ type: 'view', name: t('notes.block.viewNow', { time: new Date().toLocaleTimeString() }), view: viewNow(engine), ...(thumb ? { thumb } : {}) });
+      put({ type: 'view', name: t('notes.block.viewNow', { time: timeOnly(new Date()) }), view: viewNow(engine), ...(thumb ? { thumb } : {}) });
     } else if (v.startsWith('view:')) {
       const sv = views.find((x) => x.id === v.slice(5));
       if (sv) put(savedViewBlock(sv));

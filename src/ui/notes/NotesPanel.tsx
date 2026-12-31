@@ -8,7 +8,7 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { int, t, useLang } from '../../i18n';
+import { int, t, useLang, dateOnly } from '../../i18n';
 import { ANCHOR_KINDS, anchorNeedsData, anchorSubject, resolveAnchor, type AnchorKind } from '../../notes/anchors';
 import { download, noteSearchText } from '../../notes/export';
 import { readBook, type DataNote } from '../../notes/model';
@@ -127,7 +127,7 @@ export function NotesPanel() {
                   <button type="button" className="link note-title" onClick={() => useNotes.getState().set({ docOpen: d.id })} title={t('notes.doc.openTitle')}>
                     {d.title || t('notes.untitled')}
                   </button>
-                  <span className="dim">{new Date(d.updated).toLocaleDateString()}</span>
+                  <span className="dim">{dateOnly(d.updated)}</span>
                 </li>
               ))}
           </ul>

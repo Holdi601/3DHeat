@@ -37,8 +37,25 @@ export function watchBadToasts(fn: ((text: string) => void) | null, tell: ((text
   tellMore = tell;
 }
 
+/**
+ * Windows open now (`Dialog`). While one is, news ("info", "good") waits and is said once the last one closes, so
+ * no toast lies behind or over a window (DESIGN.md RA-29); what failed or did not happen is said at once.
+ */
+let windowsOpen = 0;
+const held: Array<() => void> = [];
+
+/** A window opened or closed: the news that waited for it is said once none is left. */
+export function windowOpened(open: boolean): void {
+  windowsOpen = Math.max(0, windowsOpen + (open ? 1 : -1));
+  if (windowsOpen === 0) for (const say of held.splice(0)) say();
+}
+
 /** Says `text` for a moment at the bottom of the view; with a `tag`, in place of the last one with it. */
 export function toast(text: string, kind: Toast['kind'] = 'info', ms = 2200, tag?: string, action?: Toast['action']): void {
+  if (windowsOpen > 0 && (kind === 'info' || kind === 'good')) {
+    if (held.length < 8) held.push(() => toast(text, kind, ms, tag, action));
+    return;
+  }
   // A failure said to the user: the usage statistics blame what was used just before (never the words).
   if (kind === 'bad') {
     noteError('error', 'err:toast');
@@ -61,6 +78,11 @@ export function toast(text: string, kind: Toast['kind'] = 'info', ms = 2200, tag
   const id = nextId++;
   useToasts.setState((s) => ({ list: [...s.list.slice(-2), { id, text, kind, action }] }));
   window.setTimeout(() => useToasts.setState((s) => ({ list: s.list.filter((x) => x.id !== id) })), ms);
+}
+
+/** What the toasts say now (tests). */
+export function toastTexts(): string[] {
+  return useToasts.getState().list.map((x) => x.text);
 }
 
 export function ToastHost() {
@@ -123,7 +145,8 @@ export function Dialog({
       first?.focus();
     }
     const back = before.current;
-    return () => back?.focus?.({ preventScroll: true });
+    windowOpened(true);
+    return () => (windowOpened(false), back?.focus?.({ preventScroll: true }));
   }, []);
   // What was typed goes only after a yes.
   const close = () => {
@@ -171,16 +194,18 @@ export function Dialog({
 interface Ask {
   text: string;
   ok: string;
+  /** The question itself as the window's title ("Delete this report?"); "Please confirm" without (DESIGN.md RA-29). */
+  title?: string;
   resolve: (v: boolean) => void;
 }
 
 const useAsk = create<{ ask: Ask | null }>(() => ({ ask: null }));
 
 /** Asks a yes/no question in the viewer's dialog; resolves true for yes. */
-export function confirmDialog(text: string, ok?: string): Promise<boolean> {
+export function confirmDialog(text: string, ok?: string, title?: string): Promise<boolean> {
   return new Promise((resolve) => {
     useAsk.getState().ask?.resolve(false);
-    useAsk.setState({ ask: { text, ok: ok ?? t('shell.confirm.ok'), resolve } });
+    useAsk.setState({ ask: { text, ok: ok ?? t('shell.confirm.ok'), title, resolve } });
   });
 }
 
@@ -201,7 +226,7 @@ export function ConfirmHost() {
     ask.resolve(v);
   };
   return (
-    <Dialog title={t('shell.confirm.title')} onClose={() => done(false)} className="confirm">
+    <Dialog title={ask.title ?? t('shell.confirm.title')} onClose={() => done(false)} className="confirm">
       <p className="confirm-text">{ask.text}</p>
       <div className="dialog-actions">
         <button type="button" onClick={() => done(false)}>

@@ -19,7 +19,7 @@ import { create } from 'zustand';
 import { CANON } from '../../data/canonical';
 import { useColumnStore } from '../../data/columnStore';
 import { currencyUnit } from '../../data/cost';
-import { int, num, t, useLang } from '../../i18n';
+import { int, num, t, useLang, dateOnly } from '../../i18n';
 import { PERSON_FILTER_COLUMN } from '../../render/filterTables';
 import { useStore } from '../../state/store';
 import { teamCss } from '../../render/colors';
@@ -934,7 +934,7 @@ function Output({ view, ds, showTip, chartRef }: { view: View; ds: Dataset; show
     });
   const svg = () => chartRef.current?.querySelector('svg') as SVGSVGElement | null;
   const pin = () => {
-    const name = `${ds.name} · ${new Date().toLocaleDateString()}`;
+    const name = `${ds.name} · ${dateOnly(new Date())}`;
     const p: Pin = {
       id: Math.random().toString(36).slice(2, 10),
       name,

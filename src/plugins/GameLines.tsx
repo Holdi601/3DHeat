@@ -11,7 +11,7 @@ import { formatBytes } from '../data/memory';
 import { ask } from '../extractors/manager';
 import { setAutoExtract, useContent } from '../extractors/content';
 import { ContentNoticeList, useContentWatch } from '../extractors/ContentNotices';
-import { t, useLang } from '../i18n';
+import { t, useLang, dateOnly } from '../i18n';
 import { Check } from '../ui/controls';
 import { Icon } from '../ui/shell/Icon';
 import { confirmDialog, toast } from '../ui/shell/kit';
@@ -124,7 +124,7 @@ export function GameSide({ words, setWords }: { words: string; setWords: (w: str
 
 function when(at: number): string {
   const d = new Date(at * 1000);
-  return d.toDateString() === new Date().toDateString() ? t('games.line.today') : d.toLocaleDateString();
+  return d.toDateString() === new Date().toDateString() ? t('games.line.today') : dateOnly(d);
 }
 
 /** The state of a game in words. */

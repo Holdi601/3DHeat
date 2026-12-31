@@ -3,6 +3,7 @@
   "shell.hint.click": "<kbd>Ctrl</kbd><kbd>K</kbd> kommandon · <kbd>F1</kbd> tangenter · <kbd>Shift</kbd><kbd>F1</kbd> hjälp · klicka på vyn så får den tangentbordet",
   "shell.viewKeys.hint": "Klicka på vyn först: tangenterna fungerar bara medan den har fokus, så att skriva någon annanstans gör ingenting.",
   "shell.close": "Stäng",
+  "shell.when.today": "Today {time}",
   "shell.confirm.title": "Bekräfta",
   "shell.confirm.ok": "OK",
   "shell.confirm.cancel": "Avbryt",

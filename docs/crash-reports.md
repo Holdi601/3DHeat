@@ -9,7 +9,7 @@ There are two kinds: the ones **you** write, and the ones 3DHeat writes by itsel
 
 ## Tell us something
 
-Press **Reports** (the speech bubble with the exclamation mark, top right beside the question mark; in the classic layout beside **Your games**, in the Library's own window at the top). It is also in **Find anything**, in the note after a crash and on every message that something failed (**Tell us more**), and `?report` at the end of a browser address opens it.
+Press **Reports** (the speech bubble with the exclamation mark, top right beside the question mark, with the word **Report** beside it in a window 1600 px wide or more; in the classic layout beside **Your games**, in the Library's own window at the top). It is also in **Find anything**, in the note after a crash and on every message that something failed (**Tell us more**), and `?report` at the end of a browser address opens it.
 
 1. Pick **Something is wrong**, **It crashed or froze** or **A wish**.
 2. Write what happened, in any language.
@@ -40,7 +40,7 @@ With **Send technical details along** ticked, a ZIP file goes with your words. T
 
 Folders, web and IP addresses, e-mail addresses, passwords, keys, your own and your computer's name and the names of your data, levels and players are taken out first. Maps and models of a game are never sent.
 
-**Save ZIP** saves the same file on your computer and sends nothing.
+**Save ZIP** (under **More**, beside **Add a saved ZIP**) saves the same file on your computer and sends nothing. **Send** is the one main button.
 
 ### Large files
 
@@ -54,13 +54,13 @@ What 3DHeat sent by itself is in the list too, and you can write a line to it: w
 
 ### Where it goes and how long it stays
 
-Your report goes to the developer's **private** storage (a private GitHub repository, through a small relay that checks it is private before every upload). It is never public and nobody else can open it. The text, the answers and all files are deleted **30 days after the report is closed**. **Delete my report and files** deletes them at once, there and on your computer. What stays is a number and what the error was, without anything of yours.
+Your report goes to the developer's **private** storage (a private GitHub repository, through a small relay that checks it is private before every upload). It is never public and nobody else can open it. The text, the answers and all files are deleted **30 days after the report is closed**. **Delete my report and files** asks "Delete this report?" and then deletes them at once, there and on your computer. The thread shows each time short ("Today 23:59", "30 Dec"). What stays is a number and what the error was, without anything of yours.
 
 ### When 3DHeat does not start
 
 - After a crash the next start offers **Tell us more**.
 - After two starts that never showed the window, the third asks whether to save a problem report.
-- **3DHeat Problem Report** in the start menu saves the ZIP without opening 3DHeat (on Linux too; or `3dheat-app problem-report`). Then open 3DHeat here or in any browser, press **Reports**, **Add a saved ZIP**.
+- **3DHeat Problem Report** in the start menu saves the ZIP without opening 3DHeat (on Linux too; or `3dheat-app problem-report`). Then open 3DHeat here or in any browser, press **Reports**, **More**, **Add a saved ZIP**.
 
 ## Reports 3DHeat writes by itself
 

@@ -9,7 +9,7 @@
 import { useHoldText } from './RoomPrompts';
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import { int, t, useLang, dateTime } from '../../i18n';
+import { int, t, useLang, dateTime, timeOnly } from '../../i18n';
 import { httpUrl, session } from '../../session/client';
 import { loadHostData, publishData } from '../../session/assets';
 import { appInvoke } from '../../appHost';
@@ -1254,7 +1254,7 @@ function Bans() {
         {bans.map((b) => (
           <li key={b.id} className="session-member-row">
             <span className="session-name">{b.name}</span>
-            <span className="session-flag">{b.until ? t('session.bans.until', { time: new Date(b.until).toLocaleTimeString() }) : t('session.duration.forever')}</span>
+            <span className="session-flag">{b.until ? t('session.bans.until', { time: timeOnly(b.until) }) : t('session.duration.forever')}</span>
             <button type="button" className="ghost small" onClick={() => session.admin('unban', 0, { ref: b.id })}>
               {t('session.bans.unban')}
             </button>

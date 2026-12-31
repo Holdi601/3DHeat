@@ -3,6 +3,7 @@
   "shell.hint.click": "<kbd>Ctrl</kbd><kbd>K</kbd> kommandoer · <kbd>F1</kbd> taster · <kbd>Shift</kbd><kbd>F1</kbd> hjælp · klik på visningen for at give den tastaturet",
   "shell.viewKeys.hint": "Klik først på visningen: dens taster virker kun, når den har fokus, så skrivning andre steder udløser intet.",
   "shell.close": "Luk",
+  "shell.when.today": "Today {time}",
   "shell.confirm.title": "Bekræft venligst",
   "shell.confirm.ok": "OK",
   "shell.confirm.cancel": "Annullér",

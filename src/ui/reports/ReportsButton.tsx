@@ -17,6 +17,8 @@ export function ReportsButton({ className = '', size = 17 }: { className?: strin
   return (
     <button type="button" className={`ghost icon-btn reports-btn ${className}${on ? ' on' : ''}`} aria-label={label} title={label} data-usage="panel:reports" data-testid="reports-open" onClick={() => openReports(n ? 'mine' : 'new')}>
       <Icon name="report" size={size} />
+      {/* DESIGN.md RA-27: the word beside the icon where the top row has the room (reports.css). */}
+      <span className="reports-word">{t('reports.word')}</span>
       {n > 0 && (
         <span className="reports-count" aria-hidden="true">
           {n}
