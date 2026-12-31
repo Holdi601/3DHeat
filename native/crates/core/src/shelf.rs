@@ -24,7 +24,7 @@ pub const HOLD: usize = 256 << 20;
 /// Rows a stretch: what is packed, pressed and read back in one piece.
 const STRETCH: usize = 8 * search::BLOCK;
 /// People, each counted once a match, that one search takes: its tables grow with them (about a kilobyte each).
-pub const MOST_UNITS: usize = 2_000_000;
+pub const MOST_UNITS: usize = 3_000_000;
 /// Room left on the disk whatever a search would like to put there, once it has put `SMALL` there.
 const LEAVE_FREE: u64 = 10 << 30;
 const SMALL: u64 = 1 << 30;

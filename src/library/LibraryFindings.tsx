@@ -10,7 +10,7 @@ import type { Insight, InsightReport } from '../insights/types';
 import { droppedLine, plainInsight, sessionUnit } from '../ui/insights/plain';
 import { Sure } from '../ui/insights/Sure';
 import '../ui/insights/insights.css';
-import { canFind, cancelFindings, findIn, itemsOf, useFindings } from './findings';
+import { canFind, cancelFindings, findIn, itemsOf, useFindings, type Findings } from './findings';
 import { openItems } from './open';
 
 /** Matches one finding opens at once: enough to see it, few enough to load in a moment. */
@@ -28,8 +28,7 @@ export function FindButton({ ids, count }: { ids: () => number[]; count: number 
   );
 }
 
-function Progress() {
-  const p = useFindings((s) => s.progress)!;
+function Progress({ p }: { p: NonNullable<Findings['progress']> }) {
   const pct = Math.floor(p.all * 100);
   return (
     <div className="ins-search">
@@ -95,8 +94,11 @@ function Finding({ no, ins, report }: { no: number; ins: Insight; report: Insigh
 
 export function LibraryFindings() {
   useLang();
-  const { open, progress, result, error, notReady } = useFindings();
-  if (!open) return null;
+  const s = useFindings();
+  return s.open ? <FindingsPanel {...s} /> : null;
+}
+
+export function FindingsPanel({ progress, result, error, notReady }: Findings) {
   const r = result?.report;
   const left = result
     ? [
@@ -122,7 +124,7 @@ export function LibraryFindings() {
         </button>
       </header>
       <div className="lib-jobs">
-        {progress && <Progress />}
+        {progress && <Progress p={progress} />}
         {error && (
           <div className="lib-error" role="alert">
             {error}

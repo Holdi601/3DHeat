@@ -118,6 +118,9 @@ const NOBODY: u32 = u32::MAX;
 
 #[test]
 fn recordings_put_aside_answer_as_one_table() {
+    // The shelf's file in a folder of this test's own.
+    let dir = std::env::temp_dir().join(format!("heat3d-put-aside-{}", std::process::id()));
+    std::env::set_var("HEAT3D_DATA_DIR", &dir);
     for name in ["rounds", "air", "sessions"] {
         let v = vector(name);
         let rows = v["rows"].as_u64().unwrap() as usize;
@@ -168,4 +171,5 @@ fn recordings_put_aside_answer_as_one_table() {
         ask(&core, Body::CloseDataset(v1::CloseDataset { handle: shelf }), &[]);
         assert!(matches!(ask(&core, search(shelf, "count", &json!({})), &[]).0, Body::Error(_)));
     }
+    let _ = std::fs::remove_dir_all(&dir);
 }
