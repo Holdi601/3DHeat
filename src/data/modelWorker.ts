@@ -7,7 +7,7 @@ import { parseModel, type MeshBounds, type ModelUrl } from './modelParse';
 import { breakableRanges, type Breakables } from './breakables';
 import type { MirroredGame } from './frames';
 import { errorMsg, msg, type Msg } from './msg';
-import { buildRemap, compactGeometry, simplifyIndices, STRUCTURE_BUDGET_SHARE } from './simplify';
+import { compactSets, simplifyIndices, STRUCTURE_BUDGET_SHARE } from './simplify';
 import { buffersIn } from './transferables';
 import { takeApart, type Hole } from './bufferPieces';
 import { shapeHash } from './shapeHash';
@@ -211,6 +211,9 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest | ModelNext>) => {
       } else atlas = await buildAtlas(joined.uvs, joined.imageOf, raw.images, atlasMax);
     }
     levelUvs = splitPlantUvs(atlas, joined, raw.plants);
+    // In the atlas now (or drawn without): the file's own are done with.
+    raw.uvs = raw.imageOf = null;
+    raw.images = [];
     // A blended vertex carries its set's tile; its weights ride along with the other columns from here on.
     let levelBlend: Uint32Array | null = null;
     if (blendTiles && levelUvs.uvTiles && levelUvs.uvs && raw.blendOf && raw.blendWeights) {
@@ -238,6 +241,8 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest | ModelNext>) => {
       (p, i) => overrides?.[p.name] ?? classification.classes[i],
     );
     const split = splitByClass(raw, classes);
+    // Each class has its own from here on; the file's would lie beside them until the end.
+    raw.indices = new Uint32Array(0);
     const sourceGround = split.groundIndices.length / 3;
     const sourceStructure = split.structureIndices.length / 3;
 
@@ -294,24 +299,17 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest | ModelNext>) => {
     // Glass goes after the structures, never decimated (a window is two triangles): the structures' last
     // `structureGlass` indices, drawn see-through (`ModelLevel.structureGlass`).
     const glass0 = split.glassIndices;
+    const solid = laidTogether(structure.indices, glass0);
     // Every index set addresses one shared vertex buffer, so compaction has to
-    // consider them together or one group's vertices would be discarded.
-    const atGlass = ground.indices.length + structure.indices.length;
-    const atWater = atGlass + glass0.length;
-    const atNav = atWater + waterIndices0.length;
-    const combined = new Uint32Array(atNav + navIndices0.length);
-    combined.set(ground.indices, 0);
-    combined.set(structure.indices, ground.indices.length);
-    combined.set(glass0, atGlass);
-    combined.set(waterIndices0, atWater);
-    combined.set(navIndices0, atNav);
-    const packed = compactGeometry(raw.vertices, combined, raw.colours, levelUvs.uvs, levelUvs.uvTiles, levelBlend);
-    const groundIndices = packed.indices.slice(0, ground.indices.length);
-    const structureIndices = packed.indices.slice(ground.indices.length, atWater);
-    const waterIndices = packed.indices.slice(atWater, atNav);
-    const navIndices = packed.indices.slice(atNav);
-    // The wireframe references the same vertices, so remap it the same way.
-    const remapForEdges = buildRemap(combined, packed.indices);
+    // consider them together or one group's vertices would be discarded. It
+    // happens in the sets and columns themselves (`compactSets`).
+    const packed = compactSets({ vertices: raw.vertices, colours: raw.colours ?? null, uvs: levelUvs.uvs, uvTiles: levelUvs.uvTiles, blend: levelBlend }, [ground.indices, solid, waterIndices0, navIndices0]);
+    raw.vertices = packed.vertices;
+    raw.colours = packed.colours;
+    const groundIndices = ground.indices;
+    const structureIndices = solid;
+    const waterIndices = waterIndices0;
+    const navIndices = navIndices0;
 
     // Which part each triangle came from, for naming what a click hit. Only for
     // a set the simplifier left alone: `splitByClass` lays each class's parts
@@ -346,11 +344,9 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest | ModelNext>) => {
       const b = part.bounds;
       partBounds.set([b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ], i * 6);
     });
-    const structureEdges = new Uint32Array(edges.length);
-    for (let i = 0; i < edges.length; i++) {
-      const to = edges[i] < remapForEdges.length ? remapForEdges[edges[i]] : -1;
-      structureEdges[i] = to >= 0 ? to : 0;
-    }
+    // The wireframe references the same vertices, so it is renumbered the same way.
+    const structureEdges = edges;
+    for (let i = 0; i < edges.length; i++) edges[i] = Math.max(0, packed.map[edges[i]] ?? -1);
 
     const parts = packParts(
       raw.parts.map((p) => p.name),
@@ -463,6 +459,16 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest | ModelNext>) => {
     post({ id, kind: 'error', message: errorMsg(err) });
   }
 };
+
+/** `a` with `b` behind it in one store of their own: the one they lie in already, or a new one. */
+function laidTogether(a: Uint32Array, b: Uint32Array): Uint32Array {
+  if (a.buffer === b.buffer && a.byteOffset === 0 && b.byteOffset === a.byteLength && a.byteLength + b.byteLength === a.buffer.byteLength) return new Uint32Array(a.buffer as ArrayBuffer);
+  if (!b.length && a.byteLength === a.buffer.byteLength) return a;
+  const out = new Uint32Array(a.length + b.length);
+  out.set(a);
+  out.set(b, a.length);
+  return out;
+}
 
 /**
  * Height range spanned by the vertices these indices address.

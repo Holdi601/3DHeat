@@ -215,11 +215,15 @@ export function splitByClass(mesh: RawMesh, classes: PartClass[]): SplitGeometry
 
   const out = {
     ground: new Uint32Array(counts.ground),
-    structure: new Uint32Array(counts.structure),
+    structure: new Uint32Array(0),
     water: new Uint32Array(counts.water),
     nav: new Uint32Array(counts.nav),
-    glass: new Uint32Array(counts.glass),
+    glass: new Uint32Array(0),
   };
+  // The glass behind the structures in one store, as the level holds them (`modelWorker.ts`).
+  const solid = new Uint32Array(counts.structure + counts.glass);
+  out.structure = solid.subarray(0, counts.structure);
+  out.glass = solid.subarray(counts.structure);
   const at = { ground: 0, structure: 0, water: 0, nav: 0, glass: 0 };
   mesh.parts.forEach((part, i) => {
     const set = setOf(i);

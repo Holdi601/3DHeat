@@ -240,6 +240,89 @@ export function compactGeometry(
   return { vertices: out, indices: idx, colours: movedColours, uvs: movedUvs, uvTiles: movedTiles, blend: movedBlend };
 }
 
+/** Per-vertex columns that ride with the vertices in `compactSets`; one shorter than the vertices is dropped. */
+export interface VertexColumns {
+  vertices: Float32Array;
+  colours: Float32Array | null;
+  uvs: Float32Array | null;
+  uvTiles: Uint16Array | null;
+  blend: Uint32Array | null;
+}
+
+/**
+ * `compactGeometry` over several index sets that share the vertices, without a second copy of anything: the sets
+ * are renumbered and the columns put in their new order where they are, so what goes in is used up. The same
+ * numbers `compactGeometry` gives for the sets one after another. `map`: each old vertex's new number, -1 for one
+ * that is gone.
+ *
+ * A theatre of 75 million vertices and 144 million triangles held 2.7 GB of vertices and 1.7 GB of indices here
+ * twice, and its indices three times more on their way through sets laid together and cut apart again.
+ */
+export function compactSets(columns: VertexColumns, sets: readonly Uint32Array[]): VertexColumns & { map: Int32Array } {
+  const count = columns.vertices.length / 6;
+  const map = new Int32Array(count).fill(-1);
+  let kept = 0;
+  for (const set of sets) {
+    for (let i = 0; i < set.length; i++) {
+      const v = set[i];
+      if (v >= count) {
+        set[i] = 0;
+        continue;
+      }
+      if (map[v] === -1) map[v] = kept++;
+      set[i] = map[v];
+    }
+  }
+  const rides = <T extends Float32Array | Uint16Array | Uint32Array>(a: T | null, stride: number): T | null => (a && a.length >= count * stride ? a : null);
+  const out: VertexColumns = {
+    vertices: columns.vertices,
+    colours: rides(columns.colours, 3),
+    uvs: rides(columns.uvs, 2),
+    uvTiles: rides(columns.uvTiles, 1),
+    blend: rides(columns.blend, 1),
+  };
+  const moved: Array<[Float32Array | Uint16Array | Uint32Array, number]> = [[out.vertices, 6]];
+  if (out.colours) moved.push([out.colours, 3]);
+  if (out.uvs) moved.push([out.uvs, 2]);
+  if (out.uvTiles) moved.push([out.uvTiles, 1]);
+  if (out.blend) moved.push([out.blend, 1]);
+  for (const [a, stride] of moved) reorder(a, stride, map);
+  const trim = <T extends Float32Array | Uint16Array | Uint32Array>(a: T | null, stride: number): T | null =>
+    a && (kept * stride * a.BYTES_PER_ELEMENT === a.buffer.byteLength ? a : (a.slice(0, kept * stride) as T));
+  // One after another, so a column cut down lets go of its long one before the next is cut.
+  out.vertices = trim(out.vertices, 6)!;
+  out.colours = trim(out.colours, 3);
+  out.uvs = trim(out.uvs, 2);
+  out.uvTiles = trim(out.uvTiles, 1);
+  out.blend = trim(out.blend, 1);
+  return { ...out, map };
+}
+
+/** Puts each row of `stride` values at its new place (`map`, -1 for a row not kept), in the array itself. */
+function reorder(a: Float32Array | Uint16Array | Uint32Array, stride: number, map: Int32Array): void {
+  const done = new Uint8Array(map.length);
+  const carry = new (a.constructor as Float32ArrayConstructor)(stride);
+  for (let v = 0; v < map.length; v++) {
+    let to = map[v];
+    if (to === -1 || to === v || done[v]) continue;
+    for (let k = 0; k < stride; k++) carry[k] = a[v * stride + k];
+    done[v] = 1;
+    // Along the chain: what stood at the place taken goes to its own, until one is not kept or has gone already.
+    for (;;) {
+      const next = map[to];
+      const end = next === -1 || done[to] === 1;
+      for (let k = 0; k < stride; k++) {
+        const x = a[to * stride + k];
+        a[to * stride + k] = carry[k];
+        carry[k] = x;
+      }
+      if (end) break;
+      done[to] = 1;
+      to = next;
+    }
+  }
+}
+
 /**
  * Decimate one index range of a shared vertex buffer.
  *
@@ -299,26 +382,6 @@ export async function simplifyIndices(
   const out = new Uint32Array(simplified.length);
   for (let i = 0; i < simplified.length; i++) out[i] = denseToShared[simplified[i]];
   return { indices: out, error, skipped: false };
-}
-
-/**
- * Recover the old-vertex to new-vertex mapping that compaction performed.
- *
- * `compactGeometry` renumbers in first-use order and does not report its map, so
- * walking the before and after index arrays in step reconstructs it. Needed
- * because the wireframe is built from pre-compaction indices.
- */
-export function buildRemap(before: Uint32Array, after: Uint32Array): Int32Array {
-  // A typed array indexed by the old vertex, not a Map: V8 caps a Map at 2^24
-  // entries, and an extracted city course has more vertices than that - the
-  // import failed with "Map maximum size exceeded" rather than loading.
-  let highest = -1;
-  for (let i = 0; i < before.length; i++) if (before[i] > highest) highest = before[i];
-  const map = new Int32Array(highest + 1).fill(-1);
-  for (let i = 0; i < before.length; i++) {
-    if (map[before[i]] === -1) map[before[i]] = after[i];
-  }
-  return map;
 }
 
 /**
