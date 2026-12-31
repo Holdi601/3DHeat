@@ -60,6 +60,7 @@ import { markSlicePending, runSlice, sliceLeft } from '../data/slices';
 import { vehicleWorkDone } from '../state/vehicleStore';
 import { rowReader } from '../data/packed';
 import { personRowsSteps } from '../data/flight';
+import { matchIdsOf } from '../data/matchRows';
 import { moduleGroup } from '../damage/model';
 import { notSaid, partsOfHit, type HitPart, type PartsBasis } from './hitParts';
 
@@ -461,6 +462,8 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
   };
   // World of Tanks sends a hit's points as rows of their own; the damage is on the first.
   let lastStruck: VehicleHit | null = null;
+  // A person, and an actor's number, is in each match loaded on its own.
+  const matchAt = matchIdsOf(d).at;
   // Ready or Not has Squad's columns of actors too, and its own events of people.
   const ron = !!find(d, 'deathReason') && !!find(d, 'fakeSurrender');
   const targetCol = text(d, 'target');
@@ -517,7 +520,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
       continue;
     }
     if (ronHits && RON_HIT.test(ev)) {
-      const at = `${personOf(r)}|${t}`;
+      const at = `${matchAt(r)}|${personOf(r)}|${t}`;
       const impact = /^impact$/i.test(ev);
       // The impacts of the moment say it better: the `hit` gave them its damage.
       if (!impact && ronHits.struck.has(at)) continue;
@@ -526,7 +529,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
       // Written twice, once without the shooter.
       if (impact && !targetCol(r) && ronHits.said.has(`${at}|${bone}`)) continue;
       const region = bone && regionOf(bone) ? bone : null;
-      const ref = impact ? ronHits.near(personOf(r), t) : -1;
+      const ref = impact ? ronHits.near(r) : -1;
       const local = ref >= 0 ? localFromWorld(d, ref, d.px[r], d.py[r], d.pz[r]) : null;
       // One damage a moment, whatever number of bones: on the first of them.
       const damage = impact ? ronHits.damage.get(at) : Number(ronSaid(detailCol(r), 'Damage') || NaN);
@@ -549,9 +552,9 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
     }
     if (squadIndex && SQUAD_HIT.test(ev) && !boneCol?.(r)) {
       const entity = entityCol(r);
-      const ref = squadIndex.near(entity, t);
+      const ref = squadIndex.near(entity, r);
       const local = localAt(r) ?? (ref >= 0 ? localFromWorld(d, ref, d.px[r], d.py[r], d.pz[r]) : null);
-      const drop = squadIndex.drop.get(`${entity}|${t}`);
+      const drop = squadIndex.drop.get(`${matchAt(r)}|${entity}|${t}`);
       const vehicle = pawnCol(r) || player(r);
       if (!typeOf.has(vehicle)) typeOf.set(vehicle, SQUAD_HELI.test(vehicle) ? 'helicopter' : '');
       store.add({
@@ -991,12 +994,12 @@ export function ronSaid(detail: string, key: string): string {
 }
 
 interface RonMoments {
-  /** Person and time of each impact, with the bone where its shooter is named; the damage of their `hit` rows then. */
+  /** Match, person and time of each impact, with the bone where its shooter is named; the damage of their `hit` rows then. */
   struck: Set<string>;
   said: Set<string>;
   damage: Map<string, number>;
-  /** A person's own row nearest to a time (not their events'), within a second; -1: none. */
-  near: (person: number, t: number) => number;
+  /** The person's own row (not their events') of the same match nearest in time to a row, within a second; -1: none. */
+  near: (row: number) => number;
 }
 
 /** Ready or Not's impacts and the damage of their moments, for `hitsSteps`. */
@@ -1005,12 +1008,13 @@ function* ronMoments(d: Dataset, event: Text, target: Text, detail: Text): Gener
   const idx = yield* personRowsSteps(d);
   if (!pid || !time || !idx) return null;
   const bone = text(d, 'bone');
+  const matchAt = matchIdsOf(d).at;
   const out: Omit<RonMoments, 'near'> = { struck: new Set(), said: new Set(), damage: new Map() };
   for (let r = 0; r < d.count; r++) {
     if (r % STEP_ROWS === STEP_ROWS - 1) yield;
     const ev = event(r);
     if (!RON_HIT.test(ev)) continue;
-    const at = `${pid[r]}|${time[r]}`;
+    const at = `${matchAt(r)}|${pid[r]}|${time[r]}`;
     if (/^impact$/i.test(ev)) {
       out.struck.add(at);
       if (target(r)) out.said.add(`${at}|${bone(r)}`);
@@ -1019,7 +1023,8 @@ function* ronMoments(d: Dataset, event: Text, target: Text, detail: Text): Gener
     const amount = Number(ronSaid(detail(r), 'Damage') || NaN);
     if (amount > 0) out.damage.set(at, (out.damage.get(at) ?? 0) + amount);
   }
-  const near = (p: number, t: number): number => {
+  const near = (row: number): number => {
+    const p = pid[row], t = time[row], m = matchAt(row);
     let lo = idx.start[p], hi = idx.start[p + 1];
     const end = hi, first = lo;
     while (lo < hi) {
@@ -1033,7 +1038,7 @@ function* ronMoments(d: Dataset, event: Text, target: Text, detail: Text): Gener
         const r = idx.rows[i];
         const far = Math.abs(time[r] - t);
         if (far > off) break;
-        if (!/^(position)?$/i.test(event(r)) || !Number.isFinite(d.yaw?.[r] ?? NaN)) continue;
+        if (matchAt(r) !== m || !/^(position)?$/i.test(event(r)) || !Number.isFinite(d.yaw?.[r] ?? NaN)) continue;
         if (far < off || best < 0) {
           best = r;
           off = far;
@@ -1052,17 +1057,18 @@ const SQUAD_HELI = /heli|loach|uh60|uh1|mi8|mi17|ch146|sa330|mrh90|z8|cas_small|
  * Squad's vehicle rows by actor: each actor's rows that place it (not its
  * hits, shots or seats), in time order, to place a hit in its frame; and the
  * damage of each `damaged` row - the fall of the health from the actor's
- * last before it - by actor and time.
+ * last before it - by actor and time, of each match on its own (an actor's number is another's in the next).
  */
-function squadRows(d: Dataset, event: Text, entity: Text, health: Num): { near: (entity: string, t: number) => number; drop: Map<string, { damage: number; health: number }> } {
+function squadRows(d: Dataset, event: Text, entity: Text, health: Num): { near: (entity: string, row: number) => number; drop: Map<string, { damage: number; health: number }> } {
   const rows = new Map<string, number[]>();
   const drop = new Map<string, { damage: number; health: number }>();
   const last = new Map<string, number>();
   const time = d.time;
+  const matchAt = matchIdsOf(d).at;
   const order = time ? Array.from({ length: d.count }, (_, i) => i).sort((a, b) => time[a] - time[b]) : Array.from({ length: d.count }, (_, i) => i);
   for (const r of order) {
-    const e = entity(r);
-    if (!e) continue;
+    if (!entity(r)) continue;
+    const e = `${matchAt(r)}|${entity(r)}`;
     const ev = event(r);
     if (/^(hit|fire|seat|position|wounded|revived|death)$/i.test(ev)) continue;
     let list = rows.get(e);
@@ -1074,9 +1080,10 @@ function squadRows(d: Dataset, event: Text, entity: Text, health: Num): { near: 
     if (/^(damaged|destroyed)$/i.test(ev) && before !== undefined) drop.set(`${e}|${time ? time[r] : 0}`, { damage: Math.max(0, before - h), health: h });
     last.set(e, h);
   }
-  const near = (e: string, t: number): number => {
-    const list = rows.get(e);
+  const near = (e: string, row: number): number => {
+    const list = rows.get(`${matchAt(row)}|${e}`);
     if (!list || !list.length || !time) return list?.[0] ?? -1;
+    const t = time[row];
     let lo = 0, hi = list.length - 1;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
