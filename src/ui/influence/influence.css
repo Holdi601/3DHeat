@@ -1,0 +1,58 @@
+.infl-card {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  font-size: 12px;
+}
+.infl-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.infl-head {
+  margin-top: 4px;
+  opacity: 0.8;
+}
+.infl-card ul {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+}
+.infl-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  align-items: baseline;
+  padding: 1px 0;
+}
+.infl-name {
+  font-weight: 500;
+}
+.infl-kind,
+.infl-by {
+  opacity: 0.7;
+}
+.infl-size {
+  flex: 1 1 100%;
+  padding-left: 18px;
+}
+.infl-sign {
+  display: inline-block;
+  width: 12px;
+  text-align: center;
+  font-size: 10px;
+}
+/* Okabe-Ito: blue up, vermillion down, grey both; the shape says it too. */
+.infl-sign.up {
+  color: #56b4e9;
+}
+.infl-sign.down {
+  color: #d55e00;
+}
+.infl-sign.both {
+  color: #999;
+}
+.infl-none,
+.infl-loading {
+  opacity: 0.7;
+}

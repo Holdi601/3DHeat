@@ -1,0 +1,73 @@
+/**
+ * Every influence of a dataset from every adapter, indexed by person: asked while the view draws (an adapter may answer
+ * later), rebuilt only when an adapter hands back a new array.
+ */
+
+import type { Dataset } from '../state/types';
+import { influenceSources, type InfluenceSpan } from './types';
+
+export interface InfluenceSet {
+  spans: readonly InfluenceSpan[];
+  /** Person -> their spans, by start. */
+  byPerson: Map<number, InfluenceSpan[]>;
+  /** Whether some adapter has not answered yet: more may come. */
+  partial: boolean;
+}
+
+export const EMPTY_INFLUENCES: InfluenceSet = { spans: [], byPerson: new Map(), partial: false };
+
+interface Held {
+  answers: (readonly InfluenceSpan[] | null)[];
+  set: InfluenceSet;
+}
+
+const held = new WeakMap<Dataset, Held>();
+
+/** The dataset's influences for this frame. Call while drawing, never inside a load. */
+export function influencesOf(d: Dataset | null): InfluenceSet {
+  if (!d) return EMPTY_INFLUENCES;
+  const sources = influenceSources();
+  const answers: (readonly InfluenceSpan[] | null)[] = [];
+  let partial = false;
+  for (const [, adapter] of sources) {
+    const a = adapter(d);
+    if (a === undefined) partial = true;
+    answers.push(a ?? null);
+  }
+  const had = held.get(d);
+  if (had && had.answers.length === answers.length && had.answers.every((a, i) => a === answers[i])) {
+    if (had.set.partial !== partial) had.set = { ...had.set, partial };
+    return had.set;
+  }
+  // A game whose converter writes rows for an id wins over an adapter making the same id from state columns.
+  const fromRows = new Set<string>();
+  const rowsAt = sources.findIndex(([name]) => name === 'rows');
+  for (const s of rowsAt >= 0 ? answers[rowsAt] ?? [] : []) fromRows.add(`${s.session}|${s.person}|${s.id}`);
+  const spans: InfluenceSpan[] = [];
+  answers.forEach((a, i) => {
+    for (const s of a ?? []) if (i === rowsAt || !fromRows.has(`${s.session}|${s.person}|${s.id}`)) spans.push(s);
+  });
+  const byPerson = new Map<number, InfluenceSpan[]>();
+  for (const s of spans) {
+    const list = byPerson.get(s.person);
+    if (list) list.push(s);
+    else byPerson.set(s.person, [s]);
+  }
+  for (const list of byPerson.values()) list.sort((a, b) => a.from - b.from);
+  const set: InfluenceSet = { spans, byPerson, partial };
+  held.set(d, { answers, set });
+  return set;
+}
+
+/** Whether a span was on at time `t` (an open span runs to the end). */
+export const activeAt = (s: InfluenceSpan, t: number): boolean => s.from <= t && (s.to === null || t < s.to);
+
+/**
+ * What was on for a shot fired by `shooter` at `target` at time `t`: the shooter's own influences on their shots and
+ * the target's on shots fired at it. `session` keeps several matches apart.
+ */
+export function shotInfluences(set: InfluenceSet, session: number, shooter: number, target: number, t: number): { own: InfluenceSpan[]; incoming: InfluenceSpan[] } {
+  const pick = (person: number, on: 'own' | 'incoming') =>
+    (set.byPerson.get(person) ?? []).filter((s) => s.session === session && s.on === on && activeAt(s, t));
+  return { own: shooter >= 0 ? pick(shooter, 'own') : [], incoming: target >= 0 ? pick(target, 'incoming') : [] };
+}

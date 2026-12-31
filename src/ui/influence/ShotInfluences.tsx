@@ -1,0 +1,104 @@
+import { useEffect, useState } from 'react';
+import type { Dataset } from '../../state/types';
+import { t, useLang } from '../../i18n';
+import { EMPTY_INFLUENCES, influencesOf, shotInfluences, type InfluenceSet } from '../../influence/store';
+import type { InfluenceSpan } from '../../influence/types';
+import { effectWord, influenceName, spanChanges } from '../../influence/words';
+import '../../influence/rows';
+import './influence.css';
+
+/** Seconds between two asks once every adapter has answered: a catalogue arriving later still shows. */
+const SETTLED_MS = 1000;
+
+/** The dataset's influences, asked while drawing: every frame while an adapter is still at work, then now and then. */
+export function useInfluences(d: Dataset | null): InfluenceSet {
+  const [set, setSet] = useState<InfluenceSet>(EMPTY_INFLUENCES);
+  useEffect(() => {
+    if (!d) {
+      setSet(EMPTY_INFLUENCES);
+      return;
+    }
+    let raf = 0;
+    let timer = 0;
+    let alive = true;
+    const ask = () => {
+      if (!alive) return;
+      const s = influencesOf(d);
+      setSet(s);
+      if (s.partial) raf = requestAnimationFrame(ask);
+      else timer = window.setTimeout(ask, SETTLED_MS);
+    };
+    raf = requestAnimationFrame(ask);
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
+  }, [d]);
+  return set;
+}
+
+/** The small sign beside an influence: up for helps, down for hinders, a dash for both; never colour alone. */
+export function InfluenceSign({ effect }: { effect: number }) {
+  return (
+    <span className={`infl-sign ${effect > 0 ? 'up' : effect < 0 ? 'down' : 'both'}`} aria-label={effectWord(effect)} title={effectWord(effect)}>
+      {effect > 0 ? '▲' : effect < 0 ? '▼' : '◆'}
+    </span>
+  );
+}
+
+/** One line per influence (a short one repeated is one line), what hinders first. */
+function grouped(spans: readonly InfluenceSpan[]): InfluenceSpan[] {
+  const seen = new Map<string, InfluenceSpan>();
+  for (const s of spans) if (!seen.has(`${s.id}|${s.by}`)) seen.set(`${s.id}|${s.by}`, s);
+  return [...seen.values()].sort((a, b) => a.effect - b.effect);
+}
+
+function Line({ s }: { s: InfluenceSpan }) {
+  const kind = s.kind ? t(`influence.kind.${s.kind}`) : '';
+  return (
+    <li className="infl-line" data-influence={s.id}>
+      <InfluenceSign effect={s.effect} />
+      <span className="infl-name">{influenceName(s)}</span>
+      {kind && kind !== `influence.kind.${s.kind}` && <span className="infl-kind">{kind}</span>}
+      <span className="infl-size">{spanChanges(s)}</span>
+      {s.by && <span className="infl-by">{t('influence.byWhom', { name: s.by })}</span>}
+    </li>
+  );
+}
+
+/**
+ * "What affected this shot": what the shooter had on at that moment, and what the target had against shots fired at
+ * it. Nothing shows for a dataset without influences.
+ */
+export function ShotInfluences({ dataset, session, shooter, target, targetName, time }: {
+  dataset: Dataset | null;
+  session: number;
+  shooter: number;
+  target: number;
+  targetName: string;
+  time: number;
+}) {
+  useLang();
+  const set = useInfluences(dataset);
+  if (!set.spans.length) return set.partial ? <div className="infl-card infl-loading">{t('influence.loading')}</div> : null;
+  const { own, incoming } = shotInfluences(set, session, shooter, target, time);
+  return (
+    <div className="infl-card" data-influence-card="shot">
+      <div className="infl-title">{t('influence.title')}</div>
+      {!own.length && !incoming.length && <div className="infl-none">{t('influence.none')}</div>}
+      {own.length > 0 && (
+        <>
+          <div className="infl-head">{t('influence.shooter')}</div>
+          <ul>{grouped(own).map((s, i) => <Line key={`${s.id}-${i}`} s={s} />)}</ul>
+        </>
+      )}
+      {incoming.length > 0 && (
+        <>
+          <div className="infl-head">{t('influence.incomingNote', { name: targetName || t('influence.target') })}</div>
+          <ul>{grouped(incoming).map((s, i) => <Line key={`${s.id}-${i}`} s={s} />)}</ul>
+        </>
+      )}
+    </div>
+  );
+}

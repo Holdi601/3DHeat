@@ -1,0 +1,78 @@
+---
+title: What affected a shot
+parent: Replay
+nav_order: 10
+---
+
+# What affected a shot
+
+Things that made a shot or a spell better or worse at that moment, where the recording holds them. For example an
+upgrade that tightens the spread, a consumable that was running, a gunner who was knocked out, crouching, being
+flashed, or a hero's slow. The **shot card** lists them under **What affected this shot**. Each line shows a sign,
+the name and the size in the game's own numbers ("Spread 7 % tighter"). The sign is ▲ when it helps, ▼ when it
+hinders, and ◆ when it does both or the game does not say. A line also shows who caused it where someone did. A
+second list shows what the target had against shots fired at it. In World of Warships, for example, Concealment
+System Modification 1 makes shells fired at the ship spread 5 % wider.
+
+Nothing is guessed. A line is either something the recording says, or something that follows from it plus the
+game's own values read from your install. When the game gives no number, the line says so. When a recording holds
+nothing of this kind, the section does not show.
+
+## Per game
+
+| Game | Shown | Not in the recording |
+|---|---|---|
+| World of Warships | upgrades, signals and commander skills that change the main battery's spread, reload, range or turret speed; the spotter plane and the reload booster while they work; Concealment System Modification 1 on shots fired at the ship | when a skill's triggered part was on, combat instructions, map buffs, damaged turrets |
+| War Thunder | (converter work under way) crew hurt or knocked out, damaged barrel, breech or turret drive, the speed while firing | crew skill; how much a damaged part or firing on the move changes the spread |
+| CS2 | (converter work under way) walking, in the air, crouched, scoped, recoil in a burst, flashed | how much a hit slowed the player (not read yet) |
+| World of Tanks | (converter work under way) moving and turning while aiming | aim circle, stun, damaged gun or crew: in the replay but not read yet |
+| Ready or Not | crouched, leaning, aiming through the sights, flashbanged, gassed, tased, pepper-sprayed, stunned, wounded, reloading: read from the state columns the files already have | stamina, bleeding, recoil and sway; how much a stun or a wound changes the aim |
+| Squad | crouched and prone, bipod down (the makers say: the sights line up faster), aiming through the sights, bleeding, a bot's stamina (`influence` rows, reader 0.10.0). Files of an older reader: stance and sights only, no direction | suppression, a player's stamina and held breath, recoil and sway: the player's own PC works them out |
+| Arma Reforger | crouched, prone, leaning, sprinting, aiming through the sights, weapon rested or on its bipod, reloading, wounded, bleeding, stamina; for AI also suppression: read from the recorder's columns | recoil and sway, suppression of a player; in which direction or how much a state changes the aim |
+| Arma 3 (OCAP) | nothing: the file says alive, unconscious or dead and which vehicle, no more | stance, stamina, suppression, wounds, resting the weapon |
+| DCS World, IL-2, other Tacview files | turns of 4 g and more with the most that was pulled, from the recording's own G value where it has one, else worked out from the track (then marked so) | damage to single guns, sights or controls: a unit's life is one number; the wounds of a crew |
+
+4 g is a line drawn by 3DHeat, not by a game. An effect the game's makers do not state is shown without a direction.
+
+## For converter authors
+
+One row per influence, per unit and per span, `event = "influence"`, on the unit's row. Only new columns are used:
+
+| Column | Type | Meaning |
+|---|---|---|
+| `inflId` | text | a stable id: the game's own where it has one (`PCM006_MainGun_Mod_I`, `gunner_dm`), else a shared id from the list below. The viewer translates by this id. |
+| `inflName` | text | the game's own English name, for display when the id is not in the viewer's list |
+| `inflKind` | text | `upgrade`, `skill`, `signal`, `consumable`, `instruction`, `equipment`, `damage`, `crew`, `movement`, `stance`, `scope`, `recoil`, `status` (flashed, stunned, slowed, bleeding, suppressed), `load` (G, stamina) |
+| `inflEffect` | int8 | +1 helps, -1 hinders, 0 the game does not say (crouched, leaning) or it does both. Never required to be +1 or -1. |
+| `inflWhat` | text | what it changes: `spread`, `sigma`, `reload`, `range`, `aimTime`, `recoil`, `traverse`, `shellSpeed`, `sight`, `handling`, `speed`, `sway`, `castRange`, `castTime`, `cooldown`, `spellDamage`, `attackDamage`, `attackSpeed`, `attackRange`, `missChance`, `manaCost`, `noCast`, `noAttack`, `noItems`, `damageTaken` (with `inflOn = incoming`), `grip`, `weight`, `drive`, or empty when unknown. A row may also be split into one row per changed quantity, same `inflId`. |
+| `inflFactor` | float | the size as the game multiplies it (0.93 = 7 % smaller). Empty when the game's value is unknown. |
+| `inflAdd` | float | the size where the game adds instead (sigma +0.1). Empty otherwise. |
+| `inflUnit` | text | the unit of `inflAdd` or `inflLevel` in the game's own terms: `sigma`, `s`, `km`, `deg`, `%`, `g`, `stacks` |
+| `inflFrom` | float | start, on the table's clock (= `time`). The match start for things fitted before the battle (upgrades, signals, skills). |
+| `inflTo` | float | end. **Empty = open**: still on when the unit died or the file ended. |
+| `inflLevel` | float | the current strength where it changes during the span (stamina 0-1, G, suppression 0-1, duck 0-1). Either one row per step (same `inflId`, consecutive spans), or empty with `inflColumn` naming the per-frame column that holds it. |
+| `inflColumn` | text | the table column that carries the changing value (`duck`, `stamina`, `g`), when steps are not written |
+| `inflBy` | text | who or what caused it: a player, a hero/ability id, a tower or creep (`badguys_tower1_top`), the map. Empty when it is the unit's own (an upgrade, a stance). |
+| `inflBySlot` | text | the causer's `slot` or entity as in the table. Empty when no player caused it. It decides the colour (friend or foe). |
+| `inflOn` | text | `own` = it changes this unit's own shots (default); `incoming` = it changes shots fired at this unit |
+| `inflSource` | text | `recorded` (the file says it) or `worked` (recorded state plus the game's own values) |
+| `inflSeconds` | float | racing only: lap time it cost (+) or gained (-) over the span, or over the whole lap for an open span. Empty when nobody can say. |
+| `inflSecondsSource` | text | `simulated` (a lap simulation with the game's own values) or empty |
+| `inflSizeSource` | text | where the size comes from: `recorded`, `game-files`, `developer` (a direction the game's makers state in public notes, no file gives it: then `inflEffect` only, never a size), or empty (no size) |
+
+Shared ids for states without a game id: `moving`, `airborne`, `crouched`, `prone`, `leaning`, `sprinting`, `walking`,
+`scoped`, `ads`, `deployed`, `burst-recoil`, `flashed`, `stunned`, `slowed`, `bleeding`, `suppressed`, `low-stamina`,
+`high-g`, `turning`, `stamina` (inflLevel 0-1, steps of 0.1), `wounded`, `gassed`, `tased`, `peppered`, `reloading`, `crew-hurt`, `gun-damaged`, `optics-damaged`, `turret-drive-damaged`; racing: `abs`, `tc`, `drs`, `push-to-pass`, `pit-limiter`, `standing-water`, `car-ahead`, `fuel`,
+`tyre-temp`, `tyre-pressure`, `tyre-wear`, `track-grip`.
+
+- Write only what the file says, or what follows from it plus the game's own values. Leave out anything unknown.
+- An empty `inflTo` means the state was still on when the unit died or the file ended.
+- One item that changes several things gets one row per thing, all with the same `inflId` and span. The viewer joins
+  them into one line.
+- Fitted items (upgrades, signals, skills) get one row per item per unit, from the match start, with `inflTo` empty.
+- `selfCheck.influences` in the match document counts rows per `inflId`. Its `notRecorded` lists what the game has
+  but this file does not hold.
+- The Python helper `tools/extractor-kit/check/heat3d_influence.py` gives the columns, spans and the check. Copy it
+  with `sync_check.py --influence <package>`.
+- Games whose files already hold such spans in rows of their own get an adapter in the viewer
+  (`registerInfluenceSource` in `src/influence/types.ts`) instead of a second conversion.

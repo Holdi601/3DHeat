@@ -16,6 +16,7 @@ import { hasVolleys, volleyLogSteps, type Volley, type VolleyLog } from '../../s
 import { KEEP_MAX, KEEP_MIN, type EndKind } from '../../salvo/aimLines';
 import { END_COLOURS } from '../../render/salvoLines';
 import { isUpright, luckOfMany, ringRadius, summarise, turnedKey, upLiftOf, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
+import { ShotInfluences } from '../influence/ShotInfluences';
 import './salvo.css';
 
 /**
@@ -226,6 +227,15 @@ function sayValues(v: Volley, w: Verdict): Record<string, string | number> {
   };
 }
 
+/** What affected the volley: the shooter's influences at the moment and the target's on shells fired at it. */
+function VolleyInfluences({ v }: { v: Volley }) {
+  const dataset = useStore((s) => s.dataset);
+  return (
+    <ShotInfluences dataset={dataset ? rowsOf(dataset) : null} session={v.session} shooter={v.person} target={v.targetPerson}
+      targetName={v.target} time={v.time} />
+  );
+}
+
 function VolleyDetail({ v }: { v: Volley }) {
   const u = useUnits();
   const w = verdictOf(v);
@@ -261,6 +271,7 @@ function VolleyDetail({ v }: { v: Volley }) {
       {v.target && !v.luckJudged && !upright && <div className="salvo-note">{t('salvo.nearNote')}</div>}
       {v.cover && <div className="salvo-flag">{t('salvo.coverFlag', { m: formatDistance(v.coverAt * v.unitMetres, u, 0) })}</div>}
       {v.target && v.endsSeen === 0 && Number.isFinite(v.hits) && <div className="salvo-note">{t('salvo.noEnds')}</div>}
+      <VolleyInfluences v={v} />
       {upright ? <ShellBoard v={v} /> : <TargetBoard v={v} />}
       <div className="salvo-caption">{t(upright ? 'salvo.shellCaption' : 'salvo.boardCaption')}</div>
       <details className="salvo-experts">
