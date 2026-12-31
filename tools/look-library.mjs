@@ -36,11 +36,6 @@ const check = (name, ok, detail = '') => {
   results.push({ name, ok });
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` - ${detail}` : ''}`);
 };
-if (freemem() < NEED_FREE_GB * 2 ** 30) {
-  console.log(`skipped: ${(freemem() / 2 ** 30).toFixed(1)} GB free, ${NEED_FREE_GB} GB needed (LOOK_NEED_FREE_GB)`);
-  process.exit(0);
-}
-
 // ------------------------------------------------------------ the synthetic library, without a browser
 execFileSync(join(BIN_DIR, `library-demo${EXE}`), [dir, '--table', 'native/vectors/build/a.parquet', '--matches', '48'], { stdio: 'inherit' });
 const files = join(dir, 'files');
@@ -132,6 +127,12 @@ try {
     const ok = await until(
       'the graphics card is free',
       async () => {
+        // A browser only with room for it; asking keeps the place in the queue, so ask only when it could start.
+        if (freemem() < NEED_FREE_GB * 2 ** 30) {
+          process.stdout.write(`[lock] waiting: ${(freemem() / 2 ** 30).toFixed(1)} GB free, ${NEED_FREE_GB} GB needed\n`);
+          await wait(40_000);
+          return false;
+        }
         const r = spawnSync('python', ['-I', LOCK, 'take', LOCK_TASK], { encoding: 'utf8' });
         process.stdout.write(`[lock] ${r.stdout}`);
         if (r.status === 0) return true;
@@ -143,6 +144,7 @@ try {
     if (!ok) throw new Error('no turn at the graphics card');
     held = true;
   }
+  if (!LOCK && freemem() < NEED_FREE_GB * 2 ** 30) throw new Error(`${(freemem() / 2 ** 30).toFixed(1)} GB free, ${NEED_FREE_GB} GB needed (LOOK_NEED_FREE_GB)`);
   const browser = await chromium.launch({ args: [...GUARD_ARGS, '--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : [])] });
   const stop = watchBrowser(browser, 10, (why) => check('the browser stays small', false, why));
   const errors = [];
