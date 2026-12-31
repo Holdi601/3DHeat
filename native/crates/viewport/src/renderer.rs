@@ -3210,17 +3210,18 @@ impl Renderer {
                 }
                 let q = i as f32 * spacing;
                 let major = i % 10 == 0;
-                let c = if major { 0.34 } else { 0.2 };
-                let a = if major { 0.85 } else { 0.5 };
+                // Quiet lines, as the page's (src/render/quietGround.ts, DESIGN.md RA-21).
+                let (c, a) = if major { (0.27, 0.3) } else { (0.2, 0.16) };
                 push(-extent, 0.0, q, c, c, c * 1.06, a);
                 push(extent, 0.0, q, c, c, c * 1.06, a);
                 push(q, 0.0, -extent, c, c, c * 1.06, a);
                 push(q, 0.0, extent, c, c, c * 1.06, a);
             }
-            push(-extent, 0.0, 0.0, 0.45, 0.3, 0.3, 0.8);
-            push(extent, 0.0, 0.0, 0.45, 0.3, 0.3, 0.8);
-            push(0.0, 0.0, -extent, 0.3, 0.3, 0.45, 0.8);
-            push(0.0, 0.0, extent, 0.3, 0.3, 0.45, 0.8);
+            let (cc, ca) = (0.3, 0.38);
+            push(-extent, 0.0, 0.0, cc, cc, cc * 1.06, ca);
+            push(extent, 0.0, 0.0, cc, cc, cc * 1.06, ca);
+            push(0.0, 0.0, -extent, cc, cc, cc * 1.06, ca);
+            push(0.0, 0.0, extent, cc, cc, cc * 1.06, ca);
         }
         if show_axes {
             let len = extent * 0.06;

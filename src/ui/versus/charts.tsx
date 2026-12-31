@@ -467,7 +467,7 @@ export function PieChart({ slices, ev, donut, fmt, size = 220, title }: { slices
           if (!s || span <= 0) return null;
           const share = trueTotal > 0 ? s.v / trueTotal : 0;
           return (
-            <g key={k} opacity={dimmed(ev.focus, k)} style={{ cursor: 'pointer' }} onMouseMove={(e) => ev.tip(e, [s.label, fmt(s.v), `${(share * 100).toFixed(1)}%`])} onMouseLeave={() => ev.tip(null)} onClick={() => ev.pick(k, null)}>
+            <g key={k} opacity={dimmed(ev.focus, k)} style={{ cursor: 'pointer' }} onMouseMove={(e) => ev.tip(e, [s.label, fmt(s.v), `${num(share * 100, 1)}%`])} onMouseLeave={() => ev.tip(null)} onClick={() => ev.pick(k, null)}>
               {/* A 2px surface ring between slices. */}
               <path d={d} fill={s.color} stroke={INK.surface} strokeWidth={2} strokeLinejoin="round" />
               {span > 0.35 && share >= 0.06 && (

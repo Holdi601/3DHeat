@@ -238,7 +238,7 @@ function render(engine: Engine): { out: string[]; nat: Native[] } {
       if (!q) return;
       const ref = `${a.id}#${i}`;
       if (s.tool === 'select') put(`<circle class="wp${sel.has(ref) || sel.has(a.id) ? ' on' : ''}" data-ref="${esc(ref)}" cx="${f1(q.x)}" cy="${f1(q.y)}" r="5"/>`, at(p));
-      if (t && i > 0) put(`<text class="eta" x="${f1(q.x + 8)}" y="${f1(q.y - 8)}">+${(t.arrive[i] - t.depart[i - 1]).toFixed(1)} s · ${clock(t0 + t.arrive[i])}</text>`, at(p));
+      if (t && i > 0) put(`<text class="eta" x="${f1(q.x + 8)}" y="${f1(q.y - 8)}">+${num(t.arrive[i] - t.depart[i - 1], 1)} s · ${clock(t0 + t.arrive[i])}</text>`, at(p));
     });
   }
   // What is being drawn: how many points, and how to end it, by its last point.

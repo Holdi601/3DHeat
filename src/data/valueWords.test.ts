@@ -58,4 +58,12 @@ describe('words and numbers in the chosen language (DESIGN.md RA-14)', () => {
     expect(lineWidthOf(0.5)).toBe('thin');
     expect(lineWidthOf(6)).toBe('thick');
   });
+
+  it('writes the numbers people read in the chosen language: the share in a chart tip, the live delay, the models\' scale, a route\'s times (RA-14)', () => {
+    const read = (rel: string) => readFileSync(join(SRC, rel), 'utf8');
+    expect(read('ui/versus/charts.tsx')).toContain('`${num(share * 100, 1)}%`');
+    expect(read('ui/live/LiveCard.tsx')).toContain("seconds: num(delay, 1)");
+    expect(read('ui/panels/UnitModels.tsx')).toContain('`${num(v, v < 1 ? 2 : 1)}×`');
+    expect(read('ui/tactics/BoardGizmo.tsx')).toContain('+${num(t.arrive[i] - t.depart[i - 1], 1)} s');
+  });
 });

@@ -5,7 +5,7 @@
  */
 
 import { useState } from 'react';
-import { int, t, useLang } from '../../i18n';
+import { int, num, t, useLang } from '../../i18n';
 import { backToLive, closeLive, connect, saveRecording, stopWatching, useLive, watch } from '../../live/live';
 import { sessionPlace, type LiveRow } from '../../live/protocol';
 
@@ -70,7 +70,7 @@ export function LiveCard() {
         <div className="live-card-body">
           <div className="live-dim" title={arrival !== null ? t('live.arrivalTitle', { ms: int(Math.max(0, arrival)) }) : undefined}>
             {fromHost ? t('live.fromHost') + ' · ' : ''}
-            {t('live.behind', { seconds: delay.toFixed(1) })} · {t('live.rows', { rows: int(current.rows) })}
+            {t('live.behind', { seconds: num(delay, 1) })} · {t('live.rows', { rows: int(current.rows) })}
           </div>
           {feed.length > 0 && (
             <ul className="live-feed" data-testid="live-feed">

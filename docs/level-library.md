@@ -41,7 +41,7 @@ and loads it by itself when no level is loaded yet; case, `_`, `-` and spaces
 do not matter (`strike at karkand` finds `Strike_at_Karkand`). A name two games
 use (`MP_Naval`) shows both and loads neither by itself.
 
-With data loaded on the Heatmap or Match tab and no level under it (none found, none on its way), one line over the view says **No map under this match · Add one**; **Add one** opens where a map is picked (in the new layout the Map part of the window for what is done once a session, in the classic one the Level panel).
+With data loaded on the Heatmap or Match tab and no level under it (none found, none on its way), one line over the view says **No map under this match · Add one**; **Add one** opens where a map is picked (in the new layout the Map part of the window for what is done once a session, in the classic one the Level panel). Until then the ground is a quiet grid: faint lines that only hint at the scale, every tenth line a little stronger.
 
 A Gunner, HEAT, PC! mission (from the Watcher's recorder mod) names its map,
 but no extractor writes that game's maps yet. Until a level of that name is in

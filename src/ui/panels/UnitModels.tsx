@@ -1,6 +1,6 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { useShell } from '../shell/shellStore';
-import { int, t } from '../../i18n';
+import { int, num, t } from '../../i18n';
 import { useStore } from '../../state/store';
 import { currentCatalogSelection, useCatalogSelection, usePacksReady } from '../../state/catalogSelection';
 import { figurePackReady } from '../../figures/catalog';
@@ -241,7 +241,7 @@ export function DetailDistanceSetting() {
   const distance = useDetailDistance((s) => s.distance);
   const now = useDetailDistance((s) => s.now);
   const set = useDetailDistance((s) => s.set);
-  const fmt = (v: number) => `${v.toFixed(v < 1 ? 2 : 1)}×`;
+  const fmt = (v: number) => `${num(v, v < 1 ? 2 : 1)}×`;
   return (
     <div data-testid="detail-distance">
       <Slider

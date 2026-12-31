@@ -17,6 +17,7 @@ import { packLineStarts, type LineData } from '../../data/lines';
 import { CURVE_LUT_SIZE } from '../../state/curve';
 import type { Bounds, Dataset } from '../../state/types';
 import { LUT_HEIGHT, LUT_WIDTH, teamPaletteIndex } from '../colors';
+import { GROUND_LINES } from '../quietGround';
 import { filterColumnData, packSignTables, signTableWidth } from '../filterTables';
 import { FilterStaging, type StageOps } from '../filterStaging';
 import { halfToFloat } from '../half';
@@ -5412,18 +5413,19 @@ function buildGridVertices(
       const major = i % 10 === 0;
       const axis = i === 0;
       if (axis) continue; // drawn as a coloured axis below
-      const c = major ? 0.34 : 0.2;
-      const a = major ? 0.85 : 0.5;
+      // Quiet lines (render/quietGround.ts, DESIGN.md RA-21).
+      const [c, a] = major ? GROUND_LINES.major : GROUND_LINES.minor;
       push(-extent, 0, p, c, c, c * 1.06, a);
       push(extent, 0, p, c, c, c * 1.06, a);
       push(p, 0, -extent, c, c, c * 1.06, a);
       push(p, 0, extent, c, c, c * 1.06, a);
     }
-    // The two centre lines, dimmer than the coloured axes but still readable.
-    push(-extent, 0, 0, 0.45, 0.3, 0.3, 0.8);
-    push(extent, 0, 0, 0.45, 0.3, 0.3, 0.8);
-    push(0, 0, -extent, 0.3, 0.3, 0.45, 0.8);
-    push(0, 0, extent, 0.3, 0.3, 0.45, 0.8);
+    // The two centre lines, as quiet as the rest: the coloured axes are their own switch.
+    const [cc, ca] = GROUND_LINES.centre;
+    push(-extent, 0, 0, cc, cc, cc * 1.06, ca);
+    push(extent, 0, 0, cc, cc, cc * 1.06, ca);
+    push(0, 0, -extent, cc, cc, cc * 1.06, ca);
+    push(0, 0, extent, cc, cc, cc * 1.06, ca);
   }
 
   if (showAxes) {
