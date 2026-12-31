@@ -7,6 +7,7 @@ import { effectWord, influenceName, spanChanges } from '../../influence/words';
 import '../../influence/rows';
 import { influenceStatus } from '../../influence/sideFile';
 import '../../influence/cs2States';
+import '../../influence/stateColumns';
 import './influence.css';
 
 /** Seconds between two asks once every adapter has answered: a catalogue arriving later still shows. */

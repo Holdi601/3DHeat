@@ -56,6 +56,7 @@ if (import.meta.env.DEV) {
       'live/live': () => import('./live/live'),
       'session/liveFeed': () => import('./session/liveFeed'),
       'insights/run': () => import('./insights/run'),
+      'influence/stateColumns': () => import('./influence/stateColumns'),
       'figures/meshBudget': () => import('./figures/meshBudget'),
       'data/fileHandles': () => import('./data/fileHandles'),
       'session/dataRefs': () => import('./session/dataRefs'),
