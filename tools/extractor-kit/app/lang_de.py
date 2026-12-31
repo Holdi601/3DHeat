@@ -15,6 +15,12 @@ TEXTS = {
     "Convert": "Umwandeln",
     "Done": "Fertig",
     "Update automatically": "Automatisch aktualisieren",
+    "Start with Windows": "Mit Windows starten",
+    "Start when I sign in": "Beim Anmelden starten",
+    "That could not be switched: {error}": "Das ließ sich nicht umstellen: {error}",
+    "It now starts by itself, without a window: look for the icon by the clock.":
+        "Startet jetzt von selbst, ohne Fenster: Achte auf das Symbol bei der Uhr.",
+    "It no longer starts by itself.": "Startet nicht mehr von selbst.",
     "Check for updates": "Nach Updates suchen",
     "☾ Dark": "☾ Dunkel",
     "☀ Light": "☀ Hell",
@@ -130,6 +136,7 @@ TEXTS = {
     "Nothing is running": "Es läuft nichts",
     "Choose maps or a job first.": "Wähle zuerst Karten oder eine Aufgabe.",
     "Stop": "Stopp",
+    "Start page": "Startseite",
     "Cancel": "Abbrechen",
     "Show details": "Details zeigen",
     "Hide details": "Details ausblenden",
@@ -150,6 +157,7 @@ TEXTS = {
     "Each map is read from your game files and written for 3DHeat. You can keep playing; large maps take a few minutes.":
         "Jede Karte wird aus deinen Spieldateien gelesen und für 3DHeat gespeichert. Du kannst weiterspielen. Große Karten dauern ein paar Minuten.",
     "Play as usual; this window keeps recording until you press Stop.": "Spiel wie immer. Dieses Fenster nimmt auf, bis du auf Stopp drückst.",
+    "Play as usual; this window keeps recording until you press Pause.": "Spiel wie immer. Dieses Fenster nimmt auf, bis du auf Pause drückst.",
     " Closing it keeps recording: the icon by the clock opens it again.": " Auch wenn du es schließt, läuft die Aufnahme weiter: Das Symbol neben der Uhr öffnet es wieder.",
     "Another job is still running.": "Eine andere Aufgabe läuft noch.",
     "Fill in: {field}": "Bitte ausfüllen: {field}",

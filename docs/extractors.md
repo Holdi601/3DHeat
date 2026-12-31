@@ -113,6 +113,10 @@ the same window shows how far the update is. While the program only works beside
 The window speaks German or English, by your system or the link at the lower left, in every tool that brings the
 German texts of its own jobs (`Spec.texts`, `app/lang.py`); the others stay English.
 
+A tool that records in the background (`Spec.tray`) has the switch **Start with Windows**, off at first: it then starts
+as `<id> --background`, without its window, as the icon by the clock (`app/autostart.py`). `Spec.begin` names the job
+that begins by itself when the window opens, `Spec.home` a start page of the tool's own.
+
 **For tests:** `HEAT3D_HIDDEN=1` puts all windows of a tool on a desktop of its own that is never shown (Windows).
 The kit's tests set it, and a test that would open a window on the user's screen fails (`app/hidden.py`).
 The same guard keeps the tests out of the user's own folders (`%LOCALAPPDATA%\3DHeat`, `%APPDATA%`): a test that tries to
@@ -132,6 +136,9 @@ change something there fails the run. The viewer's tests have it too (`tools/own
 | `<id> info <replay> --json` | replay readers: what the replay says about its match, from its header, without converting it |
 | `<id> --update` | looks for a newer release and applies it (asks first): the whole package, checked, started once before it takes the old one's place; if anything goes wrong the old program is put back and started again |
 | `<id> <tool> [args...]`, `<id> [args...]` | the tool's own commands, unchanged (so `<id> <replay> -o <out>` keeps working) |
+
+A command that nobody listens to any more (its caller was closed) ends quietly with 1, and an error is written to stderr;
+neither ever waits in an error window.
 
 `info --json` answers one object; keys the replay does not hold are `null` (or `[]`):
 

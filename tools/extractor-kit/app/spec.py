@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from . import paths
 from .lang import num, tr
@@ -28,6 +28,8 @@ class Check:
     detail: str = ""
     #: What the narrow column on the left says; the label when empty.
     short: str = ""
+    #: Neither good nor bad, only told: something that is switched off.
+    neutral: bool = False
 
 
 @dataclass
@@ -167,6 +169,11 @@ class Spec:
     pages: list[Page] = field(default_factory=list)
     #: A tool that records in the background: a tray icon while it records (status, Open, Pause, Quit; app/tray.py).
     tray: bool = False
+    #: The live task that starts by itself when the program is opened: its id, or "" while the user has set up nothing yet.
+    begin: Callable[[], str] | None = None  # pausing it (App.pause) is remembered
+    #: Draws the tool's own start page in place of the list of jobs (called with the app): what it does now comes first.
+    #: A live job started from it stays on it; `App.more_jobs` lists the others small.
+    home: Callable[[Any], None] | None = None
     #: The texts of this spec and of the tool's own pages in other languages, by English text: {"de": {...}} (app/lang.py).
     #: Without them the window stays English.
     texts: dict[str, dict[str, str]] = field(default_factory=dict)

@@ -10,7 +10,7 @@ import re
 import threading
 import webbrowser
 
-from . import update
+from . import autostart, update
 from .lang import tr
 from .theme import HeatBar, load_png, title_bar
 
@@ -66,6 +66,12 @@ def notes_blocks(md: str) -> list[tuple[str, int, str]]:
         else:
             out[-1][2] += " " + line.strip()
     return [tuple(b) for b in out if b[2]]
+
+
+def notes_parts(blocks: list) -> tuple[list, list]:
+    """The notes for everybody, and what follows a heading "Details": for those who want to know more, folded away at first."""
+    at = next((i for i, (kind, _, text) in enumerate(blocks) if kind == "head" and text.strip().lower() == "details"), len(blocks))
+    return (blocks[:at], blocks[at + 1:]) if at else (blocks[1:], [])
 
 
 class Dialogs:
@@ -268,6 +274,7 @@ class UpdateWindow:
     def __init__(self, app, release: update.Release):
         self.app, self.r = app, release
         self.stage = "offer"  # offer | work | failed
+        self.details = False  # the second part of the notes is open
         self.why = ""
         self.stop = threading.Event()
         self.win = None
@@ -286,6 +293,10 @@ class UpdateWindow:
             self.stop.set()  # the download ends; what already checks or starts the new version goes on
             return
         self._gone()
+
+    def _unseen(self) -> bool:
+        """The program works in the background: no window of it over a game."""
+        return self.app.root.state() == "withdrawn" and self.app.tray is not None
 
     def _gone(self) -> None:
         if self.win is not None:
@@ -319,7 +330,10 @@ class UpdateWindow:
         blocks = notes_blocks(r.notes)
         if blocks:
             a.label(body, "What's new", size=10, weight="bold").pack(anchor="w", pady=(px(18), px(6)))
-            a._text_box(body, blocks)
+            short, more = notes_parts(blocks)
+            a._text_box(body, short + more if self.details else short)
+            if more:
+                a.link(body, "Hide details" if self.details else "Show details", self.fold).pack(anchor="w", pady=(px(6), 0))
         else:
             a.label(body, "This version comes without a description.", size=10, fg="dim").pack(anchor="w", pady=(px(16), 0))
         if a.proc is not None:
@@ -337,6 +351,10 @@ class UpdateWindow:
         win.bind("<Return>", lambda e: self.start())
         a.show_dialog(win)
         now.focus_set()
+
+    def fold(self) -> None:
+        self.details = not self.details
+        self.redraw()
 
     def _auto(self, body) -> None:
         from tkinter import ttk
@@ -359,7 +377,8 @@ class UpdateWindow:
         row.pack(fill="x", pady=(px(16), 0))
         self.cancel = a.button(row, "Cancel", self.close, "Secondary")
         self.cancel.pack(side="right", ipady=px(3))
-        a.show_dialog(win)
+        if not self._unseen():
+            a.show_dialog(win)
 
     def _failed(self) -> None:
         a, px = self.app, self.app.theme.px
@@ -397,7 +416,7 @@ class UpdateWindow:
         self.stop.clear()
         self.stage = "work"
         self.redraw()
-        frozen = update.frozen()
+        again = ([autostart.FLAG] if a.background or self._unseen() else []) if update.frozen() else None
 
         def tell(stage: str, done: int = 0, total: int = 0) -> None:
             if self.stop.is_set() and stage == "download":
@@ -406,7 +425,7 @@ class UpdateWindow:
 
         def work() -> None:
             try:
-                update.apply(a.target, self.r, restart_args=[] if frozen else None, log=lambda s: a.events.put(("log", s)), progress=tell)
+                update.apply(a.target, self.r, restart_args=again, log=lambda s: a.events.put(("log", s)), progress=tell)
                 a.events.put(("updating", (self, "ready", 0, 0)))
             except Exception as e:  # noqa: BLE001 - whatever it was, the window says that nothing changed
                 a.events.put(("updating", (self, "cancelled" if self.stop.is_set() and str(e) == "cancelled" else "failed",
@@ -422,7 +441,13 @@ class UpdateWindow:
             a.flash("The update was cancelled.", "dim")
         elif stage == "failed":
             self.why, self.stage = done, "failed"
-            self.redraw()
+            if self._unseen():  # the user opens the window when it suits: the offer is there again then
+                a.offered = self.r
+                a.tray.notify(tr("The update did not work") + ": " + self.why)
+                self._gone()
+            else:
+                self.redraw()
+            a._begin_by_itself()
         elif self.stage != "work":
             return
         elif stage == "download":

@@ -27,7 +27,7 @@ import time
 import webbrowser
 from pathlib import Path
 
-from . import hidden, lang, paths, update
+from . import autostart, hidden, lang, paths, update
 from .dialogs import Dialogs
 from .lang import many, tr
 from .manifest import game_status
@@ -206,7 +206,7 @@ def selftest(spec: Spec, target: update.Target) -> int:
     return 0
 
 
-def run(spec: Spec, target: update.Target) -> int:
+def run(spec: Spec, target: update.Target, background: bool = False) -> int:
     import tkinter as tk
 
     dpi_aware()
@@ -214,8 +214,13 @@ def run(spec: Spec, target: update.Target) -> int:
     root = tk.Tk()
     root.withdraw()
     lang.use(load_settings(spec.id).get("language"), spec.texts)
-    app = App(root, spec, target, Model(spec))
-    root.deiconify()
+    app = App(root, spec, target, Model(spec), background=background)
+    if spec.tray:
+        autostart.follow(spec.id, spec.name)
+    if background:
+        app.to_background()
+    else:
+        root.deiconify()
     root.update()
     went = update.arrived(target)  # the first start after an update: this window is the proof that it works
     if went:
@@ -225,7 +230,7 @@ def run(spec: Spec, target: update.Target) -> int:
 
 
 class App(Dialogs):
-    def __init__(self, root, spec: Spec, target: update.Target, model: Model, check_updates: bool = True):
+    def __init__(self, root, spec: Spec, target: update.Target, model: Model, check_updates: bool = True, background: bool = False):
         import tkinter as tk
 
         self.tk = tk
@@ -252,6 +257,9 @@ class App(Dialogs):
         self.show_log = False
         self.queue: list[tuple[list[str], int]] = []
         self.flash_after = None
+        self.flash_place = None  # a label of the page shown, where `flash` belongs instead of the window's foot
+        self.flash_label = None
+        self.flashed = ("", "dim")
         self.primary = None
         self.pulse_on = False
         # The tray icon of a background recorder (spec.tray), made at its first recording.
@@ -259,6 +267,9 @@ class App(Dialogs):
         self.live_task: Task | None = None
         self.pausing = False
         self.hidden_told = False
+        self.background = background  # started without its window; an update starts it the same way
+        self.begun = not check_updates or spec.begin is None
+        self.start_var = tk.BooleanVar(value=spec.tray and autostart.possible() and autostart.is_on(spec.id))
 
         root.title(spec.name if spec.name.startswith("3DHeat") else f"3DHeat {spec.name}")
         self.task_sel = spec.tasks[0].id if spec.tasks else ""
@@ -292,6 +303,7 @@ class App(Dialogs):
         root.after(100, self.pump)
         if check_updates:
             threading.Thread(target=self._bg_update_check, daemon=True).start()
+            root.after(15_000, self._begin_by_itself)  # when the look for an update takes too long
 
     # ------------------------------------------------------------ helpers
     @staticmethod
@@ -339,13 +351,25 @@ class App(Dialogs):
         return lab
 
     def flash(self, text: str, tone: str = "dim", seconds: float = 10) -> None:
-        try:
-            self.flash_label.config(text=tr(text), fg=self.c(tone))
-        except Exception:
-            return
         if self.flash_after:
             self.root.after_cancel(self.flash_after)
-        self.flash_after = self.root.after(int(seconds * 1000), lambda: self.flash_label.config(text=""))
+        self.flash_after, self.flashed = None, (tr(text), tone)
+        self._show_flash()
+        if text:
+            self.flash_after = self.root.after(int(seconds * 1000), lambda: self.flash(""))
+
+    def _show_flash(self) -> None:
+        """The word of the moment at the foot of the window, or in the page's own place for it (`flash_place`)."""
+        text, tone = self.flashed
+        for lab in (self.flash_place, self.flash_label):
+            try:
+                if lab is not None and lab.winfo_exists():
+                    lab.config(text=text, fg=self.c(tone))
+                    if lab is self.flash_place:  # takes room only while it says something
+                        lab.pack(anchor="w", pady=(self.theme.px(4), 0)) if text else lab.pack_forget()
+                    text = ""
+            except Exception:
+                pass
 
     # ------------------------------------------------------------- layout
     def build(self) -> None:
@@ -414,10 +438,13 @@ class App(Dialogs):
         self.label(names, "for 3DHeat", size=8.5, fg="faint", bg="panel").pack(anchor="w")
 
         # the steps, top to bottom
-        self.label(rail, "STEPS", size=8, weight="bold", fg="faint", bg="panel").pack(anchor="w", padx=px(20), pady=(px(10), px(4)))
+        steps = self.steps_box = self.frame(rail, "panel")
+        self.steps_after = head
+        steps.pack(fill="x")
+        self.label(steps, "STEPS", size=8, weight="bold", fg="faint", bg="panel").pack(anchor="w", padx=px(20), pady=(px(10), px(4)))
         self.step_rows = []
         for i, text in enumerate(self._step_labels()):
-            row = self.frame(rail, "panel", cursor="hand2")
+            row = self.frame(steps, "panel", cursor="hand2")
             row.pack(fill="x", padx=px(10), pady=1)
             mark = self.tk.Label(row, bd=0, compound="center", font=t.font(9, "bold"))
             mark.pack(side="left", padx=(px(10), px(10)), pady=px(7))
@@ -429,14 +456,15 @@ class App(Dialogs):
 
         # the tool's own pages
         self.page_rows = {}
-        for i, p in enumerate(self.spec.pages):
+        own = [("", "Start page", "choose")] if self.spec.home is not None else []  # its steps are seldom there to lead back
+        for i, (id, text, page) in enumerate([*own, *((p.id, p.label, f"own:{p.id}") for p in self.spec.pages)]):
             row = self.frame(rail, "panel", cursor="hand2")
             row.pack(fill="x", padx=px(10), pady=(px(12) if i == 0 else 1, 1))
-            lab = self.tk.Label(row, text=tr(p.label), bd=0, anchor="w", font=t.font(10), padx=px(10), pady=px(7))
+            lab = self.tk.Label(row, text=tr(text), bd=0, anchor="w", font=t.font(10), padx=px(10), pady=px(7))
             lab.pack(side="left", fill="x", expand=True)
             for w in (row, lab):
-                w.bind("<Button-1>", lambda e, id=p.id: self.show(f"own:{id}"))
-            self.page_rows[p.id] = (row, lab)
+                w.bind("<Button-1>", lambda e, page=page: self.show(page))
+            self.page_rows[id] = (row, lab)
 
         # what was found
         self.label(rail, "STATUS", size=8, weight="bold", fg="faint", bg="panel").pack(anchor="w", padx=px(20), pady=(px(18), px(4)))
@@ -453,6 +481,10 @@ class App(Dialogs):
         ttk.Checkbutton(bottom, text=tr("Update automatically"), variable=self.auto_var, style="Card.TCheckbutton",
                         command=lambda: update.set_auto(self.spec.id, self.auto_var.get())).pack(side="bottom", anchor="w",
                                                                                                  pady=(px(6), 0))
+        if self.spec.tray and autostart.possible():
+            ttk.Checkbutton(bottom, text=tr("Start with Windows") if os.name == "nt" else tr("Start when I sign in"),
+                            variable=self.start_var, style="Card.TCheckbutton", command=self.switch_start).pack(
+                side="bottom", anchor="w", pady=(px(6), 0))
         links = self.frame(bottom, "panel")
         links.pack(side="bottom", fill="x")
         self.link(links, "Check for updates", lambda: self.check_updates(manual=True), bg="panel").pack(side="left")
@@ -470,7 +502,7 @@ class App(Dialogs):
         for w in box.winfo_children():
             w.destroy()
         for chk in self.model.checks:
-            tone = "good" if chk.ok else ("warn" if chk.id == "disk" else "bad")
+            tone = self._tone(chk)
             row = self.frame(box, "panel", cursor="hand2")
             row.pack(fill="x", pady=px(2))
             d = dot(self.theme, row, self.c(tone), self.c("panel"), 9)
@@ -480,7 +512,16 @@ class App(Dialogs):
             lab = self.label(row, text, size=9, fg="dim" if chk.ok else tone, bg="panel")
             lab.pack(side="left", fill="x")
             for w in (row, d, lab):
-                w.bind("<Button-1>", lambda e: self.show("setup") if self.proc is None else None)
+                w.bind("<Button-1>", lambda e: self.show("setup") if self.proc is None or self.spec.home is not None else None)
+
+    @staticmethod
+    def _tone(chk) -> str:
+        """The colour of a check's dot."""
+        return "warn" if not chk.ok and chk.id == "disk" else "bad" if not chk.ok else "faint" if chk.neutral else "good"
+
+    def _steps_wanted(self) -> bool:
+        """A tool with a start page of its own is no walk through steps, but while one of its jobs runs and has just ended."""
+        return self.spec.home is None or self.page in ("run", "done") and self.run.get("kind", "live") != "live"
 
     def _paint_steps(self, idx: int) -> None:
         t, c = self.theme, self.theme.c
@@ -541,12 +582,18 @@ class App(Dialogs):
         self.primary = None
         self.bar = None
         self.log_text = None
+        self.flash_place = None
         own = page[4:] if page.startswith("own:") else None
         self._paint_steps(-1 if own else ("setup", "choose", "run", "done").index(page))
+        if self._steps_wanted():
+            self.steps_box.pack(fill="x", after=self.steps_after)
+        else:
+            self.steps_box.pack_forget()
         for id, (row, lab) in self.page_rows.items():
-            bg = self.c("accent_fill" if id == own else "panel")
+            here = id == (own or "") and (own is not None or page in ("choose", "run"))
+            bg = self.c("accent_fill" if here else "panel")
             row.config(bg=bg)
-            lab.config(bg=bg, fg=self.c("text" if id == own else "dim"), font=self.theme.font(10, "bold" if id == own else "normal"))
+            lab.config(bg=bg, fg=self.c("text" if here else "dim"), font=self.theme.font(10, "bold" if here else "normal"))
         try:
             self._rail_status()
         except Exception:
@@ -555,6 +602,7 @@ class App(Dialogs):
             next(p for p in self.spec.pages if p.id == own).draw(self)
         else:
             getattr(self, f"page_{page}")()
+        self._show_flash()
 
     def autowrap(self, lab, parent=None, margin: int = 0):
         """A label whose text wraps at its container's width less `margin`, with the window. The container's
@@ -642,7 +690,7 @@ class App(Dialogs):
         list_ = self.frame(self.body)
         list_.pack(fill="both", expand=True)
         # a card for each game and each problem; what else is fine goes on one line
-        fine = [c for c in self.model.checks if c.ok and not c.id.startswith("game:")]
+        fine = [c for c in self.model.checks if c.ok and not c.neutral and not c.id.startswith("game:")]
         for chk in self.model.checks:
             if chk not in fine:
                 self._check_card(list_, chk)
@@ -719,8 +767,7 @@ class App(Dialogs):
         surface = f"{kind}."
         card = self.card(parent, kind, pad=10 if self._compact else 16)
         card.pack(fill="x", pady=(0, px(8)))
-        tone = "good" if chk.ok else ("warn" if chk.id == "disk" else "bad")
-        dot(self.theme, card, self.c(tone), self.c(bg)).grid(row=0, column=0, rowspan=2, sticky="n",
+        dot(self.theme, card, self.c(self._tone(chk)), self.c(bg)).grid(row=0, column=0, rowspan=2, sticky="n",
                                                                padx=(0, px(12)), pady=(px(5), 0))
         head = self.label(card, chk.label, size=10.5, weight="bold", bg=bg, wrap=560)
         head.grid(row=0, column=1, sticky="we")
@@ -770,6 +817,9 @@ class App(Dialogs):
         from tkinter import ttk
 
         px, spec = self.theme.px, self.spec
+        if spec.home is not None:
+            spec.home(self)
+            return
         if (spec.has_maps() or spec.has_content()) and spec.tasks:
             seg = self.frame(self.body)
             seg.pack(anchor="w", pady=(px(2), px(6)))
@@ -999,6 +1049,18 @@ class App(Dialogs):
                 self._task_tile(lst, t)
         self._task_card(area, next(t for t in tasks if t.id == self.task_sel))
 
+    def more_jobs(self, parent, jobs: list[Task]) -> None:
+        """
+        Jobs seldom needed, small: one line each, its name starts it (for a start page of the tool's own, `Spec.home`).
+        One with something to say first (`Task.help`) says it and asks.
+        """
+        def start(t: Task) -> None:
+            if not t.help or self.ask(t.label, sentence(t.help), t.action or "Start", "Cancel"):
+                self.start_task(t)
+
+        for t in jobs:
+            self.link(parent, t.label, lambda t=t: start(t)).pack(anchor="w", pady=(0, self.theme.px(3)))
+
     def _task_tile(self, parent, t: Task) -> None:
         px, c = self.theme.px, self.theme.c
         sel = t.id == self.task_sel
@@ -1124,8 +1186,8 @@ class App(Dialogs):
         self.heading(self.body, r["title"], r.get("sub", ""))
         bar = self.action_bar(self.body)
         if self.proc is not None:
-            self.button(bar, "Stop" if live else "Cancel", self.stop, "Danger" if live else "Secondary",
-                        big=live).pack(side="right")
+            ends = ("Pause", self.pause) if live and self.spec.begin is not None else ("Stop", self.stop) if live else ("Cancel", self.stop)
+            self.button(bar, *ends, "Quiet" if ends[0] == "Pause" else "Danger" if live else "Secondary", big=live).pack(side="right")
         if r.get("out"):
             self.button(bar, "Open the folder", lambda: open_folder(Path(r["out"])), "Ghost").pack(side="right", padx=(0, px(8)))
         self.details_link = self.link(bar, "Hide details" if self.show_log else "Show details", self.toggle_log)
@@ -1397,6 +1459,8 @@ class App(Dialogs):
             return
         s = load_settings(self.spec.id)
         s.setdefault("tasks", {})[t.id] = vals
+        if t.kind == "live":
+            s.pop("paused", None)  # begun by hand: it begins by itself again
         save_settings(self.spec.id, s)
         argv = t.argv(vals, Path(self.levels_var.get()))
         cmd = [*self_command(self.spec), *argv]
@@ -1410,7 +1474,8 @@ class App(Dialogs):
         live = t.kind == "live"
         self.begin(dict(kind="live" if live else "task", task=t, title=t.label, out=out,
                         sub=sentence(t.help) if not live else
-                        tr("Play as usual; this window keeps recording until you press Stop.")
+                        tr("Play as usual; this window keeps recording until you press Pause." if self.spec.begin is not None else
+                           "Play as usual; this window keeps recording until you press Stop.")
                         + (tr(" Closing it keeps recording: the icon by the clock opens it again.") if self.spec.tray else ""),
                         done_text="The results are in the output folder and open in 3DHeat.",
                         again=lambda t=t: self.start_task(t)), [(cmd, 0)])
@@ -1418,11 +1483,62 @@ class App(Dialogs):
             self.live_task = t
             self._tray("recording", tr(t.label))
 
+    def _begin_by_itself(self) -> None:
+        """Opening the program is enough: what the user has set up starts, once, after the look for an update."""
+        if self.begun or (self.update_win is not None and self.update_win.stage == "work"):
+            return
+        self.begun = True
+        task = next((t for t in self.spec.tasks if t.id == self.spec.begin()), None)
+        if task is None or self.proc is not None:
+            return
+        if self.paused():
+            self.live_task = task
+            if self.tray is not None:
+                self.tray.show("paused", tr(task.label))
+            return
+        self.start_task(task)
+
+    def paused(self) -> bool:
+        """The user paused what begins by itself: it stays so, also at the next start, until it is begun by hand."""
+        return self.spec.begin is not None and bool(load_settings(self.spec.id).get("paused"))
+
+    def pause(self) -> None:
+        if self.spec.begin is not None:
+            s = load_settings(self.spec.id)
+            s["paused"] = True
+            save_settings(self.spec.id, s)
+        if self.proc is not None and self.run.get("kind") == "live":
+            self.pausing = True
+            self.stop()
+
+    def switch_start(self) -> None:
+        on = bool(self.start_var.get())
+        try:
+            autostart.switch(self.spec.id, self.spec.name, on)
+        except OSError as e:
+            self.start_var.set(not on)
+            self.flash(tr("That could not be switched: {error}", error=e.strerror or e), "bad", 20)
+            return
+        self.flash("It now starts by itself, without a window: look for the icon by the clock." if on
+                   else "It no longer starts by itself.", "good" if on else "dim", 14)
+
     # ------------------------------------------------------------ tray (spec.tray)
-    def _tray(self, state: str, what: str | None = None) -> None:
+    def to_background(self, tries: int = 24) -> None:
+        """Only the icon by the clock. Right after signing in there is no taskbar yet, so it is tried for two minutes;
+        where there is no such icon the window is there, minimised."""
+        if self.tray is None:
+            self._tray("idle", create=True)
+        if self.tray is not None or self.root.state() != "withdrawn":
+            return
+        if os.name == "nt" and tries > 0:
+            self.root.after(5000, self.to_background, tries - 1)
+        else:
+            self.root.iconify()
+
+    def _tray(self, state: str, what: str | None = None, create: bool = False) -> None:
         if not self.spec.tray:
             return
-        if self.tray is None and state == "recording":
+        if self.tray is None and (create or state == "recording"):
             from . import tray
 
             self.tray = tray.start(short_name(self.spec), lambda a: self.events.put(("tray", a)))
@@ -1454,9 +1570,7 @@ class App(Dialogs):
             if self.offered is not None:  # found while the window was closed
                 self.update_window(self.offered)
         elif action == "pause":
-            if self.proc is not None and self.run.get("kind") == "live":
-                self.pausing = True
-                self.stop()
+            self.pause()
         elif action == "resume":
             if self.proc is None and self.live_task is not None:
                 self.start_task(self.live_task)
@@ -1503,7 +1617,7 @@ class App(Dialogs):
         self.log_lines = []
         self.queue = list(cmds)
         self._next()
-        self.show("run")
+        self.show("choose" if info.get("kind") == "live" and self.spec.home is not None else "run")
         self._tick()
 
     def _next(self) -> None:
@@ -1579,6 +1693,8 @@ class App(Dialogs):
                         self._exited(code)
                 elif kind == "update":
                     self.offer_update(data)
+                elif kind == "looked":
+                    self._begin_by_itself()
                 elif kind == "say":
                     self.flash(data, "dim", 14)
                     self._log(data)
@@ -1673,7 +1789,8 @@ class App(Dialogs):
         self.checked = {k for k in self.checked if now.get(k) in PENDING}
         if r.get("kind") != "maps" and r.get("ok", 0) == 0 and not r.get("code"):
             r["ok"] = 1
-        self.show("done")
+        # Stopped by the user: back to the tool's own start page, which says how it stands; an error is told.
+        self.show("choose" if r.get("kind") == "live" and r.get("stopped") and self.spec.home is not None else "done")
         try:
             self.root.bell() if r.get("failed") or (r.get("code") and not r.get("stopped")) else None
         except Exception:
@@ -1687,7 +1804,9 @@ class App(Dialogs):
             r = None
         if r is not None:
             self.events.put(("update", r))
-        elif manual:
+        if not manual:
+            self.events.put(("looked", None))
+        elif r is None:
             self.events.put(("say", tr("You have the newest version ({version}).", version=self.spec.version)))
 
     def check_updates(self, manual: bool = False) -> None:

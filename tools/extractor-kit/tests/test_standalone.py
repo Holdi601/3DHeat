@@ -104,6 +104,38 @@ def test_real_spec_cli(capsys):
     assert app_entry.main(spec, ["--gui-selftest"]) == 0
 
 
+@pytest.mark.parametrize("args", [["--version"], ["--help"], ["fake"]])
+def test_a_command_ends_quietly_when_its_caller_has_gone(args):
+    """Its error window waited for a click for 47 minutes after 3DHeat was closed while it asked."""
+    code = (f"import sys; sys.path.insert(0, {str(ROOT)!r}); import importlib, types; e = importlib.import_module({PKG + '.app.entry'!r})\n"
+            f"s = importlib.import_module({CFG['spec']!r}).SPEC\n"
+            "e.run_tool = lambda *a: [print('x' * 999) for _ in range(999)] and 0\n"  # more than a pipe holds
+            f"sys.stdin.read(); sys.exit(e.main(s, {args!r}))")
+    p = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    p.stdout.close()  # gone before the answer
+    p.stdin.close()
+    said = p.stderr.read().decode("utf-8", "replace")
+    p.stderr.close()
+    assert (p.wait(60), said) == (1, "")
+
+
+def test_a_command_of_the_packaged_program_says_its_error_and_ends(monkeypatch, capsys):
+    """A windowed build shows an unhandled exception in a window: a command must not have one."""
+    def broken(*a):
+        raise FileNotFoundError(2, "not there", "a.txt")
+
+    spec = importlib.import_module(CFG["spec"]).SPEC
+    monkeypatch.setattr(app_entry, "_main", broken)
+    with pytest.raises(FileNotFoundError):  # from source as Python does it
+        app_entry.main(spec, ["status"])
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert app_entry.main(spec, ["status"]) == 1
+    assert "a.txt" in capsys.readouterr().err  # a real error is said, not taken for a caller that has gone
+    with pytest.raises(FileNotFoundError):  # the window itself: somebody sits in front of it
+        app_entry.main(spec, [])
+
+
 def test_windows_of_tests_stay_off_the_users_screen(monkeypatch):
     """A test's window once stood on the desktop and said a newer version was ready."""
     tkinter = pytest.importorskip("tkinter")

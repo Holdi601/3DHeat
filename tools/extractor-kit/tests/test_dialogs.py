@@ -31,6 +31,14 @@ Needs 3DHeat 1.2 or newer.
 """
 
 
+def test_details_are_folded_away():
+    """The notes start with a few lines for everybody; what comes after "Details" is for those who ask."""
+    cut = lambda md: tuple([t for _, _, t in part] for part in dialogs.notes_parts(dialogs.notes_blocks(md)))  # noqa: E731
+    assert cut("- One\n- Two\n\n### Details\n\n- Three\n\n#### Four\n") == (["One", "Two"], ["Three", "Four"])
+    assert cut("- One\n") == (["One"], []) and cut("") == ([], [])
+    assert cut("## Details\n- One\n") == (["One"], [])  # nothing before it: nothing is hidden
+
+
 def test_release_notes_are_read_not_shown_as_markdown():
     blocks = dialogs.notes_blocks(NOTES)
     assert [(k, d) for k, d, _ in blocks] == [("text", 0), ("head", 2), ("item", 0), ("item", 1), ("item", 0), ("head", 3)]
