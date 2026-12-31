@@ -295,7 +295,6 @@
   "race.ui.shapes.body.micro": "microcar",
   "race.ui.labels.cornerGo": "{corner}: clicca per allineare le auto qui e giocare; clicca di nuovo per tutta la pista",
   "race.ui.coach.title": "Giro migliore possibile (simulato)",
-  "race.ui.coach.head": "Il giro migliore che la simulazione trova per questa auto è {best}, contro {seconds} in {name}.",
   "race.ui.coach.driving": "guidando {time}",
   "race.ui.coach.line": "traiettoria {time}",
   "race.ui.coach.gapTitle": "Tempo rispetto al giro migliore in questa curva, dalla prima frenata alla successiva",

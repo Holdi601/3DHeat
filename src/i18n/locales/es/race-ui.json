@@ -295,7 +295,6 @@
   "race.ui.shapes.body.micro": "microcoche",
   "race.ui.labels.cornerGo": "{corner}: haz clic para alinear los coches aquí y jugarlo; haz clic otra vez para toda la pista",
   "race.ui.coach.title": "Mejor vuelta posible (simulada)",
-  "race.ui.coach.head": "La mejor vuelta que encuentra la simulación para este coche es {best}, frente a {seconds} en {name}.",
   "race.ui.coach.driving": "conduciendo {time}",
   "race.ui.coach.line": "trazada {time}",
   "race.ui.coach.gapTitle": "Tiempo respecto a la mejor vuelta en esta curva, desde la primera frenada para ella hasta la siguiente frenada",

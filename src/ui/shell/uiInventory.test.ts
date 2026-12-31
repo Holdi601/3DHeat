@@ -26,7 +26,10 @@ const PAIR = 'Two groups on the map are "Show on the map" (versus.onMap, ui/vers
 const GRAPHS = 'The followed vehicle\'s curves are the first card of the Charts bar on Match (ui/chartsBar/ChartsBar.tsx); one button "Charts" opens it on every tab.';
 const SURE = 'Three dots and plain words, "very likely no coincidence" (insights.sure.*, ui/insights/Sure.tsx); the numbers are under "For experts".';
 const CONNECT = '"Connect an assistant" (ui/insights/AiSettings.tsx): connecting switches it on, "Disconnect" off; its X closes it.';
+const COACH = 'A corner says "measured" or "calculated" now, by which it is sorted; what of its time is driving and what the line stands in the opened row and with the calculated lap (ui/race/CoachSection.tsx).';
 const LEFT: Record<string, string> = {
+  'control|race.ui.coach.title|race.ui.coach.chip.driving': COACH,
+  'control|race.ui.coach.title|race.ui.coach.chip.line': COACH,
   'control|heat.sourcePanel.title|session.report.findFolder': 'The same folder search is "Find it…" (session.report.findIt), one button under the one line that names the missing file (DESIGN.md RA-12).',
   'control||session.report.findFolder': 'Renamed "Find it…" (session.report.findIt), the same folder search (DESIGN.md RA-12).',
   'control|heat.sourcePanel.title|session.report.missing': 'The missing files are named in one line (session.report.needs); the full list with sizes is under More when there is more than one (DESIGN.md RA-12).',

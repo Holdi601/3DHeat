@@ -295,7 +295,6 @@
   "race.ui.shapes.body.micro": "микроавтомобиль",
   "race.ui.labels.cornerGo": "{corner}: нажми, чтобы поставить машины здесь и проиграть этот поворот; нажми ещё раз для всей трассы",
   "race.ui.coach.title": "Лучший возможный круг (симуляция)",
-  "race.ui.coach.head": "Симуляция нашла лучший круг для этой машины: {best}, а в {name} было {seconds}.",
   "race.ui.coach.driving": "вождение {time}",
   "race.ui.coach.line": "траектория {time}",
   "race.ui.coach.gapTitle": "Отставание от лучшего круга в этом повороте: от первого торможения до следующего",

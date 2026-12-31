@@ -72,6 +72,20 @@ describe('heat3d-session files', () => {
     expect(labels[4].startsWith('Test Car')).toBe(true);
   });
 
+  it('numbers the laps of one recording by their place, the way the sentences call them', () => {
+    const session = (car: object) =>
+      readLaps(JSON.stringify({ format: 'heat3d-session', version: 1, game: 'x', track: 't', car, laps: [lap(true, 1), lap(true, 1), lap(true, 1)] }), 's.json');
+    const bare = session({});
+    expect(bare.map((l) => labelFor(l, bare))).toEqual(['lap 1', 'lap 2', 'lap 3']);
+    // One taken away: the others keep their number.
+    expect(labelFor(bare[2], [bare[0], bare[2]])).toBe('lap 3');
+    const named = session({ name: 'Test Car' });
+    expect(labelFor(named[1], named)).toBe('Test Car · lap 2');
+    // Two recordings of one car: the places no longer tell them apart.
+    const two = [...named, ...session({ name: 'Test Car' })];
+    expect(new Set(two.map((l) => labelFor(l, two))).size).toBe(6);
+  });
+
   it("cuts the other cars' runs into laps where they pass the session's line", () => {
     const other = circle(2.6, 100, -0.3);
     const doc = {

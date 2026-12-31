@@ -177,6 +177,14 @@ button.icon.on {
   letter-spacing: -0.02em;
 }
 
+/* How far off a calculated number can be, right beside it. */
+.stat-value .give {
+  margin-left: 0.5em;
+  font-size: 0.7em;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
 .stat-side {
   text-align: right;
   color: var(--text-dim);

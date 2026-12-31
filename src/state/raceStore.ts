@@ -14,7 +14,7 @@ import { useUnitsStore } from './unitsStore';
 import { analyse, classOf, type Analysis } from '../race/analysis';
 import type { CarPack } from '../race/carPack';
 import type { CarLook } from '../race/carLods';
-import { lapMeant } from '../race/coach';
+import { lapMeant, lapName } from '../race/coach';
 import { unnamedCar, type LapTrace } from '../race/lap';
 import {
   lapMotion,
@@ -148,8 +148,14 @@ export function labelFor(lap: LapTrace, all: LapTrace[]): string {
   // The car's whole name, as the game gives it; where the list or a card is
   // too narrow, it is cut there, not here. Who drove leads, where the file
   // says, so a human's lap and a controller's in the same car are told apart.
-  const car = lap.car.name ?? unnamedCar(lap.car.ordinal);
-  const name = lap.car.driver ? `${lap.car.driver} · ${car}` : car;
+  const known = lap.car.name ?? (lap.car.ordinal === undefined ? undefined : unnamedCar(lap.car.ordinal));
+  const car = known ?? unnamedCar(undefined);
+  const name = !lap.car.driver ? car : lap.coach && !known ? lap.car.driver : `${lap.car.driver} · ${car}`;
+  // Laps of one recording by nobody in particular: by their place in it, the way every sentence calls them ("lap 3").
+  if (same.length > 1 && !lap.car.driver && same.every((l) => l.place !== undefined) && new Set(same.map((l) => l.place)).size === same.length) {
+    const no = lapName(`#${lap.place}`);
+    return known ? `${known} · ${no}` : no;
+  }
   return same.length > 1 ? t('race.ui.lap.nameNumbered', { name, k: same.indexOf(lap) + 1 }) : name;
 }
 

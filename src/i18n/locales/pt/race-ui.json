@@ -295,7 +295,6 @@
   "race.ui.shapes.body.micro": "microcarro",
   "race.ui.labels.cornerGo": "{corner}: clica para alinhar os carros aqui e jogar; clica de novo para toda a pista",
   "race.ui.coach.title": "Melhor volta possível (simulada)",
-  "race.ui.coach.head": "A melhor volta que a simulação encontra para este carro é {best}, contra {seconds} em {name}.",
   "race.ui.coach.driving": "a conduzir {time}",
   "race.ui.coach.line": "linha {time}",
   "race.ui.coach.gapTitle": "Tempo para a melhor volta nesta curva, desde a primeira travagem até à próxima travagem",

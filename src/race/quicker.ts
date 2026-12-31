@@ -162,9 +162,10 @@ export function quickerThere(a: Alignment, mine: AlignedLap, k: CoachCorner): Qu
   return best && line ? { ...best, line } : best;
 }
 
-/** How a sentence calls a lap: its driver's name, else its place in the recording, as the judged lap's ("lap 4"). */
-export function lapCalled(l: LapTrace, name?: string): string {
-  return !l.car.driver && l.place !== undefined ? lapName(`#${l.place}`) : name ?? l.label;
+/** How a sentence calls a lap: as the lap list does, but only "lap 4" where the list says the car as well. */
+export function lapCalled(l: LapTrace, name = l.label): string {
+  const no = l.place === undefined ? '' : lapName(`#${l.place}`);
+  return no && name.endsWith(` · ${no}`) ? no : name;
 }
 
 /** Without a quicker lap to go by: what was right in most corners. */

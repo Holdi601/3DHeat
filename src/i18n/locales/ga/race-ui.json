@@ -295,7 +295,6 @@
   "race.ui.shapes.body.micro": "micreachar",
   "race.ui.labels.cornerGo": "{corner}: click to line the cars up here and play it; click again for the whole track",
   "race.ui.coach.title": "Best possible lap (simulated)",
-  "race.ui.coach.head": "The best lap the simulation finds for this car is {best}, against {seconds} in {name}.",
   "race.ui.coach.driving": "driving {time}",
   "race.ui.coach.line": "line {time}",
   "race.ui.coach.gapTitle": "Time to the best lap in this corner, from the first braking for it to the next braking",

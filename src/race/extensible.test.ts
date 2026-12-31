@@ -96,6 +96,22 @@ describe('graphs', () => {
     );
   });
 
+  it('leaves the moment in neutral at a shift out of the gear chart, not a car standing in neutral', () => {
+    const [lap] = aligned({});
+    const { gear, time } = lap.channels;
+    gear.fill(3);
+    const at = (from: number, seconds: number) => {
+      let i = from;
+      while (time[i] - time[from] < seconds) gear[i++] = 0;
+      return from;
+    };
+    const [shift, still] = [at(100, 0.15), at(300, 2)];
+    const [row] = graphRows(['gear'], lapCatalog([lap]));
+    expect(row.value(lap, 99)).toBe(3);
+    expect(row.value(lap, shift)).toBeNaN();
+    expect(row.value(lap, still + 5)).toBe(0);
+  });
+
   it('draws any channel asked for, in the units it is read in', () => {
     const laps = aligned({ diffLockLevel: 3 });
     const rows = graphRows(

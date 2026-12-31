@@ -115,6 +115,8 @@ function fromHeat3dLap(doc: Record<string, unknown>, source: string): LapTrace {
   };
   // An Assetto Corsa track's layouts are courses of their own (Forza's `layout` is its packet's).
   const coach = readCoach(doc.coach);
+  // A best lap worked out from recorded laps alone knows no gears: one gear all the way round is not a lap.
+  if (coach && channels.gear?.every((g) => g === channels.gear[0])) for (const name of ['gear', 'rpm']) delete channels[name];
   const layout = kunos && typeof doc.layout === 'string' && doc.layout ? doc.layout : '';
   return finish({
     id: newId(),
@@ -286,6 +288,11 @@ const FH_FIELDS: Record<string, string> = {
   Puddle: 'puddle',
 };
 
+/** The game's own packets count reverse as 0; here 0 is neutral and reverse -1. Before `finish`, which turns its neutral (11) into 0. */
+function forzaReverse(gear: Float32Array | undefined): void {
+  if (gear) for (let i = 0; i < gear.length; i++) if (gear[i] === 0) gear[i] = -1;
+}
+
 function fromFhCompanion(doc: Record<string, unknown>, source: string): LapTrace {
   const lap = doc.Lap as Record<string, unknown>;
   const samples = lap.samples as Array<Record<string, number>>;
@@ -298,6 +305,7 @@ function fromFhCompanion(doc: Record<string, unknown>, source: string): LapTrace
     }
   }
   if (!channels.time || !channels.x) throw new UnreadableLap(t('race.ui.lapFile.noSamples', { file: source }));
+  forzaReverse(channels.gear);
   // Time from the lap's own start: the first sample is a few milliseconds in.
   const t0 = channels.time[0];
   for (let i = 0; i < channels.time.length; i++) channels.time[i] -= t0;
@@ -421,6 +429,7 @@ export function readForzaTelemetry(document: unknown, source: string, lapFile?: 
   if (!channels.time || !channels.x || !channels.z) {
     throw new UnreadableLap(t('race.ui.lapFile.noPositionColumns', { file: source }));
   }
+  forzaReverse(channels.gear);
   // Tyre temperatures come in Fahrenheit.
   for (const w of ['FL', 'FR', 'RL', 'RR']) {
     const temp = channels[`tireTemp.${w}`];
@@ -603,6 +612,9 @@ function finish(lap: LapTrace, frame?: unknown, sure = true): LapTrace {
     turnLap(lap.channels);
     if (lap.coach) turnCoach(lap.coach);
   }
+  // Forza's neutral, for a tenth of a second at every shift; no car there has eleven gears.
+  const { gear } = lap.channels;
+  if (gear && /^forza/.test(lap.game)) for (let i = 0; i < gear.length; i++) if (gear[i] === 11) gear[i] = 0;
   // Time and distance from the lap's own start.
   for (const name of ['time', 'distance']) {
     const v = lap.channels[name];

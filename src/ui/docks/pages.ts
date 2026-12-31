@@ -69,7 +69,7 @@ export const PAGE_MAP: Record<string, Pages> = {
       display: { main: ['race.ui.view.title'] },
       filter: { main: [SLICE] },
       list: { main: ['race.ui.laps.title'] },
-      analyse: { main: ['race.ui.coach.title', 'race.ui.stats.title', 'race.ui.insights.title', 'race.ui.corners.title', 'race.ui.control.title', 'race.ui.cars.title', 'race.ui.cars.titleOne'] },
+      analyse: { main: ['race.ui.coach.title', 'race.ui.stats.title', 'race.ui.insights.title', 'race.ui.corners.title', 'race.ui.control.title', 'race.ui.influences.title', 'race.ui.cars.title', 'race.ui.cars.titleOne'] },
       views: { main: [CAMERA] },
     },
   },

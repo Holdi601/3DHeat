@@ -92,9 +92,10 @@ describe('a quicker lap in the same corner', () => {
     expect(at([lap('mine', 20, 560, 310), lap('quick', 25, 530, 330)])!.line).toBeUndefined();
   });
 
-  it('calls a lap by its driver, else by its place, as the judged one', () => {
-    expect(lapCalled(lap('a', 20, 560, 310, { place: 3 }), 'car #3')).toBe('lap 3');
-    expect(lapCalled(lap('a', 20, 560, 310, { place: 3, car: { name: 'Car', pi: 1, driver: 'Ann' } }), 'Ann')).toBe('Ann');
+  it('calls a lap as the lap list does', () => {
+    expect(lapCalled(lap('a', 20, 560, 310, { place: 3, label: 'Car · lap 3' }))).toBe('lap 3');
+    expect(lapCalled(lap('a', 20, 560, 310, { place: 3 }), 'lap 3')).toBe('lap 3');
+    expect(lapCalled(lap('a', 20, 560, 310, { place: 1 }), 'Ann · Car #1')).toBe('Ann · Car #1');
     expect(lapCalled(lap('a', 20, 560, 310), 'car #3')).toBe('car #3');
   });
 

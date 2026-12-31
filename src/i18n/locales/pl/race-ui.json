@@ -295,7 +295,6 @@
   "race.ui.shapes.body.micro": "mikrosamochód",
   "race.ui.labels.cornerGo": "{corner}: kliknij, aby ustawić samochody tutaj i zagrać ten zakręt; kliknij ponownie, aby zobaczyć cały tor",
   "race.ui.coach.title": "Najlepsze możliwe okrążenie (symulacja)",
-  "race.ui.coach.head": "Najlepsze okrążenie znalezione przez symulację dla tego samochodu to {best}, a w {name} było to {seconds}.",
   "race.ui.coach.driving": "jazda {time}",
   "race.ui.coach.line": "linia {time}",
   "race.ui.coach.gapTitle": "Czas do najlepszego okrążenia w tym zakręcie, od pierwszego hamowania do następnego hamowania",

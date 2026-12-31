@@ -203,6 +203,9 @@ export function turnCoach(c: Coach): void {
   for (const k of c.corners) for (const p of [k.start, k.middle, k.end]) p[2] = 0 - p[2];
 }
 
+/** How far off the best lap can be (s): everything that is not known together. */
+export const offBy = (c: Coach): number => Math.hypot(...c.missing.map((m) => m.seconds));
+
 /** A lap by its name, as the sentences take it after "in": a driver's, or its place in the recording (`#4`, `LapTrace.place`). */
 export function lapName(name: string): string {
   const n = /^#(\d+)$/.exec(name);

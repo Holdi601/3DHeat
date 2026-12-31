@@ -75,6 +75,19 @@ function signed(v: number, digits: number): string {
   return `${v >= 0 ? '+' : '−'}${num(Math.abs(v), digits)}`;
 }
 
+/** Neutral for less than this (s) between two gears is a shift, not a gear someone drove in. */
+const SHIFT = 0.5;
+
+/** Whether a lap is only passing through neutral here: such a moment would be a spike at every shift. */
+export function shifting(l: AlignedLap, i: number): boolean {
+  const { gear, time } = l.channels;
+  if (!gear || !time || gear[i] !== 0) return false;
+  let [a, b] = [i, i];
+  while (a > l.first && gear[a] === 0 && time[i] - time[a] <= SHIFT) a--;
+  while (b < l.last && gear[b] === 0 && time[b] - time[i] <= SHIFT) b++;
+  return gear[a] !== 0 && gear[b] !== 0 && time[b] - time[a] <= SHIFT;
+}
+
 /** The rows for these graph ids, in the order given; ids the laps lack are skipped. */
 export function graphRows(ids: string[], catalog: ChannelEntry[]): GraphRow[] {
   const byId = new Map(catalog.map((e) => [e.id, e]));
@@ -102,7 +115,7 @@ export function graphRows(ids: string[], catalog: ChannelEntry[]): GraphRow[] {
       weight: weightOf(e.info),
       value: (l, i) => {
         const c = l.channels[id];
-        return c ? c[i] * scale + offset : Number.NaN;
+        return c && !(id === 'gear' && shifting(l, i)) ? c[i] * scale + offset : Number.NaN;
       },
       range: e.info.show?.range,
       format: (v) => formatShown(e.info, v),

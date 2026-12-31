@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { certaintySentence, gridIndex, lapName, stepSentence, type Coach, type CoachCorner, type CoachMissing, type CoachSetupChange } from '../../race/coach';
+import { certaintySentence, gridIndex, lapName, offBy, stepSentence, type Coach, type CoachCorner, type CoachMissing, type CoachSetupChange } from '../../race/coach';
 import { formatLapTime } from '../../race/lap';
 import { judgedLap, lapCalled, lineSentence, mostToGain, otherLaps, quickerSentence, quickerThere, thumbSentence } from '../../race/quicker';
 import { rgbCss } from '../../race/geometry';
@@ -152,7 +152,10 @@ export function CoachSection() {
   const driven = new Map(coach.corners.map((k) => [k.corner, mine && quickerThere(analysis.alignment, mine, k)]));
   const ranked = mostToGain(coach, (k) => driven.get(k.corner));
   const top = Math.max(1e-3, ...coach.corners.map((k) => driven.get(k.corner)?.seconds ?? k.seconds - k.best));
+  // What other laps really gained in the corners shown first, and in how many of them.
   const together = ranked.slice(0, FIRST).reduce((s, k) => s + (driven.get(k.corner)?.seconds ?? 0), 0);
+  const gained = ranked.slice(0, FIRST).filter((k) => driven.get(k.corner)).length;
+  const off = offBy(coach);
   const quicker = (k: CoachCorner) => {
     const q = driven.get(k.corner);
     return q && { gain: q.seconds, quicker: quickerSentence(q, k.corner, lapCalled(q.lap, analysis.names.get(q.lap.id))), line: lineSentence(q) };
@@ -171,12 +174,15 @@ export function CoachSection() {
     }
     useRaceStore.getState().patchReplay({ playing: true });
   };
-  return (
-    <Section title={t('race.ui.coach.title')} defaultOpen>
+  const simulated = (
+    <>
       <div className="insight-head">
         <div>
           <div className="stat-label">{t('race.ui.coach.head', { best: formatLapTime(coach.best), name: lapName(coach.driver), seconds: formatLapTime(coach.seconds) })}</div>
-          <div className="stat-value mono">{secs(coach.seconds - coach.best)}</div>
+          <div className="stat-value mono">
+            {secs(coach.seconds - coach.best)}
+            {off >= 0.05 && <small className="give">{t('race.ui.coach.giveOrTake', { seconds: num(off, 1) })}</small>}
+          </div>
         </div>
         <div className="stat-side">
           <div>{rich('race.ui.coach.driving', { time: <span className="mono">{secs(driver)}</span> })}</div>
@@ -187,7 +193,20 @@ export function CoachSection() {
         <i style={{ flex: Math.max(0, driver), background: DRIVER }} />
         <i style={{ flex: Math.max(0, line), background: LINE }} />
       </div>
-      {together >= 0.05 && <div className="hint">{t('race.ui.coach.together', { seconds: num(together, 2) })}</div>}
+    </>
+  );
+  return (
+    <Section title={t('race.ui.coach.title')} defaultOpen>
+      {together >= 0.05 ? (
+        <div className="insight-head">
+          <div>
+            <div className="stat-label">{t('race.ui.coach.together', { count: gained })}</div>
+            <div className="stat-value mono">{secs(together)}</div>
+          </div>
+        </div>
+      ) : (
+        simulated
+      )}
       {mine && otherLaps(analysis.alignment, mine) === 0 && <div className="hint">{t('race.ui.coach.oneLap')}</div>}
       {ranked.length > FIRST && <div className="stat-label">{t('race.ui.coach.three')}</div>}
       <div className="findings">
@@ -200,6 +219,7 @@ export function CoachSection() {
           {all ? t('race.ui.coach.fewer') : t('race.ui.coach.all', { count: int(ranked.length) })}
         </button>
       )}
+      {together >= 0.05 && simulated}
       {coach.setup && coach.setup.changes.length > 0 && (
         <div className="hint">
           {t('race.ui.coach.setup.try', { seconds: num(coach.setup.gain, 2) })}{' '}

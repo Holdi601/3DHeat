@@ -101,6 +101,27 @@ describe('lap files', () => {
     expect(lap.channels.latAcc[2]).toBe(4);
   });
 
+  it("knows Forza's own gear codes: 11 is neutral at a shift, 0 is reverse", () => {
+    const sample = (Seconds: number, Gear: number) => ({ Seconds, Metres: Seconds * 20, X: Seconds * 20, Y: 0, Z: 0, Speed: 20, Throttle: 1, Brake: 0, Gear });
+    const doc = { Class: 'A', Lap: { lapSeconds: 0.4, carOrdinal: 7, samples: [sample(0, 0), sample(0.1, 3), sample(0.2, 11), sample(0.3, 4)] } };
+    const [lap] = readLaps(JSON.stringify(doc), 'fh.json');
+    expect(Array.from(lap.channels.gear)).toEqual([-1, 3, 0, 4]);
+    // A lap in the viewer's own format has them right already, but for a neutral copied as it came; other games keep their eleventh gear.
+    const own = (game: string) => readLaps(JSON.stringify({ format: 'heat3d-lap', version: 1, game, channels: { time: [0, 1, 2], x: [0, 9, 18], z: [0, 0, 0], gear: [0, 11, 4] } }), 'l.json')[0];
+    expect(Array.from(own('forza-horizon').channels.gear)).toEqual([0, 0, 4]);
+    expect(Array.from(own('other').channels.gear)).toEqual([0, 11, 4]);
+  });
+
+  it('leaves out the gears of a simulated lap that knows none', () => {
+    const p = [0, 0, 0];
+    const coach = { version: 1, lap: { driver: '#1', seconds: 3 }, best: 2, corners: [{ corner: 1, direction: 'left', start: p, middle: p, end: p, seconds: 3, best: 2, driver: 1, line: 0, unproven: 0, unsure: 0, certainty: 'low' }] };
+    const best = (gear: number[], c?: object) => readLaps(JSON.stringify({ format: 'heat3d-lap', version: 1, game: 'x', channels: { time: [0, 1, 2], x: [0, 9, 18], z: [0, 0, 0], gear, rpm: [1, 1, 1] }, ...(c ? { coach: c } : {}) }), 'l.json')[0];
+    expect(best([1, 1, 1], coach).coach).toBeDefined();
+    expect(best([1, 1, 1], coach).channels.gear).toBeUndefined();
+    expect(best([1, 2, 1], coach).channels.gear).toBeDefined();
+    expect(best([1, 1, 1]).channels.gear).toBeDefined();
+  });
+
   it('reads a lap CSV with many laps, told apart by the lap column', () => {
     const csv = [
       'course,lap,car,car_class,pi,lap_seconds,speed_kmh,x,y,z,speed_ms,throttle,elapsed',
