@@ -7,7 +7,6 @@ import type { MirroredGame } from './frames';
 import type { LevelPlants } from '../render/plants';
 import { unpackParts } from './partTable';
 import { rememberShape } from './shapeHash';
-import { keepRawAtlasLevels } from './atlas';
 
 export interface ModelProgress {
   label: string;
@@ -141,9 +140,6 @@ export class ModelLoader {
         else {
           const parts = unpackParts(msg.parts, say);
           if (!msg.sameShape) rememberShape(msg.vertices, msg.shape);
-          // The raw atlases' levels, handed over with them: the renderer's first upload writes from these.
-          if (msg.atlas && msg.atlasLevels) keepRawAtlasLevels(msg.atlas, msg.atlasLevels);
-          if (msg.surface && msg.surfaceLevels) keepRawAtlasLevels(msg.surface, msg.surfaceLevels);
           done.resolve({
             shape: msg.shape,
             ...(msg.sameShape ? { sameShape: true } : {}),

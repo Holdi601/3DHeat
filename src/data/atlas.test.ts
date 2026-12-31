@@ -15,10 +15,6 @@ import {
   planAtlas,
   rawAtlasBlob,
   rawAtlasPieces,
-  RawAtlasStream,
-  streamRawAtlas,
-  rawAtlasLevels,
-  keepRawAtlasLevels,
   readRawAtlas,
   planTiling,
   remapUvs,
@@ -318,67 +314,6 @@ describe('raw atlas', () => {
       for (let i = 0; i < want.length; i++) expect(Array.from(new Uint8Array(await pieces.levels[i].arrayBuffer()))).toEqual(Array.from(want[i]));
     }
     expect(await rawAtlasPieces(new Blob([new Uint8Array(32)], { type: 'image/png' }))).toBeNull();
-  });
-});
-
-describe('a raw atlas read as a stream', () => {
-  it('hands over every row of every level in order, a chunk at a time, never more than a little ahead', async () => {
-    const levels = mipChain(new Uint8Array(16 * 8 * 4).map((_, i) => (i * 7) & 255), 16, 8, 3);
-    const blob = rawAtlasBlob(16, 8, levels);
-    const pieces = (await rawAtlasPieces(blob))!;
-    // 64-byte chunks: one 16-texel row of level 0, two rows of level 1, the whole 4 x 2 of level 2.
-    const s = new RawAtlasStream(pieces.width, pieces.height, pieces.levels, 64, 128);
-    expect(s.bytes).toBe(levels.reduce((a, l) => a + l.length, 0));
-    const got: Uint8Array[][] = [[], [], []];
-    let rows = 0;
-    for (let spins = 0; !s.done && spins < 1000; spins++) {
-      const c = s.take();
-      if (!c) {
-        await new Promise((r) => setTimeout(r, 0));
-        continue;
-      }
-      expect(c.data.byteLength).toBe(c.rows * c.width * 4);
-      expect(c.data.byteLength).toBeLessThanOrEqual(64);
-      expect(c.row).toBe(got[c.level].reduce((a, d) => a + d.byteLength, 0) / (c.width * 4));
-      got[c.level].push(c.data);
-      rows++;
-    }
-    expect(s.done).toBe(true);
-    expect(rows).toBe(8 + 2 + 1);
-    for (let i = 0; i < 3; i++) {
-      const joined = new Uint8Array(got[i].reduce((a, d) => a + d.byteLength, 0));
-      let o = 0;
-      for (const d of got[i]) joined.set(d, (o += d.byteLength) - d.byteLength);
-      expect(Array.from(joined)).toEqual(Array.from(levels[i]));
-    }
-  });
-
-  it("writes from the levels the Blob was made from where this thread holds them, then lets them go", async () => {
-    const levels = mipChain(new Uint8Array(16 * 8 * 4).map((_, i) => (i * 5) & 255), 16, 8, 3);
-    const blob = rawAtlasBlob(16, 8, levels);
-    expect(rawAtlasLevels(blob)?.levels).toBe(levels);
-    const s = (await streamRawAtlas(blob))!;
-    expect(rawAtlasLevels(blob)).toBeUndefined();
-    // All of it at once, views of the levels (no Blob read): 1 MB chunks hold a whole small level.
-    const got = [s.take()!, s.take()!, s.take()!];
-    expect(s.done).toBe(true);
-    expect(got.map((c) => c.data.buffer)).toEqual(levels.map((l) => l.buffer));
-    expect(got.map((c) => Array.from(c.data))).toEqual(levels.map((l) => Array.from(l)));
-    // Handed over by the worker with a Blob read elsewhere: kept with it, and a limit skips the big level.
-    const other = new Blob([await blob.arrayBuffer()], { type: blob.type });
-    keepRawAtlasLevels(other, { width: 16, height: 8, levels });
-    const small = (await streamRawAtlas(other, 8))!;
-    expect([small.width, small.height, small.levels]).toEqual([8, 4, 2]);
-    expect(Array.from(small.take()!.data)).toEqual(Array.from(levels[1]));
-  });
-
-  it('starts at the first level a limit allows; not a raw atlas: null', async () => {
-    const levels = mipChain(new Uint8Array(16 * 8 * 4).fill(9), 16, 8, 3);
-    const s = (await streamRawAtlas(rawAtlasBlob(16, 8, levels), 8))!;
-    expect([s.width, s.height, s.levels]).toEqual([8, 4, 2]);
-    s.close();
-    expect(s.take()).toBeNull();
-    expect(await streamRawAtlas(new Blob([new Uint8Array(32)], { type: 'image/png' }))).toBeNull();
   });
 });
 
