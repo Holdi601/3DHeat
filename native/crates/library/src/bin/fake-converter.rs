@@ -7,7 +7,7 @@
 //!
 //! An input whose name holds `whole` becomes a whole match (table, match document, checksums, verdict), with
 //! `nobody`, `incomplete`, `silent`, `lost` or `damaged` one with that flaw, with `wait` only after 3 s.
-//! An input whose name holds `latin` prints a line that is no UTF-8 first; `bad` fails; `oodle` fails asking for Oodle; `slow` takes 30 s.
+//! An input whose name holds `latin` prints a line that is no UTF-8 first; `bad` fails; `oodle` fails asking for Oodle; `download` fails asking for a download unless it may; `slow` takes 30 s.
 
 use std::io::Write;
 
@@ -52,6 +52,11 @@ fn main() {
             }
             if name.contains("slow") {
                 std::thread::sleep(std::time::Duration::from_secs(30));
+            }
+            if name.contains("download") && std::env::var("HEAT3D_DOWNLOAD").as_deref() != Ok("yes") {
+                println!(r#"{{"needsDownload":{{"bytes":2000000000,"disk":3000000000,"folder":"games","parts":[{{"what":"game","name":"Fake","bytes":2000000000}}]}}}}"#);
+                eprintln!("error: needs a download first");
+                std::process::exit(4);
             }
             if name.contains("oodle") {
                 eprintln!("error: this replay needs oo2core_9_win64.dll (Oodle) from your own game install; pass --oodle");

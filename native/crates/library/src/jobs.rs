@@ -242,12 +242,37 @@ fn claim(lib: &Library, limit: usize) -> Result<Option<Job>> {
     Ok(row.map(|j| Job { version: lib.extractors().iter().find(|x| x.id == j.extractor).and_then(|x| x.version.clone()), ..j }))
 }
 
-/// Why a job failed, in words, and what to do: `install:<id>`, `oodle`, `game`.
+/// What a converter needs from the internet and may not fetch unasked: its line `{"needsDownload": {...}}`, checked
+/// and put together again. `bytes`: how much is fetched; `disk`: how much it takes unpacked; `parts`: what it is
+/// (`engine`, `game`, `map`, ...) with a name and a size each; `folder`: where it is kept; `optional`: it can do without.
+fn needs_download(log: &VecDeque<String>) -> Option<Value> {
+    let v = log.iter().rev().filter(|l| l.starts_with('{')).find_map(|l| serde_json::from_str::<Value>(l).ok()?.get("needsDownload").cloned())?;
+    let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").chars().take(200).collect::<String>();
+    let parts: Vec<Value> = v.get("parts")?.as_array()?.iter().take(20).map(|p| json!({ "what": text(p, "what"), "name": text(p, "name"), "bytes": p.get("bytes").and_then(Value::as_u64).unwrap_or(0) })).collect();
+    let bytes = v.get("bytes")?.as_u64()?;
+    Some(json!({ "bytes": bytes, "disk": v.get("disk").and_then(Value::as_u64).unwrap_or(bytes), "parts": parts, "folder": text(&v, "folder"), "optional": v.get("optional").and_then(Value::as_bool).unwrap_or(false) }))
+}
+
+/// Whether a converter may fetch what it needs, as `HEAT3D_DOWNLOAD` says it: `yes` and `no` are the user's answer to
+/// this job; `ask` ends it with the question. Nobody is there to ask for a job that came in by itself.
+fn may_download(job: &Job) -> &'static str {
+    match job.args.get("download").and_then(Value::as_bool) {
+        Some(true) => "yes",
+        Some(false) => "no",
+        None if job.auto => "no",
+        None => "ask",
+    }
+}
+
+/// Why a job failed, in words, and what to do: `install:<id>`, `download:<what, as JSON>`, `oodle`, `game`.
 fn explain(e: &anyhow::Error, log: &VecDeque<String>) -> (String, Option<String>) {
     let text = format!("{e:#}");
     let all = format!("{text}\n{}", log.iter().cloned().collect::<Vec<_>>().join("\n")).to_ascii_lowercase();
     if let Some(id) = text.strip_prefix("not installed: ") {
         return (format!("The converter {id} is not installed"), Some(format!("install:{id}")));
+    }
+    if let Some(d) = needs_download(log) {
+        return (format!("Needs a download of {:.1} GB first", d["bytes"].as_u64().unwrap_or(0) as f64 / 1e9), Some(format!("download:{d}")));
     }
     if all.contains("oodle") {
         return ("Needs the Oodle library from your own game install (the converter says where to point it)".into(), Some("oodle".into()));
@@ -298,7 +323,7 @@ pub fn parse_progress(line: &str) -> Option<f64> {
 /// Runs a process to its end, logging its output; ends it on cancel.
 fn run_process(lib: &Library, job: &Job, x: &Extractor, args: &[String], cwd: Option<&Path>) -> Result<()> {
     let mut cmd = Command::new(&x.command[0]);
-    cmd.args(&x.command[1..]).args(args).envs(x.env.iter().map(|(k, v)| (k.as_str(), v.as_str()))).env("HEAT3D_LEVELS", lib.levels_dir()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.args(&x.command[1..]).args(args).envs(x.env.iter().map(|(k, v)| (k.as_str(), v.as_str()))).env("HEAT3D_LEVELS", lib.levels_dir()).env("HEAT3D_DOWNLOAD", may_download(job)).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Some(d) = cwd {
         cmd.current_dir(d);
     }
@@ -714,8 +739,12 @@ pub fn job_log(lib: &Library, id: i64) -> Result<Option<String>> {
     Ok(lib.reader()?.query_row("SELECT log FROM jobs WHERE id = ?1", params![id], |r| r.get::<_, Option<String>>(0)).optional()?.flatten())
 }
 
-pub fn retry(lib: &Library, id: i64) -> Result<()> {
+/// Runs a job again. `download`: the user's answer to what it wants to fetch (`needs_download`), kept with the job.
+pub fn retry(lib: &Library, id: i64, download: Option<bool>) -> Result<()> {
     let c = lib.writer()?;
+    if let Some(yes) = download {
+        c.execute("UPDATE jobs SET args = json_set(COALESCE(args, '{}'), '$.download', json(?2)) WHERE id = ?1 AND state IN ('failed', 'cancelled')", params![id, if yes { "true" } else { "false" }])?;
+    }
     if c.execute("UPDATE jobs SET state = 'queued', progress = NULL, message = NULL, hint = NULL, finished = NULL WHERE id = ?1 AND state IN ('failed', 'cancelled')", params![id])? > 0 {
         c.execute("UPDATE intake SET state = 'queued', reason = NULL, updated = ?2 WHERE path = (SELECT intake FROM jobs WHERE id = ?1)", params![id, now_ms()])?;
     }
@@ -749,6 +778,18 @@ mod tests {
         assert_eq!(parse_progress("reading 40% done"), Some(0.4));
         assert_eq!(parse_progress("[3/12] battle.wrpl"), Some(0.25));
         assert_eq!(parse_progress("ok out/a/b.3dheat"), None);
+    }
+
+    #[test]
+    fn a_download_a_converter_asks_for_is_checked() {
+        let log = |l: &str| VecDeque::from(["reading".to_owned(), l.to_owned(), "exit 1 after 0.4 s".to_owned()]);
+        let e = anyhow!("the converter ended with code 1");
+        let (m, h) = explain(&e, &log(r#"{"needsDownload":{"bytes":2100000000,"disk":3400000000,"folder":"D:/g","parts":[{"what":"game","name":"A game","bytes":2100000000,"x":1}]}}"#));
+        assert_eq!(m, "Needs a download of 2.1 GB first");
+        let v: Value = serde_json::from_str(h.unwrap().strip_prefix("download:").unwrap()).unwrap();
+        assert_eq!(v, json!({ "bytes": 2_100_000_000u64, "disk": 3_400_000_000u64, "folder": "D:/g", "optional": false, "parts": [{ "what": "game", "name": "A game", "bytes": 2_100_000_000u64 }] }));
+        // No size, no question: the converter's own words stand.
+        assert_eq!(explain(&e, &log(r#"{"needsDownload":{"parts":[]}}"#)).1, None);
     }
 
     #[test]

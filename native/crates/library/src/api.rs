@@ -349,7 +349,13 @@ fn route(lib: &Arc<Library>, method: &str, path: &str, query: &[(String, String)
             ok(json!({}))
         }
         ("POST", ["jobs", _, "retry"]) => {
-            jobs::retry(lib, id(1).unwrap_or(-1))?;
+            #[derive(Deserialize, Default)]
+            #[serde(default)]
+            struct Again {
+                /// The user's answer to a download the job asked for.
+                download: Option<bool>,
+            }
+            jobs::retry(lib, id(1).unwrap_or(-1), body::<Again>(req)?.download)?;
             ok(json!({}))
         }
         ("GET", ["jobs", _, "log"]) => ok(json!({ "log": jobs::job_log(lib, id(1).unwrap_or(-1))? })),

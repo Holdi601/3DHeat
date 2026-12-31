@@ -89,6 +89,30 @@ fn wait_jobs(lib: &Library) {
 }
 
 #[test]
+fn a_converter_asks_before_it_downloads() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (files, data) = setup(tmp.path(), "0.1.0");
+    let lib = Library::start(&data).unwrap();
+    lib.set_settings(Settings { output_dir: tmp.path().join("converted"), library_dir: tmp.path().join("library"), levels_dir: Some(data.join("levels")), max_jobs: 1, ..lib.settings() }).unwrap();
+    write(&files.join("d/download.wrpl"), b"needs a download");
+    scan::add_files(&lib, &[files.join("d/download.wrpl")]).unwrap();
+    let big = find(&lib, "download.wrpl");
+    jobs::queue_convert(&lib, &[big], false).unwrap();
+    wait_jobs(&lib);
+    let d = detail(&lib, big);
+    let hint = d["jobs"][0]["hint"].as_str().unwrap().strip_prefix("download:").unwrap().to_owned();
+    assert_eq!(serde_json::from_str::<Value>(&hint).unwrap()["bytes"], 2_000_000_000u64);
+    let ask = d["jobs"][0]["id"].as_i64().unwrap();
+    jobs::retry(&lib, ask, Some(false)).unwrap();
+    wait_jobs(&lib);
+    assert_eq!(detail(&lib, big)["jobs"][0]["state"], "failed");
+    let a = api::handle(&lib, "POST", &format!("jobs/{ask}/retry"), "", br#"{"download":true}"#);
+    assert_eq!(a.status, 200);
+    wait_jobs(&lib);
+    assert_eq!(detail(&lib, big)["conv"], "current");
+}
+
+#[test]
 fn scans_reads_converts_and_extracts() {
     let tmp = tempfile::tempdir().unwrap();
     let (files, data) = setup(tmp.path(), "0.1.0");
@@ -192,7 +216,7 @@ fn scans_reads_converts_and_extracts() {
     assert_eq!(o["jobs"][0]["hint"], "oodle");
     // Retry runs it again (and it fails again, with its log kept).
     let job = o["jobs"][0]["id"].as_i64().unwrap();
-    jobs::retry(&lib, job).unwrap();
+    jobs::retry(&lib, job, None).unwrap();
     wait_jobs(&lib);
     assert!(jobs::job_log(&lib, job).unwrap().unwrap().contains("Oodle"));
 
