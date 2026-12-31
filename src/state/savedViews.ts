@@ -28,7 +28,7 @@ import type { Volume, VolumeFilter } from '../volumes/volume';
 import { useObjectivesStore } from './objectivesStore';
 import { useInspectStore } from './inspectStore';
 import { useContourPrefs } from '../render/volumeContours';
-import { unitsOf } from '../ui/replay/units';
+import { personAt, unitsOf } from '../ui/replay/units';
 import { useSignStore } from '../volumes/signs/store';
 import { parseSign, type Sign } from '../volumes/signs/sign';
 
@@ -213,7 +213,8 @@ export function applyView(engine: Engine, kept: ViewState): string[] {
     const u = units.byKey.get(v.selection.follow);
     if (u) {
       r.patchSaved({ followMode: v.selection.followMode as typeof r.followMode });
-      useReplayStore.setState({ follow: u.persons[0] ?? null, followUnit: u.key, selected: u.key });
+      // Its life at that moment, in the match put back: not the first of all it has.
+      useReplayStore.setState({ follow: personAt(u, playhead), followUnit: u.key, selected: u.key });
     } else missing.push(v.selection.follow);
   }
   return missing;

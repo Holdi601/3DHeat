@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Engine } from '../render/engine';
 import { applyView, captureView, readViews, viewsToJson } from './savedViews';
 import { useStore } from './store';
+import { useReplayStore } from './replayStore';
+import { unitsOf } from '../ui/replay/units';
 import type { Dataset } from './types';
 
 function dataset(): Dataset {
@@ -93,6 +95,24 @@ describe('saved views', () => {
     expect(s.teamVisibility[1]).toBe(false);
     expect(s.team.session).toBe(1);
     expect(eng.pose.position).toEqual({ x: 1, y: 2, z: 3 });
+  });
+
+  it('follows the player on in the life and match of its moment, not in the first there is', () => {
+    const d = dataset();
+    (d.attrs as unknown[]).push({ name: 'player', kind: 'category', categories: ['Ada'], data: new Uint32Array(4), min: 0, max: 0 });
+    useStore.getState().setDataset(d);
+    useStore.getState().patchTeam({ session: 1 });
+    const u = unitsOf(d).units[0];
+    expect(u.persons).toEqual([0, 1]);
+    useReplayStore.setState({ follow: 1, followUnit: u.key, selected: u.key });
+    const eng = fakeEngine();
+    const v = captureView(eng as unknown as Engine);
+    useStore.getState().patchTeam({ session: 0 });
+    useReplayStore.getState().stopFollow();
+    applyView(eng as unknown as Engine, v);
+    expect([useReplayStore.getState().follow, useReplayStore.getState().followUnit]).toEqual([1, u.key]);
+    useReplayStore.getState().stopFollow();
+    useReplayStore.getState().select(null);
   });
 
   it('says what a different dataset lacks, and reads back only views from JSON', () => {
