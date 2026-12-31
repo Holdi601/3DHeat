@@ -29,6 +29,7 @@ import { domainAt, isVehicleField, wrongForDomain, type Domain } from './kindFie
 import { damageCountOf, useDamageLog, useDamageUi } from '../damage/DamagePanel';
 import { useSalvoUi, useVolleyLog, volleyCountOf } from '../salvo/SalvoPanel';
 import { UnitInfluences } from '../influence/ShotInfluences';
+import { influenceUnit } from '../influence/influenceUnit';
 import { burningOn, firesSoon, type BurningOn } from '../../data/fires';
 import { burningText } from './burning';
 import { partsText } from './partsNow';
@@ -464,17 +465,4 @@ export function MeButton({ name, game }: { name: string; game: string }) {
       {on ? t('replay.me.you') : t('replay.me.isMe')}
     </button>
   );
-}
-
-/**
- * Who the unit card asks the influences of: the person the unit is now, in the session (round, match) its row now is
- * in, since rounds and matches loaded together share the person and one clock. Nobody while it is dead or not there.
- */
-function influenceUnit(dataset: Dataset | null, unit: Unit | null, now: number): { dataset: Dataset | null; person: number; session: number } {
-  if (!dataset || !unit) return { dataset: null, person: -1, session: -1 };
-  const p = personAt(unit, now);
-  const row = p >= 0 ? rowAt(dataset, p, now) : -1;
-  const deaths = p >= 0 ? deathsSoon(dataset) : null;
-  if (p < 0 || row < 0 || (deaths && deadAt(deaths, p, now))) return { dataset: null, person: -1, session: -1 };
-  return { dataset: rowsOf(dataset), person: p, session: dataset.sessionId ? dataset.sessionId[row] : -1 };
 }
