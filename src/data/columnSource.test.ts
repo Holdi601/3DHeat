@@ -21,7 +21,7 @@ function table(
   name: string,
   n: number,
   seed: number,
-  opts: { sorted?: boolean; nanEvery?: number; withTag?: boolean; rowGroupSize?: number } = {},
+  opts: { sorted?: boolean; nanEvery?: number; withTag?: boolean; withAlive?: boolean; rowGroupSize?: number } = {},
 ): File {
   let s = seed * 7919 + 1;
   const rnd = () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648);
@@ -35,6 +35,7 @@ function table(
     { name: 'event', data: Array.from({ length: n }, () => (rnd() < 0.1 ? 'kill' : 'move')), type: 'STRING' as const },
     { name: 'speed', data: Float64Array.from({ length: n }, () => Math.floor(rnd() * 500) / 4), type: 'DOUBLE' as const },
   ];
+  if (opts.withAlive) cols.push({ name: 'alive', data: Float64Array.from({ length: n }, (_, i) => i % 2), type: 'DOUBLE' as const });
   if (opts.withTag !== false) {
     cols.push({ name: 'tag', data: Array.from({ length: n }, () => (rnd() < 0.2 ? '' : `t${Math.floor(rnd() * 7)}`)) as never, type: 'STRING' as const });
   }
@@ -119,6 +120,10 @@ describe('columns on demand', () => {
 
   it('reads a category again with the same labels in the same order, a file without it read as empty', async () => {
     await sameAsEager([table('a.parquet', 2000, 3), table('b.parquet', 1500, 4, { withTag: false }), table('c.parquet', 1800, 5)], 'tag', 'category');
+  });
+
+  it('gives a file without the alive flag the same rows as at once: everyone alive', async () => {
+    await sameAsEager([table('a.parquet', 2000, 3, { withAlive: true }), table('b.parquet', 1500, 4)], 'alive', 'number', { extraNumeric: { alive: true, event: false } });
   });
 
   it('keeps the dataset order through an unsorted file, dropped positions and a stride', async () => {

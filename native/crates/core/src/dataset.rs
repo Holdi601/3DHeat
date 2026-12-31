@@ -891,6 +891,9 @@ impl Dataset {
                     for (j, &r) in kept[i].iter().enumerate() {
                         v[starts[i] + j] = src[r as usize];
                     }
+                } else {
+                    // A file without the column says nothing, not 0.
+                    v[starts[i]..starts[i] + kept[i].len()].fill(crate::build::absent_value(name));
                 }
             }
             let (mut mn, mut mx) = (f32::INFINITY, f32::NEG_INFINITY);

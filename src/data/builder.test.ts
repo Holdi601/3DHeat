@@ -209,10 +209,11 @@ describe('DatasetBuilder', () => {
     );
     const ds = b.finish('grown');
     expect(ds.count).toBe(4);
-    // Back-filled with zeros for the rows that predate the column.
     expect(Array.from(ds.yaw!)).toEqual([0, 0, 0.5, 0.75]);
+    // Nothing for the rows that predate the column, not a 0 they never had.
     const hp = ds.attrs.find((a) => a.name === 'hp')!;
-    expect(Array.from(hp.data)).toEqual([0, 0, 10, 20]);
+    expect(Array.from(hp.data)).toEqual([NaN, NaN, 10, 20]);
+    expect([hp.min, hp.max]).toEqual([10, 20]);
   });
 
   it('a file without the visible or alive flag has everyone visible and alive, before and after one with it', () => {
@@ -225,7 +226,7 @@ describe('DatasetBuilder', () => {
     const col = (name: string) => Array.from(ds.attrs.find((a) => a.name === name)!.data);
     expect(col('Visible')).toEqual([1, 1, 1, 0, 1, 1]);
     expect(col('alive')).toEqual([1, 1, 1, 0, 1, 1]);
-    expect(col('speed')).toEqual([0, 0, 1, 0, 0, 0]);
+    expect(col('speed')).toEqual([NaN, NaN, 1, 0, NaN, NaN]);
     expect(ds.attrs.find((a) => a.name === 'alive')).toMatchObject({ min: 0, max: 1 });
   });
 
@@ -241,7 +242,23 @@ describe('DatasetBuilder', () => {
     b.append(block({ rows: 2, time: new Float64Array([3, 4]) }));
     const ds = b.finish('shrunk');
     const hp = ds.attrs.find((a) => a.name === 'hp')!;
-    expect(Array.from(hp.data)).toEqual([10, 20, 0, 0]);
+    expect(Array.from(hp.data)).toEqual([10, 20, NaN, NaN]);
+  });
+
+  it('takes nobody for dead in a file without the column another file has', () => {
+    const b = new DatasetBuilder();
+    const file = (alive: number[] | null) =>
+      block({
+        rows: 2,
+        time: new Float64Array([1, 2]),
+        attrs: alive ? [{ name: 'alive', kind: 'number', data: new Float32Array(alive) }] : [],
+      });
+    b.append(file([1, 0]));
+    b.append(file(null));
+    const alive = b.finish('two').attrs.find((a) => a.name === 'alive')!;
+    // Four rows by time: the first file's 1 and 0; of the second's nobody says they died.
+    expect(Array.from(alive.data).filter((v) => v === 0)).toHaveLength(1);
+    expect(Array.from(alive.data).filter((v) => v === 1)).toHaveLength(3);
   });
 
   it('merges category dictionaries and reserves 0 for missing', () => {

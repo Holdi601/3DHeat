@@ -509,8 +509,17 @@ export class ColumnPacker {
 }
 
 /**
+ * What the rows of a file without this number column read, among files that have it: nothing (NaN), not a 0 nobody
+ * recorded; but a recording that never says who is visible or alive has everyone so.
+ */
+export function absentValue(column: string): number {
+  return /^(visible|alive)$/i.test(column) ? 1 : NaN;
+}
+
+/**
  * A column being put together file by file, each file's rows packed as they come: a load's peak is what it will hold,
- * not every column at four bytes a row. Rows no file gave are 0 (a number) or the empty text.
+ * not every column at four bytes a row. Rows of a file without the column are without a value: NaN (a number) or the
+ * empty text.
  */
 export class ColumnParts {
   private readonly parts: { from: number; to: number; form: Form }[] = [];
@@ -522,11 +531,11 @@ export class ColumnParts {
     return this.n;
   }
 
-  /** `count` rows without a value of their own: all `value`. */
-  pad(count: number, value = 0): void {
+  /** `count` rows without a value of their own: all `value` (the empty text, or no number). */
+  pad(count: number, value = this.text ? 0 : NaN): void {
     if (count <= 0) return;
     const last = this.parts[this.parts.length - 1];
-    if (last && last.form.kind === 'same' && last.form.value === value) last.to += count;
+    if (last && last.form.kind === 'same' && Object.is(last.form.value, value)) last.to += count;
     else this.parts.push({ from: this.n, to: this.n + count, form: { kind: 'same', value } });
     this.n += count;
   }

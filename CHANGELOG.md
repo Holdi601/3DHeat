@@ -82,6 +82,7 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 - **Where should your library be?** The question now says why it suggests a drive (it has the most room) and tells you when the drive of your folders is nearly full; the new folder is ticked then.
 - **The view you are given stays:** a camera from a session, a link or a saved view is no longer replaced a moment later by the overview of the freshly loaded data.
 - **Hits on a ship's turret** turn with that turret; the mark stayed where the turret had stood.
+- **Files of different ages loaded together:** where only some of them have a number (alive, health, a distance), the others now say nothing there. They counted as 0, so everyone in a file that does not say who is alive was drawn dead, and averages came out too low.
 - **Second round and notes on units** stand where the player stood; in Counter-Strike they jumped to where the player's shot struck.
 - **Two games with a map of the same name** (Korea in War Thunder and IL-2, `MP_Naval` in two Battlefields): the next recording gets the map of its own game, and in a session you get the host's map, not the other game's from your folder.
 - **Back to the data's map** works on maps with tiled terrain too, and a map you pick while another is still loading is the one you get.

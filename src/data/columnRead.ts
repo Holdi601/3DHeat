@@ -4,13 +4,14 @@ import type { AttributeColumn } from '../state/types';
 import { assemble, forEachKept, type ColumnSource } from './columnSource';
 import { Dictionary } from './growable';
 import { msg, MsgError } from './msg';
+import { absentValue } from './packed';
 import { asyncBufferFromFile, readParquetColumns } from './parquet';
 
 /**
  * One column read again from the files, in the dataset's row order: what the
  * column worker answers (`columnWorker.ts`), and what the eager load would have
- * built - the same values, the same categories in the same order, and the same
- * zeros for a file that lacks the column (`DatasetBuilder.append`).
+ * built - the same values, the same categories in the same order, and nothing
+ * (`absentValue`, the empty label) for a file that lacks the column (`DatasetBuilder.append`).
  */
 export async function readColumn(
   src: ColumnSource,
@@ -61,7 +62,7 @@ export async function readColumn(
           out[k] = remap[ids[row]];
         });
       }
-    }
+    } else if (kind === 'number') kept.fill(absentValue(name));
     onProgress?.((b + 1) / B);
   }
   if (kind === 'category' && dict.size > MAX_VALUES) {

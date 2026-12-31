@@ -375,9 +375,10 @@ impl Session {
             }
             match col {
                 BlockCol::Num(v) => {
-                    let out = self.nums.entry(name).or_insert_with(|| zeros(base, cap));
-                    out.resize(base, 0.0);
-                    out.extend(v.iter().take(n).copied().chain(std::iter::repeat(0.0)).take(n));
+                    let absent = crate::build::absent_value(&name);
+                    let out = self.nums.entry(name).or_insert_with(|| zeros(0, cap));
+                    out.resize(base, absent);
+                    out.extend(v.iter().take(n).copied().chain(std::iter::repeat(absent)).take(n));
                 }
                 BlockCol::Cat(v, labels) => {
                     let (out, dict) = self.cats.entry(name.clone()).or_insert_with(|| {
@@ -398,10 +399,10 @@ impl Session {
                 }
             }
         }
-        // Columns this block lacks still need its rows.
+        // Columns this block lacks still need its rows: without a value (NaN, the empty label), not a 0 nobody recorded.
         let total = base + n;
-        for v in self.nums.values_mut() {
-            v.resize(total, 0.0);
+        for (name, v) in self.nums.iter_mut() {
+            v.resize(total, crate::build::absent_value(name));
         }
         for (v, _) in self.cats.values_mut() {
             v.resize(total, 0);
@@ -643,15 +644,21 @@ mod tests {
         let mut b = block(1, &["a"], vec![0]);
         b.attrs.push(("speed".into(), BlockCol::Num(vec![5.0])));
         b.attrs.push(("gear".into(), BlockCol::Cat(vec![0], vec!["low".into()])));
+        b.attrs.push(("alive".into(), BlockCol::Num(vec![0.0])));
         b.yaw = Some(vec![1.0]);
         s.append(b).unwrap();
         s.append(block(1, &["a"], vec![0])).unwrap();
         let g = s.gathered();
         assert_eq!(g.yaw.unwrap(), vec![0.0, 0.0, 1.0, 0.0]);
         let names: Vec<&str> = g.attrs.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(names, vec!["speed", "gear"]);
+        assert_eq!(names, vec!["speed", "gear", "alive"]);
+        // Nobody is dead in a file that never says who is alive.
+        assert!(matches!(&g.attrs[2].1, Gath::Num(v) if v == &vec![1.0, 1.0, 0.0, 1.0]));
         match &g.attrs[0].1 {
-            Gath::Num(v) => assert_eq!(v, &vec![0.0, 0.0, 5.0, 0.0]),
+            Gath::Num(v) => {
+                assert_eq!(v[2], 5.0);
+                assert!([0, 1, 3].iter().all(|&i| v[i].is_nan()));
+            }
             _ => panic!(),
         }
         match &g.attrs[1].1 {

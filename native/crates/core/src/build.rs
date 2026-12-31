@@ -1163,6 +1163,16 @@ pub fn merge_order(t: &[f32], starts: &[usize]) -> Option<Vec<u32>> {
     Some(order)
 }
 
+/// What the rows of a file without this number column read, among files that have it: nothing (NaN), not a 0 nobody
+/// recorded; but a recording that never says who is visible or alive has everyone so.
+pub(crate) fn absent_value(column: &str) -> f32 {
+    if column.eq_ignore_ascii_case("visible") || column.eq_ignore_ascii_case("alive") {
+        1.0
+    } else {
+        f32::NAN
+    }
+}
+
 fn read_file(f: &ParquetFile, spec: &BuildSpec, mut s: Slots, step: usize, deferred: bool) -> Result<Block> {
     let m = &spec.mapping;
     let total = f.rows();
@@ -1378,7 +1388,13 @@ fn read_file(f: &ParquetFile, spec: &BuildSpec, mut s: Slots, step: usize, defer
     let mut campaign = String::new();
     let mut real_start = f64::NAN;
     for (k, e) in extras.iter().enumerate() {
-        let Some(e) = e else { continue };
+        let Some(e) = e else {
+            // A number this file does not have is no number in its rows, not a 0.
+            if let Some(out) = s.nums[k].as_deref_mut() {
+                out[..keep.len()].fill(absent_value(&m.extra[k].0));
+            }
+            continue;
+        };
         has[k] = true;
         let name = &m.extra[k].0;
         match e {

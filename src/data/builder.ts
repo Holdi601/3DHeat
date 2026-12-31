@@ -1,6 +1,6 @@
 import { TrackTable } from './trackTable';
 import { Dictionary, GrowableF32, GrowableU32, SegmentedF64 } from './growable';
-import { ColumnPacker, ColumnParts, dropWhole, keptColumn, PACK_MIN_ROWS, partsColumn, rowReader, type Values } from './packed';
+import { absentValue, ColumnPacker, ColumnParts, dropWhole, keptColumn, PACK_MIN_ROWS, partsColumn, rowReader, type Values } from './packed';
 import { msg, MsgError, sayDataset, type Msg } from './msg';
 import { radixSortIndices } from './sort';
 import { CANON, canonicalColumns, type CategoryInput } from './canonical';
@@ -1068,14 +1068,6 @@ function remapWithin(labels: string[], target: Dictionary, max: number): Uint32A
     if (target.size > max) return null;
   }
   return remap;
-}
-
-/**
- * What the rows of a file without this column read, among files that have it: 0, but for the flags whose 0 takes a
- * unit away. A recording that never says who is visible or alive has everyone so.
- */
-function absentValue(column: string): number {
-  return /^(visible|alive)$/i.test(column) ? 1 : 0;
 }
 
 function appendF32(g: GrowableF32, src: Float32Array, n: number): void {

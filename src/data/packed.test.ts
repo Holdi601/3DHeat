@@ -73,7 +73,7 @@ describe('packed columns', () => {
       parts.pad(10);
       parts.pad(3);
       parts.add(c.data.subarray(1234) as Values, N - 1234, c.labels ?? 0);
-      const want = [...c.data.subarray(0, 1234), ...new Array<number>(13).fill(0), ...c.data.subarray(1234)];
+      const want = [...c.data.subarray(0, 1234), ...new Array<number>(13).fill(c.labels ? 0 : NaN), ...c.data.subarray(1234)];
       const p = partsColumn({ name: 'p', kind: c.labels ? 'category' : 'number', min: 0, max: 0 }, parts);
       const read = rowReader(p);
       expect(Array.from({ length: N + 13 }, (_, r) => read(r))).toEqual(want);
