@@ -182,6 +182,9 @@ class Near:
     calc: bool
     near: float
     burst: int
+    #: Its last stretch is worked out and nothing says what stood there (`missLevel` 0). The rest of a path is recorded: a
+    #: wall in the way would have ended it. In the air there is none.
+    unchecked: bool = False
 
 
 class SimNear:
@@ -356,11 +359,11 @@ class SimNear:
             self.counts[miss.kind] = self.counts.get(miss.kind, 0) + 1
             self.out.append(Near(w.key, w.info, u.key, u.info, w.shooter, t, b.at, close, w.start, impact, miss,
                                  "target" if i == 0 and not w.hit else "bystander", calc, min(1.0, miss.distance / w.limit[0]),
-                                 self._burst(w, u, t)))
+                                 self._burst(w, u, t), calc and miss.kind != "cover" and not _flying(u)))
 
     def _ended(self, w: Shot, u: Unit, b: Best, own: bool, more: float) -> tuple[hp.Miss, Vec | None, Vec | None, bool, float] | None:
         """The miss of a shot nearest at its very end."""
-        flying = u.air and math.sqrt(sum(v * v for v in u.v)) > 0.5
+        flying = _flying(u)
         floor = b.at[2] + u.body.bottom
         e: Vec | None = None
         t = w.t
@@ -399,6 +402,10 @@ class SimNear:
         return n
 
 
+def _flying(u: Unit) -> bool:
+    return u.air and math.sqrt(sum(v * v for v in u.v)) > 0.5
+
+
 # ------------------------------------------------------------------ the Tacview table's rows
 
 #: What a `nearmiss` row takes over from the last row of the unit it is about.
@@ -407,7 +414,7 @@ WHO = ("Object", "Name", "Type", "Pilot", "Group", "Country", "Coalition", "Colo
 
 #: The columns the rows bring beside the table's own, for a schema written before the rows are known: a value of each kind.
 COLUMNS: dict[str, Any] = {"other": "x", "WeaponName": "x", "ShooterVehicle": "x", "fromX": 0.0, "fromY": 0.0, "fromZ": 0.0,
-                           **{c: "x" if k == "s" else 0.0 for c, k in hp.COLUMNS.items()}}
+                           **{c: "x" if k == "s" else 0.0 for c, k in hp.COLUMNS.items()}, "missLevel": 0.0}
 
 
 class TableNear:
@@ -508,4 +515,6 @@ class TableNear:
         row.update(zip(("fromX", "fromY", "fromZ"), m.start))
         found = hp.Found(m.victim, m.miss, m.t, hp.Pose(*m.at), m.close, m.role, m.near, m.burst)  # type: ignore[arg-type]
         row.update(hp.columns(found, m.calc, m.impact))
+        if m.unchecked:
+            row["missLevel"] = 0
         return row

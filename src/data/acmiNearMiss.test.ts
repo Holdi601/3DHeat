@@ -100,7 +100,7 @@ describe('near misses of a Tacview recording', () => {
     expect(r.miss.distance).toBeCloseTo(4.5);
     expect(r.miss.passUp).toBeCloseTo(-2.1);
     expect(r.impact![1]).toBeCloseTo(-8);
-    expect(r.calc).toBe(false);
+    expect([r.calc, r.unchecked]).toEqual([false, false]);
   });
 
   it('gives a hit no near miss of the one it struck', () => {
@@ -116,7 +116,7 @@ describe('near misses of a Tacview recording', () => {
     ]);
     expect(hits).toEqual([]);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ calc: true });
+    expect(rows[0]).toMatchObject({ calc: true, unchecked: true });
     expect(rows[0].miss.kind).toBe('beside');
     expect(rows[0].miss.distance).toBeGreaterThan(55);
     expect(rows[0].impact![2]).toBeCloseTo(0);
@@ -128,7 +128,7 @@ describe('near misses of a Tacview recording', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].miss.kind).toBe('cover');
     expect(rows[0].miss.distance).toBeCloseTo(17.4);
-    expect(rows[0]).toMatchObject({ calc: true, impact: null });
+    expect(rows[0]).toMatchObject({ calc: true, unchecked: false, impact: null });
   });
 
   it('groups one gun’s shells at one unit without a pause, and starts anew after one', () => {
@@ -148,7 +148,7 @@ describe('the sim recorders\' own finder', () => {
     for (const s of scenes as unknown as { steps: (string | number)[][]; rows: (string | number | null)[][] }[]) {
       const rows: (string | number | null)[][] = [];
       const near = new AcmiNearMissFinder<string, string>((m) =>
-        rows.push([m.victim, m.miss.kind, m.role, m.calc ? 1 : 0, m.burst, ...[m.t, m.near, m.miss.distance, m.miss.right, m.miss.up, m.miss.fwd, m.miss.passUp, ...m.at, ...(m.close ?? []), ...(m.impact ?? [])].map(num)]));
+        rows.push([m.victim, m.miss.kind, m.role, m.calc ? 1 : 0, m.unchecked ? 1 : 0, m.burst, ...[m.t, m.near, m.miss.distance, m.miss.right, m.miss.up, m.miss.fwd, m.miss.passUp, ...m.at, ...(m.close ?? []), ...(m.impact ?? [])].map(num)]));
       for (const q of s.steps) {
         const [key, t] = q as [string, number];
         if (q.length === 2) near.removed(key, t);

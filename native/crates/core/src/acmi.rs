@@ -981,6 +981,30 @@ fn source_or_target(x: &str) -> bool {
 // The table
 // ---------------------------------------------------------------------------
 
+/// Each row's map side, declared by its coalition's colour (docs/map-side.md): 1 blue, 2 red, 0 not known.
+fn map_sides(color: &Column, coalition: &Column) -> (Column, Column) {
+    let (Column::Text(color), Column::Text(coalition)) = (color, coalition) else { unreachable!("Color and Coalition are text") };
+    let side = |s: &String| match s.trim_matches(is_js_space) {
+        s if s.eq_ignore_ascii_case("blue") => 1.0,
+        s if s.eq_ignore_ascii_case("red") => 2.0,
+        _ => 0.0,
+    };
+    let named: Vec<Option<f64>> = color.labels.iter().map(|l| (!l.is_empty()).then(|| side(l))).collect();
+    let other: Vec<f64> = coalition.labels.iter().map(side).collect();
+    let mut from = Dict::with_capacity(color.ids.len());
+    let sides = color
+        .ids
+        .iter()
+        .zip(&coalition.ids)
+        .map(|(&c, &k)| {
+            let s = named[c as usize].unwrap_or(other[k as usize]);
+            from.push(if s > 0.0 { "declared" } else { "unknown" });
+            s
+        })
+        .collect();
+    (Column::Num(sides), Column::Text(from))
+}
+
 /// `parseAcmi(text, name)`.
 pub fn parse_acmi(text: &str, name: &str) -> AcmiTable {
     let mut r = Reader::new(text, name);
@@ -1173,6 +1197,11 @@ impl<'a> Reader<'a> {
         data.extend(extra_cols);
         columns.extend(text_extra.iter().map(|&k| self.key_names[k].clone()));
         data.append(&mut text_cols);
+        if !columns.iter().any(|c| c == "mapSide" || c == "mapSideFrom") {
+            let (side, from) = map_sides(&data[14], &data[5]);
+            columns.extend(["mapSide".to_owned(), "mapSideFrom".to_owned()]);
+            data.extend([side, from]);
+        }
 
         let mut completeness: Vec<(String, Completeness)> = self
             .kind_order
@@ -1418,7 +1447,7 @@ mod tests {
         assert_eq!(time[0], (day * 86_400_000.0 + 36_000_000.0) / 1000.0);
         assert_eq!(time[t.rows - 1] - time[0], 2.5);
         assert_eq!(nums(&t, "Heading")[0], 90.0);
-        assert_eq!(t.columns[21..], ["IAS", "Parent"]);
+        assert_eq!(t.columns[21..], ["IAS", "Parent", "mapSide", "mapSideFrom"]);
         assert_eq!(t.columns.len(), t.data.len());
         assert!(t.data.iter().all(|c| c.len() == t.rows));
         // First-appearance order of the labels.
@@ -1562,7 +1591,7 @@ mod tests {
         assert_eq!(t.reference_lon.to_bits(), 0f64.to_bits());
         assert_eq!(t.reference_lat, 0.0);
         // Inherited names are not text columns; numeric ones are; UTF-16 order.
-        assert_eq!(t.columns[21..], ["toString", "Zed", "\u{1f600}", "\u{ff5a}"]);
+        assert_eq!(t.columns[21..], ["toString", "Zed", "\u{1f600}", "\u{ff5a}", "mapSide", "mapSideFrom"]);
     }
 
     #[test]

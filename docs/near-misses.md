@@ -73,7 +73,7 @@ Each converter writes misses up to its far limit and states the smallest distanc
 | World of Tanks | 2 m from the hull | 10 m past it, 25 m for a shell that landed | 0.5 m (404 recorded hits: 19 of 20 within 0.4 m of the tank's box) | every shell's recorded start, velocity and end against the tanks' recorded places (one middling size for all tanks) |
 | DCS (Tacview) | shells 10 m from the airframe or vehicle, missiles, bombs and rockets 50 m | shells 50 m, the others 200 m | 5 m (a sample every quarter to half second) | every shell, missile and bomb is an object of the recording: its own path against every enemy's at the same moment (calculated between the samples) |
 | Arma 3 (OCAP) | bullets and gun rounds 3 m, rockets, shells and grenades 10 m | 15 m, 50 m | 2 m (one place a second) | the recorded end of each shot; the line from the shooter to it is calculated |
-| Squad | 1 m from the body | 10 m | 0.3 m (shots meet the persons they struck within 0.11 m to the side) | players: every shot's recorded muzzle and end; bots: the demo has their muzzle and direction only, so the end is worked out |
+| Squad | bullets 0.5 m from the body, rockets and shells 10 m | 2 m, 50 m | 0.3 m (shots meet the persons they struck within 0.11 m to the side) | players: every shot's recorded muzzle and end; bots: the demo has their muzzle and direction only, so a row is written only where the way was open (below) |
 | DCS and IL-2 (3DHeat's own recorders) | shells 10 m from the airframe or vehicle, missiles, bombs and rockets 50 m | shells 50 m, the others 200 m | 5 m | as for DCS: the recorded path of every shell, bomb, rocket and missile |
 | Arma Reforger (own recorder, not released yet) | bullets 1 m, rockets, grenades and shells 10 m | 10 m, 50 m | 0.5 m | every projectile's recorded place in every frame; what it flew in its last frame is worked out |
 | Ready or Not | 0.5 m from the body | 2 m | about 0.2 m (120 Hz rows, network positions) | each round's path (closest pellet for shotguns) against body capsules; walls from the level where installed (`missLevel` 1), else not checked (`missLevel` 0) |
@@ -81,15 +81,31 @@ Each converter writes misses up to its far limit and states the smallest distanc
 
 In a **DCS** recording a shell "came down" where its last sample stands; one that vanished at a unit struck it. The
 recording says nothing of trees or buildings. The rows come from the converter (`tools/acmi-to-parquet.mjs`), and the same
-ones appear when you open an `.acmi` file as it is (up to four million rows; convert longer recordings).
+ones appear when you open an `.acmi` file as it is (in the browser up to four million rows; the desktop app's heat tiles of any
+length have them too).
 
-In a **Squad** demo a wall between a bot and the person it fired at is not seen: such a shot is followed to that person and no
-further, and its rows are marked as worked out. Vehicles are not covered, their sizes are not in the demo.
+A **Squad** demo holds no walls, and about half of what bots fire ends in cover. A bot's near miss is therefore written only
+where its way was open: people walked along all of it during that match, or the same bot wounded that person within the same
+second. The other shots are counted (`wayUnknown`), not shown, so real near misses through a window or over a roof are missing.
+The rows are marked as worked out and as not checked against walls. Vehicles are not covered, their sizes are not in the demo.
 
 In an **Arma 3** recording the rows appear by themselves when you open it. A bullet carries no weapon there, so
 those rows name none (rockets, mortar shells and grenades do). Kneeling and lying are not recorded: a body counts as standing.
 Recordings of the first OCAP hold no heights, so they only tell the shots that came down near someone. Smoke, flares,
 stun grenades and practice rounds are left out.
+
+### Walls
+
+A near miss needs a free way to the one it passed. Who says that it was free differs:
+
+- **The recording itself**, where it holds the shot's way or its end: World of Warships, World of Tanks, DCS, IL-2, Arma 3 and
+  Arma Reforger. A shot that struck a wall ended there. No level is needed. Only a stretch past the last recorded place can be
+  unknown (a bomb between two samples): those rows say that walls were not checked (`missLevel` 0).
+- **The level**, where the recording holds the direction only: CS2, Ready or Not, War Thunder.
+- **Neither**: a Squad bot's shots, see above.
+
+A level does not judge better than the recording. Tried on Arma 3's own maps, it called 30 % of the bullets blocked that the
+game had recorded as flying on: the shooter's place is written once a second only.
 
 ## For converter authors
 
@@ -109,7 +125,7 @@ One row per shot and per person or vehicle it narrowly missed, `event = "nearmis
 | `impactX`, `impactY`, `impactZ` | where the shot ended, where known |
 | `closeX`, `closeY`, `closeZ` | the point of the path closest to the victim (world, the data's axes), where known: the replay's mark stands there |
 | `missCalc` | 1 the converter's model of the path, 0 recorded by the game |
-| `missLevel` | where written: 1 the path was checked against the level's walls, 0 not (no level installed: no `cover` rows then) |
+| `missLevel` | where written: 1 the path was checked against the level's walls, 0 not (no level installed, or the last stretch of its way is worked out) |
 | `burst` | one shooter's shots at one victim close together; without it the viewer groups by shooter, victim and a gap (CS2 1 s, War Thunder 4 s, World of Warships 8 s) |
 | `missNear` | the game's own "near" as a share of its threshold (0..1); for games not in the table the viewer takes its "near" from it |
 

@@ -11,7 +11,7 @@ import type { AcmiTable } from './acmi';
 import type { Vec } from '../nearmiss/pass';
 
 const TEXT = ['other', 'missKind', 'missRole', 'Weapon', 'WeaponType'] as const;
-const NUM = ['missDistance', 'missRight', 'missUp', 'missFwd', 'missPassUp', 'missCalc', 'missNear', 'burst', 'fromX', 'fromY', 'fromZ', 'impactX', 'impactY', 'impactZ', 'closeX', 'closeY', 'closeZ'] as const;
+const NUM = ['missDistance', 'missRight', 'missUp', 'missFwd', 'missPassUp', 'missCalc', 'missNear', 'burst', 'fromX', 'fromY', 'fromZ', 'impactX', 'impactY', 'impactZ', 'closeX', 'closeY', 'closeZ', 'missLevel'] as const;
 const NOWHERE: Vec = [NaN, NaN, NaN];
 /** Past this many rows the added columns would weigh more than a browser tab has to give: the converter does those. */
 export const MOST_ROWS = 4_000_000;
@@ -117,7 +117,7 @@ function added(t: AcmiTable, found: AcmiMiss<string, Info>[], t0: number): AcmiT
     if (from[i] >= 0) continue;
     const m = found[-1 - from[i]];
     [m.shooter, m.miss.kind, m.role, names[m.weaponInfo.row], types[m.weaponInfo.row]].forEach((v, c) => (texts[c][i] = v));
-    [m.miss.distance, m.miss.right, m.miss.up, m.miss.fwd, m.miss.passUp, m.calc ? 1 : 0, m.near, m.burst, ...m.from, ...(m.impact ?? NOWHERE), ...(m.close ?? NOWHERE)].forEach((v, c) => (nums[c][i] = v));
+    [m.miss.distance, m.miss.right, m.miss.up, m.miss.fwd, m.miss.passUp, m.calc ? 1 : 0, m.near, m.burst, ...m.from, ...(m.impact ?? NOWHERE), ...(m.close ?? NOWHERE), m.unchecked ? 0 : NaN].forEach((v, c) => (nums[c][i] = v));
   }
   return {
     ...t,

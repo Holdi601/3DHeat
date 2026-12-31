@@ -174,7 +174,7 @@ async function convert(job, theatres) {
   const HIT_TEXT = ['ShooterVehicle', 'WeaponType'];
   // A near miss's own columns (docs/near-misses.md): on few rows, so held by row until written (`outByObject`).
   const MISS_TEXT = ['other', 'missKind', 'missRole'];
-  const MISS_NUM = ['missDistance', 'missRight', 'missUp', 'missFwd', 'missPassUp', 'missCalc', 'missNear', 'burst', 'fromX', 'fromY', 'fromZ', 'impactX', 'impactY', 'impactZ', 'closeX', 'closeY', 'closeZ'];
+  const MISS_NUM = ['missDistance', 'missRight', 'missUp', 'missFwd', 'missPassUp', 'missCalc', 'missNear', 'burst', 'fromX', 'fromY', 'fromZ', 'impactX', 'impactY', 'impactZ', 'closeX', 'closeY', 'closeZ', 'missLevel'];
   // Who won (docs/data-formats.md#outcome-columns) and each aircraft's sortie.
   // A campaign round spans many sessions (recordings): `campaign` names it, `session` is this one's place in it.
   const OUTCOME_NUM = ['round', 'session', 'sessionStart', 'heldRed', 'heldBlue', 'won', 'matchWon', 'sortie', 'sortieKills'];
@@ -371,7 +371,7 @@ async function convert(job, theatres) {
   const [jShV, jWpT] = HIT_TEXT.map(J);
   const NOWHERE = [NaN, NaN, NaN];
   /** A near miss's columns, MISS_TEXT then MISS_NUM. */
-  const missValues = (m) => [m.shooter, m.miss.kind, m.role, m.miss.distance, m.miss.right, m.miss.up, m.miss.fwd, m.miss.passUp, m.calc ? 1 : 0, m.near, m.burst, ...m.from, ...(m.impact ?? NOWHERE), ...(m.close ?? NOWHERE)];
+  const missValues = (m) => [m.shooter, m.miss.kind, m.role, m.miss.distance, m.miss.right, m.miss.up, m.miss.fwd, m.miss.passUp, m.calc ? 1 : 0, m.near, m.burst, ...m.from, ...(m.impact ?? NOWHERE), ...(m.close ?? NOWHERE), m.unchecked ? 0 : NaN];
   /** A row's hit geometry: the event's, or none. */
   const hitCols = (b, i, g, shooterVehicle, weaponType) => {
     const v = g ? [...(g.local ?? [NaN, NaN, NaN]), ...(g.dir ?? [NaN, NaN, NaN]), g.speed, g.closing, g.launchDistance, g.flightTime, g.miss, g.descent] : null;

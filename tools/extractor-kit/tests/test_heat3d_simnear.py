@@ -68,7 +68,7 @@ def _rows(steps: list[list]) -> list[list]:
             key, t, x, y, z, type_, team, *att = s
             near.sample(key, t, x, y, z, type_, team, key, tuple(att), "gun")
     near.finish()
-    return [[m.victim, m.miss.kind, m.role, int(m.calc), m.burst, *(_num(v) for v in (
+    return [[m.victim, m.miss.kind, m.role, int(m.calc), int(m.unchecked), m.burst, *(_num(v) for v in (
         m.t, m.near, m.miss.distance, m.miss.right, m.miss.up, m.miss.fwd, m.miss.pass_up, *m.at, *(m.close or []), *(m.impact or [])))]
         for m in near.out]
 
@@ -88,6 +88,7 @@ def test_the_viewer_finds_the_same_misses():
     assert all(close(json.loads(json.dumps(s["rows"])), k["rows"]) for s, k in zip(scenes(), kept, strict=True))
     kinds = {r[1] for k in kept for r in k["rows"]}
     assert {"over", "under", "beside", "short"} <= kinds and {r[3] for k in kept for r in k["rows"]} == {0, 1}
+    assert {(r[3], r[4]) for k in kept for r in k["rows"]} == {(0, 0), (1, 0), (1, 1)}
 
 
 def table(rows: list[dict]) -> tuple[list[dict], sn.TableNear]:

@@ -5,6 +5,8 @@
 //! statistics give - so the pyramid's build (extent, shuffle, pruning, deltas)
 //! treats them as it treats a Parquet file.
 //!
+//! A recording gets the near-miss rows the page would add (`acmi_nearmiss.rs`).
+//!
 //! Read tables stay cached by file (path, size, modified time) up to a byte
 //! budget, the columns of each added as queries ask for them: a build polled
 //! every few milliseconds, or a time window moved, never reads the file again.
@@ -21,6 +23,7 @@ use std::sync::{Arc, Mutex};
 use anyhow::{anyhow, bail, Result};
 use bytes::Bytes;
 
+use crate::acmi_nearmiss::Added;
 use crate::filter::{Clause, Test};
 use crate::parquet::{Kind, Out, Spec};
 use crate::source::Format;
@@ -297,6 +300,8 @@ struct Cached {
     whole: bool,
     /// Asked for and not in the file: never read for again.
     absent: std::collections::HashSet<(String, Want)>,
+    /// A recording's near misses: their own columns, written out as they are asked for.
+    near: Option<Arc<Added>>,
     used: u64,
 }
 
@@ -308,7 +313,8 @@ impl Cached {
                 Column::Num(v) => v.len() as u64 * 8,
                 Column::Text(d) => d.ids.len() as u64 * 4,
             })
-            .sum()
+            .sum::<u64>()
+            + self.near.as_ref().map_or(0, |n| n.bytes())
     }
 }
 
@@ -373,12 +379,15 @@ pub fn open_table(path: &Path, member: &str, stamp: &str, wants: &[(String, Want
     };
     if let Some(missing) = missing {
         let bytes = if member.is_empty() { crate::source::map(path)? } else { crate::source::open(path, member)?.bytes };
+        let mut near = None;
         let (cols, rows, whole): (HashMap<(String, Want), Arc<Col>>, usize, bool) = match format {
             Format::Acmi => {
                 let text = crate::acmi::acmi_text(&bytes)?;
                 let stem = name.clone();
                 let stem = stem.strip_suffix(".zip.acmi").or_else(|| stem.strip_suffix(".txt.acmi")).or_else(|| stem.strip_suffix(".acmi")).unwrap_or(&stem).to_owned();
-                let t = crate::acmi::parse_acmi(&text, &stem);
+                let mut t = crate::acmi::parse_acmi(&text, &stem);
+                drop(text);
+                near = crate::acmi_nearmiss::add_near_misses(&mut t).map(Arc::new);
                 let m = t
                     .columns
                     .into_iter()
@@ -407,9 +416,10 @@ pub fn open_table(path: &Path, member: &str, stamp: &str, wants: &[(String, Want
         let (tables, clock) = guard.get_or_insert_with(|| (HashMap::new(), 0));
         *clock += 1;
         let now = *clock;
-        let e = tables.entry(stamp.to_owned()).or_insert_with(|| Cached { rows, columns: HashMap::new(), whole: false, absent: Default::default(), used: now });
+        let e = tables.entry(stamp.to_owned()).or_insert_with(|| Cached { rows, columns: HashMap::new(), whole: false, absent: Default::default(), near: None, used: now });
         e.rows = rows;
         e.whole |= whole;
+        e.near = near.or(e.near.take());
         for w in &missing {
             if !cols.contains_key(w) {
                 e.absent.insert(w.clone());
@@ -430,6 +440,17 @@ pub fn open_table(path: &Path, member: &str, stamp: &str, wants: &[(String, Want
     let now = *clock;
     let c = tables.get_mut(stamp).ok_or_else(|| anyhow::anyhow!("{} let go while read", path.display()))?;
     c.used = now;
+    if let Some(near) = c.near.clone() {
+        for (n, _) in wants {
+            if [Want::Number, Want::Text].iter().any(|&w| c.columns.contains_key(&(n.clone(), w))) {
+                continue;
+            }
+            if let Some(col) = near.column(n, c.rows) {
+                let w = if col.is_numeric() { Want::Number } else { Want::Text };
+                c.columns.insert((n.clone(), w), Arc::new(Col::new(col, TABLE_GROUP_ROWS)));
+            }
+        }
+    }
     // By name: the kind asked for, else the one there is.
     let mut cols = HashMap::new();
     for ((n, w), col) in &c.columns {

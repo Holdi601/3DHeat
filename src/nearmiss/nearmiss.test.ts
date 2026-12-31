@@ -127,7 +127,9 @@ describe('limits', () => {
     expect(limitsOf('warthunder', []).far).toBe(10);
     expect(limitsOf('wows', []).far).toBe(150);
     expect(gameOf({ axes: { game: 'Squad' }, attrs: [] } as unknown as Parameters<typeof gameOf>[0])).toBe('squad');
-    expect(limitsOf('squad', []).near).toBe(1);
+    // A bullet's near is 0.5 m: the rows say so, the bands are the game's.
+    const squad = limitsOf('squad', [{ distance: 0.25, near: 0.5 }, { distance: 1.9, near: 1 }]);
+    expect([squad.near, squad.far, squad.bands[0]]).toEqual([0.5, 1.9, 50]);
   });
   it('else from missNear and the farthest row', () => {
     const l = limitsOf(null, [{ distance: 1, near: 0.5 }, { distance: 3, near: 1 }, { distance: 6, near: 1 }]);

@@ -116,6 +116,8 @@ export interface OcapMiss {
   miss: Miss;
   role: 'target' | 'bystander';
   calc: boolean;
+  /** Its last stretch, past its last recorded place, is worked out and nothing says what stood there (`missLevel` 0). */
+  unchecked: boolean;
   near: number;
   burst: number;
 }
@@ -224,7 +226,7 @@ export function ocapNearMisses(w: OcapWorld): OcapMiss[] {
       out.push({
         victim: id, shooter: shot.shooter, frame: Math.floor(r.f), time, at: r.at, from: flat ? [from[0], from[1], NaN] : from,
         impact: way.end, close: r.close, weapon: shot.weapon, miss: r.miss, role: n === 0 && !maybe && !struck[k]?.size ? 'target' : 'bystander',
-        calc: r.calc, near: Math.min(1, r.miss.distance / limit.near), burst,
+        calc: r.calc, unchecked: r.unchecked ?? false, near: Math.min(1, r.miss.distance / limit.near), burst,
       });
     });
   });
@@ -266,6 +268,7 @@ interface Found {
   /** The frame, with its fraction. */
   f: number;
   calc: boolean;
+  unchecked?: boolean;
 }
 
 function against(way: Way, body: Body, pose: (f: number) => OcapPose | null, from: Vec, far: number, flat: boolean, delay: number): Found | 'struck' | null {
@@ -283,7 +286,7 @@ function against(way: Way, body: Body, pose: (f: number) => OcapPose | null, fro
     const miss = landed(body, frameOf(p.dir), [e[0] - p.x, e[1] - p.y, flat ? 0 : e[2] - p.z], flat ? [v[0], v[1], NaN] : v, [e[0] - from[0], e[1] - from[1]]);
     if (flat) miss.up = NaN;
     if (!(miss.distance > 1e-6) || miss.distance > far) return null;
-    return { miss, at: [p.x, p.y, p.z], close: flat ? null : e, f, calc };
+    return { miss, at: [p.x, p.y, p.z], close: flat ? null : e, f, calc, unchecked: calc };
   };
   if (flat) return way.end ? down(way.end, last[3], false) : null;
 

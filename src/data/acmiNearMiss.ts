@@ -80,6 +80,11 @@ export interface AcmiMiss<K, I> {
   miss: Miss;
   role: 'target' | 'bystander';
   calc: boolean;
+  /**
+   * Its last stretch is worked out and nothing says what stood there (`missLevel` 0). The rest of a path is recorded: a
+   * wall in the way would have ended it. In the air there is none.
+   */
+  unchecked: boolean;
   /** 0..1 of the weapon's "near". */
   near: number;
   burst: number;
@@ -329,10 +334,10 @@ export class AcmiNearMissFinder<K, I> {
       // Nearest in that piece: it was still coming when it was last seen (`ended` tells what became of it).
       for (const [u, k] of w.best) k.last = before.get(u) !== k;
     }
-    const out: { b: Best<K, I>; miss: Miss; impact: Vec | null; close: Vec | null; calc: boolean; t: number }[] = [];
+    const out: { b: Best<K, I>; miss: Miss; impact: Vec | null; close: Vec | null; calc: boolean; unchecked: boolean; t: number }[] = [];
     for (const b of w.best.values()) {
       if (w.hit.has(b.u.key)) continue;
-      const r = b.last ? this.ended(w, b, own, more) : { miss: passed(b.u.body, { s: 0, gap: b.gap, at: b.local }), impact: own ? ([w.x, w.y, w.z] as Vec) : null, close: b.close, calc: false, t: b.t };
+      const r = b.last ? this.ended(w, b, own, more) : { miss: passed(b.u.body, { s: 0, gap: b.gap, at: b.local }), impact: own ? ([w.x, w.y, w.z] as Vec) : null, close: b.close, calc: false, unchecked: false, t: b.t };
       if (!r) continue;
       if (r.miss.distance <= 1e-6 && r.miss.kind !== 'cover') {
         this.counts.through++;
@@ -349,13 +354,13 @@ export class AcmiNearMissFinder<K, I> {
         weapon: w.key, weaponInfo: w.info, victim: r.b.u.key, victimInfo: r.b.u.info, shooter: w.shooter,
         t: r.t, at: r.b.at, close: r.close, from: w.from, impact: r.impact, miss: r.miss,
         role: i === 0 && !w.hit.size ? 'target' : 'bystander',
-        calc: r.calc, near: Math.min(1, r.miss.distance / w.limit.near), burst: this.burstOf(w, r.b.u, r.t),
+        calc: r.calc, unchecked: r.unchecked, near: Math.min(1, r.miss.distance / w.limit.near), burst: this.burstOf(w, r.b.u, r.t),
       });
     });
   }
 
   /** The miss of a shot nearest at its very end. */
-  private ended(w: Shot<K, I>, b: Best<K, I>, own: boolean, more: number): { miss: Miss; impact: Vec | null; close: Vec | null; calc: boolean; t: number } | null {
+  private ended(w: Shot<K, I>, b: Best<K, I>, own: boolean, more: number): { miss: Miss; impact: Vec | null; close: Vec | null; calc: boolean; unchecked: boolean; t: number } | null {
     const u = b.u;
     const v: Vec = [w.vx, w.vy, w.vz];
     const speed = Math.hypot(u.vx, u.vy, u.vz);
@@ -381,16 +386,16 @@ export class AcmiNearMissFinder<K, I> {
     if (e) {
       const at = this.place(u, t);
       const miss = landed(u.body, b.frame, [e[0] - at[0], e[1] - at[1], e[2] - at[2]], v, [e[0] - w.from[0], e[1] - w.from[1]]);
-      return { miss, impact: e, close: e, calc: !own, t };
+      return { miss, impact: e, close: e, calc: !own, unchecked: !own, t };
     }
     if (!own && w.shell) {
       // Gone in the air between two frames without its end written: it struck something that is no unit.
       const a = this.place(u, w.t);
       const miss = covered(u.body, b.frame, [w.x - a[0], w.y - a[1], w.z - a[2]], [w.vx - (flying ? u.vx : 0), w.vy - (flying ? u.vy : 0), w.vz - (flying ? u.vz : 0)], Math.hypot(...v) * Math.max(more, 1e-3));
-      return miss && { miss, impact: null, close: null, calc: true, t: b.t };
+      return miss && { miss, impact: null, close: null, calc: true, unchecked: false, t: b.t };
     }
     // Burst or spent in the air: as near as it came.
-    return { miss: passed(u.body, { s: 1, gap: b.gap, at: b.local }), impact: own ? [w.x, w.y, w.z] : null, close: b.close, calc: !own, t: b.t };
+    return { miss: passed(u.body, { s: 1, gap: b.gap, at: b.local }), impact: own ? [w.x, w.y, w.z] : null, close: b.close, calc: !own, unchecked: !own && !flying, t: b.t };
   }
 
   /** The situation: one shooter's shells at one unit without a pause; every missile, rocket or bomb its own. */

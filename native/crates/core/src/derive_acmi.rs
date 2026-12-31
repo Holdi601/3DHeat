@@ -135,7 +135,7 @@ const TOLD: [(&str, Told); 13] = [
 ];
 
 /// V8's `Math.hypot`: scaled by the largest, Kahan-summed.
-fn js_hypot(v: &[f64]) -> f64 {
+pub(crate) fn js_hypot(v: &[f64]) -> f64 {
     let mut max = 0.0f64;
     let mut nan = false;
     for &x in v {
@@ -166,11 +166,11 @@ fn js_hypot(v: &[f64]) -> f64 {
     sum.sqrt() * max
 }
 
-fn hypot2(a: f64, b: f64) -> f64 {
+pub(crate) fn hypot2(a: f64, b: f64) -> f64 {
     js_hypot(&[a, b])
 }
 
-fn hypot3(a: f64, b: f64, c: f64) -> f64 {
+pub(crate) fn hypot3(a: f64, b: f64, c: f64) -> f64 {
     js_hypot(&[a, b, c])
 }
 
@@ -221,6 +221,7 @@ struct Hit {
 }
 
 struct Obj {
+    key: u64,
     kind: Kind,
     shooter: Option<u32>,
     x: f64,
@@ -277,7 +278,9 @@ enum Want {
 }
 
 /// `AcmiEventFinder`, as far as it decides rows: its events go straight onto `data`.
-struct Finder<'a> {
+pub(crate) struct Finder<'a> {
+    /// The caller names the launchers it knows, and only wants to know whom a weapon struck.
+    hits_only: bool,
     objs: Vec<Obj>,
     free: Vec<u32>,
     live: HashMap<u64, u32>,
@@ -298,6 +301,7 @@ impl<'a> Finder<'a> {
             told[t as usize] = plan.told.get(label).copied().unwrap_or(-1);
         }
         Finder {
+            hits_only: false,
             objs: Vec::new(),
             free: Vec::new(),
             live: HashMap::new(),
@@ -308,6 +312,23 @@ impl<'a> Finder<'a> {
             data,
             rank: plan.rank.clone(),
             told,
+        }
+    }
+
+    /// Only whom each weapon struck (`removed` says it), launchers as the caller names them: `AcmiEventFinder` with `named`.
+    pub(crate) fn hits() -> Finder<'static> {
+        let plan = InferPlan {
+            r#type: String::new(),
+            removed: -1,
+            sample: Vec::new(),
+            kinds: Vec::new(),
+            fixed: Vec::new(),
+            rank: Vec::new(),
+            told: HashMap::new(),
+        };
+        Finder {
+            hits_only: true,
+            ..Finder::new(&mut [], &plan)
         }
     }
 
@@ -364,7 +385,18 @@ impl<'a> Finder<'a> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn sample(&mut self, key: u64, r: u32, t: f64, x: f64, y: f64, z: f64, kind: u8, fixed: bool) {
+    pub(crate) fn sample(
+        &mut self,
+        key: u64,
+        r: u32,
+        t: f64,
+        x: f64,
+        y: f64,
+        z: f64,
+        kind: u8,
+        fixed: bool,
+        shooter: Option<u64>,
+    ) {
         if !x.is_finite() || !y.is_finite() || !t.is_finite() {
             return;
         }
@@ -376,6 +408,7 @@ impl<'a> Finder<'a> {
                 return;
             }
             let o = Obj {
+                key,
                 kind,
                 shooter: None,
                 x,
@@ -407,7 +440,7 @@ impl<'a> Finder<'a> {
             };
             let i = self.alloc(o);
             self.live.insert(key, i);
-            self.first(i, fixed);
+            self.first(i, fixed, shooter);
             if kind == Kind::Shell {
                 return;
             }
@@ -454,20 +487,20 @@ impl<'a> Finder<'a> {
                 self.cell_add(i);
             }
         }
-        if kind.aircraft() {
+        if kind.aircraft() && !self.hits_only {
             self.flight(i);
         }
     }
 
-    fn removed(&mut self, key: u64, r: u32, t: f64) {
+    /// An object gone; for a weapon, the key of the unit it struck.
+    pub(crate) fn removed(&mut self, key: u64, r: u32, t: f64) -> Option<u64> {
         self.advance(t);
-        let Some(i) = self.live.remove(&key) else {
-            return;
-        };
+        let i = self.live.remove(&key)?;
+        let mut struck = None;
         self.objs[i as usize].gone = t;
         match self.objs[i as usize].kind {
             Kind::Weapon | Kind::Shell => {
-                self.weapon_end(i, r, t);
+                struck = self.weapon_end(i, r, t).map(|b| self.objs[b as usize].key);
                 self.free.push(i);
             }
             Kind::Target | Kind::Air | Kind::Heli => {
@@ -479,6 +512,7 @@ impl<'a> Finder<'a> {
                 self.free.push(i);
             }
         }
+        struck
     }
 
     fn advance(&mut self, t: f64) {
@@ -571,12 +605,18 @@ impl<'a> Finder<'a> {
     }
 
     /// `first`: a launch, an ejection or a spawn.
-    fn first(&mut self, i: u32, fixed: bool) {
+    fn first(&mut self, i: u32, fixed: bool, shooter: Option<u64>) {
         let o = &self.objs[i as usize];
         let (kind, x, y, z, t, r) = (o.kind, o.x, o.y, o.z, o.t, o.r);
         match kind {
             Kind::Weapon | Kind::Shell => {
-                let s = self.nearest(x, y, z, t, LAUNCH_REACH_M, Want::Unit, false);
+                let s = if self.hits_only {
+                    shooter
+                        .and_then(|k| self.live.get(&k).copied())
+                        .filter(|&u| self.objs[u as usize].kind != Kind::Pad)
+                } else {
+                    self.nearest(x, y, z, t, LAUNCH_REACH_M, Want::Unit, false)
+                };
                 self.objs[i as usize].shooter = s;
                 if kind == Kind::Weapon {
                     self.tell(Told::Launch, r);
@@ -694,13 +734,13 @@ impl<'a> Finder<'a> {
         }
     }
 
-    /// `weaponEnd`: a weapon removed, a hit on the unit its last stretch passed nearest, else a miss.
-    fn weapon_end(&mut self, i: u32, r: u32, t: f64) {
+    /// `weaponEnd`: a weapon removed, a hit on the unit its last stretch passed nearest (returned), else a miss.
+    fn weapon_end(&mut self, i: u32, r: u32, t: f64) -> Option<u32> {
         let w = &self.objs[i as usize];
         let shell = w.kind == Kind::Shell;
         // Its end is written: it came down there. One that strikes a unit is gone without a last sample.
         if shell && w.cut && t - w.t <= ENDED_S {
-            return;
+            return None;
         }
         let reach = if shell { SHELL_REACH_M } else { HIT_REACH_M };
         let s_max = js_min(STRETCH_S, js_max(0.0, t - w.t) + 0.1);
@@ -756,6 +796,7 @@ impl<'a> Finder<'a> {
                 self.tell(Told::Hit, r);
             }
         }
+        best
     }
 
     /// `judge`: a unit removed, killed by the last hit on it, crashed, or just gone.
@@ -858,6 +899,7 @@ pub(crate) fn infer(
                 py[ri] as f64,
                 plan.kinds[k],
                 plan.fixed.get(k).copied().unwrap_or(false),
+                None,
             );
         }
     }

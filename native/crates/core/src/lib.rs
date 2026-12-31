@@ -3,6 +3,7 @@
 //!
 //! - `parquet`, `csv`, `acmi`, `container`: the readers, each giving exactly what
 //!   the web app's own reader of that format gives (`src/data/`), only faster;
+//! - `acmi_nearmiss`: the rows a Tacview recording's near misses give, as the page adds them;
 //! - `filter`: the load plan's row filter, applied while reading;
 //! - `sort` and `chunks`: rows by time across all cores, cut and quantised into
 //!   the engine's GPU chunk layout;
@@ -22,6 +23,7 @@ mod say;
 mod own_folders;
 
 pub mod acmi;
+pub mod acmi_nearmiss;
 pub mod bricks;
 pub mod blocks;
 pub mod build;

@@ -344,7 +344,7 @@ interface EventCols {
 
 /** A near miss's own columns (docs/near-misses.md): text, then numbers. */
 const MISS_TEXT = ['other', 'missKind', 'missRole'] as const;
-const MISS_NUM = ['missDistance', 'missRight', 'missUp', 'missFwd', 'missPassUp', 'missCalc', 'missNear', 'burst', 'fromX', 'fromY', 'fromZ', 'impactX', 'impactY', 'impactZ', 'closeX', 'closeY', 'closeZ'] as const;
+const MISS_NUM = ['missDistance', 'missRight', 'missUp', 'missFwd', 'missPassUp', 'missCalc', 'missNear', 'burst', 'fromX', 'fromY', 'fromZ', 'impactX', 'impactY', 'impactZ', 'closeX', 'closeY', 'closeZ', 'missLevel'] as const;
 
 /**
  * 3DHeat's own Reforger recorder (exporters/watcher/mods/reforger) as an OCAP
@@ -909,7 +909,7 @@ export function parseOcap(text: string, name = 'recording'): OcapTable {
     // Seventeen columns of a million empty rows would hold over a hundred megabytes at once: each is made when read.
     const NOWHERE = [NaN, NaN, NaN];
     const text = (m: OcapMiss) => [label(tracks.get(m.shooter)!.e), m.miss.kind, m.role];
-    const nums = (m: OcapMiss) => [m.miss.distance, m.miss.right, m.miss.up, m.miss.fwd, m.miss.passUp, m.calc ? 1 : 0, m.near, m.burst, ...m.from, ...(m.impact ?? NOWHERE), ...(m.close ?? NOWHERE)];
+    const nums = (m: OcapMiss) => [m.miss.distance, m.miss.right, m.miss.up, m.miss.fwd, m.miss.passUp, m.calc ? 1 : 0, m.near, m.burst, ...m.from, ...(m.impact ?? NOWHERE), ...(m.close ?? NOWHERE), m.unchecked ? 0 : NaN];
     const few = <T>(empty: T, make: (n: number) => { [i: number]: T; fill(v: T): unknown }, of: (m: OcapMiss) => T) => ({
       enumerable: true,
       configurable: true,

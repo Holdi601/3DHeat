@@ -91,10 +91,9 @@ export const GAME_LIMITS: Record<string, MissLimits> = {
   warthunder: { near: 2, far: 10, burstGap: 4, bands: [200, 500, 800] },
   wows: { near: 30, far: 150, burstGap: 8, bands: [8000, 12000, 16000] },
   wot: { near: 2, far: 25, burstGap: 20, bands: [100, 250, 400] },
-  squad: { near: 1, far: 10, burstGap: 2, bands: [50, 150, 300] },
 };
-/** Range bands of games whose "near" comes from their rows (a DCS recording's differs by weapon). */
-const GAME_BANDS: Record<string, number[]> = { dcs: [1000, 3000, 8000], arma: [100, 300, 600] };
+/** Range bands of games whose "near" comes from their rows (a DCS recording's differs by weapon, a Squad demo's by bullet or rocket). */
+const GAME_BANDS: Record<string, number[]> = { dcs: [1000, 3000, 8000], arma: [100, 300, 600], squad: [50, 150, 300] };
 const GENERIC: MissLimits = { near: 2, far: 10, burstGap: 2, bands: [100, 300, 800] };
 
 /** The game key of a dataset as `GAME_LIMITS` knows it, or null. */

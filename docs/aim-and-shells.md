@@ -157,7 +157,7 @@ nothing is drawn.
 | CS2 | yes | walls are not checked | aim and bullet, in the window |
 | DCS (Tacview), DCS and IL-2 (own recorders) | yes | yes | no |
 | Arma 3 (OCAP) | yes | yes | no |
-| Squad | yes (bots' shots worked out) | players' shots | no |
+| Squad | yes (bots' shots only where the way was open) | players' shots | no |
 | Arma Reforger (own recorder, not released yet) | yes | yes | no |
 | Ready or Not (own converter, not released yet) | yes | no | no |
 | Rainbow Six Siege, Battlefield, Valorant | no: no shot line in the recording | no | no |

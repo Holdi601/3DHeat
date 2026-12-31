@@ -257,7 +257,7 @@ def _squad(f: Facts, doc: dict, players: list[dict]) -> None:
         f.cut = f"{cut} of {packets} packets could not be followed"
     for line in doc.get("not_read") or []:
         if "killed" in str(line):
-            f.unread["kills"] = "Who killed whom is in the demo, but the converter cannot read it yet."
+            f.unread["kills"] = "A Squad demo does not say who killed whom, except where a player's shot struck."
     f.unread["winner"] = "Who won is not read from Squad demos yet."
 
 
