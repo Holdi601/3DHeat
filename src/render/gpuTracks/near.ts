@@ -180,7 +180,7 @@ function spinOf(d: Dataset): ((row: number) => number) | null {
   f =
     thr || alive
       ? (row: number) => {
-          if ((alive && alive(row) < 0.5) || (rpm && rpm(row) <= 0)) return spinPitch(0);
+          if ((alive && alive(row) < 0.5 && alive(row) >= 0) || (rpm && rpm(row) <= 0)) return spinPitch(0);
           const t = thr ? thr(row) : NaN;
           return Number.isFinite(t) ? spinPitch(0.3 + 0.7 * Math.min(1, Math.max(0, t > 1.5 ? t / 100 : t))) : NO_PITCH;
         }

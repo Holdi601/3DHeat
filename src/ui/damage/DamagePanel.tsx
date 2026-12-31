@@ -346,7 +346,7 @@ function DamageView({
 
       {side === 'taken' && ui.scope === 'unit' && <Modules log={log} unit={unit} now={now} />}
 
-      {side === 'taken' && ui.scope === 'unit' && <Repairs log={log} view={view} now={now} seek={seek} nameOf={nameOf} />}
+      {side === 'taken' && ui.scope === 'unit' && <Repairs log={log} view={view} now={now} seek={seek} nameOf={nameOf} vehicleName={vehicleName} />}
 
       <Section title={t('damage.timeline')}>
         <Timeline view={view} events={shown} now={now} seek={seek} />
@@ -491,7 +491,7 @@ function lasted(o: Pick<Outage, 'ended' | 't0' | 'until'>): string {
  * A file that does not follow this unit's parts says so, and why; it never reads as "nothing was repaired". Then its
  * fires and floods, with who caused them where the file names them.
  */
-function Repairs({ log, view, now, seek, nameOf }: { log: DamageLog; view: DamageViewData; now: number; seek: (t: number) => void; nameOf: (person: number, raw: string, vehicle: string) => string }) {
+function Repairs({ log, view, now, seek, nameOf, vehicleName }: { vehicleName: (person: number, id: string) => string; log: DamageLog; view: DamageViewData; now: number; seek: (t: number) => void; nameOf: (person: number, raw: string, vehicle: string) => string }) {
   const disabled = useMemo(() => disabledOf(view.outages), [view.outages]);
   const burns = useMemo(() => burnsOf(view.events, view.notes), [view.events, view.notes]);
   const followed = view.persons.some((p) => log.followed.has(p));
@@ -527,7 +527,7 @@ function Repairs({ log, view, now, seek, nameOf }: { log: DamageLog; view: Damag
               <span className="dmg-chip" style={{ background: kindFill(b.kind) }} />
               <span>
                 {t(`damage.kind.${b.kind}`)}
-                {((words) => words && ` (${words})`)([b.vehicle && prettyVehicle(b.vehicle), b.part && placeLabel(b.part)].filter(Boolean).join(', '))}
+                {((words) => words && ` (${words})`)([b.vehicle && vehicleName(b.person, b.vehicle), b.part && placeLabel(b.part)].filter(Boolean).join(', '))}
               </span>
               <span className={b.died ? 'dmg-res bad' : 'dmg-w'}>{b.died ? t('damage.out.untilDeath') : t('damage.out.for', { s: Math.round(b.t1 - b.t0) })}</span>
               {b.amount !== null && <span className="dmg-amt">{t('damage.points', { n: num(b.amount) })}</span>}

@@ -152,6 +152,8 @@ export interface Burn {
   part: string;
   /** What burned, where the unit was in several (Squad: the helicopter left burning is not the tank they drive now). */
   vehicle: string;
+  /** Its track, for the vehicle's name as the card says it; -1 where that rode several. */
+  person: number;
   amount: number | null;
   /** Who caused it: only where the file names them, never the hit that came before. */
   by: string;
@@ -162,12 +164,14 @@ export interface Burn {
 /** The fires and floods among a unit's damage, in time order. */
 export function burnsOf(events: readonly DamageEvent[], notes: readonly DamageNote[]): Burn[] {
   const several = new Set(events.map((e) => e.victimVehicle).filter(Boolean)).size > 1;
+  // A track of one vehicle is called as its card says; one that rode several (Squad) has only the file's name of each.
+  const one = (p: number) => new Set(events.filter((e) => e.victimPerson === p && e.victimVehicle).map((e) => e.victimVehicle)).size < 2;
   return events
     .filter((e) => (e.kind === 'fire' || e.kind === 'flooding') && e.end !== null && e.end > e.time)
     .map((e) => {
       const said = e.attackerRecorded;
       const died = notes.some((n) => n.what === 'death' && n.person === e.victimPerson && (!n.life || !e.life || n.life === e.life) && n.time >= e.time - 0.5 && n.time <= e.end! + 0.5);
-      return { kind: e.kind, t0: e.time, t1: e.end!, died, part: e.part, vehicle: several ? e.victimVehicle : '', amount: e.amount, by: said ? e.attacker : '', byPerson: said ? e.attackerPerson : -1, byVehicle: said ? e.attackerVehicle : '' };
+      return { kind: e.kind, t0: e.time, t1: e.end!, died, part: e.part, vehicle: several ? e.victimVehicle : '', person: one(e.victimPerson) ? e.victimPerson : -1, amount: e.amount, by: said ? e.attacker : '', byPerson: said ? e.attackerPerson : -1, byVehicle: said ? e.attackerVehicle : '' };
     })
     .sort((a, b) => a.t0 - b.t0);
 }

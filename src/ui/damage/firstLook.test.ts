@@ -70,6 +70,10 @@ describe('words of the game in the reader\'s language', () => {
     const death = { time: 20, what: 'death', person: 0, by: '', weapon: '', life: '71' } as never;
     expect(burnsOf([fire('70', 'BP_Loach'), fire('71', 'BP_M60T')], [death]).map((b) => [b.vehicle, b.died])).toEqual([['BP_Loach', false], ['BP_M60T', true]]);
     expect(burnsOf([fire('71', 'BP_M60T')], [death])[0].vehicle).toBe('');
+    // Two lives of a War Thunder player, each its own track: named as the card names them, not `a25_mk_8`.
+    const life = (p: number, v: string) => event({ kind: 'fire', time: p, end: p + 2, victimPerson: p, victimVehicle: v });
+    expect(burnsOf([life(1, 'uk_a25_mk_8'), life(2, 'yak-9t')], []).map((b) => b.person)).toEqual([1, 2]);
+    expect(burnsOf([fire('70', 'BP_Loach'), fire('71', 'BP_M60T')], [death]).map((b) => b.person)).toEqual([-1, -1]);
   });
 });
 

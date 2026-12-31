@@ -69,6 +69,14 @@ describe('deaths', () => {
     expect([...event.data].map((v, r) => [event.categories![v], ghost[r]]).filter(([c]) => c === 'death')).toEqual([['death', 0], ['death', 0]]);
   });
 
+  it('a row that does not say whether the unit lives (alive -1) is no death: a hit engine wrecked a driving vehicle for a blink', () => {
+    const rows: Row[] = [];
+    for (let t = 0; t <= 20; t++) rows.push({ p: 0, t, alive: t < 15 ? 1 : 0, health: t < 5 ? 90 : t < 15 ? 60 : 0 });
+    rows.push({ p: 0, t: 5.5, event: 'damaged', alive: -1 }, { p: 0, t: 7.5, event: 'module', alive: -1 });
+    const e = deathsOf(dataset(rows, 1));
+    expect([5.6, 7.6, 14, 16].map((t) => deadAt(e, 0, t))).toEqual([false, false, false, true]);
+  });
+
   it('counts every death of a player who is in several matches at once: they run on one clock', () => {
     const rows: Row[] = [];
     for (let t = 0; t <= 30; t++) for (const m of ['a', 'b']) rows.push({ p: 0, t, match: m, alive: m === 'a' && t >= 5 && t < 20 ? 0 : m === 'b' && t >= 6 && t < 25 ? 0 : 1 });

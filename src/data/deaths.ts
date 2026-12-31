@@ -159,6 +159,8 @@ function* spansSteps(d: Dataset, idx: Lists | null): Generator<void, Deaths, voi
       const t = time[r];
       const e = evIds ? evIds(r) : -1;
       let state = aliveAt ? aliveAt(r) : NaN;
+      // -1 is "this row does not say" (Arma Reforger's hits and repairs): each was a death that lasted a blink.
+      if (state < 0) state = NaN;
       if (Number.isNaN(state) && health && (!own || !ids || own[ids(r)])) state = healthAt!(r);
       if (Number.isNaN(since)) {
         if ((death && e >= 0 && death[e]) || state <= 0) {

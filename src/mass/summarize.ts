@@ -794,7 +794,7 @@ export class SummaryBuilder {
       if (uIdx >= 0 && team && this.units[uIdx].said !== team[i]) uIdx = this.sideUnit(key, uIdx, team[i], i, c);
       const u = uIdx >= 0 ? this.units[uIdx] : null;
       if (u) this.learn(u, i, c);
-      if (u && !END[kind]) this.once!.row(uIdx, t, kind === SPAWN, kind === POSITION, aliveCol ? num(aliveCol[i]) : NaN);
+      if (u && !END[kind]) this.once!.row(uIdx, t, kind === SPAWN, kind === POSITION, aliveCol ? ((v) => (v < 0 ? NaN : v))(num(aliveCol[i])) : NaN);
       const x = X[i];
       const z = Z[i];
       const placed = Number.isFinite(x) && Number.isFinite(z);

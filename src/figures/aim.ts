@@ -647,7 +647,7 @@ export function* aimSteps(d: Dataset): Generator<void, Aim | null, void> {
           viewYaw: vy,
           viewPitch: vp,
           flies: kinds ? (r) => fliesWord![kinds(r)] === 1 : null,
-          deadRow: a ? (r) => a(r) < 0.5 : null,
+          deadRow: a ? (r) => a(r) < 0.5 && a(r) >= 0 : null,
           death: deaths ? (r) => deathWord![deaths(r)] === 1 : null,
         },
         hasYaw,
