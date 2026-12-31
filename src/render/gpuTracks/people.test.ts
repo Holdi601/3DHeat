@@ -402,8 +402,8 @@ describe('GPU tracks: the ring under a person', () => {
     }
   });
 
-  it('is in the place pass: a ring for a living person, from the rings\' runs', () => {
-    expect(PLACE_WGSL).toContain(`if (person && deadFor < 0.0 && ${RING_MESH + 1}u < u.n.y)`);
+  it('is in the place pass: a ring for a living person on foot, from the rings\' runs', () => {
+    expect(PLACE_WGSL).toContain(`if (person && ride == 0u && deadFor < 0.0 && ${RING_MESH + 1}u < u.n.y)`);
     expect(PLACE_WGSL).toContain(`let rm = ${RING_MESH}u + select(0u, 1u, ((u.m.z >> 2u) & 3u) == 2u);`);
   });
 });
