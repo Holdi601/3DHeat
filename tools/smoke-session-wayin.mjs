@@ -117,7 +117,9 @@ const tooWide = (v) =>
       if (b.scrollWidth <= b.clientWidth + 1 || !/auto|scroll/.test(getComputedStyle(b).overflowX)) continue;
       const right = b.getBoundingClientRect().left + b.clientLeft + b.clientWidth;
       const out = [...b.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > right + 1).map((e) => `${e.tagName.toLowerCase()}.${e.className} ${Math.round(e.getBoundingClientRect().right - right)} px`);
-      return `${b.className}: ${out.slice(0, 6).join(', ')}`;
+      // Text that may not wrap, or something drawn past its own box, has no box of its own out there.
+      const text = [...b.querySelectorAll('*')].filter((e) => e.scrollWidth > e.clientWidth + 1 && e.getBoundingClientRect().left + e.scrollWidth > right + 1 && getComputedStyle(e).overflowX === 'visible').map((e) => `${e.tagName.toLowerCase()}.${e.className} "${(e.textContent ?? '').slice(0, 30)}" ${e.scrollWidth} of ${e.clientWidth}`);
+      return `${b.className} ${b.scrollWidth} of ${b.clientWidth}: ${[...out.slice(0, 6), ...text.slice(-6)].join(', ')}`;
     }
     return '';
   });

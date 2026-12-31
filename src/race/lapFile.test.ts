@@ -67,6 +67,14 @@ describe('laps in a file', () => {
     await refused(await withHeader((h) => (h.laps[0].channels = (h.laps[0].channels as string[]).map((n) => (n === 'x' ? 'y' : n)))));
   });
 
+  it('channels named as a logger names them, with spaces, come back too', async () => {
+    const [lap] = await decodeLaps(await withHeader(() => undefined));
+    const names = ['Best Lap Time', 'CG Height', 'Tire Dirt Level.FL', '3rd spring', 'Öltemperatur °C'];
+    const more = { ...lap, channels: { ...lap.channels, ...Object.fromEntries(names.map((n) => [n, new Float32Array(lap.count).fill(3)])) } };
+    expect(Object.keys((await decodeLaps(await encodeLaps([more])))[0].channels)).toEqual(Object.keys(more.channels));
+    for (const bad of ['constructor', 'toString', '', ' x', 'a\u0000b', 'x'.repeat(200)]) await expect(decodeLaps(await withHeader((h) => (h.laps[0].channels = [bad, 'time', 'x'])))).rejects.toThrow();
+  });
+
   it('takes only the texts and numbers a lap has, cut to a length', async () => {
     const back = await decodeLaps(
       await withHeader((h) => {

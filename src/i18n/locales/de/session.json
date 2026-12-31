@@ -67,7 +67,7 @@
   "session.notice.refused": "Der Server hat das abgelehnt.",
   "session.notice.tooBig": "Eine Änderung war zu groß zum Teilen und bleibt nur hier.",
   "session.notice.loginFlood": "Viele fehlgeschlagene Logins: Logins werden verlangsamt.",
-  "session.notice.stateReplaced": "Der Host hat eine Session-Datei geöffnet: Alles Geteilte wurde ersetzt.",
+  "session.notice.stateReplaced": "Der Host hat neu angefangen oder eine Session-Datei geöffnet: Was vorher geteilt war, ist ersetzt.",
   "session.notice.youChanged": "Deine Rolle oder Stummschaltung hat sich geändert.",
   "session.waitingForHost": "Warte darauf, dass der Host dich reinlässt.",
   "session.leave": "Session verlassen",

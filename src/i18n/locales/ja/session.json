@@ -67,7 +67,7 @@
   "session.notice.refused": "The server refused that.",
   "session.notice.tooBig": "A change was too big to share and stays only here.",
   "session.notice.loginFlood": "Many failed logins: logins are slowed down.",
-  "session.notice.stateReplaced": "The host opened a session file: everything shared was replaced.",
+  "session.notice.stateReplaced": "The host started anew or opened a session file: what was shared before is replaced.",
   "session.notice.youChanged": "Your role or mute changed.",
   "session.waitingForHost": "Waiting for the host to let you in.",
   "session.leave": "Leave the session",

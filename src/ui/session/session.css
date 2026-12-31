@@ -169,6 +169,8 @@
   margin: 0;
   font-size: var(--fs-xs);
   color: var(--text-faint);
+  /* A certificate's fingerprint has no space in it: else the panel gets a bar to scroll sideways. */
+  overflow-wrap: anywhere;
 }
 
 .session-error,
@@ -762,6 +764,10 @@
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
+}
+
+.session-room-card p.bad {
+  color: var(--bad);
 }
 
 /* A share or a download by bytes. */

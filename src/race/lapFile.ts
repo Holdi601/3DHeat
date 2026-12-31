@@ -21,6 +21,12 @@ const MAX_SAMPLES = 5_000_000;
 const MAX_CHANNELS = 200;
 const MAX_BYTES = 2 ** 29;
 
+/**
+ * A channel's name as its logger wrote it: Assetto Corsa's have spaces ("Best Lap Time"), and a stricter rule here kept
+ * every such lap from the members (seen 2026-12-31). Not a name every object has already (`__proto__`, `constructor`).
+ */
+const isChannel = (n: unknown): n is string => typeof n === 'string' && /^\S[^\p{C}]{0,120}$/u.test(n) && !(n in Object.prototype);
+
 export class UnreadableLaps extends Error {}
 
 /** Lets the page draw between laps, once the work since the last break is felt (a lap is a few milliseconds). */
@@ -131,7 +137,7 @@ export async function decodeLaps(data: Uint8Array): Promise<LapTrace[]> {
     const id = text(l.id, 100);
     const count = number(l.count) ?? -1;
     const names = Array.isArray(l.channels) ? l.channels : [];
-    if (!id || ids.has(id) || !Number.isInteger(count) || count < 2 || count > MAX_SAMPLES || !names.length || names.length > MAX_CHANNELS || !names.every((n) => typeof n === 'string' && /^[A-Za-z][\w.]{0,60}$/.test(n)))
+    if (!id || ids.has(id) || !Number.isInteger(count) || count < 2 || count > MAX_SAMPLES || !names.length || names.length > MAX_CHANNELS || !names.every(isChannel))
       throw new UnreadableLaps('a lap that is none');
     ids.add(id);
     if (at + names.length * count * 4 > raw.length) throw new UnreadableLaps('cut short');

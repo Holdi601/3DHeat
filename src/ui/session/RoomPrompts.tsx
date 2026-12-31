@@ -397,6 +397,8 @@ function MemberAsk() {
             </li>
           ))}
         </ul>
+        {/* Said Yes to and it did not come: why it is asked again. */}
+        {error && <p className="bad">{t('session.room.failed', { name: error })}</p>}
         <p className="session-hint">{t('session.room.memberQuestion', { size: sizeText(total) })}</p>
         <div className="session-actions">
           <button type="button" className="primary" disabled={away} onClick={() => void acceptMemberAsk()} data-testid="room-member-yes">

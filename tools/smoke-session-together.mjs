@@ -112,6 +112,11 @@ async function apart(host, v) {
   // Versions of before 2026-12-31 never change between "every label" and a choice of them.
   if (v.label === 'older version' && a.replay && b.replay) delete a.replay.labelFields;
   // They say a filter's values in their own data's order.
+  if (v.label === 'older version') for (const [i, f] of (a.filters?.filters ?? []).entries()) {
+    // How they differ, in numbers: the values are people's names.
+    const [x, y] = [f.values, b.filters?.filters?.[i]?.values];
+    if (x && y && new Set([...x, ...y]).size !== Math.min(new Set(x).size, new Set(y).size)) console.log(`  filter ${i + 1}: ${x.length} values (${new Set(x).size} different) and ${y.length} (${new Set(y).size}), ${x.filter((n) => !y.includes(n)).length} only in the first, ${y.filter((n) => !x.includes(n)).length} only in the second`);
+  }
   if (v.label === 'older version') for (const s of [a, b]) for (const f of s.filters?.filters ?? []) f.values?.sort();
   for (const k of Object.keys(a)) if (k in b) diff(a[k], b[k], k, k.endsWith('play'));
   return out;

@@ -410,13 +410,15 @@ function SyncAskCards() {
 function SyncAppliedNote() {
   const a = useSessionStore((s) => s.syncApplied);
   const back = useSessionStore((s) => s.syncBack);
+  const inSession = useSessionStore((s) => s.state === 'joined' || s.state === 'reconnecting');
   const [, tick] = useState(0);
   useEffect(() => {
     if (!a) return;
     const id = window.setTimeout(() => tick((n) => n + 1), 6100);
     return () => window.clearTimeout(id);
   }, [a]);
-  if (!a || Date.now() - a.at > 6000) return null;
+  // Over with the session: there is no view of theirs any more.
+  if (!a || !inSession || Date.now() - a.at > 6000) return null;
   return (
     <div className="session-look session-sync-note" role="status">
       <div>{wordsOf(a.keys).length > LIST_MOST ? t('session.sync.changedAll', { name: nameOf(a.from) }) : t('session.sync.changed', { name: nameOf(a.from), what: whatChanged(a.keys) })}</div>
