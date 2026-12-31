@@ -66,6 +66,12 @@ pub struct Meta {
     /// How it ended for the player who recorded it: `won`, `lost` or `draw`. Only where the file names that player,
     /// the side they were on and the side that won (`own_result`); nothing is guessed.
     pub own: Option<String>,
+    /// Who played on which side, as JSON (`{"name": "team"}`), for a match whose winner is known: what the catalogue
+    /// needs to tell the own result of a player the user names as themselves (`db::set_me`).
+    pub sides: Option<String>,
+    /// The map as the file's name says it, where the file is named by the converters' rule (`Abandoned Factory`):
+    /// the name a player knows, where `map` may be the game's own short word (`avg_abandoned_factory`).
+    pub map_name: Option<String>,
 }
 
 /// Reads the fast metadata of a classified file: headers, manifests, summaries.
@@ -342,17 +348,21 @@ pub fn sidecar(path: &Path) -> Value {
 }
 
 /// The words of a file named by the converters' rule: such a name stands in its map's folder, or its converter is known.
-fn named(path: &Path, m: &Meta) -> naming::Words {
+fn named(path: &Path, m: &Meta) -> Option<(naming::Words, String)> {
     let stem = display_stem(path);
-    let map = stem.split('_').next().unwrap_or_default();
-    let ours = m.converter.is_some() || path.parent().and_then(Path::file_name).is_some_and(|d| d.to_string_lossy().eq_ignore_ascii_case(map));
-    if ours { naming::from_name(&stem) } else { None }.unwrap_or_default()
+    let map = stem.split('_').next().unwrap_or_default().to_owned();
+    let ours = m.converter.is_some() || path.parent().and_then(Path::file_name).is_some_and(|d| d.to_string_lossy().eq_ignore_ascii_case(&map));
+    if ours { naming::from_name(&stem) } else { None }.map(|w| (w, map))
 }
 
 /// The mode and the type, in the words of the converters' file names: read from such a name, and for the rest (an
 /// older name, what the name leaves open) from what the match says. A word nobody told stays empty.
 fn name_words(path: &Path, m: &mut Meta, side: &Value) {
-    let (mode, kind) = named(path, m);
+    let rule = named(path, m);
+    // The map's name of such a file, for showing (`map` stays what the file's inside says: levels are found by it).
+    m.map_name = rule.as_ref().map(|(_, map)| map.replace('-', " ")).filter(|n| m.map.is_some() && !n.eq_ignore_ascii_case("unknown map"));
+    let (mode, kind) = rule.map(|(w, _)| w).unwrap_or_default();
+    let mode = mode.map(|w| naming::plain_mode(m.game.as_deref(), &w));
     // A manifest may carry what its source said itself.
     let own = json!({ "event": m.event, "tags": m.tags });
     let side = if side.is_object() { side } else { &own };
@@ -526,6 +536,47 @@ pub fn apply_match_doc(m: &mut Meta, d: &Value) {
         }
     }
     m.own = own_result(d, m.outcome.as_deref());
+    m.sides = m.outcome.as_ref().and_then(|_| sides_of(d));
+    if recording_ends_early(d) {
+        merge_extra(&mut m.extra, json!({ "noResult": "ends-early" }));
+    }
+}
+
+/// The players' sides of a match document, as JSON: `{"name": "team"}` (at most 400 players; none without a side).
+pub fn sides_of(d: &Value) -> Option<String> {
+    let mut o = serde_json::Map::new();
+    for p in d.get("players").and_then(Value::as_array)?.iter().take(400) {
+        if let (Some(name), Some(team)) = (str_of(p, "name"), str_of(p, "team")) {
+            o.insert(name, Value::String(team));
+        }
+    }
+    (!o.is_empty()).then(|| Value::Object(o).to_string())
+}
+
+/// The result of the player named `me` in a match with these sides (`sides_of`) and this winner: the same rule as
+/// `own_result`, for a player the user named instead of one the file names.
+pub fn result_of(sides: &str, me: &str, outcome: &str) -> Option<String> {
+    let sides: serde_json::Map<String, Value> = serde_json::from_str(sides).ok()?;
+    let mine = sides.get(me)?.as_str()?;
+    if outcome.eq_ignore_ascii_case("draw") {
+        return Some("draw".into());
+    }
+    if outcome.eq_ignore_ascii_case(mine) {
+        return Some("won".into());
+    }
+    sides.values().any(|t| t.as_str().is_some_and(|t| t.eq_ignore_ascii_case(outcome))).then(|| "lost".into())
+}
+
+/// A recording that stops before its battle is decided: the converter looked for the result, knows whose recording it
+/// is and on which side that player was, and found neither that player's own outcome (`status`) nor a winner. War
+/// Thunder writes this for a replay whose player left early: both teams still hold tickets at its end. Checked on
+/// 104 real replays (2026-12-31): 53 carry the status and a winner that agree with the tickets, 51 are of this shape,
+/// every one with both teams above 0 at the end. Told apart from "nobody looked" (no `result` at all) and from a
+/// server's recording (no author's side).
+pub fn recording_ends_early(d: &Value) -> bool {
+    let Some(r) = d.get("result").and_then(Value::as_object) else { return false };
+    let empty = |k: &str| matches!(r.get(k), Some(Value::Null)) || r.get(k).and_then(Value::as_str) == Some("");
+    empty("winner") && empty("status") && str_of(d.get("result").unwrap(), "authorTeam").is_some()
 }
 
 /// How the match ended for the player who recorded it, where the document says all of it: who recorded (`recorder`,
@@ -1403,5 +1454,35 @@ mod tests {
         let mut m = Meta::default();
         apply_match_doc(&mut m, &doc(json!({ "recorder": "Ann", "result": { "winner": "2" } })));
         assert_eq!((m.outcome.as_deref(), m.own.as_deref()), (Some("2"), Some("lost")));
+    }
+
+    /// The shapes are those of the War Thunder converter's `result` (0.12.0); every value is made up.
+    #[test]
+    fn a_recording_left_early_has_no_result_and_says_so() {
+        let players = json!([{ "name": "Ann", "team": "1", "userId": 77 }, { "name": "Ben", "team": "2", "userId": 78 }]);
+        let read = |result: Value| {
+            let mut m = Meta::default();
+            apply_match_doc(&mut m, &json!({ "authorUserId": "77", "players": players, "result": result }));
+            (m.outcome, m.own, m.extra.get("noResult").and_then(Value::as_str).map(str::to_owned))
+        };
+        // Stayed to the end: the replay's own status for its author, the winner worked out from it.
+        let won = read(json!({ "winner": "1", "status": "success", "authorTeam": "1", "teams": ["1", "2"], "source": "results.status", "endReason": "capture" }));
+        assert_eq!(won, (Some("1".into()), Some("won".into()), None));
+        let lost = read(json!({ "winner": "2", "status": "fail", "authorTeam": "1", "teams": ["1", "2"], "source": "results.status", "endReason": "tickets" }));
+        assert_eq!(lost, (Some("2".into()), Some("lost".into()), None));
+        // Left early: no status, no winner. Never a result made up from who was ahead; the details say why.
+        let left = read(json!({ "winner": null, "status": null, "authorTeam": "1", "teams": ["1", "2"], "source": null, "endReason": null }));
+        assert_eq!(left, (None, None, Some("ends-early".into())));
+        // A server's recording (nobody's side) and a document nobody looked into: no result, and no such note.
+        assert_eq!(read(json!({ "winner": null, "status": null, "authorTeam": null, "teams": ["1", "2"] })).2, None);
+        let mut m = Meta::default();
+        apply_match_doc(&mut m, &json!({ "authorUserId": "77", "players": players }));
+        assert_eq!((m.own, m.extra.get("noResult")), (None, None));
+        // The sides go along only with a winner, for a player the user names later (db::set_me).
+        let mut m = Meta::default();
+        apply_match_doc(&mut m, &json!({ "players": players, "result": { "winner": "2" } }));
+        let sides = m.sides.expect("sides with a winner");
+        assert_eq!((result_of(&sides, "Ann", "2").as_deref(), result_of(&sides, "Ben", "2").as_deref(), result_of(&sides, "Zed", "2")), (Some("lost"), Some("won"), None));
+        assert_eq!((result_of(&sides, "Ann", "draw").as_deref(), result_of(&sides, "Ann", "Red")), (Some("draw"), None));
     }
 }

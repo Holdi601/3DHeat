@@ -451,6 +451,7 @@
   "library.own.won": "Won",
   "library.own.lost": "Lost",
   "library.own.draw": "Draw",
+  "library.insp.endsEarly": "No result: the replay ends before the battle was decided",
   "library.facet.own": "Your result",
   "library.new.deleteTitle": "Recycle the originals?",
   "library.root.removeTitle": "Remove this folder from the Library?",

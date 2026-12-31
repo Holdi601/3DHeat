@@ -13,15 +13,17 @@ import { date, gameName, kindName, size } from './games';
 import { openTogether } from './groups';
 import { anyFilter, facetPlan, hasChoice, moreIsSet, type FacetKey } from './look';
 import { refreshSide, targets, useLibrary } from './store';
+import { plainMap } from './plain';
 
 type ListKey = 'game' | 'map' | 'mode' | 'type' | 'own' | 'outcome' | 'kind' | 'format' | 'tag' | 'player' | 'converter' | 'year' | 'conv' | 'event' | 'team';
 
-function label(dim: ListKey, v: string): string {
+function label(dim: ListKey, v: string, game: string | null = null): string {
   if (v === '') return t('library.facet.none');
   if (dim === 'game') return gameName(v);
   if (dim === 'kind') return kindName(v);
   if (dim === 'conv') return t(`library.conv.${v}`);
   if (dim === 'own' && (v === 'won' || v === 'lost' || v === 'draw')) return t(`library.own.${v}`);
+  if (dim === 'map') return plainMap(game, v) ?? v;
   return v;
 }
 
@@ -35,7 +37,10 @@ function Facet({ dim, title, open: start = false, max = 8 }: { dim: ListKey; tit
   const values = ((facets?.[dim] as FacetValue[] | undefined) ?? []).filter((x) => !(dim === 'conv' && x.v === 'na'));
   const picked = (filter[dim] as string[] | undefined) ?? [];
   if (!hasChoice(dim, values, picked)) return null;
-  const shown = values.filter((x) => !find || label(dim, String(x.v ?? '')).toLowerCase().includes(find.toLowerCase()));
+  // The maps of one game (the only one picked, or the only one there is) are worded as that game's.
+  const games = filter.game?.length ? filter.game : ((facets?.game as FacetValue[] | undefined) ?? []).map((x) => String(x.v ?? '')).filter(Boolean);
+  const game = games.length === 1 ? games[0] : null;
+  const shown = values.filter((x) => !find || label(dim, String(x.v ?? ''), game).toLowerCase().includes(find.toLowerCase()));
   const list = all ? shown : shown.slice(0, max);
   const toggle = (v: string) => {
     const next = picked.includes(v) ? picked.filter((x) => x !== v) : [...picked, v];
@@ -56,7 +61,7 @@ function Facet({ dim, title, open: start = false, max = 8 }: { dim: ListKey; tit
             const row = (
               <label key={v} className={`lib-check${picked.includes(v) ? ' on' : ''}`}>
                 <input type="checkbox" checked={picked.includes(v)} onChange={() => toggle(v)} />
-                <span className="lib-check-label">{label(dim, v)}</span>
+                <span className="lib-check-label">{label(dim, v, game)}</span>
                 <span className="lib-count">{x.n}</span>
               </label>
             );

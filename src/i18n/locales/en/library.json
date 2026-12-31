@@ -147,6 +147,7 @@
   "library.insp.mode": "Mode",
   "library.insp.teams": "Sides",
   "library.insp.won": "{side}",
+  "library.insp.endsEarly": "No result: the replay ends before the battle was decided",
   "library.insp.mission": "Mission",
   "library.insp.rows": "Moments",
   "library.insp.models": "Models",

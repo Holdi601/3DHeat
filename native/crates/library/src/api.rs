@@ -200,6 +200,24 @@ fn route(lib: &Arc<Library>, method: &str, path: &str, query: &[(String, String)
             let ids = db::ids(&*lib.reader()?, &f, q(query, "sort").unwrap_or("started"), q(query, "desc").map(|v| v != "0").unwrap_or(true))?;
             ok(json!({ "ids": ids }))
         }
+        // Who the user says they are, by game: kept here once, for the own result of matches whose file names no
+        // recorder. A change names the games it changes; an empty name takes a game out.
+        ("GET", ["me"]) => ok(json!({ "me": db::me(&*lib.reader()?) })),
+        ("POST", ["me"]) => {
+            let patch: std::collections::BTreeMap<String, String> = body(req)?;
+            let mut w = lib.writer()?;
+            let mut me = db::me(&*w);
+            for (game, name) in patch {
+                let game = crate::kinds::game_id(&game).map(str::to_owned).unwrap_or_else(|| game.trim().to_owned());
+                if name.trim().is_empty() {
+                    me.remove(&game);
+                } else {
+                    me.insert(game, name.chars().take(200).collect());
+                }
+            }
+            let known = db::set_me(&mut *w, &me)?;
+            ok(json!({ "me": me, "known": known }))
+        }
         ("GET", ["facets"]) => ok(db::facets(&*lib.reader()?, &Filter::from_query(query))?),
         ("GET", ["groups"]) => ok(json!({ "groups": db::groups(&*lib.reader()?, &Filter::from_query(query))? })),
         ("GET", ["item", _]) => match db::detail(&*lib.reader()?, id(1).unwrap_or(-1))? {

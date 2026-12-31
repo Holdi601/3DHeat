@@ -745,7 +745,11 @@
 .lib-thumb {
   position: relative;
   aspect-ratio: 16 / 10;
-  background: #0b0e13;
+  /* While its picture loads: the pictures' own quiet ground with its faint grid, not a black hole. */
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px) 0 0 / 100% 25%,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px) 0 0 / 16.667% 100%,
+    linear-gradient(160deg, #161b24, #10141b);
   overflow: hidden;
 }
 

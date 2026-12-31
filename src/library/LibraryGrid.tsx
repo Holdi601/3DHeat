@@ -92,6 +92,7 @@ export function Thumb({ it, token }: { it: Item; token: string | undefined }) {
 }
 
 export const Card = memo(function Card({ it, index, selected, focused, token }: { it: Item; index: number; selected: boolean; focused: boolean; token: string | undefined }) {
+  useLibrary((s) => s.names); // the maps' names for showing may arrive after the items
   const title = shownTitle(it, WORDS);
   const second = it.kind === 'level' || it.kind === 'models' ? [kindName(it.kind)] : secondWords(it, title);
   const day = date(it.started, false);

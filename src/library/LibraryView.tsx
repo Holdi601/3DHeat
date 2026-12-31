@@ -38,6 +38,7 @@ import { openFromAddress, openItems, type OpenHow } from './open';
 import { allIds, itemAt, refreshAll, refreshSide, startPolling, targets, useLibrary, type LibView } from './store';
 import './library.css';
 import { CloseX, useWayBack } from '../ui/shell/wayBack';
+import { startMeSync } from './me';
 
 const SORTS = ['started', 'added', 'name', 'map', 'game', 'duration', 'players', 'size', 'rating'];
 
@@ -463,6 +464,9 @@ function Listing({ docked }: { docked: boolean }) {
   const layout = useLibrary((s) => s.layout);
   return layout !== 'groups' ? <LibraryGrid /> : docked ? <LibraryTable /> : <LibraryGroups />;
 }
+
+// "This is me" of the viewer and the catalogue's own results keep in step from the first import on (me.ts).
+startMeSync();
 
 export function LibraryView() {
   useLang();

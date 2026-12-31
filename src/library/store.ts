@@ -8,6 +8,7 @@
 
 import { create } from 'zustand';
 import { lib, type Collection, type FacetAnswer, type Filter, type Item, type Job, type Root, type Status } from './api';
+import { setMapNames, type MapName } from './plain';
 
 export const PAGE = 200;
 
@@ -60,6 +61,8 @@ export interface LibraryState extends Kept {
   focus: number | null;
   anchor: number | null;
   facets: FacetAnswer | null;
+  /** Counts up when the maps' names for showing (plain.ts) changed: what shows a map's name draws again. */
+  names: number;
   collections: Collection[];
   roots: Root[];
   status: Status | null;
@@ -108,6 +111,7 @@ export const useLibrary = create<LibraryState>((set, get) => {
     focus: null,
     anchor: null,
     facets: null,
+    names: 0,
     collections: [],
     roots: [],
     status: null,
@@ -171,6 +175,11 @@ export function itemAt(i: number): Item | undefined {
   return s.pages[Math.floor(i / PAGE)]?.[i % PAGE];
 }
 
+/** The maps' names that came with the facets, taken into plain.ts; the count goes up when they changed. */
+function named(facets: FacetAnswer): { names?: number } {
+  return setMapNames(facets.mapNames as MapName[] | undefined) ? { names: useLibrary.getState().names + 1 } : {};
+}
+
 /** The listing and its facets again (after a filter change, a scan, an edit). */
 export async function reload(): Promise<void> {
   const s = useLibrary.getState();
@@ -180,7 +189,7 @@ export async function reload(): Promise<void> {
     lib
       .facets(s.filter)
       .then((facets) => {
-        if (useLibrary.getState().generation === gen) useLibrary.setState({ facets });
+        if (useLibrary.getState().generation === gen) useLibrary.setState({ facets, ...named(facets) });
       })
       .catch(() => {}),
   ]);
@@ -206,7 +215,7 @@ export function refreshItems(): void {
   lib
     .facets(s.filter)
     .then((facets) => {
-      if (useLibrary.getState().generation === gen) useLibrary.setState({ facets });
+      if (useLibrary.getState().generation === gen) useLibrary.setState({ facets, ...named(facets) });
     })
     .catch(() => {});
 }

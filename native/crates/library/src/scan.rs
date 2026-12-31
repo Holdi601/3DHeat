@@ -461,7 +461,7 @@ fn words(lib: &Library, root_id: i64, found: &[Found], pool: &rayon::ThreadPool)
     });
     for chunk in ask.chunks(512) {
         // A file that cannot be read now keeps what is known of it.
-        let new: Vec<_> = pool.install(|| chunk.par_iter().filter_map(|(f, id)| meta::read_fast(&f.path, &f.class).ok().map(|m| (*id, m.mode, m.match_type, m.own))).collect());
+        let new: Vec<_> = pool.install(|| chunk.par_iter().filter_map(|(f, id)| meta::read_fast(&f.path, &f.class).ok().map(|m| db::Words { id: *id, mode: m.mode, kind: m.match_type, own: m.own, sides: m.sides, map_name: m.map_name, no_result: m.extra.get("noResult").and_then(|v| v.as_str()).map(str::to_owned) })).collect());
         db::set_words(&mut *lib.writer()?, &new)?;
         lib.set_progress(|p| p.done += chunk.len() as u64);
     }

@@ -4,6 +4,7 @@
  */
 
 import type { FacetValue, Filter, Item } from './api';
+import { plainMap } from './plain';
 
 /** The item whose picture a card shows: its own, else the one the catalogue names for it (its match, its level). */
 export function pictureOf(it: Pick<Item, 'id' | 'thumb' | 'thumbOf'>): number | null {
@@ -117,16 +118,8 @@ export function scoreOf(it: Pick<Item, 'teams'> & { score?: unknown }): string |
   return typeof a === 'number' && typeof b === 'number' ? `${a}:${b}` : null;
 }
 
-/**
- * The map in a player's words. A file named by the converters' rule (MAP_MODE_TYPE_MatchId) carries the map's own
- * name as its first word ("Abandoned-Factory"), where the file's inside may only have the game's short word for it
- * ("avg_abandoned_factory"). Told by the type standing third in the name; any other file keeps the map it names.
- */
-export function mapShown(it: Pick<Titled, 'name' | 'map' | 'type'>): string | null {
-  const parts = stem(it.name).split('_');
-  if (it.map && parts.length >= 4 && it.type && parts[0] && parts[2].toLowerCase() === it.type.toLowerCase() && !/^unknown$/i.test(parts[0])) return parts[0].replace(/-/g, ' ');
-  return it.map;
-}
+/** The map in a player's words (plain.ts): the name its files carry, else the game's short word made readable. */
+export const mapShown = (it: Pick<Titled, 'game' | 'map'>): string | null => plainMap(it.game, it.map);
 
 /**
  * What a player would call the match: the two teams (with the score where the file gives it by team), else the title

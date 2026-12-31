@@ -17,6 +17,7 @@ import { ConvTag, Stars, Thumb } from './LibraryGrid';
 import { convertItems, downloadAsk, installHint } from './LibraryQueue';
 import { openItems } from './open';
 import { refreshItems, targets, useLibrary } from './store';
+import { plainMap } from './plain';
 
 export async function editTargets(e: { rating?: number; flag?: number; addTags?: string[]; removeTags?: string[]; note?: string | null }): Promise<void> {
   const ids = targets();
@@ -119,6 +120,7 @@ function OpenLikeIt({ d }: { d: ItemDetail }) {
 }
 
 export function LibraryInspector() {
+  useLibrary((s) => s.names); // draws again when the maps' names for showing arrive (plain.ts)
   useLang();
   const focus = useLibrary((s) => s.focus);
   const selected = useLibrary((s) => s.selected);
@@ -221,7 +223,7 @@ export function LibraryInspector() {
       </div>
       <dl className="lib-dl">
         <Row k={t('library.facet.event')} v={d.event} />
-        <Row k={t('library.col.map')} v={d.map} />
+        <Row k={t('library.col.map')} v={plainMap(d.game, d.map)} />
         <Row k={t('library.insp.mode')} v={d.mode} />
         <Row k={t('library.facet.type')} v={d.type} />
         <Row k={t('library.col.date')} v={date(d.started)} />
@@ -229,6 +231,7 @@ export function LibraryInspector() {
         <Row k={t('library.col.players')} v={d.players ?? (pilots !== null ? t('library.insp.pilots', { count: pilots }) : null)} />
         <Row k={t('library.insp.teams')} v={d.teams?.join(', ')} />
         <Row k={t('library.col.outcome')} v={d.outcome ? t('library.insp.won', { side: d.outcome }) : null} />
+        <Row k={t('library.facet.own')} v={d.own === 'won' || d.own === 'lost' || d.own === 'draw' ? t(`library.own.${d.own}`) : extra.noResult === 'ends-early' ? t('library.insp.endsEarly') : null} />
         <Row k={t('library.insp.mission')} v={acmi.Title ?? (typeof extra.mission === 'string' ? extra.mission : null)} />
         <Row k={t('library.insp.rows')} v={rows !== null ? int(rows) : null} />
         <Row k={t('library.insp.models')} v={models} />

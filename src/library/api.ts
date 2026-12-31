@@ -255,6 +255,10 @@ export const lib = {
   items: (f: Filter, sort: string, desc: boolean, offset: number, limit: number) =>
     call<{ total: number; offset: number; items: Item[] }>('GET', 'items', undefined, filterQuery(folded(f), { sort, desc, offset, limit })),
   ids: (f: Filter, sort: string, desc: boolean) => call<{ ids: number[] }>('GET', 'ids', undefined, filterQuery(folded(f), { sort, desc })),
+  /** Who the user says they are, by game: kept once, in the catalogue. */
+  me: () => call<{ me: Record<string, string> }>('GET', 'me'),
+  /** Names the games it changes; an empty name takes a game out. `known`: matches with an own result from it. */
+  setMe: (patch: Record<string, string>) => call<{ me: Record<string, string>; known: number }>('POST', 'me', patch),
   facets: (f: Filter) => call<FacetAnswer>('GET', 'facets', undefined, filterQuery(folded(f))),
   groups: (f: Filter) => call<{ groups: Group[] }>('GET', 'groups', undefined, filterQuery(folded(f))),
   item: (id: number) => call<ItemDetail>('GET', `item/${id}`),

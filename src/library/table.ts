@@ -9,6 +9,7 @@ import type { Filter, Group, Item } from './api';
 import { gameName, kindName } from './games';
 import type { MapGroups, ModeGroups } from './groups';
 import { shownTitle } from './look';
+import { plainMap } from './plain';
 
 /** With more matches than this every group starts folded: one line a map. */
 export const FOLD_OVER = 200;
@@ -41,7 +42,7 @@ export function found(maps: MapGroups[], words: string, nameOf: (m: MapGroups) =
   if (!q) return maps;
   const has = (s: string | null) => (s ?? '').toLowerCase().includes(q);
   return maps.flatMap((m) => {
-    if (has(m.map) || nameOf(m).toLowerCase().includes(q)) return [m];
+    if (has(m.map) || has(plainMap(m.game, m.map)) || nameOf(m).toLowerCase().includes(q)) return [m];
     const modes = m.modes.flatMap((x) => (has(x.mode) ? [x] : x.groups.some((g) => has(g.type)) ? [{ ...x, groups: x.groups.filter((g) => has(g.type)) }] : []));
     return modes.length ? [{ ...m, modes }] : [];
   });

@@ -19,7 +19,7 @@ use serde_json::{json, Map, Value};
 use unicode_normalization::UnicodeNormalization;
 
 /// Bumped when the words are worked out differently: the catalogue's matches are then asked again.
-pub const VERSION: i64 = 2;
+pub const VERSION: i64 = 3;
 
 /// A mode and a type, each only when known.
 pub type Words = (Option<String>, Option<String>);
@@ -318,13 +318,21 @@ pub fn describe(game: Option<&str>, stem: &str, facts: &Value, mode: Option<&str
 
 /// (`Conquest`, `Realistic-Ground`): `battle` names the battle's kind (`RB ground`, `air_ground_Conq`), `mission` is its
 /// short name (`Conq2`; the number, the point layout, is no mode).
+/// A mode in a player's words where the game's own short word for it is known ("NDom" is Domination at sea, and the
+/// type says "Naval" already); any other word as it is. Also for the word a file's name carries.
+pub fn plain_mode(game: Option<&str>, word: &str) -> String {
+    let plain = match (game.unwrap_or(""), word.to_lowercase().as_str()) {
+        ("warthunder", "dom" | "ndom") => "Domination",
+        ("warthunder", "conq" | "nconq") => "Conquest",
+        ("warthunder", "bttl" | "nbttl") => "Battle",
+        ("warthunder", "gs") => "Ground-Strike",
+        _ => word,
+    };
+    plain.to_owned()
+}
+
 fn warthunder(difficulty: Option<String>, battle: Option<String>, mission: Option<String>, clan: bool) -> Words {
-    let mode = mission.as_deref().and_then(|m| re!(r"^([A-Za-z]+?)\d*$").captures(m)).and_then(|c| match c[1].to_lowercase().as_str() {
-        "dom" => some("Domination"),
-        "conq" => some("Conquest"),
-        "bttl" => some("Battle"),
-        _ => word(&c[1]),
-    });
+    let mode = mission.as_deref().and_then(|m| re!(r"^([A-Za-z]+?)\d*$").captures(m)).and_then(|c| word(&plain_mode(Some("warthunder"), &c[1])));
     let b = battle.unwrap_or_default().to_lowercase();
     let has = |w: &[&str]| w.iter().any(|x| b.contains(x));
     let place = if has(&["naval", "ship", "fleet"]) {
@@ -469,6 +477,17 @@ fn race(facts: &Value, d: &dyn Fn(&str) -> Option<String>) -> Words {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_games_short_word_for_a_mode_is_said_plainly() {
+        assert_eq!(plain_mode(Some("warthunder"), "NDom"), "Domination");
+        assert_eq!(plain_mode(Some("warthunder"), "GS"), "Ground-Strike");
+        assert_eq!(plain_mode(Some("warthunder"), "Conq"), "Conquest");
+        // A word nobody knows better, and another game's word, stay as they are.
+        assert_eq!(plain_mode(Some("warthunder"), "Convoy"), "Convoy");
+        assert_eq!(plain_mode(Some("cs2"), "GS"), "GS");
+        assert_eq!(plain_mode(None, "NDom"), "NDom");
+    }
 
     #[test]
     fn names_of_the_rule_say_mode_and_type() {

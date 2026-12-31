@@ -12,6 +12,7 @@ import type { MapGroups } from './groups';
 import { useLibrary } from './store';
 import { found, mapKey, ordered, type TreeOrder } from './table';
 import { useCurrentMap, useMaps, useTable } from './tableStore';
+import { plainMap } from './plain';
 
 /** Maps listed before "n more maps". */
 const FIRST = 12;
@@ -21,6 +22,7 @@ const ALL_OPEN = 40;
 const DAY = 86_400_000;
 
 export function LibraryTree() {
+  useLibrary((s) => s.names); // draws again when the maps' names for showing arrive (plain.ts)
   useLang();
   const filter = useLibrary((s) => s.filter);
   const setFilter = useLibrary((s) => s.setFilter);
@@ -91,7 +93,7 @@ export function LibraryTree() {
       {shown.map((m) => {
         const key = mapKey(m);
         const open = !!find || lines <= ALL_OPEN || key === current || (filter.map?.length === 1 && at.map === (m.map ?? '') && at.game === (m.game ?? ''));
-        const map = m.map ?? t('library.group.noMap');
+        const map = plainMap(m.game, m.map) ?? t('library.group.noMap');
         return (
           <div key={key}>
             {line(key, 'map', map, m.count, picked(m), () => show(m), `${map} · ${gameName(m.game)}`)}

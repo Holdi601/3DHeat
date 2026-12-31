@@ -15,6 +15,7 @@ import { openItems } from './open';
 import { useLibrary } from './store';
 import { eventShort, firstLine, HEIGHT, layOut, mapKey, matchName, ordered, pickedOf, rowsIn, tickOf, type Line, type Picked } from './table';
 import { know, tickGroups, useCurrentMap, useMaps, useRows, useTable } from './tableStore';
+import { plainMap } from './plain';
 
 /** A filter of the row above the table: one value of a kind, or all. */
 function Pick({ dim }: { dim: 'type' | 'event' | 'team' }) {
@@ -89,6 +90,7 @@ const COLUMNS = [
 ] as const;
 
 export function LibraryTable() {
+  useLibrary((s) => s.names); // draws again when the maps' names for showing arrive (plain.ts)
   useLang();
   const filter = useLibrary((s) => s.filter);
   const sort = useLibrary((s) => s.sort);
@@ -200,7 +202,7 @@ function LineOf({ l, filter, picked, off, view, row, events }: { l: Line; filter
     for (let i = a; i < b; i++) out.push(<Row key={i} it={row(l.leaf, i)} g={l.leaf} y={l.y + i * HEIGHT.row} off={off} events={events} />);
     return <>{out}</>;
   }
-  const map = l.m.map ?? t('library.group.noMap');
+  const map = plainMap(l.m.game, l.m.map) ?? t('library.group.noMap');
   const groups = l.kind === 'map' ? l.m.modes.flatMap((x) => x.groups) : l.kind === 'mode' ? l.mode.groups : [l.leaf];
   const part: Pick<MapGroups, 'count'> = l.kind === 'map' ? l.m : l.kind === 'mode' ? l.mode : l.leaf;
   const name = l.kind === 'map' ? map : l.kind === 'mode' ? [map, l.mode.mode ?? t('library.group.noMode'), ...(l.leaf?.type ? [l.leaf.type] : [])].join(' › ') : (l.leaf.type ?? t('library.group.noType'));

@@ -10,6 +10,7 @@ import { lib, type Filter, type Group } from './api';
 import { gameMark, gameName, hours, size } from './games';
 import { byMap, groupFilter, openTogether, type MapGroups } from './groups';
 import { useLibrary } from './store';
+import { plainMap } from './plain';
 
 type Part = Pick<Group, 'count' | 'bytes' | 'seconds'>;
 
@@ -41,7 +42,7 @@ function Line({ level, name, of, pick, children }: { level: 'map' | 'mode' | 'ty
 export function MapSection({ m }: { m: MapGroups }) {
   const filter = useLibrary((s) => s.filter);
   const { mark, hue } = gameMark(m.game);
-  const map = m.map ?? t('library.group.noMap');
+  const map = plainMap(m.game, m.map) ?? t('library.group.noMap');
   const badge = (
     <span className="lib-badge" style={{ ['--hue' as string]: String(hue) }} title={gameName(m.game)}>
       {mark}
@@ -72,6 +73,7 @@ export function MapSection({ m }: { m: MapGroups }) {
 }
 
 export function LibraryGroups() {
+  useLibrary((s) => s.names); // draws again when the maps' names for showing arrive (plain.ts)
   useLang();
   const filter = useLibrary((s) => s.filter);
   // The filters' counts come again with every change of the catalogue: so do the groups.

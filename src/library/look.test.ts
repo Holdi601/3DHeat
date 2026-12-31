@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { filterQuery, folded } from './api';
-import { anyFilter, facetPlan, hasChoice, moreIsSet, pictureOf, scoreOf, secondWords, mapShown, shownTitle, statusParts, teamsOf } from './look';
+import { anyFilter, facetPlan, hasChoice, moreIsSet, pictureOf, scoreOf, secondWords, shownTitle, statusParts, teamsOf } from './look';
 
 describe('the picture of a card', () => {
   it('is its own, else the one the catalogue names, else none', () => {
@@ -102,16 +102,6 @@ describe('the status line', () => {
 describe('what a card calls a match', () => {
   const words = { game: (g: string | null) => (g === 'warthunder' ? 'War Thunder' : String(g)), kind: (k: string) => (k === 'match' ? 'Match' : k) };
   const it0 = { kind: 'match' as const, game: 'warthunder', name: 'Field_Battle_Ranked_2026-01-01-abc.3dheat', title: 'Field_Battle_Ranked_2026-01-01-abc', teams: null, map: 'Field', mode: 'Battle', type: 'Ranked', named: false };
-
-  it('names the map by the file name of the converters\' rule, not by the game\'s short word inside', () => {
-    const wt = { ...it0, name: 'Abandoned-Factory_Battle_Realistic-Ground_2026-11-05-abc-client.3dheat', title: null, map: 'avg_abandoned_factory', mode: 'Battle', type: 'Realistic-Ground', named: false };
-    expect(mapShown(wt)).toBe('Abandoned Factory');
-    expect(shownTitle(wt, words)).toBe('Abandoned Factory, Battle');
-    expect(secondWords(wt, 'Abandoned Factory, Battle')).toEqual(['Realistic-Ground']);
-    // Any other file name: the map the file names. Never "unknown".
-    expect(mapShown({ name: 'de_alpha_match_031.3dheat', map: 'de_alpha', type: 'Premier' })).toBe('de_alpha');
-    expect(mapShown({ name: 'unknown_Battle_Ranked_x.3dheat', map: 'Field', type: 'Ranked' })).toBe('Field');
-  });
 
   it('is the two teams, with the score only where the file gives it by team', () => {
     const pro = { ...it0, teams: ['Alpha', 'Bravo'], score: { Alpha: 13, Bravo: 9 } };

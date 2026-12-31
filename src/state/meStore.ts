@@ -1,7 +1,8 @@
 /**
  * Who "you" are in the data (DESIGN.md R3-2): the recording player where the file names one, else the player
- * marked "This is me" on a card, kept per game in this browser only. Never part of a session or a saved view:
- * nothing outside this file reads the stored names, and no session message carries them.
+ * marked "This is me" on a card, kept per game on this machine only: in this browser, and in the user's own Library
+ * catalogue where one runs here (library/me.ts), which tells the own result of a match by it. Never part of a
+ * session or a saved view: no session message carries the names.
  */
 
 import { create } from 'zustand';
