@@ -48,6 +48,26 @@ async fn a_server_started_again_takes_the_kept_session_up() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// The app's server (`network_later`) with a session that was open to the network: taken up again on this machine only.
+#[tokio::test]
+async fn a_kept_session_is_on_this_machine_only_until_it_is_opened() {
+    let dir = std::env::temp_dir().join(format!("heat3d-keep-local-{}", auth::token()));
+    let mut c = cfg(&dir);
+    c.bind = "0.0.0.0:0".parse().unwrap();
+    c.tls = TlsMode::SelfSigned(dir.join("tls"));
+    c.network_later = true;
+    let k = Keeper::new(c.keep_file.clone());
+    k.put_network(true);
+    k.settled().await;
+    let r = start(c).await.expect("server");
+    assert!(r.restored.as_ref().is_some_and(|k| k.network), "it was open");
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(r.addr.ip().is_loopback(), "{}", r.addr);
+    assert_eq!(r.control().network(), "local", "not opened by itself");
+    r.stop().await;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// Many changes in a row, each written off to the side: the file ends with the last one, and stays gone once forgotten.
 #[test]
 fn the_last_change_is_the_one_on_disk() {

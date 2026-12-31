@@ -1004,17 +1004,11 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
         }
     };
     // Whether the server listens on the network is kept too (checked every two seconds: it opens from
-    // several places), and a session kept open to the network is opened again at once.
+    // several places). A session taken up again stays on this machine until the host opens it.
     {
         let (control, keeper) = (control.clone(), keeper.clone());
-        let reopen = restored.as_ref().is_some_and(|k| k.network) && control.network() == "local";
         let mut stop = stop_tx.subscribe();
         tokio::spawn(async move {
-            if reopen {
-                if let Err(e) = control.open_lan().await {
-                    eprintln!("3dheat: the kept session was open to the network, but it could not be opened again: {e}");
-                }
-            }
             loop {
                 keeper.put_network(control.network() == "network");
                 tokio::select! {

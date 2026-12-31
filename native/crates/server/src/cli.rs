@@ -48,7 +48,8 @@ OPTIONS:
     --keep-session FILE    Keep the session's lasting part (members, invites, bans, the password, whether
                            it was open to the network or public) in FILE while it runs, and take it up
                            again at the start when FILE was written within a day (the app's session
-                           after a restart or a crash: members come back by themselves)
+                           after a restart or a crash). With --network-later it is on this machine only
+                           again until the host opens it; members then come back by themselves
     --no-sandbox           Run the network gateway inside this process, not as its own
                            locked-down process (for debugging; not with --expose-internet)
     --expose-internet      EXPERT: answer addresses outside the local network (needs TLS).
@@ -177,6 +178,13 @@ pub fn join_lines(joins: &[String], local_only: bool) -> Vec<String> {
     let mut v = vec!["  Nobody else can join yet: the session panel's Invite people opens it to your network (and Open to the internet beyond).".to_string()];
     v.extend(joins.iter().map(|j| format!("  Join, once you invite people: {j}")));
     v
+}
+
+/// The log's line for a session taken up again: who may come back, and what that takes.
+pub fn kept_line(k: &heat3d_session::server::KeepState, local_only: bool) -> String {
+    let members = k.session.as_ref().map(|s| s.members.iter().filter(|m| m.role != heat3d_session::proto::Role::Host as i32).count()).unwrap_or(0);
+    let how = if local_only { "once you open it to your network (Invite people); until then it is on this PC only" } else { "by themselves" };
+    format!("  The session from before is taken up again: {members} member(s) may come back {how}")
 }
 
 /// This machine's address on the network its traffic leaves by (the default route; a VPN's, when one
@@ -787,13 +795,9 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
     }
     // What a crash left open on the router goes first (nothing is asked when the record is empty).
     public.cleanup().await;
-    // A session taken up again: said, and public again the way it was.
+    // A session taken up again: said. Opening it to the network or the internet again is the host's.
     if let Some(k) = &running.restored {
-        let members = k.session.as_ref().map(|s| s.members.iter().filter(|m| m.role != heat3d_session::proto::Role::Host as i32).count()).unwrap_or(0);
-        println!("  The session from before is taken up again: {members} member(s) may come back by themselves{}", if k.network { ", open to the network as before" } else { "" });
-        if public.resume_public(k) {
-            println!("  Going public again the way it was");
-        }
+        println!("{}", kept_line(k, running.control().network() == "local"));
     }
     let host = if ip.is_unspecified() {
         "127.0.0.1".to_string()
