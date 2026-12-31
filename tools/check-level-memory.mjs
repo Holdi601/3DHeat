@@ -4,10 +4,10 @@
  * graphics process hold what they held after the first, plus a little. Every level before the last is gone from the
  * page. Exits 1 when not.
  *
- *   node tools/check-level-memory.mjs [--times 5] [--triangles 400] [--webgl2] [--port 5291] [--browser <file>]
+ *   node tools/check-level-memory.mjs [--times 5] [--triangles 400] [--placed 2000] [--webgl2] [--port 5291] [--browser <file>]
  *   node tools/check-level-memory.mjs --app <3dheat-app.exe> [--times 5] [--triangles 400]
  *
- * --triangles: thousands a level. Starts its own development server, or the app hidden with a data folder of its own.
+ * --triangles: thousands a level; --placed: thousands more in structures placed many times. Starts its own development server, or the app hidden with a data folder of its own.
  * Over a DevTools connection of its own: Playwright's keeps copies of what the page sends, and holds more with every
  * minute. Hold the GPU lock (agent rules) while it runs.
  */
@@ -25,6 +25,8 @@ const opt = (n, d) => (argv.includes(`--${n}`) ? argv[argv.indexOf(`--${n}`) + 1
 const exe = opt('app', null);
 const times = Number(opt('times', 5));
 const thousands = Number(opt('triangles', 400));
+/** Thousand triangles of structures placed many times over (an extractor's buildings), each kind's shape in the file once. */
+const placed = Number(opt('placed', 2000));
 const port = Number(opt('port', 5291));
 /** What may be held over the first level's when the last is up: kept shaders, a list of levels, the allocator's slack. */
 const SPARE_GB = Number(opt('spare', 0.35));
@@ -102,6 +104,26 @@ function glb(turn, parts = 16, edge = 1024) {
     gltf.meshes.push({ primitives: [{ attributes: { POSITION: k * 3, TEXCOORD_0: k * 3 + 1 }, indices: k * 3 + 2, material: k }] });
     gltf.nodes.push({ mesh: k, name: `${ground ? 'ground' : 'structure'}:made ${turn}` });
     gltf.scenes[0].nodes.push(k);
+  }
+  // Ten kinds of wall of 1,058 triangles, each at as many places as make up `placed`.
+  const copies = Math.round((placed * 1000) / 10 / 1058);
+  for (let k = 0; copies && k < 10; k++) {
+    const n = 23;
+    const pos = new Float32Array((n + 1) ** 2 * 3);
+    for (let v = 0, i = 0; v <= n; v++) for (let u = 0; u <= n; u++, i += 3) pos.set([(u / n) * 2, (v / n) * 2, Math.sin((u / n) * 7 + k) * 0.2], i);
+    const idx = new Uint32Array(n * n * 6);
+    for (let v = 0, i = 0; v < n; v++) for (let u = 0; u < n; u++, i += 6) { const q = v * (n + 1) + u; idx.set([q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2], i); }
+    const to = Float32Array.from({ length: copies * 3 }, (_, i) => [(Math.floor(i / 3) * 37 + k * 11 + turn) % 46, (k % 3) * 2 + 0.3, (Math.floor(i / 3) * 53 + k * 7) % 46 + Math.floor(i / 138) * 0.17][i % 3]);
+    const first = accessors.length;
+    accessors.push(
+      { bufferView: view(Buffer.from(pos.buffer)), componentType: 5126, count: pos.length / 3, type: 'VEC3', min: [0, 0, -0.2], max: [2, 2, 0.2] },
+      { bufferView: view(Buffer.from(idx.buffer)), componentType: 5125, count: idx.length, type: 'SCALAR' },
+      { bufferView: view(Buffer.from(to.buffer)), componentType: 5126, count: copies, type: 'VEC3' },
+    );
+    gltf.extensionsUsed = ['EXT_mesh_gpu_instancing'];
+    gltf.scenes[0].nodes.push(gltf.nodes.length);
+    gltf.nodes.push({ mesh: gltf.meshes.length, name: `placed ${k}`, extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: first + 2 } } }, extras: { kind: `made-up wall ${k}`, drawAs: 'structure' } });
+    gltf.meshes.push({ primitives: [{ attributes: { POSITION: first }, indices: first + 1, material: k }] });
   }
   const bin = Buffer.concat([...pieces, Buffer.alloc((4 - (at % 4)) % 4)]);
   let json = JSON.stringify({ ...gltf, accessors, bufferViews: views, buffers: [{ byteLength: bin.length }] });
