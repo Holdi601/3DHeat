@@ -60,6 +60,7 @@ import { anyClips, clipSource, clipsFor, personClipsFor, personClipsHere } from 
 import { splitHeld } from './heldName';
 import { saidRowsSoon } from '../data/saidRows';
 import { personState, type PersonPoser } from './peoplePose';
+import type { Limbs } from './limbMarks';
 import { feetAt, feetSteps, peopleTrackSteps, styleColumns, type PeopleTrack, type Step, type StyleColumns } from './peopleTrack';
 import { POSE_WORDS } from './clipFigure';
 import { poseStore } from './poseStore';
@@ -338,8 +339,9 @@ export class FigureReplay {
   /**
    * The units placed this frame. `shown`: drawn as the figure of `kind` itself - not only as a symbol, and not as the
    * stand-in a pack model is drawn as until it is here (what lies on a figure, its hit marks, waits for that).
+   * `limbs`: a person moved by the built walk (`personRig.ts`): the mesh drawn and its pose words, for what lies on a limb.
    */
-  readonly placed: { box: number; row: number; kind: string; fr: Frame3; scale: number; min: Vec3; max: Vec3; shown: boolean }[] = [];
+  readonly placed: { box: number; row: number; kind: string; fr: Frame3; scale: number; min: Vec3; max: Vec3; shown: boolean; limbs?: Limbs }[] = [];
   /** The living people of the last build, for their shapes behind walls (`render/peopleThrough.ts`: PERSON_STRIDE numbers each). */
   peopleDrawn = new Float32Array(0);
   peopleCount = 0;
@@ -1574,6 +1576,7 @@ export class FigureReplay {
       const swap = this.cpuPlace ? null : this.swapNow(kind!);
       const alpha = swap ? whole * swap.model : whole;
       let standInDrawn = !swap;
+      let limbs: Limbs | undefined;
       const own = this.cpuPlace || o.clips === false ? null : (this.ownPerson(d, row, kind!, drawn, level >= 2 ? (t.far?.() ?? t) : t, level >= 2, fr, o.scale, o.time, aim) ?? this.ownClips(d, row, kind!, drawn, fr, o.scale, o.time));
       if (this.cpuPlace) placeFrame(this.tris, drawn, fr, scale, shown);
       else if (own) {
@@ -1604,6 +1607,7 @@ export class FigureReplay {
         const level0 = relativeFrame(fr, o.origin);
         // The stance word goes in the up axis's x: a person's up is up.
         const rf = words ? { ...level0, u: [words[2], 1, 0] as Vec3 } : level0;
+        if (words) limbs = { mesh: m, words };
         const skin = m.person ? this.lookOf(m.skin, row) : undefined;
         this.batches.add(m, rf, scale, team, alpha * pose.blend, words ? words[0] : 0, words ? words[1] : roll, skin);
         if (inHand) this.batches.add(meshOf(inHand), rf, scale, team, alpha * pose.blend, words![0], words![1]);
@@ -1656,7 +1660,7 @@ export class FigureReplay {
         this.batches.add(meshOf(buildAt(swap.was, level, 0)), relativeFrame(fr, o.origin), s, team, whole * swap.standIn, joints && Number.isFinite(aimNow.yaw) ? aimNow.yaw : 0, dead ? spinPitch(0) : pitch);
       }
       if (!dead && !this.cpuPlace && CATALOG[kind!]?.domain === 'person') this.notePerson(fr.o, scale, shown, whole);
-      this.placed.push({ box: i, row: given, kind: kind!, fr, scale, min: t.min, max: t.max, shown: !this.interim.has(kind!) });
+      this.placed.push({ box: i, row: given, kind: kind!, fr, scale, min: t.min, max: t.max, shown: !this.interim.has(kind!), limbs });
     }
     // A close-quarters table's placed gadgets, each from its own rows until its round ends.
     if (this.tactical && o.time !== undefined && !this.cpuPlace) {

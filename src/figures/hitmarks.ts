@@ -26,7 +26,8 @@
  * little nearer the eye along the line of sight (a depth offset, not a lift
  * off the surface). A data point far off every surface of the figure (another
  * model, or the point off) goes to the nearest surface as a plain grey dot,
- * approximate. A mark on a gun is raised with the gun.
+ * approximate. A mark on a gun is raised with the gun, one on a person's arm
+ * or leg goes with it (`limbMarks.ts`).
  *
  * A thin ring round each in the hit analysis' outcome colour
  * (`vehicle/scene.ts`), so this view and the Vehicles tab agree; the killing
@@ -63,6 +64,7 @@ import { mountKeys, mountsSoon, partOfJoints, turretParts, type GunNow } from '.
 import { matchIndexSteps } from './match';
 import { packGameOf } from './figurepack';
 import { bodyOf, FireBody } from '../data/fires';
+import { LimbMarks, standingHeight, type Limbs } from './limbMarks';
 import type { FirePose } from './fires';
 
 /** Marks drawn a frame at most in a browser: the nearest units' first, the newest of each first; the app draws all of them. */
@@ -167,6 +169,8 @@ export interface HitMarks {
   on?: Uint8Array;
   /** The units hit, and each one's marks in time order (`marks` from `start[i]` to `start[i + 1]`). */
   persons: Int32Array;
+  /** The limbs the marks on moving people lie on, looked up as they are drawn. */
+  onLimbs?: LimbMarks;
   start: Int32Array;
   marks: Int32Array;
   /** Per unit hit: its marks' largest hole (m), to leave a unit out whose marks would all be below a pixel. */
@@ -316,7 +320,9 @@ function* marksFromSteps(d: Dataset, set: HitSet, places: HitPlaces): Generator<
     out.kill[k] = h.killingShot ? 1 : 0;
     out.hit[k] = h.id;
     out.row[k] = row;
+    // A person is hit by a rifle's bullet where nothing says with what, not by a tank's shell.
     if (h.calibre !== null) out.calibre[k] = h.calibre;
+    else if (h.vehicle === 'soldier' || set.vehicles.get(h.vehicle)?.kind === 'person') out.calibre[k] = PERSON_CALIBRE_MM;
     out.explosive[k] = explosiveAmmo(h.ammoType) ? 1 : 0;
     const info = set.vehicles.get(h.vehicle);
     out.body[k] = bodyOf(info?.kind || h.vehicle);
@@ -337,6 +343,7 @@ function* marksFromSteps(d: Dataset, set: HitSet, places: HitPlaces): Generator<
     const side = unit ? hitPartSide(hitPartName(h, namesOf(unit.game)), platesHere(out.vehicles[v].figure)) : 0;
     if (side) (out.on ??= new Uint8Array(keep.length))[k] = side;
     out.local.set(h.local!, k * 3);
+    if (h.region) out.local[k * 3 + 1] = standingHeight(h.region, h.local![1]);
     if (h.dir) out.dir.set(h.dir, k * 3);
     out.raw!.set(out.local.subarray(k * 3, k * 3 + 3), k * 6);
     out.raw!.set(out.dir.subarray(k * 3, k * 3 + 3), k * 6 + 3);
@@ -550,6 +557,7 @@ export function retarget(m: HitMarks, v: number, figure: string): void {
     if (m.joint) m.joint[k] = 0;
     if (m.part) m.part[k] = 0;
     if (m.approx) m.approx[k] = 0;
+    m.onLimbs?.forget(k);
   }
 }
 
@@ -649,6 +657,8 @@ export interface MarkPose extends FirePose {
    */
   kind?: string;
   real?: boolean;
+  /** A person moved by the built walk, as drawn this frame: their marks go with their limbs (`limbMarks.ts`). */
+  limbs?: Limbs;
 }
 
 export interface MarkView {
@@ -692,6 +702,9 @@ export function lastAtOrBefore(time: Float64Array, n: number, t: number): number
  * aircraft, a 75 mm tank gun round on a ground unit, a 127 mm (5 inch) shell on a ship. The tip says it was not known.
  */
 export const FALLBACK_CALIBRE_MM: Record<FireBody, number> = { [FireBody.Ground]: 75, [FireBody.Air]: 20, [FireBody.Ship]: 127 };
+
+/** The same for a person, mm. */
+export const PERSON_CALIBRE_MM = 9;
 
 /** The calibre a mark is drawn at, mm: the data's, else `FALLBACK_CALIBRE_MM`. */
 export function markCalibre(calibre: number, body: number): number {
@@ -742,6 +755,7 @@ export class HitMarkLayer {
   private readonly pose: MarkPose = { x: 0, y: 0, z: 0, f: [1, 0, 0], u: [0, 1, 0], scale: 1, row: -1 };
   /** Per unit hit, this frame: the figure it is drawn as ('' none; undefined not known) and whether that is its own. */
   private kinds: (string | undefined)[] = [];
+  private limbs: (Limbs | undefined)[] = [];
   private readonly pt = [0, 0, 0];
   private readonly aimNow: AimNow = { yaw: NaN, pitch: NaN };
   private readonly gunNow: GunNow = { yaw: NaN, pitch: NaN };
@@ -818,6 +832,7 @@ export class HitMarkLayer {
       this.order = new Int32Array(n);
     }
     const p = this.pose;
+    m.onLimbs?.frame();
     let shown = 0;
     for (let i = 0; i < n; i++) {
       const first = m.marks[m.start[i]];
@@ -829,10 +844,12 @@ export class HitMarkLayer {
       p.row = -1;
       p.kind = undefined;
       p.real = undefined;
+      p.limbs = undefined;
       if (!v.poseOf(m.persons[i], m.body[first] as FireBody, p)) continue;
       // Drawn as a box or a symbol, or as a stand-in while its model is on its way: no figure surface to mark.
       if (p.kind !== undefined && (!p.kind || p.real === false)) continue;
       this.kinds[i] = p.kind;
+      this.limbs[i] = p.limbs;
       // Out of the picture with everything on it.
       const wide = (m.body[first] === FireBody.Ship ? SHIP_REACH : REACH) * v.units * (p.scale > 0 ? p.scale : 1);
       if (v.inSight && !v.inSight(p.x, p.y, p.z, wide)) continue;
@@ -879,6 +896,7 @@ export class HitMarkLayer {
       const yawNow = this.poses[o + 11];
       const pitchNow = this.poses[o + 12];
       const kind = this.kinds[i];
+      p.limbs = this.limbs[i];
       // Its marks newest first, back to the window's start.
       const a = m.start[i], b = m.start[i + 1];
       let lo = a, hi = b;
@@ -958,6 +976,20 @@ export class HitMarkLayer {
       nc = n0 * si + nc * co;
       da = d0 * co - dc * si;
       dc = d0 * si + dc * co;
+    }
+    if (p.limbs) {
+      const l = (m.onLimbs ??= new LimbMarks(m.count));
+      if (!l.find(k, p.limbs.mesh, a, b, c, na, nb, nc)) return;
+      const q = this.pt;
+      const w = p.limbs.words;
+      if (Number.isFinite(da)) {
+        l.turn(k, w, da, db, dc, q);
+        da = q[0]; db = q[1]; dc = q[2];
+      }
+      l.turn(k, w, na, nb, nc, q);
+      na = q[0]; nb = q[1]; nc = q[2];
+      l.place(k, w, na, nb, nc, q);
+      a = q[0]; b = q[1]; c = q[2];
     }
     const scale = v.units * (p.scale > 0 ? p.scale : 1);
     // Right = forward x up (`figures/kit.ts` poseFrame).

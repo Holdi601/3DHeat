@@ -3495,6 +3495,7 @@ export class Engine {
       // Its marks lie on the figure it is drawn as, once that is drawn (not on a symbol or a stand-in).
       out.kind = e.shown ? e.kind : '';
       out.real = e.shown;
+      out.limbs = e.limbs;
       return true;
     }
     this.poseRow = -1;
