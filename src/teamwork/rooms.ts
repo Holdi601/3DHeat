@@ -147,7 +147,7 @@ export function roomsOf(x: RoomsIn): RoomLog[] {
     });
 
     // ------------------------------------------- ways in that nobody watched
-    type Run = { k0: number; k1: number; people: Set<number>; foe: number; came: number };
+    type Run = { k0: number; k1: number; people: Set<number>; foe: number };
     const seats = mine.map((i) => seat.get(all[i].person)!);
     doors.forEach((d, i) => {
       for (const s of [0, 1]) {
@@ -157,8 +157,15 @@ export function roomsOf(x: RoomsIn): RoomLog[] {
         if (o < 0 || plan.rooms[o].outside) continue;
         let run: Run | null = null;
         let worst: Run | null = null;
+        let most = -1;
+        // An opponent who came through it meanwhile, or right after.
+        const cameIn = (u: Run) => crossings.find((q) => q.door === i && q.dir === (s ? 1 : -1) && foes.some((f) => all[f].person === q.person) && q.t >= at(u.k0) && q.t <= at(u.k1) + 1);
         const close = () => {
-          if (run && (run.k1 - run.k0) * w.tick >= UNWATCHED && (!worst || (run.came >= 0 && worst.came < 0) || (run.came < 0) === (worst.came < 0) && run.k1 - run.k0 > worst.k1 - worst.k0)) worst = run;
+          if (run && (run.k1 - run.k0) * w.tick >= UNWATCHED) {
+            // The one that was used first, then one with an opponent near, then the longest.
+            const n = cameIn(run) ? 2 : run.foe >= 0 ? 1 : 0;
+            if (!worst || n > most || (n === most && run.k1 - run.k0 > worst.k1 - worst.k0)) [worst, most] = [run, n];
+          }
           run = null;
         };
         for (let k = Number.isFinite(first[r]) ? first[r] : w.ticks; k < w.ticks; k++) {
@@ -169,7 +176,7 @@ export function roomsOf(x: RoomsIn): RoomLog[] {
             close();
             continue;
           }
-          run ??= { k0: k, k1: k, people: new Set(), foe: -1, came: -1 };
+          run ??= { k0: k, k1: k, people: new Set(), foe: -1 };
           run.k1 = k;
           for (const m of inside) run.people.add(all[m].person);
           for (const f of foes) {
@@ -181,8 +188,7 @@ export function roomsOf(x: RoomsIn): RoomLog[] {
         close();
         const u = worst as Run | null;
         if (!u) continue;
-        // Did an opponent come through it meanwhile, or right after?
-        const c = crossings.find((q) => q.door === i && q.dir === (s ? 1 : -1) && foes.some((f) => all[f].person === q.person) && q.t >= at(u.k0) && q.t <= at(u.k1) + 1);
+        const c = cameIn(u);
         const foe = c ? c.person : u.foe;
         const many = u.people.size > 1;
         if (versus && foe < 0) continue;

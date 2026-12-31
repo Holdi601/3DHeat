@@ -143,6 +143,17 @@ describe('ways in', () => {
     expect(o.people[1]).toBe(2);
     expect(o.t).toBeCloseTo(14, 0);
   });
+  it('is told of the stretch an opponent used, not of a longer one in which nothing came of it', () => {
+    // Ten seconds unwatched, a look at it, then five more in which he comes through.
+    const me: Key[] = [...walkIn([0, -3], -90, 0, 14), { t: 14.05, at: [0, -3], look: 90 }, { t: 15, at: [0, -3], look: -90 }, { t: 21, at: [0, -3], look: -90 }];
+    const foe: Key[] = [{ t: 0, at: [9.8, -5.9], look: -90 }, { t: 16, at: [9.8, -5.9], look: -90 }, { t: 19, at: [4.1, -3], look: -90 }, { t: 20, at: [3, -3], look: -90 }, { t: 21, at: [3, -3], look: -90 }];
+    for (const judged of [[0], [0, 1]]) {
+      const o = of(analyseTeam(input([{ side: 0, keys: me }, { side: 1, keys: foe }], [], { judged }), house()), 'openDoor').find((f) => f.side === 0);
+      expect(o?.facts).toMatchObject({ came: 1, foe: 1 });
+      expect(o!.people[1]).toBe(1);
+      expect(o!.t0).toBeGreaterThan(14.5);
+    }
+  });
   it('one who holds the door sees him come; one who had just turned away did not', () => {
     const foe: Key[] = [{ t: 0, at: [8, -3], look: -90 }, { t: 12, at: [8, -3], look: -90 }, { t: 14, at: [4.1, -3], look: -90 }, { t: 20, at: [4.1, -3], look: -90 }];
     const holds = (until: number): Key[] => [...walkIn([0, -3], 90, 0, until), { t: until + 0.05, at: [0, -3], look: -90 }, { t: 20, at: [0, -3], look: -90 }];
