@@ -48,7 +48,9 @@ const results = {};
 let spot = null;
 try {
   for (const which of ['new', 'installed']) {
-    const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+    const page = await browser.newPage({ viewport: SOFTWARE ? { width: 1120, height: 630 } : { width: 1600, height: 900 } });
+    // The processor draws a frame in seconds while the PC has other work.
+    if (SOFTWARE) page.setDefaultTimeout(300_000);
     await page.routeWebSocket(/./, () => {});
     await page.goto(`http://127.0.0.1:${PORT}/?backend=${BACKEND}`, { waitUntil: 'domcontentloaded', timeout: 180_000 });
     await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine?.live?.backend && globalThis.__3dheat_engine.live.backend !== 'none'), null, { timeout: 180_000 });
@@ -85,7 +87,9 @@ try {
     delete info.best;
     await page.addStyleTag({ content: '[data-testid="start-screen"]{display:none!important}' });
     // The picture area alone, without the panels.
-    const view = page.locator('canvas').first();
+    const box = await page.locator('canvas').first().boundingBox();
+    // Of the page, not of the element: that waits for two frames alike, which the processor may take minutes for.
+    const view = { screenshot: (o) => page.screenshot({ clip: box, animations: 'allow', ...o }) };
     const look = (d) =>
       page.evaluate(async ([c, dist]) => {
         const s = Math.max(0.35, 0.9 - dist / 900);
