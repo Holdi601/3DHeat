@@ -308,6 +308,7 @@ fn main() {
             );
         }
         ["extract", rest @ ..] => {
+            let _ = std::fs::write(levels.join(".fake-priority.txt"), priority().to_string());
             let flag = |f: &str| rest.contains(&f);
             let named: Vec<String> = rest.iter().filter(|a| !a.starts_with("--") && **a != "fakegame").map(|a| a.to_string()).collect();
             let content: Vec<&String> = named.iter().filter(|n| n.starts_with("content:")).collect();

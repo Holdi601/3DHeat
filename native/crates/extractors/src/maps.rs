@@ -346,7 +346,8 @@ impl Manager {
         }
         // The notices this starts (their sets, the tool's version, the games' builds), kept once it ended.
         let tried = crate::content_watch::acting_on(self, id, &req);
-        let (_, c) = self.command(id)?;
+        // Behind the programs in use: nobody can wait for a whole game's maps, and a replay being converted comes first.
+        let (_, c) = self.command_as(id, true)?;
         let mut c = tokio::process::Command::from(c);
         c.args(&args).env("HEAT3D_NO_UPDATE", "1").stdout(std::process::Stdio::piped()).kill_on_drop(true);
         let mut child = c.spawn().map_err(|e| format!("could not start it: {e}"))?;

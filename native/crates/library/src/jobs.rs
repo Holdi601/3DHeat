@@ -1,6 +1,7 @@
 //! The conversion queue: jobs kept in the catalogue (so the history survives a
 //! restart), run by a few workers as separate processes of the installed
-//! converters, at below-normal priority. Pause stops new jobs from starting;
+//! converters: a replay somebody waits for gets its part of a busy computer, all
+//! else steps back (`Pace`). Pause stops new jobs from starting;
 //! cancel ends a running one; a failed job keeps its log and the reason in
 //! words, and can be retried.
 //!
@@ -145,6 +146,35 @@ fn disk_full(lib: &Library, game: Option<&str>) -> bool {
     crate::sys::free_bytes(&lib.settings().matches_of(game.unwrap_or("other"))).is_some_and(|f| f < 256 << 20)
 }
 
+/// How a job shares the processor with other programs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pace {
+    /// As any program: somebody pressed a button and waits for this replay.
+    Usual,
+    /// Behind the programs in use.
+    Behind,
+    /// Only what nobody else wants.
+    Spare,
+}
+
+/// So many replays asked for by hand at once still count as waited for; more is a batch, which leaves the computer usable.
+const WAITED_FOR: i64 = 3;
+
+/// 2026-12-31: every conversion stepped back while the map fetch beside it did not. On a busy computer a replay of
+/// 1 MB, which takes a minute, took seven and a half. `by_hand`: the conversions somebody asked for, waiting and running.
+fn pace(kind: &str, auto: bool, by_hand: i64, playing: bool) -> Pace {
+    match (kind, auto, playing) {
+        (_, true, true) => Pace::Spare,
+        ("convert", false, false) if by_hand <= WAITED_FOR => Pace::Usual,
+        _ => Pace::Behind,
+    }
+}
+
+fn pace_of(lib: &Library, job: &Job) -> Pace {
+    let by_hand = || lib.reader().ok().and_then(|c| c.query_row("SELECT count(*) FROM jobs WHERE kind = 'convert' AND auto = 0 AND state IN ('queued', 'running')", [], |r| r.get(0)).ok()).unwrap_or(i64::MAX);
+    pace(&job.kind, job.auto, by_hand(), playing(lib))
+}
+
 /// Whether a game runs, asked again after a while.
 fn playing(lib: &Library) -> bool {
     static LAST: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
@@ -275,9 +305,15 @@ fn run_process(lib: &Library, job: &Job, x: &Extractor, args: &[String], cwd: Op
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // No console window; below-normal priority, so the machine stays responsive. What came in by itself while
-        // a game runs gets only the time nobody else wants (idle).
-        cmd.creation_flags(0x0800_0000 | if job.auto && playing(lib) { 0x0000_0040 } else { 0x0000_4000 });
+        // No console window; the priority classes normal (none named), below normal and idle.
+        cmd.creation_flags(
+            0x0800_0000
+                | match pace_of(lib, job) {
+                    Pace::Usual => 0,
+                    Pace::Behind => 0x0000_4000,
+                    Pace::Spare => 0x0000_0040,
+                },
+        );
     }
     push_log(job, format!("> {} {}", x.id, args.join(" ")));
     let mut child = match cmd.spawn() {
@@ -715,6 +751,16 @@ mod tests {
         assert_eq!(m.len(), 3);
         assert_eq!(m[1], ("avg_b".into(), "changed".into(), Some("warthunder".into()), Some("B".into())));
         assert_eq!(m[2].1, "current");
+    }
+
+    #[test]
+    fn a_replay_somebody_waits_for_comes_before_the_rest_and_all_behind_a_game() {
+        assert_eq!(pace("convert", false, 1, false), Pace::Usual);
+        assert_eq!(pace("convert", false, WAITED_FOR + 1, false), Pace::Behind, "a batch");
+        assert_eq!(pace("extract", false, 1, false), Pace::Behind, "maps");
+        assert_eq!(pace("convert", true, 1, false), Pace::Behind, "came in by itself");
+        assert_eq!(pace("convert", false, 1, true), Pace::Behind, "a game runs");
+        assert_eq!(pace("convert", true, 1, true), Pace::Spare);
     }
 
     #[test]

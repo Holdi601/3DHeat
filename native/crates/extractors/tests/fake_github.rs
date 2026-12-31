@@ -124,6 +124,9 @@ async fn install_check_run_update_remove() {
     assert_eq!(x["maps"][2]["detail"], "unreadable");
     until("the status after the extract", || m.state()["extractors"][0]["status"]["games"][0]["counts"]["current"] == 2).await;
     assert!(levels.join("fakegame").join("m1.glb").is_file());
+    // Behind the programs in use: a map fetch at the usual priority held up the replay being converted beside it.
+    #[cfg(windows)]
+    assert_eq!(std::fs::read_to_string(levels.join(".fake-priority.txt")).unwrap(), 0x4000.to_string());
     // A map added to the install: the kept status says nothing new until a fresh refresh.
     std::fs::write(levels.join(".fake-install.txt"), "m1\nm2\nbroken\nm3\n").unwrap();
     assert_eq!(m.map_status("heat3d-a", false).await.games[0].counts.new, 1, "kept");

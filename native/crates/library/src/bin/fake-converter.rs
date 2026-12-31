@@ -13,6 +13,19 @@ use std::io::Write;
 
 use heat3d_library::testkit::{container, whole, Flaw};
 
+/// This program's Windows priority class (0 elsewhere).
+#[allow(unsafe_code)]
+fn priority() -> u32 {
+    #[cfg(windows)]
+    // SAFETY: plain calls on this program itself.
+    return unsafe {
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetPriorityClass};
+        GetPriorityClass(GetCurrentProcess())
+    };
+    #[cfg(not(windows))]
+    0
+}
+
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let out_of = |args: &[String]| args.iter().position(|a| a == "-o").and_then(|i| args.get(i + 1)).cloned().unwrap_or_else(|| ".".into());
@@ -26,6 +39,7 @@ fn main() {
             let out = std::path::PathBuf::from(out_of(&args));
             let name = input.file_name().unwrap().to_string_lossy().to_lowercase();
             println!("reading {}", input.display());
+            println!("priority {}", priority());
             if name.contains("latin") {
                 // As a program that writes the system's own code page, and much after it.
                 std::io::stdout().write_all(b"wrote C:\\Users\\M\xfcller\n").unwrap();
