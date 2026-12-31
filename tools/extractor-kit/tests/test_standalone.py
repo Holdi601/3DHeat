@@ -1041,3 +1041,29 @@ def test_a_big_sources_hash_is_kept_across_runs(tmp_path, monkeypatch):
     M.sha256(small)
     M.sha256(small)
     assert len(calls) == 3  # small files: in this run only
+
+
+def test_where_the_matches_go_chosen_before_stays_and_works_without_a_library(tmp_path, monkeypatch):
+    """The folder a task ran with last time wins over the default; the default follows the user's library, and without
+    one (the tool used on its own) it is a folder in the 3DHeat data folder."""
+    pytest.importorskip("tkinter")
+    from types import SimpleNamespace
+
+    gui = importlib.import_module(f"{PKG}.app.gui")
+    window = next(c for c in vars(gui).values() if isinstance(c, type) and "_task_values" in vars(c))
+    task = app_spec.Task("t", "Convert", [app_spec.Input("out", "Where the matches go", "folder",
+                                                         default=lambda levels: str(app_paths.converted_dir("cs2")))],
+                         lambda v, levels: [])
+    me = SimpleNamespace(spec=SimpleNamespace(id="heat3d-fake"), levels_var=SimpleNamespace(get=lambda: str(tmp_path)))
+    out = lambda: Path(window._task_values(me, task)["out"])  # noqa: E731
+
+    monkeypatch.delenv("HEAT3D_LEVELS")
+    assert out() == app_paths.data_dir() / "converted" / "cs2"
+
+    settings = app_paths.data_dir() / "library" / "settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(json.dumps({"root": str(tmp_path / "L"), "outputDir": str(tmp_path / "L" / "Matches")}), encoding="utf-8")
+    assert out() == tmp_path / "L" / "Matches" / "Counter-Strike 2"
+
+    app_spec.save_settings("heat3d-fake", {"tasks": {"t": {"out": str(tmp_path / "mine")}}})
+    assert out() == tmp_path / "mine"
