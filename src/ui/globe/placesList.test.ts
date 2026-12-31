@@ -15,3 +15,13 @@ describe('the World map places list (R3-5)', () => {
     expect(placesOf(['FR'], [tally(0)])).toEqual([]);
   });
 });
+
+describe('the empty Places part (DESIGN.md RA-10)', () => {
+  it('says what to open and has the button for it, not a page that loads nothing', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('./GlobePlaces.tsx', import.meta.url), 'utf8');
+    expect(src).toContain('data-testid="globe-places-open"');
+    const en = JSON.parse(readFileSync(new URL('../../i18n/locales/en/globeData.json', import.meta.url), 'utf8')) as Record<string, string>;
+    expect(en['globe.places.empty']).not.toMatch(/Display/);
+  });
+});

@@ -3,6 +3,7 @@ import { int, t, useLang } from '../../i18n';
 import { globeData } from '../../globe/dataClient';
 import { useGlobeLayers } from '../../globe/layerStore';
 import { Section } from '../controls';
+import { openData } from '../panels/OpenData';
 import { flyToRegion, useRegions } from './GlobeCountries';
 import { placesOf, type DataPlace } from './placesList';
 
@@ -37,7 +38,13 @@ export function GlobePlaces() {
   return (
     <Section title={t('globe.places.title')} defaultOpen>
       {!data ? (
-        <p className="hint">{t('globe.places.empty')}</p>
+        <>
+          {/* DESIGN.md RA-10: what to do, and the button to do it; no page that loads nothing. */}
+          <p className="hint">{t('globe.places.empty')}</p>
+          <button type="button" data-usage="globe:placesOpen" data-testid="globe-places-open" onClick={() => void openData(false)}>
+            {t('app.empty.start.openFiles')}
+          </button>
+        </>
       ) : (
         <div className="globe-regions globe-ranks" data-testid="globe-places">
           <ul>

@@ -281,7 +281,7 @@
   "globe.total.share": "der Summe",
   "globe.values.stepsRank": "Die Farben gehen nach Rang: Jede Farbstufe deckt gleich viel Land.",
   "globe.places.title": "Orte in den Daten",
-  "globe.places.empty": "Lade Daten unter Anzeige: ihre Orte stehen dann hier, die meisten Zeilen zuerst, und ein Klick fliegt hin.",
+  "globe.places.empty": "Öffne Matches mit echten Positionen auf der Erde: ihre Orte stehen dann hier.",
   "globe.places.none": "Keine der Zeilen, die die Filter behalten, liegt in einem Land.",
   "globe.places.outside": "{n} Zeilen liegen außerhalb jedes Landes (auf See oder neben den Umrissen).",
   "globe.units.title": "Deine Aufnahme auf der Erde",
