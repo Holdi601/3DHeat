@@ -16,7 +16,6 @@ import {
   kindFill,
   moduleStateAt,
   moduleTracks,
-  partWords,
   summarise,
   type DamageEvent,
   type DamageKind,
@@ -24,6 +23,8 @@ import {
   type DamageNote,
   type ModuleTrack,
 } from '../../damage/model';
+import { partLabel, partList } from '../../damage/partName';
+import { backTogether, disabledOf, outagesFor, type Outage } from '../../damage/repairs';
 import { platesOf, platesVersion } from '../../vehicle/plates';
 import { figureOfVehicle } from '../../vehicle/scene';
 import { packGameOf } from '../../figures/figurepack';
@@ -35,7 +36,8 @@ import { BodyFigure } from './BodyFigure';
 /**
  * The damage overview of a unit picked in Match replay: how much it took and
  * of what kind, on which part, from whom and with what; its modules at the
- * playhead; a timeline and a list of every event, a click jumps there. The
+ * playhead; what was knocked out, for how long, and when it worked again;
+ * a timeline and a list of every event, a click jumps there. The
  * same for the damage it dealt, and for every unit of its type over all the
  * loaded matches. Damage over time (fire, flooding, bleeding) is striped
  * everywhere, so it never reads as a hit. What the recording does not carry
@@ -142,6 +144,8 @@ function DamageBody({ unitKey }: { unitKey: string }) {
 export interface DamageViewData {
   events: DamageEvent[];
   notes: DamageNote[];
+  /** The parts knocked out on them, and until when (damage taken only). */
+  outages: Outage[];
   /** The persons whose damage this is (the unit's, or every unit of its type). */
   persons: number[];
   typeName: string;
@@ -177,6 +181,7 @@ export function viewOf(log: DamageLog, unit: Pick<Unit, 'persons' | 'spans'>, si
   const notes: DamageNote[] = [];
   if (side === 'taken') for (const p of persons) for (const i of log.notesBy.get(p) ?? []) notes.push(log.notes[i]);
   notes.sort((a, b) => a.time - b.time);
+  const outages = side === 'taken' ? persons.flatMap((p) => outagesFor(log, p)).sort((a, b) => a.t0 - b.t0) : [];
   let t0 = Infinity;
   let t1 = -Infinity;
   for (const [a, b] of unit.spans) {
@@ -188,7 +193,7 @@ export function viewOf(log: DamageLog, unit: Pick<Unit, 'persons' | 'spans'>, si
     t1 = Math.max(t1, e.end ?? e.time);
   }
   if (!Number.isFinite(t0)) [t0, t1] = [0, 1];
-  return { events, notes, persons, typeName: type ? prettyVehicle(type) : '', typeCount: sameType.size, t0, t1: Math.max(t1, t0 + 1) };
+  return { events, notes, outages, persons, typeName: type ? prettyVehicle(type) : '', typeCount: sameType.size, t0, t1: Math.max(t1, t0 + 1) };
 }
 
 function unitName(index: UnitIndex | null, person: number): string {
@@ -222,7 +227,7 @@ function DamageView({
   const missing = COVERAGE_KEYS.filter((k) => !log.has[k]);
   const missingLine = missing.length > 0 && <div className="dmg-missing">{t('damage.missing', { what: missing.map((k) => t(`damage.cov.${k}`)).join(', ') })}</div>;
 
-  if (!view.events.length && !view.notes.length) {
+  if (!view.events.length && !view.notes.length && !view.outages.length) {
     return (
       <div className="dmg-body">
         {missingLine}
@@ -281,10 +286,10 @@ function DamageView({
               // A person's: the small figure beside the list, each part in the colour of the damage it took.
               <div className="dmg-body-row">
                 <BodyFigure shares={body} />
-                <Bars rows={sum.byPart.slice(0, 8).map((p) => ({ key: p.key, label: p.key ? partWords(p.key) : t('damage.unknownPart'), kinds: p.kinds, value: measure(p), count: p.count, amount: p.amount }))} />
+                <Bars rows={sum.byPart.slice(0, 8).map((p) => ({ key: p.key, label: p.key ? partLabel(p.key) : t('damage.unknownPart'), kinds: p.kinds, value: measure(p), count: p.count, amount: p.amount }))} />
               </div>
             ) : (
-              <Bars rows={sum.byPart.slice(0, 8).map((p) => ({ key: p.key, label: p.key ? partWords(p.key) : t('damage.unknownPart'), kinds: p.kinds, value: measure(p), count: p.count, amount: p.amount }))} />
+              <Bars rows={sum.byPart.slice(0, 8).map((p) => ({ key: p.key, label: p.key ? partLabel(p.key) : t('damage.unknownPart'), kinds: p.kinds, value: measure(p), count: p.count, amount: p.amount }))} />
             ))(bodyShares(sum.byPart.map((p) => ({ key: p.key, value: measure(p), count: p.count, amount: p.amount }))))}
         </Section>
       )}
@@ -321,12 +326,14 @@ function DamageView({
 
       {side === 'taken' && ui.scope === 'unit' && <Modules log={log} unit={unit} now={now} />}
 
+      {side === 'taken' && ui.scope === 'unit' && <Repairs log={log} view={view} now={now} seek={seek} />}
+
       <Section title={t('damage.timeline')}>
         <Timeline view={view} events={shown} now={now} seek={seek} />
       </Section>
 
       <Section title={t('damage.list')} open={false}>
-        <EventRows events={shown} notes={view.notes} side={side} seek={seek} nameOf={nameOf} now={Math.floor(now)} />
+        <EventRows log={log} persons={view.persons} events={shown} notes={view.notes} side={side} seek={seek} nameOf={nameOf} now={Math.floor(now)} />
       </Section>
     </div>
   );
@@ -413,7 +420,7 @@ function Modules({ log, unit, now }: { log: DamageLog; unit: Unit; now: number }
               const s = moduleStateAt(m, now);
               return (
                 <span key={m.id} className={`dmg-mod st-${s}`} title={`${m.id} · ${t(`damage.state.${s}`)}`}>
-                  {partWords(m.id)}
+                  {partLabel(m.id)}
                 </span>
               );
             })}
@@ -425,9 +432,67 @@ function Modules({ log, unit, now }: { log: DamageLog; unit: Unit; now: number }
   );
 }
 
-/** Hits as ticks, damage over time as striped bars, deaths as crosses, the playhead as a line. Click: jump there. */
+/** How an outage ended: how long it lasted where the part worked again, else what ended it. */
+function lasted(o: Pick<Outage, 'ended' | 't0' | 'until'>): string {
+  const s = Math.max(0, o.until - o.t0);
+  return o.ended === 'repaired' ? t('damage.out.for', { s: s < 10 ? s.toFixed(1) : Math.round(s) }) : t(o.ended === 'death' ? 'damage.out.untilDeath' : 'damage.out.open');
+}
+
+/**
+ * What was knocked out and when it worked again: first the times the vehicle could not drive or shoot, then each part.
+ * A file that does not follow this unit's parts says so, and why; it never reads as "nothing was repaired".
+ */
+function Repairs({ log, view, now, seek }: { log: DamageLog; view: DamageViewData; now: number; seek: (t: number) => void }) {
+  const disabled = useMemo(() => disabledOf(view.outages), [view.outages]);
+  // Only the games whose files can say it (World of Warships and War Thunder).
+  if (log.game !== 'warthunder' && log.game !== 'wows') return null;
+  const followed = view.persons.some((p) => log.followed.has(p));
+  if (!followed) return <Section title={t('damage.out.title')}><div className="dmg-hint">{t(log.partStates ? 'damage.out.notFollowed' : 'damage.out.old')}</div></Section>;
+  const line = (key: string, o: Pick<Outage, 'ended' | 't0' | 'until'>, what: string, parts: string, strong: boolean) => (
+    <button key={key} className={`dmg-line${o.t0 > now ? ' later' : ''}`} onClick={() => seek(o.t0)} title={t('damage.jump')}>
+      <span className="dmg-t">{clock(o.t0)}</span>
+      {strong ? <b>{what}</b> : <span className="dmg-part">{what}</span>}
+      <span className={o.ended === 'repaired' ? 'dmg-back' : 'dmg-res bad'}>{lasted(o)}</span>
+      {o.ended === 'repaired' && <span className="dmg-w">{t('damage.until', { t: clock(o.until) })}</span>}
+      {parts && <span className="dmg-w">{parts}</span>}
+    </button>
+  );
+  return (
+    <Section title={t('damage.out.title')}>
+      {view.outages.length === 0 ? (
+        <div className="dmg-hint">{t('damage.out.none')}</div>
+      ) : (
+        <div className="dmg-list">
+          {disabled.map((x, i) => line(`d${i}`, { ended: x.ended, t0: x.t0, until: x.t1 }, t(`damage.out.could.${x.what}`), partList(x.parts), true))}
+          {gather(view.outages).map((g, i) => line(`o${i}`, g, partList(g.ids), '', false))}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+/** Outages of the same moments as one line: a crew of four lost to one shell, an aircraft made whole on its airfield. */
+export function gather(outages: readonly Outage[]): { t0: number; until: number; ended: Outage['ended']; ids: string[] }[] {
+  const out: { t0: number; until: number; ended: Outage['ended']; ids: string[] }[] = [];
+  const by = new Map<string, (typeof out)[number]>();
+  for (const o of outages) {
+    const k = `${o.person}|${o.life}|${o.t0.toFixed(1)}|${o.until.toFixed(1)}|${o.ended}`;
+    const g = by.get(k);
+    if (g) g.ids.push(o.id);
+    else {
+      const n = { t0: o.t0, until: o.until, ended: o.ended, ids: [o.id] };
+      by.set(k, n);
+      out.push(n);
+    }
+  }
+  return out;
+}
+
+/** Hits as ticks, damage over time as striped bars, deaths as crosses, parts knocked out as bars under them that end green where they worked again, the playhead as a line. Click: jump there. */
 function Timeline({ view, events, now, seek }: { view: DamageViewData; events: DamageEvent[]; now: number; seek: (t: number) => void }) {
   const W = 340;
+  // The lane of parts knocked out only where there are any.
+  const H = view.outages.length || view.notes.some((n) => n.what === 'repair') ? 44 : 34;
   const span = view.t1 - view.t0;
   const x = (time: number) => ((time - view.t0) / span) * W;
   // The marks drawn once per list; only the playhead line moves as the replay plays.
@@ -451,6 +516,17 @@ function Timeline({ view, events, now, seek }: { view: DamageViewData; events: D
               ✕
             </text>
           ))}
+        {view.notes
+          .filter((n) => n.what === 'repair')
+          .map((n, i) => (
+            <rect key={`r${i}`} x={x(n.time) - 1} y={34} width={3} height={8} className="dmg-tl-back" />
+          ))}
+        {view.outages.map((o, i) => (
+          <g key={`o${i}`}>
+            <rect x={x(o.t0)} y={35} width={Math.max(1.5, x(o.until) - x(o.t0))} height={6} className="dmg-tl-out" />
+            {o.t1 !== null && <rect x={x(o.t1) - 1} y={34} width={2} height={8} className="dmg-tl-back" />}
+          </g>
+        ))}
       </>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -459,7 +535,8 @@ function Timeline({ view, events, now, seek }: { view: DamageViewData; events: D
   return (
     <svg
       className="dmg-timeline"
-      viewBox={`0 0 ${W} 34`}
+      viewBox={`0 0 ${W} ${H}`}
+      style={{ height: H }}
       preserveAspectRatio="none"
       onClick={(ev) => {
         const r = (ev.currentTarget as SVGSVGElement).getBoundingClientRect();
@@ -475,17 +552,19 @@ function Timeline({ view, events, now, seek }: { view: DamageViewData; events: D
           </pattern>
         ))}
       </defs>
-      <rect x="0" y="0" width={W} height="34" className="dmg-tl-bg" />
+      <rect x="0" y="0" width={W} height={H} className="dmg-tl-bg" />
       {marks}
-      <line x1={x(now)} x2={x(now)} y1={0} y2={34} className="dmg-tl-now" />
+      <line x1={x(now)} x2={x(now)} y1={0} y2={H} className="dmg-tl-now" />
     </svg>
   );
 }
 
 /** Every event as a line; drawn again once a second at most as the replay plays (`now` in whole seconds). */
-const EventRows = memo(EventLines, (a, b) => a.events === b.events && a.notes === b.notes && a.side === b.side && a.now === b.now);
+const EventRows = memo(EventLines, (a, b) => a.log === b.log && a.persons === b.persons && a.events === b.events && a.notes === b.notes && a.side === b.side && a.now === b.now);
 
 function EventLines({
+  log,
+  persons,
   events,
   notes,
   side,
@@ -493,6 +572,8 @@ function EventLines({
   nameOf,
   now,
 }: {
+  log: DamageLog;
+  persons: number[];
   events: DamageEvent[];
   notes: DamageNote[];
   side: 'taken' | 'dealt';
@@ -500,20 +581,35 @@ function EventLines({
   nameOf: (person: number, raw: string, vehicle: string) => string;
   now: number;
 }) {
-  type Line = { time: number; e?: DamageEvent; n?: DamageNote };
-  const lines: Line[] = useMemo(() => [...events.map((e) => ({ time: e.time, e })), ...notes.map((n) => ({ time: n.time, n }))].sort((a, b) => a.time - b.time), [events, notes]);
+  type Line = { time: number; e?: DamageEvent; n?: DamageNote; back?: string[] };
+  const lines: Line[] = useMemo(() => {
+    // Parts that worked again, those of one moment on one line; an aircraft made whole has its own line for it.
+    const back = side === 'taken' ? persons.flatMap((p) => backTogether((log.moduleRowsBy.get(p) ?? []).map((i) => log.moduleRows[i]))) : [];
+    return [
+      ...events.map((e) => ({ time: e.time, e })),
+      ...notes.map((n) => ({ time: n.time, n })),
+      ...back.map((b) => ({ time: b.time, back: b.parts.map((p) => p.id) })),
+    ].sort((a, b) => a.time - b.time);
+  }, [log, persons, events, notes, side]);
   // Long lists: 400 lines round the playhead.
   const at = Math.max(0, lines.findIndex((l) => l.time > now) - 200);
   const shown = lines.length > 400 ? lines.slice(at, at + 400) : lines;
   return (
     <div className="dmg-list">
       {shown.map((l, i) => {
+        if (l.back)
+          return (
+            <button key={`b${i}`} className={`dmg-line${l.time > now ? ' later' : ''}`} onClick={() => seek(l.time)} title={t('damage.jump')}>
+              <span className="dmg-t">{clock(l.time)}</span>
+              <span className="dmg-back">{t('damage.out.back', { parts: partList(l.back, 8) })}</span>
+            </button>
+          );
         if (l.n) {
           const n = l.n;
           return (
             <button key={`n${i}`} className="dmg-line dmg-note" onClick={() => seek(n.time)} title={t('damage.jump')}>
               <span className="dmg-t">{clock(n.time)}</span>
-              <b>{t(`damage.note.${n.what}`)}</b>
+              <b className={n.what === 'repair' ? 'dmg-back' : undefined} title={n.what === 'repair' ? t('damage.note.repairTitle') : undefined}>{t(`damage.note.${n.what}`)}</b>
               {n.by && <span>{t('damage.note.by', { who: nameOf(-1, n.by, '') })}</span>}
               {n.weapon && <span className="dmg-w">{prettyVehicle(n.weapon)}</span>}
             </button>
@@ -540,9 +636,15 @@ function EventLines({
               </span>
             )}
             {(e.ammo || e.weapon) && <span className="dmg-w">{prettyVehicle(e.ammo || e.weapon)}</span>}
-            {e.part && <span className="dmg-part">{partWords(e.part)}</span>}
-            {e.destroyed.length > 0 && <span className="dmg-res bad">{e.destroyed.map(partWords).join(', ')} ✕</span>}
-            {e.damaged.length > 0 && <span className="dmg-res">{e.damaged.map(partWords).join(', ')}</span>}
+            {e.part && <span className="dmg-part">{partLabel(e.part)}</span>}
+            {e.knockedOut.length > 0 && (
+              <span className="dmg-res bad">
+                {partList(e.knockedOut, 6)} ({t('damage.state.out')})
+              </span>
+            )}
+            {e.destroyed.length > 0 && <span className="dmg-res bad">{partList(e.destroyed, 6)} ✕</span>}
+            {e.damaged.length > 0 && <span className="dmg-res">{partList(e.damaged, 6)}</span>}
+            {e.partsKnown && !e.damaged.length && !e.knockedOut.length && !e.destroyed.length && e.result !== 'none' && <span className="dmg-w">{t('damage.partsNone')}</span>}
             {e.crew !== null && e.crew > 0 && <span className="dmg-res">{t('damage.crew', { n: e.crew })}</span>}
             {result && <span className={`dmg-res${e.result === 'kill' ? ' bad' : ''}`}>{result}</span>}
             {!e.kindRecorded && (

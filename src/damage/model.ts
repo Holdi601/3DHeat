@@ -136,6 +136,10 @@ export interface DamageEvent {
   /** Modules this damaged and destroyed (the game's ids). */
   damaged: string[];
   destroyed: string[];
+  /** Parts it knocked out that may be repaired or replaced again (their health 0). */
+  knockedOut: string[];
+  /** The data follows every part of the unit: with nothing damaged, the hit is known to have damaged no part. */
+  partsKnown: boolean;
   /** Crew members hurt, where the data says. */
   crew: number | null;
   /** Hit points taken (a span: in all), null where the data does not say. */
@@ -193,6 +197,10 @@ export interface DamageLog {
   /** Which game the rows look like ('' not one we know). */
   game: string;
   has: Coverage;
+  /** The units whose parts' state the file follows: which came back, and when, is known of these. */
+  followed: Set<number>;
+  /** The file has the column that says a part's state (`moduleState`): older War Thunder tables do not. */
+  partStates: boolean;
 }
 
 export const EMPTY_LOG: DamageLog = {
@@ -206,6 +214,8 @@ export const EMPTY_LOG: DamageLog = {
   moduleRowsBy: new Map(),
   game: '',
   has: { amount: false, part: false, attacker: false, weapon: false, modules: false, overTime: false, health: false, point: false },
+  followed: new Set(),
+  partStates: false,
 };
 
 /* ---------------- colours: panel, legend, marks agree ---------------- */
@@ -283,6 +293,8 @@ export interface ModuleRow {
   state: ModuleState;
   /** Its health after, 0..1, where the data says. */
   health: number | null;
+  /** Who did it, '' not known. */
+  by: string;
   row: number;
 }
 
@@ -314,8 +326,19 @@ const GROUP_RULES: [RegExp, ModuleGroup][] = [
   [/wing|fuse|tail|hull|body|superstructure|citadel|bow|stern|casemate|deck|structure|armor|armour|cockpit/i, 'structure'],
 ];
 
+/** War Thunder's part names (`..._dm`), by how they begin: `ammo_body_01_dm` is ammunition, not a body. */
+const DM_GROUPS: [RegExp, ModuleGroup][] = [
+  [/^(driver_controls|track|wheel|gear)/, 'mobility'],
+  [/^(commander_panoramic|optic|radio_station|electronic|fire_control|power_system|antenna|aps_|apu|countermeasure)/, 'other'],
+  [/^ammo/, 'ammo'],
+  [/^(fuel_tank|tank)/, 'fuel'],
+  [/^(drive_turret|turret_hydraulics|gun_|cannon|autoloader|m?gun\d*_dm)/, 'weapon'],
+  [/^(wingcontrol|tailcontrol|cockpit_countrol|stab|fin)/, 'control'],
+];
+
 /** A module id's group, from its words. */
 export function moduleGroup(id: string): ModuleGroup {
+  if (/_dm$/i.test(id)) for (const [re, g] of DM_GROUPS) if (re.test(id)) return g;
   for (const [re, g] of GROUP_RULES) if (re.test(id)) return g;
   return 'other';
 }
@@ -347,6 +370,7 @@ export function moduleTracks(log: Pick<DamageLog, 'events'>, eventIdx: readonly 
   for (const i of eventIdx) {
     const e = log.events[i];
     for (const id of e.damaged) track(id).changes.push({ time: e.time, state: 'damaged', event: i });
+    for (const id of e.knockedOut) track(id).changes.push({ time: e.time, state: 'out', event: i });
     for (const id of e.destroyed) track(id).changes.push({ time: e.time, state: 'destroyed', event: i });
     if (isOverTime(e.kind) && e.kind !== 'bleed' && e.part) {
       const t = track(e.part);

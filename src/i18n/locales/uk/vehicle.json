@@ -188,5 +188,18 @@
   "vehicle.shipPart.casemate": "Casemate",
   "vehicle.shipPart.turret": "Turret",
   "vehicle.look.heatByDamage": "Heat by damage",
-  "vehicle.look.heatByDamageTitle": "Colour the hull by the damage the hits did, not by how many there were. Hits whose damage is not known add nothing."
+  "vehicle.look.heatByDamageTitle": "Colour the hull by the damage the hits did, not by how many there were. Hits whose damage is not known add nothing.",
+  "vehicle.card.speed": "Speed at the hit",
+  "vehicle.card.speedRecorded": "{v} m/s (recorded)",
+  "vehicle.card.speedMeasured": "{v} m/s (measured from its path)",
+  "vehicle.card.speedNone": "not recorded for this hit",
+  "vehicle.card.crewOut": "Crew knocked out",
+  "vehicle.card.crewHurt": "Crew hurt",
+  "vehicle.card.left": "{v} % left",
+  "vehicle.card.partsOut": "Parts knocked out",
+  "vehicle.card.partsHurt": "Parts damaged",
+  "vehicle.card.partsAny": "Parts and crew",
+  "vehicle.card.partsNone": "nothing damaged",
+  "vehicle.card.partsNoneOut": "nothing knocked out",
+  "vehicle.card.partsUnknown": "not in this file"
 }

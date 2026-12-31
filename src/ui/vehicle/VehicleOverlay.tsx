@@ -183,8 +183,9 @@ function HitCard({ hit, dataset }: { hit: VehicleHit; dataset: Dataset }) {
   if (region) rows.push([t('vehicle.card.region'), t(`vehicle.region.${region}`)]);
   if (hit.exit) rows.push([t('vehicle.card.path'), t('vehicle.card.pathLength', { m: num(Math.hypot(hit.exit[0] - hit.local![0], hit.exit[1] - hit.local![1], hit.exit[2] - hit.local![2]), 2) })]);
   if (hit.dir) rows.push([t('vehicle.card.from'), t(`vehicle.sector.${sectorOf(hit.dir)}`)]);
-  if (hit.modules > 0) rows.push([t('vehicle.card.modules'), int(hit.modules)]);
-  if (hit.code) rows.push([t('vehicle.card.code'), hit.code]);
+  if (hit.modules > 0 && !hit.parts?.length) rows.push([t('vehicle.card.modules'), int(hit.modules)]);
+  // A bare number means nothing to a reader: only a code that is a word (or a distance) is said.
+  if (hit.code && !/^-?\d+$/.test(hit.code)) rows.push([t('vehicle.card.code'), hit.code]);
   if (hit.toDeath !== null) rows.push([t('vehicle.card.toDeath'), t('vehicle.card.seconds', { s: num(hit.toDeath, 1) })]);
   if (hit.share !== null) rows.push([t('vehicle.card.share'), `${num(hit.share * 100, 0)} %`]);
   const outcome: Outcome = hit.outcome;

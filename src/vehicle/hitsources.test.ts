@@ -233,6 +233,9 @@ describe('Tacview hits', () => {
     expect(h.killingShot).toBe(true);
     expect(h.outcome).toBe('kill');
     expect(h.damage).toBeCloseTo(60);
+    // The file has no speed of its own: measured from where the missile was, and said so.
+    expect(h.speedBasis).toBe('measured');
+    expect(h.speed!).toBeGreaterThan(0);
     // The missile ended ~11 m short of the MiG along its own way: behind it (the MiG heads east, the missile came from the west).
     expect(h.local).not.toBeNull();
     expect(h.local![0]).toBeLessThan(-5);

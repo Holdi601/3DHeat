@@ -59,6 +59,27 @@ export function isAcmiData(d: Dataset): boolean {
   return !!d.personId && !!attr(d, 'EventObjects') && !!attr(d, 'Type') && !!attr(d, 'Event');
 }
 
+/** Seconds before a weapon's end over which its speed is measured: long enough that rounded places do not tell. */
+const SPEED_SPAN = 0.4;
+
+/**
+ * A weapon's speed over its last samples, m/s (`k` data units a metre): the way flown over the last `SPEED_SPAN` s, or
+ * the last two places where they lie farther apart. The sample that removes it repeats its last place, so the time is
+ * that of the last place it moved to. NaN where it has fewer than two.
+ */
+export function speedBefore(rows: ArrayLike<number>, start: number, end: number, time: ArrayLike<number>, d: Pick<Dataset, 'px' | 'py' | 'pz'>, k: number): number {
+  let b = end;
+  const same = (i: number, j: number) => d.px[rows[i]] === d.px[rows[j]] && d.py[rows[i]] === d.py[rows[j]] && d.pz[rows[i]] === d.pz[rows[j]];
+  while (b > start && same(b, b - 1)) b--;
+  let a = b - 1;
+  if (a < start) return NaN;
+  while (a > start && time[rows[b]] - time[rows[a]] < SPEED_SPAN) a--;
+  const dt = time[rows[b]] - time[rows[a]];
+  let way = 0;
+  for (let i = a + 1; i <= b; i++) way += Math.hypot(d.px[rows[i]] - d.px[rows[i - 1]], d.py[rows[i]] - d.py[rows[i - 1]], d.pz[rows[i]] - d.pz[rows[i - 1]]);
+  return dt > 1e-3 && way > 0 ? way / k / dt : NaN;
+}
+
 interface Track {
   person: number;
   id: string;
@@ -256,6 +277,11 @@ export function* acmiHitsSteps(d: Dataset): Generator<void, { hits: VehicleHit[]
       const v = toBody(row, [at[0] - d.px[prev], at[1] - d.py[prev], at[2] - d.pz[prev]], 1);
       const n = v ? Math.hypot(v[0], v[1], v[2]) : 0;
       if (v && n > 1e-9) h.dir = [v[0] / n, v[1] / n, v[2] / n];
+      const speed = speedBefore(rows.rows, rows.start[w.person], endIndex, time, d, k);
+      if (speed > 0) {
+        h.speed = speed;
+        h.speedBasis = 'measured';
+      }
     }
     h.code = `${Math.round(bd / k)} m`;
     hits.push(h);

@@ -423,6 +423,8 @@ describe('what each hit did', () => {
     ]);
     const set = hitsFromDataset(d);
     expect(set.source).toBe('wows');
+    // Neither the shell's speed nor what it broke is in the file: called missing, not left out.
+    expect([set.hits[0].speedBasis, set.hits[0].partsBasis]).toEqual(['none', 'none']);
     expect(set.hits).toHaveLength(1);
     expect(set.hits[0]).toMatchObject({ vehicle: 'PJSB018', victim: 'Target', shooter: 'Gunner', code: '99', outcome: 'hit' });
   });

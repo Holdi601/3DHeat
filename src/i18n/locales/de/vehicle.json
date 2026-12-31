@@ -212,5 +212,18 @@
   "vehicle.shipPart.casemate": "Kasematte",
   "vehicle.shipPart.turret": "Turm",
   "vehicle.look.heatByDamage": "Heatmap nach Schaden",
-  "vehicle.look.heatByDamageTitle": "Den Rumpf nach dem Schaden der Treffer färben, nicht nach ihrer Anzahl. Treffer mit unbekanntem Schaden zählen nicht."
+  "vehicle.look.heatByDamageTitle": "Den Rumpf nach dem Schaden der Treffer färben, nicht nach ihrer Anzahl. Treffer mit unbekanntem Schaden zählen nicht.",
+  "vehicle.card.speed": "Tempo beim Treffer",
+  "vehicle.card.speedRecorded": "{v} m/s (aufgezeichnet)",
+  "vehicle.card.speedMeasured": "{v} m/s (aus der Flugbahn gemessen)",
+  "vehicle.card.speedNone": "für diesen Treffer nicht aufgezeichnet",
+  "vehicle.card.crewOut": "Besatzung ausgefallen",
+  "vehicle.card.crewHurt": "Besatzung verletzt",
+  "vehicle.card.left": "noch {v} %",
+  "vehicle.card.partsOut": "Teile ausgefallen",
+  "vehicle.card.partsHurt": "Teile beschädigt",
+  "vehicle.card.partsAny": "Teile und Besatzung",
+  "vehicle.card.partsNone": "nichts beschädigt",
+  "vehicle.card.partsNoneOut": "nichts ausgefallen",
+  "vehicle.card.partsUnknown": "nicht in dieser Datei"
 }

@@ -232,6 +232,12 @@
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
+.dmg-tl-out {
+  fill: rgba(240, 120, 40, 0.7);
+}
+.dmg-tl-back {
+  fill: #5fd38a;
+}
 .dmg-tl-death {
   fill: #ff5a5a;
   font-size: 12px;
@@ -286,6 +292,10 @@
 }
 .dmg-res.bad {
   color: #ff6b6b;
+}
+.dmg-back,
+.dmg-note b.dmg-back {
+  color: #5fd38a;
 }
 .dmg-derived {
   font-style: italic;

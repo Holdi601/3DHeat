@@ -369,6 +369,15 @@
   border-left: 3px solid rgb(255, 130, 20);
   border-image: linear-gradient(rgb(255, 130, 20), rgb(40, 120, 255)) 1;
 }
+.unit-card .uc-parts:empty {
+  display: none;
+}
+.unit-card .uc-parts {
+  margin-bottom: 3px;
+  padding-left: 6px;
+  border-left: 3px solid rgb(240, 120, 40);
+  white-space: pre-line;
+}
 .unit-card .uc-look {
   display: flex;
   align-items: center;

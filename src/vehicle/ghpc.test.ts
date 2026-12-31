@@ -111,6 +111,12 @@ describe('a Gunner, HEAT, PC! recorder file', () => {
     expect(pen.ammoType).toBe('APFSDS');
     expect(pen.ammoName).toBe('M774 APFSDS-T');
     expect(pen.distance).toBeCloseTo(760, 0);
+    // How fast it struck and what it knocked out, from the recorder's own rows; the ricochet knocked out nothing.
+    expect(pen.speed).toBeCloseTo(1475, 0);
+    expect(pen.speedBasis).toBe('recorded');
+    expect(pen.parts!.map((p) => [p.name, p.out, p.crew])).toEqual([['gunner', true, true], ['main gun breech', true, false]]);
+    expect(hits[0].parts).toEqual([]);
+    expect(hits[0].partsBasis).toBe('out');
     // A round into the ground hit no vehicle.
     expect(set.hits.some((h) => h.shooter === 'Red 2')).toBe(false);
   });

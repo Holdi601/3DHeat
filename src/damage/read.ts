@@ -12,6 +12,11 @@
  *                  damaged / destroyed, crew hurt, round; `fire_on`/`fire_off`
  *                  on the burning unit with the part; `hit_critical`,
  *                  `hit_severe`; `death` with the killer's weapon; `bailout`.
+ *                  From converter 0.13 the health left of each part
+ *                  (`damagedHealth`), and `module` rows when a part was
+ *                  knocked out or worked again (`partName`, `partHealth`).
+ *                  `repair`: an aircraft made whole on an airfield; older
+ *                  tables have one at every spawn too, which is no repair.
  *                  No hit points: War Thunder has none.
  *   DCS (Tacview)  `damage` - the damaged unit's row: `Shooter`, `Weapon`,
  *                  `WeaponType`, the point; `death`, `crash`, `eject`. No
@@ -79,6 +84,19 @@ function text(d: Dataset, ...names: string[]): Text {
   return (r) => (Number.isFinite(at(r)) ? String(at(r)) : '');
 }
 
+/** The first of these columns that says something on the row. */
+function firstText(d: Dataset, ...names: string[]): Text {
+  const cols = names.filter((n) => find(d, [n])).map((n) => text(d, n));
+  if (cols.length < 2) return cols[0] ?? (() => '');
+  return (r) => {
+    for (const c of cols) {
+      const v = c(r);
+      if (v) return v;
+    }
+    return '';
+  };
+}
+
 const NONE: Num = () => NaN;
 function num(d: Dataset, ...names: string[]): Num {
   const a = find(d, names);
@@ -106,7 +124,14 @@ const FLOOD_OFF = /^(flood_off|flooding_off|flood_out|leak_off)$/i;
 const BLEED_ON = /^(bleed_on|bleeding|bleed_start)$/i;
 const BLEED_OFF = /^(bleed_off|bleed_stop|bandaged)$/i;
 const MODULE = /^module_destroyed$/i;
-/** A module's change of state on the unit's own row (World of Warships): `damagePart`, `moduleState`, `value` its health. */
+/** A crew member lost (Gunner, HEAT, PC!): `crewRole`. */
+const CREW_LOST = /^crew_ko$/i;
+/** The whole unit repaired: an aircraft on its airfield. */
+const REPAIR = /^repair(ed)?$/i;
+/**
+ * A part's change of state on the unit's own row: `moduleState`, the part (`damagePart` in World of Warships, `partName`
+ * in War Thunder) and its health (`partHealth`, else `value`), 0..1.
+ */
 const MODULE_STATE = /^module$/i;
 const MODULE_STATES: readonly ModuleState[] = ['damaged', 'out', 'destroyed', 'repaired'];
 const MARK = /^hit_(critical|severe)$/i;
@@ -151,7 +176,7 @@ const cache = new WeakMap<Dataset, DamageLog>();
 /** The number columns the log is read from: a load may leave them in the files until asked for (`columnWant.ts`). */
 const DAMAGE_COLUMNS: readonly string[] = [
   'crewDamaged', 'damage', 'value', 'health', 'own', 'hitLocalX', 'hitLocalY', 'hitLocalZ', 'fireLocalX', 'fireLocalY',
-  'fireLocalZ', 'floodLocalX', 'floodLocalY', 'floodLocalZ', 'gunId',
+  'fireLocalZ', 'floodLocalX', 'floodLocalY', 'floodLocalZ', 'gunId', 'partHealth',
 ];
 
 /** The dataset's damage log if it has been worked out already, else null (nothing is started). */
@@ -198,9 +223,13 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   const ammoName = text(d, 'ammoName');
   const ammoType = text(d, 'ammoType');
   const outcome = text(d, 'hitOutcome');
-  const partCol = text(d, 'damagePart', 'hitPartName', 'partName', 'hitgroup', 'hitBone', 'hitZone');
+  const partCol = firstText(d, 'damagePart', 'hitPartName', 'partName', 'hitgroup', 'hitBone', 'hitZone', 'plate');
+  const modulePart = firstText(d, 'damagePart', 'partName', 'module');
+  const crewRole = text(d, 'crewRole');
   const damagedCol = text(d, 'damagedParts');
   const destroyedCol = text(d, 'destroyedParts');
+  const leftCol = text(d, 'damagedHealth');
+  const damagedFrom = text(d, 'damagedFrom');
   const crewCol = num(d, 'crewDamaged');
   const amountCol = num(d, 'damage', 'value');
   const healthCol = num(d, 'health');
@@ -212,6 +241,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   const lx = num(d, 'hitLocalX'), ly = num(d, 'hitLocalY'), lz = num(d, 'hitLocalZ');
   const fx = num(d, 'fireLocalX', 'floodLocalX'), fy = num(d, 'fireLocalY', 'floodLocalY'), fz = num(d, 'fireLocalZ', 'floodLocalZ');
   const moduleState = text(d, 'moduleState');
+  const partHealth = num(d, 'partHealth');
   const gunId = num(d, 'gunId');
   // Tacview's converter: the shooter, the unit hit, the weapon's type.
   const acmi = !!find(d, ['Shooter']) && !!find(d, ['Target']);
@@ -263,6 +293,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   const modulesLost: { person: number; life: string; time: number; part: string; row: number }[] = [];
   const open = new Map<string, Raw>();
   const moduleRows: ModuleRow[] = [];
+  const repairs: DamageNote[] = [];
 
   const base = (r: number, kind: DamageKind, kindRecorded: boolean): Raw => ({
     time: tOf(r),
@@ -283,6 +314,8 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
     part: '',
     damaged: [],
     destroyed: [],
+    knockedOut: [],
+    partsKnown: false,
     crew: null,
     amount: null,
     amountShells: 1,
@@ -297,6 +330,16 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   const localAt = (r: number): Vec3 | null => {
     const x = lx(r), y = ly(r), z = lz(r);
     return Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) && (x !== 0 || y !== 0 || z !== 0) ? [x, y, z] : null;
+  };
+  /** The parts a hit's row lists: damaged, knocked out (no health left) and destroyed, and whether that is all of them. */
+  const partsOf = (e: Raw, r: number) => {
+    const names = list(damagedCol(r));
+    const left = leftCol(r).split(',');
+    e.partsKnown = damagedFrom(r) === 'health';
+    e.knockedOut = names.filter((_, i) => left[i]?.trim() === '0');
+    e.damaged = names.filter((_, i) => left[i]?.trim() !== '0');
+    e.destroyed = list(destroyedCol(r)).filter((n) => !e.knockedOut.includes(n));
+    e.crew = fin(crewCol(r));
   };
   const resultOf = (amount: number | null, health: number | null): DamageResult =>
     health !== null && health <= 0 ? 'kill' : amount === null ? 'unknown' : amount > 0 ? 'damage' : 'none';
@@ -363,15 +406,23 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
     }
     if (MODULE_STATE.test(ev)) {
       const st = moduleState(r).toLowerCase() as ModuleState;
-      const part = partCol(r);
+      const part = modulePart(r);
       if (part && MODULE_STATES.includes(st)) {
         const g = gunId(r);
-        moduleRows.push({ time: t, person: p, life: life(r), id: Number.isFinite(g) ? `${part} ${g + 1}` : part, state: st, health: fin(amountCol(r)), row: r });
+        moduleRows.push({ time: t, person: p, life: life(r), id: Number.isFinite(g) ? `${part} ${g + 1}` : part, state: st, health: fin(partHealth(r)) ?? fin(amountCol(r)), by: other(r), row: r });
       }
       continue;
     }
     if (MODULE.test(ev)) {
-      modulesLost.push({ person: p, life: life(r), time: t, part: partCol(r) || weaponCol(r), row: r });
+      modulesLost.push({ person: p, life: life(r), time: t, part: modulePart(r) || weaponCol(r), row: r });
+      continue;
+    }
+    if (CREW_LOST.test(ev)) {
+      modulesLost.push({ person: p, life: life(r), time: t, part: crewRole(r) || 'crew', row: r });
+      continue;
+    }
+    if (REPAIR.test(ev)) {
+      repairs.push({ time: t, what: 'repair', person: p, life: life(r), match: m, by: '', weapon: '', row: r });
       continue;
     }
     const mk = MARK.exec(ev);
@@ -460,14 +511,13 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       e.weapon = w;
       e.ammo = an || (at && !/^(kinetic|explosive)$/i.test(at) ? at : '');
       e.part = partCol(r);
-      e.damaged = list(damagedCol(r));
-      e.destroyed = list(destroyedCol(r));
-      e.crew = fin(crewCol(r));
+      partsOf(e, r);
       e.amount = fin(amountCol(r));
       e.local = localAt(r);
       e.result = out ? out[1] : e.amount !== null ? (e.amount > 0 ? 'damage' : 'none') : 'unknown';
       if (e.destroyed.length) e.result = worse(e.result, 'destroyed');
-      else if (e.damaged.length && e.result === 'unknown') e.result = 'damage';
+      else if ((e.damaged.length || e.knockedOut.length) && (e.result === 'unknown' || e.result === 'none')) e.result = 'damage';
+      else if (e.partsKnown && e.result === 'unknown') e.result = 'none';
       raws.push(e);
       continue;
     }
@@ -520,9 +570,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       e.weapon = w;
       e.ammo = ammoName(r);
       e.part = partCol(r);
-      e.damaged = list(damagedCol(r));
-      e.destroyed = list(destroyedCol(r));
-      e.crew = fin(crewCol(r));
+      partsOf(e, r);
       e.amount = amount;
       e.healthAfter = health;
       e.local = localAt(r);
@@ -716,9 +764,31 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
     let hit: Raw | null = null;
     for (const h of evs) if (!h.dropped && !isOverTime(h.kind) && !h.tick && h.time <= ml.time + 0.1 && h.time >= ml.time - 0.6) hit = h;
     if (hit) {
-      if (ml.part && !hit.destroyed.includes(ml.part)) hit.destroyed.push(ml.part);
-      hit.result = worse(hit.result, 'destroyed');
+      if (ml.part && !hit.destroyed.includes(ml.part) && !hit.knockedOut.includes(ml.part)) hit.destroyed.push(ml.part);
+      if (!hit.knockedOut.includes(ml.part)) hit.result = worse(hit.result, 'destroyed');
     }
+  }
+  // A repair of the whole unit is one only where something was broken before in that life (War Thunder tables before
+  // converter 0.13 have a row at every spawn), and since the repair before it.
+  moduleRows.sort((a, b) => a.time - b.time);
+  const moduleRowsBy = new Map<number, number[]>();
+  moduleRows.forEach((m, i) => {
+    if (m.person < 0) return;
+    let l = moduleRowsBy.get(m.person);
+    if (!l) moduleRowsBy.set(m.person, (l = []));
+    l.push(i);
+  });
+  const mended = new Map<string, number>();
+  for (const rp of repairs.sort((a, b) => a.time - b.time)) {
+    if (++n % 256 === 0) yield;
+    const k = `${rp.person}\u0000${rp.life}`;
+    const since = mended.get(k) ?? -Infinity;
+    const hurt =
+      (perVictim.get(rp.person) ?? []).some((h) => !h.dropped && h.life === rp.life && h.result !== 'none' && h.time > since && h.time <= rp.time) ||
+      (moduleRowsBy.get(rp.person) ?? []).map((i) => moduleRows[i]).some((x) => x.life === rp.life && x.state !== 'repaired' && x.time > since && x.time <= rp.time);
+    if (!hurt) continue;
+    mended.set(k, rp.time);
+    notes.push(rp);
   }
   // Deaths: the killer's last hit before is the killing one.
   const seen = new Map<number, number>();
@@ -789,18 +859,20 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   });
   const notesBy = new Map<number, number[]>();
   keptNotes.forEach((nt, i) => push(notesBy, nt.person, i));
-  moduleRows.sort((a, b) => a.time - b.time);
-  const moduleRowsBy = new Map<number, number[]>();
-  moduleRows.forEach((m, i) => push(moduleRowsBy, m.person, i));
   const has: Coverage = {
     amount: events.some((e) => e.amount !== null),
     health: events.some((e) => e.healthAfter !== null),
     part: events.some((e) => !!e.part),
-    modules: moduleRows.length > 0 || events.some((e) => e.damaged.length > 0 || e.destroyed.length > 0),
+    modules: moduleRows.length > 0 || events.some((e) => e.partsKnown || e.damaged.length > 0 || e.destroyed.length > 0),
     attacker: events.some((e) => !!e.attacker || !!e.attackerVehicle),
     weapon: events.some((e) => !!e.weapon || !!e.ammo),
     overTime: events.some((e) => isOverTime(e.kind)),
     point: events.some((e) => e.local !== null),
   };
-  return { events, notes: keptNotes, byVictim, byAttacker, notesBy, byRow, moduleRows, moduleRowsBy, game, has };
+  // World of Warships writes every ship's modules; War Thunder those of the units its replay follows.
+  const partStates = !!find(d, ['moduleState']);
+  const followed = new Set<number>(moduleRowsBy.keys());
+  for (const e of events) if (e.partsKnown || (wows && partStates)) followed.add(e.victimPerson);
+  followed.delete(-1);
+  return { events, notes: keptNotes, byVictim, byAttacker, notesBy, byRow, moduleRows, moduleRowsBy, game, has, followed, partStates };
 }

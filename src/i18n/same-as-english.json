@@ -31,6 +31,8 @@
     "crash.kind.session",
     "damage.kind.explosion",
     "damage.kind.torpedo",
+    "damage.part.pilot",
+    "damage.part.propeller",
     "dash.agg.max",
     "dash.agg.median",
     "dash.agg.min",

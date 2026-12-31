@@ -8,6 +8,7 @@ import { rowsOf } from '../../state/lineage';
 import { soon } from '../../data/slices';
 import { damageLogSteps } from '../../damage/read';
 import { kindFill, partWords } from '../../damage/model';
+import { partList } from '../../damage/partName';
 import './replay.css';
 import { hitDetailRows } from '../../vehicle/hitText';
 import { markCalibre } from '../../figures/hitmarks';
@@ -84,10 +85,12 @@ export function HitMarkTip() {
     if (de && de.part && !said('vehicle.card.partStruck')) rows.push([t('vehicle.card.partStruck'), partWords(de.part)]);
     if (de && de.amount !== null && !said('vehicle.card.damage'))
       rows.push([t('vehicle.card.damage'), num(de.amount, 0) + (de.amountShells > 1 ? ` ${t('damage.together', { n: de.amountShells })}` : '')]);
-    if (de && de.damaged.length) rows.push([t('damage.state.damaged'), de.damaged.map(partWords).join(', ')]);
-    if (de && de.destroyed.length) rows.push([t('damage.state.destroyed'), de.destroyed.map(partWords).join(', ')]);
-    else if (h.modules > 0) rows.push([t('vehicle.card.modules'), String(h.modules)]);
-    if (de && de.crew) rows.push([t('damage.group.crew'), t('damage.crew', { n: de.crew })]);
+    // The hit's own list of parts and crew (`hitDetailRows`) says it already; without one, the log's.
+    const listed = !!h.parts?.length;
+    if (de && !listed && de.damaged.length) rows.push([t('damage.state.damaged'), partList(de.damaged)]);
+    if (de && !listed && de.destroyed.length) rows.push([t('damage.state.destroyed'), partList(de.destroyed)]);
+    else if (!listed && h.modules > 0) rows.push([t('vehicle.card.modules'), String(h.modules)]);
+    if (de && !listed && de.crew) rows.push([t('damage.group.crew'), t('damage.crew', { n: de.crew })]);
     const what = h.killingShot ? t('vehicle.card.killingShot') : t(`vehicle.outcome.${h.outcome}`);
     const kindChip = de ? `<i class="hit-mark-swatch" style="background:${kindFill(de.kind)}"></i>` : '';
     el.innerHTML =

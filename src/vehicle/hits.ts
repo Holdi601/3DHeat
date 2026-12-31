@@ -53,6 +53,8 @@ import { columnsPending, columnsRead } from '../data/columnWant';
 import { markSlicePending, runSlice, sliceLeft } from '../data/slices';
 import { vehicleWorkDone } from '../state/vehicleStore';
 import { rowReader } from '../data/packed';
+import { moduleGroup } from '../damage/model';
+import { partsOfHit, type HitPart, type PartsBasis } from './hitParts';
 
 export type HitKind = 'hit' | 'module';
 
@@ -150,6 +152,17 @@ export interface VehicleHit {
   damageBasis?: 'exact' | 'matched' | 'group' | 'none';
   groupDamage?: number;
   groupShells?: number;
+  /** The shell's speed as it struck, m/s. */
+  speed?: number;
+  /**
+   * How `speed` is known: 'recorded' (the game wrote it), 'measured' (from the weapon's own places just before it
+   * struck); 'none': this game writes it for some hits, not for this one. Undefined: this game never does.
+   */
+  speedBasis?: 'recorded' | 'measured' | 'none';
+  /** The parts and crew this hit damaged or knocked out (`partsBasis`). */
+  parts?: HitPart[];
+  /** What `parts` holds, and what it leaves open. Undefined: this game never says it of a single hit. */
+  partsBasis?: PartsBasis;
 }
 
 /** World of Warships hit types before the converter named them (heat3d-wows < 0.11): `reason` to `damageKind`. */
@@ -244,10 +257,12 @@ const WT_SHOT = /^shot$/i;
 const WOT_STRUCK = /^struck$/i;
 const WOWS_IMPACT = /^impact$/i;
 const MODULE = /^module_destroyed$/i;
+/** A crew member lost, on the victim's row (Gunner, HEAT, PC!). */
+const CREW_LOST = /^crew_ko$/i;
 const MARK = /^hit_(critical|severe)$/i;
 const PART = /(\d+)\s*$/;
 /** Every test of an event word in `hitsSteps`: a word none of them takes is a row passed over. */
-const EVENT_TESTS = [OCAP_HIT, DEATH, SQUAD_HIT, IL2_HIT, MODULE, MARK, WOT_STRUCK, CS2_HIT, VICTIM_HIT, WT_SHOT, WOWS_IMPACT];
+const EVENT_TESTS = [OCAP_HIT, DEATH, SQUAD_HIT, IL2_HIT, MODULE, CREW_LOST, MARK, WOT_STRUCK, CS2_HIT, VICTIM_HIT, WT_SHOT, WOWS_IMPACT];
 /**
  * The War Thunder converter's `hitOutcome` as an outcome: a penetration did damage, a non-penetration none.
  * Gunner, HEAT, PC!'s recorder writes the same words, and `ricochet` for a round that glanced off.
@@ -317,6 +332,14 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
   const ammoNameCol = text(d, 'ammoName');
   const ammoSlotCol = text(d, 'ammoSlot');
   const ammoBeltCol = text(d, 'ammoBelt');
+  // The shell's speed as it struck (War Thunder `shellSpeed`; `impactSpeed` in Gunner, HEAT, PC! and any converter).
+  const speedCol = num(d, 'shellSpeed', 'impactSpeed') ?? NONE;
+  const damagedCol = text(d, 'damagedParts');
+  const leftCol = text(d, 'damagedHealth');
+  const destroyedCol = text(d, 'destroyedParts');
+  const damagedFrom = text(d, 'damagedFrom');
+  const moduleName = text(d, find(d, 'partName') ? 'partName' : 'module');
+  const crewRole = text(d, 'crewRole');
   const comp = num(d, 'hitComponent') ?? NONE;
   const bu = num(d, 'hitU') ?? NONE, bv = num(d, 'hitV') ?? NONE, bw = num(d, 'hitW') ?? NONE;
   const eu = num(d, 'hitExitU') ?? NONE, ev_ = num(d, 'hitExitV') ?? NONE, ew = num(d, 'hitExitW') ?? NONE;
@@ -360,7 +383,8 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
   const acmi = isAcmiData(d);
 
   const hits: VehicleHit[] = [];
-  const modules: { row: number; part: number | null }[] = [];
+  const modules: { row: number; part: number | null; name: string }[] = [];
+  const crewLost: { row: number; name: string }[] = [];
   const marks: { victim: string; shooter: string; time: number; match: string; severity: Outcome }[] = [];
   const deaths: { life: string; victim: string; killer: string; time: number; match: string }[] = [];
   /** A vehicle's display name and kind, from the first row that names it (that gives its name, if any does). */
@@ -531,7 +555,11 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
     }
     if (MODULE.test(ev)) {
       const m = PART.exec(weaponRaw(r));
-      modules.push({ row: r, part: m ? Number(m[1]) : null });
+      modules.push({ row: r, part: m ? Number(m[1]) : null, name: moduleName(r) });
+      continue;
+    }
+    if (CREW_LOST.test(ev)) {
+      crewLost.push({ row: r, name: crewRole(r) || 'crew' });
       continue;
     }
     const mark = MARK.exec(ev);
@@ -670,6 +698,10 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
     const mb = matchedBy ? matchedBy(r) : '';
     const basis: VehicleHit['damageBasis'] = mb === 'exact' ? 'exact' : mb === 'group' ? 'group' : mb === 'none' ? 'none' : mb ? 'matched' : undefined;
     const own = basis === 'exact' || basis === 'matched' ? fin(damageCol(r)) : null;
+    const v = speedCol(r);
+    const said = wt ? partsOfHit(damagedCol(r), leftCol(r), destroyedCol(r), damagedFrom(r)) : null;
+    // Gunner, HEAT, PC!'s recorder writes every crew member and module lost, on rows of their own (below).
+    if (said && ghpc) said.basis = 'out';
     hits.push({
       ...base(r, t),
       side: 'shooter',
@@ -696,6 +728,8 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
       ammoName: ammoNameCol(r) || null,
       ammoSlot: ammoSlotCol(r) || null,
       ammoBelt: ammoBeltCol(r) || null,
+      ...(v > 0 ? { speed: v, speedBasis: 'recorded' as const } : wt || wows ? { speedBasis: 'none' as const } : {}),
+      ...(said ? { parts: said.parts, partsBasis: said.basis } : wows ? { parts: [], partsBasis: 'none' as const } : {}),
     });
     sources.add(wt ? (ghpc ? 'ghpc' : 'warthunder') : WOWS_IMPACT.test(ev) ? 'wows' : 'generic');
   }
@@ -763,6 +797,29 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
     if (best) better(best, m.severity);
   }
 
+  /** A part or crew member lost right after a hit: on the hit's list, unless it says so already. */
+  const lose = (h: VehicleHit, name: string) => {
+    if (!name || !h.parts) return;
+    const had = h.parts.find((p) => p.name === name);
+    if (!had) h.parts.push({ name, left: 0, out: true, crew: moduleGroup(name) === 'crew' });
+    else if (h.partsBasis !== 'all') had.out = true;
+    if (h.partsBasis === 'none') h.partsBasis = 'out';
+  };
+  for (const c of crewLost) {
+    if (busy(1)) yield;
+    const r = c.row;
+    const t = time ? time[r] : 0;
+    const list = byLife.get(keyOf(life(r), player(r), match(r))) ?? lives(life(r), player(r));
+    if (!list) continue;
+    if (busy(list.length)) yield;
+    let last: VehicleHit | null = null;
+    for (const h of list) {
+      if (h.time > t + 0.1) break;
+      if (h.time >= t - MODULE_WINDOW && h.kind === 'hit' && (!other(r) || !h.shooter || h.shooter === other(r))) last = h;
+    }
+    if (last) lose(last, c.name);
+  }
+
   for (const m of modules) {
     if (busy(1)) yield;
     const r = m.row;
@@ -781,6 +838,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
     if (last) {
       last.modules++;
       better(last, 'module');
+      lose(last, m.name);
     }
     hits.push({
       ...base(r, t),
@@ -947,6 +1005,7 @@ export const HIT_COLUMNS: readonly string[] = [
   'hitLocalX', 'hitLocalY', 'hitLocalZ', 'hitDirX', 'hitDirY', 'hitDirZ', 'hitPart', 'hitFlag', 'calibre',
   'hitComponent', 'hitU', 'hitV', 'hitW', 'hitExitU', 'hitExitV', 'hitExitW', 'turretYaw',
   'damage', 'value', 'armorDamage', 'health', 'Distance', 'local_x', 'local_y', 'local_z', 'force', 'force_x', 'force_y', 'force_z',
+  'shellSpeed', 'impactSpeed',
 ];
 
 /**
