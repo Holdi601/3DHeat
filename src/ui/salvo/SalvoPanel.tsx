@@ -22,6 +22,8 @@ import { compareVolleys, FEW_VOLLEYS, volleysWith, type InfluenceCompare } from 
 import { influenceStatus } from '../../influence/sideFile';
 import { influenceName } from '../../influence/words';
 import { inaccuracyParts, inaccuracyPartsMissing } from '../../salvo/inaccuracy';
+import { gameNote, type NoteSlot } from '../../salvo/gameNotes';
+import { gameOf } from '../../nearmiss/model';
 import './salvo.css';
 
 /**
@@ -92,6 +94,18 @@ const clock = (s: number) => {
 const pct = (x: number) => (Number.isFinite(x) ? `${Math.round(x * 100)} %` : '—');
 const one = (x: number) => (Number.isFinite(x) ? num(x, 1) : '—');
 
+/** The loaded match's game, for its own notes (salvo/gameNotes.ts). */
+function useGame(): string | null {
+  const dataset = useStore((s) => s.dataset);
+  return dataset ? gameOf(rowsOf(dataset)) : null;
+}
+
+/** A game's note in a slot, translated; '' where it has none. */
+function note(game: string | null, slot: NoteSlot, vals?: Record<string, string | number>): string {
+  const k = gameNote(game, slot);
+  return k ? t(k, vals) : '';
+}
+
 function SalvoBody({ unitKey }: { unitKey: string }) {
   useLang();
   const dataset = useStore((s) => s.dataset);
@@ -100,6 +114,7 @@ function SalvoBody({ unitKey }: { unitKey: string }) {
   const log = useVolleyLog();
   const unit = index?.byKey.get(unitKey) ?? null;
   const now = usePlayhead(250);
+  const game = useGame();
   // Whether the match's influences were read: then the cards below say what changed the spread, and the stock note is not needed.
   useInfluences(dataset ? rowsOf(dataset) : null);
   const mine = useMemo(() => {
@@ -134,8 +149,8 @@ function SalvoBody({ unitKey }: { unitKey: string }) {
         )}
       </div>
       {ui.tab === 'volleys' && mine.length > 0 && <Legend shells={mine.every(isUpright)} />}
-      {mine.some((v) => !isUpright(v)) && influenceStatus(rowsOf(dataset), -1) !== 'ok' && <div className="salvo-note">{t('salvo.stockNote')}</div>}
-      {mine.some(isUpright) && <div className="salvo-note">{t('salvo.shellNote')}</div>}
+      {mine.some((v) => !isUpright(v)) && influenceStatus(rowsOf(dataset), -1) !== 'ok' && note(game, 'stock') && <div className="salvo-note">{note(game, 'stock')}</div>}
+      {mine.some(isUpright) && note(game, 'note') && <div className="salvo-note">{note(game, 'note')}</div>}
       {!log ? (
         <div className="salvo-empty">{t('salvo.loading')}</div>
       ) : ui.tab === 'volleys' ? (
@@ -325,6 +340,7 @@ function VolleySpread({ v, dataset }: { v: Volley; dataset: ReturnType<typeof ro
 
 function VolleyDetail({ v }: { v: Volley }) {
   const u = useUnits();
+  const game = useGame();
   const w = verdictOf(v);
   const vals = sayValues(v, w);
   const metres = (units: number) => formatDistance(Math.abs(units) * v.unitMetres, u, 0);
@@ -344,26 +360,26 @@ function VolleyDetail({ v }: { v: Volley }) {
           : t('salvo.volleyAt', { time: clock(v.time), n: v.shells, km: num(v.distance / 1000, 1) })}
         {v.target ? <> → <b>{v.target}</b></> : null}
       </div>
-      <div className={`salvo-say grade-${w.grade}`}>{t(`salvo.say.${w.say}`, vals)}</div>
+      <div className={`salvo-say grade-${w.grade}`}>{w.say === 'goodMissShell' ? note(game, 'goodMiss', vals) : t(`salvo.say.${w.say}`, vals)}</div>
       {v.target && (
         <div className="salvo-line">
           {Number.isFinite(v.hits)
             ? t('salvo.hitsLine', { hits: v.hits, shells: v.shells, expected: one(v.hitsExpected), best: one(v.hitsBest) })
-            : t('salvo.hitsUnknown', { expected: one(v.hitsExpected), best: one(v.hitsBest) })}
+            : note(game, 'hitsUnknown', { expected: one(v.hitsExpected), best: one(v.hitsBest) })}
         </div>
       )}
       {v.targetHow.includes('ambiguous') && v.alsoNear && <div className="salvo-flag">{t(v.targetHow.startsWith('hit') ? 'salvo.ambiguousHit' : 'salvo.ambiguousNear', { other: v.alsoNear })}</div>}
       {v.turned && v.target && <div className="salvo-flag">{t(turnedKey(v), { deg: vals.deg, speed: pct(v.speedChange) })}</div>}
       {v.close && <div className="salvo-flag">{t('salvo.closeFlag')}</div>}
-      {v.target && !v.luckJudged && !upright && <div className="salvo-note">{t('salvo.nearNote')}</div>}
-      {v.cover && <div className="salvo-flag">{t('salvo.coverFlag', { m: formatDistance(v.coverAt * v.unitMetres, u, 0) })}</div>}
-      {v.target && v.endsSeen === 0 && Number.isFinite(v.hits) && <div className="salvo-note">{t('salvo.noEnds')}</div>}
+      {v.target && !v.luckJudged && !upright && note(game, 'near') && <div className="salvo-note">{note(game, 'near')}</div>}
+      {v.cover && <div className="salvo-flag">{note(game, 'coverFlag', { m: formatDistance(v.coverAt * v.unitMetres, u, 0) })}</div>}
+      {v.target && v.endsSeen === 0 && Number.isFinite(v.hits) && <div className="salvo-note">{note(game, 'noEnds')}</div>}
       <VolleyInfluences v={v} />
       {upright ? <ShellBoard v={v} /> : <TargetBoard v={v} />}
-      <div className="salvo-caption">{t(upright ? 'salvo.shellCaption' : 'salvo.boardCaption')}</div>
+      <div className="salvo-caption">{note(game, 'caption')}</div>
       <details className="salvo-experts">
         <summary>{t('salvo.experts')}</summary>
-        <p className="salvo-note">{t('salvo.x.luckModel')}</p>
+        <p className="salvo-note">{note(game, 'luckModel')}</p>
         <table>
           <tbody>
             <tr title={t('salvo.x.qualityTitle')}><th>{t('salvo.x.quality')}</th><td>{pct(w.quality)}</td></tr>
@@ -371,7 +387,7 @@ function VolleyDetail({ v }: { v: Volley }) {
             <tr title={t('salvo.x.leadTitle')}><th>{t('salvo.x.lead')}</th><td>{upright ? side1(v.leadSide) : err(v.leadSide, v.leadRange)}</td></tr>
             <tr title={t('salvo.x.turnTitle')}><th>{t('salvo.x.turn')}</th><td>{upright ? side1(v.turnSide) : err(v.turnSide, v.turnRange)}</td></tr>
             {upright ? (
-              <tr title={t('salvo.x.readingTitle')}><th>{t('salvo.x.reading')}</th><td>{Number.isFinite(v.dispH) ? `± ${formatDistance(v.dispH, u, 1)} · ± ${formatDistance(v.dispV, u, 1)}` : '—'}</td></tr>
+              <tr title={note(game, 'readingTitle')}><th>{t('salvo.x.reading')}</th><td>{Number.isFinite(v.dispH) ? `± ${formatDistance(v.dispH, u, 1)} · ± ${formatDistance(v.dispV, u, 1)}` : '—'}</td></tr>
             ) : (
               <>
                 <tr title={t('salvo.x.sideErrTitle')}><th>{t('salvo.x.sideErr')}</th><td>± {formatDistance(v.aimSideError, u, 0)}</td></tr>
@@ -385,7 +401,7 @@ function VolleyDetail({ v }: { v: Volley }) {
             <tr title={t('salvo.x.targetTitle')}><th>{t('salvo.x.target')}</th><td>{t(`salvo.how.${v.targetHow.split('+')[0]}`)}</td></tr>
           </tbody>
         </table>
-        <p className="salvo-explain">{t(upright ? 'salvo.x.explainShell' : 'salvo.x.explain')}</p>
+        <p className="salvo-explain">{note(game, 'explain')}</p>
       </details>
     </div>
   );
@@ -506,6 +522,7 @@ function InfluenceCompareTable({ rows }: { rows: InfluenceCompare[] }) {
 }
 
 function SummaryView({ log, mine }: { log: VolleyLog; mine: Volley[] }) {
+  const game = useGame();
   const ui = useSalvoUi();
   const u = useUnits();
   const dataset = useStore((st) => st.dataset);
@@ -559,7 +576,7 @@ function SummaryView({ log, mine }: { log: VolleyLog; mine: Volley[] }) {
           <h4>{t(shellsOnly ? 'salvo.sum.causesShots' : 'salvo.sum.causes')}</h4>
           <Bars
             rows={(shellsOnly ? (['aim', 'turn', 'cover', 'none'] as const) : (['aim', 'turn', 'luck', 'none'] as const)).map((c) => ({
-              label: t(`salvo.cause.${c}`),
+              label: c === 'cover' ? note(game, 'coverCause') : t(`salvo.cause.${c}`),
               n: s.causes[c],
               cls: `cause-${c}`,
             }))}

@@ -176,6 +176,11 @@ nothing is drawn.
 
 ## For converter authors
 
+The window's notes about how a game's recording was measured (the note over the list, the caption under the picture, the
+experts' paragraph and luck note, the words for a miss behind cover) are each game's own, from one table
+(`src/salvo/gameNotes.ts`). A game not in it gets plain words that claim nothing about its recording. A new game with
+its own measured facts adds its row there and its texts under `salvo.<game>.*`.
+
 A converter shows its volleys here by writing, per volley, one `salvo` row at the aim point:
 
 - `shells`, `aimDistance` (metres), `dispH` and `dispV` (the ellipse's half-width and half-height, metres), `sigma`,
