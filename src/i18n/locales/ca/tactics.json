@@ -440,6 +440,7 @@
   "tactics.mission.game": "Joc",
   "tactics.mission.pick": "Tria un fitxer {ext}…",
   "tactics.mission.missing": "{name} no és obert en aquesta sessió: torna'l a triar per escriure-hi, o escriu una missió nova.",
+  "tactics.mission.other": "{name} és una altra missió, no la d'on ve aquest pla: s'hi afegeixen els grups del pla i els seus queden com estan.",
   "tactics.mission.write": "Desa el {ext}",
   "tactics.mission.setOn": "Situada a {map}.",
   "tactics.mission.levelFound": "El seu nivell, {name}, es carrega de la carpeta de nivells.",

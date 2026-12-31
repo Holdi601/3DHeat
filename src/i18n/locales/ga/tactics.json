@@ -440,6 +440,7 @@
   "tactics.mission.game": "Cluiche",
   "tactics.mission.pick": "Roghnaigh comhad {ext}…",
   "tactics.mission.missing": "Níl {name} oscailte sa seisiún seo: roghnaigh arís é chun scríobh isteach ann, nó scríobh misean nua.",
+  "tactics.mission.other": "Is misean eile é {name} seachas an ceann ónar tháinig an plean seo: cuirtear grúpaí an phlean leis, agus fanann a ghrúpaí féin mar atá.",
   "tactics.mission.write": "Sábháil {ext}",
   "tactics.mission.setOn": "Suite ar {map}.",
   "tactics.mission.levelFound": "Luchtaítear a leibhéal, {name}, ón bhfillteán leibhéal.",

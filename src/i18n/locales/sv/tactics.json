@@ -443,6 +443,7 @@
   "tactics.mission.game": "Spel",
   "tactics.mission.pick": "Välj en {ext}-fil…",
   "tactics.mission.missing": "{name} är inte öppnad i den här sessionen: välj den igen för att skriva in i den, eller skriv ett nytt uppdrag.",
+  "tactics.mission.other": "{name} är ett annat uppdrag än det som planen kommer från: planens grupper läggs till och dess egna förblir som de är.",
   "tactics.mission.write": "Spara {ext}",
   "tactics.mission.setOn": "Utspelar sig på {map}.",
   "tactics.mission.levelFound": "Dess nivå, {name}, laddas från nivåmappen.",

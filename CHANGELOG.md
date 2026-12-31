@@ -94,6 +94,9 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 - **Back to the data's map** works on maps with tiled terrain too, and a map you pick while another is still loading is the one you get.
 - **What stands out** forgets the findings of a file when you open the next one.
 - **Sessions:** members reach only what the host shares, for as long as it is shared.
+- **Save as mission** into another mission than the plan came from adds the plan's groups and leaves that mission's
+  own alone (groups of the same numbers were changed). A new mission keeps whom a flight escorts or attacks, and one
+  for another game gets that game's units.
 - **Aim & shells in CS2** calls a wall a wall: such a shot was said to have gone into the ground, or not to be known
   well enough. Bad luck is in the summary of single shots, and War Thunder's notes on rough gun angles stay with it.
 

@@ -440,6 +440,7 @@
   "tactics.mission.game": "Mäng",
   "tactics.mission.pick": "Vali {ext}-fail…",
   "tactics.mission.missing": "{name} pole selles seansis avatud: vali see uuesti, et sinna kirjutada, või kirjuta uus missioon.",
+  "tactics.mission.other": "{name} on teine missioon kui see, millest plaan pärineb: plaani rühmad lisatakse ja selle enda omad jäävad nii, nagu on.",
   "tactics.mission.write": "Salvesta {ext}",
   "tactics.mission.setOn": "Toimub kaardil {map}.",
   "tactics.mission.levelFound": "Selle tase, {name}, laaditakse tasemete kaustast.",

@@ -12,6 +12,7 @@ import { BMS_THEATRES, writeBmsDtc } from '../../tactics/missions/bms';
 import { REFORGER_WORLDS, writeReforgerLayer } from '../../tactics/missions/reforgerWrite';
 import { catalogItems } from '../panels/autoLevel';
 import { LEVEL_FOLDER, levelNameOf } from './missionLevel';
+import { forMissionFile } from '../../tactics/missions/otherMission';
 import { keepMissionFile, missionFile } from '../../tactics/missions/sources';
 import { writeWtBlk } from '../../tactics/missions/wtWrite';
 import type { MissionState } from '../../tactics/missions';
@@ -181,6 +182,8 @@ function MissionSaveBody({ onClose }: { onClose: () => void }) {
   // Under fog of war only what the view may write (the mission maker view: all of it).
   const mission = useMemo(() => planToMission(plan, view), [plan, view]);
   const [result, setResult] = useState<Written | null>(null);
+  /** The file written into is another mission than the plan came from. */
+  const [other, setOther] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -204,10 +207,18 @@ function MissionSaveBody({ onClose }: { onClose: () => void }) {
     let live = true;
     setBusy(true);
     setError(null);
-    f.write(mission, mode === 'patch' ? original : null, format === 'dcs' ? theatre : level.trim())
-      .then((r) => live && setResult(r))
+    const file = mode === 'patch' ? original : null;
+    // The plan's groups are known by their numbers in its own mission; in another one those are other groups.
+    forMissionFile(mission, link, f.id, file)
+      .then(async (w) => ({ other: w.other, r: await f.write(w.m, file, format === 'dcs' ? theatre : level.trim()) }))
+      .then(({ other, r }) => {
+        if (!live) return;
+        setOther(other);
+        setResult(r);
+      })
       .catch((e) => {
         if (!live) return;
+        setOther(false);
         setResult(null);
         setError(t('tactics.dcs.failed', { reason: e instanceof Error ? e.message : String(e) }));
       })
@@ -215,7 +226,7 @@ function MissionSaveBody({ onClose }: { onClose: () => void }) {
     return () => {
       live = false;
     };
-  }, [mission, mode, original, theatre, level, format, f]);
+  }, [mission, link, mode, original, theatre, level, format, f]);
 
   const pick = async (file: File) => {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -265,6 +276,7 @@ function MissionSaveBody({ onClose }: { onClose: () => void }) {
         </label>
       </div>
       {source && !original && <div className="hint">{t('tactics.mission.missing', { name: source })}</div>}
+      {other && <div className="hint">{t('tactics.mission.other', { name: own?.name ?? source })}</div>}
       <div className="tactics-tools">
         <button type="button" onClick={() => fileRef.current?.click()}>
           {t('tactics.mission.pick', { ext: format === 'arma' ? '.sqm / .pbo' : format === 'il2' ? '.Mission / .msnbin' : f.ext })}

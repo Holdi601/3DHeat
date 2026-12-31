@@ -440,6 +440,7 @@
   "tactics.mission.game": "ゲーム",
   "tactics.mission.pick": "{ext} ファイルを選ぶ…",
   "tactics.mission.missing": "{name} はこのセッションで開かれていません。書き込むにはもう一度選ぶか、新しいミッションとして書き出してください。",
+  "tactics.mission.other": "{name} はこのプランの元になったミッションとは別のものです。プランのグループが追加され、もとからあるグループはそのまま残ります。",
   "tactics.mission.write": "{ext} を保存",
   "tactics.mission.setOn": "舞台は {map} です。",
   "tactics.mission.levelFound": "このミッションのレベル {name} をレベルフォルダーから読み込みます。",

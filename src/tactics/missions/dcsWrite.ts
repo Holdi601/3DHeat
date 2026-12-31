@@ -39,6 +39,7 @@ import { dcsTask, dcsZoneCorners, dcsZoneRadius } from './dcs';
 import { headingOfYaw } from './fromPlan';
 import { areaOf, taskDef } from '../tasks';
 import type { MissionGroup, MissionState, MissionTask, MissionUnit, MissionWaypoint, UnitCategory } from './index';
+import { asNewGroups } from './asNew';
 
 /** Something the mission could not hold as the board has it: a code (`tactics.dcs.warn.<code>`), the group, a count. */
 export interface ExportWarning {
@@ -1156,7 +1157,7 @@ export function emptyDcsMission(theatre: string, m: MissionState): LuaTable {
 /** The files of a minimal new .miz for a theatre with the plan's groups in it (all of them new). */
 export function newDcsMissionFiles(theatre: string, m: MissionState): { files: Record<string, string>; summary: MissionExportSummary } {
   const base = luaFile('mission', emptyDcsMission(theatre, m));
-  const plain: MissionState = { ...m, groups: m.groups.map((g) => ({ ...g, ref: undefined, units: g.units.map((u) => ({ ...u, ref: undefined })) })), removed: [] };
+  const plain = asNewGroups(m);
   const { text, summary } = patchDcsMissionText(base, plain);
   return {
     files: {

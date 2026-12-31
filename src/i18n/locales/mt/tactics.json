@@ -440,6 +440,7 @@
   "tactics.mission.game": "Logħba",
   "tactics.mission.pick": "Agħżel fajl {ext}…",
   "tactics.mission.missing": "{name} mhux miftuħ f'din is-sessjoni: erġa' agħżlu biex tikteb fih, jew ikteb missjoni ġdida.",
+  "tactics.mission.other": "{name} hija missjoni oħra, mhux dik li ġej minnha dan il-pjan: il-gruppi tal-pjan jiżdiedu, u tagħha jibqgħu kif inhuma.",
   "tactics.mission.write": "Issejvja {ext}",
   "tactics.mission.setOn": "Tinsab fuq {map}.",
   "tactics.mission.levelFound": "Il-livell tagħha, {name}, jitgħabba mill-folder tal-livelli.",

@@ -440,6 +440,7 @@
   "tactics.mission.game": "Peli",
   "tactics.mission.pick": "Valitse {ext}-tiedosto…",
   "tactics.mission.missing": "{name} ei ole auki tässä istunnossa: valitse se uudelleen kirjoittaaksesi siihen, tai kirjoita uusi missio.",
+  "tactics.mission.other": "{name} on eri tehtävä kuin se, josta tämä suunnitelma on peräisin: suunnitelman ryhmät lisätään, ja sen omat pysyvät ennallaan.",
   "tactics.mission.write": "Tallenna {ext}",
   "tactics.mission.setOn": "Kenttä: {map}.",
   "tactics.mission.levelFound": "Sen kenttä, {name}, ladataan kenttäkansiosta.",

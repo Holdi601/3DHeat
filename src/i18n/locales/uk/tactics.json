@@ -440,6 +440,7 @@
   "tactics.mission.game": "Гра",
   "tactics.mission.pick": "Вибрати файл {ext}…",
   "tactics.mission.missing": "{name} не відкрито в цьому сеансі: виберіть його знову, щоб записати в нього, або запишіть нову місію.",
+  "tactics.mission.other": "{name} — інша місія, не та, з якої взято цей план: групи плану додаються, а її власні лишаються як є.",
   "tactics.mission.write": "Зберегти {ext}",
   "tactics.mission.setOn": "Місце дії: {map}.",
   "tactics.mission.levelFound": "Її рівень, {name}, завантажено з теки рівнів.",

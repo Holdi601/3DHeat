@@ -443,6 +443,7 @@
   "tactics.mission.game": "Game",
   "tactics.mission.pick": "Pick a {ext} file…",
   "tactics.mission.missing": "{name} is not open in this session: pick it again to write into it, or write a new mission.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "Save {ext}",
   "tactics.mission.setOn": "Set on {map}.",
   "tactics.mission.levelFound": "Its level, {name}, is loaded from the levels folder.",

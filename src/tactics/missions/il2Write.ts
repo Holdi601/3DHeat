@@ -56,6 +56,7 @@ import { il2BinaryText, isIl2Binary } from './il2Bin';
 import { il2CommandFor, il2IsOwn, il2PriorityOf, il2TaskDesc, il2TaskKey, IL2_OWN, IL2_TASK_TIME } from './il2Tasks';
 import { catalogItems } from '../../figures/unitcatalog';
 import type { MissionGroup, MissionState, MissionTask, MissionWaypoint, UnitCategory } from './index';
+import { asNewGroups } from './asNew';
 
 /** Script and model of IL-2 units by type, for new units (the game's own names; planes follow one pattern). */
 const VEHICLES: Record<string, string> = {
@@ -903,7 +904,8 @@ export function newIl2MissionText(map: string, m: MissionState): { text: string;
     '',
     '# end of file',
   ].join(nl);
-  const plain: MissionState = { ...m, groups: m.groups.map((g) => ({ ...g, ref: undefined, country: undefined, units: g.units.map((u) => ({ ...u, ref: undefined })) })), removed: [] };
+  const fresh = asNewGroups(m);
+  const plain: MissionState = { ...fresh, groups: fresh.groups.map((g) => ({ ...g, country: undefined })) };
   const r = patchIl2MissionText(text, plain);
   r.summary.warnings.push({ code: 'il2-new' });
   return { text: r.text, summary: { ...r.summary, mode: 'new', map: folder } };

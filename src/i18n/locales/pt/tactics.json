@@ -443,6 +443,7 @@
   "tactics.mission.game": "Jogo",
   "tactics.mission.pick": "Escolher um ficheiro {ext}…",
   "tactics.mission.missing": "{name} não está aberto nesta sessão: escolha-o de novo para escrever nele, ou escreva uma nova missão.",
+  "tactics.mission.other": "{name} é outra missão, não aquela de onde veio este plano: os grupos do plano são acrescentados e os dela ficam como estão.",
   "tactics.mission.write": "Guardar {ext}",
   "tactics.mission.setOn": "Passa-se em {map}.",
   "tactics.mission.levelFound": "O seu nível, {name}, é carregado da pasta de níveis.",

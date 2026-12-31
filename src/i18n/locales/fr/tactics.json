@@ -443,6 +443,7 @@
   "tactics.mission.game": "Jeu",
   "tactics.mission.pick": "Choisir un fichier {ext}…",
   "tactics.mission.missing": "{name} n'est pas ouvert dans cette session : choisissez-le à nouveau pour écrire dedans, ou écrivez une nouvelle mission.",
+  "tactics.mission.other": "{name} est une autre mission que celle d'où vient ce plan : les groupes du plan y sont ajoutés, et les siens restent tels quels.",
   "tactics.mission.write": "Enregistrer le {ext}",
   "tactics.mission.setOn": "Se déroule sur {map}.",
   "tactics.mission.levelFound": "Son niveau, {name}, est chargé depuis le dossier des niveaux.",

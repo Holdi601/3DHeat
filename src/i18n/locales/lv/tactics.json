@@ -440,6 +440,7 @@
   "tactics.mission.game": "Spēle",
   "tactics.mission.pick": "Izvēlēties {ext} failu…",
   "tactics.mission.missing": "{name} šajā sesijā nav atvērts: izvēlies to vēlreiz, lai tajā ierakstītu, vai ieraksti jaunu misiju.",
+  "tactics.mission.other": "{name} ir cita misija, nevis tā, no kuras nāk šis plāns: plāna grupas tiek pievienotas, un tās pašas grupas paliek, kā ir.",
   "tactics.mission.write": "Saglabāt {ext}",
   "tactics.mission.setOn": "Karte: {map}.",
   "tactics.mission.levelFound": "Tās līmenis {name} tiek ielādēts no līmeņu mapes.",

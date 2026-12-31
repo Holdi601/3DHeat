@@ -440,6 +440,7 @@
   "tactics.mission.game": "Igra",
   "tactics.mission.pick": "Odaberi datoteku {ext}…",
   "tactics.mission.missing": "{name} nije otvoren u ovoj sesiji: odaberite ga ponovno da biste upisali u njega ili upišite novu misiju.",
+  "tactics.mission.other": "{name} je druga misija, a ne ona iz koje je ovaj plan: grupe plana se dodaju, a njezine ostaju kakve jesu.",
   "tactics.mission.write": "Spremi {ext}",
   "tactics.mission.setOn": "Odvija se na {map}.",
   "tactics.mission.levelFound": "Njezina razina, {name}, učitava se iz mape razina.",

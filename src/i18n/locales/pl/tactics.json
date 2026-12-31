@@ -443,6 +443,7 @@
   "tactics.mission.game": "Gra",
   "tactics.mission.pick": "Wybierz plik {ext}…",
   "tactics.mission.missing": "{name} nie jest otwarty w tej sesji: wybierz go ponownie, aby do niego zapisać, albo zapisz nową misję.",
+  "tactics.mission.other": "{name} to inna misja niż ta, z której pochodzi ten plan: grupy planu zostaną dodane, a jej własne pozostaną bez zmian.",
   "tactics.mission.write": "Zapisz {ext}",
   "tactics.mission.setOn": "Toczy się na {map}.",
   "tactics.mission.levelFound": "Jej poziom, {name}, jest wczytywany z folderu poziomów.",

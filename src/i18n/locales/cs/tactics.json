@@ -440,6 +440,7 @@
   "tactics.mission.game": "Hra",
   "tactics.mission.pick": "Vybrat soubor {ext}…",
   "tactics.mission.missing": "{name} není v této relaci otevřený: vyberte ho znovu, abyste do něj mohli zapsat, nebo zapište novou misi.",
+  "tactics.mission.other": "{name} je jiná mise než ta, ze které tento plán pochází: skupiny plánu se přidají a její vlastní zůstanou, jak jsou.",
   "tactics.mission.write": "Uložit {ext}",
   "tactics.mission.setOn": "Odehrává se na {map}.",
   "tactics.mission.levelFound": "Její úroveň, {name}, je načtena ze složky úrovní.",

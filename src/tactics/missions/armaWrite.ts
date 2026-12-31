@@ -32,6 +32,7 @@ import { BEHAVIOUR, COMBAT, SIDES, armaKind, armaMarkerRadius, armaSqmText, arma
 import { CATALOG } from '../../figures/catalog';
 import { catalogItems } from '../../figures/unitcatalog';
 import type { MissionGroup, MissionState, MissionTask, MissionUnit, MissionWaypoint, UnitCategory } from './index';
+import { asNewGroups } from './asNew';
 
 // ---------------------------------------------------------------------------
 // Classes for new units
@@ -886,7 +887,7 @@ function emptyEdenMission(m: MissionState): string {
 
 /** A new Eden mission with the plan's groups (all of them new). */
 export function newArmaMissionText(world: string, m: MissionState): { text: string; summary: MissionExportSummary } {
-  const plain: MissionState = { ...m, groups: m.groups.map((g) => ({ ...g, ref: undefined, units: g.units.map((u) => ({ ...u, ref: undefined })) })), removed: [] };
+  const plain = asNewGroups(m);
   const r = patchArmaMissionText(emptyEdenMission(m), plain);
   r.summary.warnings.push({ code: 'arma-new', what: world });
   return { text: r.text, summary: { ...r.summary, mode: 'new', map: world } };

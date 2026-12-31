@@ -440,6 +440,7 @@
   "tactics.mission.game": "Spiel",
   "tactics.mission.pick": "{ext}-Datei wählen…",
   "tactics.mission.missing": "{name} ist in dieser Session nicht geöffnet: Wähle sie erneut, um hineinzuschreiben, oder schreibe eine neue Mission.",
+  "tactics.mission.other": "{name} ist eine andere Mission als die, aus der dieser Plan kommt: Die Gruppen des Plans kommen dazu, ihre eigenen bleiben, wie sie sind.",
   "tactics.mission.write": "{ext} speichern",
   "tactics.mission.setOn": "Spielt auf {map}.",
   "tactics.mission.levelFound": "Das Level der Mission, {name}, ist aus dem Level-Ordner geladen.",

@@ -31,6 +31,7 @@ import { OWN_PREFIX, PLAN_FOLDER, WT_ATTACK_TYPE, isOwnTrigger, orderKey, ownTas
 import { WT_ALIASES } from '../../figures/specs/aliases-wt';
 import { CATALOG } from '../../figures/catalog';
 import type { MissionGroup, MissionPlace, MissionState, MissionWaypoint, UnitCategory } from './index';
+import { asNewGroups } from './asNew';
 
 const BLOCK_OF: Partial<Record<UnitCategory, string>> = { air: 'armada', heli: 'armada', ground: 'tankModels', infantry: 'infantry', sea: 'ships' };
 const DOMAIN: Partial<Record<UnitCategory, string>> = { air: 'air', heli: 'heli', ground: 'ground', sea: 'sea' };
@@ -516,7 +517,7 @@ export function newWtMissionText(level: string, m: MissionState): { text: string
     '}',
     '',
   ].join('\n');
-  const plain: MissionState = { ...m, groups: m.groups.map((g) => ({ ...g, ref: undefined, units: g.units.map((u) => ({ ...u, ref: undefined })) })), removed: [] };
+  const plain = asNewGroups(m);
   const r = patchWtMissionText(base, plain);
   // The player flies (or drives) the first Blue unit.
   const player = plain.groups.find((g) => r.summary.added.includes(g.name) && (g.side === 'blue' || g.side === m.sides[0]?.id));

@@ -30,6 +30,7 @@ import { RF_COMBAT_IN, RF_SETTINGS, RF_SETTINGS_GUID, RF_TRIGGER, componentOf, r
 import { applyEdits, takeSpan, type TextEdit } from './luaWrite';
 import { alignRoute, type ExportWarning, type MissionExportSummary } from './dcsWrite';
 import type { MissionGroup, MissionState, MissionTask, MissionWaypoint, UnitCategory } from './index';
+import { asNewGroups } from './asNew';
 import type { TaskKind } from '../tasks';
 import type { Vec3 } from '../plan';
 
@@ -574,7 +575,7 @@ export function patchReforgerText(text: string, board: MissionState): { text: st
 
 /** A new layer of the plan's groups and vehicles, for a scenario on `world`. */
 export function newReforgerText(world: string, m: MissionState): { text: string; summary: MissionExportSummary } {
-  const plain: MissionState = { ...m, groups: m.groups.map((g) => ({ ...g, ref: undefined, units: g.units.map((u) => ({ ...u, ref: undefined })) })), removed: [] };
+  const plain = asNewGroups(m);
   const r = patchReforgerText('', plain);
   return { text: r.text, summary: { ...r.summary, mode: 'new', map: world } };
 }

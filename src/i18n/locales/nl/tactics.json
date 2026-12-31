@@ -443,6 +443,7 @@
   "tactics.mission.game": "Spel",
   "tactics.mission.pick": "Kies een {ext}-bestand…",
   "tactics.mission.missing": "{name} is niet geopend in deze sessie: kies hem opnieuw om erin te schrijven, of schrijf een nieuwe missie.",
+  "tactics.mission.other": "{name} is een andere missie dan die waar dit plan uit komt: de groepen van het plan komen erbij en de eigen groepen blijven zoals ze zijn.",
   "tactics.mission.write": "{ext} opslaan",
   "tactics.mission.setOn": "Speelt zich af op {map}.",
   "tactics.mission.levelFound": "Het level, {name}, wordt geladen uit de levelsmap.",

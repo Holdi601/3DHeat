@@ -39,7 +39,7 @@ The plan remembers which figure is which unit of which group, also in a saved `.
 **Save as mission…** with **DCS World** as the game. The dialog asks what to write into:
 
 - **The mission it came from.** The original `.miz` is patched and saved as a new file (`<name> (3DHeat).miz`); the original is never overwritten.
-- **Another mission file** (**Pick a .miz file…**): the same, into a mission you choose, for example one of the same theatre with your own triggers.
+- **Another mission file** (**Pick a .miz file…**): the same, into a mission you choose, for example one of the same theatre with your own triggers. In a mission the plan did not come from, the plan's groups are added and that mission's own groups stay as they are; the dialog says so.
 - **A new mission** for a theatre you pick: a minimal mission with CJTF Blue and CJTF Red, the board's groups in it, and the start time, date and weather of the mission the plan came from (default ones otherwise).
 
 Before anything is written it shows how many groups, units and waypoints the mission will hold, which groups change, which are added and taken out, how many stay as they were, and a list of what the mission cannot hold as the board has it. **Save .miz** downloads the file.

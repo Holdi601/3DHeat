@@ -440,6 +440,7 @@
   "tactics.mission.game": "Loja",
   "tactics.mission.pick": "Zgjidh një skedar {ext}…",
   "tactics.mission.missing": "{name} nuk është i hapur në këtë seancë: zgjidhe përsëri për të shkruar në të, ose shkruaj një mision të ri.",
+  "tactics.mission.other": "{name} është një mision tjetër, jo ai nga i cili vjen ky plan: grupet e planit shtohen, dhe të vetat mbeten siç janë.",
   "tactics.mission.write": "Ruaj {ext}",
   "tactics.mission.setOn": "Zhvillohet në {map}.",
   "tactics.mission.levelFound": "Niveli i tij, {name}, ngarkohet nga dosja e niveleve.",
