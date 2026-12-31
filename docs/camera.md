@@ -28,7 +28,7 @@ The camera is a free-fly camera with a perspective and a parallel projection, pr
 | left `Alt` (held) | 15% speed |
 | Drag with the left or right mouse button | Look around. The pointer is locked while dragging, with the mouse's raw movement where the browser offers it. A single movement event far larger than the ones before it - the browser's own glitch under pointer lock, which used to throw the view straight up into the sky - is ignored, as is the jump the pointer makes when the lock begins. |
 | Mouse wheel | Zoom toward the pointer: the camera moves along the line through the pointer, a fifth closer per notch (a quarter further out), so what is under the pointer stays there. In parallel mode it zooms about the pointer, ×1.25 per notch |
-| `Shift` + mouse wheel | Fly speed ×1.5 per notch (perspective). **Mouse wheel** in the panel can swap the two |
+| `Ctrl` + mouse wheel | Fly speed ×1.5 per notch (perspective). **Mouse wheel** in the panel can swap the two |
 | `F` | Frame the action: the dense part of the data ([Framing](#framing)). Not with `Ctrl`, `Alt` or `Cmd` held |
 | `Shift+F` | Frame everything: the full extent of the data |
 | Click (without dragging) | Show what is under the pointer ([Inspecting the view](#inspecting-the-view)). The click that gives the view the focus shows nothing |
