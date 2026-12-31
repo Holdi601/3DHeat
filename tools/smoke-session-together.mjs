@@ -111,6 +111,8 @@ async function apart(host, v) {
   };
   // Versions of before 2026-12-31 never change between "every label" and a choice of them.
   if (v.label === 'older version' && a.replay && b.replay) delete a.replay.labelFields;
+  // They say a filter's values in their own data's order.
+  if (v.label === 'older version') for (const s of [a, b]) for (const f of s.filters?.filters ?? []) f.values?.sort();
   for (const k of Object.keys(a)) if (k in b) diff(a[k], b[k], k, k.endsWith('play'));
   return out;
 }
