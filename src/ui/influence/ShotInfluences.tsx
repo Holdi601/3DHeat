@@ -108,11 +108,13 @@ export function ShotInfluences({ dataset, session, shooter, target, targetName, 
   if (!set.spans.length) {
     if (set.partial) return <div className="infl-card infl-loading">{t('influence.loading')}</div>;
     if (missing) return notRecorded;
-    // A game whose recordings hold none of it: said plainly, with what they leave out.
-    return left.length ? (
+    // The match's side file was read and holds no row (written empty: nothing was on): nothing affected the shot.
+    // Without one, a game whose recordings hold none of it: said plainly, with what they leave out.
+    const checked = status === 'ok';
+    return checked || left.length ? (
       <div className="infl-card" data-influence-card="shot">
         <div className="infl-title">{t('influence.title')}</div>
-        <div className="infl-none">{t('influence.nothingHeld')}</div>
+        <div className="infl-none">{t(checked ? 'influence.none' : 'influence.nothingHeld')}</div>
         {leftOut}
       </div>
     ) : null;

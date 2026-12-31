@@ -19,7 +19,9 @@ System Modification 1 makes shells fired at the ship spread 5 % wider.
 Nothing is guessed. A line is either something the recording says, or something that follows from it plus the
 game's own values read from your install. When the game gives no number, the line says so. When a game's recordings
 hold nothing of this kind, the card says so and names what they leave out. A match converted before its converter wrote influences says **Not recorded for this match**, never that
-nothing affected the shot: convert it again to get them.
+nothing affected the shot: convert it again to get them. A match whose converter read it and found nothing on writes an
+empty side file (World of Warships 0.16.0, War Thunder 0.14.0, World of Tanks 0.8.0 or later): its card says
+**Nothing in the recording affected this shot**, with what the recordings leave out.
 
 **Spread with and without.** Where something that was on changes the spread by a known amount (World of Warships
 first), the volley shows the spread across the line of fire three ways, never mixed: **from the gun** (the game

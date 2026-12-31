@@ -163,6 +163,17 @@ describe('influence side file', () => {
     expect(influenceRecorded(d, 0)).toBeNull();
   });
 
+  it('an empty side file is read as checked with nothing on, not as missing', async () => {
+    const d = load();
+    setSideReader(async () => ({ status: 'ok', version: '4', rows: [] }));
+    registerInfluenceFiles([file('b1.3dheat'), file('b2.3dheat')]);
+    influenceSideSpans(d);
+    await tick();
+    expect(influenceSideSpans(d)).toBeNull();
+    expect(influenceStatus(d, 0)).toBe('ok');
+    expect(influenceRecorded(d, 0)).toBe(true);
+  });
+
   it('works the spread out with the game factors of both sides, and measures the shells apart', async () => {
     const d = load();
     setSideReader(reader([]));
