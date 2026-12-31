@@ -192,3 +192,30 @@ describe('what a part is of stays with what it was made with', () => {
     sync.close(false);
   });
 });
+
+describe('the host\'s pictures and names after the Yes', () => {
+  for (const [how, shot] of [['a batch the server refuses', jpg], ['one too big to send', `data:image/jpeg;base64,U0VDUkVU${'A'.repeat(60_000)}`]] as const)
+    it(`stay through ${how}`, () => {
+      const a = secret('ANNA');
+      useStore.setState({ dataset: a });
+      useNotes.getState().addNote({ title: 'typed', text: 'typed', tags: [], color: '#f5c542', anchor: rowAnchor(a, 0), shot } as never);
+      const sent: OutBatch[] = [];
+      let big = 0;
+      const sync = new SharedSync((b) => sent.push(b), (n) => (big += n));
+      sync.snapshot({}, true);
+      sync.tick();
+      const first = sent.splice(0);
+      expect(JSON.stringify(first)).not.toMatch(/ANNA|U0VDUkVU/);
+      for (const b of first) sync.remote(b.doc, b.id, b.ops);
+      noteOrigin(a, { kind: 'made' });
+      sync.tick();
+      const next = sent.splice(0);
+      expect(big).toBe(shot === jpg ? 0 : 1);
+      for (const b of next) sync.refused(b.id);
+      const { id } = useNotes.getState().book.notes[0];
+      sync.remote('notes', 'x1', [{ op: 'set', coll: 'notes', id, fields: { text: 'more' } }]);
+      expect(useNotes.getState().book.notes[0]).toMatchObject({ text: 'more', shot });
+      expect(JSON.stringify(useNotes.getState().book.notes[0].anchor)).toContain('ANNA');
+      sync.close(false);
+    });
+});
