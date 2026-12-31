@@ -290,6 +290,11 @@ async function startTabs(width) {
   check('Tactics is not', dim.includes('ws:plan:lit'), dim.join(' '));
   const title = await p.locator('.dock-top [data-usage="ws:race"]').getAttribute('title');
   check('the hover says what to open', /lap|runde/i.test(title ?? ''), title ?? '');
+  // First start: nothing technical around the start page (DESIGN.md RA-2, RA-9, RA-10).
+  const around = await p.evaluate(() =>
+    ['.dock-lens', '.dock-rail', '.dock-strip', '.sidebar', '.timeline-bar', '.speed-hud', '[data-testid="view-hint"]', '[data-testid="page-ask"]'].filter((q) => [...document.querySelectorAll(q)].some((e) => e.offsetParent)),
+  );
+  check('the start page stands alone: no page, lens, rails, transport, read-outs or Ask', around.length === 0, around.join(' '));
   if (dir) await p.screenshot({ path: `${dir}/ticks-start-${width}-${lang}.png` });
   // The World map's list page is not empty: it names the places in the data, or says how to get them (R3-5).
   await p.locator('.dock-top [data-usage="ws:globe"]').click().catch(() => undefined);

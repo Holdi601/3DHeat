@@ -130,5 +130,13 @@
   "app.autoLevel.unloadData": "Daten entladen",
   "app.autoLevel.backTo": "zurück zu {map}",
   "app.autoLevel.noLevelFor": "Im Level-Ordner gibt es kein Level für {map}.",
-  "app.empty.start.allOnMap": "Alle {count} Matches auf {map} als Heatmap"
+  "app.empty.start.allOnMap": "Alle {count} Matches auf {map} als Heatmap",
+  "start.latest.headline": "Sieh dir dein Match noch einmal an. Von überall.",
+  "start.latest.hint": "Wähle eins. Es öffnet sich auf seiner eigenen Karte und spielt von vorn.",
+  "start.latest.title": "Deine letzten Matches",
+  "start.latest.found": "in deinen Spielordnern gefunden · {count}",
+  "start.latest.seeAll": "Alle ansehen",
+  "start.latest.watchNow": "Jetzt ansehen",
+  "start.latest.watch": "Ansehen",
+  "start.latest.minutes": "{n} Min."
 }

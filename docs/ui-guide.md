@@ -10,7 +10,7 @@ How the viewer is laid out, and the quick ways to reach anything: the command pa
 
 ## First start: open your data
 
-With nothing loaded, the Heatmap and Match views show the start screen:
+With nothing loaded, the Heatmap and Match views show the start screen. In the new layout it stands alone under the top bar: no settings page, no rails, no transport and no read-outs until something is open. Where the [Library](library.md) has found matches in your game folders, your latest ones come first as cards: **Watch now** on the newest, **Watch** on the others, each on its own map; **See all** opens the Library.
 
 ![The start screen: Open your data, with Open files…, Open folder… and Open session…](assets/img/en/start-screen.webp)
 

@@ -32,6 +32,7 @@ import { openGames } from '../../plugins/gamesStore';
 import { lib } from '../../library/api';
 import { groupFilter, openTogether } from '../../library/groups';
 import { mostMatchesMap } from './mostMatches';
+import { LatestMatches, useLatestMatches } from './LatestMatches';
 
 /** The kinds of file the drop zone and the pickers take, as the drop zone lists them. */
 export const DATA_EXTENSIONS = '.parquet · .csv · .tsv · .3dheat · .acmi · .json · .jsonl · .gpx · .kml · .kmz · .nmea · .igc · .fit';
@@ -171,11 +172,14 @@ export function StartScreen() {
   useLang();
   const busy = useStore((s) => s.load.active);
   const levels = useLevelCount();
+  const got = useLatestMatches();
+  const latest = (got?.items.length ?? 0) > 0;
   return (
-    <div className="empty-state start" data-testid="start-screen">
-      <img className="start-logo" src={`${import.meta.env.BASE_URL}brand/banner-transparent.svg`} alt="3DHeat" draggable={false} />
-      <h2>{t('app.empty.start.title')}</h2>
-      <div>{t('app.empty.start.hint')}</div>
+    <div className={`empty-state start${latest ? ' has-latest' : ''}`} data-testid="start-screen">
+      {!latest && <img className="start-logo" src={`${import.meta.env.BASE_URL}brand/banner-transparent.svg`} alt="3DHeat" draggable={false} />}
+      <h2>{t(latest ? 'start.latest.headline' : 'app.empty.start.title')}</h2>
+      <div>{t(latest ? 'start.latest.hint' : 'app.empty.start.hint')}</div>
+      <LatestMatches got={got} />
       <div className="start-actions">
         <button type="button" className="primary" data-testid="start-open-files" disabled={busy} onClick={() => void openData(false)}>
           {t('app.empty.start.openFiles')}

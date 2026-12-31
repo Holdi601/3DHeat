@@ -2000,3 +2000,12 @@
 .map-check-none b {
   color: var(--text-faint);
 }
+
+/* ------------------------------------------------------------ first start */
+
+/* DESIGN.md RA-2: nothing loaded in the Heatmap or Match tab: the start page alone under the top bar. No page, no
+   lens, no rails, no transport, no read-outs: nothing to act on yet. Snapped, the view gets its new size once. */
+.app.docks.start-empty > :is(.dock-lens, .dock-rail, .dock-strip, .sidebar, .timeline-bar),
+.app.docks.start-empty :is(.speed-hud, [data-testid='view-hint'], .cut-bar) {
+  display: none;
+}

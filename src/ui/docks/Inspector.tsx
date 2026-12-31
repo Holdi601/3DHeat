@@ -131,6 +131,9 @@ export function PageMore() {
 function AskEntry() {
   const hidden = useShell((s) => s.pageHidden);
   const on = useAskShown((s) => s.shown) && !hidden;
+  // Only once it can answer: with nothing loaded there is nothing to ask about (DESIGN.md RA-10).
+  const loaded = useStore((s) => !!s.dataset);
+  if (!loaded && !on) return null;
   return (
     <button type="button" className={on ? 'on' : ''} aria-pressed={on} title={t('assistant.title')} data-usage="page:ask" data-testid="page-ask" onClick={() => showAsk(!on)}>
       <Icon name="note" size={18} />

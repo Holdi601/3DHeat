@@ -6,19 +6,19 @@ nav_order: 3
 
 # Colour and exposure
 
-These controls decide which amount of heat gets which colour. **Saturation point** is how much heat counts as white-hot.
+These controls decide which amount of heat gets which colour. **Full brightness from** (formerly Saturation point) is how much heat counts as white-hot.
 
 ## Quick fixes
 
-- Everything is white: raise **Saturation point**, or press **Auto-expose from the field**.
-- Nothing is visible: lower **Saturation point**, or press **Auto-expose from the field**.
-- Only a few single dots show: turn up **Minimum heat**.
+- Everything is white: raise **Full brightness from**, or press **Auto-expose from the field**.
+- Nothing is visible: lower **Full brightness from**, or press **Auto-expose from the field**.
+- Only a few single dots show: turn up **Show single moments**.
 
 Every control on this page acts when the heat is turned into a colour, so dragging any of them redraws immediately and **never restarts the accumulation**.
 
 ## Saturation point
 
-**Saturation point** (Heat shape section): the accumulated heat that maps to the top of the colour ramp (with the *Linear* response; see below for the others). Logarithmic slider 0.1-4000, drag handle up to 10,000,000, because accumulated heat grows with the row count. Default 24; on every load an **analytic estimate**, then **metered** from the picture.
+**Full brightness from** (Heat shape section): the accumulated heat that maps to the top of the colour ramp (with the *Linear* response; see below for the others). Logarithmic slider 0.1-4000, drag handle up to 10,000,000, because accumulated heat grows with the row count. Default 24; on every load an **analytic estimate**, then **metered** from the picture.
 
 Getting it wrong is the difference between a heatmap and a blank (or white) screen, and it cannot be derived reliably: telemetry clusters so hard - a spawn, a doorway, a chokepoint - that the ratio of peak to mean density varies by an order of magnitude between datasets and between camera angles.
 
@@ -42,7 +42,7 @@ When nothing is lit, the automatic run leaves the saturation alone; the button f
 
 **Follow the view** (Heat shape section, default on) meters again each time the camera comes to rest, so a region you fly into uses the whole colour ramp instead of the scale metered for the whole map. It also meters again when the heat counts a third more or fewer rows than when it was last metered - from half a minute to the whole match, or a match playing on from its start - so a small dense battle does not turn into one white blob. Small changes are ignored and the scale glides rather than jumps: once, one way, in a little over a second, and then the picture stands still. Bars are metered over the whole map, so moving the camera never changes their scale. It runs in the four heat modes, not in the figure overlay. Switching the heat mode (heat, difference, team heat, lines) how the heat is shown (spots, paint, cloud, bars) or directional heat on or off meters it again too: each counts and shows differently, and a scale kept from the other one was off.
 
-Untick it to keep the scale while the camera moves. Dragging **Saturation point** by hand does that too. To keep it through filters and loads as well, use **Lock the scale** (below).
+Untick it to keep the scale while the camera moves. Dragging **Full brightness from** by hand does that too. To keep it through filters and loads as well, use **Lock the scale** (below).
 
 ## The colour scale
 
@@ -54,7 +54,7 @@ The box at the bottom right of the view (**Show the colour scale over the view**
 
 The values are **rows per km²** (per 100 m² for sprites under 30 m), smoothed over the sprite: the heat at a place divided by what one sprite adds over its disc (its radius² times 2π∫ramp(s)·s ds), so the reading is the same at any zoom. A row is one sample or event of the data, after the filters. Under a difference scaled per row they are *% of the side's rows per km²*, scaled per match *rows per km² in one match of the side*. [Line heat](line-heat.md) and heat weighed by a [value](value-weighting.md) are given in the heat's own units.
 
-**Lock scale** on the box (and **Lock the scale** in Heat shape) keeps the scale where it is: nothing meters the exposure again by itself - not a new filter, a new load, a new kind of heat or the camera coming to rest. Two views - won and lost, two filters, two loads - are then coloured on one scale and can be set side by side; the box says *locked at saturation N*. **Auto-expose** and the **Saturation point** slider still set it by hand. Unlocked, the scale follows the view again and is metered anew.
+**Lock scale** on the box (and **Lock the scale** in Heat shape) keeps the scale where it is: nothing meters the exposure again by itself - not a new filter, a new load, a new kind of heat or the camera coming to rest. Two views - won and lost, two filters, two loads - are then coloured on one scale and can be set side by side; the box says *locked at saturation N*. **Auto-expose** and the **Full brightness from** slider still set it by hand. Unlocked, the scale follows the view again and is metered anew.
 
 ## Density response
 
@@ -68,7 +68,7 @@ The values are **rows per km²** (per 100 m² for sprites under 30 m), smoothed 
 
 ## Minimum heat
 
-**Minimum heat** (default off, 0-100%): every pixel carrying any heat at all is lifted to at least this point of the ramp. Turn it up, and the sprite radius down, to see *where something ever happened* - single datapoints become clearly visible instead of sitting just above transparent. Leave it off when judging density, since it flattens the bottom of the ramp by design. The threshold (k > 0.0001) keeps genuinely empty pixels empty.
+**Show single moments** (formerly Minimum heat; default off, 0-100%): every pixel carrying any heat at all is lifted to at least this point of the ramp. Turn it up, and the sprite radius down, to see *where something ever happened* - single datapoints become clearly visible instead of sitting just above transparent. Leave it off when judging density, since it flattens the bottom of the ramp by design. The threshold (k > 0.0001) keeps genuinely empty pixels empty.
 
 ## The ramp editor
 

@@ -274,6 +274,10 @@ export function App() {
   const clean = useShell((s) => s.clean);
   const sidebarTask = useShell((s) => taskOf(s.task, tab));
   const lang = useLang();
+  const loading = useStore((s) => s.load.active);
+  // First start, nothing loaded (DESIGN.md RA-2): only the start page, nothing technical around it; no page, no lens,
+  // no rails, no transport. Opening anything brings them back.
+  const startEmpty = docks && (tab === 'heat' || tab === 'match') && !dataset && !pendingPick && !tileHeat && !watching && !loading;
 
   /**
    * The replay lives on the match tab: there the units play back as figures
@@ -477,7 +481,7 @@ export function App() {
 
   return (
     <EngineContext.Provider value={engine}>
-      <div className={`app${docks ? ' docks' : ''}${docks ? (pageHidden ? ' no-page' : '') : sidebarHidden ? ' no-sidebar' : ''}${clean ? ' clean' : ''}${raceTab ? ' race' : ''}${matchTab ? ' match' : ''}${vehicleTab ? ' vehicle' : ''}${globeTab ? ' globe' : ''}${raceTab && !raceCharts ? ' no-charts' : ''}`}>
+      <div className={`app${docks ? ' docks' : ''}${docks ? (pageHidden ? ' no-page' : '') : sidebarHidden ? ' no-sidebar' : ''}${clean ? ' clean' : ''}${startEmpty ? ' start-empty' : ''}${raceTab ? ' race' : ''}${matchTab ? ' match' : ''}${vehicleTab ? ' vehicle' : ''}${globeTab ? ' globe' : ''}${raceTab && !raceCharts ? ' no-charts' : ''}`}>
         {docks && <TopBar />}
         {docks && <Lens />}
         {docks && <Rail />}

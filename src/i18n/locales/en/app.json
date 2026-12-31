@@ -130,5 +130,13 @@
   "app.autoLevel.unloadData": "unload the data",
   "app.autoLevel.backTo": "back to {map}",
   "app.autoLevel.noLevelFor": "The levels folder has no level for {map}.",
-  "app.empty.start.allOnMap": "All {count} matches on {map} as a heat map"
+  "app.empty.start.allOnMap": "All {count} matches on {map} as a heat map",
+  "start.latest.headline": "Watch your match again. From anywhere.",
+  "start.latest.hint": "Pick one. It opens on its own map and plays from the start.",
+  "start.latest.title": "Your latest matches",
+  "start.latest.found": "found in your game folders · {count}",
+  "start.latest.seeAll": "See all",
+  "start.latest.watchNow": "Watch now",
+  "start.latest.watch": "Watch",
+  "start.latest.minutes": "{n} min"
 }

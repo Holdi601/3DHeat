@@ -14,7 +14,8 @@ import { int, num, t } from '../../i18n';
 import { lengthText, useUnits } from '../../state/unitsStore';
 import { useInspectStore } from '../../state/inspectStore';
 import { More } from '../shell/Shell';
-import { useDevTools } from '../shell/shellStore';
+import { PartFold } from '../docks/PartMore';
+import { useDevTools, useShell } from '../shell/shellStore';
 import { unitsPerMetre } from '../replay/replayData';
 
 /** A distance in metres, as the sliders show it. */
@@ -27,6 +28,7 @@ export function HeatPanel() {
   const dataset = useStore((s) => s.dataset);
   const heat = useStore((s) => s.heat);
   const dev = useDevTools();
+  const docks = useShell((s) => s.layout === 'docks');
   const patchHeat = useStore((s) => s.patchHeat);
   const heatLabels = useInspectStore((s) => s.heatLabels);
   const heatLabelCount = useInspectStore((s) => s.heatLabelCount);
@@ -109,69 +111,6 @@ export function HeatPanel() {
         />
         {heat.display === 'bars' && <div className="hint">{t('heat.heatPanel.radiusBarsHint')}</div>}
         <Slider
-          label={t('heat.heatPanel.centreIntensity')}
-          value={heat.centerIntensity}
-          min={0}
-          max={10}
-          ceiling={1000}
-          step={0.01}
-          onChange={(centerIntensity) => patchHeat({ centerIntensity })}
-        />
-        <Slider
-          label={t('heat.heatPanel.edgeIntensity')}
-          value={heat.edgeIntensity}
-          min={-2}
-          max={10}
-          ceiling={1000}
-          step={0.01}
-          onChange={(edgeIntensity) => patchHeat({ edgeIntensity })}
-          hint={t('heat.heatPanel.edgeIntensityHint')}
-        />
-        <div className="field">
-          <div className="label">
-            <span>{t('heat.heatPanel.rampShape')}</span>
-          </div>
-          <Segmented
-            value={heat.useCurve ? 'curve' : 'simple'}
-            options={[
-              {
-                value: 'simple' as const,
-                label: t('heat.heatPanel.falloff'),
-                title: t('heat.heatPanel.falloffTitle'),
-              },
-              {
-                value: 'curve' as const,
-                label: t('heat.heatPanel.curve'),
-                title: t('heat.heatPanel.curveTitle'),
-              },
-            ]}
-            onChange={(v) => patchHeat({ useCurve: v === 'curve' })}
-          />
-        </div>
-
-        {heat.useCurve ? (
-          <CurveEditor points={heat.curve} onChange={setCurve} />
-        ) : (
-          <>
-            <Slider
-              label={t('heat.heatPanel.falloff')}
-              value={heat.falloff}
-              min={0.1}
-              max={8}
-              ceiling={64}
-              step={0.01}
-              onChange={(falloff) => patchHeat({ falloff })}
-              hint={t('heat.heatPanel.falloffHint')}
-            />
-            <Check
-              label={t('heat.heatPanel.smoothRamp')}
-              checked={heat.smoothRamp}
-              onChange={(smoothRamp) => patchHeat({ smoothRamp })}
-              title={t('heat.heatPanel.smoothRampTitle')}
-            />
-          </>
-        )}
-        <Slider
           label={t('heat.heatPanel.saturation')}
           value={heat.saturation}
           min={0.1}
@@ -195,6 +134,72 @@ export function HeatPanel() {
           format={(v) => (v <= 0 ? t('heat.heatPanel.off') : t('heat.heatPanel.percent', { value: num(v * 100, 0) }))}
           hint={t('heat.heatPanel.floorHint')}
         />
+        {/* The spot's own shape: folded in the new layout (DESIGN.md RA-2, the mock's Display words). */}
+        <PartFold on={docks} id="heat.shape">
+          <Slider
+            label={t('heat.heatPanel.centreIntensity')}
+            value={heat.centerIntensity}
+            min={0}
+            max={10}
+            ceiling={1000}
+            step={0.01}
+            onChange={(centerIntensity) => patchHeat({ centerIntensity })}
+          />
+          <Slider
+            label={t('heat.heatPanel.edgeIntensity')}
+            value={heat.edgeIntensity}
+            min={-2}
+            max={10}
+            ceiling={1000}
+            step={0.01}
+            onChange={(edgeIntensity) => patchHeat({ edgeIntensity })}
+            hint={t('heat.heatPanel.edgeIntensityHint')}
+          />
+          <div className="field">
+            <div className="label">
+              <span>{t('heat.heatPanel.rampShape')}</span>
+            </div>
+            <Segmented
+              value={heat.useCurve ? 'curve' : 'simple'}
+              options={[
+                {
+                  value: 'simple' as const,
+                  label: t('heat.heatPanel.falloff'),
+                  title: t('heat.heatPanel.falloffTitle'),
+                },
+                {
+                  value: 'curve' as const,
+                  label: t('heat.heatPanel.curve'),
+                  title: t('heat.heatPanel.curveTitle'),
+                },
+              ]}
+              onChange={(v) => patchHeat({ useCurve: v === 'curve' })}
+            />
+          </div>
+
+          {heat.useCurve ? (
+            <CurveEditor points={heat.curve} onChange={setCurve} />
+          ) : (
+            <>
+              <Slider
+                label={t('heat.heatPanel.falloff')}
+                value={heat.falloff}
+                min={0.1}
+                max={8}
+                ceiling={64}
+                step={0.01}
+                onChange={(falloff) => patchHeat({ falloff })}
+                hint={t('heat.heatPanel.falloffHint')}
+              />
+              <Check
+                label={t('heat.heatPanel.smoothRamp')}
+                checked={heat.smoothRamp}
+                onChange={(smoothRamp) => patchHeat({ smoothRamp })}
+                title={t('heat.heatPanel.smoothRampTitle')}
+              />
+            </>
+          )}
+        </PartFold>
         <div className="field">
           <div className="label">
             <span>{t('heat.heatPanel.response')}</span>

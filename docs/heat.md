@@ -18,7 +18,7 @@ The picture shows the heat of a shooter round on a level with buildings: hot spo
 
 1. Load data and press `1` (or pick **Heat** in the mode bar).
 2. If everything is white or blank, press **Auto-expose from the field** in the **Heat shape** section.
-3. Change **Sprite radius** until neighbouring dots merge into bands: smaller shows single spots, bigger shows areas.
+3. Change **Spot size** until neighbouring dots merge into bands: smaller shows single spots, bigger shows areas.
 4. Open **Heat colours** to change the colours, or **Depth** to let hills and walls hide the heat behind them.
 
 ![The Heat shape and Heat colours sections of the sidebar, both open](assets/img/en/heat-panel.webp)
@@ -33,7 +33,7 @@ Every control is explained on its own page; the Details column links to it. Slid
 
 | Control | Default | Range (jog ceiling) | Details |
 |---|---|---|---|
-| **Sprite radius** | 6 m; on load extent / 120 | 0.05-2000 m, logarithmic (50,000) | [Sprite shape](sprite-shape.md#sprite-radius) |
+| **Spot size** (Sprite radius) | 6 m; on load extent / 120 | 0.05-2000 m, logarithmic (50,000) | [Sprite shape](sprite-shape.md#sprite-radius) |
 | **Centre intensity** | 1 | 0-10 (1000) | [Sprite shape](sprite-shape.md#centre-and-edge-intensity) |
 | **Edge intensity** | 0 | -2-10 (1000) | [Sprite shape](sprite-shape.md#centre-and-edge-intensity) |
 | **Ramp shape** | *Falloff* | *Falloff* / *Curve* | [Sprite shape](sprite-shape.md#ramp-shape-falloff-or-curve) |
@@ -41,7 +41,7 @@ Every control is explained on its own page; the Details column links to it. Slid
 | **Smooth ramp** (Falloff only) | on | | [Sprite shape](sprite-shape.md#falloff) |
 | Curve editor (Curve only) | *Smooth* preset | | [Sprite shape](sprite-shape.md#the-curve-editor) |
 | **Saturation point** | 24; on load an estimate, then metered | 0.1-4000, logarithmic (10,000,000) | [Colour and exposure](colour-and-exposure.md#saturation-point) |
-| **Minimum heat** | off (0) | 0-100% | [Colour and exposure](colour-and-exposure.md#minimum-heat) |
+| **Show single moments** (Minimum heat) | off (0) | 0-100% | [Colour and exposure](colour-and-exposure.md#minimum-heat) |
 | **Density response** | *Saturating* | *Saturating* / *Linear* / *Log* | [Colour and exposure](colour-and-exposure.md#density-response) |
 | **Auto-expose from the field** | | button | [Colour and exposure](colour-and-exposure.md#auto-exposure) |
 | **Follow the view** | on | | Meters the exposure again each time the camera comes to rest, so a region you fly into uses the whole colour ramp. Small changes are ignored and the scale glides. Untick it, or drag **Saturation point**, to lock the scale and compare places on one scale. [Colour and exposure](colour-and-exposure.md#follow-the-view) |

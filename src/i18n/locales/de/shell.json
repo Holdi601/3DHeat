@@ -225,7 +225,7 @@
   "shell.scope.dashboard": "Übersicht",
   "shell.value.radius": "Fleckengröße {value}",
   "shell.value.maxHeat": "Ende der Farbskala {value}",
-  "shell.value.minHeat": "Mindest-Heat {value}",
+  "shell.value.minHeat": "Einzelne Momente {value}",
   "shell.value.cull": "Fernbegrenzung {value}",
   "shell.value.cullOff": "Fernbegrenzung aus",
   "shell.value.noSection": "Die Seitenleiste hat hier keinen Teil {n}",

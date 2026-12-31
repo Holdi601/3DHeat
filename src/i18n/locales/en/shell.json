@@ -250,7 +250,7 @@
   "shell.scope.dashboard": "Dashboard",
   "shell.value.radius": "Spot size {value}",
   "shell.value.maxHeat": "Top of the colour scale {value}",
-  "shell.value.minHeat": "Minimum heat {value}",
+  "shell.value.minHeat": "Single moments {value}",
   "shell.value.cull": "Far cut-off {value}",
   "shell.value.cullOff": "Far cut-off off",
   "shell.value.noSection": "The side panel has no part {n} here",
