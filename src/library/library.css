@@ -2538,9 +2538,10 @@ body:has(.lib-root-view) .toast-host {
   }
 }
 
-/* As a page of the new layout the bar has the column beside it: where it runs out of room it takes a second row,
+/* Where the bar runs out of room (the new layout's page with its column beside it, long German words at 1366) it
+   takes a second row,
    so Queue, Convert and Open are never cut off or hidden behind a sideways scroll. */
-.lib-root-view.docked .lib-top {
+.lib-root-view .lib-top {
   height: auto;
   min-height: 52px;
   flex-wrap: wrap;
