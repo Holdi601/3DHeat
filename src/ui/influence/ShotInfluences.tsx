@@ -1,17 +1,16 @@
 import { useEffect, useState } from 'react';
 import type { Dataset } from '../../state/types';
 import { list, t, useLang } from '../../i18n';
-import { EMPTY_INFLUENCES, influencesOf, shotInfluences, unitInfluencesAt, type InfluenceSet } from '../../influence/store';
+import { EMPTY_INFLUENCES, influencesOf, shotInfluences, type InfluenceSet } from '../../influence/store';
 import type { InfluenceSpan } from '../../influence/types';
 import { effectWord, influenceName, spanChanges } from '../../influence/words';
 import '../../influence/rows';
 import { influenceStatus } from '../../influence/sideFile';
 import '../../influence/cs2States';
 import '../../influence/stateColumns';
-import { withLevelNow } from '../../influence/figureSigns';
 import { notInRecording } from '../../influence/notInRecording';
-import { rowAtTime } from '../replay/kindFields';
 import '../../match/influenceFromStates';
+import { unitInfluencesNow } from './influenceUnit';
 import './influence.css';
 
 /** Seconds between two asks once every adapter has answered: a catalogue arriving later still shows. */
@@ -150,8 +149,7 @@ export function UnitInfluences({ dataset, person, session, now }: { dataset: Dat
   useLang();
   const set = useInfluences(dataset);
   if (!set.spans.length || person < 0) return null;
-  // A strength that changes from moment to moment (`levelColumn`): its value on the unit's row now.
-  const on = dataset ? withLevelNow(dataset, unitInfluencesAt(set, person, session, now), rowAtTime(dataset, person, now)) : [];
+  const on = dataset ? unitInfluencesNow(dataset, set, person, session, now) : [];
   if (!on.length) return null;
   const own = on.filter((s) => s.on === 'own');
   const incoming = on.filter((s) => s.on === 'incoming');

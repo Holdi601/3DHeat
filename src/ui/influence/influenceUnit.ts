@@ -1,5 +1,8 @@
 import { deadAt, deathsSoon } from '../../data/deaths';
 import { matchOfRow, matchOfSession } from '../../data/matchRows';
+import { withLevelNow } from '../../influence/figureSigns';
+import { unitInfluencesAt, type InfluenceSet } from '../../influence/store';
+import type { InfluenceSpan } from '../../influence/types';
 import { rowsOf } from '../../state/lineage';
 import type { Dataset } from '../../state/types';
 import { rowAtTime } from '../replay/kindFields';
@@ -19,4 +22,12 @@ export function influenceUnit(dataset: Dataset | null, unit: Pick<Unit, 'persons
   const deaths = deathsSoon(dataset);
   if (deaths && deadAt(deaths, p, now, matchOfRow(dataset, row))) return nobody;
   return { dataset: rowsOf(dataset), person: p, session: dataset.sessionId ? dataset.sessionId[row] : -1 };
+}
+
+/**
+ * What is on for a person at `now` in `session`; a strength that changes from moment to moment (`levelColumn`) with its
+ * value on the person's row now, of that session's match: matches loaded together run on one clock.
+ */
+export function unitInfluencesNow(d: Dataset, set: InfluenceSet, person: number, session: number, now: number): InfluenceSpan[] {
+  return withLevelNow(d, unitInfluencesAt(set, person, session, now), rowAtTime(d, person, now, matchOfSession(d, session)));
 }

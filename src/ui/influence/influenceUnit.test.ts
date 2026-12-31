@@ -3,7 +3,8 @@ import type { AttributeColumn, Dataset } from '../../state/types';
 import { deathsOf } from '../../data/deaths';
 import { datasetOf, type Row as MatchRow } from '../../nearmiss/fixture';
 import { unitsOf, type Unit } from '../replay/units';
-import { influenceUnit } from './influenceUnit';
+import { influenceUnit, unitInfluencesNow } from './influenceUnit';
+import type { InfluenceSet } from '../../influence/store';
 
 type Row = { t: number; who: number; round: number } & Record<string, string | number>;
 
@@ -73,5 +74,16 @@ describe('who the unit card asks the influences of', () => {
     expect(influenceUnit(d, p, 5, 1)).toMatchObject({ person: 0, session: 1 });
     expect(influenceUnit(d, p, 3.2, 0)).toMatchObject({ person: 0, session: 0 });
     expect(influenceUnit(d, p, 5, 0).person).toBe(-1);
+  });
+
+  it('reads a changing strength from the match shown, not from the row another match has a moment later', () => {
+    const at = (time: number, matchId: string, stamina: number): MatchRow => ({ time, who: 'P', event: 'position', matchId, stamina });
+    const d = datasetOf([at(0, 'm1', 0.9), at(0.5, 'm2', 0.2), at(3, 'm1', 0.8), at(3.5, 'm2', 0.1)]);
+    d.sessionId = new Uint32Array([0, 1, 0, 1]);
+    d.sessionLabels = ['m1', 'm2'];
+    const span = (session: number) => ({ row: session, session, person: 0, id: 'stamina', name: 'Stamina', from: 0, to: null, level: null, levelColumn: 'stamina', changes: [] });
+    const set = { spans: [span(0), span(1)], byPerson: new Map([[0, [span(0), span(1)]]]) } as unknown as InfluenceSet;
+    expect(unitInfluencesNow(d, set, 0, 0, 4).map((s) => s.level)).toEqual([expect.closeTo(0.8, 5)]);
+    expect(unitInfluencesNow(d, set, 0, 1, 4).map((s) => s.level)).toEqual([expect.closeTo(0.1, 5)]);
   });
 });
