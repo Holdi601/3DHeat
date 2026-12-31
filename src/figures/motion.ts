@@ -220,6 +220,8 @@ export class MotionModel {
     const eps = 0.03 * this.units;
     const moving = 0.5 * this.units;
     let reckoned = 0;
+    const slow = new Float64Array(3);
+    const fast = new Float64Array(3);
     const session = d.sessionId;
     // A converter that knows which samples were the client's guesses says so.
     const guessCol = d.attrs.find((a) => a.kind !== 'category' && /^extrapolated$/i.test(a.name.trim()));
@@ -260,9 +262,34 @@ export class MotionModel {
       }
       // Runs of exactly straight, exactly even steps: k is inside one when k-1, k, k+1 are on one line
       // at one speed. Its samples after the first are the client's guesses; the first is the update.
+      // Three in a row are on a line on any gentle bend too (a soldier walking round a square, a ship turning, ten
+      // samples a second), so a run also has to stay on one line from its first sample: `slow`..`fast` are the
+      // speeds that pass every sample of it within `eps`. Off that line a new run begins at the sample before.
       let prev2 = -1;
       let prev1 = -1;
       let inRun = false;
+      let first = -1;
+      /** Narrows the run's speeds by the sample `r`; false, and nothing changed, when none is left. */
+      const onLine = (r: number): boolean => {
+        const h = t[r] - t[first];
+        const vx = (px[r] - px[first]) / h;
+        const vy = (py[r] - py[first]) / h;
+        const vz = (pz[r] - pz[first]) / h;
+        if (vx < slow[0] || vx > fast[0] || vy < slow[1] || vy > fast[1] || vz < slow[2] || vz > fast[2]) return false;
+        const e = eps / h;
+        slow[0] = Math.max(slow[0], vx - e);
+        slow[1] = Math.max(slow[1], vy - e);
+        slow[2] = Math.max(slow[2], vz - e);
+        fast[0] = Math.min(fast[0], vx + e);
+        fast[1] = Math.min(fast[1], vy + e);
+        fast[2] = Math.min(fast[2], vz + e);
+        return true;
+      };
+      const begin = (r: number) => {
+        first = r;
+        slow.fill(-Infinity);
+        fast.fill(Infinity);
+      };
       // (Not where the data itself says which rows are updates.)
       for (let k = guessed || held ? b : a; k < b; k++) {
         if (((k - a) & 0x1fff) === 0x1fff) yield;
@@ -284,10 +311,22 @@ export class MotionModel {
           const straight = even && Math.hypot(ex, ey, ez) < eps && Math.hypot(sx, sy, sz) > moving * h0;
           const same = !session || (session[r] === session[r1] && session[r1] === session[raw[prev2]]);
           if (straight && same) {
+            if (!inRun) {
+              begin(r0);
+              onLine(r1);
+            }
+            const goesOn = onLine(r);
+            if (!goesOn) {
+              begin(r1);
+              onLine(r);
+            }
             // prev1 and this one are guesses; prev2 (the run's first) is the update.
-            if (keep[prev1] === 1) {
+            if (goesOn && keep[prev1] === 1) {
               keep[prev1] = 2;
               reckoned++;
+            } else if (!goesOn && keep[prev1] === 2) {
+              keep[prev1] = 1;
+              reckoned--;
             }
             keep[k] = 2;
             reckoned++;

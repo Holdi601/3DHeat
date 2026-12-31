@@ -141,6 +141,25 @@ describe('motion between samples', () => {
     expect(MotionModel.of(e)).not.toBeNull();
   });
 
+  it('keeps a gentle bend that is straight from one sample to the next', () => {
+    // A soldier walking round a square, a ship turning ten samples a second, a tank on a wide bend.
+    for (const [r, v, dt] of [[72, 1.4, 0.5], [500, 15, 0.1], [1240, 8, 0.5]]) {
+      const rows: Row[] = [];
+      const at = (t: number) => [r * Math.cos((v / r) * t), r * Math.sin((v / r) * t)];
+      for (let i = 0; i <= 60 / dt; i++) rows.push({ p: 0, t: i * dt, x: at(i * dt)[0], y: 0, z: at(i * dt)[1] });
+      const m = MotionModel.of(dataset(rows, ['a']))!;
+      const s = emptySample();
+      let worst = 0;
+      for (let t = 0; t <= 60; t += 0.37) {
+        m.at(0, t, -1, s);
+        worst = Math.max(worst, Math.hypot(s.x - at(t)[0], s.z - at(t)[1]));
+      }
+      expect(worst).toBeLessThan(0.08);
+      // What is on a line still goes: far fewer points than samples.
+      expect(m.reckoned).toBeGreaterThan(rows.length / 3);
+    }
+  });
+
   it('leaves out a client dead reckoning run and the sample that jumps back', () => {
     const rows = circle(0, 10, 0.25);
     // 2.0 s to 4.0 s: the client's straight-line guess from the 1.75 s sample on, then the update.
