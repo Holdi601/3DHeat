@@ -215,7 +215,7 @@ fn a_file_moved_into_a_library_folder_behind_a_link_stays_one_item() {
     let (real, linked) = (l.dir.join("on another drive"), l.dir.join("linked"));
     std::fs::create_dir_all(&real).unwrap();
     link(&real, &linked);
-    l.lib.set_settings(Settings { library_dir: linked.clone(), ..Default::default() }).unwrap();
+    l.lib.set_settings(Settings { library_dir: linked.clone(), ..l.lib.settings() }).unwrap();
     let root = l.lib.add_root(&linked, false).unwrap();
     assert_eq!(l.lib.move_into_library(&[id]).unwrap()["moved"], 1);
     l.lib.scan_now(root).unwrap();

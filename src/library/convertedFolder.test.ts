@@ -1,6 +1,6 @@
 // The tools' windows put converted matches where the library lists them: the extractor kit's
 // `converted_dir` (tools/extractor-kit/app/paths.py) follows the library's settings, and where there are none
-// its default (native/crates/library/src/settings.rs `Settings::default`, `matches_of`). If one side changes, this fails.
+// its default (native/crates/library/src/settings.rs `Settings::new`, `matches_of`). If one side changes, this fails.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -14,10 +14,10 @@ describe('converted matches folder', () => {
   const fn = kit.slice(kit.indexOf('def converted_dir'), kit.indexOf('def settings_file'));
 
   it('the library: <levels parent or data folder>/converted/<game>', () => {
-    const def = settings.slice(settings.indexOf('impl Default for Settings'), settings.indexOf('pub const MATCHES'));
+    const def = settings.slice(settings.indexOf('pub fn new(data_dir: &Path) -> Settings'), settings.indexOf('pub const MATCHES'));
     expect(def).toContain('var_os("HEAT3D_LEVELS")');
     expect(def).toContain('l.parent()');
-    expect(def).toContain('unwrap_or_else(|| data.clone())');
+    expect(def).toContain('unwrap_or_else(|| data_dir.to_path_buf())');
     expect(def).toContain('output_dir: base.join("converted")');
     expect(lib).toContain('var_os("HEAT3D_DATA_DIR")');
     expect(jobs).toContain('matches_of(&game)');

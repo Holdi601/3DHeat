@@ -101,7 +101,7 @@ impl Library {
             if let Some(mut old) = db::kv_get(&writer, "settings").and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()) {
                 // What a tool or the Watcher already wrote into the file counts more.
                 settings::merge(&mut old, &settings::read(data_dir)?.unwrap_or(serde_json::json!({})));
-                settings::change(data_dir, &Settings::default(), &old)?;
+                settings::change(data_dir, &Settings::new(data_dir), &old)?;
             }
             db::kv_set(&writer, "settings-moved", "1")?;
         }
@@ -119,7 +119,7 @@ impl Library {
             deep_lock: Mutex::new(()),
             jobs: jobs::Queue::default(),
             extractors: RwLock::new(extractors::load(data_dir)),
-            settings: RwLock::new((Settings::default(), None)),
+            settings: RwLock::new((Settings::new(data_dir), None)),
             owner: intake::Owner::new(data_dir)?,
             looking: Mutex::new(()),
             moving: Default::default(),
@@ -172,8 +172,8 @@ impl Library {
         }
         let mut have = self.settings.write().unwrap();
         let levels = have.0.levels_dir.clone();
-        match settings::read(&self.data_dir).and_then(|v| v.map(serde_json::from_value).transpose().map_err(Into::into)) {
-            Ok(s) => *have = (s.unwrap_or_default(), now),
+        match settings::read(&self.data_dir).and_then(|v| Ok(Settings::of(v.unwrap_or_else(|| serde_json::json!({})), &self.data_dir)?)) {
+            Ok(s) => *have = (s, now),
             // Unreadable: what was read last counts on.
             Err(e) => {
                 eprintln!("3DHeat Library: {e:#}");

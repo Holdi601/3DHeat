@@ -70,6 +70,8 @@ async fn only_the_host_reaches_the_extractors() {
 
 #[tokio::test]
 async fn the_window_reaches_its_extractors_by_its_key() {
+    // The window's server looks into the app's data folder: here one of the test's own.
+    std::env::set_var("HEAT3D_DATA_DIR", std::env::temp_dir().join(format!("heat3d-window-data-{}", std::process::id())));
     let key = "k".repeat(64);
     let addr = heat3d_server::spawn_local(Arc::new(Core::new()), None, key.clone()).await.unwrap();
     assert_eq!(ask(addr, "GET", "/__heat3d/extractors", "").await.0, 403, "no key");

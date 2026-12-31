@@ -632,7 +632,7 @@ mod tests {
         let root = lib.add_root(&files, false).unwrap();
         lib.scan_now(root).unwrap();
         let id = items(&lib)[0].0;
-        lib.set_settings(crate::Settings { library_dir: library.clone(), ..Default::default() }).unwrap();
+        lib.set_settings(crate::Settings { library_dir: library.clone(), ..lib.settings() }).unwrap();
         let into = lib.add_root(&library, false).unwrap();
         let l = lib.clone();
         WALKED.with(|m| *m.borrow_mut() = Some(Box::new(move || assert_eq!(l.move_into_library(&[id]).unwrap()["moved"], 1))));

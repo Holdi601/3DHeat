@@ -93,7 +93,7 @@ fn scans_reads_converts_and_extracts() {
     let tmp = tempfile::tempdir().unwrap();
     let (files, data) = setup(tmp.path(), "0.1.0");
     let lib = Library::start(&data).unwrap();
-    lib.set_settings(Settings { output_dir: tmp.path().join("converted"), library_dir: tmp.path().join("library"), levels_dir: Some(data.join("levels")), max_jobs: 2, ..Default::default() }).unwrap();
+    lib.set_settings(Settings { output_dir: tmp.path().join("converted"), library_dir: tmp.path().join("library"), levels_dir: Some(data.join("levels")), max_jobs: 2, ..lib.settings() }).unwrap();
 
     // Levels first, then the files.
     let lv = lib.add_root(&data.join("levels"), true).unwrap();
@@ -394,7 +394,7 @@ fn converted_folders_are_listed_by_themselves() {
     let lib = Arc::new(Library::open(&data).unwrap());
     let levels = t.path().join("work").join("levels");
     let own = t.path().join("out");
-    lib.set_settings(Settings { output_dir: own.clone(), library_dir: t.path().join("library"), levels_dir: Some(levels.clone()), ..Default::default() }).unwrap();
+    lib.set_settings(Settings { output_dir: own.clone(), library_dir: t.path().join("library"), levels_dir: Some(levels.clone()), ..lib.settings() }).unwrap();
     let beside = t.path().join("work").join("converted");
     assert_eq!(lib.converted_dirs(), [own.clone(), beside.clone(), data.join("converted")]);
     // None made yet: nothing listed.

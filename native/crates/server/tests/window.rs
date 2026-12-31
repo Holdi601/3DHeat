@@ -7,6 +7,11 @@ use std::sync::Arc;
 use heat3d_core::service::Core;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+/// The window's server looks into the app's data folder: here one of the test's own.
+fn own_data() {
+    std::env::set_var("HEAT3D_DATA_DIR", std::env::temp_dir().join(format!("heat3d-window-data-{}", std::process::id())));
+}
+
 async fn status(addr: std::net::SocketAddr, key: Option<&str>) -> u16 {
     let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
     let key = key.map(|k| format!("x-heat3d-key: {k}\r\n")).unwrap_or_default();
@@ -19,6 +24,7 @@ async fn status(addr: std::net::SocketAddr, key: Option<&str>) -> u16 {
 
 #[tokio::test]
 async fn the_window_server_wants_its_key() {
+    own_data();
     let addr = heat3d_server::spawn_local(Arc::new(Core::new()), None, "k".repeat(48)).await.unwrap();
     assert_eq!(status(addr, None).await, 403);
     assert_eq!(status(addr, Some("guess")).await, 403);
@@ -31,6 +37,7 @@ async fn the_window_server_wants_its_key() {
 /// left there must never be used (seen 2026-12-13: an installed app showed a newer build's viewer).
 #[tokio::test]
 async fn the_window_viewer_is_never_taken_from_another_builds_cache() {
+    own_data();
     let dir = std::env::temp_dir().join(format!("heat3d-window-web-{}", heat3d_session::auth::token()));
     std::fs::create_dir_all(dir.join("assets")).unwrap();
     std::fs::write(dir.join("index.html"), "<!doctype html><script src=/assets/a-1.js></script>").unwrap();

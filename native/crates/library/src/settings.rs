@@ -180,7 +180,7 @@ impl Replays {
 
 /// The user's settings (`<data>/library/settings.json`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(default = "Settings::bare", rename_all = "camelCase")]
 pub struct Settings {
     /// The library's one folder, when the user chose one: `Matches`, `Levels` and `Originals` are in it,
     /// and its games have readable folder names. None: the folders below are where they always were.
@@ -210,16 +210,33 @@ pub struct Settings {
     pub other: Map<String, Value>,
 }
 
-impl Default for Settings {
-    fn default() -> Self {
-        let data = crate::data_dir();
-        // Beside the levels folder when one is set (`<data>\levels`, `<data>\converted`).
-        let base = std::env::var_os("HEAT3D_LEVELS").map(PathBuf::from).and_then(|l| l.parent().map(Path::to_path_buf)).unwrap_or_else(|| data.clone());
+impl Settings {
+    /// Those of a library kept in `data_dir` before anything was changed: its folders are in there too, or beside
+    /// the levels folder when one is set (`<data>\levels`, `<data>\converted`).
+    pub fn new(data_dir: &Path) -> Settings {
+        let base = std::env::var_os("HEAT3D_LEVELS").map(PathBuf::from).and_then(|l| l.parent().map(Path::to_path_buf)).unwrap_or_else(|| data_dir.to_path_buf());
+        Settings { output_dir: base.join("converted"), library_dir: base.join("library"), ..Settings::bare() }
+    }
+
+    /// What a settings file says, with the folders of `data_dir` where it names none.
+    pub fn of(v: Value, data_dir: &Path) -> serde_json::Result<Settings> {
+        let mut s: Settings = serde_json::from_value(v)?;
+        let new = Settings::new(data_dir);
+        for (have, first) in [(&mut s.output_dir, new.output_dir), (&mut s.library_dir, new.library_dir)] {
+            if have.as_os_str().is_empty() {
+                *have = first;
+            }
+        }
+        Ok(s)
+    }
+
+    /// Only for reading a file: without the two folders.
+    fn bare() -> Settings {
         Settings {
             root: None,
             setup_done: false,
-            output_dir: base.join("converted"),
-            library_dir: base.join("library"),
+            output_dir: PathBuf::new(),
+            library_dir: PathBuf::new(),
             originals_dir: None,
             max_jobs: 0,
             hash_network: false,
@@ -365,9 +382,9 @@ pub fn change(data_dir: &Path, base: &Settings, patch: &Value) -> Result<Setting
         Some(v) => v,
         None => serde_json::to_value(base)?,
     };
-    let old: Settings = serde_json::from_value(v.clone()).context("the settings file")?;
+    let old = Settings::of(v.clone(), data_dir).context("the settings file")?;
     merge(&mut v, patch);
-    let mut new: Settings = serde_json::from_value(v).context("the change does not fit the settings")?;
+    let mut new = Settings::of(v, data_dir).context("the change does not fit the settings")?;
     new.replays.settle(&old.replays, now_ms());
     if new.root.is_some() {
         // A plugin that came after the root was chosen has its folder's name too.
@@ -409,8 +426,9 @@ mod tests {
     #[test]
     fn two_windows_change_different_things() {
         let t = tempfile::tempdir().unwrap();
-        let base = Settings::default();
         let dir = t.path();
+        let base = Settings::new(dir);
+        assert_eq!(base.output_dir.parent(), base.library_dir.parent());
         std::thread::scope(|s| {
             for k in 0..8 {
                 let base = &base;
@@ -436,8 +454,20 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(t.path().join("library")).unwrap();
         std::fs::write(file(t.path()), b"{ half").unwrap();
-        assert!(change(t.path(), &Settings::default(), &json!({ "maxJobs": 1 })).is_err());
+        assert!(change(t.path(), &Settings::new(t.path()), &json!({ "maxJobs": 1 })).is_err());
         assert_eq!(std::fs::read(file(t.path())).unwrap(), b"{ half");
+    }
+
+    /// A library kept elsewhere (`--data`, a test's) once put its matches into the user's own data folder.
+    #[test]
+    fn a_library_keeps_its_matches_in_its_own_folder() {
+        let t = tempfile::tempdir().unwrap();
+        let lib = crate::Library::open(t.path()).unwrap();
+        let own = |s: &Settings| assert!(std::env::var_os("HEAT3D_LEVELS").is_some() || (s.output_dir == t.path().join("converted") && s.library_dir == t.path().join("library")), "{s:?}");
+        own(&lib.settings());
+        std::fs::write(file(t.path()), br#"{ "maxJobs": 2 }"#).unwrap(); // written by a tool: only what it changed
+        own(&lib.settings());
+        own(&lib.change_settings(&json!({ "maxJobs": 3 })).unwrap());
     }
 
     /// The tools know the games' folder names by themselves (a root chosen in the Watcher's window).

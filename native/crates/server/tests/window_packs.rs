@@ -26,6 +26,7 @@ async fn the_windows_page_gets_the_figure_pack_of_the_levels_folder() {
     std::fs::create_dir_all(&root).unwrap();
     // Before the server starts and alone in this process.
     std::env::set_var("HEAT3D_LEVELS", &root);
+    std::env::set_var("HEAT3D_DATA_DIR", root.join("data")); // never the app's own
     std::env::remove_var("HEAT3D_FIGURE_PACK");
     let addr = heat3d_server::spawn_local_levels(Arc::new(Core::new()), None, "k".repeat(48), None, Levels::new(None, None), None).await.unwrap();
     let own = format!("127.0.0.1:{}", addr.port());
