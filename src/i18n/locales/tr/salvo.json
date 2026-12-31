@@ -11,7 +11,7 @@
   "salvo.tab.volleysTitle": "Each volley one by one, with what went right or wrong",
   "salvo.tab.summary": "Summary",
   "salvo.tab.summaryTitle": "All volleys added up: how good the aim was and how lucky the shells were",
-  "salvo.stockNote": "The spread is the gun's own, 7 % tighter as with the upgrade most players fit. The replay holds no upgrades or captain skills, so one ship's spread may differ.",
+  "salvo.stockNote": "The drawn spread is the gun's own; the expected hits assume the upgrade most players fit (7 % tighter).",
   "salvo.loading": "Reading the volleys…",
   "salvo.none": "No volleys of the main guns in this recording.",
   "salvo.noTargetShort": "no ship near",

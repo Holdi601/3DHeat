@@ -11,7 +11,7 @@
   "salvo.tab.volleysTitle": "Ogni salva una alla volta, con cosa è andato bene o male",
   "salvo.tab.summary": "Riepilogo",
   "salvo.tab.summaryTitle": "Tutte le salve sommate: quanto era buona la mira e quanta fortuna hanno avuto i proiettili",
-  "salvo.stockNote": "La dispersione è quella della nave base, il 7% più stretta rispetto all'aggiornamento che montano quasi tutti. Il replay non ha aggiornamenti o abilità del capitano, quindi la dispersione di una nave può variare.",
+  "salvo.stockNote": "The drawn spread is the gun's own; the expected hits assume the upgrade most players fit (7 % tighter).",
   "salvo.loading": "Lettura delle salve…",
   "salvo.none": "Nessuna salva dei cannoni principali in questa registrazione.",
   "salvo.noTargetShort": "nessuna nave vicina",

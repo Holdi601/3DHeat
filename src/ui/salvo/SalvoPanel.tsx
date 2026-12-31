@@ -18,6 +18,7 @@ import { END_COLOURS } from '../../render/salvoLines';
 import { isUpright, luckOfMany, ringRadius, summarise, turnedKey, upLiftOf, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
 import { ShotInfluences, useInfluences } from '../influence/ShotInfluences';
 import { measuredSpread, spreadWith } from '../../influence/spread';
+import { influenceStatus } from '../../influence/sideFile';
 import { influenceName } from '../../influence/words';
 import './salvo.css';
 
@@ -94,6 +95,8 @@ function SalvoBody({ unitKey }: { unitKey: string }) {
   const log = useVolleyLog();
   const unit = index?.byKey.get(unitKey) ?? null;
   const now = usePlayhead(250);
+  // Whether the match's influences were read: then the cards below say what changed the spread, and the stock note is not needed.
+  useInfluences(dataset ? rowsOf(dataset) : null);
   const mine = useMemo(() => {
     if (!log || !unit) return [];
     const out: Volley[] = [];
@@ -126,7 +129,7 @@ function SalvoBody({ unitKey }: { unitKey: string }) {
         )}
       </div>
       {ui.tab === 'volleys' && mine.length > 0 && <Legend shells={mine.every(isUpright)} />}
-      {mine.some((v) => !isUpright(v)) && <div className="salvo-note">{t('salvo.stockNote')}</div>}
+      {mine.some((v) => !isUpright(v)) && influenceStatus(rowsOf(dataset), -1) !== 'ok' && <div className="salvo-note">{t('salvo.stockNote')}</div>}
       {mine.some(isUpright) && <div className="salvo-note">{t('salvo.shellNote')}</div>}
       {!log ? (
         <div className="salvo-empty">{t('salvo.loading')}</div>

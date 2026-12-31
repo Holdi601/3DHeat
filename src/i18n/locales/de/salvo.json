@@ -11,7 +11,7 @@
   "salvo.tab.volleysTitle": "Jede Salve einzeln, mit dem, was gut oder schlecht lief",
   "salvo.tab.summary": "Übersicht",
   "salvo.tab.summaryTitle": "Alle Salven zusammengezählt: wie gut gezielt wurde und wie viel Glück die Granaten hatten",
-  "salvo.stockNote": "Die Streuung ist die des Geschützes, 7 % enger wie mit dem Upgrade, das die meisten Spieler einbauen. Upgrades und Kapitänsfertigkeiten stehen nicht im Replay, die Streuung eines Schiffs kann also abweichen.",
+  "salvo.stockNote": "Die gezeichnete Streuung ist die des Geschützes; die erwarteten Treffer rechnen mit dem Upgrade, das die meisten Spieler einbauen (7 % enger).",
   "salvo.loading": "Salven werden gelesen…",
   "salvo.none": "Keine Salven der Hauptgeschütze in dieser Aufnahme.",
   "salvo.noTargetShort": "kein Schiff in der Nähe",

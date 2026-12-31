@@ -11,7 +11,7 @@
   "salvo.tab.volleysTitle": "Chaque salve une par une, avec ce qui a bien ou mal tourné",
   "salvo.tab.summary": "Résumé",
   "salvo.tab.summaryTitle": "Toutes les salves additionnées : la qualité de la visée et la chance des obus",
-  "salvo.stockNote": "La dispersion est celle du canon standard, 7 % plus serrée qu'avec l'amélioration que la plupart des joueurs installent. Le replay ne contient pas d'améliorations ni de compétences de capitaine, donc la dispersion d'un navire peut varier.",
+  "salvo.stockNote": "The drawn spread is the gun's own; the expected hits assume the upgrade most players fit (7 % tighter).",
   "salvo.loading": "Lecture des salves…",
   "salvo.none": "Aucune salve des canons principaux dans cet enregistrement.",
   "salvo.noTargetShort": "aucun navire proche",

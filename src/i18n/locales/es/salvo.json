@@ -11,7 +11,7 @@
   "salvo.tab.volleysTitle": "Cada salva una por una, con lo que salió bien o mal",
   "salvo.tab.summary": "Resumen",
   "salvo.tab.summaryTitle": "Todas las salvas sumadas: qué tan buena fue la puntería y qué tan afortunados fueron los proyectiles",
-  "salvo.stockNote": "La dispersión es la del cañón por sí sola, un 7 % más ajustada que con la mejora que usan la mayoría de jugadores. La repetición no incluye mejoras ni habilidades de capitán, así que la dispersión de un barco puede variar.",
+  "salvo.stockNote": "The drawn spread is the gun's own; the expected hits assume the upgrade most players fit (7 % tighter).",
   "salvo.loading": "Leyendo las salvas…",
   "salvo.none": "No hay salvas de los cañones principales en esta grabación.",
   "salvo.noTargetShort": "sin barco cerca",

@@ -11,7 +11,7 @@
   "salvo.tab.volleysTitle": "Każda salwa osobno, z opisem co poszło dobrze lub źle",
   "salvo.tab.summary": "Podsumowanie",
   "salvo.tab.summaryTitle": "Wszystkie salwy razem: jak dobre było celowanie i jaki pech miały pociski",
-  "salvo.stockNote": "Rozrzut jest standardowy dla działa, o 7 % lepszy niż z ulepszeniem, które ma większość graczy. Powtórka nie zawiera ulepszeń ani umiejętności kapitanów, więc rozrzut jednego statku może się różnić.",
+  "salvo.stockNote": "The drawn spread is the gun's own; the expected hits assume the upgrade most players fit (7 % tighter).",
   "salvo.loading": "Czytam salwy…",
   "salvo.none": "Brak salw dział głównych w tym nagraniu.",
   "salvo.noTargetShort": "brak statku w pobliżu",

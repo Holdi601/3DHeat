@@ -11,7 +11,7 @@
   "salvo.tab.volleysTitle": "Каждый залп по отдельности, с тем, что получилось или нет",
   "salvo.tab.summary": "Сводка",
   "salvo.tab.summaryTitle": "Все залпы вместе: насколько точен был прицел и удачны снаряды",
-  "salvo.stockNote": "Разброс — стандартный для орудий, на 7 % меньше, чем с улучшением, которое ставят большинство игроков. В записи нет улучшений и навыков капитанов, поэтому разброс одного корабля может отличаться.",
+  "salvo.stockNote": "The drawn spread is the gun's own; the expected hits assume the upgrade most players fit (7 % tighter).",
   "salvo.loading": "Читаю залпы…",
   "salvo.none": "В этой записи нет залпов главного калибра.",
   "salvo.noTargetShort": "рядом нет корабля",

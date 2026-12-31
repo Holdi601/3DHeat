@@ -11,7 +11,7 @@
   "salvo.tab.volleysTitle": "Cada salva uma por uma, com o que deu certo ou errado",
   "salvo.tab.summary": "Resumo",
   "salvo.tab.summaryTitle": "Todas as salvas somadas: quão boa foi a mira e quanta sorte os projéteis tiveram",
-  "salvo.stockNote": "A dispersão é a própria da arma, 7 % mais apertada como com a melhoria que a maioria dos jogadores usa. A repetição não tem melhorias nem habilidades de capitão, então a dispersão de um navio pode ser diferente.",
+  "salvo.stockNote": "The drawn spread is the gun's own; the expected hits assume the upgrade most players fit (7 % tighter).",
   "salvo.loading": "Lendo as salvas…",
   "salvo.none": "Nenhuma salva das armas principais nesta gravação.",
   "salvo.noTargetShort": "nenhum navio perto",
