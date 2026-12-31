@@ -116,6 +116,10 @@ pub struct VideoHost {
     tcp_conns: Mutex<HashMap<u64, usize>>,
     /// The public UDP port while the session is open to the internet (`udp.rs`).
     public_udp: Mutex<Option<crate::udp::PublicUdp>>,
+    /// The host's page says its view may be shown to members (`set_shown`).
+    shown: AtomicBool,
+    /// A member asked for video while it was not.
+    asked: AtomicBool,
 }
 
 /// The labels' message at most, bytes (one data-channel message).
@@ -126,6 +130,8 @@ pub fn host() -> Arc<VideoHost> {
     static HOST: OnceLock<Arc<VideoHost>> = OnceLock::new();
     HOST.get_or_init(|| {
         let h = Arc::new(VideoHost::adaptive());
+        // Closed until the host's page says otherwise.
+        h.set_shown(false);
         let w = Arc::downgrade(&h);
         std::thread::Builder::new()
             .name("video leases".into())
@@ -170,7 +176,21 @@ impl VideoHost {
             udp_blocked: Mutex::new(HashMap::new()),
             tcp_conns: Mutex::new(HashMap::new()),
             public_udp: Mutex::new(None),
+            shown: AtomicBool::new(true),
+            asked: AtomicBool::new(false),
         }
+    }
+
+    /// Whether the host's view may be shown to members, as its page says (the host said yes to it); no longer: every stream ends. Whether a member asked in vain since the last call.
+    pub fn set_shown(&self, on: bool) -> bool {
+        if self.shown.swap(on, Ordering::SeqCst) && !on {
+            self.stop_all();
+        }
+        self.asked.swap(false, Ordering::SeqCst) && !on
+    }
+
+    pub fn shown(&self) -> bool {
+        self.shown.load(Ordering::SeqCst)
     }
 
     /// Opens (or closes, `None`) the public UDP port for members on the internet: the session's
@@ -292,6 +312,10 @@ impl VideoHost {
     /// Whether `member` may start a view of its own now (its running one is replaced); joining
     /// a shared stream needs no more than video being on.
     pub fn admit(&self, member: u64, own_view: bool) -> Result<(), Refusal> {
+        if !self.shown() {
+            self.asked.store(true, Ordering::SeqCst);
+            return Err(Refusal::new("asked", "the host has not said yes to showing its view"));
+        }
         if !self.enabled() {
             return Err(Refusal::new("off", "the host has video streams off"));
         }
@@ -310,6 +334,11 @@ impl VideoHost {
     }
 
     pub(crate) fn insert(&self, member: u64, h: StreamHandle) {
+        // Closed while it was being started.
+        if !self.shown() {
+            h.stop.store(true, Ordering::SeqCst);
+            return;
+        }
         if let Some(old) = self.streams.lock().insert(member, h) {
             old.stop.store(true, Ordering::SeqCst);
         }
@@ -409,6 +438,26 @@ mod tests {
         h.reap(LEASE);
         assert!(!h.streams.lock().contains_key(&1));
         assert!(!h.renew(1) && h.renew(3));
+    }
+
+    #[test]
+    fn nothing_is_shown_until_the_host_says_so() {
+        let h = VideoHost::new(4);
+        h.insert(1, running(1, false));
+        let one = h.streams.lock()[&1].stop.clone();
+        assert!(!h.set_shown(false), "nobody asked");
+        assert!(one.load(Ordering::SeqCst) && h.running() == 0, "running streams end");
+        for own in [true, false] {
+            assert_eq!(h.admit(1, own).unwrap_err().code, "asked");
+        }
+        assert!(h.set_shown(false), "the page hears that someone asked");
+        assert!(!h.set_shown(false), "once");
+        let late = running(2, false);
+        let stop = late.stop.clone();
+        h.insert(2, late);
+        assert!(stop.load(Ordering::SeqCst) && h.running() == 0, "one started in between ends");
+        assert!(!h.set_shown(true));
+        assert!(h.admit(1, true).is_ok());
     }
 
     struct Full;

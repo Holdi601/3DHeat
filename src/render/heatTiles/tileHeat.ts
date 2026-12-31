@@ -368,6 +368,9 @@ export function startTileHeat(engine: TileEngine, transport: TileTransport, plac
   return src;
 }
 
+/** The files the heat on screen is made of, when it is for the members too; null without. */
+export const tilePickFiles = (): File[] | null => (current?.share ? (current.pick?.files ?? []) : null);
+
 export function stopTileHeat(): void {
   if (!current) return;
   if (current.from === 'files') void import('../heatBricks/cloud').then((m) => m.stopBrickCloud());

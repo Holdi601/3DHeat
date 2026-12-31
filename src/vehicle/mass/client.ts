@@ -35,6 +35,8 @@ import { useStore } from '../../state/store';
 import { sizeOf } from '../scene';
 import { hosting, registerHitsSide, useSharedHits, type ChoiceKey, type SharedHits } from './sessionHits';
 import { useSessionStore } from '../../session/store';
+import { filesTag, mayGoOut, nothingOut } from '../../session/goesOut';
+import { useGoesOut } from '../../session/goesOutState';
 
 export type ChartAsk = ViewRequest['charts'][number];
 
@@ -622,6 +624,11 @@ async function loadSharedPack(p: SharedHits): Promise<void> {
 
 registerHitsSide({
   state: () => useHitMass.getState() as unknown as Record<string, unknown> & { active: boolean },
+  mayGo: () => {
+    const st = useHitMass.getState();
+    if (!st.stats) return true;
+    return hosting() ? hitsMayGo(st.stats.matches) : !!useSharedHits.getState().pack;
+  },
   apply: applyChoice,
   loadPack: loadSharedPack,
   close: () => {
@@ -641,6 +648,8 @@ async function publishShown(): Promise<void> {
   publishTimer = null;
   const st = useHitMass.getState();
   if (!hosting() || !st.active || !st.vehicle || !st.stats || st.stats.running) return;
+  // Only once the host said the others may see the hits of these files (`session/goesOut.ts`).
+  if (!hitsMayGo(st.stats.matches)) return;
   const key = `${st.vehicle}|${st.grouping}|${loadGen}|${st.stats.hits}`;
   const had = useSharedHits.getState().pack;
   if (publishing === key || (had && sharedKey === key)) return;
@@ -659,9 +668,13 @@ async function publishShown(): Promise<void> {
     if (publishing === key) publishing = null;
   }
 }
+/** The host: whether the loaded hits may go to the others; asked about once someone is here. */
+const hitsMayGo = (matches: number): boolean => mayGoOut({ kind: 'hits', key: `hits|${filesTag(loaded)}`, n: matches }, loaded);
 let sharedKey = '';
+useGoesOut.subscribe((s, prev) => hosting() && s.answers !== prev.answers && wantPublish());
 useHitMass.subscribe((s, prev) => {
   if (!hosting()) return;
+  if (!s.active) nothingOut('hits');
   if (s.vehicle !== prev.vehicle || s.grouping !== prev.grouping || s.active !== prev.active || s.stats?.running !== prev.stats?.running || s.stats?.hits !== prev.stats?.hits) wantPublish();
 });
 useSessionStore.subscribe((s, prev) => {
@@ -669,6 +682,8 @@ useSessionStore.subscribe((s, prev) => {
     sharedKey = '';
     wantPublish();
   }
+  // Someone came, or the host's data went out: asked about now, or covered by that.
+  if (hosting() && (s.members !== prev.members || s.info?.dataset !== prev.info?.dataset)) wantPublish();
   if (s.state !== 'joined' && prev.state === 'joined') useSharedHits.setState({ pack: null, loading: null });
 });
 // The heatmap's colours changed (Settings): the surface heat is painted again with them.

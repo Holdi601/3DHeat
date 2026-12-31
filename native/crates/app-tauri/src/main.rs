@@ -308,6 +308,7 @@ fn main() {
             viewport::viewport_budget,
             viewport::viewport_capture,
             video::video_labels,
+            video::video_shown,
             viewport::viewport_read_heat,
             viewport::viewport_probe,
             viewport::viewport_snapshot,

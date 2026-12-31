@@ -3,7 +3,7 @@
  * follows the session like every other tab - the same hits, the same vehicle, the same filters, heat and marks on
  * every member's screen; each keeps their own camera unless they follow.
  *
- * The hits: the host's analysis publishes the hits on the vehicle shown (`hitPack.ts`, every hit of its grouping,
+ * The hits: once the host said Yes to it (`session/goesOut.ts`), its analysis publishes the hits on the vehicle shown (`hitPack.ts`, every hit of its grouping,
  * unfiltered, a few dozen bytes a hit) through the session's data sharing (`publishBlob`, by hash); the slice
  * names the pack, and a member fetches it (from the browser's cache when it had it), checks its hash and loads it
  * into its own analysis worker. A member who picks another vehicle sends the choice; the host publishes that
@@ -131,6 +131,8 @@ export function cleanPack(v: unknown): SharedHits | null {
 /** What the slice needs of the hit analysis (`client.ts` gives it; tests give their own). */
 export interface HitsSide {
   state(): Record<string, unknown> & { active: boolean };
+  /** Whether what is chosen in it (vehicles, players: names out of the hits) may go to the others (`session/goesOut.ts`). */
+  mayGo?(): boolean;
   /** Puts choices from someone else in (and asks for the view again). */
   apply(p: Partial<Record<ChoiceKey, unknown>>): void;
   /** A member: the session's pack, fetched and loaded (in place of whatever this viewer had). */
@@ -163,6 +165,7 @@ export function hitsSlice(side: () => HitsSide | null = hitsSide, load?: () => P
   let latest: Partial<Record<ChoiceKey, unknown>> = {};
   const slice: ViewSlice = {
     key: 'hits',
+    open: () => side()?.mayGo?.() ?? true,
     deps: () => {
       const s = side()?.state();
       if (!s) return [null];

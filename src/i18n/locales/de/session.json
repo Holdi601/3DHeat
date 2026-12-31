@@ -639,5 +639,22 @@
   "session.share.filter": "Filter",
   "session.share.loading": "{done}/{all}",
   "session.report.needs": "{n, plural, one {Diese Session braucht 1 Datei, die hier nicht ist: {name}.} other {Diese Session braucht # Dateien, die hier nicht sind, zuerst {name}.}}",
-  "session.report.findIt": "Suchen…"
+  "session.report.findIt": "Suchen…",
+  "session.share.dataOut": "{n, plural, one {Geteilt wird # geladenes Match} other {Geteilt werden die # geladenen Matches}} ({files, plural, one {# Datei} other {# Dateien}}, {size}) und sonst nichts aus dem Ordner.",
+  "session.share.dataAgain": "Die anderen sehen dann auch Namen, Treffer und Heatmaps aus diesen Matches. Nicht dabei: ein Live-Match, ein Video deiner Ansicht und Matches, die du später lädst. Danach wirst du jeweils einzeln gefragt.",
+  "session.room.kind.dataBare": "{n, plural, one {Matchdaten (# Datei)} other {Matchdaten (# Dateien)}}",
+  "session.room.kind.lapsBare": "{n, plural, one {# Runde der Rennansicht} other {# Runden der Rennansicht}}",
+  "session.out.title": "Das auch den anderen zeigen?",
+  "session.out.hits": "Der Fahrzeuge-Tab zeigt Treffer aus {n, plural, one {# Match} other {# Matches}}, die du nicht geteilt hast. Wenn du sie zeigst, bekommen die anderen die Treffer auf das Fahrzeug, das du ansiehst. Die Match-Dateien bekommen sie nicht.",
+  "session.out.tiles": "Diese Heatmap ist aus {n, plural, one {# Datei} other {# Dateien}} gemacht, die du nicht geteilt hast. Wenn du sie zeigst, sehen die anderen die Heatmap. Die Dateien bekommen sie nicht.",
+  "session.out.live": "Du siehst ein Match live. Wenn du es zeigst, sehen es die anderen mit: wer wo ist und jedes Ereignis. Das Ja gilt nur für dieses Live-Match, nicht für deine anderen Matches.",
+  "session.out.yes": "Zeigen",
+  "session.out.no": "Nicht zeigen",
+  "session.out.held.hits": "Die anderen sehen die Treffer in deinem Fahrzeuge-Tab nicht.",
+  "session.out.held.tiles": "Die anderen sehen deine Heatmap nicht.",
+  "session.out.held.live": "Die anderen sehen dein Live-Match nicht.",
+  "session.out.video": "Jemand hat ein zu langsames Gerät und möchte ein Video sehen, das dein Computer zeichnet. Darin sind die Karte und alles zu sehen, was du in der 3D-Ansicht offen hast, auch Matches, die du nicht geteilt hast. Die Dateien bekommt niemand. Wenn du ein anderes Match öffnest, wirst du wieder gefragt.",
+  "session.out.held.video": "Die anderen können deine 3D-Ansicht nicht als Video sehen.",
+  "session.video.asked": "Der Host wird gefragt, ob du zusehen darfst. Alle 15 Sekunden wird es von selbst wieder versucht…",
+  "session.video.why.asked": "Der Host hat noch nicht zugestimmt."
 }

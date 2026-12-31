@@ -328,6 +328,7 @@ describe('several viewers in one session on a bad line', () => {
   it('a view bigger than a message goes in several, and a slice bigger than one in pieces', async () => {
     const names = Array.from({ length: 2600 }, (_, i) => `матч ${i} на перевале`);
     const choice = host.subset.useMatchSubset.getState().choice;
+    for (const v of w.viewers) v.subset.useMatchSubset.setState({ loaded: { ids: names, key: v.subset.dataKey(store(v).dataset!) } as never });
     host.subset.useMatchSubset.setState({ mode: 'whole', choice: { ...choice, order: 'hand', hand: names } });
     await w.run(6000);
     expect(anna.subset.useMatchSubset.getState().choice.hand).toEqual(names);
@@ -403,6 +404,7 @@ describe('several viewers in one session on a bad line', () => {
 
   it('who joins late sees all of it at once', async () => {
     const ben = await w.add('Ben', { data: zoned(['north', 'south', 'east']) });
+    ben.subset.useMatchSubset.setState({ loaded: host.subset.useMatchSubset.getState().loaded });
     await w.run(10_000);
     for (const k of ['mode', 'filters', 'figures', 'misses', 'areas', 'groups', 'people', 'second', 'debrief', 'matches', 'insight', 'replay']) same(k, [host, ben]);
     expect(ben.volumes.useVolumeStore.getState().volumes.map((x) => x.name)).toEqual(['Ridge']);

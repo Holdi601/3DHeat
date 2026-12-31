@@ -39,7 +39,7 @@ import { useInspectStore } from '../state/inspectStore';
 import { useContourPrefs } from '../render/volumeContours';
 import { filterToSaved, type SavedFilter } from '../state/savedViews';
 import { shaped, type ClockValue, type ViewSlice } from './viewSync';
-import { useMatchSubset, type FitMode } from '../state/matchSubset';
+import { subsetNow, useMatchSubset, type FitMode } from '../state/matchSubset';
 import { SPAWN_MODES, useSpawnDisplay } from '../state/spawnDisplayStore';
 import type { MatchBalance, MatchOrder } from '../data/wholeMatches';
 import { playedRange } from '../match/roundPlay';
@@ -50,6 +50,7 @@ import { LOOK_COLOURS, type TacticalLook } from '../render/tacticalLook';
 import { hitsSide, hitsSlice } from '../vehicle/mass/sessionHits';
 import { matchSlices } from './viewSlicesMatch';
 import { isPairColumn, pairName, readPairRecipe } from '../versus/pair';
+import { dataMayGo, lapsMayGo } from './goesOut';
 
 const FIT_MODES: FitMode[] = ['auto', 'whole', 'stride'];
 const ORDERS: MatchOrder[] = ['newest', 'oldest', 'random', 'hand'];
@@ -447,11 +448,11 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
       capture: () => {
         const s = useStore.getState();
         const { session, ...team } = s.team;
-        return {
-          ...team,
-          match: session >= 0 ? (s.dataset?.sessionLabels[session] ?? null) : null,
-        };
+        // Which match by its name: only where that may go (left out, the others keep theirs).
+        return { ...team, ...(dataMayGo() ? { match: session >= 0 ? (s.dataset?.sessionLabels[session] ?? null) : null } : {}) };
       },
+      open: dataMayGo,
+      rest: true,
       apply: (v) => {
         const s = useStore.getState();
         const { session: _s, ...team } = s.team;
@@ -496,6 +497,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         return [s.filters, s.teamVisibility, s.positiveTeams, s.negativeTeams, s.split, s.dataset];
       },
       capture: captureFilters,
+      open: dataMayGo,
       apply: applyFilters,
     },
     {
@@ -614,6 +616,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         const h = useInsightHighlight.getState();
         return h.id && h.place ? { id: h.id, place: h.place } : null;
       },
+      open: dataMayGo,
       apply: (v) => {
         const redraw = () => engine()?.invalidate(2);
         const o = (v ?? null) as { id?: unknown; place?: Partial<SharedPlace> } | null;
@@ -642,6 +645,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         const c = useCinema.getState();
         return { on: c.on, subtitles: c.subtitles, moment: c.moment, match: c.moment ? (c.src?.match.id ?? null) : null };
       },
+      open: dataMayGo,
       apply: (v) => {
         if (!v || typeof v !== 'object') return;
         const o = v as { on?: unknown; subtitles?: unknown; moment?: unknown; match?: unknown };
@@ -686,15 +690,15 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         const r = useRaceStore.getState();
         return {
           view: r.view,
-          hidden: r.hidden,
-          referenceId: r.referenceId,
-          focusId: r.focusId,
-          selected: r.selected,
+          // The laps by their ids, which name them: only where those may go (left out, the others keep theirs).
+          ...(lapsMayGo() ? { hidden: r.hidden, referenceId: r.referenceId, focusId: r.focusId, selected: r.selected } : {}),
           mode: r.replay.mode,
           anchorS: r.replay.anchorS,
           loop: r.replay.loop,
         };
       },
+      open: lapsMayGo,
+      rest: true,
       apply: (v) => {
         const r = useRaceStore.getState();
         const cur = {
@@ -739,6 +743,7 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
         return VEHICLE_KEYS.map((k) => s[k]);
       },
       capture: () => pick(useVehicleStore.getState(), VEHICLE_KEYS),
+      open: dataMayGo,
       apply: (v) =>
         useVehicleStore.getState().patch(
           shaped(pick(useVehicleStore.getState(), VEHICLE_KEYS), v, {
@@ -768,8 +773,17 @@ export function appSlices(engine: () => Engine | null): ViewSlice[] {
     {
       // Which of a pick's matches load whole (`data/wholeMatches.ts`): members pick the same ones by name from their files.
       key: 'matches',
-      deps: () => [useMatchSubset.getState().mode, useMatchSubset.getState().choice],
-      capture: () => ({ mode: useMatchSubset.getState().mode, choice: useMatchSubset.getState().choice }),
+      deps: () => [useMatchSubset.getState().mode, useMatchSubset.getState().choice, useMatchSubset.getState().loaded, useStore.getState().dataset],
+      // Matches picked by hand by their names: only once all of them are loaded and may go (left out, the others keep theirs).
+      capture: () => {
+        const { mode, choice } = useMatchSubset.getState();
+        const ids = subsetNow()?.ids;
+        if (!choice.hand.length || (dataMayGo() && choice.hand.every((h) => ids?.includes(h)))) return { mode, choice };
+        const { hand: _hand, ...rest } = choice;
+        return { mode, choice: rest };
+      },
+      open: dataMayGo,
+      rest: true,
       apply: (v) => {
         const s = useMatchSubset.getState();
         const x = shaped({ mode: s.mode, choice: s.choice }, v);

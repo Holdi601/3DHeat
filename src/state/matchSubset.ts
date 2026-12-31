@@ -57,6 +57,13 @@ export const useMatchSubset = create<SubsetState>((set) => ({
   patchChoice: (p) => set((s) => ({ choice: { ...s.choice, ...p } })),
 }));
 
+/** The same outside of a component. */
+export function subsetNow(): LoadedSubset | null {
+  const { loaded } = useMatchSubset.getState();
+  const { dataset } = useStore.getState();
+  return loaded && dataset && loaded.key === dataKey(dataset) ? loaded : null;
+}
+
 /** The subset the data on screen is, if it is one: null after any other load took its place. */
 export function useSubsetNow(): LoadedSubset | null {
   const loaded = useMatchSubset((s) => s.loaded);

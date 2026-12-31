@@ -417,6 +417,7 @@ pub struct Control {
     lan_open: std::sync::atomic::AtomicBool,
     /// Asks the accept loop to listen on the network; it answers when it does.
     lan_ask: Mutex<Option<LanAsks>>,
+    files: Arc<SessionFiles>,
 }
 
 type LanAsk = tokio::sync::oneshot::Sender<Result<(), String>>;
@@ -428,7 +429,7 @@ enum CtlLink {
 }
 
 impl Control {
-    fn new(p: TrustedProxies, tls: bool, lan_later: bool) -> Arc<Self> {
+    fn new(p: TrustedProxies, tls: bool, lan_later: bool, files: Arc<SessionFiles>) -> Arc<Self> {
         Arc::new(Self {
             proxies: RwLock::new(p),
             open: Default::default(),
@@ -438,6 +439,7 @@ impl Control {
             lan_later,
             lan_open: Default::default(),
             lan_ask: Mutex::new(None),
+            files,
         })
     }
 
@@ -535,6 +537,11 @@ impl Control {
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
 
+    /// The server is about to end with its program: the files published in the session go now.
+    pub fn clear_files(&self) {
+        self.files.clear();
+    }
+
     pub fn proxies(&self) -> TrustedProxies {
         self.proxies.read().unwrap().clone()
     }
@@ -572,10 +579,13 @@ impl Running {
     pub async fn stop(self) {
         let _ = self.stop.send(true);
         let _ = tokio::time::timeout(Duration::from_secs(3), self.task).await;
+        self.control.clear_files();
     }
 
     pub async fn wait(self) -> std::io::Result<()> {
-        self.task.await.unwrap_or(Ok(()))
+        let r = self.task.await.unwrap_or(Ok(()));
+        self.control.clear_files();
+        r
     }
 }
 
@@ -618,10 +628,98 @@ impl Agreed {
     }
 }
 
+/// The files put on offer in this session - what the host published, the lists of what it shares: in a folder of their
+/// own under `session-files`, made when the first comes and deleted when the server stops. The lock beside it is held
+/// while the server runs, so what a crash left is known at the next start (`sweep`) and another server's is not touched.
+pub(crate) struct SessionFiles {
+    root: PathBuf,
+    mine: Mutex<Mine>,
+}
+
+enum Mine {
+    None,
+    Open { dir: PathBuf, lock: PathBuf, _held: std::fs::File },
+    Over,
+}
+
+impl SessionFiles {
+    fn new(state_dir: &std::path::Path) -> Self {
+        Self { root: state_dir.join("session-files"), mine: Mutex::new(Mine::None) }
+    }
+
+    /// The folder, made when it is not there yet; an error once the session is over.
+    fn dir(&self) -> std::io::Result<PathBuf> {
+        let mut mine = self.mine.lock().unwrap();
+        match &*mine {
+            Mine::Open { dir, .. } => return Ok(dir.clone()),
+            Mine::Over => return Err(std::io::Error::other("the session is over")),
+            Mine::None => {}
+        }
+        std::fs::create_dir_all(&self.root)?;
+        for _ in 0..5 {
+            let id = hex::encode(Sha256::digest(auth::token().as_bytes()))[..24].to_string();
+            let (dir, lock) = (self.root.join(&id), self.root.join(format!("{id}.lock")));
+            let held = std::fs::OpenOptions::new().write(true).create_new(true).open(&lock)?;
+            // Another server's start may have looked at it between the two steps: then under another name.
+            if held.try_lock().is_err() || !lock.exists() {
+                continue;
+            }
+            std::fs::create_dir(&dir)?;
+            *mine = Mine::Open { dir: dir.clone(), lock, _held: held };
+            return Ok(dir);
+        }
+        Err(std::io::Error::other("no folder for the session's files"))
+    }
+
+    /// The session is over: its files go, and none comes any more.
+    pub(crate) fn clear(&self) {
+        let was = std::mem::replace(&mut *self.mine.lock().unwrap(), Mine::Over);
+        if let Mine::Open { dir, lock, _held } = was {
+            // One a member is just being sent may stay a moment (Windows): the next start takes it, its lock is free then.
+            let gone = std::fs::remove_dir_all(&dir).is_ok();
+            drop(_held);
+            if gone {
+                let _ = std::fs::remove_file(lock);
+            }
+        }
+    }
+
+    /// Deletes what sessions that ended without a word left (never one whose server still runs, nor anything else here).
+    fn sweep(&self) {
+        let ours = |n: &str| n.len() == 24 && n.bytes().all(|b| b.is_ascii_hexdigit());
+        for e in std::fs::read_dir(&self.root).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            let id = name.strip_suffix(".lock").unwrap_or(&name).to_string();
+            if !ours(&id) {
+                continue;
+            }
+            let (dir, lock) = (self.root.join(&id), self.root.join(format!("{id}.lock")));
+            let held = match std::fs::OpenOptions::new().write(true).open(&lock) {
+                Ok(f) if f.try_lock().is_err() => continue,
+                Ok(f) => Some(f),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(_) => continue,
+            };
+            let gone = !dir.exists() || std::fs::remove_dir_all(&dir).is_ok();
+            drop(held);
+            if gone {
+                let _ = std::fs::remove_file(&lock);
+            }
+        }
+    }
+}
+
+impl Drop for SessionFiles {
+    fn drop(&mut self) {
+        self.clear();
+    }
+}
+
 /// What the core keeps for the gateway's requests.
 struct Store {
     /// By hash: the same file may be of more than one shared item.
     assets: RwLock<HashMap<String, Vec<Asset>>>,
+    files: Arc<SessionFiles>,
     state_dir: PathBuf,
     max_upload: u64,
     /// Uploads at once, at most.
@@ -641,6 +739,7 @@ impl Store {
     fn new(state_dir: PathBuf, max_upload: u64, uploads: usize, assets: HashMap<String, Vec<Asset>>) -> Self {
         Self {
             assets: RwLock::new(assets),
+            files: Arc::new(SessionFiles::new(&state_dir)),
             state_dir,
             max_upload,
             uploading: tokio::sync::Semaphore::new(uploads),
@@ -816,6 +915,11 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
         assets.insert(hash, vec![Asset { path: p.clone(), size, name, from: None }]);
     }
     let store = Arc::new(Store::new(cfg.state_dir.clone(), cfg.max_upload, 2, assets));
+    let files = store.files.clone();
+    {
+        let files = files.clone();
+        tokio::task::spawn_blocking(move || files.sweep());
+    }
     let audit = Arc::new(AuditLog::new(&cfg.state_dir));
     // Sharing from the catalogue: the host's browser only (the gateway forwards it with the host's token).
     let mut host_mount = cfg.host_mount.clone();
@@ -854,7 +958,7 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
     }
     // Loopback only until the host opens it (`network_later`): the same port, the network's address later.
     let later = cfg.network_later && cfg.bind.ip().is_unspecified();
-    let control = Control::new(cfg.proxies.clone(), material.is_some(), later);
+    let control = Control::new(cfg.proxies.clone(), material.is_some(), later, files.clone());
     let first = if later { SocketAddr::new(loopback_of(cfg.bind.ip()), cfg.bind.port()) } else { cfg.bind };
     let listener = listen(first)?;
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
@@ -1250,8 +1354,8 @@ async fn asset(State(store): State<Arc<Store>>, Path(hash): Path<String>, req: R
     let Ok(Some(a)) = tokio::task::spawn_blocking(move || of.into_iter().find(|a| a.from.as_ref().is_none_or(Origin::stands))).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    // A shared map's or model's file is no guest's to keep: not in the browser's own cache either.
-    let keep = if a.from.is_some() { "no-store" } else { "private, max-age=31536000, immutable" };
+    // No guest's to keep in the browser's own cache: a page keeps the host's recordings while it is in the session
+    // (`src/session/sessionCache.ts`), shared maps and models in its memory only.
     let mut res = match ServeFile::new(&a.path).oneshot(req).await {
         Ok(r) => match a.from {
             Some(from) => r.map(|b| while_agreed(Body::new(b), from.agreed)),
@@ -1261,7 +1365,7 @@ async fn asset(State(store): State<Arc<Store>>, Path(hash): Path<String>, req: R
     };
     let h = res.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static(keep));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     if let Ok(v) = HeaderValue::from_str(&format!(
         "attachment; filename=\"{}\"",
         a.name.replace(|c: char| !c.is_ascii_alphanumeric() && c != '.' && c != '-' && c != '_', "_")
@@ -1287,16 +1391,18 @@ async fn publish(State(store): State<Arc<Store>>, Query(q): Query<PublishQuery>,
     let Ok(_permit) = store.uploading.try_acquire() else {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     };
-    let dir = store.state_dir.join("assets");
-    if tokio::fs::create_dir_all(&dir).await.is_err() {
+    let name = crate::text::clean(q.name.as_deref().unwrap_or("data"), 200, false);
+    let Ok(dir) = store.files.dir() else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-    }
+    };
     let tmp = dir.join(format!("upload-{}.part", auth::token()));
     let Ok(mut f) = tokio::fs::File::create(&tmp).await else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
     let mut hasher = Sha256::new();
     let mut size = 0u64;
+    // What kind of file it is, by its name and how it begins: only what a match is made of goes on offer.
+    let mut head: Vec<u8> = Vec::new();
     let mut stream = body.into_data_stream();
     while let Some(chunk) = stream.next().await {
         let Ok(chunk) = chunk else {
@@ -1311,15 +1417,24 @@ async fn publish(State(store): State<Arc<Store>>, Query(q): Query<PublishQuery>,
             return StatusCode::PAYLOAD_TOO_LARGE.into_response();
         }
         hasher.update(&chunk);
+        if head.len() < share::HEAD {
+            head.extend_from_slice(&chunk[..chunk.len().min(share::HEAD - head.len())]);
+            if head.len() == share::HEAD && !share::may_be_a_match(&name, &head) {
+                break;
+            }
+        }
     }
     let _ = f.flush().await;
     drop(f);
+    if !share::may_be_a_match(&name, &head) {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
+    }
     let hash = hex::encode(hasher.finalize());
     let path = dir.join(&hash);
     if tokio::fs::rename(&tmp, &path).await.is_err() {
         let _ = tokio::fs::remove_file(&tmp).await;
     }
-    let name = crate::text::clean(q.name.as_deref().unwrap_or("data"), 200, false);
     {
         let mut assets = store.assets.write().unwrap();
         let of = assets.entry(hash.clone()).or_default();
@@ -1630,11 +1745,9 @@ async fn offer(st: &ShareState, req: ShareReq) -> Result<Shared, (StatusCode, St
     };
     let bytes = serde_json::to_vec(&manifest).unwrap_or_default();
     let mhash = hex::encode(Sha256::digest(&bytes));
-    let dir = st.store.state_dir.join("assets");
-    let mpath = dir.join(&mhash);
-    if tokio::fs::create_dir_all(&dir).await.is_err() || tokio::fs::write(&mpath, &bytes).await.is_err() {
-        return Err((StatusCode::INTERNAL_SERVER_ERROR, "state".into()));
-    }
+    let failed = |_| (StatusCode::INTERNAL_SERVER_ERROR, "state".to_string());
+    let mpath = st.store.files.dir().map_err(failed)?.join(&mhash);
+    tokio::fs::write(&mpath, &bytes).await.map_err(failed)?;
     let size: u64 = files.iter().map(|f| f.size).sum();
     let item = Shared {
         id: mhash[..16].to_string(),
@@ -1804,6 +1917,60 @@ mod tests {
         }
         assert_eq!(Keeper::load(&file, now_ms()).map(|s| s.extra["n"].clone()), Some(49.into()));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A session's published files are its own folder's: gone when it ends, what a crash left at the next start, never a
+    /// running server's, and never the folder earlier versions used.
+    #[tokio::test]
+    async fn published_files_go_with_the_session() {
+        let state = std::env::temp_dir().join(format!("heat3d-session-files-{}", auth::token()));
+        let old = state.join("assets").join("a".repeat(64));
+        std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+        std::fs::write(&old, "from before").unwrap();
+        let root = state.join("session-files");
+        // A folder whose server is gone (its lock free), one without a lock, and something that is not ours.
+        for d in ["0123456789abcdef01234567", "1123456789abcdef01234567", "keep me"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+            std::fs::write(root.join(d).join("x"), "x").unwrap();
+        }
+        std::fs::write(root.join("0123456789abcdef01234567.lock"), "").unwrap();
+        let store = Arc::new(Store::new(state.clone(), 1 << 20, 1, HashMap::new()));
+        let other = SessionFiles::new(&state);
+        let theirs = other.dir().unwrap();
+        store.files.sweep();
+        let left = || {
+            let mut l: Vec<String> = std::fs::read_dir(&root).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| !n.ends_with(".lock")).collect();
+            l.sort();
+            l
+        };
+        assert_eq!(left(), { let mut l = vec!["keep me".to_string(), theirs.file_name().unwrap().to_string_lossy().to_string()]; l.sort(); l });
+        let r = Router::new().route("/api/publish", post(publish)).route("/a/{hash}", get(asset)).with_state(store.clone());
+        let put = |name: &str, body: &[u8]| {
+            let (r, req) = (r.clone(), Request::builder().method("POST").uri(format!("/api/publish?name={name}")).body(Body::from(body.to_vec())).unwrap());
+            async move { r.oneshot(req).await.unwrap() }
+        };
+        let res = put("m.parquet", b"PAR1 a match PAR1").await;
+        assert_eq!(res.status(), StatusCode::OK);
+        let hash = hex::encode(Sha256::digest(b"PAR1 a match PAR1"));
+        // Not a match: refused, nothing kept and nothing served.
+        for (name, body) in [("letter.pdf", &b"%PDF-1.7 ..."[..]), ("letter.csv", b"%PDF-1.7 ..."), ("m.parquet", b"something else"), ("town.glb", b"glTF\x02\0\0\0")] {
+            assert_eq!(put(name, body).await.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE, "{name}");
+        }
+        let long = [&b"%PDF-1.7 "[..], &vec![b'x'; 100_000][..]].concat();
+        assert_eq!(put("notes.txt", &long).await.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        let mine = store.files.dir().unwrap();
+        assert_eq!(std::fs::read_dir(&mine).unwrap().count(), 1);
+        let get = r.clone().oneshot(Request::builder().uri(format!("/a/{hash}")).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!((get.status(), get.headers()[header::CACHE_CONTROL].to_str().unwrap()), (StatusCode::OK, "no-store"));
+        drop(get);
+        store.files.clear();
+        assert!(!mine.exists());
+        assert!(theirs.exists());
+        assert_eq!(put("m.parquet", b"PAR1 a match PAR1").await.status(), StatusCode::INTERNAL_SERVER_ERROR, "the session is over");
+        other.clear();
+        assert_eq!(left(), ["keep me"]);
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), "from before");
+        let _ = std::fs::remove_dir_all(&state);
     }
 
     async fn call(r: &Router, path: &str, body: serde_json::Value) -> (StatusCode, serde_json::Value) {

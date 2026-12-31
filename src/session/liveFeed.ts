@@ -2,7 +2,7 @@
  * The host's live game for the session's members: what the host watches live (`live/live.ts`) is watched by
  * everyone in the session, a moment later, as smoothly as on the host's screen.
  *
- * The host's rows go as they came from its Watcher, a few times a second, deflated (`live/pack.ts`), in view
+ * Once the host said Yes to it, its rows go as they came from its Watcher, a few times a second, deflated (`live/pack.ts`), in view
  * messages of their own key (`clock`, `k: 'live'`; passed on by the server, never kept), within the line's budget
  * (`RATE`, `BYTES_RATE`: the server's limits for one member's view messages and bytes, with room for the rest).
  * Every few seconds the host says which session it is and how far it got (`k: 'livi'`). A member builds the
@@ -16,6 +16,7 @@
  * shared data is), and the packets since. Members never send rows.
  */
 
+import { mayGoOut, nothingOut } from './goesOut';
 import { feedPacked, hostSession, liveTuning, packRows, restoreInto, snapshotOf, endSession, gaps, stopRelay, useLive } from '../live/live';
 import type { Packet } from '../live/pack';
 import type { LiveSessionInfo } from '../live/protocol';
@@ -222,7 +223,10 @@ export function receiveLiveAsk(from: number, json: string, isHost: boolean): boo
 
 function hostTick(now: number, members: number): void {
   const st = useLive.getState();
-  const sid = st.watching && !st.fromHost && members > 0 ? st.watching : null;
+  // Only once the host said the others may see it (`goesOut.ts`).
+  const own = members > 0 && !st.fromHost ? st.watching : null;
+  const sid = own && mayGoOut({ kind: 'live', key: `live|${own}`, n: 1 }) ? own : null;
+  if (!own) nothingOut('live');
   if (relay && relay.sid !== sid) {
     // Stopped (or another session): the members keep what they saw, as a replay.
     out.push({ json: info(relay, true), to: [] });

@@ -394,8 +394,8 @@ export function SourcePanel() {
       setDataset(ds);
       // What the data is, by content, for the session and its file.
       const unread = new Set(ds.unread?.map((i) => files[i]));
-      const read = (list: File[]) => list.filter((f) => !unread.has(f)).flatMap(originalsOf);
-      noteDataFiles(read(files), useSameMatch.getState().source, shownLinks(), read(picked.map((p) => p.file)));
+      const read = files.filter((f) => !unread.has(f));
+      noteDataFiles(read.flatMap(originalsOf), useSameMatch.getState().source, shownLinks(read), (some ?? units).filter((u) => !u.tables.every((p) => unread.has(p.file))).length || read.length);
       // The match documents of the matches loaded: the match tab and what sums matches up count those.
       if (some) {
         besideSubset.current = true;

@@ -1,34 +1,34 @@
 /**
- * The host's loaded data, shared with the session: every file of the host's
- * pick (each match's container, the match documents and layouts beside
- * them), not just the first.
+ * The host's loaded matches, shared with the session: each one's container or
+ * tables and the match documents beside them (`dataRefs.ts` `ofMatches`), and
+ * nothing else of what the host picked.
  *
  * The host uploads each file to its session server (kept there by its
- * SHA-256, `/api/publish`), then a small list of them - name, place in the
- * pick, size and hash of each - published the same way; the session's data
+ * SHA-256, `/api/publish`, until the session ends), then a small list of them
+ * - name, size and hash of each, no folder - published the same way; the session's data
  * names that list's hash. A member fetches the list, then every file by its
- * hash, a few at a time, checks each hash, and hands the whole pick to the
- * data panel, which loads it as if picked there: the same matches, the same
- * match list as the host's.
+ * hash, a few at a time, checks each hash, and hands them all to the
+ * data panel, which loads them as if picked there: the same matches.
  *
  * A dropped connection does not start it over: a file goes on from the byte
- * it stopped at (a Range request), files done are kept in this browser's
- * cache by hash, and the download waits for the connection to come back.
+ * it stopped at (a Range request), files done are kept in the session's
+ * cache by hash (`sessionCache.ts`), and the download waits for the connection to come back.
  */
 
 import { create } from 'zustand';
 import type { PickedFile } from '../data/filePick';
 import { linkId, type Link } from '../samematch/links';
-import { base, CACHE, cacheKey, fetchVerified, fromCache } from './assets';
+import { base, cacheKey, fetchVerified, fromCache } from './assets';
 import { FileHash, fileSha256 } from './fileHash';
 import { session } from './client';
 import { handData, handPicked, loadedData } from './dataRefs';
+import { sessionCache } from './sessionCache';
 import { useSessionStore } from './store';
 
 const HEX64 = /^[0-9a-f]{64}$/;
 
 export interface DataManifestFile {
-  /** Its place in the pick (`matches/a.3dheat`), never a path of the host's machine above the pick. */
+  /** Its name; a number for its folder before it where two files have the same (`2/movement.parquet`). Never a folder's name. */
   path: string;
   hash: string;
   size: number;
@@ -80,18 +80,27 @@ function readLinks(v: unknown): Link[] {
   });
 }
 
-/** A pick's name for people: its one file, else the folder its files are in, else its first file. */
+/** A pick's name for people: its first file's, never a folder's. */
 export function dataName(picked: readonly Named[]): string {
-  if (!picked.length) return '';
-  if (picked.length === 1) return picked[0].file.name;
-  const dirs = picked.map((p) => (p.relativePath ?? p.file.name).split('/').slice(0, -1));
-  let common = dirs[0];
-  for (const d of dirs.slice(1)) {
-    let i = 0;
-    while (i < common.length && i < d.length && common[i] === d[i]) i++;
-    common = common.slice(0, i);
-  }
-  return common[common.length - 1] || picked[0].file.name;
+  return picked.map((p) => p.file.name).sort()[0] ?? '';
+}
+
+/** Where each file of a pick lies for the others: its name alone, or with a number for its folder where a name is there twice. */
+export function sharedPlaces(picked: readonly Named[]): string[] {
+  const names = picked.map((p) => safePath(p.file.name, 'file').replace(/\//g, '_'));
+  if (new Set(names.map((n) => n.toLowerCase())).size === names.length) return names;
+  const folders = new Map<string, number>();
+  const used = new Set<string>();
+  return picked.map((p, i) => {
+    const at = p.relativePath ?? '';
+    const dir = at.slice(0, at.lastIndexOf('/') + 1);
+    if (!folders.has(dir)) folders.set(dir, folders.size + 1);
+    let place = `${folders.get(dir)}/${names[i]}`;
+    // The same file picked twice.
+    for (let k = 2; used.has(place.toLowerCase()); k++) place = `${folders.get(dir)}/${k}-${names[i]}`;
+    used.add(place.toLowerCase());
+    return place;
+  });
 }
 
 /** A place in a pick as a member may use it: forward slashes, no root, no `..`, no drive. */
@@ -155,6 +164,21 @@ export function publishedData(): typeof last {
   return last;
 }
 
+/** The recordings the host said Yes to in this session. */
+let yes = new WeakSet<File>();
+export const saidYesTo = (f: File): boolean => yes.has(f);
+
+/** A member: what it took of the host's last (`dataKey`). */
+let taken = '';
+export const takenData = (): string => taken;
+
+/** The session ended: what was shared in it is not shared in the next. */
+export function forgetDataShare(): void {
+  last = null;
+  yes = new WeakSet();
+  taken = '';
+}
+
 /** Files uploaded already, by the server they went to: not sent again while that server still has them. */
 const uploaded = new WeakMap<File, { server: string; hash: string; size: number }>();
 
@@ -190,12 +214,15 @@ export function publishBlob(body: Blob, name: string): Promise<{ hash: string; s
 }
 
 /**
- * The host publishes the loaded data: every file of the pick (two at a time),
- * then their list; the session's data names the list. False when nothing is loaded.
+ * The host publishes the loaded matches: every file of them (two at a time),
+ * then their list; the session's data names the list. False when nothing is loaded, or something else than `of`, which
+ * the host was asked about.
  */
-export async function publishLoadedData(): Promise<boolean> {
-  const { picked, links } = loadedData();
-  if (!picked.length) return false;
+export async function publishLoadedData(of = loadedData()): Promise<boolean> {
+  const { picked, links, files: tables } = of;
+  if (!picked.length || of !== loadedData()) return false;
+  for (const f of [...tables, ...picked.map((p) => p.file)]) yes.add(f);
+  const places = sharedPlaces(picked);
   const server = base();
   const total = picked.reduce((n, p) => n + p.file.size, 0);
   const progress: DataProgress = { done: 0, all: picked.length, bytes: 0, total };
@@ -203,7 +230,6 @@ export async function publishLoadedData(): Promise<boolean> {
   show();
   try {
     const files: DataManifestFile[] = new Array(picked.length);
-    const used = new Set<string>();
     await pool(picked, 2, async (p, i) => {
       const had = uploaded.get(p.file);
       let got = had && had.server === server && (await stillThere(had.hash)) ? had : null;
@@ -212,11 +238,7 @@ export async function publishLoadedData(): Promise<boolean> {
         got = { server, hash: r.hash, size: r.size };
         uploaded.set(p.file, got);
       }
-      // Two files of the same place (picked twice): the second keeps its own name.
-      let path = safePath(p.relativePath || p.file.name, p.file.name);
-      while (used.has(path)) path = `${i}-${path}`;
-      used.add(path);
-      files[i] = { path, hash: got.hash, size: got.size };
+      files[i] = { path: places[i], hash: got.hash, size: got.size };
       progress.done++;
       progress.bytes += p.file.size;
       show();
@@ -247,9 +269,9 @@ export async function shareRegrouped(): Promise<void> {
 
 /** Keeps a checked file in the cache; the cache's copy is handed on (kept on disk rather than in memory). */
 async function keep(hash: string, blob: Blob): Promise<Blob> {
-  if (typeof caches === 'undefined') return blob;
   try {
-    const c = await caches.open(CACHE);
+    const c = await sessionCache();
+    if (!c) return blob;
     await c.put(cacheKey(hash), new Response(blob, { headers: { 'content-type': 'application/octet-stream' } }));
     return (await (await c.match(cacheKey(hash)))?.blob()) ?? blob;
   } catch {
@@ -296,7 +318,7 @@ export async function fetchResumable(hash: string, size: number, onBytes: (n: nu
       const st = useSessionStore.getState().state;
       if (st === 'off' || st === 'closed') throw new Refused('left');
       if (signal?.aborted) throw new Refused('stopped');
-      const res = await fetch(`${base()}/a/${hash}`, { headers: { Authorization: `Bearer ${session.token()}`, ...(got ? { Range: `bytes=${got}-` } : {}) }, signal });
+      const res = await fetch(`${base()}/a/${hash}`, { headers: { Authorization: `Bearer ${session.token()}`, ...(got ? { Range: `bytes=${got}-` } : {}) }, cache: 'no-store', signal });
       if (res.status === 403 || res.status === 404 || res.status === 416) throw new Refused(String(res.status));
       if (!res.ok || !res.body) throw new Error(String(res.status));
       if (got && res.status !== 206) {
@@ -367,6 +389,7 @@ export async function loadPublishedData(d: { name: string; hash: string }, onPro
     const path = manifest.files[i].path;
     return { file: new File([blob], path.split('/').pop() || `file-${i + 1}`), relativePath: path };
   });
+  taken = dataKey(out, manifest.merges ?? []);
   handPicked(out, true, manifest.merges ?? []);
 }
 

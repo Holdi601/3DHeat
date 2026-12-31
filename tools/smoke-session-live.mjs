@@ -207,6 +207,8 @@ try {
   // The host watches the game live (the Live button).
   await S(host, (url) => window.__live.connect(url), feed.url);
   check('the host watches the game live', await until(host, () => window.__live.useLive.getState().shownRows > 0, null, 60_000));
+  check('the host is asked whether the others may see it, and until then they do not', (await until(host, () => !!document.querySelector('[data-testid="out-ask"]'), null, 20_000)) && !(await S(a, () => window.__live.useLive.getState().fromHost)));
+  await host.page.getByTestId('out-yes').click();
   const memberLive = await until(a, () => window.__live.useLive.getState().fromHost && window.__live.useLive.getState().shownRows > 0, null, 60_000);
   check('the member watches it too, nothing pressed', memberLive);
   if (!memberLive) {

@@ -44,17 +44,18 @@ export const useLiveFollows = create<{ follows: ReadonlyMap<number, CamFollow & 
 
 const str = (x: unknown, max = 200): string | null => (typeof x === 'string' && x.length > 0 && x.length <= max ? x : null);
 
-/** This viewer's camera follow now, from the stores. */
-export function myCamFollow(): CamFollow {
+/** This viewer's camera follow now, from the stores; without the unit or the lap, whose names are the data's, while those may not go (`goesOut.ts`). */
+export function myCamFollow(units = true, laps = true): CamFollow {
   const r = useReplayStore.getState();
   const labels = useStore.getState().dataset?.personLabels ?? [];
-  const lap = useRaceStore.getState().follow;
+  const lap = laps ? useRaceStore.getState().follow : null;
+  const follow = units ? r.follow : null;
   return {
-    person: r.follow === null ? null : (labels[r.follow] ?? null),
-    unit: r.follow === null ? null : r.followUnit,
+    person: follow === null ? null : (labels[follow] ?? null),
+    unit: follow === null ? null : r.followUnit,
     mode: r.followMode,
     distance: Math.round(r.followDistance * 10) / 10,
-    target: r.follow === null ? null : r.target,
+    target: follow === null ? null : r.target,
     lap: lap ?? null,
   };
 }

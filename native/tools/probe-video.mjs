@@ -124,6 +124,8 @@ try {
   await page.evaluate(() => localStorage.setItem('heat3d.nativeViewport', 'on'));
   await page.reload();
   await page.waitForFunction(() => !!globalThis.__heat3dNative && globalThis.__3dheat_engine?.live?.backend === 'native', null, { timeout: 60_000 });
+  // The host is asked whether the others may see what it made of its own matches: always yes here.
+  await page.evaluate(() => setInterval(() => document.querySelector('[data-testid="out-yes"]')?.click(), 500));
   await page.evaluate(() => {
     const input = document.createElement('input');
     input.type = 'file';

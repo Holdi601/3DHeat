@@ -870,6 +870,8 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
         _ = async { let _ = tokio::signal::ctrl_c().await; goodbye().await } => { println!("stopping"); 0 }
         _ = async { stop.notified().await; goodbye().await } => { println!("stopped from the host's panel"); 0 }
     };
+    // The files published in the session end with it.
+    control.clear_files();
     // Nothing stays public after the server: the proxy or tunnel ends with it.
     public.shut().await;
     // Nor is the session's last change lost with the program.

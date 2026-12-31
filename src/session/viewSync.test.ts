@@ -28,14 +28,14 @@ interface Peer {
  * `opts.ease`: a playing clock eases onto a line as the app's play slice does (`lineClock`), and says its line
  * (`lineTime`); else it is on a new line at once. `opts.keys`: each member's data and clock keys (`ViewEnv`).
  * `opts.frame`: what each member's page does in a frame, once its playhead is where the clock says; `opts.before`:
- * what it does before it reads a message.
+ * what it does before it reads a message; `opts.open`: whether member `id` may say its mode (`ViewSlice.open`).
  */
 function world(
   n: number,
   hostId = 1,
   net?: { delay: number; jitter: number; seed?: number; loss?: number; rto?: number },
   origins: number[] = [],
-  opts: { ease?: boolean; keys?: (id: number) => { data: () => string; clock: () => string }; frame?: (p: Peer) => void; before?: (p: Peer) => void } = {},
+  opts: { ease?: boolean; keys?: (id: number) => { data: () => string; clock: () => string }; frame?: (p: Peer) => void; before?: (p: Peer) => void; open?: (id: number) => boolean } = {},
 ) {
   let now = 0;
   const peers: Peer[] = [];
@@ -72,6 +72,7 @@ function world(
         deps: () => [p.state.mode],
         capture: () => p.state.mode,
         apply: (v) => typeof v === 'string' && (p.state.mode = v),
+        ...(opts.open ? { open: () => opts.open!(i) } : {}),
       },
       {
         key: 'heat',
@@ -198,6 +199,47 @@ function world(
 }
 
 describe('view sync', () => {
+  it('a part that may not be said is in no message of anyone, and goes out once it may', () => {
+    let open = false;
+    const w = world(3, 1, undefined, [], { open: () => open });
+    const said: string[] = [];
+    for (const p of w.peers) {
+      const send = p.sync['env'].send;
+      p.sync['env'].send = (kind, json, to) => {
+        said.push(json);
+        send(kind, json, to);
+      };
+    }
+    const [host, b, c] = w.peers;
+    w.step(500);
+    host.state.mode = 'mine alone';
+    b.state.mode = 'only here';
+    host.state.tab = 'match';
+    w.step(12_000);
+    // Asked for the whole view too (a member who joins, or is out of step).
+    c.sync.want(1);
+    w.step(2000);
+    expect(said.length).toBeGreaterThan(5);
+    expect(said.join()).not.toMatch(/mine alone|only here|"mode"/);
+    expect(w.peers.map((p) => [p.state.tab, p.state.mode])).toEqual([['match', 'mine alone'], ['match', 'only here'], ['match', 'heat']]);
+    expect(c.sync.resyncs).toEqual([]);
+    // Now it may: the host's is everyone's, a member's own is no news.
+    open = true;
+    w.step(1500);
+    expect(w.peers.map((p) => p.state.mode)).toEqual(['mine alone', 'mine alone', 'mine alone']);
+    b.state.mode = 'theirs';
+    w.step(500);
+    expect(w.peers.map((p) => p.state.mode)).toEqual(['theirs', 'theirs', 'theirs']);
+    // And not any more.
+    open = false;
+    w.step(300);
+    said.length = 0;
+    host.state.mode = 'mine again';
+    w.step(12_000);
+    expect(said.join()).not.toMatch(/mine again|"mode"/);
+    expect(b.state.mode).toBe('theirs');
+  });
+
   it('a member change reaches everyone in sync, and nobody sends it back', () => {
     const w = world(3);
     w.step(300);

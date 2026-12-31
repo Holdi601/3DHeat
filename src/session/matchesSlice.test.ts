@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { appSlices } from './viewSlices';
-import { useMatchSubset } from '../state/matchSubset';
+import { dataKey, useMatchSubset } from '../state/matchSubset';
+import { useStore } from '../state/store';
+import { synthRounds } from '../match/roundsSynth';
 import { DEFAULT_CHOICE } from '../data/wholeMatches';
 
 describe('the matches slice', () => {
@@ -30,7 +32,22 @@ describe('the matches slice', () => {
       count: 3,
     });
     expect(s.choice.filter.map).toBe('avg_x');
+    // Its names are said on once those matches are what is loaded; until then the rest of the choice alone.
+    const { hand: _hand, ...rest } = s.choice;
+    expect(slice.capture()).toEqual({ mode: s.mode, choice: rest });
+    const of = (n: number) => synthRounds('cs2', Array.from({ length: n }, (_, i) => ({ name: `m${i}`, rounds: [{ won: 0 as const, reason: 'x', kills: [[0, 5]] as [number, number][] }] })));
+    const d = of(3);
+    useStore.setState({ dataset: d });
+    useMatchSubset.setState({ loaded: { ids: ['m2', 'm1', 'm3'], key: dataKey(d) } as never });
     expect(slice.capture()).toEqual({ mode: s.mode, choice: s.choice });
+    // Other data loaded since: what was loaded then says nothing of it.
+    useStore.setState({ dataset: of(2) });
+    expect(slice.capture()).toEqual({ mode: s.mode, choice: rest });
+    useStore.setState({ dataset: null });
+    useMatchSubset.setState({ loaded: null });
+    // Left out, the member's own stay.
+    slice.apply({ mode: 'whole', choice: rest });
+    expect(useMatchSubset.getState().choice.hand).toEqual(['m1', 'm2']);
   });
 
   it('keeps what does not belong', () => {

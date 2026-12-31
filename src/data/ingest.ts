@@ -1,5 +1,5 @@
 import type { BlockAttr, SourceBlock } from './builder';
-import { CsvScanner, type FieldSink } from './csv';
+import { CsvScanner, splitCsvLine, type FieldSink } from './csv';
 import { plainCsv } from './csvPlain';
 import { Dictionary, GrowableF32, GrowableF64, GrowableU32 } from './growable';
 import { msg, MsgError, say, type Msg } from './msg';
@@ -98,6 +98,29 @@ export interface CsvScanResult {
   texts: Array<{ labels: string[]; ids: Uint32Array }>;
 }
 
+/**
+ * The columns of this very file: `columns` are the first file's. Found by name, so files with their columns in another
+ * order are read right. One without a mapped position column is no table of the load (a text picked with it) and is
+ * refused, as a Parquet file is. Files without a header row are read by place, as long as they have numbers there.
+ */
+async function ownColumns(file: File, mapping: ColumnMapping, columns: string[]): Promise<string[]> {
+  const axes = [['x', mapping.x], ['y', mapping.y], ['z', mapping.z]].flatMap(([role, column]) => (column ? [{ role: role!, column }] : []));
+  let line: string | undefined;
+  for (const most of [1 << 16, 1 << 22]) {
+    const lines = (await file.slice(0, most).text()).split(/\r?\n|\r/);
+    line = lines.find((l) => l.trim());
+    if (line !== undefined && (lines.length > 1 || file.size <= most)) break;
+  }
+  const known = new Map(columns.map((c) => [c.toLowerCase(), c]));
+  const own = splitCsvLine(line ?? '', mapping.delimiter || ',').map((c, i) => (columns.includes(c) ? c : (known.get(c.toLowerCase()) ?? (c || `column_${i}`))));
+  if (own.length === columns.length && own.every((c, i) => c === columns[i])) return columns;
+  const number = (s: string | undefined) => !!s && Number.isFinite(Number(s));
+  const bare = axes.every((a) => number(a.column));
+  const lacks = axes.find((a) => (bare ? !number(own[columns.indexOf(a.column)]) : !own.includes(a.column)));
+  if (lacks) throw new MsgError(msg('data.ingestParquet.noColumn', { file: file.name, ...lacks }));
+  return bare ? columns : own;
+}
+
 export type CsvScanFn = (plan: CsvScanPlan, onProgress: ProgressFn) => Promise<CsvScanResult>;
 
 /**
@@ -127,6 +150,7 @@ export async function ingestCsv(
   assertAxes(mapping);
   // Read here as a spreadsheet wrote it; the app's core gets plain files only (`native/readers.ts`).
   if (!scan && !toCore) file = await plainCsv(file);
+  columns = await ownColumns(file, mapping, columns);
   const delimiterByte = (mapping.delimiter || ',').charCodeAt(0);
   if (!Number.isFinite(delimiterByte)) throw new MsgError(msg('data.ingest.separator'));
 

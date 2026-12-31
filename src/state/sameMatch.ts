@@ -172,8 +172,9 @@ export function keepApart(keys: string[]): void {
   });
 }
 
-/** The links of what is shown now, for the session and its members. */
-export const shownLinks = (): Link[] => useSameMatch.getState().shown.map((s) => s.link);
+/** The links of what is shown now, for the session and its members; `of`: of these loaded tables only. */
+export const shownLinks = (of?: readonly File[]): Link[] =>
+  of ? [...new Set(of.flatMap((t) => madeOf.get(memberOf(t)?.container ?? t)?.link ?? []))] : useSameMatch.getState().shown.map((s) => s.link);
 
 /** The recordings a loaded match stands for; null for one that is one recording. */
 export function reportOf(table: File): MergeReport | null {

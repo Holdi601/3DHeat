@@ -27,6 +27,9 @@ import { useStore } from '../state/store';
 import { inCache, isHeld, itemBytes, loadHostData, loadShared, refreshShareIndex, sharedNow, unshare, useShareIndex, withdrawShare, type CatalogEntry, type PackListing, type ShareIndex, type ShareKind, type SharedItem } from './assets';
 import { loadedData } from './dataRefs';
 import { dataKey, dataName, publishedData, type DataProgress } from './dataShare';
+import { dataId, dataMayGo, dataShared, lapsMayGo, lapsShared, saidNo } from './goesOut';
+import { useHostOpen } from './goesOutState';
+import { dataNeedId, needId } from './needIds';
 import { lapsBytes, lapsTag, loadPublishedLaps, publishedLaps } from './lapShare';
 import { sameLevel } from './levelRequest';
 import { setMyLacks, useLacks } from './lacks';
@@ -41,6 +44,8 @@ import { appVersion } from '../crash/capture';
 import type { PackKind } from './sharedPacks';
 import { dropTaken, isHostLevel, takenItems } from './sessionFiles';
 import { useSessionStore, type SessionRole } from './store';
+
+export { dataNeedId, needId };
 
 export const ROOM_DOC = 'host-room';
 
@@ -57,7 +62,7 @@ export interface Need {
   game: string;
   /** What sharing it sends, bytes (0: not known). */
   size: number;
-  /** How many files it is (the host's data: every file of its pick). */
+  /** How many files it is (the host's data: the files of the matches it has loaded). */
   files?: number;
   /** A pack of bodies: how many of its models, cars or figures the session needs (the loaded data's, and those shared already). */
   units?: number;
@@ -99,6 +104,8 @@ export interface RoomState {
   notSharing?: string[];
   /** How often the host stopped sharing something in this session: members look then whether they still may have what they took. */
   withdrawn?: number;
+  /** What may go to everyone now of what comes out of the recordings (`goesOut.ts`): the data's need id, the laps' tag. */
+  open?: { data?: string; laps?: string };
   /** Units and cars the host itself draws as simple figures (no game model on its machine either), by the data's names. */
   standIns?: string[];
   /**
@@ -127,7 +134,12 @@ export function registerRoomDoc(): void {
     key: ROOM_DOC,
     colls: ['needs', 'offers'],
     get: () => useRoom.getState().doc,
-    set: (state) => useRoom.setState({ doc: readRoom(state) }),
+    set: (state) => {
+      const doc = readRoom(state);
+      // (A host of an older version: what it shares.)
+      useHostOpen.setState({ data: doc.open?.data ?? doc.offers.find((o) => o.kind === 'data')?.need ?? '', laps: doc.open?.laps ?? (doc.offers.some((o) => o.kind === 'laps') ? (doc.needs.find((n) => n.kind === 'laps')?.tag ?? '') : '') });
+      useRoom.setState({ doc });
+    },
     empty: () => EMPTY,
     // Nothing of it belongs in a session file: it follows what is loaded.
     hasContent: () => false,
@@ -162,20 +174,9 @@ function readRoom(v: unknown): RoomState {
   const turned = mirroredGame(o.turned);
   const gone = num(o.withdrawn);
   const version = /^[\w.+-]{1,40}$/.test(str(o.version)) ? str(o.version) : '';
-  return { level: str(o.level), needs, offers, ...(turned ? { turned } : {}), ...(notSharing.length ? { notSharing } : {}), ...(gone ? { withdrawn: gone } : {}), ...(models || modelsGame ? { models, modelsGame } : {}), ...(standIns.length ? { standIns } : {}), ...(version ? { version } : {}) };
-}
-
-/** The data need's id of a pick: the same for the same files on any machine. */
-export function dataNeedId(picked: Parameters<typeof dataKey>[0], links?: Parameters<typeof dataKey>[1]): string {
-  return needId('data', dataKey(picked, links));
-}
-
-/** A short id for a need (`[a-z0-9_-]`, at most 24: it travels in presence). */
-export function needId(kind: NeedKind, key: string): string {
-  let h = 2166136261;
-  for (const c of `${kind}|${key.toLowerCase()}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-  const pre = { level: 'lv', catalog: 'ct', 'model-pack': 'mp', cars: 'cr', 'figure-pack': 'fg', data: 'dt', laps: 'lp' }[kind];
-  return `${pre}${h.toString(36)}`;
+  const id = (x: unknown) => (/^[\w-]{1,40}$/.test(str(x)) ? str(x) : '');
+  const open = { ...(id(o.open?.data) ? { data: id(o.open?.data) } : {}), ...(id(o.open?.laps) ? { laps: id(o.open?.laps) } : {}) };
+  return { level: str(o.level), needs, offers, ...(open.data || open.laps ? { open } : {}), ...(turned ? { turned } : {}), ...(notSharing.length ? { notSharing } : {}), ...(gone ? { withdrawn: gone } : {}), ...(models || modelsGame ? { models, modelsGame } : {}), ...(standIns.length ? { standIns } : {}), ...(version ? { version } : {}) };
 }
 
 /** The one need for the host's laps. */
@@ -189,6 +190,18 @@ const sources = new Map<string, CatalogEntry>();
 /** The catalogue item a need is made from, on the host's machine (a pack of bodies: those the session needs only). */
 export function needSource(id: string): CatalogEntry | undefined {
   return sources.get(id);
+}
+
+/** A need's name on the host's own screen: the data's and the laps' too, which the others are told once they are shared. */
+export function needName(n: Pick<Need, 'kind' | 'name'>): string {
+  if (n.name) return n.name;
+  if (n.kind === 'data') return dataName(loadedData().picked);
+  return n.kind === 'laps' ? lapsName() : '';
+}
+
+function lapsName(): string {
+  const { laps } = useRaceStore.getState();
+  return laps.find((l) => l.track)?.track ?? gameName(laps[0]?.game) ?? laps[0]?.game ?? '';
 }
 
 /** A pack need on the host: its pack, the list of its bodies, what the session needs of it and what is shared of it. */
@@ -394,17 +407,17 @@ export function hostRoom(): RoomState {
     const it = packItem(figureItems, modelNeeds.figures, () => true, (i) => /(^|\/)figures\.json$/i.test(i.path));
     if (it) bodies('figure-pack', needId('figure-pack', 'figures'), it.item, it.listing, modelNeeds.figures);
   }
-  // The loaded data: every file of the pick (each match's container and the documents beside them).
+  // The matches loaded (each one's container or tables and the documents beside them); their name once they are shared.
   const { picked, links } = loadedData();
+  const shared = { data: dataShared(), laps: lapsShared() };
   if (picked.length) {
     const size = picked.reduce((n, p) => n + p.file.size, 0);
-    needs.push({ id: dataNeedId(picked, links), kind: 'data', name: dataName(picked), game: '', size, ...(picked.length > 1 ? { files: picked.length } : {}) });
+    needs.push({ id: dataId(), kind: 'data', name: shared.data ? dataName(picked) : '', game: '', size, ...(picked.length > 1 ? { files: picked.length } : {}) });
   }
   // The loaded laps, all as one need whichever they are: a member that took them takes the next ones too.
   if (race.laps.length) {
-    const track = race.laps.find((l) => l.track)?.track;
     const g = race.laps[0].game;
-    needs.push({ id: LAPS_NEED, kind: 'laps', name: track ?? gameName(g) ?? g, game: g, size: lapsBytes(race.laps), units: race.laps.length, tag: lapsTag(race.laps) });
+    needs.push({ id: LAPS_NEED, kind: 'laps', name: shared.laps ? lapsName() : '', game: g, size: lapsBytes(race.laps), units: race.laps.length, tag: lapsTag(race.laps) });
   }
   // What is shared already, by the need it answers.
   const offers: Offer[] = [];
@@ -439,7 +452,7 @@ export function hostRoom(): RoomState {
     // answer the new data's need, and a member holding that list would wait for data that never comes.
     if (pub && pub.manifest === ds.hash && pub.key === dataKey(picked, links))
       offers.push({ id: 'data', need: dataNeed.id, kind: 'data', name: dataNeed.name, game: '', size: pub.size, files: pub.files, manifest: ds.hash });
-    else if (!dataNeed.files && ds.name === dataNeed.name && ds.hash !== pub?.manifest)
+    else if (!dataNeed.files && ds.name === dataName(picked) && ds.hash !== pub?.manifest)
       offers.push({ id: 'data', need: dataNeed.id, kind: 'data', name: ds.name, game: '', size: ds.size, files: 1, manifest: ds.hash });
   }
   // The laps on screen, as shared; others (one more loaded since) are the host's to share first.
@@ -448,9 +461,10 @@ export function hostRoom(): RoomState {
   if (lapNeed && laps && laps.tag === lapNeed.tag)
     offers.push({ id: 'laps', need: lapNeed.id, kind: 'laps', name: lapNeed.name, game: lapNeed.game, size: laps.size, files: laps.files, manifest: laps.manifest, units: lapNeed.units });
   const models = { models: sel.modelChoice, modelsGame: sel.dataGame || OTHER_DATA };
-  const standIns = [...new Set([...modelNeeds.standIns, ...carNeeds.standIns])].slice(0, STAND_INS_MAX).map((x) => x.slice(0, 80));
+  const standIns = [...new Set([...(shared.data || !picked.length ? modelNeeds.standIns : []), ...(shared.laps ? carNeeds.standIns : [])])].slice(0, STAND_INS_MAX).map((x) => x.slice(0, 80));
   const turned = shownGame();
-  return { level: needs.find((n) => n.kind === 'level')?.id ?? '', needs, offers, ...(turned ? { turned } : {}), ...(notSharing.length ? { notSharing } : {}), ...(withdrawn ? { withdrawn } : {}), ...models, ...(standIns.length ? { standIns } : {}), version: appVersion() };
+  const goes = { ...(picked.length && dataMayGo() ? { data: dataId() } : {}), ...(race.laps.length && lapsMayGo() ? { laps: lapsTag(race.laps) } : {}) };
+  return { level: needs.find((n) => n.kind === 'level')?.id ?? '', needs, offers, ...(goes.data || goes.laps ? { open: goes } : {}), ...(turned ? { turned } : {}), ...(notSharing.length ? { notSharing } : {}), ...(withdrawn ? { withdrawn } : {}), ...models, ...(standIns.length ? { standIns } : {}), version: appVersion() };
 }
 
 /** The host's version when it is not this viewer's; '' while they are the same, or the host (an older one) does not say. */
@@ -566,6 +580,7 @@ export function declineHostAsk(left?: ReadonlySet<string>): void {
   const no = needs.filter((n) => !left || left.has(n.id));
   useHostAsk.setState({ ask: null, declined: new Set([...s.declined, ...no.flatMap((n) => (who[n.id] ?? []).map((m) => noTo(n, m)))]) });
   for (const n of no) if (canSay(n)) withheld.add(n.id);
+  if (no.some((n) => n.kind === 'data' && n.id === dataId())) saidNo();
   publishRoom();
 }
 

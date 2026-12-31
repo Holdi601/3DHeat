@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as container from '../data/container';
 import type { PickedFile } from '../data/filePick';
-import { loadedData, noteDataFiles, useDataHandoff } from './dataRefs';
-import { dataKey, dataName, loadPublishedData, publishLoadedData, readDataManifest, safePath, shareRegrouped, type DataProgress } from './dataShare';
-import { hostRoom } from './room';
+import { loadedData, noteDataFiles, ofMatches, useDataHandoff } from './dataRefs';
+import { dataKey, dataName, loadPublishedData, publishLoadedData, readDataManifest, safePath, saidYesTo, sharedPlaces, shareRegrouped, type DataProgress } from './dataShare';
+import { hostRoom, needName } from './room';
 import { useSessionStore } from './store';
 
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
@@ -85,11 +86,28 @@ describe('what a pick is', () => {
     expect(dataKey(p)).not.toBe(dataKey(p.slice(0, 2)));
   });
 
-  it('is named by its file, else its folder', () => {
+  it('is named by a file of it, never by a folder', () => {
     const p = pick(3);
     expect(dataName(p.slice(0, 1))).toBe('match-01.3dheat');
-    expect(dataName(p)).toBe('wt-matches');
-    expect(dataName(p.map((x) => ({ file: x.file, relativePath: x.file.name })))).toBe('match-01.3dheat');
+    expect(dataName(p)).toBe('match-01.3dheat');
+  });
+
+  it('says no folder of where its files lie; files of the same name in several are told apart by a number', () => {
+    const f = (path: string) => ({ file: new File(['x'], path.split('/').pop()!), relativePath: path });
+    expect(sharedPlaces([f('mine/a.parquet'), f('mine/more/b.parquet')])).toEqual(['a.parquet', 'b.parquet']);
+    const two = [f('mine/one/movement.parquet'), f('mine/one/movement.match.json'), f('mine/two/Movement.parquet'), f('mine/one/movement.parquet')];
+    expect(sharedPlaces(two)).toEqual(['1/movement.parquet', '1/movement.match.json', '2/Movement.parquet', '1/2-movement.parquet']);
+  });
+
+  it('of a container with several tables, only the loaded ones go', () => {
+    const c = new File(['whole'], 'm.3dheat');
+    const [a, b] = [new File(['a'], 'm.parquet'), new File(['b'], 'second.parquet')];
+    vi.spyOn(container, 'containerOf').mockImplementation((t) => (t === a || t === b ? ({ file: c, tables: [a, b] } as never) : null));
+    const source = [{ file: c, relativePath: 'mine/m.3dheat' }];
+    expect(ofMatches(source, [a, b])).toEqual(source);
+    expect(ofMatches(source, [b])).toEqual([{ file: b, relativePath: 'mine/second.parquet' }]);
+    expect(ofMatches(source, [])).toEqual([]);
+    vi.restoreAllMocks();
   });
 
   it('keeps a place inside the pick only', () => {
@@ -112,7 +130,7 @@ describe('what a pick is', () => {
 describe('sharing many matches', () => {
   beforeEach(() => {
     vi.stubGlobal('location', { origin: 'http://session.test', href: 'http://session.test/' });
-    useSessionStore.setState({ state: 'joined', info: null, members: [] });
+    useSessionStore.setState({ state: 'joined', role: 'host', info: null, members: [] });
     useDataHandoff.setState({ files: null, picked: null, nonce: 0, load: false });
   });
   afterEach(() => {
@@ -127,18 +145,22 @@ describe('sharing many matches', () => {
     noteDataFiles(p.map((x) => x.file), p);
     expect(loadedData().picked).toHaveLength(47);
     const need = hostRoom().needs.find((n) => n.kind === 'data')!;
-    expect(need).toMatchObject({ name: 'wt-matches', files: 47, size: p.reduce((n, x) => n + x.file.size, 0) });
+    expect(need).toMatchObject({ name: '', files: 47, size: p.reduce((n, x) => n + x.file.size, 0) });
+    expect(needName(need)).toBe('match-01.3dheat');
     expect(await publishLoadedData()).toBe(true);
     // 47 files and their list.
     expect(server.store.size).toBe(48);
     const ds = [...server.store.entries()].find(([, b]) => b[0] === 0x7b)!;
     const manifest = readDataManifest(ds[1].slice().buffer as ArrayBuffer)!;
     expect(manifest.files).toHaveLength(47);
-    expect(manifest.files.map((f) => f.path)).toEqual(p.map((x) => x.relativePath));
+    expect(manifest.name).toBe('match-01.3dheat');
+    expect(manifest.files.map((f) => f.path)).toEqual(p.map((x) => x.file.name));
+    expect(new TextDecoder().decode(ds[1])).not.toContain('wt-matches');
     // The session says the list is published: the room offers the whole pick.
     useSessionStore.setState({ info: { name: '', waitingRoom: false, passwordSet: false, tls: false, exposed: false, maxClients: 8, dataset: { name: need.name, hash: ds[0], size: need.size, levelName: '', levelHash: '', published: true } } });
     const offer = hostRoom().offers.find((o) => o.kind === 'data');
-    expect(offer).toMatchObject({ need: need.id, files: 47, manifest: ds[0] });
+    expect(offer).toMatchObject({ need: need.id, files: 47, manifest: ds[0], name: 'match-01.3dheat' });
+    expect(hostRoom().needs.find((n) => n.kind === 'data')!.name).toBe('match-01.3dheat');
   });
 
   it('a folder with other files in it: what travels are its matches and what is read beside them', async () => {
@@ -147,7 +169,7 @@ describe('sharing many matches', () => {
     const f = (path: string) => ({ file: new File([`of ${path}`], path.split('/').pop()!), relativePath: path });
     const tables = [f('m/a.parquet'), f('m/b.parquet')];
     const beside = [f('m/a.match.json'), f('m/a.influences.parquet'), f('m/b.objectives.parquet'), f('m/B.view.parquet')];
-    const other = ['m/a.messages.parquet', 'm/c.match.json', 'm/c.influences.parquet', 'm/town.glb', 'm/town.layouts.json', 'm/notes.txt', 'm/letter.docx', 'm/a.txt', 'm/more/list.csv'].map(f);
+    const other = ['m/a.messages.parquet', 'm/c.match.json', 'm/c.influences.parquet', 'm/town.glb', 'm/town.layouts.json', 'm/notes.txt', 'm/letter.docx', 'm/a.pdf', 'm/a.txt', 'm/more/list.csv'].map(f);
     const p = [...other.slice(0, 4), ...tables, ...beside, ...other.slice(4)];
     noteDataFiles(tables.map((x) => x.file), p);
     expect(loadedData().source).toHaveLength(p.length);
@@ -157,14 +179,41 @@ describe('sharing many matches', () => {
     const sent = [...server.store.values()].map((b) => new TextDecoder().decode(b)).filter((s) => s.startsWith('of '));
     expect(sent.sort()).toEqual([...tables, ...beside].map((x) => `of ${x.relativePath}`).sort());
     const list = readDataManifest([...server.store.values()].find((b) => b[0] === 0x7b)!.slice().buffer as ArrayBuffer)!;
-    expect(list.files.map((x) => x.path).sort()).toEqual([...tables, ...beside].map((x) => x.relativePath).sort());
-    // Some matches of many loaded: the others of the pick go along, as before.
-    noteDataFiles([tables[0].file], p, [], tables.map((x) => x.file));
+    expect(list.files.map((x) => x.path).sort()).toEqual([...tables, ...beside].map((x) => x.file.name).sort());
+    // The member fetches it: those files arrive, and loaded they are what the host needs of it.
+    const list0 = [...server.store.entries()].find(([, b]) => b[0] === 0x7b)![0];
+    noteDataFiles([]);
+    await loadPublishedData({ name: 'm', hash: list0 });
+    const got = useDataHandoff.getState().picked!;
+    expect(got.map((x) => x.relativePath).sort()).toEqual([...tables, ...beside].map((x) => x.file.name).sort());
+    noteDataFiles(got.filter((x) => /^[ab]\.parquet$/.test(x.file.name)).map((x) => x.file), got);
     expect(hostRoom().needs.find((n) => n.kind === 'data')!.id).toBe(need.id);
-    // The member that loads what came has it.
-    const got = [...tables, ...beside];
-    noteDataFiles(tables.map((x) => x.file), got);
-    expect(hostRoom().needs.find((n) => n.kind === 'data')!.id).toBe(need.id);
+  });
+
+  it('of a pick, only the matches loaded are shared; one loaded later is another question', async () => {
+    const server = fakeServer();
+    vi.stubGlobal('fetch', server.fetchFn);
+    const p = pick(4);
+    noteDataFiles([p[1].file], p, [], 1);
+    expect(loadedData()).toMatchObject({ matches: 1, picked: [p[1]] });
+    const asked = loadedData();
+    const one = hostRoom().needs.find((n) => n.kind === 'data')!;
+    // More loaded between the question and the answer: nothing of either goes.
+    noteDataFiles([p[1].file, p[2].file], p, [], 2);
+    expect(await publishLoadedData(asked)).toBe(false);
+    expect(server.store.size).toBe(0);
+    const two = hostRoom().needs.find((n) => n.kind === 'data')!;
+    expect(two.id).not.toBe(one.id);
+    noteDataFiles([p[1].file], p, [], 1);
+    expect(await publishLoadedData(loadedData())).toBe(true);
+    // The match and the list.
+    expect(server.store.size).toBe(2);
+    expect(saidYesTo(p[1].file)).toBe(true);
+    noteDataFiles([p[1].file, p[2].file], p, [], 2);
+    expect(saidYesTo(p[2].file)).toBe(false);
+    // Loaded now, not shared: its name is not said.
+    expect(hostRoom().needs.find((n) => n.kind === 'data')!.name).toBe('');
+    expect(hostRoom().offers.find((o) => o.kind === 'data')).toBeUndefined();
   });
 
   it('new data loaded after a publish: no offer until it is published (the old list never answers the new need)', async () => {
@@ -200,7 +249,7 @@ describe('sharing many matches', () => {
     const handed = useDataHandoff.getState();
     expect(handed.load).toBe(true);
     expect(handed.picked).toHaveLength(12);
-    expect(handed.picked!.map((x) => x.relativePath)).toEqual(p.map((x) => x.relativePath));
+    expect(handed.picked!.map((x) => x.relativePath)).toEqual(p.map((x) => x.file.name));
     for (const [i, x] of handed.picked!.entries()) expect(sha(new Uint8Array(await x.file.arrayBuffer()))).toBe(sha(new Uint8Array(await p[i].file.arrayBuffer())));
     expect(dataKey(handed.picked!)).toBe(hostKey);
     // Every file's connection dropped once, and each went on from where it stopped.

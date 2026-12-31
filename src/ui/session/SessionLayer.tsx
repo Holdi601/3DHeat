@@ -42,6 +42,7 @@ import { registerRoomDoc } from '../../session/room';
 import { RoomPrompts } from './RoomPrompts';
 import { VideoLabels } from './VideoLabels';
 import { startLabelSender } from '../../session/videoLabels';
+import { startVideoGate } from '../../session/videoGate';
 import { useVideoAuto } from './VideoSection';
 import './session.css';
 import { nativeLabels } from '../../render/native/labels/layer';
@@ -665,6 +666,8 @@ export function SessionLayer() {
   const role = useSessionStore((s) => s.role);
   // The app's own window with the native viewport: its labels go to the members watching as video.
   useEffect(() => (engine?.live.backend === 'native' ? startLabelSender() : undefined), [engine]);
+  // Whether that view may be shown to them.
+  useEffect(() => (state === 'joined' && role === 'host' ? startVideoGate() : undefined), [state, role]);
   // Video mode by itself when this device cannot draw the session's data (Stage 8).
   useVideoAuto(engine);
 

@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CATALOG, FIGURES } from '../figures/catalog';
 import { installFigurePackIndex, removeFigurePack } from '../figures/figurepack';
 import { useRaceStore } from '../state/raceStore';
 import { useStore } from '../state/store';
 import { useShareIndex, type CatalogEntry } from './assets';
 import { useLacks, setMyLacks, myLacks } from './lacks';
+import * as lapShare from './lapShare';
 import { usePackListings } from './neededModels';
 import { hostRoom, needId, needSource, offerCovers, packPlans, publishRoom, unsharedLacks, updateHostAsk, useHostAsk, useRoom } from './room';
 import { useSessionStore } from './store';
@@ -172,7 +173,11 @@ describe('the host room', () => {
     // Laps without a car file of this machine: drawn as the viewer's own cars, nothing to share, named as such.
     useRaceStore.setState({ laps: [lap(2)], carPacks: [] });
     expect(cars()).toEqual([]);
+    // Which cars, once the laps are shared.
+    expect(hostRoom().standIns).toBeUndefined();
+    const shared = vi.spyOn(lapShare, 'publishedLaps').mockImplementation(() => ({ tag: lapShare.lapsTag(useRaceStore.getState().laps), manifest: 'e'.repeat(64), files: 1, size: 1 }));
     expect(hostRoom().standIns).toHaveLength(1);
+    shared.mockRestore();
     useRaceStore.setState({ carPacks: [{ game: 'Racer-Horizon', source: '', cars: [car('ONE', 1), car('Two', 2), car('Three', 3)], data: new ArrayBuffer(0) }] });
     const id = needId('cars', 'Racer-Horizon');
     let r = hostRoom();

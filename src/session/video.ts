@@ -32,10 +32,10 @@ export type VideoState = 'off' | 'starting' | 'on' | 'failed' | 'waiting';
 
 /**
  * Why video mode failed or ended, as a short code the panel puts in its own words: the host's
- * refusals (`router.rs`: lan, full, off, viewport, start, bad, session, none) and this page's
+ * refusals (`router.rs`: lan, full, asked, off, viewport, start, bad, session, none) and this page's
  * own (link: the connection broke; ended: the host ended the stream; refused: a renewal refused).
  */
-export type VideoWhy = 'lan' | 'full' | 'off' | 'viewport' | 'start' | 'bad' | 'session' | 'none' | 'link' | 'ended' | 'refused' | 'left';
+export type VideoWhy = 'lan' | 'full' | 'asked' | 'off' | 'viewport' | 'start' | 'bad' | 'session' | 'none' | 'link' | 'ended' | 'refused' | 'left';
 
 /** Why video mode was turned on by itself (`deviceNeedsVideo`, or frames too slow here). */
 export type AutoWhy = 'gpu' | 'memory' | 'webgl' | 'slow';
@@ -352,10 +352,10 @@ class VideoClient {
       const j = await res.json().catch(() => ({}));
       if (!res.ok) {
         const why = (j.code as VideoWhy) || 'start';
-        if (why === 'full') {
-          // No room on the host now: said plainly, and asked again by itself while still wanted.
+        if (why === 'full' || why === 'asked') {
+          // No room on the host now, or it was only just asked whether its view may be shown: said plainly, and asked again by itself while still wanted.
           this.teardown();
-          useVideoStore.getState().patch({ state: 'waiting', reason: 'full', detail: j.error || '', stats: null });
+          useVideoStore.getState().patch({ state: 'waiting', reason: why, detail: j.error || '', stats: null });
           this.retry = window.setTimeout(() => {
             if (useVideoStore.getState().state === 'waiting') void this.start(this.engine, this.auto);
           }, RETRY_FULL_MS);

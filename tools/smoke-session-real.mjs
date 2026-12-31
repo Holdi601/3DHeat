@@ -4,6 +4,8 @@
  *
  *   --plan FILE     a match: host and member plan it on the empty board first (units, routes, a note), then the host
  *                   loads the replay of it and shares it, both compare it with the plan, and one puts a match right.
+ *   --folder      made-up matches picked with other files beside them: the member gets the matches' files.
+ *   --old URL     the member's page is this one, a viewer of an older version (with --folder).
  *   --people FILE   a match of people: at moments they walk, run, or have just changed what they hold, both viewers draw
  *                   them the same (picture against picture, the same camera, the clock stopped).
  *   --laps FILE,FILE  a recorded session and the simulated best lap of one of its laps: the member gets both, reads the
@@ -16,9 +18,9 @@
  */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { chromium } from './browser-guard.mjs';
 import { impair } from './net-impair.mjs';
 import { serveBin } from './serve-bin.mjs';
@@ -27,6 +29,8 @@ const args = process.argv.slice(2);
 const arg = (n, d = '') => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : d);
 const all = (n) => args.flatMap((a, i) => (a === `--${n}` ? [args[i + 1].split(',')] : []));
 const APP = process.env.APP ?? 'http://127.0.0.1:5318/';
+/** The member's page from elsewhere: a viewer of an older version (--old URL). */
+const OLD = arg('old');
 const SHOTS = arg('shots');
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -55,12 +59,12 @@ async function until(v, fn, a, ms = 30_000) {
 /** Runs `fn` with the viewer's own modules (by path under src/). */
 const use = (v, paths, fn, a) =>
   S(v, async ([paths, src, a]) => (0, eval)(`(${src})`)(Object.assign({}, ...(await Promise.all(paths.map((p) => import(/* @vite-ignore */ `/src/${p}`))))), a), [paths, fn.toString(), a]);
-async function open(label, query = '') {
+async function open(label, query = '', app = APP) {
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 640 } });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && !/WebSocket|Failed to load resource|favicon|net::ERR/.test(m.text()) && errors.push(`${label}: ${m.text().slice(0, 300)}`));
-  await page.goto(`${APP}?backend=webgl2${query}`, { waitUntil: 'commit', timeout: 180_000 });
+  await page.goto(`${app}?backend=webgl2${query}`, { waitUntil: 'commit', timeout: 180_000 });
   await page.waitForFunction(() => !!window.__heat3dSession?.room && !!window.__heat3dSession?.client?.engine && !!window.__3dheat?.useStore, null, { timeout: 300_000 });
   return { label, page, ctx };
 }
@@ -85,25 +89,26 @@ async function load(v, files) {
 const loaded = (v) => v.page.waitForFunction(() => window.__3dheat.useStore.getState().dataset && !window.__3dheat.useStore.getState().load.active, null, { timeout: 300_000 });
 const shot = async (v, name) => SHOTS && (await v.page.screenshot({ path: join(SHOTS, `${part}-${name}-${v.label}.png`), timeout: 30_000 }).catch(() => undefined));
 /** The host says yes to what the member lacks, the member to the download, until the member lacks nothing. */
-async function share(host, member, ms = 180_000) {
+async function share(host, member, kinds = null, ms = 180_000) {
   for (const end = Date.now() + ms; Date.now() < end; await wait(400)) {
     await S(host, () => (document.querySelector('[data-testid="agree-yes"]:not(:disabled)') ?? document.querySelector('[data-testid="room-host-share"]:not(:disabled)') ?? document.querySelector('.confirm .dialog-actions button.primary'))?.click());
     await S(member, () => document.querySelector('[data-testid="room-member-yes"]')?.click());
-    const has = await S(member, () => {
+    const has = await S(member, (kinds) => {
       const r = window.__heat3dSession.room;
       const s = r.useMemberRoom.getState();
-      const needs = r.useRoom.getState().doc.needs;
+      const needs = r.useRoom.getState().doc.needs.filter((n) => !kinds || kinds.includes(n.kind));
       return needs.length > 0 && !s.ask.length && !s.progress && needs.every((n) => s.status[n.id] === 'have');
-    });
+    }, kinds);
     if (has) return true;
   }
+  console.log(`  what is missing: ${await S(member, () => { const r = window.__heat3dSession.room; const m = r.useMemberRoom.getState(); return JSON.stringify([r.useRoom.getState().doc.needs.map((n) => [n.kind, m.status[n.id]]), m.ask.length, !!m.progress]); })}`);
   return false;
 }
 
 async function session(run) {
   const PORT = 7700 + Math.floor(Math.random() * 90);
   const TOKEN = randomBytes(32).toString('hex');
-  const server = spawn(serveBin(), ['serve', '--plain-http', '--port', String(PORT), '--test-cost', '--host-token', TOKEN, '--password-env', 'HEAT3D_SMOKE_PW', '--allow-origin', new URL(APP).origin, '--max-per-addr', '16', '--state-dir', mkdtempSync(join(tmpdir(), 'heat3d-real-')), '--name', 'Real', '--no-update-check'], { env: { ...process.env, HEAT3D_SMOKE_PW: 'a real smoke password' }, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+  const server = spawn(serveBin(), ['serve', '--plain-http', '--port', String(PORT), '--test-cost', '--host-token', TOKEN, '--password-env', 'HEAT3D_SMOKE_PW', '--allow-origin', new URL(APP).origin, ...(OLD ? ['--allow-origin', new URL(OLD).origin] : []), '--max-per-addr', '16', '--state-dir', mkdtempSync(join(tmpdir(), 'heat3d-real-')), '--name', 'Real', '--no-update-check'], { env: { ...process.env, HEAT3D_SMOKE_PW: 'a real smoke password' }, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
   server.stderr.on('data', () => {});
   for (let i = 0; i < 100 && !(await fetch(`http://127.0.0.1:${PORT}/session.json`).then((r) => r.ok, () => false)); i++) await wait(100);
   const line = await impair({ target: PORT, delay: Number(arg('delay', '150')), jitter: Number(arg('jitter', '90')), loss: Number(arg('loss', '0.02')), burst: 0.02, seed: 5 });
@@ -113,7 +118,7 @@ async function session(run) {
     people.push(host);
     await until(host, () => window.__heat3dSession.store.getState().state === 'joined');
     const url = `http://127.0.0.1:${line.port}`;
-    const anna = await open('member', `&session=${encodeURIComponent(url)}`);
+    const anna = await open('member', `&session=${encodeURIComponent(url)}`, OLD || APP);
     people.push(anna);
     await S(anna, (url) => window.__heat3dSession.client.join({ url, name: 'Anna', password: 'a real smoke password' }), url);
     const id = await until(anna, () => window.__heat3dSession.store.getState().me);
@@ -231,6 +236,39 @@ async function planned(files) {
   });
 }
 
+// ------------------------------------------------------------ matches picked with other files beside them
+
+async function folder() {
+  const dir = mkdtempSync(join(tmpdir(), 'heat3d-folder-'));
+  const put = (name, text) => (writeFileSync(join(dir, name), text), join(dir, name));
+  const table = (shift) => ['time,player,team,x,y,z', ...Array.from({ length: 400 }, (_, i) => `${i / 4},p${i % 4},t${i % 2},${(i % 40) + shift},0,${i % 25}`)].join('\n');
+  const theirs = [put('a.csv', table(0)), put('a.match.json', '{}'), put('b.csv', table(5))];
+  const others = [put('notes.txt', 'a line\nanother line\n'), put('letter.pdf', '%PDF-1.4 made up'), put('b.docx', 'made up'), put('c.match.json', '{}'), put('town.obj', 'v 0 0 0\nv 9 0 0\nv 0 0 9\nf 1 3 2\n')];
+  await session(async (host, anna) => {
+    await load(host, [...others, ...theirs]);
+    // Nobody has said yes yet: the member may know that something is there, not what it is called.
+    const asks = await until(host, () => !!document.querySelector('[data-testid="room-host-share"], [data-testid="agree-yes"], [data-testid="data-out"]'));
+    check('the host is asked', asks);
+    await wait(3000);
+    const out = await S(host, () => document.querySelector('[data-testid="data-out"]')?.textContent ?? '');
+    check('... and told how many matches', out.includes('2'), out);
+    await shot(host, 'asked');
+    const before = await S(anna, () => JSON.stringify(window.__heat3dSession.room.useRoom.getState().doc) + document.body.textContent);
+    // The level on screen has its name in the room: who has it too loads their own.
+    const told = [...others, ...theirs, dir].map((f) => basename(f)).filter((n) => n !== 'town.obj' && before.includes(n));
+    check('the member reads no name before the yes', !told.length && !(await S(anna, () => !!window.__3dheat.useStore.getState().dataset)), told.map((n) => `${n}: ...${before.slice(Math.max(0, before.indexOf(n) - 80), before.indexOf(n) + 40)}`).join(' | '));
+    check('the member gets the matches', await share(host, anna, ['data']));
+    await loaded(anna);
+    const names = (v) => use(v, ['session/dataRefs.ts'], (m) => m.loadedData().source.map((p) => p.file.name).sort().join());
+    const got = await names(anna);
+    await shot(anna, 'arrived');
+    check('the host picked all of them', (await names(host)).split(',').length === others.length + theirs.length);
+    check('what arrived is the matches and what is read beside them', got === 'a.csv,a.match.json,b.csv', got);
+    const rows = (v) => S(v, () => window.__3dheat.useStore.getState().dataset.count);
+    check('both have the same rows', (await rows(host)) === 800 && (await rows(anna)) === 800, `${await rows(host)} and ${await rows(anna)}`);
+  });
+}
+
 // ------------------------------------------------------------ people: the same step, the same thing in the hand
 
 async function people(files) {
@@ -338,6 +376,7 @@ async function laps(files) {
   });
 }
 
+if (args.includes('--folder')) (part = 'folder'), await folder();
 for (const [i, f] of all('plan').entries()) (part = `plan ${i + 1}`), await planned(f);
 for (const [i, f] of all('people').entries()) (part = `people ${i + 1}`), await people(f);
 for (const [i, f] of all('laps').entries()) (part = `laps ${i + 1}`), await laps(f);

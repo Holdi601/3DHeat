@@ -41,6 +41,7 @@ import { setLiveClock } from '../tactics/live';
 import { browserKey, useMarks } from './marks';
 import { useFrameHold } from './frameHold';
 import { FRAME_MARK } from '../data/frames';
+import { dataMayGo, dataNameOut, lapsMayGo } from './goesOut';
 import { clearLacks, keepLacksOf, myLacks, noteLacks } from './lacks';
 import { identity, signChallenge } from './identity';
 import { HASHES, hashesIn, readDocState, SharedSync, type DocState, type OutBatch } from './shared';
@@ -396,7 +397,7 @@ class SessionClient {
   constructor() {
     setPresenceClock(() => this.clock.now());
     setLiveClock(() => this.clock.now());
-    this.view.stateExtra = () => ({ data: useStore.getState().dataset?.name ?? '' });
+    this.view.stateExtra = () => ({ data: dataNameOut() });
     this.view.hostId = () => useSessionStore.getState().members.find((m) => m.role === 'host' && m.connected)?.id ?? null;
     // Self-healing: the host says what its view is every second; a member out of step takes the whole of it again.
     this.view.digestExtra = () => ({ seq: useSessionStore.getState().seq, [HASHES]: this.sync?.confirmedHashes() ?? {} });
@@ -713,7 +714,7 @@ class SessionClient {
       (json, to) => this.send({ case: 'view', value: { kind: VIEW_NUM.want, json, to: [to] } }),
     );
     // What this viewer's camera follows (a unit, a car): those who follow its camera take it up (`followLive.ts`).
-    followLiveTick(performance.now(), myCamFollow(), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }));
+    followLiveTick(performance.now(), myCamFollow(dataMayGo(), lapsMayGo()), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }));
     // Full sync moves the camera with the host's too (looking around stays free), until it is turned off.
     if (st.sync.on && st.sync.camera && st.role !== 'host' && st.peek === null && st.followPeer === null) {
       const host = this.view.hostId();

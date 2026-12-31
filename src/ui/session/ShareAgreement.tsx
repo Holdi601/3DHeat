@@ -26,7 +26,7 @@ import { useSessionStore } from '../../session/store';
 import { Icon, type IconName } from '../shell/Icon';
 import { Dialog } from '../shell/kit';
 import { answerAgreement, useAgreementAsk } from './agreement';
-import { sizeText } from './shareFlow';
+import { dataOut, sizeText } from './shareFlow';
 
 /** One thing that would go out: a map, a pack's models, the host's own recording. */
 export interface ShareLine {
@@ -107,6 +107,7 @@ export function ShareQuestion({ lines, guests, busy, testIds, onAnswer }: { line
               </li>
             ))}
           </ul>
+          {lines.some((l) => l.kind === 'data' && !left.has(l.id)) && <p className="share-small" data-testid="data-out">{dataOut()}</p>}
           <p className="share-guests">
             <Icon name="people" size={14} />
             <span>

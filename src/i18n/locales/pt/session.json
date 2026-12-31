@@ -639,5 +639,22 @@
   "session.shareState.host": "O anfitrião",
   "session.share.memberHint": "Cada ficheiro é verificado pelo seu conteúdo antes de ser usado. Os mapas e modelos do anfitrião são guardados apenas enquanto o anfitrião os partilha e a sessão dura; nada deles é guardado neste computador.",
   "session.report.needs": "{n, plural, one {This session needs 1 file that is not here: {name}.} other {This session needs # files that are not here, first {name}.}}",
-  "session.report.findIt": "Find it…"
+  "session.report.findIt": "Find it…",
+  "session.share.dataOut": "{n, plural, one {This sends # loaded match} other {This sends the # loaded matches}} ({files, plural, one {# file} other {# files}}, {size}) and nothing else from the folder.",
+  "session.share.dataAgain": "The others then also see the names, hits and heat maps made from these matches. Not included: a live match, a video of your view, and matches you load later. You are asked about each of those separately.",
+  "session.room.kind.dataBare": "{n, plural, one {match data (# file)} other {match data (# files)}}",
+  "session.room.kind.lapsBare": "{n, plural, one {# lap of the race view} other {# laps of the race view}}",
+  "session.out.title": "Show this to the others too?",
+  "session.out.hits": "The Vehicles tab shows hits from {n, plural, one {# match} other {# matches}} that you have not shared. If you show them, the others get the hits on the vehicle you look at. They do not get the match files.",
+  "session.out.tiles": "This heat map is made from {n, plural, one {# file} other {# files}} that you have not shared. If you show it, the others see the heat map. They do not get the files.",
+  "session.out.live": "You are watching a match live. If you show it, the others see it as it happens: who is where, and every event. The yes counts only for this live match, not for your other matches.",
+  "session.out.yes": "Show it",
+  "session.out.no": "Don't show it",
+  "session.out.held.hits": "The others do not see the hits in your Vehicles tab.",
+  "session.out.held.tiles": "The others do not see your heat map.",
+  "session.out.held.live": "The others do not see your live match.",
+  "session.out.video": "Someone's device is too slow, so they want to watch as a video that your computer draws. They then see the map and everything you have open in the 3D view, including matches you have not shared. They do not get the files. If you open another match, you are asked again.",
+  "session.out.held.video": "The others cannot watch your 3D view as a video.",
+  "session.video.asked": "The host is being asked whether you may watch. Trying again by itself every 15 seconds…",
+  "session.video.why.asked": "The host has not said yes yet."
 }

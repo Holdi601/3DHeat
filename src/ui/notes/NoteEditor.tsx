@@ -51,7 +51,7 @@ function Editor({ note, isNew }: { note: DataNote; isNew: boolean }) {
     // Someone else may have changed the note while it was open here: both edits stay.
     const now = useNotes.getState().book.notes.find((n) => n.id === note.id);
     const patch = {
-      title: (now && !isNew ? merge3(note.title, title.trim(), now.title) : title.trim()) || anchorSubject(note.anchor).slice(0, 80),
+      title: (now && !isNew ? merge3(note.title, title.trim(), now.title) : title.trim()) || (note.anchor.kind === 'data' ? '' : anchorSubject(note.anchor).slice(0, 80)),
       text: now && !isNew ? merge3(note.text, text, now.text) : text,
       tags: [...new Set(tags.split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 20),
       color,

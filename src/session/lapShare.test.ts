@@ -11,7 +11,7 @@ import { useRaceStore } from '../state/raceStore';
 import type { DataProgress } from './dataShare';
 import { forgetLapShare, lapParts, lapsTag, loadPublishedLaps, PART_BYTES, publishedLaps, publishLaps } from './lapShare';
 import { useLacks } from './lacks';
-import { acceptMemberAsk, checkMemberRoom, declineHostAsk, hostRoom, LAPS_NEED, publishRoom, resetMemberRoom, updateHostAsk, useHostAsk, useMemberRoom, useRoom, type RoomState } from './room';
+import { acceptMemberAsk, checkMemberRoom, declineHostAsk, hostRoom, LAPS_NEED, needName, publishRoom, resetMemberRoom, updateHostAsk, useHostAsk, useMemberRoom, useRoom, type RoomState } from './room';
 import { useSessionStore } from './store';
 import { appSlices } from './viewSlices';
 
@@ -44,7 +44,7 @@ beforeEach(() => {
   posts = gets = 0;
   vi.stubGlobal('location', { origin: 'http://session.test', href: 'http://session.test/' });
   vi.stubGlobal('fetch', vi.fn(server));
-  useSessionStore.setState({ state: 'joined', info: null, members: [] });
+  useSessionStore.setState({ state: 'joined', role: 'host', info: null, members: [] });
   useHostAsk.setState({ ask: null, declined: new Set() });
   useLacks.setState({ by: {}, version: 0 });
   race().clearLaps();
@@ -133,10 +133,13 @@ describe("the host's laps in a session", () => {
     expect(hostRoom().needs).toEqual([]);
     race().addLaps([lap('lap1', 0, 'forza')]);
     const need = hostRoom().needs.find((n) => n.kind === 'laps')!;
-    expect(need).toMatchObject({ id: LAPS_NEED, name: 'A course', game: 'forza', units: 1, tag: lapsTag(race().laps) });
+    // Its name only once they are shared; the host's own screen has it.
+    expect(need).toMatchObject({ id: LAPS_NEED, name: '', game: 'forza', units: 1, tag: lapsTag(race().laps) });
+    expect(needName(need)).toBe('A course');
     expect(need.size).toBeGreaterThan(0);
     expect(hostRoom().offers).toEqual([]);
-    await publishLaps(need.name);
+    await publishLaps(needName(need));
+    expect(hostRoom().needs.find((n) => n.kind === 'laps')!.name).toBe('A course');
     expect(hostRoom().offers).toMatchObject([{ id: 'laps', kind: 'laps', need: LAPS_NEED, manifest: publishedLaps()!.manifest, size: publishedLaps()!.size, units: 1 }]);
     race().addLaps([lap('lap2', 1, 'forza')]);
     expect(hostRoom().offers).toEqual([]);
@@ -209,9 +212,12 @@ describe("the host's laps in a session", () => {
     race().setFocus('lap3');
     race().toggleLap('lap1');
     race().patchReplay({ mode: 'anchor', anchorS: 200 });
-    const v = slice.capture();
+    // The laps' ids go out once the laps are shared, the rest of the view before that too.
+    expect(slice.capture()).toMatchObject({ mode: 'anchor', anchorS: 200 });
+    for (const k of ['hidden', 'referenceId', 'focusId', 'selected']) expect(slice.capture()).not.toHaveProperty(k);
     const offsets = [...race().offsets];
     await publishLaps('A course');
+    const v = slice.capture();
     // A member: the host's view first, the laps after.
     race().clearLaps();
     useRaceStore.setState({ replay: { ...race().replay, mode: 'start', anchorS: 0 } });

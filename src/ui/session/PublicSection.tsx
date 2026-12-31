@@ -11,13 +11,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { t, useLang } from '../../i18n';
 import { session } from '../../session/client';
 import { itemBytes, loadShared, refreshShareIndex, sharedItems, useShareIndex, type CatalogEntry, type SharedItem } from '../../session/assets';
-import { useLoadedRefs } from '../../session/dataRefs';
-import { checkMemberRoom, isBodies, needSource, packPlans, stopAsset, useRoom } from '../../session/room';
+import { loadedData, useLoadedRefs } from '../../session/dataRefs';
+import { checkMemberRoom, isBodies, needName, needSource, packPlans, stopAsset, useRoom } from '../../session/room';
 import { gameName } from '../../data/pickIdentity';
 import { useCatalogSelection } from '../../state/catalogSelection';
 import { GuestShareState, HostShareState } from './ShareState';
 import { PackChooser, PackPlanRow } from './SharePacks';
-import { shareEntries, sizeText } from './shareFlow';
+import { dataOut, shareEntries, sizeText, type AskedData } from './shareFlow';
+import { OutHeld } from './OutAsk';
 import { directFirewall, goPublic, linkFingerprint, refreshPublic, stopPublic, usePublic, type CertKind, type DirectMode, type DirectStatus, type PublicMode, type PublicStatus } from '../../session/public';
 import { useSessionStore } from '../../session/store';
 import { toast } from '../shell/kit';
@@ -311,7 +312,7 @@ export function ShareAssets() {
   const dataShared = !!dataNeed && room.offers.some((o) => o.need === dataNeed.id);
   const lapNeed = room.needs.find((n) => n.kind === 'laps');
   const lapsShared = !!lapNeed && room.offers.some((o) => o.need === lapNeed.id);
-  const go = async (items: CatalogEntry[], data: { name: string; size: number } | null = null, laps: { name: string; size: number } | null = null) => {
+  const go = async (items: CatalogEntry[], data: AskedData | null = null, laps: { name: string; size: number } | null = null) => {
     if (showsAddress && !consent) {
       toast(t('session.share.needConsent'), 'warn');
       return;
@@ -336,6 +337,7 @@ export function ShareAssets() {
     <section className="session-sec" data-testid="share-assets">
       <h3>{t('session.share.title')}</h3>
       <HostShareState share={(items) => go(items)} busy={busy} />
+      <OutHeld />
       <p className="session-hint">{t('session.share.lead')}</p>
       <label className="session-check">
         <input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} data-testid="share-rights" />
@@ -359,15 +361,16 @@ export function ShareAssets() {
         {levelNeed && !levelItem && <p className="session-hint">{t('session.share.levelNotInFolder', { name: levelNeed.name })}</p>}
         {levelShared && <p className="session-hint">{t('session.share.levelShared', { name: levelNeed!.name })}</p>}
         {dataNeed && !dataShared && (
-          <button type="button" disabled={busy} data-testid="share-data" onClick={() => void go([], { name: dataNeed.name, size: dataNeed.size })}>
+          <button type="button" disabled={busy} data-testid="share-data" onClick={() => void go([], { name: needName(dataNeed), size: dataNeed.size, of: loadedData() })}>
             {(dataNeed.files ?? 0) > 1
-              ? t('session.share.dataMany', { name: dataNeed.name, n: dataNeed.files, size: sizeText(dataNeed.size) })
-              : t('session.share.data', { name: dataNeed.name, size: sizeText(dataNeed.size) })}
+              ? t('session.share.dataMany', { name: needName(dataNeed), n: dataNeed.files, size: sizeText(dataNeed.size) })
+              : t('session.share.data', { name: needName(dataNeed), size: sizeText(dataNeed.size) })}
           </button>
         )}
+        {dataNeed && !dataShared && <p className="session-hint" data-testid="share-data-out">{dataOut()}</p>}
         {lapNeed && !lapsShared && (
-          <button type="button" disabled={busy} data-testid="share-laps" onClick={() => void go([], null, { name: lapNeed.name, size: lapNeed.size })}>
-            {t('session.share.laps', { name: lapNeed.name, n: lapNeed.units ?? 1, size: sizeText(lapNeed.size) })}
+          <button type="button" disabled={busy} data-testid="share-laps" onClick={() => void go([], null, { name: needName(lapNeed), size: lapNeed.size })}>
+            {t('session.share.laps', { name: needName(lapNeed), n: lapNeed.units ?? 1, size: sizeText(lapNeed.size) })}
           </button>
         )}
       </div>

@@ -12,13 +12,15 @@
  * by its SHA-256 (`/a/<hash>`), and checks every hash before using it. Maps
  * and models are held in this page's memory only, while the host shares them
  * and the session lasts (`sessionFiles.ts`); the host's own recordings
- * (`dataShare.ts`) are kept in this browser's cache by hash and checked again
- * when they are taken from it, so a cache someone changed is never trusted.
+ * (`dataShare.ts`) are kept in a cache of the session by hash until this
+ * browser leaves it (`sessionCache.ts`), and checked again when they are taken
+ * from it, so a cache someone changed is never trusted.
  */
 
 import { create } from 'zustand';
 import { session } from './client';
 import { arrive, fileSha256 } from './fileHash';
+import { sessionCache } from './sessionCache';
 import { heldFile, holdFile, noteTaken } from './sessionFiles';
 
 export type ShareKind = 'level' | 'course' | 'layouts' | 'ranges' | 'cars' | 'catalog' | 'figure-pack' | 'model-pack' | 'other';
@@ -143,12 +145,12 @@ export function notAgreed<T extends { path: string }>(items: T[], index: ShareIn
 export const itemBytes = (it: CatalogEntry): number => it.total ?? it.size;
 
 /**
- * The host publishes the loaded data - every file of the pick, with a list of
- * them by hash - for members to fetch, and says so in the session (`dataShare.ts`).
+ * The host publishes the loaded matches - `of`: as they were when it was asked - with a list of their files by hash,
+ * for members to fetch, and says so in the session (`dataShare.ts`).
  */
-export async function publishData(): Promise<boolean> {
+export async function publishData(of?: ReturnType<typeof import('./dataRefs').loadedData>): Promise<boolean> {
   const { publishLoadedData } = await import('./dataShare');
-  return publishLoadedData();
+  return publishLoadedData(of);
 }
 /** The host ticked that it holds the rights to these items and wants to share them in this session (`ui/session/ShareAgreement.tsx`). */
 export const agreeShare = (paths: string[]) => hostCall<{ agreed: string[]; refused: string[] }>('/agree', { paths, rights: true });
@@ -175,31 +177,32 @@ export async function sharedNow(): Promise<SharedItem[] | null> {
   return (j.items ?? []).filter((i) => HEX64.test(i.manifest));
 }
 
-/** This browser's cache of the host's recordings, by hash (`dataShare.ts`); never maps or models. */
-export const CACHE = 'heat3d-data-v1';
+/** Where an earlier version kept hosts' recordings: read, never written or cleared. */
+const OLD_CACHE = 'heat3d-data-v1';
 export const cacheKey = (hash: string) => `https://heat3d.invalid/a/${hash}`;
 
 /** A file from this browser's cache, when it is there and still that hash. */
 export async function fromCache(hash: string): Promise<Blob | null> {
-  if (typeof caches === 'undefined') return null;
   try {
-    const c = await caches.open(CACHE);
-    const hit = await c.match(cacheKey(hash));
-    if (!hit) return null;
-    const file = await hit.blob();
-    if ((await fileSha256(file)) === hash) return file;
-    await c.delete(cacheKey(hash));
+    const c = await sessionCache();
+    const file = await (await c?.match(cacheKey(hash)))?.blob();
+    if (file && (await fileSha256(file)) === hash) return file;
+    if (file) await c!.delete(cacheKey(hash));
+    const old = await (await inOld(hash))?.blob();
+    if (old && (await fileSha256(old)) === hash) return old;
   } catch {
     /* no cache in this browser (private window): fetched again */
   }
   return null;
 }
 
+async function inOld(hash: string): Promise<Response | undefined> {
+  return typeof caches !== 'undefined' && (await caches.has(OLD_CACHE)) ? (await caches.open(OLD_CACHE)).match(cacheKey(hash)) : undefined;
+}
+
 async function toCache(hash: string, file: Blob): Promise<void> {
-  if (typeof caches === 'undefined') return;
   try {
-    const c = await caches.open(CACHE);
-    await c.put(cacheKey(hash), new Response(file, { headers: { 'content-type': 'application/octet-stream' } }));
+    await (await sessionCache())?.put(cacheKey(hash), new Response(file, { headers: { 'content-type': 'application/octet-stream' } }));
   } catch {
     /* full or not allowed: it still loads this time */
   }
@@ -210,7 +213,7 @@ export async function fetchVerified(hash: string): Promise<Blob> {
   if (!HEX64.test(hash)) throw new Error('hash');
   const cached = await fromCache(hash);
   if (cached) return cached;
-  const res = await fetch(`${base()}/a/${hash}`, { headers: { Authorization: `Bearer ${session.token()}` } });
+  const res = await fetch(`${base()}/a/${hash}`, { headers: { Authorization: `Bearer ${session.token()}` }, cache: 'no-store' });
   if (!res.ok) throw new Error(String(res.status));
   const got = await arrive(res);
   if (got.hash !== hash) throw new Error('hash');
@@ -240,7 +243,7 @@ export function isHeld(item: SharedItem): Promise<boolean> {
 /** Whether every file of the host's data is in this browser's cache already (its list checked by hash). */
 export async function inCache(item: SharedItem): Promise<boolean> {
   if (typeof caches === 'undefined') return false;
-  return allThere(item, fromCache, async (h) => !!(await (await caches.open(CACHE)).match(cacheKey(h))));
+  return allThere(item, fromCache, async (h) => !!((await (await sessionCache())?.match(cacheKey(h))) ?? (await inOld(h))));
 }
 
 async function allThere(item: SharedItem, read: (hash: string) => Promise<Blob | null>, has: (hash: string) => Promise<boolean>): Promise<boolean> {
@@ -258,7 +261,7 @@ async function allThere(item: SharedItem, read: (hash: string) => Promise<Blob |
 
 /**
  * The host's published data by its hash, checked, then loaded in the data
- * panel: every file of the host's pick (`dataShare.ts`), or the one file a
+ * panel: every file of the host's matches (`dataShare.ts`), or the one file a
  * server started with `--publish` names.
  */
 export async function loadHostData(d: { name: string; hash: string }, onProgress?: (p: import('./dataShare').DataProgress) => void): Promise<void> {

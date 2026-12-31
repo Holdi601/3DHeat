@@ -79,6 +79,7 @@ fn main() {
                 "viewport_budget",
                 "viewport_capture",
                 "video_labels",
+                "video_shown",
                 "viewport_read_heat",
                 "viewport_probe",
                 "viewport_snapshot",

@@ -130,6 +130,8 @@ try {
   }
   // The host into its own session, an invite for the member.
   await hp.evaluate(({ url, token }) => globalThis.__heat3dSession.client.join({ url, name: 'Host', hostToken: token }), { url: SERVER, token: TOKEN });
+  // The host is asked whether the others may see what it made of its own matches: always yes here.
+  await hp.evaluate(() => setInterval(() => document.querySelector('[data-testid="out-yes"]')?.click(), 500));
   await hp.waitForFunction(() => globalThis.__heat3dSession.store.getState().state === 'joined', null, { timeout: 30_000 }).catch(async (e) => {
     const st = await hp.evaluate(() => {
       const s = globalThis.__heat3dSession.store.getState();

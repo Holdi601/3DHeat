@@ -75,7 +75,7 @@ The button at the top of the side panel shows the connection: green connected, a
 
 **Your own view.** Every member has their own camera, mode, filters and selection. What the session shares is listed below; nothing else changes on your screen because someone else changed theirs.
 
-**Your data.** Each member loads the same data in their own viewer. When the host has published it (**Share your data** in the panel, after ticking that they may share it), the panel offers **Load the host's data**: every file the host picked (all its matches, with the documents beside them) is fetched from the host's server by its content hash and checked against it before it is used, and the member's data panel loads them as the host's pick. Levels, the catalogue and packs travel the same way, by content hash, once the host shares them: see [Sharing assets](#sharing-assets).
+**Your data.** Each member loads the same data in their own viewer. When the host has published it (**Share your data** in the panel, after ticking that they may share it), the panel offers **Load the host's data**: the matches the host has loaded, each with the documents beside it and nothing else from the folder, are fetched from the host's server by their content hash and checked against it before they are used, and the member's data panel loads them as the host's pick. Levels, the catalogue and packs travel the same way, by content hash, once the host shares them: see [Sharing assets](#sharing-assets).
 
 ## What is shared
 

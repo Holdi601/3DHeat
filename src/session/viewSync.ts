@@ -68,6 +68,12 @@ export interface ViewSlice {
   capture(): unknown;
   /** Puts a value from someone else in; it checks the value itself. */
   apply(v: unknown): void;
+  /**
+   * Whether what it takes out of the loaded recordings may go to the others now (`goesOut.ts`). While it may not,
+   * nothing of the slice is said, or with `rest` only what `capture` leaves of it.
+   */
+  open?(): boolean;
+  rest?: boolean;
   /** Slices the stores change in turn when this one is set (not this viewer's doing for a moment). */
   settles?: readonly string[];
   /** A playback clock: its time now, and setting it. */
@@ -280,6 +286,8 @@ export class ViewSync {
   private triedAt = new Map<string, number>();
 
   private last = new Map<string, { deps: readonly unknown[]; json: string }>();
+  /** The slices with something out of the recordings: whether it could be said at the last look. */
+  private opened = new Map<string, boolean>();
   /** Each slice's value as the session has it, as this viewer last sent or took it (JSON): what a change's fields are laid over. */
   private base = new Map<string, string>();
   private ver = new Map<string, Ver>();
@@ -355,6 +363,11 @@ export class ViewSync {
     return this.history.length > 0;
   }
 
+  /** Nothing of this slice is said now. */
+  private shut(s: ViewSlice): boolean {
+    return !!s.open && !s.rest && !s.open();
+  }
+
   /** Ten times a second: changes out, clock beats out. */
   tick(): void {
     const now = this.env.now();
@@ -370,9 +383,24 @@ export class ViewSync {
       const prev = this.last.get(s.key);
       let changed = false;
       let json = prev?.json ?? '';
-      if (!prev || !sameDeps(prev.deps, deps)) {
+      const open = s.open?.() ?? true;
+      const turned = !!s.open && !quiet && this.opened.get(s.key) !== open;
+      if (!prev || turned || !sameDeps(prev.deps, deps)) {
         json = JSON.stringify(s.capture() ?? null);
         changed = !!prev && json !== prev.json;
+      }
+      if (turned) {
+        const first = !this.opened.has(s.key);
+        this.opened.set(s.key, open);
+        // It may be said now: the host's goes out as it is; a member's own is not news.
+        changed = !first && open && this.hostId() === this.env.me();
+      }
+      if (this.shut(s)) {
+        this.last.set(s.key, { deps, json });
+        this.read.set(s.key, json);
+        this.putJson.delete(s.key);
+        this.dirty.delete(s.key);
+        continue;
       }
       if (s.clock) changed = this.clockJumped(s, now) || changed;
       this.last.set(s.key, { deps, json });
@@ -444,6 +472,7 @@ export class ViewSync {
     const h: Record<string, string> = {};
     const c: Record<string, ClockValue> = {};
     for (const s of this.env.slices()) {
+      if (this.shut(s)) continue;
       const v = this.ver.get(s.key);
       if (v) ver[s.key] = v;
       const cap = s.capture() ?? null;
@@ -469,7 +498,8 @@ export class ViewSync {
     const x = this.digestExtra();
     const xs = JSON.stringify(x);
     const prev = this.sentDigest;
-    const full = !prev || this.digests % DIGEST_FULL_EVERY === 0;
+    // Whole too when a slice is not said any more.
+    const full = !prev || this.digests % DIGEST_FULL_EVERY === 0 || Object.keys(prev.h).some((k) => !(k in d.h));
     this.digests++;
     this.sentDigest = { ver: d.ver, h: d.h, x: xs };
     if (full) {
@@ -528,7 +558,7 @@ export class ViewSync {
     for (const s of this.env.slices()) {
       const k = s.key;
       if (passed.includes(k)) continue;
-      if (!sameData || this.own.has(k) || !(k in d.h) || this.dirty.has(k) || this.tickNo <= (this.keyQuiet.get(k) ?? -1)) continue;
+      if (!sameData || this.own.has(k) || this.shut(s) || !(k in d.h) || this.dirty.has(k) || this.tickNo <= (this.keyQuiet.get(k) ?? -1)) continue;
       // [0, 0]: a whole view taken from someone who never changed it either - no version.
       const real = (v: Ver | undefined) => (v && v[0] > 0 ? v : undefined);
       const theirs = real(d.ver[k]);
@@ -829,7 +859,7 @@ export class ViewSync {
     const p: Record<string, Record<string, unknown>> = {};
     const ver: Record<string, Ver> = {};
     for (const sl of this.env.slices()) {
-      if (keys && !keys.includes(sl.key)) continue;
+      if ((keys && !keys.includes(sl.key)) || this.shut(sl)) continue;
       const v = sl.capture();
       const vv = this.ver.get(sl.key);
       if (vv) ver[sl.key] = vv;
@@ -1152,7 +1182,7 @@ export class ViewSync {
   /** The fields of slice `s` this viewer changed that the others have not been told yet, or null. */
   private unsent(s: ViewSlice): Record<string, unknown> | null {
     const k = s.key;
-    if (s.clock || !this.enabled || this.peek !== null || this.own.has(k) || this.readOnly()) return null;
+    if (s.clock || !this.enabled || this.peek !== null || this.own.has(k) || this.readOnly() || this.shut(s)) return null;
     if (!this.dirty.has(k) && (this.env.now() < this.quietUntil || this.tickNo < (this.keyQuiet.get(k) ?? -1))) return null;
     const was = this.read.get(k);
     const mine = was === undefined ? null : patchOf(was, s.capture());

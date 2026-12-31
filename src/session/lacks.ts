@@ -8,10 +8,16 @@
 import { create } from 'zustand';
 
 let mine = '';
+let proofs: () => string[] = () => [];
+
+/** What this viewer says it has as well (`goesOut.ts`), beside what it lacks. */
+export function sayHave(of: () => string[]): void {
+  proofs = of;
+}
 
 /** This viewer's list, as it travels: the room's need ids, comma-separated. */
 export function myLacks(): string {
-  return mine;
+  return [...proofs(), ...mine.split(',')].filter(Boolean).slice(0, 32).join(',');
 }
 
 export function setMyLacks(ids: string[]): void {

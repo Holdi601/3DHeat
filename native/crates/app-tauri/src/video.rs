@@ -35,6 +35,13 @@ pub fn video_labels(json: String) -> Result<(), String> {
     heat3d_video::host().set_labels(json)
 }
 
+/// Whether the host's view may be shown to members as video now, said by its page every second while it hosts; true
+/// when a member asked for video while it may not.
+#[tauri::command]
+pub fn video_shown(on: bool) -> bool {
+    heat3d_video::host().set_shown(on)
+}
+
 impl FrameSource for AppVideo {
     fn open(&self, id: u64, view: ViewParams, fps: u32, sink: FrameSink) -> Result<(), String> {
         let s: VideoSink = Arc::new(move |f: VideoFrame| sink(Frame { width: f.width, height: f.height, nv12: f.nv12, seq: f.seq, sent_ms: f.sent_ms, drawn: f.drawn, render_ms: f.render_ms, view_proj: f.view_proj }));

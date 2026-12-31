@@ -63,7 +63,7 @@ pub fn who(h: &HeaderMap) -> Option<Who> {
 }
 
 /// A refusal: the host's words, and a short code the page turns into its own (`kind`:
-/// session, lan, bad, off, full, viewport, start, none, host).
+/// session, lan, bad, off, full, asked, viewport, start, none, host).
 fn refuse_as(code: StatusCode, kind: &str, why: &str) -> Response {
     (code, Json(serde_json::json!({ "error": why, "code": kind }))).into_response()
 }

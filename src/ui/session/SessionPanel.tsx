@@ -15,7 +15,7 @@ import { loadHostData, publishData } from '../../session/assets';
 import { appInvoke } from '../../appHost';
 import { appVersion } from '../../crash/capture';
 import { useRoom, versionGap } from '../../session/room';
-import { loadedData, handData } from '../../session/dataRefs';
+import { loadedData, handData, useLoadedRefs } from '../../session/dataRefs';
 import { useLevelRequest } from '../../session/levelRequest';
 import { useMarks, eraseAll, eraseMine, type MarkTool } from '../../session/marks';
 import { downloadSession, readAutosave, readSessionBlob, SESSION_EXT } from '../../session/sessionFile';
@@ -36,6 +36,7 @@ import { showLoadGroup } from '../panels/OpenData';
 import { serverHint, defaultServer, isAddress, JOIN_TODO, readPasted, urlIntent } from './sessionUrl';
 import { GoPublic, ShareAssets, SharedByHost } from './PublicSection';
 import { MemberStandIns } from './SharePacks';
+import { dataOut } from './shareFlow';
 import { directFirewall, fingerprintText, goPublic, lanFingerprint, linkFingerprint, recheckPublic, refreshPublic, stopPublic, usePublic, type PublicStatus } from '../../session/public';
 import { inAppSession, leaveOursFor, noteNetworkAsked, setAutostart, startHosting, useAppHosting } from '../../session/appHosting';
 import { endSession, leaveSession } from '../../session/endSession';
@@ -1351,6 +1352,7 @@ function HostSettings() {
   const info = useSessionStore((s) => s.info);
   const [rights, setRights] = useState(false);
   const [busy, setBusy] = useState(false);
+  const dataLoaded = useLoadedRefs((s) => (s.version, loadedData().picked.length > 0));
   if (role !== 'host' || !info) return null;
   const publish = async () => {
     const { files } = loadedData();
@@ -1360,8 +1362,7 @@ function HostSettings() {
     }
     setBusy(true);
     try {
-      await publishData();
-      toast(t('session.data.published'), 'good');
+      if (await publishData()) toast(t('session.data.published'), 'good');
     } catch {
       toast(t('session.data.publishFailed'), 'bad');
     } finally {
@@ -1378,6 +1379,7 @@ function HostSettings() {
       <button type="button" disabled={!rights || busy} onClick={() => void publish()}>
         {busy ? t('session.data.publishing') : t('session.data.publish')}
       </button>
+      {dataLoaded && <p className="session-hint" data-testid="data-out">{dataOut()}</p>}
       <p className="session-hint">{t('session.data.hint')}</p>
     </section>
   );

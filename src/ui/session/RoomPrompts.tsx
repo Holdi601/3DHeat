@@ -12,10 +12,11 @@ import { create } from 'zustand';
 import { FRAME_MARK } from '../../data/frames';
 import { gameName } from '../../data/pickIdentity';
 import { t, useLang } from '../../i18n';
-import { notAgreed, refreshShareIndex, useShareIndex } from '../../session/assets';
+import { base, notAgreed, refreshShareIndex, useShareIndex } from '../../session/assets';
 import { loadedData, useLoadedRefs } from '../../session/dataRefs';
-import { shareRegrouped, usePublishProgress, type DataProgress } from '../../session/dataShare';
+import { forgetDataShare, shareRegrouped, usePublishProgress, type DataProgress } from '../../session/dataShare';
 import { membersBehind, useFrameHold } from '../../session/frameHold';
+import { forgetGoesOut, useGoesOut } from '../../session/goesOut';
 import { useLacks } from '../../session/lacks';
 import { connLabel, reconnectHint } from '../../session/connText';
 import { leaveSession } from '../../session/endSession';
@@ -29,6 +30,7 @@ import {
   checkHold,
   checkMemberRoom,
   dataNeedId,
+  needName,
   declineHostAsk,
   declineMemberAsk,
   needSource,
@@ -43,8 +45,9 @@ import {
   type Need,
 } from '../../session/room';
 import { clearOldAssets } from '../../session/sessionFiles';
+import { clearLeft, enterSession, leftSession } from '../../session/sessionCache';
 import { rankOf, useSessionStore, type SessionState } from '../../session/store';
-import { session } from '../../session/client';
+import { httpUrl, keptPlace, session } from '../../session/client';
 import { subscribeCatalogSelection } from '../../state/catalogSelection';
 import { useNeedsStamp } from '../../session/neededModels';
 import { usePlanStore } from '../../state/planStore';
@@ -52,11 +55,15 @@ import { useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
 import { useShareRights } from './PublicSection';
 import { ShareAgreementHost, ShareQuestion } from './ShareAgreement';
-import { shareEntries, sizeText } from './shareFlow';
+import { OutAsk } from './OutAsk';
+import { dataOut, shareEntries, sizeText } from './shareFlow';
 import { ShareStoppedToast } from './ShareState';
 
+/** What the room says of a part; a member sees the data and the laps without a name until the host shares them. */
 const needLabel = (n: { kind: string; name: string; game: string; files?: number; units?: number }) =>
-  n.kind === 'laps'
+  !n.name && (n.kind === 'data' || n.kind === 'laps')
+    ? t(`session.room.kind.${n.kind}Bare`, { n: (n.kind === 'data' ? n.files : n.units) ?? 1 })
+    : n.kind === 'laps'
     ? t('session.room.kind.laps', { name: n.name, n: n.units ?? 1 })
     : n.kind === 'data' && (n.files ?? 0) > 1 ? t('session.room.kind.dataMany', { name: n.name, n: n.files }) : t(`session.room.kind.${n.kind}`, { name: n.name, game: n.game });
 
@@ -86,6 +93,9 @@ function RoomDriver() {
     registerRoomDoc();
     // Hosts' maps and models an earlier version kept in this browser.
     void clearOldAssets();
+    // And what sessions that ended without this page left of the host's recordings.
+    const place = keptPlace();
+    void clearLeft(place ? httpUrl(place.url) : undefined);
     // For the sharing smoke test (tools/smoke-session-share.mjs) and the console.
     const hook = (window as unknown as { __heat3dSession?: Record<string, unknown> }).__heat3dSession;
     if (hook)
@@ -173,10 +183,15 @@ function RoomDriver() {
       }),
       // Every row of large data looked at; laps loaded, and the car files they are drawn from.
       useNeedsStamp.subscribe(() => publishRoom()),
+      useGoesOut.subscribe((s, p) => s.answers !== p.answers && publishRoom()),
       useRaceStore.subscribe((s, p) => (s.laps !== p.laps || s.carPacks !== p.carPacks) && publishRoom()),
       useSessionStore.subscribe((s, p) => s.info?.dataset !== p.info?.dataset && publishRoom()),
       // Asked again when a member joins, lacks something, or the map changes.
-      useLacks.subscribe(() => updateHostAsk()),
+      useLacks.subscribe(() => {
+        // Everyone has the same recordings now, or no longer.
+        publishRoom();
+        updateHostAsk();
+      }),
       useRoom.subscribe(() => updateHostAsk()),
       // What the host shares it draws too (a model pack its own server does not hand out).
       useRoom.subscribe(() => void adoptHostPacks()),
@@ -203,11 +218,16 @@ function RoomDriver() {
     };
   }, [joined, role]);
   useEffect(() => {
+    // The host's recordings are kept here as long as this browser is in the session.
+    if (state === 'joined' && role !== 'host') enterSession(base());
     if (state !== 'off' && state !== 'closed') return;
+    void leftSession();
     resetMemberRoom();
     forgetLapShare();
+    forgetDataShare();
+    forgetGoesOut();
     useFrameHold.setState({ held: false, game: null });
-  }, [state]);
+  }, [state, role]);
   return null;
 }
 
@@ -262,12 +282,14 @@ function HostAsk() {
   const share = async (ids: Set<string>) => {
     const needs = ask.needs.filter((n) => ids.has(n.id));
     const items = needs.map((n) => needSource(n.id)).filter((x): x is NonNullable<typeof x> => !!x);
-    const data = needs.find((n) => n.kind === 'data');
+    // Only what was asked about: other data loaded in the meantime is asked about anew.
+    const of = loadedData();
+    const data = needs.find((n) => n.kind === 'data' && n.id === dataNeedId(of.picked, of.links));
     const laps = needs.find((n) => n.kind === 'laps');
     setBusy(true);
     try {
       // "Allow all" and "Share" are the host's confirmation; the panel's tick says it for later shares too.
-      await shareEntries(items, { rightsGiven: true, assetsAgreed: assets.map((i) => i.path).filter((x) => items.some((i) => i.path === x)), data: data ? { name: data.name, size: data.size } : null, laps: laps ? { name: laps.name, size: laps.size } : null });
+      await shareEntries(items, { rightsGiven: true, assetsAgreed: assets.map((i) => i.path).filter((x) => items.some((i) => i.path === x)), data: data ? { name: needName(data), size: data.size, of } : null, laps: laps ? { name: needName(laps), size: laps.size } : null });
       if (!rights) setRights(true);
     } finally {
       setBusy(false);
@@ -290,7 +312,7 @@ function HostAsk() {
     return (
       <ShareQuestion
         key={ask.key}
-        lines={ask.needs.map((n) => ({ id: n.id, source: needSource(n.id), kind: n.kind, name: needLabel(n), size: n.size, files: n.files, units: n.units, game: n.game, who: ask.members.length > 1 ? ask.who[n.id] : undefined }))}
+        lines={ask.needs.map((n) => ({ id: n.id, source: needSource(n.id), kind: n.kind, name: needLabel({ ...n, name: needName(n) }), size: n.size, files: n.files, units: n.units, game: n.game, who: ask.members.length > 1 ? ask.who[n.id] : undefined }))}
         guests={ask.members}
         testIds="room-host"
         busy={busy}
@@ -306,7 +328,7 @@ function HostAsk() {
         {ask.needs.map((n: Need) => {
           const label = (
             <>
-              {needLabel(n)}
+              {needLabel({ ...n, name: needName(n) })}
               {n.kind === 'level' && n.game ? ` · ${gameName(n.game) ?? n.game}` : ''}
               {n.size ? ` · ${sizeText(n.size)}` : ''}
               {needSource(n.id)?.confidential ? ` · ${t('session.share.confidential')}` : ''}
@@ -327,6 +349,7 @@ function HostAsk() {
           );
         })}
       </ul>
+      {ask.needs.some((n) => n.kind === 'data' && chosen.has(n.id)) && <p className="session-hint" data-testid="data-out">{dataOut()}</p>}
       <p className="session-hint">{t('session.room.hostDecide')}</p>
       {choosing ? (
         <div className="session-actions">
@@ -543,6 +566,7 @@ export function RoomPrompts() {
             <>
               <HostPublishing />
               <HostAsk />
+              <OutAsk />
               <ShareAgreementHost />
             </>
           ) : (

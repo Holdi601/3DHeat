@@ -10,7 +10,7 @@
  */
 
 import { create } from 'zustand';
-import { isContainer, memberOf, openContainer } from '../data/container';
+import { containerOf, isContainer, openContainer } from '../data/container';
 import type { PickedFile } from '../data/filePick';
 import type { Link } from '../samematch/links';
 
@@ -41,31 +41,47 @@ interface Loaded {
   files: File[];
   refs: DataRef[];
   /**
-   * Of the files as picked, those of the matches (`ofMatches`: containers, tables and what is read beside them, with
-   * their paths under a picked folder): what the host shares, so a member gets the same pick - every match of it - and
-   * the same match list.
+   * Of the files as picked, those of the matches loaded (`ofMatches`: containers, tables and what is read beside them):
+   * what the host shares, and nothing else of the pick.
    */
   picked: PickedFile[];
+  /** How many matches that is, for the question the host answers. */
+  matches: number;
   /** The files as picked, all of them (kept for the next start). */
   source: PickedFile[];
-  /** Recordings of the pick shown as one match (docs/same-match.md): the members lay them together the same. */
+  /** Loaded recordings shown as one match (docs/same-match.md): the members lay them together the same. */
   links: Link[];
 }
 
-let loaded: Loaded = { files: [], refs: [], picked: [], source: [], links: [] };
+let loaded: Loaded = { files: [], refs: [], picked: [], matches: 0, source: [], links: [] };
 
 /** What is read beside a match's table, by the match's name. */
 const BESIDE = /\.(match\.json|(objectives|view|influences)\.(parquet|pq))$/i;
 const nameOf = (file: File) => file.name.toLowerCase();
 
+const folderOf = (p: PickedFile) => p.relativePath.slice(0, p.relativePath.lastIndexOf('/') + 1);
+
 /**
- * Of a pick, the files of its matches: the containers and tables `tables` came out of or are, and what is read beside
- * them by the match's name. A level picked with them is not among them: it has a card of its own in the session.
+ * Of a pick, the files of the matches loaded: the containers and tables `tables` came out of or are, and what is read
+ * beside them by the match's name. A level picked with them is not among them: it has a card of its own in the session.
+ * A container with a table in it that is not loaded stays here: the loaded ones go without it.
  */
 export function ofMatches(source: readonly PickedFile[], tables: readonly File[]): PickedFile[] {
-  const own = new Set(tables.map((t) => memberOf(t)?.container ?? t));
-  const names = new Set([...own].map((f) => nameOf(f).replace(/\.[^.]*$/, '')));
-  return source.filter((p) => own.has(p.file) || (BESIDE.test(p.file.name) && names.has(nameOf(p.file).replace(BESIDE, ''))));
+  const all = new Set(tables);
+  const own = new Set<File>();
+  const single = new Map<File, File[]>();
+  for (const t of tables) {
+    const c = containerOf(t);
+    if (!c) own.add(t);
+    else if (c.tables.every((x) => all.has(x))) own.add(c.file);
+    else single.set(c.file, [...(single.get(c.file) ?? []), t]);
+  }
+  const names = new Set(source.filter((p) => own.has(p.file)).map((p) => folderOf(p) + nameOf(p.file).replace(/\.[^.]*$/, '')));
+  return source.flatMap((p) => {
+    const some = single.get(p.file);
+    if (some) return some.map((file) => ({ file, relativePath: folderOf(p) + file.name }));
+    return own.has(p.file) || (BESIDE.test(p.file.name) && names.has(folderOf(p) + nameOf(p.file).replace(BESIDE, ''))) ? [p] : [];
+  });
 }
 
 /**
@@ -76,11 +92,11 @@ export const useLoadedRefs = create<{ version: number }>(() => ({ version: 0 }))
 
 /**
  * The data panel loaded these files (out of `source`, the files as picked): their references, worked out in the background.
- * `tables`: every table of the pick, those not loaded too (some matches of many).
+ * `matches`: how many matches they are.
  */
-export function noteDataFiles(files: File[], source?: PickedFile[], links: Link[] = [], tables: readonly File[] = files): void {
+export function noteDataFiles(files: File[], source?: PickedFile[], links: Link[] = [], matches = files.length): void {
   const all = source?.length ? source : files.map((file) => ({ file, relativePath: file.name }));
-  const mine = { files, refs: [] as DataRef[], picked: ofMatches(all, tables), source: all, links };
+  const mine = { files, refs: [] as DataRef[], picked: ofMatches(all, files), matches, source: all, links };
   loaded = mine;
   // The app keeps the files' paths for the next page (a reload or a restart puts them back, FB12-R2).
   // A browser keeps the handles they came from (File System Access), for the same.

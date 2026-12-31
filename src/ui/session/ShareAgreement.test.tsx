@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../../i18n';
 import { refreshShareIndex, useShareIndex, type CatalogEntry } from '../../session/assets';
+import { loadedData } from '../../session/dataRefs';
 import { useLacks } from '../../session/lacks';
 import { usePackListings } from '../../session/neededModels';
 import { declineHostAsk, needId, publishRoom, resetMemberRoom, stopAsset, unsharedOnScreen, updateHostAsk, useHostAsk, useRoom, withdrawAssets } from '../../session/room';
@@ -112,7 +113,7 @@ describe('sharing game assets', () => {
   });
 
   it('asks for the host\'s own matches as before, without the notice about game assets', async () => {
-    const p = shareEntries([], { data: { name: 'my match', size: 10 } });
+    const p = shareEntries([], { data: { name: 'my match', size: 10, of: loadedData() } });
     await settle();
     expect(asked()).toBeNull();
     expect(answerConfirm(false)).toBe(true);

@@ -11,6 +11,7 @@
 
 import { int, t } from '../../i18n';
 import { agreeShare, itemBytes, notAgreed, publishData, refreshShareIndex, shareItem, type CatalogEntry } from '../../session/assets';
+import { loadedData } from '../../session/dataRefs';
 import { publishLaps } from '../../session/lapShare';
 import { publishRoom } from '../../session/room';
 import { confirmDialog, toast } from '../shell/kit';
@@ -22,13 +23,26 @@ export const BIG_SHARE = 512 * 1024 * 1024;
 export const sizeText = (n: number) =>
   n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GiB` : n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MiB` : `${int(Math.max(1, Math.ceil(n / 1024)))} KiB`;
 
+/** What sharing the loaded data sends, for the host's question: how many matches, files and bytes, and that it is nothing else. */
+export function dataOut(of = loadedData()): string {
+  const size = of.picked.reduce((n, p) => n + p.file.size, 0);
+  return `${t('session.share.dataOut', { n: of.matches, files: of.picked.length, size: sizeText(size) })} ${t('session.share.dataAgain')}`;
+}
+
+/** The host's loaded data as it is asked about: only this is shared (`publishData`). */
+export interface AskedData {
+  name: string;
+  size: number;
+  of: ReturnType<typeof loadedData>;
+}
+
 /**
  * Shares `items` (and the loaded data when `data`, the loaded laps when `laps`), after the warnings.
  * `rightsGiven`: the host ticked "I may share these" for its data already (no
  * extra question). `assetsAgreed`: the items' places the host answered the game
  * assets' notice for in the question it answered (the room's card). Returns how many were shared.
  */
-export async function shareEntries(all: CatalogEntry[], opts: { rightsGiven?: boolean; assetsAgreed?: string[]; data?: { name: string; size: number } | null; laps?: { name: string; size: number } | null } = {}): Promise<number> {
+export async function shareEntries(all: CatalogEntry[], opts: { rightsGiven?: boolean; assetsAgreed?: string[]; data?: AskedData | null; laps?: { name: string; size: number } | null } = {}): Promise<number> {
   const data = opts.data ?? null;
   const laps = opts.laps ?? null;
   if (!all.length && !data && !laps) return 0;
@@ -42,7 +56,7 @@ export async function shareEntries(all: CatalogEntry[], opts: { rightsGiven?: bo
     asked = asked.filter((i) => yes.includes(i.path));
   }
   const total = items.reduce((a, i) => a + itemBytes(i), 0) + (data?.size ?? 0) + (laps?.size ?? 0);
-  if (names.length && !opts.rightsGiven && !(await confirmDialog(t('session.share.rightsConfirmMany', { list: names.join(', ') }), t('session.share.share')))) return 0;
+  if (names.length && !opts.rightsGiven && !(await confirmDialog(`${t('session.share.rightsConfirmMany', { list: names.join(', ') })}${data ? ` ${dataOut(data.of)}` : ''}`, t('session.share.share')))) return 0;
   // The question about game assets said how big they are.
   if (!asked.length && total > BIG_SHARE && !(await confirmDialog(t('session.share.bigWarn', { size: sizeText(total) }), t('session.share.shareAnyway')))) return 0;
   if (asked.length) {
@@ -70,7 +84,7 @@ export async function shareEntries(all: CatalogEntry[], opts: { rightsGiven?: bo
   }
   if (data) {
     try {
-      if (await publishData()) n++;
+      if (await publishData(data.of)) n++;
     } catch {
       toast(t('session.data.publishFailed'), 'bad');
     }

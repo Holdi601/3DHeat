@@ -91,7 +91,7 @@ export function VideoSection() {
       {st.state === 'starting' && <p className="session-hint">{t('session.video.starting')}</p>}
       {st.state === 'waiting' && (
         <p className="session-hint" role="status" title={st.detail || undefined}>
-          {t('session.video.waiting')}
+          {t(st.reason === 'asked' ? 'session.video.asked' : 'session.video.waiting')}
         </p>
       )}
       {st.shared && st.state === 'on' && <p className="session-hint">{t('session.video.shared')}</p>}

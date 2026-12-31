@@ -41,6 +41,7 @@
     "allow-viewport-budget",
     "allow-viewport-capture",
     "allow-video-labels",
+    "allow-video-shown",
     "allow-viewport-read-heat",
     "allow-viewport-probe",
     "allow-viewport-snapshot",

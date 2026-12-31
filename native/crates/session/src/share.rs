@@ -398,7 +398,7 @@ fn pack_base(dir: &Path) -> Vec<String> {
         .map(|e| e.file_name().to_string_lossy().to_string())
         .filter(|n| {
             let l = n.to_lowercase();
-            !n.starts_with('.') && !l.ends_with(".glb") && !l.ends_with(".gltf")
+            !n.starts_with('.') && !l.ends_with(".glb") && !l.ends_with(".gltf") && read_by_the_viewer(n)
         })
         .collect();
     out.sort();
@@ -541,6 +541,17 @@ pub fn files_of_units(
     Ok((out, confidential, found))
 }
 
+/// Whether a file of a level or a pack is one the viewer reads: its own documents, models, tiles and pictures. An
+/// extractor's report of its run, and whatever else lies in the folder, is not part of the item.
+fn read_by_the_viewer(name: &str) -> bool {
+    let l = name.to_lowercase();
+    if [".report.json", ".log.json"].iter().any(|e| l.ends_with(e)) {
+        return false;
+    }
+    let l = l.strip_suffix(".gz").filter(|s| s.ends_with(".json") || s.ends_with(".bin")).unwrap_or(&l);
+    matches!(l.rsplit_once('.'), Some((_, "json" | "glb" | "gltf" | "bin" | "png" | "jpg" | "jpeg" | "webp" | "ktx2")))
+}
+
 /// The files beside a level that are its own: its layouts, its side file,
 /// its map pictures, its tiled terrain (`<stem>.json`, `<stem>.layouts.json`,
 /// `<stem>_map.png`, `<stem>.terrain.bin`, ...), sorted. A file that belongs to
@@ -568,7 +579,7 @@ pub fn side_files(dir: &Path, stem: &str, main: &str) -> Vec<String> {
     let belongs = |n: &str, s: &str| n.len() > s.len() && n.starts_with(s) && matches!(n.as_bytes()[s.len()], b'.' | b'_');
     let mut out: Vec<String> = names
         .iter()
-        .filter(|n| n.as_str() != main && !is_model(n) && belongs(n, stem))
+        .filter(|n| n.as_str() != main && !is_model(n) && belongs(n, stem) && read_by_the_viewer(n))
         // The longest level stem it matches is the level it belongs to.
         .filter(|n| !stems.iter().any(|o| o.len() > stem.len() && belongs(n, o)))
         .cloned()
@@ -662,7 +673,7 @@ fn walk(
         let Ok(ft) = e.file_type() else { continue };
         if ft.is_dir() || (ft.is_symlink() && p.is_dir()) {
             walk(&p, &rel, out, depth + 1)?;
-        } else if ft.is_file() || p.is_file() {
+        } else if read_by_the_viewer(&rel) && (ft.is_file() || p.is_file()) {
             out.push((rel, p));
         }
     }
@@ -765,6 +776,50 @@ fn walk_list(
         }
     }
     Ok(())
+}
+
+/// How much of a file `may_be_a_match` looks at, bytes.
+pub const HEAD: usize = 512;
+
+/// Whether a file the host publishes can be one of a match, by its name and how it begins: a table or container the
+/// viewer loads as data, a match document, or what the page makes itself (lists, laps, hits, a live match's rows).
+/// Whatever a page asks for, nothing else goes on offer.
+pub fn may_be_a_match(name: &str, head: &[u8]) -> bool {
+    let n = name.to_ascii_lowercase();
+    let first = head.strip_prefix(b"\xef\xbb\xbf").unwrap_or(head).iter().copied().find(|b| !b.is_ascii_whitespace());
+    let json = matches!(first, Some(b'{' | b'['));
+    let zip = head.starts_with(b"PK\x03\x04");
+    let gz = head.starts_with(b"\x1f\x8b");
+    let wide = head.starts_with(b"\xff\xfe") || head.starts_with(b"\xfe\xff");
+    let text = !head.is_empty() && !zip && !gz && !head.starts_with(b"%PDF") && !head.starts_with(b"{\\rtf") && (wide || !head.contains(&0));
+    if matches!(n.as_str(), "shared-data-list" | "shared-laps-list") {
+        return json;
+    }
+    if matches!(n.as_str(), "shared-laps" | "vehicle-hits") || (n.starts_with("live-") && n.ends_with(".h3live")) {
+        return true;
+    }
+    let ends = |of: &[&str]| of.iter().any(|e| n.ends_with(e));
+    // What describes a level or a setup, not a match.
+    if ends(&[".course.json", ".level.json", ".meta.json", ".summary.json", ".session.json", ".hints.json", ".layouts.json", ".terrain.json"]) {
+        return false;
+    }
+    if ends(&[".3dheat", ".kmz"]) {
+        zip
+    } else if ends(&[".parquet", ".pq"]) {
+        head.starts_with(b"PAR1")
+    } else if ends(&[".json"]) {
+        json
+    } else if ends(&[".json.gz"]) {
+        gz
+    } else if ends(&[".gpx", ".kml"]) {
+        text && first == Some(b'<')
+    } else if ends(&[".fit"]) {
+        head.get(8..12) == Some(b".FIT")
+    } else if ends(&[".acmi"]) {
+        text || zip
+    } else {
+        ends(&[".csv", ".tsv", ".txt", ".jsonl", ".nmea", ".nma", ".igc"]) && text
+    }
 }
 
 #[cfg(test)]
@@ -910,6 +965,74 @@ pub(crate) mod tests {
             assert!(matches!(v(bad), Verdict::Blocked(_)), "{bad}");
         }
         assert_eq!(v("warthunder/alpha"), Verdict::Blocked("outside"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn only_files_of_a_match_can_be_published() {
+        for (name, head) in [
+            ("m.3dheat", &b"PK\x03\x04..."[..]),
+            ("M.PARQUET", b"PAR1..."),
+            ("m.match.json", b"\xef\xbb\xbf { \"format\": 1 }"),
+            ("ocap.json", b"[1]"),
+            ("ocap.json.gz", b"\x1f\x8b\x08"),
+            ("m.csv", b"t,x,y\n0,1,2"),
+            ("m.csv", b"\xff\xfet\0,\0"),
+            ("m.txt", b"t;x;y"),
+            ("m.acmi", b"FileType=text/acmi/tacview"),
+            ("m.zip.acmi", b"PK\x03\x04"),
+            ("m.gpx", b"<?xml"),
+            ("m.fit", b"\x0e\x10\0\0\0\0\0\0.FIT"),
+            ("shared-data-list", b"{\"format\":\"3dheat-share\"}"),
+            ("shared-laps", b"\0\x01"),
+            ("vehicle-hits", b"\0"),
+            ("live-abc.h3live", b"\0"),
+        ] {
+            assert!(may_be_a_match(name, head), "{name}");
+        }
+        for (name, head) in [
+            ("letter.pdf", &b"%PDF-1.7"[..]),
+            ("letter.txt", b"%PDF-1.7"),
+            ("letter.docx", b"PK\x03\x04"),
+            ("letter.csv", b"PK\x03\x04"),
+            ("photo.jpg", b"\xff\xd8\xff"),
+            ("photo.json", b"\xff\xd8\xff"),
+            ("m.parquet", b"%PDF-1.7"),
+            ("m.3dheat", b"PAR1"),
+            ("town.glb", b"glTF"),
+            ("town.obj", b"v 0 0 0"),
+            ("town.layouts.json", b"{}"),
+            ("program.exe", b"MZ"),
+            ("m.txt", b"MZ\x90\0\x03"),
+            ("list.json", b""),
+            ("m.csv", b""),
+            ("data", b"PAR1"),
+            ("", b"PAR1"),
+        ] {
+            assert!(!may_be_a_match(name, head), "{name}");
+        }
+    }
+
+    #[test]
+    fn an_item_is_the_files_the_viewer_reads_of_it() {
+        let root = std::env::temp_dir().join(format!("heat3d-share-read-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bl = local(&root);
+        let (lv, pk) = (root.join("g/town"), root.join("model-packs/g"));
+        std::fs::create_dir_all(&lv).unwrap();
+        std::fs::create_dir_all(pk.join("units/mail")).unwrap();
+        for n in ["town.glb", "town.json", "town_map.png", "town.terrain.bin", "town.surfaces.glb", "town.report.json", "town.log.txt", "town.pdf", "town_letter.docx", "town.zip", "notes.txt"] {
+            std::fs::write(lv.join(n), b"x").unwrap();
+        }
+        std::fs::write(pk.join("model-pack.json"), r#"{"format":"3dheat-model-pack","game":"g","units":{"a":{"file":"units/a.glb"}}}"#).unwrap();
+        for n in ["hit-parts.json", "texture-index.json.gz", "units/a.glb", "units/a.webp", "units/readme.txt", "units/mail/letter.pdf", "mail.txt", "old.zip"] {
+            std::fs::write(pk.join(n), b"x").unwrap();
+        }
+        let names = |f: Vec<(String, PathBuf)>| f.into_iter().map(|(n, _)| n).collect::<Vec<_>>();
+        assert_eq!(names(files_of(&bl, &root, "g/town/town.glb", Kind::Level).unwrap().0), ["town.glb", "town.json", "town.surfaces.glb", "town.terrain.bin", "town_map.png"]);
+        assert_eq!(names(files_of(&bl, &root, "model-packs/g/model-pack.json", Kind::ModelPack).unwrap().0), ["hit-parts.json", "model-pack.json", "texture-index.json.gz", "units/a.glb", "units/a.webp"]);
+        let some = files_of_units(&bl, &root, "model-packs/g/model-pack.json", Some(&["a".into()]), &root).unwrap().0;
+        assert_eq!(names(some), ["hit-parts.json", "model-pack.json", "texture-index.json.gz", "units/a.glb"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 

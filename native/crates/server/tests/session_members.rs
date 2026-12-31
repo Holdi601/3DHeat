@@ -82,6 +82,8 @@ fn questions(n: u64, token: &str) -> Vec<Body> {
     let file = |s| v1::FileRef { source: Some(s), member: String::new() };
     let known = file(v1::file_ref::Source::Token(token.into()));
     let path = file(v1::file_ref::Source::Path("a.parquet".into()));
+    // What lies beside a match's table, in its container.
+    let beside = |m: &str| v1::FileRef { member: m.into(), ..known.clone() };
     vec![
         Body::Hello(v1::Hello::default()),
         Body::Echo(v1::Echo { payload_bytes: 1 << 32 }),
@@ -98,7 +100,10 @@ fn questions(n: u64, token: &str) -> Vec<Body> {
         Body::OpenDataset(v1::OpenDataset { files: vec![path] }),
         Body::ReadColumns(v1::ReadColumns { file: Some(known.clone()), ..Default::default() }),
         Body::ReadTable(v1::ReadTable { file: Some(known.clone()), ..Default::default() }),
-        Body::ScanCsv(v1::ScanCsv { file: Some(known), ..Default::default() }),
+        Body::ReadTable(v1::ReadTable { file: Some(beside("influences")), ..Default::default() }),
+        Body::ReadColumns(v1::ReadColumns { file: Some(beside("influences")), ..Default::default() }),
+        Body::OpenDataset(v1::OpenDataset { files: vec![known.clone(), beside("influences")] }),
+        Body::ScanCsv(v1::ScanCsv { file: Some(known.clone()), ..Default::default() }),
         Body::BeginBuild(v1::BeginBuild { token: "t".into(), expected_rows: 1 << 40, ..Default::default() }),
         Body::BuildProgress(v1::BuildProgress { token: "t".into() }),
         Body::HitStoreSelect(v1::HitStoreSelect { handle: n, ..Default::default() }),
@@ -106,7 +111,7 @@ fn questions(n: u64, token: &str) -> Vec<Body> {
 }
 
 /// Every address of the host's server a stranger might try, and how.
-const DOORS: [(&str, &str); 19] = [
+const DOORS: [(&str, &str); 20] = [
     ("GET", "/v1/ws"),
     ("GET", "/v1"),
     ("GET", "/api/docs"),
@@ -118,6 +123,7 @@ const DOORS: [(&str, &str); 19] = [
     ("GET", "/__heat3d/usage"),
     ("GET", "/__heat3d/library"),
     ("POST", "/__heat3d/library/items"),
+    ("POST", "/__heat3d/library/bring"),
     ("GET", "/__heat3d/catalog"),
     ("GET", "/__heat3d/catalog/file?path=a.glb"),
     ("GET", "/__heat3d/model-pack"),

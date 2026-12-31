@@ -17,12 +17,26 @@ import { useNotes } from '../notes/store';
 import { EMPTY_BOOK, readBook, type NotesBook } from '../notes/model';
 import { registerSharedDoc } from './shared';
 import { MARK_COLLS, emptyMarks, useMarks, type MarksState } from './marks';
-import { useTileHeatShare } from '../render/heatTiles/tileHeat';
+import { tilePickFiles, useTileHeatShare } from '../render/heatTiles/tileHeat';
+import { filesTag, mayGoOut, nothingOut } from './goesOut';
+import { namesOff, namesOn } from './noteNames';
+import { useSessionStore } from './store';
 import { useVolumeStore, volumeGlides } from '../volumes/store';
 import { parseVolume, type Volume } from '../volumes/volume';
 import { parseBookmarks, useBookmarkStore, type Bookmark } from '../ui/replay/bookmarks';
 
 let registered = false;
+
+const NO_TILES = {};
+function tilesMayGo(): boolean {
+  const files = tilePickFiles();
+  const { state, role } = useSessionStore.getState();
+  if (!files) {
+    nothingOut('tiles');
+    return true;
+  }
+  return state === 'off' || state === 'closed' || role !== 'host' || (files.length > 0 && mayGoOut({ kind: 'tiles', key: `tiles|${filesTag(files)}`, n: files.length }, files));
+}
 
 /** One object per list, so an unchanged list reads as unchanged (the sync compares by reference). */
 function memoDoc<T>(key: string) {
@@ -93,8 +107,9 @@ export function registerBuiltInDocs(): void {
     colls: ['notes', 'docs'],
     // Several people typing in one note or analysis keep each other's words.
     text: { notes: ['title', 'text'], docs: ['title', 'body'] },
-    get: () => useNotes.getState().book,
-    set: (state) => useNotes.setState((s) => ({ book: readBook(state as NotesBook), rev: s.rev + 1 })),
+    // Without the names of the data they are on (`noteNames.ts`): what they are on is told by its key.
+    get: () => namesOff(useNotes.getState().book),
+    set: (state) => useNotes.setState((s) => ({ book: namesOn(readBook(state as NotesBook), s.book), rev: s.rev + 1 })),
     empty: () => EMPTY_BOOK,
     hasContent: (state) => ((state as NotesBook).notes?.length ?? 0) + ((state as NotesBook).docs?.length ?? 0) > 0,
   });
@@ -133,7 +148,8 @@ export function registerBuiltInDocs(): void {
   registerSharedDoc({
     key: 'heattiles',
     colls: [],
-    get: () => useTileHeatShare.getState().doc,
+    // Once the host said the others may see it (`goesOut.ts`).
+    get: () => (tilesMayGo() ? useTileHeatShare.getState().doc : NO_TILES),
     set: (state) => useTileHeatShare.setState({ doc: { ...(state as object) } }),
     empty: () => ({}),
     hasContent: (state) => !!(state as { key?: string }).key,
