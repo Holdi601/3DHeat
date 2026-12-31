@@ -168,7 +168,7 @@ export function lapCalled(l: LapTrace, name = l.label): string {
   return no && name.endsWith(` · ${no}`) ? no : name;
 }
 
-/** Without a quicker lap to go by: what was right in most corners. */
+/** Without a quicker lap to go by: what was right in about three of four corners. */
 export const thumbSentence = (corner: number): string => t('race.ui.coach.thumb', { corner });
 
 /** "Its line: turned in 10 m later, 1.5 m further out at the slowest point.", or nothing where the lines were much the same. */

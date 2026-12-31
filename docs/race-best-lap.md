@@ -40,7 +40,7 @@ Load several laps of the same car, not only one: where another lap was faster th
 | **driving** | what you would gain on your own line by using more of the car's grip |
 | **line** | what a better line adds |
 | **Measured** | another loaded lap of the same car was faster here: by how much, and what it did differently with the brakes, the slowest point, the throttle, the speed on the way out and the line. Both laps were really driven |
-| **Rule of thumb** | no other loaded lap was faster here, so there is only what is right in most corners: more speed at the slowest point, then full throttle earlier |
+| **Rule of thumb** | no other loaded lap was faster here, so there is only what is right in about 3 of 4 corners: more speed at the slowest point |
 | **Calculated only** (opened) | the simulation's next step: one change in one corner, and what it gives. It is much smaller than the whole gap, so that you can really drive it on the next lap. "already worked in corner 6" means you did the same there |
 | **How sure** (opened) | which recorded lap came closest to the simulated one in this corner. A corner nobody has driven nearly that fast is marked as not very sure |
 | **On paper** (opened) | what the car's physics would allow beyond that. No recorded driver has shown it, so it is not counted |
@@ -62,7 +62,7 @@ A rally stage works the same way: the run from the start to the finish takes the
 | ... turned in earlier or later | 88 % |
 | ... drove further in or out | 77 % |
 
-The simulation's own next step did not do better than the rule of thumb on the first 22 groups: right in 75 % of the corners against 83 %. That is why it is only in the opened row.
+Where no lap was faster there is only the rule of thumb, more speed at the slowest point: right in 80 % of the first three corners and 75 % of all corners. The simulation's own next step was right less often, in 68 % and 69 %. That is why it is only in the opened row. "Full throttle earlier" is no rule: without a lap that shows it, it was right in only half of those corners.
 
 Corners are judged whole: from the first braking for a corner to the first braking for the next one. A corner braked late and left slowly is one result, not a good and a bad one.
 

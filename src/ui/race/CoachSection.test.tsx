@@ -47,7 +47,7 @@ describe('a corner of the simulated best lap', () => {
     expect(row({ basis: true })).toMatch(/Corner 1: carry more speed at the slowest point.*Rule of thumb.*No other loaded lap/);
     expect(row({})).toContain('The recorded lap is not loaded');
     for (const h of [measured, row({ basis: true })]) expect(h).not.toContain('Calculated only');
-    expect(html(k)).toContain('Calculated only, no better than the rule of thumb when checked: Corner 1: brake 8 m later than in Ann&#x27;s lap, worth 0.15 s.');
+    expect(html(k)).toContain('Calculated only, and right less often than the rule of thumb when checked: Corner 1: brake 8 m later than in Ann&#x27;s lap, worth 0.15 s.');
   });
 
   it('splits its time into driving and line once opened', () => {
