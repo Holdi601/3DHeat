@@ -3280,21 +3280,6 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     // The plants: solid, depth-writing, lit as the ground is (`../plants.ts`).
     if (!shells && level.plants?.show && this.plants) this.drawPlants(params, level, this.plants);
 
-    // The placed kinds drawn as structures, with the structures' look: solid with the solid ones, else see-through
-    // with the shells (blended, writing no depth).
-    const solidLook = s.textured && s.faceOpacity >= 0.999;
-    if (solidLook !== shells && this.framePlants && this.framePlants.split < this.framePlants.draws) {
-      if (!solidLook) {
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        gl.depthMask(false);
-      }
-      this.drawPlantStructures(params, level, s.faceOpacity, 'solid');
-      gl.useProgram(prog);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-    }
-
     // Textured and fully opaque is a surface like the ground: it writes depth,
     // so a guardrail's far side cannot draw over its near side, and is drawn
     // with it. Anything less is a shell, blended and depth-neutral as below,
@@ -3353,6 +3338,20 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
         this.boxes.draw(boxFaces);
         gl.useProgram(prog);
       }
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+
+    // The placed kinds drawn as structures, with the structures' look: solid with the solid ones, else see-through
+    // with the shells (blended, writing no depth), after the level's own as in WebGPU: a shell drawn later lies over.
+    if (solid !== shells && this.framePlants && this.framePlants.split < this.framePlants.draws) {
+      if (!solid) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+      }
+      this.drawPlantStructures(params, level, s.faceOpacity, 'solid');
+      gl.useProgram(prog);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     }

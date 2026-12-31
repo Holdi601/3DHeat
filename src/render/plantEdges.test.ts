@@ -1,4 +1,4 @@
-/** The placed structures' edge lines (`plantEdges.ts`): one line per edge of the shape drawn, none for glass or trees. */
+/** The placed structures' edge lines (`plantEdges.ts`): the shape drawn has a baked level's, glass and trees none. */
 import { describe, expect, it } from 'vitest';
 import { townLevel } from '../../tools/make-town-level.mjs';
 import { parseGlb } from '../data/modelParse';
@@ -48,10 +48,8 @@ function lines(p: LevelPlants, e: PlantEdges, pair: number): string[] {
 
 describe('weldedEdges', () => {
   it('a box of loose faces has its 12 edges and one diagonal a face, each once', () => {
-    const e = weldedEdges(box().vertices, box().indices, 100);
+    const e = weldedEdges(box().vertices, box().indices);
     expect(e.length / 2).toBe(12 + 6);
-    expect(Math.min(...e)).toBeGreaterThanOrEqual(100);
-    expect(Math.max(...e)).toBeLessThan(124);
   });
 
   it('-0 and 0 are one place, and a sliver leaves no line of no length', () => {
@@ -71,11 +69,15 @@ describe('plantEdges', () => {
         if (i < p.firstStructure) return expect(e.spans[pair * EDGE_SPAN + 1]).toBe(0);
         const got = lines(p, e, pair);
         const at = (v: number) => [0, 1, 2].map((a) => s.vertices[v * 6 + a].toFixed(2)).join(' ');
-        const want = new Set<string>();
+        // As the baked level's: once a pair of corners, so twice where two faces meet in corners of their own.
+        const want = new Map<string, string>();
         for (let t = 0; t < s.indices.length - (s.glass ?? 0); t += 3) {
-          for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) want.add([at(s.indices[t + a]), at(s.indices[t + b])].sort().join(' - '));
+          for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+            const [u, v] = [s.indices[t + a], s.indices[t + b]].sort((m, n) => m - n);
+            want.set(`${u} ${v}`, [at(u), at(v)].sort().join(' - '));
+          }
         }
-        expect(got.sort()).toEqual([...want].sort());
+        expect(got.sort()).toEqual([...want.values()].sort());
       }),
     );
     // The same shapes: the same edges, whatever atlas they draw from.
@@ -102,8 +104,8 @@ describe('plantEdges', () => {
     await plantEdges(p);
     const e = feed.want(p)!;
     expect(feed.building).toBe(false);
-    expect([...e.spans]).toEqual([0, 36, 36, 36]);
-    expect(Math.min(...e.indices.subarray(36))).toBe(24);
+    expect([...e.spans]).toEqual([0, 60, 60, 60]);
+    expect(Math.min(...e.indices.subarray(60))).toBe(24);
   });
 });
 

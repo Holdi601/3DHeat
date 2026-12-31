@@ -347,7 +347,7 @@ export function townLevel({ houses = 400, trees = 600, fences = 200, size = 800,
       all.set(c, at);
       at += c.byteLength;
     }
-    const n = a.count * { SCALAR: 1, VEC3: 3, VEC4: 4 }[a.type];
+    const n = a.count * { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[a.type];
     return a.componentType === 5126 ? new Float32Array(all.buffer, v.byteOffset, n) : new Uint32Array(all.buffer, v.byteOffset, n);
   }, prim);
 

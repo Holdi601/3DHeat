@@ -6,8 +6,8 @@
  * are those of the detail step on screen. Solid triangles only: a pane is see-through already.
  *
  * Built when the lines are first shown: a town at once, a big level in the edge worker, some shapes a message, so no
- * frame waits for the whole. A placed shape's corners are apart per face (its normals and texture differ), so equal
- * places are one corner here; without that each edge of a box would be drawn twice and look twice as dense.
+ * frame waits for the whole. By corner, as the baked level's: where two faces have corners of their own (a wall's edge)
+ * a line is drawn for each, so placed and baked buildings of one level have lines of one strength.
  */
 import { buildEdgeList } from './level';
 import { shapeEdges } from './groundEdges';
@@ -26,9 +26,15 @@ export interface PlantEdges {
 /** Indices past which the edges are built in the worker, and those one message to it holds. */
 const AT_ONCE_INDICES = 300_000;
 
-/** The solid triangles' edges of a shape (`vertices` 6 floats a corner), corners at one place (and of one breakable object,
- * `partOf`: hidden, its lines go with it) as one; from `base` on. */
-export function weldedEdges(vertices: Float32Array, indices: Uint32Array, base = 0, partOf?: Uint32Array | null): Uint32Array {
+/** The edges of a shape's solid triangles, its corners numbered from `base` on. */
+export function edgesFrom(indices: Uint32Array, base: number): Uint32Array {
+  const edges = buildEdgeList(indices);
+  for (let i = 0; i < edges.length; i++) edges[i] += base;
+  return edges;
+}
+
+/** Triangles' edges (`vertices` 6 floats a corner), corners at one place as one. */
+export function weldedEdges(vertices: Float32Array, indices: Uint32Array): Uint32Array {
   const n = Math.floor(vertices.length / 6);
   let size = 16;
   while (size < n * 2) size *= 2;
@@ -44,7 +50,7 @@ export function weldedEdges(vertices: Float32Array, indices: Uint32Array, base =
     let h = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
     h ^= h >>> 15;
     let s = (h >>> 0) & (size - 1);
-    while (slots[s] >= 0 && !((!partOf || partOf[slots[s]] === partOf[v]) && at(slots[s], 0) === x && at(slots[s], 1) === y && at(slots[s], 2) === z)) s = (s + 1) & (size - 1);
+    while (slots[s] >= 0 && !(at(slots[s], 0) === x && at(slots[s], 1) === y && at(slots[s], 2) === z)) s = (s + 1) & (size - 1);
     if (slots[s] < 0) slots[s] = v;
     first[v] = slots[s];
   }
@@ -55,8 +61,8 @@ export function weldedEdges(vertices: Float32Array, indices: Uint32Array, base =
   for (let i = 0; i + 1 < edges.length; i += 2) {
     // A sliver's two corners at one place are no line.
     if (edges[i] === edges[i + 1]) continue;
-    edges[out++] = edges[i] + base;
-    edges[out++] = edges[i + 1] + base;
+    edges[out++] = edges[i];
+    edges[out++] = edges[i + 1];
   }
   return edges.slice(0, out);
 }
@@ -106,7 +112,7 @@ export function plantEdges(p: LevelPlants): PlantEdges | Promise<PlantEdges> {
   }
   const of = new Map<PlantShape, Uint32Array>();
   if (total <= AT_ONCE_INDICES) {
-    for (const j of jobs) of.set(j.s, weldedEdges(j.s.vertices, j.solid, j.base, j.s.partOf));
+    for (const j of jobs) of.set(j.s, edgesFrom(j.solid, j.base));
     const out = assemble(p, of);
     made.set(p.kinds, out);
     return out;
@@ -117,7 +123,7 @@ export function plantEdges(p: LevelPlants): PlantEdges | Promise<PlantEdges> {
       const from = i;
       while (i < jobs.length && (i === from || n + jobs[i].solid.length <= AT_ONCE_INDICES)) n += jobs[i++].solid.length;
       const part = jobs.slice(from, i);
-      const got = await shapeEdges(part.map((j) => ({ vertices: j.s.vertices, indices: j.solid, base: j.base, partOf: j.s.partOf })));
+      const got = await shapeEdges(part.map((j) => ({ indices: j.solid, base: j.base })));
       part.forEach((j, k) => of.set(j.s, got[k]));
     }
     const out = assemble(p, of);

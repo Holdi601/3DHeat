@@ -3,7 +3,7 @@
 import { buildEdgeList } from './level';
 import type { ShapeJob } from './groundEdges';
 import { trianglesInRange } from './levelSlabs';
-import { weldedEdges } from './plantEdges';
+import { edgesFrom } from './plantEdges';
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -13,7 +13,7 @@ let kept: { key: number; indices: Uint32Array } | null = null;
 ctx.onmessage = (ev: MessageEvent<{ id: number; indices?: Uint32Array; key?: number; lo?: number; hi?: number; shapes?: ShapeJob[] }>) => {
   const d = ev.data;
   if (d.shapes) {
-    const edges = d.shapes.map((s) => weldedEdges(s.vertices, s.indices, s.base, s.partOf));
+    const edges = d.shapes.map((s) => edgesFrom(s.indices, s.base));
     ctx.postMessage({ id: d.id, edges }, edges.map((e) => e.buffer));
     return;
   }

@@ -194,7 +194,8 @@ try {
     const names = [...Object.keys(LOOKS), 'struck'];
     for (let i = 1; i < names.length; i++) {
       const d = await difference(compare, shots.get(`textured, ${names[i - 1]}, close`).placed, shots.get(`textured, ${names[i]}, close`).placed);
-      say(d > 0.3, `${backend}: "${names[i - 1]}" and "${names[i]}" are two pictures (${d.toFixed(2)} %)`);
+      // Two holes are small on screen.
+      say(d > (names[i] === 'struck' ? 0.02 : 0.3), `${backend}: "${names[i - 1]}" and "${names[i]}" are two pictures (${d.toFixed(2)} %)`);
     }
     await compare.close();
   }
