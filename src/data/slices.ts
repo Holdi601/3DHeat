@@ -254,6 +254,11 @@ const STARVED_MS = 100;
  * them at ten a second kept the damage window of a big Arma mission at "Reading the damage" for a minute.
  */
 const SHOWN_MS = 3;
+/** ... and of a slow frame this share, up to `SHOWN_MAX_MS`: at a frame a second, 3 ms each took minutes again. */
+const SHOWN_SHARE = 0.05;
+const SHOWN_MAX_MS = 30;
+/** When the queue last had its turn, or its first job came. */
+let lastPump = 0;
 
 /**
  * Runs the queued jobs in what the frame's budget leaves. Asked for by the frame after the engine's own (its
@@ -264,6 +269,8 @@ function pump(): void {
   pumping = false;
   const now = performance.now();
   const starved = now - lastQueuedStep >= STARVED_MS;
+  const shownMs = Math.min(SHOWN_MAX_MS, Math.max(SHOWN_MS, (now - lastPump) * SHOWN_SHARE));
+  lastPump = now;
   if (sliceLeft(now) <= 0 && !starved) {
     schedule();
     return;
@@ -272,7 +279,7 @@ function pump(): void {
     const job = queued[0];
     let r: { value: unknown } | undefined;
     try {
-      r = runSlice(job.g, starved && job.shown ? SHOWN_MS : 0);
+      r = runSlice(job.g, starved && job.shown ? shownMs : 0);
     } catch (e) {
       // Its asker is told, and the jobs behind it go on.
       queued.splice(queued.indexOf(job), 1);
@@ -311,6 +318,7 @@ export function inFrames<T>(g: SliceJob<T>, shown = false): Promise<T> {
     const job: Queued = { g, resolve: resolve as (v: unknown) => void, reject, shown };
     // Behind the panels' other jobs, before the rest: a click's 80 ms of work waited 15 s and more for the ground
     // fit of a big battle (War Thunder's damage window stayed at "Reading the damage").
+    if (!queued.length) lastPump = performance.now();
     const behind = shown ? queued.findIndex((q) => !q.shown) : -1;
     if (behind >= 0) queued.splice(behind, 0, job);
     else queued.push(job);
