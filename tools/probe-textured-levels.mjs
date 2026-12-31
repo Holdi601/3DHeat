@@ -34,6 +34,7 @@ import { spawn } from 'node:child_process';
 import { createReadStream, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { basename, join, resolve } from 'node:path';
+import { longFrames } from './long-frames.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (name, d) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? d;
@@ -129,50 +130,6 @@ const cdpTracing = {
   },
 };
 const browser = context ? { newPage: () => context.newPage(), close: () => context.close(), ...cdpTracing } : await chromium.launch(launchOptions);
-/**
- * What the page's main thread did in each long frame: `frames` are [start, end] in the page's performance.now(),
- * `mark` the page time at which it ran `__heat3dProbeMark` (a 3 ms busy loop whose samples tie the profile's clock to
- * the page's). Per frame the functions it spent its time in, self and with their callers.
- */
-function longFrames(profile, frames, mark) {
-  const byId = new Map(profile.nodes.map((n) => [n.id, n]));
-  const parent = new Map();
-  for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
-  const label = (n) => `${n.callFrame.functionName || '(anon)'} ${basename(n.callFrame.url || '')}:${n.callFrame.lineNumber + 1}`;
-  const times = [];
-  let t = profile.startTime;
-  for (let i = 0; i < profile.samples.length; i++) times.push((t += profile.timeDeltas[i]));
-  const isMark = (id) => {
-    for (let n = id; n !== undefined; n = parent.get(n)) if (byId.get(n).callFrame.functionName === '__heat3dProbeMark') return true;
-    return false;
-  };
-  const m = profile.samples.findIndex(isMark);
-  if (m < 0) return [];
-  const toProfile = (now) => times[m] + (now - mark) * 1000;
-  return frames.map(([from, to]) => {
-    const self = new Map();
-    const total = new Map();
-    const a = toProfile(from);
-    const b = toProfile(to);
-    for (let i = 0; i < times.length; i++) {
-      if (times[i] < a || times[i] > b) continue;
-      const id = profile.samples[i];
-      const dt = (times[i + 1] ?? times[i]) - times[i];
-      const s = label(byId.get(id));
-      self.set(s, (self.get(s) ?? 0) + dt);
-      const seen = new Set();
-      for (let n = id; n !== undefined; n = parent.get(n)) {
-        const l = label(byId.get(n));
-        if (seen.has(l)) continue;
-        seen.add(l);
-        total.set(l, (total.get(l) ?? 0) + dt);
-      }
-    }
-    const top = (map, k) => [...map].sort((x, y) => y[1] - x[1]).slice(0, k).map(([l, us]) => `${Math.round(us / 1000)} ${l}`);
-    return { atMs: Math.round(from - mark), ms: Math.round(to - from), self: top(self, 6), total: top(total, 16) };
-  });
-}
-
 /**
  * The events of the page's main thread and of the GPU process's inside each long frame of a trace, longest first
  * by name (time summed over the frame). The page's clock is tied to the trace's by the `heat3d-probe-t0` mark.
