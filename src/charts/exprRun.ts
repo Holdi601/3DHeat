@@ -51,10 +51,19 @@ export function exprChartFromResult(spec: ExprChartSpec, res: Result, dataset: s
   const series: ExprChartData['series'] = [];
   const sideLabel = (g: number) => (spec.diff ? (g === 0 ? spec.diff.a.label : spec.diff.b.label) : (spec.measure.name ?? spec.measure.expr));
   if (spec.groupBy?.by === 'column') {
-    // The split's values, in the pass's order (most rows first), the other bucket last when it has rows.
+    // The split's values either side has, in the pass's order, the other bucket last when it has rows.
     const order: { s: number; label: string }[] = [];
-    for (const r of res.rows) if (r.v === 0 && r.g === 0 && r.s >= 0) order.push({ s: r.s, label: r.split ?? '' });
-    const other = res.rows.find((r) => r.v === 0 && r.g === 0 && r.s === -2 && r.rows > 0);
+    for (let g = 0; g < sides; g++) {
+      // One only this side has goes behind the one it follows there.
+      let at = -1;
+      for (const r of res.rows) {
+        if (r.v !== 0 || r.g !== g || r.s < 0) continue;
+        const had = order.findIndex((o) => o.s === r.s);
+        if (had >= 0) at = had;
+        else order.splice(++at, 0, { s: r.s, label: r.split ?? '' });
+      }
+    }
+    const other = res.rows.find((r) => r.v === 0 && r.g < sides && r.s === -2 && r.rows > 0);
     if (other) order.push({ s: -2, label: other.split ?? 'other' });
     labels = order.map((o) => o.label);
     for (let g = 0; g < sides; g++) series.push({ label: sideLabel(g), values: order.map((o) => value(rowOf(g, o.s))) });

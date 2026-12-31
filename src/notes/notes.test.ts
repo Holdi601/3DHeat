@@ -240,6 +240,10 @@ describe('charts', () => {
     const kills = exprChartSync(ds, { ...spec, measure: { expr: 'countIf(event == "kill")' }, diff: { a: { label: 'm0', filter: 'match == "m0"' }, b: { label: 'm1', filter: 'match == "m1"' } } });
     expect(kills.series.map((s) => s.label)).toEqual(['m0', 'm1']);
     expect(kills.series[0].values).toEqual([2, 0]);
+    // What only the second side has is on the chart too.
+    const sides = exprChartSync(ds, { ...spec, groupBy: { by: 'column', column: 'person', top: 8 }, diff: { a: { label: 'Allies', filter: 'team == "Allies"' }, b: { label: 'Axis', filter: 'team == "Axis"' } } });
+    expect([...sides.labels].sort()).toEqual(['ann', 'bob', 'cid', 'dan']);
+    expect(sides.series.map((s) => s.values.reduce((a, v) => a + (v || 0), 0))).toEqual([80, 80]);
     const line = exprChartSync(ds, { ...spec, kind: 'line', groupBy: { by: 'time', bins: 4 } });
     expect(line.labels.length).toBeGreaterThan(1);
     expect(readExprChartSpec(JSON.parse(JSON.stringify(spec)))).toMatchObject(spec);
