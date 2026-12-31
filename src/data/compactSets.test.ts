@@ -91,7 +91,9 @@ describe('the model worker', () => {
       buffers: [{ byteLength: 204, uri: `data:application/octet-stream;base64,${Buffer.from(bin).toString('base64')}` }],
     };
     await self.onmessage!({ data: { id: 1, file: new File([JSON.stringify(json)], 'a.gltf'), targetTriangles: Infinity } } as MessageEvent);
-    const last = said[said.length - 1];
+    // After the level, the surface index the follow camera's wall check reads (`levelIndex.ts`).
+    expect(said[said.length - 1].r.kind).toBe('index');
+    const last = said[said.length - 2];
     expect(last.r.kind).toBe('done');
     const m = last.r as Extract<ModelResponse, { kind: 'done' }>;
     expect([...m.groundIndices]).toEqual([0, 1, 2, 2, 1, 3]);
