@@ -5,6 +5,7 @@
   "sameMatch.same.many": "{count, plural, one {# Match wurde} other {# Matches wurden}} von mehr als einem Spieler aufgenommen.",
   "sameMatch.showAsOne": "Als ein Match zeigen",
   "sameMatch.keepApart": "Getrennt lassen",
+  "sameMatch.again": "{count, plural, one {Getrennt gelassen: als ein Match zeigen} other {Getrennt gelassen: # Matches je als eins zeigen}}",
   "sameMatch.ask.likely": "Diese {count} Aufnahmen sehen nach demselben Match aus ({names}). Stimmt das?",
   "sameMatch.ask.maybe": "Diese {count} Aufnahmen könnten dasselbe Match sein, sicher ist es nicht ({names}). Sind sie es?",
   "sameMatch.ask.yes": "Ja, als eins zeigen",

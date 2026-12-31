@@ -82,6 +82,15 @@ export function originalsOf(table: File): File[] {
 }
 
 let gen = 0;
+let expected = false;
+
+/**
+ * The next pick was opened as one match (a Library entry of several recordings): what the game's own number makes one
+ * match is shown so without a question, unless the user kept these very recordings apart.
+ */
+export function expectSameMatch(): void {
+  expected = true;
+}
 
 /**
  * The pick as it is loaded: recordings said to be one match replaced by that match. `links`: the session host's word
@@ -94,9 +103,16 @@ export async function withSameMatches(given: PickedFile[], links: Link[] | null,
   const picked = made.some(Boolean) ? given.flatMap((p, i) => made[i]?.picked ?? [p]) : given;
   if (links === null && made.some((m) => m?.fromHost)) links = made.flatMap((m) => (m ? [m.link] : []));
   useSameMatch.setState({ ...NONE, source: picked, fromHost: links !== null });
+  const files = picked.map((p) => p.file);
+  if (expected && links === null && picked.length > 1) {
+    const known = new Set(said().map((s) => s.id));
+    const found = await findIn(files).catch(() => null);
+    if (mine !== gen) return null;
+    for (const g of found?.groups ?? []) if (g.verdict === 'same' && !g.hindrance && !known.has(linkId(g.keys))) remember(linkId(g.keys), { keys: g.keys });
+  }
+  expected = false;
   const all = links ?? said().flatMap((s) => (s.link ? [s.link] : []));
   if (picked.length < 2 || !all.length) return picked;
-  const files = picked.map((p) => p.file);
   let r;
   try {
     r = await joinIn(files, all, onProgress);

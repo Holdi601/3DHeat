@@ -5,6 +5,7 @@
   "sameMatch.same.many": "{count, plural, one {# match was} other {# matches were}} recorded by more than one player.",
   "sameMatch.showAsOne": "Show as one match",
   "sameMatch.keepApart": "Keep apart",
+  "sameMatch.again": "{count, plural, one {Kept apart: show it as one match} other {Kept apart: show # matches as one each}}",
   "sameMatch.ask.likely": "These {count} recordings look like the same match ({names}). Is that right?",
   "sameMatch.ask.maybe": "These {count} recordings could be the same match, but it is not certain ({names}). Are they?",
   "sameMatch.ask.yes": "Yes, show as one",

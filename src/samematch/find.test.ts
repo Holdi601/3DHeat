@@ -4,7 +4,7 @@ import type { PickedFile } from '../data/filePick';
 import { fingerprint, handPicked, loadedData, noteDataFiles, useDataHandoff } from '../session/dataRefs';
 import { dataKey, readDataManifest } from '../session/dataShare';
 import { dataNeedId } from '../session/room';
-import { keepApart, lookForSameMatches, originalsOf, reportOf, shownLinks, showAsOne, useSameMatch, withSameMatches } from '../state/sameMatch';
+import { expectSameMatch, keepApart, lookForSameMatches, originalsOf, reportOf, shownLinks, showAsOne, useSameMatch, withSameMatches } from '../state/sameMatch';
 import { findSame, joinLinks, unitsOf } from './find';
 import { writeContainer } from './writeContainer';
 import { docOf, makeWorld, tableOf, viewRows, type View, type World } from './twoPlayers.fixture';
@@ -134,6 +134,16 @@ describe('the pick with recordings shown as one', () => {
     expect(useSameMatch.getState().offers).toEqual([]);
     expect(useSameMatch.getState().apart).toHaveLength(1);
     expect(await Promise.all([a, ...b].map((f) => fingerprint(f)))).toEqual(before);
+  });
+
+  it('opened as one (a Library entry of two recordings): shown as one without a question', async () => {
+    const pick = picks([...loose(w, { me: 0 }, 'a', by(0)), ...loose(w, { me: 1, from: 20 }, 'b', by(1))]);
+    expectSameMatch();
+    expect(await withSameMatches(pick, null)).toHaveLength(1);
+    // Kept apart by the user since: that holds.
+    keepApart(useSameMatch.getState().shown[0].link.keys);
+    expectSameMatch();
+    expect(await withSameMatches(pick, null)).toBe(pick);
   });
 
   it('a session: the files once and what is one match in the list; a member makes the same match of them', async () => {

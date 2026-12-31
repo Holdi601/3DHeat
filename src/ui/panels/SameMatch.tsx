@@ -42,8 +42,9 @@ export function SameMatchLines({ loaded }: { loaded: boolean }) {
   const sure = s.offers.filter((g) => g.verdict === 'same' && !g.hindrance);
   const asked = s.offers.find((g) => g.verdict !== 'same');
   const blocked = s.offers.find((g) => g.verdict === 'same' && g.hindrance);
-  const rest = s.open && s.units.length <= BY_HAND && !s.offers.length && !s.shown.length && !s.trouble.length && !s.fromHost;
-  if (!s.shown.length && !s.offers.length && !s.trouble.length && !rest) return null;
+  const rest = s.open && s.units.length <= BY_HAND && !s.offers.length && !s.shown.length && !s.trouble.length && !s.apart.length && !s.fromHost;
+  const apartNow = s.offers.length || s.trouble.length ? [] : s.apart;
+  if (!s.shown.length && !s.offers.length && !s.trouble.length && !apartNow.length && !rest) return null;
   return (
     <div className="same-match" data-testid="same-match">
       {sure.length > 0 && (
@@ -66,6 +67,11 @@ export function SameMatchLines({ loaded }: { loaded: boolean }) {
         <Blocked key={linkId(x.link.keys)} why={x.why} keys={x.link.keys} busy={busy} onHand={(hand) => join([x.link.keys], hand)} />
       ))}
       {s.shown.length > 0 && <ShownAsOne shown={s.shown} busy={busy} fixed={s.fromHost} onApart={apart} />}
+      {apartNow.length > 0 && (
+        <button type="button" className="link" disabled={busy} data-testid="same-match-again" title={apartNow.map((g) => namesOf(g.keys)).slice(0, 5).join('\n')} onClick={() => join(apartNow.map((g) => g.keys))}>
+          {t('sameMatch.again', { count: apartNow.length })}
+        </button>
+      )}
       {rest && (
         <button type="button" className="link" disabled={busy} data-testid="same-match-by-hand" title={t('sameMatch.byHandTitle')} onClick={() => join([s.units.map((u) => u.key)])}>
           {t('sameMatch.byHand', { count: s.units.length })}
