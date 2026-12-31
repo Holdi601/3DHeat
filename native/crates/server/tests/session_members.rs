@@ -301,13 +301,20 @@ async fn a_shared_heat_ends_with_the_sharing() {
     }
     let dir = std::env::temp_dir().join(format!("heat3d-session-heat-{}", auth::token()));
     std::fs::create_dir_all(&dir).unwrap();
+    // Its heat tiles beside it, not among the user's own.
+    std::env::set_var("HEAT3D_TILE_CACHE", dir.join("tiles"));
+    std::env::set_var("HEAT3D_BRICK_CACHE", dir.join("bricks"));
     let core = Arc::new(Core::new());
-    let own = dir.join("a.parquet");
-    std::fs::copy(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vectors/build/a.parquet"), &own).unwrap();
+    let own = dir.join("c1.parquet");
+    std::fs::copy(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vectors/build/c1.parquet"), &own).unwrap();
     let ask = |x: &str| v1::HeatTileQuery { files: vec![v1::FileRef { source: Some(v1::file_ref::Source::Path(own.to_string_lossy().into())), member: String::new() }], x: x.into(), y: "y".into(), share: true, ..Default::default() };
-    let shared = |x: &str| match unframe(&core.handle(&asking(Body::HeatTileQuery(ask(x))))).unwrap().0.body {
-        Some(Body::HeatPyramid(p)) => p.key,
-        other => panic!("{other:?}"),
+    // Built beside the asking: the key comes with the finished heat.
+    let shared = |x: &str| loop {
+        match unframe(&core.handle(&asking(Body::HeatTileQuery(ask(x))))).unwrap().0.body {
+            Some(Body::HeatPyramid(p)) if !p.complete && p.error.is_empty() => std::thread::sleep(std::time::Duration::from_millis(20)),
+            Some(Body::HeatPyramid(p)) if !p.key.is_empty() => break p.key,
+            other => panic!("{other:?}"),
+        }
     };
     let (first, second) = (shared("x"), shared("z"));
     assert_ne!(first, second);
@@ -316,7 +323,6 @@ async fn a_shared_heat_ends_with_the_sharing() {
     cfg.tls = TlsMode::Off;
     cfg.host_token = Some(HOST.into());
     cfg.session.cost = Cost::TEST;
-    cfg.session.waiting_room = false;
     cfg.mount.push(("/v1".into(), heat3d_server::data_router(core.clone(), Some(auth::token()), false)));
     let running = start(cfg).await.unwrap();
     let addr = running.addr;
@@ -327,6 +333,12 @@ async fn a_shared_heat_ends_with_the_sharing() {
     let mut host = open(addr, "host", true).await;
     hear(&mut host, "the host's welcome", welcome).await;
     let mut guest = open(addr, "guest", false).await;
+    let waits = hear(&mut host, "somebody waiting", |b| match b {
+        server_msg::Body::WaitingList(l) => l.waiting.first().map(|w| w.id),
+        _ => None,
+    })
+    .await;
+    say(&mut host, 5, client_msg::Body::Admin(AdminAction { kind: AdminKind::Admit as i32, target: waits, role: Role::Viewer as i32, ..Default::default() })).await;
     let mine = format!("Authorization: Bearer {}\r\n", hear(&mut guest, "the guest's welcome", welcome).await.resume);
     // What a member is told of a heat: 'heat', or the refusal's words. A header of its own changes nothing.
     let told = |key: String| {
