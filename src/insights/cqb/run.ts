@@ -12,6 +12,7 @@ import { copyRows } from '../../data/packed';
 import type { AttributeColumn, Dataset } from '../../state/types';
 import type { CompareScope } from '../../volumes/compare';
 import { chunkAt, COMPARE_CHUNK, prepareCompare } from '../../volumes/compareRun';
+import { part, type Bag } from '../core/bag';
 import { buyScore } from './buy';
 import { feedRows, type CqbChunk, type CqbMeta } from './feed';
 import { finishCqb, type CqbMetrics, type CqbNames } from './finish';
@@ -21,7 +22,7 @@ const IN_FLIGHT = 3;
 /** Rows a chunk to the worker, one a turn: copied between two frames. */
 const CHUNK = 1 << 16;
 const OTHER = ['other', 'victim', 'killer', 'attacker', 'target'];
-const PLACE = /^(place|area|callout|zone|room|location|place.?name)$/i;
+export const PLACE = /^(place|area|callout|zone|room|location|place.?name)$/i;
 const WEAPON = /^(weapon|weapon.?name)$/i;
 const FLASHED = ['state_flashed', 'flashed', 'blind'];
 
@@ -123,9 +124,12 @@ function syncWalk(ds: Dataset, scope: CompareScope, flags: boolean): Done {
   return { metrics: named(finishCqb(w, p.names), ds) };
 }
 
-/** In a worker; undefined when the data cannot carry it or the analysis fails (it never costs the report). */
-export function walkCqb(p: CqbPrep | null, ds: Dataset, signal?: AbortSignal): Promise<CqbMetrics | undefined> {
-  return walkInWorker(p, 0, signal).then((d) => named(d.metrics, ds));
+/**
+ * In a worker; undefined when the data cannot carry it or the analysis fails (it never costs the report).
+ * `counted`: the walk done already, over rows that are not here (`insights/core/run.ts`).
+ */
+export function walkCqb(p: CqbPrep | null, ds: Dataset, signal?: AbortSignal, counted?: Promise<Bag>): Promise<CqbMetrics | undefined> {
+  return walkInWorker(p, 0, signal, counted).then((d) => named(d.metrics, ds));
 }
 
 /** Each row's situation bits, in a worker; null where the data cannot carry them. */
@@ -134,7 +138,7 @@ export function runCqbFlags(ds: Dataset, scope: CompareScope, signal?: AbortSign
 }
 
 /** `rows`: the dataset's, for each row's situation; 0 for the measures. */
-function walkInWorker(p: CqbPrep | null, rows: number, signal?: AbortSignal): Promise<Done> {
+function walkInWorker(p: CqbPrep | null, rows: number, signal?: AbortSignal, counted?: Promise<Bag>): Promise<Done> {
   if (!p) return Promise.resolve({});
   return new Promise((resolveP) => {
     const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
@@ -171,6 +175,14 @@ function walkInWorker(p: CqbPrep | null, rows: number, signal?: AbortSignal): Pr
     };
     if (signal?.aborted) return end();
     worker.postMessage({ type: 'start', meta: p.meta, rows });
-    pump();
+    if (!counted) return pump();
+    next = p.cmp.hi;
+    counted.then((all) => {
+      if (over) return;
+      const { yaw, cols: k } = p;
+      const bag = part(all, ['cqb.']);
+      inFlight++;
+      worker.postMessage({ type: 'counted', bag, has: { yaw: !!yaw, place: !!k.place, won: !!k.won, buy: !!k.buy, flashed: !!k.flashed } }, [bag.bytes]);
+    }, () => end());
   });
 }

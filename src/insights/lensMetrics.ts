@@ -215,7 +215,7 @@ export interface LensMetrics {
   behaviour?: BehaviourMetrics;
 }
 
-class Grow {
+export class Grow {
   a: Float64Array;
   n = 0;
   constructor(cap = 1024) {
@@ -256,7 +256,7 @@ function groupOf(k: number): Group {
 }
 
 /** Values by group, for medians at the end. */
-class ByGroup {
+export class ByGroup {
   g = GROUPS.map(() => new Grow(64));
   push(group: Group, v: number) {
     if (v === v && Number.isFinite(v)) this.g[group].push(v);

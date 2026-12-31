@@ -5,14 +5,18 @@
 
 import type { ModelLevel } from '../../render/level';
 import type { CompareScope } from '../../volumes/compare';
-import { searchSteps, storySteps, type SearchPlace, type SearchProgress, type StoryPick } from '../run';
+import { searchSteps, storySteps, type Counted, type SearchPlace, type SearchProgress, type StoryPick } from '../run';
+import type { Bag } from '../core/bag';
+import type { CountPlan, DuelPlan } from '../core/plan';
 import type { InsightReport } from '../types';
 import { toldFromFew } from './quick';
 import { Missing, Receiver, type ParcelPart, type Which } from './parcel';
 
-export type ToSearch = ParcelPart | { type: 'search'; of: Which; scope: CompareScope; pick?: StoryPick; level: number } | { type: 'here'; of: Which; column: string };
+export type ToSearch = ParcelPart | { type: 'search'; of: Which; scope: CompareScope; pick?: StoryPick; level: number; counted?: boolean } | { type: 'here'; of: Which; column: string } | { type: 'counting'; fraction: number } | { type: 'counted'; bag: Bag } | { type: 'near' };
 export type FromSearch =
   | { type: 'need'; of: Which; column: string }
+  | { type: 'count'; plan: CountPlan }
+  | { type: 'around'; plan: DuelPlan }
   | { type: 'progress'; progress: SearchProgress }
   | { type: 'partial'; report: InsightReport }
   | { type: 'done'; report: InsightReport }
@@ -81,6 +85,22 @@ async function quick(m: Extract<ToSearch, { type: 'search' }>): Promise<void> {
   }
 }
 
+/** What the page asks the app's core for (`../core/run.ts`). */
+const asked: { counting?: (fraction: number) => void; counted?: (b: Bag) => void; near?: () => void } = {};
+const CORE: Counted = {
+  count: (plan, onProgress) =>
+    new Promise((r) => {
+      asked.counting = onProgress;
+      asked.counted = r;
+      post({ type: 'count', plan });
+    }),
+  near: (plan) =>
+    new Promise((r) => {
+      asked.near = () => r(box.sets.near!);
+      post({ type: 'around', plan });
+    }),
+};
+
 async function search(m: Extract<ToSearch, { type: 'search' }>): Promise<void> {
   const vertices = m.level >= 0 ? (box.array(m.level) as Float32Array) : null;
   const level = vertices ? ({ kind: 'model', vertices } as unknown as ModelLevel) : null;
@@ -97,6 +117,7 @@ async function search(m: Extract<ToSearch, { type: 'search' }>): Promise<void> {
           post({ type: 'partial', report: r });
         },
         early: () => early?.insights ?? [],
+        counted: m.counted ? CORE : undefined,
       },
       HERE,
     );
@@ -114,5 +135,8 @@ self.onmessage = (e: MessageEvent<ToSearch>) => {
     const list = waiting.get(key) ?? [];
     waiting.delete(key);
     for (const go of list) go();
-  } else box.take(m);
+  } else if (m.type === 'counting') asked.counting?.(m.fraction);
+  else if (m.type === 'counted') asked.counted?.(m.bag);
+  else if (m.type === 'near') asked.near?.();
+  else box.take(m);
 };

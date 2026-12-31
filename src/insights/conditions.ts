@@ -79,8 +79,8 @@ const LEAST_NEAR = 10;
 const AHEAD = [/^(hero.?)?level$/i, /^(souls|net.?worth|total.?gold|xp|experience|equip(ment)?.?value|equip|loadout.?value)$/i];
 const DISTANCE = /^(launch|shot|hit|fire)?.?(distance|range|dist)(.?m)?$/i;
 /** Events in which someone uses something of theirs, and the columns that name it. */
-const USE = /^(ability|ability_?use|abilityused|skill|cast|item|item_?use|gadget_?deploy|utility|throw|thrown|deploy)$/i;
-const USED = [/^(item|ability|gadget.?type|gadget|utility)$/i, /^(text|detail|weapon|name)$/i];
+export const USE = /^(ability|ability_?use|abilityused|skill|cast|item|item_?use|gadget_?deploy|utility|throw|thrown|deploy)$/i;
+export const USED = [/^(item|ability|gadget.?type|gadget|utility)$/i, /^(text|detail|weapon|name)$/i];
 /** Something big taken: a tower, a point, a planted bomb. */
 export const OBJECTIVE =
   /^(capture|captured|plant|planted|(tower|roshan|objective|mid.?boss|boss|dragon|baron|barracks|inhibitor|turret|building|tormentor|walker|guardian)_?(kill|killed|taken|captured|destroyed))$/i;
@@ -535,7 +535,7 @@ export function* conditionSteps(inp: ConditionsInput): Generator<void, { insight
       const still = canon('position');
       const idle: number[] = [];
       for (let r = 0, step = Math.max(1, Math.floor(ds.count / 20_000)); r < ds.count; r += step) if (kindOf(r) === still) idle.push(r);
-      const carried = (a: AttributeColumn) => idle.filter((r) => a.categories![cell(a, r)]?.trim()).length > 0.05 * idle.length;
+      const carried = (a: AttributeColumn) => (ds.whole ? ds.whole.filled[a.name] > 0.05 : idle.filter((r) => a.categories![cell(a, r)]?.trim()).length > 0.05 * idle.length);
       const col = USED.map((re) => ds.attrs.find((a) => a.categories && a !== raw && re.test(a.name.trim()) && namesOn(a, uses) >= 2 && !carried(a))).find(Boolean);
       if (col) {
         const label = (r: number) => cell(col, r);
@@ -705,7 +705,7 @@ export function armsIn(arm: AttributeColumn, rows: Iterable<number>): Set<string
 }
 
 const ROUND = /^round(.?(number|no|index))?$/i;
-const SITE = /^(bomb.?site|site|plant.?site)$/i;
+export const SITE = /^(bomb.?site|site|plant.?site)$/i;
 export const PICK = /^(hero|champion|agent|operator|legend)$/i;
 const MIN_ROUNDS = 12;
 
@@ -739,10 +739,11 @@ export function* roundsOf(ds: Dataset, matchOf: (r: number) => number, won: Attr
     }
     const g = last!;
     const s = g.won.get(tm) ?? g.won.set(tm, [0, 0]).get(tm)!;
-    s[0] += w;
-    s[1]++;
+    const n = ds.whole ? ds.whole.weight[r] : 1;
+    s[0] += w * n;
+    s[1] += n;
     const place = siteOf ? siteOf(r) : -1;
-    if (siteOf && site!.categories![place]?.trim()) g.site.set(place, (g.site.get(place) ?? 0) + 1);
+    if (siteOf && site!.categories![place]?.trim()) g.site.set(place, (g.site.get(place) ?? 0) + n);
     const hero = pickOf ? pickOf(r) : -1;
     if (pickOf && pick!.categories![hero]?.trim() && !g.picks.has(ds.personId![r])) g.picks.set(ds.personId![r], [tm, hero]);
   }

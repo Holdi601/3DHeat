@@ -742,6 +742,16 @@ impl Dataset {
         Ok(())
     }
 
+    /// `f` on a column's values as they are kept, a packed one not made whole; None when there is no such column.
+    /// One left in the files is read first.
+    pub(crate) fn with_kept<R>(&self, name: &str, f: impl FnOnce(std::result::Result<View<'_>, &crate::packed::Kept>) -> R) -> Result<Option<R>> {
+        self.ensure_column(name)?;
+        Ok(self.columns.read().unwrap().get(name).map(|s| match s {
+            Stored::Packed(k) => f(Err(k)),
+            s => f(Ok(s.view())),
+        }))
+    }
+
     /// The column now lives in `mem` (the viewer took it whole): the core reads it there.
     pub fn adopt_shared(&self, name: &str, mem: Arc<dyn SharedMemory>) {
         let mut cols = self.columns.write().unwrap();

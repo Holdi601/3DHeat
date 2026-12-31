@@ -23,9 +23,12 @@ import { cell, rowReader } from '../data/packed';
 /** More teams than this are names that change from match to match, not sides. */
 const MAX_SIDES = 4;
 const SIDE_NAME = /^(t|ct|terrorists?|counter.?terrorists?|attack\w*|defen\w*)$/i;
-const SIDE_COLUMN = /^side$/i;
-const TEAM_COLUMN = /^(team|team.?name|clan)$/i;
-const ROUND_COLUMN = /^round(.?(number|no|index))?$/i;
+export const SIDE_COLUMN = /^side$/i;
+export const TEAM_COLUMN = /^(team|team.?name|clan)$/i;
+export const ROUND_COLUMN = /^round(.?(number|no|index))?$/i;
+/** A column that names the sides the data numbers. */
+export const SIDE_NAMES = /^(team|side|faction).?name$/i;
+export const MAP_COLUMN = /^map(.?name)?$/i;
 export const ROUND_TIME = /^round.?time$/i;
 const FILE_NAME = /^([^_/\\]+)_[^_]+_[^_]+_[^_]+/;
 const STEP = 1 << 18;
@@ -71,7 +74,7 @@ function* withTeams(ds: Dataset, col: AttributeColumn): Generator<void, Dataset,
 export function* sideNames(ds: Dataset): Generator<void, Map<string, string>, void> {
   const out = new Map<string, string>();
   if (!ds.teamId || !named(ds.teamLabels).length || !named(ds.teamLabels).every((l) => /^-?\d+$/.test(l.trim()))) return out;
-  const col = ds.attrs.find((a) => a.categories && /^(team|side|faction).?name$/i.test(a.name.trim()) && named(a.categories).length >= 2);
+  const col = ds.attrs.find((a) => a.categories && SIDE_NAMES.test(a.name.trim()) && named(a.categories).length >= 2);
   if (!col) return out;
   const read = rowReader(col);
   const seen = ds.teamLabels.map(() => new Set<string>());
@@ -103,7 +106,7 @@ export function* teamsView(ds: Dataset): Generator<void, Dataset, void> {
 
 /** The match column's label of a row's map, where the rows name it, is another on many rows. */
 function* severalMaps(ds: Dataset): Generator<void, boolean, void> {
-  const map = ds.attrs.find((c) => c.categories && c.categories.length > 1 && /^map(.?name)?$/i.test(c.name.trim()));
+  const map = ds.attrs.find((c) => c.categories && c.categories.length > 1 && MAP_COLUMN.test(c.name.trim()));
   // Else by the files' names, where they are the program's own (MAP_MODE_TYPE_MatchId).
   const file = map ? undefined : ds.attrs.find((c) => c.name === SOURCE_COLUMN && c.categories && c.categories.every((l) => !l.trim() || FILE_NAME.test(l)));
   const a = map ?? file;
@@ -111,8 +114,8 @@ function* severalMaps(ds: Dataset): Generator<void, boolean, void> {
   const maps = [...new Set(a.categories!.map((l) => (file ? (FILE_NAME.exec(l)?.[1] ?? '') : l.trim())))];
   const mapOf = a.categories!.map((l) => maps.indexOf(file ? (FILE_NAME.exec(l)?.[1] ?? '') : l.trim()));
   const n = new Float64Array(maps.length);
-  const step = Math.max(1, Math.floor(ds.count / 200_000));
-  for (let r = 0; r < ds.count; r += step) n[mapOf[cell(a, r)]]++;
+  const step = ds.whole ? 1 : Math.max(1, Math.floor(ds.count / 200_000));
+  for (let r = 0; r < ds.count; r += step) n[mapOf[cell(a, r)]] += ds.whole ? ds.whole.weight[r] : 1;
   yield;
   const all = n.reduce((x, y, i) => x + (maps[i] ? y : 0), 0);
   return all > 0 && Math.max(...n.map((v, i) => (maps[i] ? v : 0))) < 0.9 * all;

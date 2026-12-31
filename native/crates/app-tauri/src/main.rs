@@ -257,6 +257,8 @@ fn main() {
     report_kit::offer_after_failed_starts();
     window_layer::prepare();
     let core = Arc::new(Core::new());
+    // A search of a whole load gives way to a game.
+    core.searches.wait_while(|| heat3d_library::sys::a_game_runs(&heat3d_library::data_dir()));
     let scheme_core = core.clone();
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())

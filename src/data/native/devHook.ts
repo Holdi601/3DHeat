@@ -11,6 +11,8 @@
  *   play(on)                the timeline playing or not
  *   parity(files, mapping)  the same load built by the core and by the page, every column compared
  *   budget(gpu?)            the budgets, the live reading and the rows on the GPU; with `gpu`, that GPU budget chosen
+ *   insights(stopMs?)       "Find what stands out" over the loaded rows, as its button runs it, stopped after `stopMs`;
+ *                           for `native/tools/probe-native-search.mjs`
  *   store()                 the app's state store, for probes that set a view up (`native/tools/probe-native-viewport.mjs`)
  *   replayStore()           the replay's store (ranges, labels), for the same
  *   units()                 the loaded data's units (key, vehicles, tracks, spans), for a probe to follow one
@@ -151,6 +153,22 @@ export function installNativeHook(): void {
         residentRows: l?.residentRows ?? 0,
         droppedRows: l?.droppedRows ?? 0,
       };
+    },
+
+    async insights(stopMs?: number) {
+      const [{ runInsights }, { useStore }, { FULL_SCOPE }] = await Promise.all([import('../../insights/run'), import('../../state/store'), import('../../volumes/stats')]);
+      const { dataset, level } = useStore.getState();
+      if (!dataset) return null;
+      const steps = async () => (await hook.hello()).served.search ?? 0;
+      const from = await steps();
+      const stop = new AbortController();
+      if (stopMs !== undefined) setTimeout(() => stop.abort(), stopMs);
+      const t0 = performance.now();
+      let first = 0;
+      const pick = { filters: [], session: -1 };
+      const report = await runInsights(dataset, FULL_SCOPE, level, { pick, signal: stop.signal, onPartial: () => (first ||= performance.now() - t0) }).catch((e: Error) => e.name);
+      const ms = performance.now() - t0;
+      return { report, ms, first, coreSteps: (await steps()) - from, pageRows: dataset.count, rows: dataset.native?.rows ?? dataset.count };
     },
 
     async store() {

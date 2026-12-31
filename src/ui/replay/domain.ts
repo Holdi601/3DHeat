@@ -59,6 +59,9 @@ const WOWS_SHIP = /^P[A-Z]S[ABCDSX]\d{3}/;
  */
 const ON_FOOT = /^(operator|agent|hero|champion|pawn|cashSpentTotal|money|equipment|buy|headshot|subject_side)$/i;
 
+/** Whether a track nothing is said of is told by its speed (`bySpeed`): not where only people on foot are. */
+export const toldBySpeed = (d: Dataset): boolean => !d.entitySize && !d.attrs.some((a) => ON_FOOT.test(a.name.trim()));
+
 const domains = new WeakMap<Dataset, Map<number, Domain>>();
 
 /** A track's domain: what the data says it is, else what its speed says; air where neither does. */
@@ -88,7 +91,7 @@ export function domainOf(d: Dataset, person: number): Domain {
   }
   // A shooter's or a MOBA's table names no kind: its people walk (an operator's card showed Mach and G). The size of
   // one player in the data's units (`entitySize`) is a shooter's too, as the figures take it (`objectType.ts`).
-  if (!out && (d.entitySize || d.attrs.some((a) => ON_FOOT.test(a.name.trim())))) return 'person';
+  if (!out && !toldBySpeed(d)) return 'person';
   // Nothing says (yet: a column may still be loading): by its speed, not kept here, so a later answer counts.
   if (!out) return bySpeed(d, person) ?? 'air';
   m.set(person, out);
@@ -105,6 +108,8 @@ const SPEED_SPAN = 0.5;
  * stays under 40 m/s on hills drives. Nine in ten steps count: a respawn across the map is no flight.
  */
 function bySpeed(d: Dataset, person: number): Domain | null {
+  // Told from every row already, where these are a few of them.
+  if (d.whole) return ([null, 'air', 'person', 'ground'] as const)[d.whole.pace?.[person] ?? 0];
   let m = speeds.get(d);
   if (!m) speeds.set(d, (m = new Map()));
   const had = m.get(person);

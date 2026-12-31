@@ -19,7 +19,7 @@ import { rowShown } from '../volumes/compare';
 import type { FilterSpec } from '../state/types';
 import { matchesOf, pickedMatches, type MatchEntry } from '../match/matches';
 import { storySteps as matchStory, type StoryResult } from './story';
-import { conditionSteps } from './conditions';
+import { conditionSteps, MIN_DUELS } from './conditions';
 import { rowMatch, validateSteps } from './validate';
 import { fightSteps, type FightTable } from './fights';
 import type { InsightNames } from './detectors';
@@ -29,6 +29,10 @@ import { createLensJob, safeFinishLens, stepLens, stepLensLevel, type LensOption
 import type { Insight, InsightReport } from './types';
 import { insightView, sideNames, teamsView, type InsightView } from './view';
 import { cqbSync, prepareCqb, walkCqb } from './cqb/run';
+import { BagReader, part, type Bag } from './core/bag';
+import { coreCounts } from './core/few';
+import { openCore } from './core/transport';
+import { countPlan, duelPlan, type CountPlan, type DuelPlan } from './core/plan';
 import { searchAway } from './away/run';
 import type { BehaviourMetrics } from './behaviour/types';
 import { mergeOutcome } from './outcomeInsights';
@@ -126,7 +130,7 @@ function* prepare(from: Dataset, sc: CompareScope, level: Level | null): Generat
     },
     info: {
       name: ds.name,
-      rows: ds.count,
+      rows: ds.whole?.rows ?? ds.count,
       hasLevel: !!model,
       upm: unitsPerMetre(ds),
       sessionUnit: view.unit,
@@ -258,9 +262,11 @@ function* shownRows(p: Prep): Generator<void, Uint8Array | null, void> {
   const narrowed = sc.filters.length > 0 || sc.session >= 0 || (sc.groupShown && sc.groupShown.some((v) => v === 0));
   if (!narrowed) return null;
   const out = new Uint8Array(p.ds.count);
+  // Only what a filter reads.
+  const cmp = { ...p.cmp, meta: { ...p.cmp.meta, values: [] } };
   for (let lo = p.cmp.lo; lo < p.cmp.hi; lo += STEP_ROWS) {
     const n = Math.min(STEP_ROWS, p.cmp.hi - lo);
-    const c = chunkAt(p.cmp, lo, n).chunk;
+    const c = chunkAt(cmp, lo, n).chunk;
     for (let j = 0; j < n; j++) if (rowShown(sc, c, j)) out[lo + j] = 1;
     yield;
   }
@@ -354,7 +360,7 @@ const gridOf = (p: Prep): InsightReport['grid'] => {
 /** A report without findings, for a list that fills before the detectors are done. */
 function blank(p: Prep): InsightReport {
   const rep = finishInsights(createInsightJob(p.meta, p.scope), p.names, p.info, undefined, null);
-  rep.dataset.shownRows = p.ds.count;
+  rep.dataset.shownRows = p.info.rows;
   rep.dataset.matches = Math.max(1, matchesOf(p.from).entries.length);
   rep.insights = [];
   rep.detectors = [];
@@ -473,6 +479,8 @@ export interface SearchProgress {
   all: number;
   /** Matches read, in the part that goes match by match. */
   matches?: { done: number; of: number };
+  /** It stands still until a game that runs is closed (the app's core, `core/transport.ts`). */
+  waiting?: boolean;
 }
 
 /** Each part's share of the whole, about. */
@@ -486,6 +494,15 @@ export interface RunOptions {
   pick?: StoryPick;
   /** Findings of the match story there already (`away/quick.ts`), shown until it is told from all rows. */
   early?: () => Insight[];
+  counted?: Counted;
+}
+
+/** Where the data given is a few rows picked out of many (`Dataset.whole`, `core/run.ts`): what only all of them can say. */
+export interface Counted {
+  /** The states of every count over all of them (`core/restore.ts`). */
+  count(plan: CountPlan, onProgress: (fraction: number) => void): Promise<Bag>;
+  /** The few rows again, with those that say how each fight's two sides stood. */
+  near(plan: DuelPlan): Promise<Dataset>;
 }
 
 /** Where the search's steps run: between the page's frames, or in a thread of its own (`away/worker.ts`). */
@@ -499,11 +516,26 @@ const PAGE: SearchPlace = { run: (make) => inFrames(make()) };
 
 /**
  * The search. In a thread of its own, which has a copy of the columns it reads (`away/run.ts`): the page only copies
- * them over. Where that thread cannot start or has no memory for them, the same steps run between the page's
+ * them over, or in the app has the core count them (`core/`). Where that thread cannot start or has no memory for them, the same steps run between the page's
  * frames. Rejects with an AbortError at once when `signal` is aborted.
  */
 export async function runInsights(ds: Dataset, scope: CompareScope, level: Level | null, opts: RunOptions = {}): Promise<InsightReport> {
   if (typeof Worker === 'undefined') return searchSteps(ds, scope, level, opts, PAGE);
+  // The app's core holds every row: it counts, and the page's copy, which may be a share of them, is not read.
+  if (coreCounts(ds))
+    try {
+      let last: SearchProgress = { part: 'read', fraction: 0, all: 0 };
+      let waiting = false;
+      const onProgress = (p: SearchProgress) => opts.onProgress?.({ ...(last = p), waiting });
+      const core = await openCore(ds, (now) => {
+        waiting = now;
+        onProgress(last);
+      });
+      return warned(await searchAway(ds, scope, level, { ...opts, onProgress }, core));
+    } catch (e) {
+      if ((e as Error).name === 'AbortError' || opts.signal?.aborted) throw e;
+      console.warn('insights: counting on the page instead of in the core', e);
+    }
   try {
     return warned(await searchAway(ds, scope, level, opts));
   } catch (e) {
@@ -554,15 +586,26 @@ export async function searchSteps(ds: Dataset, scope: CompareScope, level: Level
         yield;
       }
     });
+  /** The same with the rows around the fights. */
+  const around = async (p: Prep, told: Told, counted: Counted): Promise<[Prep, Told]> => {
+    const near = await counted.near(duelPlan(p.from, told.story.duels, told.matches));
+    const q = await run(() => prepare(near, scope, null));
+    return [q, { ...told, ds: await run(function* () {
+      q.shown = yield* shownRows(q);
+      return yield* toldOf(q);
+    }) }];
+  };
   try {
     check();
     progress('read', 0);
     const p = await run(() => prepare(ds, scope, level));
     await run(() => readFights(p));
     // The columns the workers are fed from, before the first chunk is asked for in between.
-    await run(function* () {
-      if (p.cmp.hi > p.cmp.lo) chunk(p, p.cmp.lo, 1);
-    });
+    const { counted } = opts;
+    if (!counted)
+      await run(function* () {
+        if (p.cmp.hi > p.cmp.lo) chunk(p, p.cmp.lo, 1);
+      });
     const cqbPrep = await run(function* () {
       return prepareCqb(p.ds, p.scope);
     });
@@ -578,7 +621,13 @@ export async function searchSteps(ds: Dataset, scope: CompareScope, level: Level
       f.grid = await run(() => checked(p, p.ds, matches, rep.insights));
       f.rep = rep;
     };
-    const fed = feedWorkers(p, signal, (v) => progress('places', v));
+    let bag: Promise<Bag> | undefined;
+    if (counted) {
+      const plan = countPlan({ from: p.from, ds: p.ds, sideColumn: p.view.sideColumn, meta: p.meta, scope: p.scope, lens: p.lens, shooter: p.shooterCol?.name ?? null, bcols: p.bcols, cqb: cqbPrep });
+      if (!plan) throw new Error('a filter that is no column');
+      bag = counted.count(plan, (v) => progress('places', 0.9 * v));
+    }
+    const fed = feedWorkers(p, signal, (v) => progress('places', v), bag);
     const places = fed.places.then(async (r) => {
       check();
       const rep = resolve(r, p.view);
@@ -588,7 +637,7 @@ export async function searchSteps(ds: Dataset, scope: CompareScope, level: Level
       return rep;
     });
     // Close quarters and esports measures in their own worker, alongside (`cqb/run.ts`).
-    const rounds = walkCqb(cqbPrep, p.ds, signal)
+    const rounds = walkCqb(cqbPrep, p.ds, signal, bag)
       .catch(() => undefined)
       .then(async (c) => {
         const rep = await places;
@@ -609,8 +658,10 @@ export async function searchSteps(ds: Dataset, scope: CompareScope, level: Level
       const told = await run(() => tell(p, pick, (n, of) => progress('players', (0.7 * n) / of, { done: n, of })));
       f.story = { ...(await run(() => checked(p, told.ds, told.matches, told.story.insights))), said: told.story.insights.length > 0 };
       show();
-      const c = await run(() => winning(p, told));
-      f.conditions = { ...(await run(() => checked(p, told.ds, told.matches, c.insights))), run: c.run };
+      // How a fight's two sides stood, only their own rows just before it say.
+      const [q, at] = counted && told.story.duels.length >= MIN_DUELS ? await around(p, told, counted) : [p, told];
+      const c = await run(() => winning(q, at));
+      f.conditions = { ...(await run(() => checked(q, at.ds, at.matches, c.insights))), run: c.run };
       progress('players', 1);
       if (c.insights.length) show();
     })();
@@ -636,19 +687,45 @@ export async function storySteps(ds: Dataset, scope: CompareScope, opts: Pick<Ru
   return compose(p, { rep: null, grid: null, conditions: null, story }, t0);
 }
 
+/** The heights of the places in the counts, moved as the page moved the units there (`Dataset.whole.lifted`): the mean of the few rows in a cell, or of all where it has none. */
+export function liftCounts(ds: Dataset, g: InsightMeta['grid'], b: BagReader): void {
+  const by = ds.whole?.lifted;
+  if (!by) return;
+  const sum = new Float64Array(g.nx * g.nz);
+  const n = new Float64Array(g.nx * g.nz);
+  let all = 0;
+  for (let r = 0; r < ds.count; r++) {
+    const [i, j] = [Math.floor((ds.px[r] - g.x0) / g.f), Math.floor((ds.pz[r] - g.z0) / g.f)];
+    if (!(i >= 0 && j >= 0 && i < g.nx && j < g.nz)) continue;
+    sum[j * g.nx + i] += by[r];
+    n[j * g.nx + i]++;
+    all += by[r];
+  }
+  const [y, seen, killY, kills] = (['fY', 'fN', 'fKillY', 'fKills'] as const).map((k) => b.get(`pass.${k}`, 'f64'));
+  const mean = all / Math.max(1, ds.count);
+  for (let c = 0; c < sum.length; c++) {
+    const d = n[c] ? sum[c] / n[c] : mean;
+    y[c] += seen[c] * d;
+    killY[c] += kills[c] * d;
+  }
+}
+
 /** A worker's answer, or its end. */
 type Reply<T> = { type: 'ack' } | { type: 'done'; value: T };
 
 /**
  * Feeds the rows, chunk by chunk, to the detectors' worker and to the behaviour's: the same chunk to both, a few in
- * flight each. The level's vertices go first, to the detectors alone.
+ * flight each. The level's vertices go first, to the detectors alone. `counted`: no rows go, but the states of the
+ * counts over all of them.
  */
-function feedWorkers(p: Prep, signal: AbortSignal, onProgress: (fraction: number) => void): { places: Promise<InsightReport>; behaviour: Promise<BehaviourMetrics | undefined> } {
+function feedWorkers(p: Prep, signal: AbortSignal, onProgress: (fraction: number) => void, counted?: Promise<Bag>): { places: Promise<InsightReport>; behaviour: Promise<BehaviourMetrics | undefined> } {
   const lv = p.level?.vertices ?? null;
   const total = p.cmp.hi - p.cmp.lo;
   let nextLevel = 0;
   let next = p.cmp.lo;
   let queued = false;
+  let bag: Bag | null = null;
+  let there = !counted;
   /** One worker's end: what it was sent and has not read, and its answer. */
   const end = <T>(worker: Worker, name: string, finish: () => unknown) => {
     const it = { inFlight: 0, over: false, finishing: false, worker, send: (m: unknown, transfer: Transferable[] = []) => {
@@ -658,7 +735,7 @@ function feedWorkers(p: Prep, signal: AbortSignal, onProgress: (fraction: number
       if (it.over || it.finishing || it.inFlight) return;
       it.finishing = true;
       worker.postMessage(finish());
-    }, answer: null as unknown as Promise<T> };
+    }, fail: (_: unknown) => {}, answer: null as unknown as Promise<T> };
     it.answer = new Promise<T>((resolveP, reject) => {
       const close = () => {
         it.over = true;
@@ -670,6 +747,7 @@ function feedWorkers(p: Prep, signal: AbortSignal, onProgress: (fraction: number
         close();
         reject(e);
       };
+      it.fail = fail;
       const abort = () => fail(new DOMException('aborted', 'AbortError'));
       signal.addEventListener('abort', abort, { once: true });
       worker.onmessage = (e: MessageEvent<Reply<T>>) => {
@@ -698,6 +776,17 @@ function feedWorkers(p: Prep, signal: AbortSignal, onProgress: (fraction: number
       nextLevel += LEVEL_CHUNK;
     }
     if (lv && nextLevel < lv.length) return;
+    if (counted) {
+      if (bag) {
+        liftCounts(p.ds, p.meta.grid, new BagReader(bag));
+        const [a, b] = [part(bag, ['pass.', 'sess.', 'lives.', 'pairs.', 'lens.']), part(bag, ['beh.'])];
+        [bag, there] = [null, true];
+        if (!places.over) places.send({ type: 'counted', bag: a }, [a.bytes]);
+        if (!behaviour.over) behaviour.send({ type: 'counted', bag: b }, [b.bytes]);
+      }
+      if (there) for (const w of all) w.finish();
+      return;
+    }
     // One chunk a turn: a copy of a dozen columns is a few milliseconds, three in a row are a dropped frame.
     if (next < p.cmp.hi && all.every((w) => w.over || w.inFlight < IN_FLIGHT)) {
       const n = Math.min(CHUNK, p.cmp.hi - next);
@@ -719,6 +808,10 @@ function feedWorkers(p: Prep, signal: AbortSignal, onProgress: (fraction: number
   places.worker.postMessage({ type: 'start', meta: p.meta, scope: p.scope, lens: p.lens });
   behaviour.worker.postMessage({ type: 'start', meta: p.meta, scope: p.scope, lens: p.lens });
   pump();
+  counted?.then((b) => {
+    bag = b;
+    pump();
+  }, (e) => all.forEach((w) => w.fail(e)));
   // A search that is stopped leaves neither answer waited for.
   behaviour.answer.catch(() => undefined);
   places.answer.catch(() => undefined);

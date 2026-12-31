@@ -93,6 +93,11 @@ message Envelope {
     HitStoreSelect hit_store_select = 94;
     HitStoreRows hit_store_rows = 95;
     HitStoreRelease hit_store_release = 96;
+
+    Search search = 97;
+    SearchAnswer search_answer = 98;
+    SearchControl search_control = 99;
+    SearchStatus search_status = 61;
   }
 
   // Field numbers 100-199 of the body are kept for Stage 2b: sessions, members
@@ -1133,4 +1138,41 @@ message HitStoreRows {
 
 message HitStoreRelease {
   uint64 handle = 1;
+}
+
+// ---------------------------------------------------------------- the search
+
+// One step of "Find what stands out" over every row of a dataset built here
+// (`crates/search`), answered when it is done. The page keeps the rules and says
+// what each column means; the core picks and counts. It gives way to everything
+// else on the machine and waits while a game runs.
+message Search {
+  // The viewer's name for this search: `keep` opens it, the other steps go on from it.
+  string token = 1;
+  uint64 handle = 2;
+  // "keep": the few rows the page judges from. "gather": columns at those rows
+  // (`{"names", "added"}`). "duels": the rows around the fights asked about.
+  // "count": the tables over every row.
+  string step = 3;
+  // What the step is told, JSON (`src/insights/core/plan.ts`).
+  string json = 4;
+}
+
+// Arrays by name: `head` is JSON, `[name, type, first byte, count]` each.
+message SearchAnswer {
+  string head = 1;
+  Buffer data = 2;
+}
+
+// How far a search is; `stop` ends it and lets go of what it kept.
+message SearchControl {
+  string token = 1;
+  bool stop = 2;
+}
+
+message SearchStatus {
+  // Of the step under way, 0..1.
+  double fraction = 1;
+  // It waits for a game to end.
+  bool waiting = 2;
 }

@@ -11,6 +11,9 @@ import type { Dataset } from '../../state/types';
 import type { CompareScope } from '../../volumes/compare';
 import type { RunOptions } from '../run';
 import type { InsightReport } from '../types';
+import { teamMapOf } from '../../data/teamSides';
+import { Few, type CoreSearch } from '../core/few';
+import { sidesOf } from '../core/plan';
 import { Sender } from './parcel';
 import { rowsAlone, tellingRows } from './quick';
 import type { FromSearch, ToSearch } from './worker';
@@ -25,8 +28,13 @@ const READ =
 const learnt = new Set<string>();
 const CANONICAL = new Set<string>(Object.values(CANON));
 
-export async function searchAway(ds: Dataset, scope: CompareScope, level: Level | null, opts: RunOptions): Promise<InsightReport> {
+/**
+ * `core`: the app's core holds every row (`core/few.ts`). The thread then gets the few rows the findings are judged
+ * from and the core's counts over all of them, and the page's own copy, thinned or not, is not read.
+ */
+export async function searchAway(ds: Dataset, scope: CompareScope, level: Level | null, opts: RunOptions, core?: CoreSearch): Promise<InsightReport> {
   const { signal } = opts;
+  let few: Few | null = null;
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   let over = false;
   try {
@@ -52,33 +60,57 @@ export async function searchAway(ds: Dataset, scope: CompareScope, level: Level 
         else if (m.type === 'partial') opts.onPartial?.(m.report);
         else if (m.type === 'done') resolve(m.report);
         else if (m.type === 'failed') reject(new Error(m.message));
-        else {
+        else if (m.type === 'count') {
+          const map = teamMapOf(ds);
+          if (map) m.plan.columns.sides = sidesOf(map);
+          core!.count(m.plan, (fraction) => over || post({ type: 'counting', fraction })).then((bag) => over || post({ type: 'counted', bag }, [bag.bytes]), reject);
+        } else if (m.type === 'around') {
+          const f = few!;
+          f.around(m.plan)
+            .then(() => send(sender.dataset('near', f.near, (name) => f.has('near', name))))
+            .then(() => over || post({ type: 'near' }))
+            .catch(reject);
+        } else {
           learnt.add(m.column);
-          send(sender.column(m.of, m.column)).then(() => over || post({ type: 'here', of: m.of, column: m.column }), reject);
+          const there = few && m.of !== 'few' ? few.fill(m.of, [m.column]) : Promise.resolve();
+          there.then(() => send(sender.column(m.of, m.column))).then(() => over || post({ type: 'here', of: m.of, column: m.column }), reject);
         }
       };
       opts.onProgress?.({ part: 'read', fraction: 0, all: 0 });
+      const filtered = new Set(scope.filters.map((f) => f.column));
+      const wanted = (name: string) => READ.test(name.trim()) || CANONICAL.has(name) || filtered.has(name) || learnt.has(name);
+      const model = level && level.kind === 'model' && !level.stream && level.vertices.length > 0 ? level : null;
+      /** The rows to search, the level and the question. */
+      function* whole(all: Dataset, send: (name: string) => boolean): Generator<void, void, void> {
+        yield* sender.dataset('all', all, send);
+        const id = model ? yield* sender.array(model.vertices) : -1;
+        if (!over) post({ type: 'search', of: 'all', scope, pick: opts.pick, level: id, counted: !!core });
+      }
+      if (core) {
+        Few.pick(ds, core, wanted, (v) => over || opts.onProgress?.({ part: 'read', fraction: v, all: 0.2 * v }))
+          .then((f) => {
+            few = f;
+            return send(whole(f.all, (name) => f.has('all', name)));
+          })
+          .catch(reject);
+        return;
+      }
       send(
         (function* () {
-          const filtered = new Set(scope.filters.map((f) => f.column));
           const values = new Set(valueColumnsOf(ds.attrs).map((a) => a.name));
-          const wanted = (name: string) => READ.test(name.trim()) || CANONICAL.has(name) || filtered.has(name) || learnt.has(name);
           const rows = yield* tellingRows(ds);
           // Where nearly every row is one of them the whole goes over at once.
           if (rows && rows.length < ds.count / 2) {
             yield* sender.dataset('few', yield* rowsAlone(ds, rows), wanted);
             post({ type: 'search', of: 'few', scope, pick: opts.pick, level: -1 });
           }
-          yield* sender.dataset('all', ds, (name) => wanted(name) || values.has(name));
-          const model = level && level.kind === 'model' && !level.stream && level.vertices.length > 0 ? level : null;
-          const id = model ? yield* sender.array(model.vertices) : -1;
-          if (!over) post({ type: 'search', of: 'all', scope, pick: opts.pick, level: id });
+          yield* whole(ds, (name) => wanted(name) || values.has(name));
         })(),
       ).catch(reject);
-      signal?.addEventListener('abort', () => (over = true), { once: true });
     });
   } finally {
     over = true;
+    core?.close();
     worker.terminate();
   }
 }

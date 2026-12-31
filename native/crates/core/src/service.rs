@@ -95,6 +95,8 @@ pub struct Core {
     builds: Mutex<HashMap<String, Arc<Mutex<crate::blocks::Session>>>>,
     /// The vehicle-hit store (`hits.rs`), by handle: one at a time, a new one drops the others.
     hits: Mutex<HashMap<u64, crate::hits::HitStore>>,
+    /// "Find what stands out" under way (`search.rs`).
+    pub searches: crate::search::Searches,
 }
 
 /// A build of blocks nobody added to for this long is given up (a load whose page went away).
@@ -122,6 +124,7 @@ impl Core {
             tiles_shared: Mutex::new(std::collections::HashSet::new()),
             builds: Mutex::new(HashMap::new()),
             hits: Mutex::new(HashMap::new()),
+            searches: Default::default(),
         }
     }
 
@@ -230,6 +233,7 @@ impl Core {
                 self.datasets.lock().unwrap().remove(&c.handle);
                 self.built.lock().unwrap().remove(&c.handle);
                 self.chunk_sets.lock().unwrap().remove(&c.handle);
+                self.searches.closed(c.handle);
                 Body::Closed(v1::Closed {})
             }
             Body::ReadColumns(r) => self.read_columns(r, out, access)?,
@@ -329,6 +333,8 @@ impl Core {
                 let columns = (0..s.columns.len()).map(|k| out.push(&s.gather(k, page))).collect();
                 Body::HitStoreRows(v1::HitStoreRows { total: idx.len() as u64, rows: page.len() as u64, index: Some(index), columns })
             }
+            Body::Search(q) => self.searches.step(&*self.dataset(q.handle)?, &q, out)?,
+            Body::SearchControl(c) => self.searches.control(&c),
             Body::HitStoreRelease(r) => {
                 self.hits.lock().unwrap().remove(&r.handle);
                 Body::HitStoreInfo(self.hit_info(r.handle, None, 0, false))
@@ -1410,6 +1416,8 @@ fn kind_of(b: &Body) -> &'static str {
         Body::HitStoreCount(_) => "hit_store_count",
         Body::HitStoreSelect(_) => "hit_store_select",
         Body::HitStoreRelease(_) => "hit_store_release",
+        Body::Search(_) => "search",
+        Body::SearchControl(_) => "search_control",
         _ => "other",
     }
 }

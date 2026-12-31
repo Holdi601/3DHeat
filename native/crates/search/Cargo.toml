@@ -1,0 +1,16 @@
+[package]
+name = "heat3d-search"
+description = "3DHeat: counts a whole load for \"Find what stands out\", block by block"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Kept light on purpose: it compiles alone in seconds.
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+libm = "0.2"
+
+[dev-dependencies]
+flate2 = "1"

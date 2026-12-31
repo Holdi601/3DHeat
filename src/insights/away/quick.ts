@@ -17,8 +17,8 @@ import type { Insight } from '../types';
 const BLOCK = 1 << 15;
 const ALIVE = /^(alive|is_?alive)$/i;
 const HEALTH = /^(health|hp|hit_?points)$/i;
-const ROUND = /^round(.?(number|no|index|id))?$/i;
-const VEHICLE = /^vehicle(.?(short|display)?.?name)?$/i;
+export const ROUND = /^round(.?(number|no|index|id))?$/i;
+export const VEHICLE = /^vehicle(.?(short|display)?.?name)?$/i;
 
 /**
  * Findings told alike from these rows and from all: they count kills, deaths, wins and things taken. A vehicle is held

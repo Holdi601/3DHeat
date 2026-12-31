@@ -190,15 +190,16 @@ function winsOf(ds: Dataset, rows: Rows, matches: number, team: number): number 
   const sum = new Float64Array(matches * ds.teamLabels.length);
   const n = new Float64Array(matches * ds.teamLabels.length);
   // A sample of rows is enough: the column is the same on every row of a side in a match.
-  const step = Math.max(1, Math.floor(ds.count / 2_000_000));
+  const step = ds.whole ? 1 : Math.max(1, Math.floor(ds.count / 2_000_000));
   for (let r = 0; r < ds.count; r += step) {
     const v = cell(won, r);
     if (v !== 0 && v !== 1) continue;
     const m = rows.matchOf(r);
     if (m < 0) continue;
     const k = m * ds.teamLabels.length + ds.teamId[r];
-    sum[k] += v;
-    n[k]++;
+    const weight = ds.whole ? ds.whole.weight[r] : 1;
+    sum[k] += v * weight;
+    n[k] += weight;
   }
   let wins = 0;
   for (let m = 0; m < matches; m++) {
@@ -511,11 +512,12 @@ function* recountRounds(ds: Dataset, rows: Rows, c: Of<'rounds'>): Generator<voi
     if (m < 0 || (w !== 0 && w !== 1)) continue;
     const key = `${m}/${round ? cell(round, r) : 0}`;
     const s = score.get(key) ?? score.set(key, new Map()).get(key)!;
-    s.set(ds.teamId![r], (s.get(ds.teamId![r]) ?? 0) + (w ? 1 : -1));
+    const weight = ds.whole ? ds.whole.weight[r] : 1;
+    s.set(ds.teamId![r], (s.get(ds.teamId![r]) ?? 0) + (w ? weight : -weight));
     const v = cell(col, r);
     if (!col.categories![v]?.trim()) continue;
     const n = names.get(key) ?? names.set(key, new Map()).get(key)!;
-    n.set(v, (n.get(v) ?? 0) + 1);
+    n.set(v, (n.get(v) ?? 0) + weight);
     const p = picks.get(key) ?? picks.set(key, new Map()).get(key)!;
     if (!p.has(ds.personId![r])) p.set(ds.personId![r], [ds.teamId![r], v]);
   }

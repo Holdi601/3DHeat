@@ -2298,6 +2298,7 @@ dependencies = [
  "getrandom 0.4.3",
  "half",
  "heat3d-proto",
+ "heat3d-search",
  "libm",
  "memmap2",
  "parquet",
@@ -2385,6 +2386,16 @@ dependencies = [
  "seccompiler",
  "tokio",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "heat3d-search"
+version = "0.3.0"
+dependencies = [
+ "flate2",
+ "libm",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

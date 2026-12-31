@@ -194,6 +194,36 @@ export class BehaviourAcc {
     this.seed = opt.seed ?? 20261115;
   }
 
+  /** One counted elsewhere (`core/restore.ts`), to be finished here: the deaths' whereabouts are of no use any more. */
+  static counted(opt: BehaviourOptions, v: { int: (name: string) => Int32Array; float: (name: string) => Float32Array; kind: Int32Array; time: Float64Array; rounds: (RoundRec & { k: number })[]; admitted: Iterable<number>; sampled: boolean }): BehaviourAcc {
+    const acc = new BehaviourAcc(opt);
+    const put = <T extends { a: unknown; n: number }>(to: T, a: T['a'] & { length: number }) => {
+      // An empty one keeps its room: `finish` adds to it.
+      if (a.length) [to.a, to.n] = [a, a.length];
+    };
+    put(acc.tM, v.int('tM'));
+    put(acc.tTeam, v.int('tTeam'));
+    put(acc.cb, v.int('cb'));
+    put(acc.pb, v.int('pb'));
+    put(acc.eK, v.int('eK'));
+    put(acc.eB, v.int('eB'));
+    put(acc.lx, v.float('lx'));
+    put(acc.lz, v.float('lz'));
+    put(acc.px, v.float('px'));
+    put(acc.pz, v.float('pz'));
+    put(acc.eX, v.float('eX'));
+    put(acc.eZ, v.float('eZ'));
+    put(acc.eVX, v.float('eVX'));
+    put(acc.eVZ, v.float('eVZ'));
+    put(acc.vKind, v.kind);
+    put(acc.vK, v.int('vK'));
+    put(acc.vT, v.time);
+    for (const r of v.rounds) acc.rounds.set(r.k * 4096 + (r.round & 4095), r);
+    acc.admitted = new Set(v.admitted);
+    acc.sampled = v.sampled;
+    return acc;
+  }
+
   /** A new unit track in match `m`; its index is what `pos` and `event` take. */
   track(m: number, team: number): number {
     const k = this.tM.n;

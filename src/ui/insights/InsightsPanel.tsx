@@ -128,6 +128,7 @@ function Searching() {
         ))}
       </ul>
       <div className="hint">
+        {p?.waiting ? `${t('insights.waiting')} ` : ''}
         {restarted ? `${t('insights.restarted')} ` : ''}
         {found ? `${t('insights.soFar', { n: int(found) })}. ` : ''}
         {t('insights.goOn')}
@@ -143,7 +144,7 @@ function InsightsBody() {
   const engine = useEngine();
   const st = useInsights();
   const key = useAnalysisKey();
-  const share = useStore((s) => s.dataset?.native?.pageStep ?? 1);
+  const native = useStore((s) => s.dataset?.native);
   const eventsOnly = useStore((s) => !!leanOverlayOf(s.dataset));
 
   // Nothing is counted by itself. Another dataset drops the old report (`insights/search.ts`).
@@ -190,9 +191,9 @@ function InsightsBody() {
         </>
       )}
       {st.running && <Searching />}
-      {/* The desktop app's page keeps only a share of a load past its memory (`native.pageStep`): what is counted is counted from that. */}
+      {/* The desktop app's page keeps only a share of a load past its memory (`native.pageStep`). The core counts every row; where it could not, it is said. */}
       {eventsOnly && <div className="hint" data-testid="ins-events-only">{t('insights.eventsOnly')}</div>}
-      {(st.running || r) && share > 1 && <div className="hint" data-testid="ins-thinned">{t('insights.thinned', { step: int(share) })}</div>}
+      {r && !!native && native.pageStep > 1 && r.dataset.rows < native.rows && <div className="hint" data-testid="ins-thinned">{t('insights.thinned', { step: int(native.pageStep) })}</div>}
       {st.error && <div className="hint" style={{ color: 'var(--warm)' }}>{t('insights.error', { error: st.error })}</div>}
       {stale && (
         <div className="hint ins-stale" style={{ color: 'var(--warm)' }}>

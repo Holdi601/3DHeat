@@ -282,10 +282,11 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
       if (tm >= 0) {
         const by = wonBy[ri];
         const a = by.get(tm);
+        const n = d.whole ? d.whole.weight[r] : 1;
         if (a) {
-          a[0] += v;
-          a[1]++;
-        } else by.set(tm, [v, 1]);
+          a[0] += v * n;
+          a[1] += n;
+        } else by.set(tm, [v * n, n]);
       }
     }
     const kind = kinds[evData(r)];

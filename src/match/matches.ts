@@ -72,14 +72,14 @@ export function* matchesSteps(d: Dataset): Generator<void, MatchSet, void> {
   const column = matchColumn(d);
   if (d.series) {
     // The sessions of one campaign round, one after another: one match, watched whole.
-    out = { via: 'whole', entries: [{ index: 0, id: d.series.campaign, start: d.timeRange[0], end: d.timeRange[1], rows: d.count, bounds: d.bounds }] };
+    out = { via: 'whole', entries: [{ index: 0, id: d.series.campaign, start: d.timeRange[0], end: d.timeRange[1], rows: d.whole?.rows ?? d.count, bounds: d.bounds }] };
   } else if (column) {
     const a = d.attrs.find((x) => x.name === column)!;
     out = { via: 'column', column, entries: (yield* groups(d, rowReader(a), a.categories!)).filter((e) => e.id !== '') };
   } else if (d.sessionId && (d.sessionLabels.length > 1 || sessionsAreMatches(d))) {
     out = { via: 'session', entries: yield* groups(d, rowReader({ data: d.sessionId }), d.sessionLabels) };
   } else {
-    out = { via: 'whole', entries: [{ index: 0, id: d.sessionLabels[0] ?? d.name, start: d.timeRange[0], end: d.timeRange[1], rows: d.count, bounds: d.bounds }] };
+    out = { via: 'whole', entries: [{ index: 0, id: d.sessionLabels[0] ?? d.name, start: d.timeRange[0], end: d.timeRange[1], rows: d.whole?.rows ?? d.count, bounds: d.bounds }] };
   }
   // Another asker may have worked it out meanwhile: the first set stays (askers compare them by identity).
   const had = cache.get(rowsOf(d));
@@ -93,8 +93,10 @@ function* groups(d: Dataset, ids: RowRead, labels: string[]): Generator<void, Ma
   const n = labels.length;
   const start = new Float64Array(n).fill(Infinity);
   const end = new Float64Array(n).fill(-Infinity);
-  const rows = new Uint32Array(n);
-  const first = new Uint32Array(n);
+  const rows = new Float64Array(n);
+  const first = new Int32Array(n).fill(-1);
+  // A few rows picked out of many each stand for some.
+  const weight = d.whole?.weight;
   const b = new Float64Array(n * 6);
   for (let c = 0; c < n; c++) b.set([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], c * 6);
   for (let from = 0; from < d.count; from += STEP_ROWS) {
@@ -102,7 +104,8 @@ function* groups(d: Dataset, ids: RowRead, labels: string[]): Generator<void, Ma
     const to = Math.min(d.count, from + STEP_ROWS);
     for (let i = from; i < to; i++) {
       const c = ids(i);
-      if (!rows[c]++) first[c] = i;
+      if (first[c] < 0) first[c] = i;
+      rows[c] += weight ? weight[i] : 1;
       const t = d.time ? d.time[i] : 0;
       if (t < start[c]) start[c] = t;
       if (t > end[c]) end[c] = t;

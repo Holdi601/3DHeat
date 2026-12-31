@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 heat3d-proto.workspace = true
+heat3d-search.workspace = true
 prost.workspace = true
 anyhow.workspace = true
 rayon.workspace = true

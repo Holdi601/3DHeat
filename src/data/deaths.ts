@@ -53,7 +53,7 @@ export interface Deaths {
 const cache = new WeakMap<Dataset, Deaths>();
 
 /** A category label as a number: yes or no, a number written out, NaN for neither. */
-function labelValue(label: string | undefined): number {
+export function labelValue(label: string | undefined): number {
   const l = (label ?? '').trim();
   if (/^(1|true|yes|alive)$/i.test(l)) return 1;
   if (/^(0|false|no|dead)$/i.test(l)) return 0;
@@ -137,16 +137,24 @@ function byPerson(e: Deaths, of: NonNullable<Lists['of']>): void {
   e.match = match;
 }
 
+/** The columns that say who is dead, and which labels of the event column are a death and a return. */
+export function deathSigns(d: Dataset) {
+  const ev = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim())) ?? null;
+  return {
+    alive: d.attrs.find((a) => ALIVE_COLUMN.test(a.name.trim())) ?? null,
+    health: d.attrs.find((a) => a.kind === 'number' && HEALTH_COLUMN.test(a.name.trim())) ?? null,
+    round: d.attrs.find((a) => ROUND_COLUMN.test(a.name.trim())) ?? null,
+    ev,
+    death: ev ? ev.categories!.map((c) => DEATH_EVENT.test(c.trim())) : null,
+    revive: ev ? ev.categories!.map((c) => REVIVE_EVENT.test(c.trim())) : null,
+  };
+}
+
 /** The dead spans of each list of rows (a person's, or one's in one match), in time order. */
 function* spansSteps(d: Dataset, idx: Lists | null): Generator<void, Deaths, void> {
   const persons = idx ? idx.start.length - 1 : Math.max(1, d.personLabels.length);
   const none: Deaths = { start: new Int32Array(persons + 1), from: new Float64Array(0), to: new Float64Array(0), any: false };
-  const alive = d.attrs.find((a) => ALIVE_COLUMN.test(a.name.trim())) ?? null;
-  const health = d.attrs.find((a) => a.kind === 'number' && HEALTH_COLUMN.test(a.name.trim())) ?? null;
-  const round = d.attrs.find((a) => ROUND_COLUMN.test(a.name.trim())) ?? null;
-  const ev = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim())) ?? null;
-  const death = ev ? ev.categories!.map((c) => DEATH_EVENT.test(c.trim())) : null;
-  const revive = ev ? ev.categories!.map((c) => REVIVE_EVENT.test(c.trim())) : null;
+  const { alive, health, round, ev, death, revive } = deathSigns(d);
   const time = d.time;
   if (!idx || !time || (!alive && !health && !(death && death.some(Boolean)))) return none;
   const { own, ids } = positionRows(d);

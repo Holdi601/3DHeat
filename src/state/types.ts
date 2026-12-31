@@ -496,6 +496,24 @@ export interface Dataset {
    * left in the files are read there. Absent for every dataset the page built.
    */
   native?: NativeDatasetInfo;
+  /** Where these are a few rows picked out of many (`insights/core`): what is weighed by rows weighs the same. */
+  whole?: WholeRows;
+}
+
+/** What the rows left out of a dataset say (`Dataset.whole`). */
+export interface WholeRows {
+  /** How many rows there are in all. */
+  rows: number;
+  /** How many of them each row here stands for (itself and the like ones after it); 0 for one another row counts already. */
+  weight: Uint32Array;
+  /** The longest wait that is still standing somewhere (`volumes/stats.ts` `dwellCapOf`). */
+  dwellCap: number;
+  /** Per column asked about, the share of the rows of plain walking that name something in it. */
+  filled: Record<string, number>;
+  /** Per person what their speed says they are (`ui/replay/domain.ts`): 1 in the air, 2 on foot, 3 on wheels, 0 unknown. */
+  pace: Uint8Array | null;
+  /** How far each row here was moved up where the page put units on the level's ground (`groundFitRun.ts`): the counts are over the heights as recorded. */
+  lifted?: Float32Array;
 }
 
 /** A dataset the native core built and holds (`Dataset.native`). Plain data, so it clones. */

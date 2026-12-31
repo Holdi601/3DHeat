@@ -71,6 +71,7 @@
   "insights.intro": "Gibt es einen Ort, eine Zeit, eine Waffe oder einen Spieler, der wirklich anders ist als der Rest? 3DHeat sieht alles Geladene durch und sagt es dir in einfachen Sätzen, das Stärkste zuerst.",
   "insights.looking": "Sucht… {pct}",
   "insights.goOn": "Du kannst solange weiterarbeiten.",
+  "insights.waiting": "Ein Spiel läuft. Die Suche geht weiter, sobald du es schließt.",
   "insights.cancel": "Abbrechen",
   "insights.restarted": "Du hast die Filter geändert, deshalb hat die Suche neu begonnen.",
   "insights.part.read": "Matches lesen",

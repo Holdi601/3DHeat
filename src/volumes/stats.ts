@@ -261,6 +261,7 @@ function targetsOf(volumes: readonly Volume[], ds: Dataset): Target[] {
 export function dwellCapOf(ds: Dataset): number {
   const life = ds.lifetime;
   if (!life) return Infinity;
+  if (ds.whole) return ds.whole.dwellCap;
   const sample: number[] = [];
   const stride = Math.max(1, Math.floor(ds.count / 20_000));
   for (let i = 0; i < ds.count && sample.length < 20_000; i += stride) if (life[i] >= 0) sample.push(life[i]);

@@ -35,8 +35,8 @@ interface Shell {
   catalog: CatalogUnit[];
 }
 
-/** All rows, or those the story is told from (`quick.ts`). */
-export type Which = 'all' | 'few';
+/** All rows, or those the story is told from (`quick.ts`); `near`: where `all` are a few of many, with those around the fights (`core/run.ts`). */
+export type Which = 'all' | 'few' | 'near';
 
 export type ParcelPart =
   | { type: 'array'; id: number; of: TypedKind; length: number }

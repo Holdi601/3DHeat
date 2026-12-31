@@ -71,6 +71,7 @@
   "insights.intro": "Is there a place, a time, a weapon or a player that is really different from the rest? 3DHeat looks through everything loaded and tells you in plain sentences, strongest first.",
   "insights.looking": "Looking… {pct}",
   "insights.goOn": "You can go on working meanwhile.",
+  "insights.waiting": "Hi ha una partida en curs. La cerca continua quan la tanquis.",
   "insights.cancel": "Cancel",
   "insights.restarted": "You changed the filters, so the search began again.",
   "insights.part.read": "Reading the matches",

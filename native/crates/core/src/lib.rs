@@ -41,6 +41,7 @@ pub mod memory;
 pub mod packed;
 pub mod parquet;
 pub mod people;
+pub mod search;
 pub mod service;
 pub mod rowmodes;
 pub mod source;

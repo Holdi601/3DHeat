@@ -82,6 +82,9 @@ impl Kept {
             Form::Same(v) => out.fill(of(*v)),
             Form::Narrow(b) => {
                 let b = &b.get()[start..start + out.len()];
+                if out.len() <= UNPACK {
+                    return out.iter_mut().zip(b).for_each(|(o, &x)| *o = of(x as f64));
+                }
                 out.par_chunks_mut(UNPACK).zip(b.par_chunks(UNPACK)).for_each(|(o, b)| o.iter_mut().zip(b).for_each(|(o, &x)| *o = of(x as f64)));
             }
             Form::Sparse { rest, presence, elem, values } => {
@@ -94,7 +97,7 @@ impl Kept {
                     Elem::U16 => u16::from_le_bytes([v[k * 2], v[k * 2 + 1]]) as f64,
                     Elem::U8 => v[k] as f64,
                 };
-                out.par_chunks_mut(UNPACK).enumerate().for_each(|(c, o)| {
+                let part = |(c, o): (usize, &mut [T])| {
                     o.fill(of(*rest));
                     let (from, to) = (start + c * UNPACK, start + c * UNPACK + o.len());
                     for w in from / 32..to.div_ceil(32) {
@@ -108,7 +111,12 @@ impl Kept {
                             bits &= bits - 1;
                         }
                     }
-                });
+                };
+                // A few rows on the thread that asks (`search.rs`, which keeps out of the way).
+                if out.len() <= UNPACK {
+                    return part((0, out));
+                }
+                out.par_chunks_mut(UNPACK).enumerate().for_each(part);
             }
         }
     }
@@ -116,6 +124,11 @@ impl Kept {
     /// `out.len()` rows from `start` on, as float32 (the GPU's filter columns).
     pub fn floats(&self, start: usize, out: &mut [f32]) {
         self.read(start, out, |v| v as f32);
+    }
+
+    /// The same as ids.
+    pub fn ids(&self, start: usize, out: &mut [u32]) {
+        self.read(start, out, |v| v as u32);
     }
 
     /// The column with a value a row.
