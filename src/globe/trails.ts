@@ -27,9 +27,9 @@ export interface TrailLook {
   ground: boolean;
 }
 
-/** How far a thinned trail may be off the curve, metres. */
-const OFF_AIR = 1;
-const OFF_GROUND = 0.15;
+/** How far a thinned trail may be off the curve, metres: no corners can be seen in it from close behind the unit. */
+const OFF_AIR = 0.25;
+const OFF_GROUND = 0.05;
 const WAITING = 48;
 /** No piece is longer, metres: what is straight in the recording is not on the round earth (8 cm off over this). */
 const PIECE_M = 2000;

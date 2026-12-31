@@ -12,6 +12,7 @@ import { GroundShift } from './earthShots';
 import { EarthUnits, type UnitsView } from './earthUnits';
 import { ecefToGeodetic, enuBasis, geodeticToEcef, WGS84, type Vec3d } from './geodesy';
 import { onGround, PIECE_BEGINS, TRAIL_STRIDE, Trails } from './trails';
+import { firstLook } from './unitsStore';
 
 /** Made-up recordings placed like the real ones: a plane round a point (ACMI, simulators) and a DCS theatre. */
 const PLANE: GeoReference = { lat0: 47.5, lon0: 8.5, projection: 'tangent-plane', east: 'x', north: 'z', up: 'y' } as GeoReference;
@@ -206,6 +207,20 @@ describe('units on the globe', () => {
   });
 });
 
+describe('the view and a recording', () => {
+  it('goes to each recording once, also after the earth was looked at, and not back again', () => {
+    const r = (name: string, box: [number, number, number, number]) => ({ on: true, recording: { name, from: 0, to: 9, matches: [], box } });
+    const alps = r('a.acmi', [46, 7, 47, 8]);
+    expect(firstLook({ on: true, recording: null })).toBe(false);
+    expect(firstLook({ ...alps, on: false })).toBe(false);
+    expect(firstLook(alps)).toBe(true);
+    expect(firstLook(alps)).toBe(false);
+    // Another match of the same file is at the same place.
+    expect(firstLook({ on: true, recording: { ...alps.recording, from: 20, to: 40 } })).toBe(false);
+    expect(firstLook(r('b.acmi', [41, 40, 44, 43]))).toBe(true);
+  });
+});
+
 describe('trails on the globe', () => {
   const made = (d: Dataset, session = -1) => {
     const u = new EarthUnits(d, geoFrame(d)!);
@@ -217,7 +232,7 @@ describe('trails on the globe', () => {
   };
   const at = (t: Trails, i: number) => [0, 1, 2].map((k) => t.data[i * TRAIL_STRIDE + k] + t.data[i * TRAIL_STRIDE + 3 + k]);
 
-  it('follow the way flown to a metre, with far fewer points on a straight one', () => {
+  it('follow the way flown to a third of a metre, with far fewer points on a straight one', () => {
     const rows: Row[] = [];
     // Straight for two minutes, then a full circle.
     for (let i = 0; i <= 2400; i++) {
@@ -227,7 +242,7 @@ describe('trails on the globe', () => {
     }
     const d = placed(rows, PLANE);
     const { t, u, model } = made(d);
-    expect(t.count).toBeLessThan(rows.length / 10);
+    expect(t.count).toBeLessThan(rows.length / 7);
     const m = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, q: [0, 0, 0, 1] as [number, number, number, number], hasAttitude: false };
     let worst = 0;
     for (let s = 0.05; s < 239; s += 0.73) {
@@ -242,7 +257,7 @@ describe('trails on the globe', () => {
       const f = Math.max(0, Math.min(1, ((e[0] - a[0]) * ab[0] + (e[1] - a[1]) * ab[1] + (e[2] - a[2]) * ab[2]) / l2));
       worst = Math.max(worst, Math.hypot(...e.map((v, i) => v - a[i] - ab[i] * f)));
     }
-    expect(worst).toBeLessThan(1.2);
+    expect(worst).toBeLessThan(0.35);
   });
 
   it('do not join two matches, and show one match when asked', () => {

@@ -11,6 +11,7 @@
 
 import { sliceFrame, sliceLeft, slicePending } from '../data/slices';
 import { emptySample, MotionModel } from '../figures/motion';
+import { isEffectDomain } from '../figures/symbolClass';
 import { playedRange } from '../match/roundPlay';
 import { GlFigures } from '../render/webgl2/figures';
 import { advanceSpin } from '../render/spinClock';
@@ -378,6 +379,8 @@ export class UnitsLayer {
       const p = u.persons[i];
       const strong = p >= 0 && (p === s.picked || p === s.hover?.person);
       if ((!s.names && !strong) || p < 0 || !u.d.personLabels[p]) continue;
+      // A shell in the air has no name worth a sign.
+      if (!strong && u.rows[i] >= 0 && isEffectDomain(u.domain(u.rows[i]))) continue;
       const q = u.screen(f, i);
       if (!q || q.x < 0 || q.y < 0 || q.x > f.width || q.y > f.height) continue;
       near.push({ i, x: q.x / dpr, y: q.y / dpr, d: q.depth, strong });

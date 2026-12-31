@@ -15,7 +15,7 @@ import type { RaisedTops } from '../../globe/raisedTops';
 import { GlobeGl, type HeatSettings } from '../../globe/gl';
 import { packPoints } from '../../globe/heat';
 import { isGlobeFile } from '../../globe/recordingDrop';
-import { playUnits, unitsShown, useGlobeUnits } from '../../globe/unitsStore';
+import { firstLook, playUnits, unitsShown, useGlobeUnits } from '../../globe/unitsStore';
 import type { UnitLabel } from '../../globe/unitsLayer';
 import { selectTiles } from '../../globe/lod';
 import { DETAIL_ERROR, useGlobeStore } from '../../globe/store';
@@ -235,12 +235,12 @@ export function GlobeView() {
         dirty = true;
       }
     });
-    // A recording is loaded, and nobody has looked at the earth yet: the view opens over it.
-    const recording = useGlobeUnits.getState().recording;
-    if (recording && unitsShown(useGlobeUnits.getState()) && lastCamera === START_CAMERA && !useGlobeStore.getState().fly) flyToBox(recording.box);
+    // A recording not seen on the earth before: the view goes there, unless it was just sent somewhere else.
+    const { recording } = useGlobeUnits.getState();
+    if (recording && firstLook() && !(lastCamera === START_CAMERA && useGlobeStore.getState().fly)) flyToBox(recording.box);
     const unsubUnits = useGlobeUnits.subscribe((s, p) => {
-      // Other data was loaded while the globe is open.
-      if (s.recording && s.on && s.recording.name !== p.recording?.name) flyToBox(s.recording.box);
+      // Another recording was opened while the globe is open.
+      if (s.recording && s.recording !== p.recording && firstLook(s)) flyToBox(s.recording.box);
     });
     // A pending fly from before the view was there.
     const pendingFly = useGlobeStore.getState().fly;

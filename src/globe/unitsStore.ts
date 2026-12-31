@@ -94,6 +94,18 @@ useGlobeUnits.subscribe((s, p) => {
 /** Whether the recording's units are on the globe now. */
 export const unitsShown = (s: Pick<UnitsState, 'on' | 'recording'>): boolean => s.on && s.recording !== null;
 
+let flownTo = '';
+
+/** Whether the view should go to this recording now: once for each, so coming back to the tab leaves the view as it was. */
+export function firstLook(s: Pick<UnitsState, 'on' | 'recording'> = useGlobeUnits.getState()): boolean {
+  if (!unitsShown(s)) return false;
+  const r = s.recording!;
+  const key = [r.name, ...r.box].join('|');
+  if (key === flownTo) return false;
+  flownTo = key;
+  return true;
+}
+
 /** Plays or pauses; at the end it starts again. */
 export function playUnits(playing?: boolean): void {
   const s = useGlobeUnits.getState();

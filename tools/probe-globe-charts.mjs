@@ -173,7 +173,7 @@ await probe('globe-charts', { dist, out }, async ({ page, check, shot, settle, d
   await page.click('[data-usage="globe:countries"]');
   await page.locator('.globe-bar button', { hasText: 'Hidden' }).first().click();
   await settle(20_000);
-  await page.mouse.click(800, 330);
+  await page.mouse.click(900, 385);
   await page.waitForTimeout(1200);
   const france = await rows();
   check(france > 0 && france < ALL, `a country clicked on the map is counted alone (${france} rows)`);
