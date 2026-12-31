@@ -28,6 +28,7 @@ import { unitAnchorOf } from '../../notes/capture';
 import { domainAt, isVehicleField, wrongForDomain, type Domain } from './kindFields';
 import { damageCountOf, useDamageLog, useDamageUi } from '../damage/DamagePanel';
 import { useSalvoUi, useVolleyLog, volleyCountOf } from '../salvo/SalvoPanel';
+import { UnitInfluences } from '../influence/ShotInfluences';
 import { burningOn, firesSoon, type BurningOn } from '../../data/fires';
 import { burningText } from './burning';
 import { partsText } from './partsNow';
@@ -335,6 +336,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
       <div className="uc-burning" ref={burning} />
       <div className="uc-parts" ref={parts} />
       <div className="uc-killed" ref={killed} data-testid="card-killed" />
+      <UnitInfluences dataset={rowsOf(dataset)} persons={unit.persons} now={now} />
       {docks && !second && (
         <button type="button" className="uc-now" aria-expanded={nowOpen} data-usage="card:rightNow" data-testid="card-right-now" onClick={() => useShell.getState().setMore('rightNow', !nowOpen)}>
           <span className="uc-now-arrow" aria-hidden="true">{nowOpen ? '▾' : '▸'}</span>

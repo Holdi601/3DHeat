@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { Dataset } from '../../state/types';
 import { t, useLang } from '../../i18n';
-import { EMPTY_INFLUENCES, influencesOf, shotInfluences, type InfluenceSet } from '../../influence/store';
+import { activeAt, EMPTY_INFLUENCES, influencesOf, shotInfluences, type InfluenceSet } from '../../influence/store';
 import type { InfluenceSpan } from '../../influence/types';
 import { effectWord, influenceName, spanChanges } from '../../influence/words';
 import '../../influence/rows';
+import '../../influence/cs2States';
 import './influence.css';
 
 /** Seconds between two asks once every adapter has answered: a catalogue arriving later still shows. */
@@ -48,13 +49,13 @@ export function InfluenceSign({ effect }: { effect: number }) {
 }
 
 /** One line per influence (a short one repeated is one line), what hinders first. */
-function grouped(spans: readonly InfluenceSpan[]): InfluenceSpan[] {
+export function grouped(spans: readonly InfluenceSpan[]): InfluenceSpan[] {
   const seen = new Map<string, InfluenceSpan>();
   for (const s of spans) if (!seen.has(`${s.id}|${s.by}`)) seen.set(`${s.id}|${s.by}`, s);
   return [...seen.values()].sort((a, b) => a.effect - b.effect);
 }
 
-function Line({ s }: { s: InfluenceSpan }) {
+export function InfluenceLine({ s }: { s: InfluenceSpan }) {
   const kind = s.kind ? t(`influence.kind.${s.kind}`) : '';
   return (
     <li className="infl-line" data-influence={s.id}>
@@ -90,13 +91,39 @@ export function ShotInfluences({ dataset, session, shooter, target, targetName, 
       {own.length > 0 && (
         <>
           <div className="infl-head">{t('influence.shooter')}</div>
-          <ul>{grouped(own).map((s, i) => <Line key={`${s.id}-${i}`} s={s} />)}</ul>
+          <ul>{grouped(own).map((s, i) => <InfluenceLine key={`${s.id}-${i}`} s={s} />)}</ul>
         </>
       )}
       {incoming.length > 0 && (
         <>
           <div className="infl-head">{t('influence.incomingNote', { name: targetName || t('influence.target') })}</div>
-          <ul>{grouped(incoming).map((s, i) => <Line key={`${s.id}-${i}`} s={s} />)}</ul>
+          <ul>{grouped(incoming).map((s, i) => <InfluenceLine key={`${s.id}-${i}`} s={s} />)}</ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * What is on a unit right now (the replay's playhead): its own influences and what acts on shots fired at it. Nothing
+ * shows when nothing is on, or the recording holds no influences. A unit's tracks are its own, so no session is needed.
+ */
+export function UnitInfluences({ dataset, persons, now }: { dataset: Dataset | null; persons: readonly number[]; now: number }) {
+  useLang();
+  const set = useInfluences(dataset);
+  if (!set.spans.length) return null;
+  const on = persons.flatMap((p) => (set.byPerson.get(p) ?? []).filter((s) => activeAt(s, now)));
+  if (!on.length) return null;
+  const own = on.filter((s) => s.on === 'own');
+  const incoming = on.filter((s) => s.on === 'incoming');
+  return (
+    <div className="infl-card infl-unit" data-influence-card="unit">
+      <div className="infl-title">{t('influence.now')}</div>
+      {own.length > 0 && <ul>{grouped(own).map((s, i) => <InfluenceLine key={`${s.id}-${i}`} s={s} />)}</ul>}
+      {incoming.length > 0 && (
+        <>
+          <div className="infl-head">{t('influence.onShotsAt')}</div>
+          <ul>{grouped(incoming).map((s, i) => <InfluenceLine key={`${s.id}-${i}`} s={s} />)}</ul>
         </>
       )}
     </div>

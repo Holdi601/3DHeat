@@ -150,5 +150,7 @@
   "influence.what.grip": "Haftung",
   "influence.what.weight": "Gewicht",
   "influence.what.drive": "Antrieb",
-  "influence.what.handling": "Fahrverhalten"
+  "influence.what.handling": "Fahrverhalten",
+  "influence.now": "Wirkt gerade",
+  "influence.onShotsAt": "Bei Schüssen auf diese Einheit"
 }

@@ -3,6 +3,7 @@ import { datasetOf, type Row } from '../nearmiss/fixture';
 import { influenceRowSpans } from './rows';
 import { activeAt, influencesOf, shotInfluences } from './store';
 import { registerInfluenceSource, type InfluenceSpan } from './types';
+import { cs2StateSpans } from './cs2States';
 import { changeText, influenceName, spanChanges } from './words';
 
 // Synthetic only: two ships, an upgrade that helps and hinders, a consumable, the target's concealment upgrade.
@@ -65,5 +66,22 @@ describe('influence rows', () => {
   it('runs an open span to the end', () => {
     expect(activeAt({ from: 0, to: null } as InfluenceSpan, 1e9)).toBe(true);
     expect(activeAt({ from: 10, to: 20 } as InfluenceSpan, 20)).toBe(false);
+  });
+});
+
+describe('CS2 states', () => {
+  const r = (time: number, who: string, airborne: number, duck: number, flash: number) => ({ time, who, event: 'position', airborne, duck, flash, scoped: 0, walking: 0 });
+  const d = datasetOf([r(0, 'P', 0, 0, 0), r(0.125, 'P', 1, 0, 0), r(0.25, 'P', 1, 0.8, 2), r(0.375, 'P', 0, 0.8, 0), r(0.5, 'P', 0, 0.2, 0)], { game: 'cs2' } as never);
+
+  it('makes spans where a state changed, open when still on at the end', () => {
+    const spans = cs2StateSpans(d)!;
+    const by = Object.fromEntries(spans.map((s) => [s.id, [s.from, s.to, s.effect]]));
+    expect(by.airborne).toEqual([0.125, 0.375, -1]);
+    expect(by.crouched).toEqual([0.25, 0.5, 0]);
+    expect(by.flashed).toEqual([0.25, 0.375, -1]);
+  });
+
+  it('says nothing for another game', () => {
+    expect(cs2StateSpans(datasetOf([r(0, 'P', 1, 0, 0)], { game: 'wows' } as never))).toBeNull();
   });
 });

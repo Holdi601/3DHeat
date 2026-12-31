@@ -150,5 +150,7 @@
   "influence.state.feared": "Feared",
   "influence.state.asleep": "Asleep",
   "influence.state.blind": "Blinded",
-  "influence.state.hexed": "Hexed"
+  "influence.state.hexed": "Hexed",
+  "influence.now": "Affecting it now",
+  "influence.onShotsAt": "On shots fired at it"
 }
