@@ -317,6 +317,7 @@ function adopt(a: PackAnswer): void {
     }, REFUSED_RETRY_MS);
     // Nothing to draw it as but its stand-in (no model, or none for this name): counted as such when it had one.
     if (a.error) failed.set(a.name, a.error);
+    early.delete(a.name);
     pending.delete(a.name);
     done?.();
     changed();
@@ -344,6 +345,9 @@ function adopt(a: PackAnswer): void {
   full.drawnAs = drawnAsOf(lods);
   makeResident(meshes, () => {
     adopted.set(a.name, full);
+    const moves = early.get(a.name);
+    early.delete(a.name);
+    if (moves) adoptOwnClips(moves);
     // Kept by last use within the figure budget; let go, it is asked of the worker again when drawn next.
     modelLru.add(`pack:${a.name}`, lods.reduce((s, t, i) => s + templateBytes(t, meshes[i]), 0), meshes, () => evictPack(a.name, full));
     failed.delete(a.name);
@@ -357,6 +361,12 @@ function adopt(a: PackAnswer): void {
 /** The clips every person of a pack shares, by the pack's file. */
 const libraries = new Map<string, PeopleClips>();
 
+/**
+ * Movements that came before their figure: they wait for it. A person with another item in their hands is asked for by
+ * its movements alone; let go here, they were asked for again each frame, and the item in the hands never changed.
+ */
+const early = new Map<string, PackAnswer>();
+
 /** A figure's own movements: drawn with from when its meshes are on the GPU (its poses follow, `poseStore.ts`). */
 function adoptOwnClips(a: PackAnswer): void {
   const full = adopted.get(a.name);
@@ -365,7 +375,12 @@ function adoptOwnClips(a: PackAnswer): void {
   if (!full || !(a.poses || people) || !a.meshes) {
     // Said once: it keeps its built movement.
     if (a.error) console.info(`pack figure ${a.name}: moves as built (${a.error})`);
-    if (!full) dropClips(a.name);
+    if (full) return;
+    if (a.error || !a.meshes || failed.has(a.name)) dropClips(a.name);
+    else {
+      early.set(a.name, a);
+      void load([a.name]);
+    }
     return;
   }
   const set = a.poses;
@@ -388,6 +403,7 @@ function evictPack(name: string, t: Template): void {
   if (adopted.get(name) !== t) return;
   adopted.delete(name);
   asked.delete(name);
+  early.delete(name);
   if (fines.has(name)) dropFine(name);
   fineFailed.delete(name);
   dropClips(name);

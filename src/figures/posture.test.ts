@@ -18,7 +18,7 @@ describe('posture', () => {
     expect(table.length).toBeGreaterThan(5);
     for (const l of table) {
       const [, name, holds, also] = l.split('|');
-      for (const n of [...name.matchAll(/`([^`]+)`/g), ...also.matchAll(/`([^`]+)`/g)]) expect(POSTURE_COLUMNS).toContain(n[1]);
+      for (const n of [...name.matchAll(/`([^`]+)`/g), ...also.matchAll(/`([^`]+)`/g)]) expect(POSTURE_COLUMNS).toContain(n[1].toLowerCase());
       if (name.includes('stance')) for (const w of holds.matchAll(/`([^`]+)`/g)) expect(stanceFrom(w[1])).not.toBeNull();
     }
   });

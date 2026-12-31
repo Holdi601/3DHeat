@@ -223,6 +223,8 @@ export function vehicleKey(name: string): string {
 // A person's (Siege's operators) are the body, the head and what it wears, all moved by the joints of `rig`.
 const PARTS = ['hull', 'body', 'head', 'headgear', 'aerial', 'gear', 'turret', 'gun', 'rotor'] as const;
 const PART_NAME = /^(hull|body|head|headgear|aerial|gear|turret|gun|rotor)(?:\.(\d+))?$/;
+/** A numbered piece of a thing that has no moving parts. */
+const NUMBERED_PIECE = /^(part|magazine)\d+$/;
 
 /** The order parts are packed in: unnumbered first, then by number, a turret before its gun. */
 function partRank(name: string): [number, number] {
@@ -427,13 +429,18 @@ export function figureFromModelGlb(bytes: Uint8Array, scale = 1): ModelFigure {
   const meta = root.extras ?? {};
   const lodNodes = (root.children ?? []).map((i) => g.nodes[i]).filter((n) => /^lod\d$/.test(n.name ?? '')).sort((a, b) => (a.name! < b.name! ? -1 : 1));
   if (!lodNodes.length) throw new Error('no levels of detail');
+  // A thing with no part that moves may name its pieces as it likes (Rainbow Six's weapons: part0, magazine0): all hull.
+  const pieceNames = [...new Set(lodNodes.flatMap((ln) => (ln.children ?? []).map((i) => g.nodes[i]).filter((n) => n.mesh !== undefined).map((n) => n.name ?? '')))];
+  const plain = pieceNames.length > 0 && pieceNames.every((n) => NUMBERED_PIECE.test(n));
+  const partOf = (name: string) => (!plain ? name : pieceNames.indexOf(name) ? `hull.${pieceNames.indexOf(name)}` : 'hull');
   const lods = lodNodes.map((ln) => {
     const parts = new Map<string, { prims: Prim[]; extras?: Record<string, unknown> }>();
     for (const ci of ln.children ?? []) {
       const n = g.nodes[ci];
-      if (n.mesh === undefined || !PART_NAME.test(n.name ?? '')) continue;
+      const name = partOf(n.name ?? '');
+      if (n.mesh === undefined || !PART_NAME.test(name)) continue;
       const prims = primsOf(g, bin, n.mesh);
-      if (prims.length) parts.set(n.name!, { prims, extras: n.extras });
+      if (prims.length) parts.set(name, { prims, extras: n.extras });
     }
     return parts;
   });

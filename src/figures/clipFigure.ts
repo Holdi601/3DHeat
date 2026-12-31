@@ -53,14 +53,14 @@ function trs(q: ArrayLike<number>, t: ArrayLike<number>, s: ArrayLike<number>): 
   );
 }
 
-/** The inverse of a 3x4; null where it has none. */
-function inverse(m: ArrayLike<number>): M4 | null {
+/** The inverse of a 3x4; null where it has none (its volume under `flat`). */
+function inverse(m: ArrayLike<number>, flat = 1e-9): M4 | null {
   const [a, b, c, , d, e, f, , g, h, i] = Array.from(m);
   const A = e * i - f * h;
   const B = f * g - d * i;
   const C = d * h - e * g;
   const det = a * A + b * B + c * C;
-  if (Math.abs(det) < 1e-9) return null;
+  if (Math.abs(det) < flat) return null;
   const k = 1 / det;
   const o = Float64Array.of(A * k, (c * h - b * i) * k, (b * f - c * e) * k, 0, B * k, (a * i - c * g) * k, (c * d - a * f) * k, 0, C * k, (b * g - a * h) * k, (a * e - b * d) * k, 0);
   for (let r = 0; r < 3; r++) o[r * 4 + 3] = -(o[r * 4] * m[3] + o[r * 4 + 1] * m[7] + o[r * 4 + 2] * m[11]);
@@ -174,10 +174,83 @@ export function readSkeleton(bytes: Uint8Array, scale = 1): ModelSkeleton | null
   };
 }
 
+/**
+ * What each joint hangs on, for the poses: its own parent, but a joint that no clip moves, itself or through one above
+ * it, hangs on the body its vertices are sewn to. Games work out cloth as they run, so a coat's joints stand beside the
+ * skeleton and no clip has them: left alone, the coat stays behind while the body walks away from it. From seam to hem,
+ * each one takes the joint the way through the shared vertices is shortest to; a piece sewn to nothing hangs in one
+ * from the joint its top is nearest to.
+ */
+export function hangsOn(m: ModelSkeleton, clips: readonly Clip[]): number[] {
+  const { names, parent, inverseBind } = m.skeleton;
+  const { j, w, n } = m.points;
+  const tracked = new Set(clips.flatMap((c) => c.joints));
+  const moved = names.map((_, i) => {
+    for (let a = i; a >= 0; a = parent[a]) if (tracked.has(names[a])) return true;
+    return false;
+  });
+  const above = new Set<number>();
+  for (const [i, on] of moved.entries()) if (on) for (let a = parent[i]; a >= 0; a = parent[a]) above.add(a);
+  const worn = new Set<number>();
+  for (let x = 0; x < n * 4; x++) if (w[x] > 0) worn.add(j[x]);
+  const loose = new Set([...worn].filter((i) => !moved[i] && !above.has(i)));
+  const out = [...parent];
+  if (!loose.size) return out;
+  const at = inverseBind.map((b) => {
+    const i = inverse(b);
+    return i ? [i[3], i[7], i[11]] : [0, 0, 0];
+  });
+  const far = (a: number, b: number) => Math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1], at[a][2] - at[b][2]);
+  const sewn = new Map<number, Set<number>>();
+  for (let v = 0; v < n; v++)
+    for (let a = 0; a < 4; a++) {
+      const from = j[v * 4 + a];
+      if (!w[v * 4 + a] || !loose.has(from)) continue;
+      for (let b = 0; b < 4; b++) {
+        const to = j[v * 4 + b];
+        if (!w[v * 4 + b] || to === from || !(loose.has(to) || moved[to])) continue;
+        for (const [x, y] of [[from, to], [to, from]]) sewn.set(x, (sewn.get(x) ?? new Set()).add(y));
+      }
+    }
+  const way = new Map<number, { far: number; host: number }>();
+  for (const i of worn) if (moved[i]) way.set(i, { far: 0, host: i });
+  const open = new Set([...way.keys()].filter((i) => sewn.has(i)));
+  while (open.size) {
+    let next = -1;
+    for (const i of open) if (next < 0 || way.get(i)!.far < way.get(next)!.far) next = i;
+    open.delete(next);
+    const { far: gone, host } = way.get(next)!;
+    for (const to of sewn.get(next) ?? []) {
+      const all = gone + far(next, to);
+      if (moved[to] || all >= (way.get(to)?.far ?? Infinity)) continue;
+      way.set(to, { far: all, host });
+      open.add(to);
+    }
+  }
+  const body = [...worn].filter((i) => moved[i]);
+  for (const i of loose) {
+    if (way.has(i)) continue;
+    const piece = new Set([i]);
+    for (const a of piece) for (const b of sewn.get(a) ?? []) piece.add(b);
+    const top = [...piece].reduce((a, b) => (at[b][1] > at[a][1] ? b : a));
+    const host = body.reduce((a, b) => (a < 0 || far(top, b) < far(top, a) ? b : a), -1);
+    for (const a of piece) way.set(a, { far: 0, host });
+  }
+  // A chain of loose joints hangs on by each one's own place, not through its loose parent.
+  for (const i of loose) if (way.get(i)!.host >= 0) out[i] = way.get(i)!.host;
+  return out;
+}
+
 /** Every clip that moves, as joint matrices; null: none does. */
 export function bakePoses(m: ModelSkeleton, clips: readonly Clip[], facts: Record<string, ClipFacts>): PoseSet | null {
   const { skeleton: k, scale } = m;
   const N = k.names.length;
+  const on = hangsOn(m, clips);
+  // One that hangs on another than its parent keeps the place beside it that it was bound at.
+  const beside = on.map((p, i) => {
+    const own = p !== k.parent[i] ? inverse(k.inverseBind[i]) : null;
+    return own && mul(k.inverseBind[p], own);
+  });
   const out: PoseSet['clips'] = {};
   const poses: Float32Array[] = [];
   for (const c of clips) {
@@ -187,12 +260,13 @@ export function bakePoses(m: ModelSkeleton, clips: readonly Clip[], facts: Recor
     if (track.every((t) => t < 0)) continue;
     // A layered clip leaves alone what no key of it moves, itself or through a joint above.
     const moved = track.map((t) => t >= 0);
-    const under = (i: number): boolean => moved[i] || (k.parent[i] >= 0 && under(k.parent[i]));
+    const under = (i: number): boolean => moved[i] || (on[i] >= 0 && under(on[i]));
     const first = poses.length;
     for (let key = 0; key < c.keys; key++) {
       const world: (M4 | null)[] = new Array<M4 | null>(N).fill(null);
       const of = (i: number): M4 => {
         if (world[i]) return world[i]!;
+        if (beside[i]) return (world[i] = mul(of(on[i]), beside[i]!));
         const r = k.rest[i];
         const at = (key * c.joints.length + track[i]) * KEY_FLOATS;
         const local = track[i] < 0 ? trs(r.q, r.t, r.s) : trs(c.data.subarray(at, at + 4), c.data.subarray(at + 4, at + 7), r.s);
@@ -236,16 +310,30 @@ function land(m: ModelSkeleton, poses: Float32Array[], first: number, keys: numb
   for (let key = 0; key < keys; key++) for (let i = 0; i < m.skeleton.names.length; i++) poses[first + key][i * POSE_WORDS + 7] -= (low * key) / (keys - 1);
 }
 
-/** The matrix that takes vertex `v` of the model from its idle place back to where it was bound. */
+/** Joints that turn against each other can press the space around a vertex flat: nothing flatter than this is undone. */
+const FLAT = 1e-3;
+
+/**
+ * The matrix that takes vertex `v` of the model from its idle place back to where it was bound. Where its joints
+ * together press it flat there is no way back: from then on it hangs on the heaviest of them alone.
+ */
 function fromIdle(m: ModelSkeleton, v: number): M4 | null {
+  const { j, w } = m.points;
   const sum = new Float64Array(12);
+  let most = 0;
   for (let c = 0; c < 4; c++) {
-    const w = m.points.w[v * 4 + c];
-    if (!w) continue;
-    const b = m.skeleton.bindToIdle[m.points.j[v * 4 + c]];
-    for (let i = 0; i < 12; i++) sum[i] += w * b[i] * (i % 4 === 3 ? m.scale : 1);
+    const f = w[v * 4 + c];
+    if (f > w[v * 4 + most]) most = c;
+    if (!f) continue;
+    const b = m.skeleton.bindToIdle[j[v * 4 + c]];
+    for (let i = 0; i < 12; i++) sum[i] += f * b[i] * (i % 4 === 3 ? m.scale : 1);
   }
-  return inverse(sum);
+  const back = inverse(sum, FLAT);
+  if (back) return back;
+  const one = m.skeleton.bindToIdle[j[v * 4 + most]].map((x, i) => x * (i % 4 === 3 ? m.scale : 1));
+  const alone = inverse(one);
+  if (alone) for (let c = 0; c < 4; c++) w[v * 4 + c] = c === most ? 1 : 0;
+  return alone;
 }
 
 function toBind(m: ModelSkeleton, v: number, x: number, y: number, z: number): [number, number, number] | null {

@@ -8,7 +8,7 @@
  */
 
 import { CATALOG, figurePackReady, installSessionPacks } from "./catalog";
-import { dropPackData, ensureHeld, heldFine, heldSocket, loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, packFigureReason, packItemFigure, packItemSkin, packStandIn, setItemLook, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from "./figurepack";
+import { dropPackData, ensureHeld, heldFine, loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, packFigureReason, packItemFigure, packItemSkin, packStandIn, setItemLook, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from "./figurepack";
 import { buildMeshFine, finestDeferred } from "./meshfig";
 import { setSkinApp } from "./skinLayout";
 import { sharedFigureBytes } from "./sharedFigure";
@@ -16,10 +16,11 @@ import { meshOf } from "./instances";
 import { muzzlesOf, turretParts } from "./mounts";
 import { topsOf } from "./cabin";
 import { turretOf } from "./turret";
-import { attachRig, heldRigOf, readyGrip } from "./personRig";
+import { attachRig } from "./personRig";
 import { readClipFile, readClips, type Clip } from "./clips";
-import { bakePoses, clipMesh, readSkeleton, socketMatrix, type HeldPart, type ModelSkeleton, type PoseSet } from "./clipFigure";
-import { ITEM_JOINT, type PersonSkeleton } from "./peoplePose";
+import { bakePoses, readSkeleton, type PoseSet } from "./clipFigure";
+import { clipBuilds } from "./clipBuilds";
+import type { PersonSkeleton } from "./peoplePose";
 import { clipSource, type ClipSource } from "./clipSets";
 import { TemplateCache } from "./kit";
 import { tinyFromPx } from "./detail";
@@ -336,34 +337,6 @@ async function answerPerson(name: string, from: ClipSource, t: Template): Promis
     if (first) libraries.delete(from.shared!);
     throw e;
   }
-}
-
-/** A figure's builds bound to its joints, each once, and which of them the full, coarse and far ones are. */
-function clipBuilds(t: Template, m: ModelSkeleton, name: string): [PackMesh[], number[]] {
-  const builds = [t, t.coarse?.() ?? null, t.far?.() ?? null];
-  const lods: Template[] = [];
-  const at = builds.map((b) => (b ? (lods.includes(b) ? lods.indexOf(b) : lods.push(b) - 1) : -1));
-  const own = clipSource(name)?.hand;
-  const joint = m.skeleton.names.indexOf(own ?? ITEM_JOINT);
-  const meshes: PackMesh[] = [];
-  for (const b of lods) {
-    // Without its rig: that cuts triangles across the knees and elbows, where the model has no vertices.
-    const mesh = meshOf(joint < 0 ? b : { ...b, rig: undefined });
-    let held: HeldPart | undefined;
-    if (b.held && joint >= 0) {
-      // A held figure's name is no unit's: its person's rig, which placed the item's grip.
-      const rig = heldRigOf(name);
-      const grip = rig && readyGrip(rig, b.min[1]);
-      const n = b.fixed.length / 7;
-      // By the item's own place for the hand, where the figure's hand is a joint and no weapon's one is.
-      const lies = own ? heldSocket(name) : null;
-      if (grip) held = { from: n - b.held, to: n, joint, grip, ...(lies ? { toJoint: socketMatrix(lies.socket, lies.grip) } : {}) };
-    }
-    const data = clipMesh(mesh.data, mesh.count, m, held);
-    if (!data) throw new Error("a build does not fit its joints");
-    meshes.push({ data, count: mesh.count });
-  }
-  return [meshes, at];
 }
 
 /** The figure's poses and its builds bound to joints: built again here, as their triangles stayed behind (`packed`). */

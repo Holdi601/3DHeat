@@ -60,6 +60,36 @@ describe("pack models: a full-detail model's finest build", () => {
     rs.setMeshUploader(false);
   });
 
+  // Seen with Rainbow Six: a person who drew their pistol kept the rifle, as the figure with the pistol was asked for
+  // by its movements alone, and those were thrown away and asked for again each frame.
+  it("movements that come before their figure fetch it, wait for it, and are asked for once", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    vi.stubGlobal("document", {});
+    const { installPackModels } = await import("./packModels");
+    const rs = await import("./residency");
+    const clips = await import("./clipSets");
+    installPackModels();
+    rs.setMeshUploader(true);
+    const up = () => {
+      for (let m = rs.nextToUpload(); m; m = rs.nextToUpload()) rs.markResident(m.id, true);
+    };
+    const names = { idle: { seconds: 1, loop: true } };
+    clips.setClipSources(new Map([["held", { clips: "c", model: "m", names, tag: "", hand: "palm" } as unknown as import("./clipSets").ClipSource]]));
+    const asks = () => posted.filter((p) => p.name === "held").map((p) => ("clips" in p ? "clips" : "figure"));
+    expect(clips.personClipsHere("held")).toBe(false);
+    expect(asks()).toEqual(["clips"]);
+    const set = { joints: 1, clips: {}, rows: 1, data: new Uint16Array(512 * 12) };
+    worker!.onmessage!({ data: { name: "held", clips: true, poses: set, meshes: [mesh(3)], coarse: -1, far: -1 } });
+    for (let f = 0; f < 5; f++) expect(clips.personClipsHere("held")).toBe(false);
+    expect(asks().filter((a) => a === "figure")).toHaveLength(1);
+    worker!.onmessage!({ data: { name: "held", lods: [plain()], meshes: [mesh(3)], coarse: -1, far: -1 } });
+    up();
+    up();
+    expect(clips.personClipsHere("held")).toBe(true);
+    expect(asks()).toEqual(["clips", "figure"]);
+    rs.setMeshUploader(false);
+  });
+
   it("asks the worker again for vertices the GPU lost, and gives them to the same meshes", async () => {
     vi.stubGlobal("Worker", FakeWorker);
     vi.stubGlobal("document", {});

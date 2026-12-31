@@ -20,6 +20,19 @@ describe("a person's parts", () => {
   });
 });
 
+describe('a thing in pieces of its own names', () => {
+  it("is drawn whole: Rainbow Six's gadgets and weapons say part0 and magazine0, and nothing of them was", () => {
+    const f = figureFromModelGlb(syntheticGlb({ part0: { lo: [-0.4, -0.05, -0.03], hi: [0.4, 0.15, 0.03] }, magazine0: { lo: [-0.1, -0.2, -0.02], hi: [0, 0, 0.02] } }));
+    expect(f.parts!.map((p) => (p as { name?: string }).name)).toEqual(['hull', 'hull.1']);
+    expect(buildMeshFigure(f).triangles).toBe(24);
+  });
+
+  it('a unit with parts the viewer knows still leaves out the others', () => {
+    const f = figureFromModelGlb(syntheticGlb({ hull: { lo: [-1, 0, -1], hi: [1, 1, 1] }, collision: { lo: [-9, 0, -9], hi: [9, 9, 9] } }));
+    expect(f.parts!.map((p) => (p as { name?: string }).name)).toEqual(['hull']);
+  });
+});
+
 describe('model pack', () => {
   it("names a ship's turrets for the data's rows per gun: number, weapon and gun index from the pack (`mounts.ts`)", () => {
     const m = figureFromModelGlb(

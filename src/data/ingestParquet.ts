@@ -1,3 +1,4 @@
+import { rightBucksRifles } from './r6Names';
 import { parquetMetadataAsync } from 'hyparquet';
 import type { BlockAttr, SourceBlock } from './builder';
 import { Dictionary } from './growable';
@@ -213,6 +214,7 @@ export async function ingestParquet(
     );
   }
 
+  rightBucksRifles(extras, available);
   const split = objects && person ? splitObjectTracks(person.ids, person.dict, objects.pawn.ids, objects.pawn.dict.labels, objects.entity) : 0;
   if (units && person) {
     const cat = (c: { ids: Uint32Array; dict: Dictionary } | null) => (c ? { ids: c.ids, labels: c.dict.labels } : null);

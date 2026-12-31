@@ -6,6 +6,7 @@ import { Dictionary } from './growable';
 import { msg, MsgError } from './msg';
 import { absentValue } from './packed';
 import { asyncBufferFromFile, readParquetColumns } from './parquet';
+import { rifleOwnerColumns, rightBucksRifles } from './r6Names';
 
 /**
  * One column read again from the files, in the dataset's row order: what the
@@ -49,7 +50,10 @@ export async function readColumn(
         // order the builder's remap gives them.
         const local = new Dictionary();
         const ids = new Uint32Array(total);
-        await readParquetColumns(buf, metadata, [{ name, ids, intern: (s) => local.intern(s) }], total, report);
+        // An older Siege table's column of rifles is put right as the load does, by the columns that say whose they are.
+        const owners = rifleOwnerColumns(name, new Set(metadata.schema.filter((el, i) => i > 0 && !el.num_children).map((el) => el.name)));
+        const whose = owners.map((n) => ({ name: n, d: new Dictionary(), ids: new Uint32Array(total) }));
+        await readParquetColumns(buf, metadata, [{ name, ids, intern: (s) => local.intern(s) }, ...whose.map((w) => ({ name: w.name, ids: w.ids, intern: (s: string) => w.d.intern(s) }))], total, report);
         const remap = new Int32Array(local.size).fill(-1);
         const visit = (row: number) => {
           const id = ids[row];
@@ -57,9 +61,12 @@ export async function readColumn(
         };
         if (blk.sel) for (let i = 0; i < blk.read; i++) visit(blk.sel[i]);
         else for (let i = 0; i < blk.read; i++) visit(i);
+        if (whose.length) rightBucksRifles([{ name, d: local, ids }, ...whose], new Set([name, ...owners, 'pawn']));
+        const at = local.size > remap.length ? Int32Array.from(local.labels, (l, i) => remap[i] ?? dict.intern(l)) : remap;
         const out = kept as Uint32Array;
         forEachKept(blk, (k, row) => {
-          out[k] = remap[ids[row]];
+          if (at[ids[row]] < 0) at[ids[row]] = dict.intern(local.labels[ids[row]]);
+          out[k] = at[ids[row]];
         });
       }
     } else if (kind === 'number') kept.fill(absentValue(name));
