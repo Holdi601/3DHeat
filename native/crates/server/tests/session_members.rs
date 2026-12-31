@@ -150,7 +150,9 @@ async fn refused(addr: SocketAddr, auth: &str, joined: bool, n: u64, token: &str
     }
     // A request far larger than any a member's page makes.
     if joined {
-        assert_eq!(http(addr, "POST", "/v1", auth, &vec![0u8; 200 << 10]).await.0, 413, "{when}: 200 KiB");
+        let code = http(addr, "POST", "/v1", auth, &vec![0u8; 200 << 10]).await.0;
+        // Refused while the rest is still on its way: the line may close before the answer is read (0).
+        assert!(matches!(code, 413 | 0), "{when}: 200 KiB -> {code}");
     }
 }
 
