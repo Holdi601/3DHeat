@@ -461,8 +461,21 @@ pub fn check(files: &[ParquetFile], spec: &BuildSpec) -> Result<()> {
         if m.person.is_some() && m.person.as_deref() != Some("entity") && f.has_column("pawn") && f.has_column("entity") {
             return Err(Unsupported("a person's objects (pawn and entity)".into()).into());
         }
+        if let Some(why) = put_right_by_page(|c| f.has_column(c)) {
+            return Err(Unsupported(why.into()).into());
+        }
     }
     Ok(())
+}
+
+/// Why a table's cells are put right as the page reads them, whoever is mapped as the person: people given by the
+/// middle of their body (`actorCentre.ts`), Buck's rifles under each other's name (`r6Names.ts`). None: they are not.
+fn put_right_by_page(has: impl Fn(&str) -> bool) -> Option<&'static str> {
+    let all = |c: &[&str]| c.iter().all(|c| has(c));
+    if all(&["pawn", "deathReason", "fakeSurrender", "kind", "event"]) {
+        return Some("people given by the middle of their body");
+    }
+    (all(&["pawn", "operator"]) && !has("heldItem")).then_some("a rifle under another's name")
 }
 
 /// Reads and builds. `progress` hears each phase's name as it starts.
@@ -2224,6 +2237,16 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn tables_the_page_puts_right_are_left_to_it() {
+        let why = |t: &[&str]| put_right_by_page(|c| t.contains(&c));
+        assert!(why(&["x", "pawn", "deathReason", "fakeSurrender", "kind", "event"]).is_some());
+        assert!(why(&["x", "pawn", "operator", "weapon"]).is_some());
+        // A newer converter's table names the rifles right.
+        assert!(why(&["x", "pawn", "operator", "weapon", "heldItem"]).is_none());
+        assert!(why(&["x", "pawn", "kind", "event"]).is_none());
+    }
 
     #[test]
     fn stamps_read_as_date_parse() {

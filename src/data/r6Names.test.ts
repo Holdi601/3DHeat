@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { parquetWriteBuffer } from 'hyparquet-writer';
+import { emptyColumnMapping } from '../state/types';
 import { Dictionary } from './growable';
+import { ingestParquet } from './ingestParquet';
 import { rifleOwnerColumns, rightBucksRifles } from './r6Names';
 
 const col = (name: string, rows: string[]) => {
@@ -37,5 +40,16 @@ describe("the names of Buck's rifles in older Siege tables", () => {
     }
     expect(rifleOwnerColumns('byItem', names())).toEqual(['byOperator']);
     expect(rifleOwnerColumns('secondary', names())).toEqual([]);
+  });
+
+  it('are named right too where the column that says whose stays in the file', async () => {
+    const s = (name: string, data: string[]) => ({ name, data, type: 'STRING' as const });
+    const n = (name: string, data: number[]) => ({ name, data, type: 'DOUBLE' as const });
+    const columnData = [n('time', [0, 1]), n('x', [0, 1]), n('y', [0, 1]), s('player', ['P', 'P']), s('pawn', ['', '']), s('event', ['', 'kill']), s('operator', ['Buck', 'Buck']), s('otherOperator', ['', 'Ash']), s('weapon', ['CAMRS', 'CAMRS'])];
+    const file = new File([parquetWriteBuffer({ columnData })], 'r6.parquet');
+    const block = await ingestParquet(file, { ...emptyColumnMapping(), x: 'x', y: 'y', time: 'time', personId: 'player', extra: ['weapon'], onDemand: ['operator', 'otherOperator'], extraNumeric: { weapon: false } }, () => {});
+    const weapon = block.attrs.find((a) => a.name === 'weapon')!;
+    expect(Array.from(weapon.data as Uint32Array, (i) => (weapon as { categories: readonly string[] }).categories[i])).toEqual(['C8-SFW', 'C8-SFW']);
+    expect(block.attrs.map((a) => a.name)).toEqual(['weapon']);
   });
 });

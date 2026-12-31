@@ -1,4 +1,5 @@
-import { rightBucksRifles } from './r6Names';
+import { rifleOwnerColumns, rightBucksRifles } from './r6Names';
+import { givesBodyCentre, standOnFeet } from './actorCentre';
 import { parquetMetadataAsync } from 'hyparquet';
 import type { BlockAttr, SourceBlock } from './builder';
 import { Dictionary } from './growable';
@@ -69,6 +70,7 @@ export async function ingestParquet(
   if (total === 0) throw new MsgError(msg('data.ingestParquet.noRows', { file: file.name }));
 
   const available = new Set(columnNames(metadata));
+  const ownersApart = [...new Set(mapping.extra.filter((c) => available.has(c)).flatMap((c) => rifleOwnerColumns(c, available)))].filter((c) => !mapping.extra.includes(c));
 
   // The row filter decides first, from its own columns alone (`rowFilter.ts`),
   // so every array below is allocated at the kept count rather than the file's.
@@ -84,7 +86,8 @@ export async function ingestParquet(
     onProgress(progress(selecting, 0, 0));
     const wanted = [
       mapping.x, mapping.y, mapping.z, mapping.yaw, mapping.pitch, mapping.dirX, mapping.dirY, mapping.dirZ,
-      mapping.time, mapping.personId, mapping.teamId, mapping.sessionId, 'pawn', 'entity', UNIT_COLUMN, UNIT_KIND_COLUMN, UNIT_TYPE_COLUMN, HOW_COLUMN, ...mapping.extra,
+      mapping.time, mapping.personId, mapping.teamId, mapping.sessionId, 'pawn', 'entity', UNIT_COLUMN, UNIT_KIND_COLUMN, UNIT_TYPE_COLUMN, HOW_COLUMN,
+      ...(givesBodyCentre(available) ? ['kind', 'event'] : []), ...ownersApart, ...mapping.extra,
     ].filter((c): c is string => !!c);
     sel = await selectRows(buf, metadata, clauses, wanted, (f) => onProgress(progress(selecting, f * 0.3, 0)));
     if (sel.count === 0) return emptySourceBlock(filterStats(total, sel));
@@ -184,6 +187,9 @@ export async function ingestParquet(
         }
       : null;
 
+  // People given by the middle of their body (`actorCentre.ts`): whose rows, and which of them are places in the world.
+  const centred = givesBodyCentre(available) ? { kind: dict('kind', 'filter')!, event: dict('event', 'filter')! } : null;
+
   const extras: Array<{ name: string; numbers?: Float32Array; d?: Dictionary; ids?: Uint32Array }> =
     [];
   for (const name of mapping.extra) {
@@ -197,6 +203,12 @@ export async function ingestParquet(
       extras.push({ name, d: r.dict, ids: r.ids });
     }
   }
+
+  // Whose rifle a cell names, where that column stays in the file (`r6Names.ts`): read along, not kept.
+  const owners = ownersApart.map((name) => {
+    const r = dict(name, 'filter')!;
+    return { name, d: r.dict, ids: r.ids };
+  });
 
   const reading = msg('data.ingestParquet.reading', { file: file.name });
   onProgress(progress(reading, 0, 0));
@@ -214,7 +226,7 @@ export async function ingestParquet(
     );
   }
 
-  rightBucksRifles(extras, available);
+  rightBucksRifles([...extras, ...owners], available);
   const split = objects && person ? splitObjectTracks(person.ids, person.dict, objects.pawn.ids, objects.pawn.dict.labels, objects.entity) : 0;
   if (units && person) {
     const cat = (c: { ids: Uint32Array; dict: Dictionary } | null) => (c ? { ids: c.ids, labels: c.dict.labels } : null);
@@ -222,6 +234,9 @@ export async function ingestParquet(
     // Before the axes are remapped: the data's own up axis.
     if (units.how) fillFlatHeights(person.ids, cat(units.unit)!, cat(units.how)!, mapping.axes.up === 'z' ? rawZ : rawY);
   }
+
+  if (centred)
+    standOnFeet(mapping.axes.up === 'z' ? rawZ : rawY, { ids: centred.kind.ids, labels: centred.kind.dict.labels }, { ids: centred.event.ids, labels: centred.event.dict.labels });
 
   const { px, py, pz } = remapAxesInPlace({ x: rawX, y: rawY, z: rawZ }, mapping, n);
   const time = timeText
