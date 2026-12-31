@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { articulate, expand, meshOf, MESH_STRIDE, NO_PITCH, type FigureBatch } from './instances';
 import { CATALOG } from './catalog';
-import { ACTION, AIM_STEP, commonRig, standUp, gaitWord, GAIT_MARK, KIND_AT, LIMB, parseRig, PERSON_KIND, poseParts, poseWord, POSE_MARK, rigMesh, shapeRig, speedQ, stanceParts, stanceWord, syntheticRig, WEAPON, type PersonRig } from './personRig';
+import { ACTION, AIM_STEP, attachRig, commonRig, standUp, gaitWord, GAIT_MARK, KIND_AT, LIMB, parseRig, PERSON_KIND, poseParts, poseWord, POSE_MARK, rigMesh, shapeRig, speedQ, stanceParts, stanceWord, syntheticRig, WEAPON, type PersonRig } from './personRig';
 import { finish, newKit, type Template } from './kit';
 import { block } from './parts';
 import { figureGlslVs, figureWgsl } from '../render/figureShaders';
@@ -113,6 +113,22 @@ describe('people: the words', () => {
 });
 
 describe('people: the rig', () => {
+  // A game model's far build is drawn up to 100 px long: without a rig it stood through the bed of the pickup it sat on.
+  it('every build of a person has the rig, so one far off sits and crouches as one near', () => {
+    const t = tposed().t;
+    const coarse = tposed().t;
+    const far = tposed().t;
+    for (const x of [t, coarse, far]) delete x.rig;
+    t.coarse = () => coarse;
+    t.far = () => far;
+    attachRig('soldier', t);
+    expect(t.rig).toBeTruthy();
+    for (const b of [t.coarse!(), t.far!()]) {
+      expect(b.rig).toBe(t.rig);
+      expect(meshOf(b).person).toBe(true);
+    }
+  });
+
   it('needs legs below the hips and a neck above', () => {
     expect(parseRig({ format: 1, points: { hip_l: [0, 1, 0], hip_r: [0, 1, 0], knee_l: [0, 1.5, 0], knee_r: [0, 0.5, 0], neck: [0, 1.6, 0] } })).toBeNull();
     expect(parseRig({ format: 2, points: {} })).toBeNull();

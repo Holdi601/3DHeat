@@ -1852,15 +1852,33 @@ export class FigureReplay {
    * click on a wing picks the aircraft whose wing it is.
    */
   hit(origin: Vec3, dir: Vec3): number {
+    // Who is seen on a vehicle: their box, and the vehicle's.
+    const on = new Map<number, number>();
+    for (const [p, { carrier }] of this.aboard) {
+      const me = this.boxOf.get(p);
+      const v = this.boxOf.get(carrier);
+      if (me !== undefined && v !== undefined && me !== v && !this.insideOf.has(p)) on.set(me, v);
+    }
     let best = -1;
     let bestT = Infinity;
+    let hits: [number, number][] | null = null;
     for (const p of this.placed) {
-      const t = entry(p, origin, dir);
+      const seated = on.has(p.box);
+      const t = entry(seated ? { ...p, ...SEATED } : p, origin, dir);
+      if (seated && t < Infinity) (hits ??= []).push([p.box, t]);
       if (t < bestT) {
         bestT = t;
         best = p.box;
       }
     }
+    // The box of a pickup reaches over its open bed: whoever sits there and is clicked is meant, not the pickup.
+    const v = best;
+    bestT = Infinity;
+    for (const [box, t] of hits ?? [])
+      if (on.get(box) === v && t < bestT) {
+        bestT = t;
+        best = box;
+      }
     return best;
   }
 
@@ -1870,6 +1888,9 @@ export class FigureReplay {
     return p ? entry(p, origin, dir) : Infinity;
   }
 }
+
+/** What is seen of somebody sitting, above a truck's side: from the waist to the crown, metres over their feet. */
+const SEATED: { min: Vec3; max: Vec3 } = { min: [-0.35, 0.6, -0.35], max: [0.35, 1.4, 0.35] };
 
 /** Where a ray enters a placed figure's box, as a distance along it; Infinity when it misses. */
 function entry(p: { fr: Frame3; scale: number; min: Vec3; max: Vec3 }, origin: Vec3, dir: Vec3): number {

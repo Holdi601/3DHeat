@@ -18,7 +18,7 @@ Each match starts at its own beginning and its units move as figures. The files 
 2. Press **Files…** (pick many files), **Folder…** (a folder and its subfolders) or **Add folder…** (add to what is loaded).
 3. The viewer switches to the figure overlay and starts at the beginning. Press **Play**.
 
-Each file is one match (or holds several). Parquet files and [`.3dheat`](container.md) containers work. A file needs a position, a time and a unit column; name, type and side columns are kept. Other files, and the side files of converters (flight, messages, events, chat, objectives), are skipped. For a normal table, see [Getting data in](getting-data-in.md).
+Each file is one match (or holds several). Parquet files and [`.3dheat`](container.md) containers work. A file needs a position, a time and a unit column; name, type and side columns are kept, and so is who sits in which vehicle, where the files say it. Other files, and the side files of converters (flight, messages, events, chat, objectives), are skipped. For a normal table, see [Getting data in](getting-data-in.md).
 
 ## Settings
 

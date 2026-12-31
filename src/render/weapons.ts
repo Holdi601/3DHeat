@@ -767,14 +767,15 @@ export class WeaponLayer {
         // A person's death is no explosion: their figure falls and the death's mark shows where (`deaths.ts`).
         if (h.person || age > 3) continue;
         // Where it died, not where its wreck went.
-        if (!m.at(h.victim, h.t, view.session, this.s)) continue;
-        this.explosion(out, [this.s.x, this.s.y, this.s.z], age, 7, 3, view, units);
+        const at = this.struckAt(h, h.t, view, units);
+        if (!at) continue;
+        this.explosion(out, at, age, 7, 3, view, units);
         n++;
       } else {
         if (age > 0.7) continue;
         // On the unit hit, as it flies on.
-        if (!m.at(h.victim, t, view.session, this.s)) continue;
-        const at: Vec3 = [this.s.x, this.s.y, this.s.z];
+        const at = this.struckAt(h, t, view, units);
+        if (!at) continue;
         // A person on foot: a small flash at the body, not a vehicle's.
         const r = h.person ? Math.max(0.35 * units, 3 * px(at[0], at[1], at[2])) * (0.6 + age) : Math.max(2.5 * units, 7 * px(at[0], at[1], at[2])) * (0.6 + age);
         ball(out, at, r, FIRE_CORE, 0.85 * (1 - age / 0.7));
@@ -905,6 +906,22 @@ export class WeaponLayer {
     const path = dropEnds(k, from, this.airHeight, units);
     this.dropPaths.set(k, path);
     return path;
+  }
+
+  /**
+   * Where the one struck is at `t`: on their track. A row on their own track that says a place well away from it is of
+   * something else of theirs - the helicopter they left burns on while they drive a tank (Squad) - and shows there.
+   */
+  private struckAt(h: Struck, t: number, view: WeaponView, units: number): Vec3 | null {
+    const m = view.motion!;
+    const d = m.d;
+    if (!m.at(h.victim, h.t, view.session, this.s)) return null;
+    const { x, y, z, vx, vy, vz } = this.s;
+    const at: Vec3 = [d.px[h.row], d.py[h.row], d.pz[h.row]];
+    const said = d.personId?.[h.row] === h.victim && at.every(Number.isFinite) && at.some((v) => v !== 0);
+    if (said && Math.hypot(at[0] - x, at[1] - y, at[2] - z) > 25 * units + 0.5 * Math.hypot(vx, vy, vz)) return at;
+    if (t !== h.t && !m.at(h.victim, t, view.session, this.s)) return null;
+    return [this.s.x, this.s.y, this.s.z];
   }
 
   /** Rounds from the attacker that arrive on the victim at the hit: five, 90 ms apart, dashed. */

@@ -26,5 +26,8 @@ export function pointOverFloor(count: number, down: (i: number) => number | null
   return m > 0.35 && m < 1.6 ? m : 0;
 }
 
+/** Eye height of somebody sitting, over their feet, m (`FigureReplay.aboard` places them by the feet). */
+export const SEATED_EYE_M = 1.22;
+
 /** Metres from a person's point up to the eyes. */
-export const eyeOverPoint = (over: number | null): number => PERSON_EYE_M - (over ?? 0);
+export const eyeOverPoint = (over: number | null, sits = false): number => (sits ? SEATED_EYE_M : PERSON_EYE_M - (over ?? 0));

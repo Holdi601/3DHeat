@@ -219,7 +219,7 @@ describe('a pack person holding an item', () => {
     expect(holdItem(once, rifle())).toBe(once);
   });
 
-  it('holds the coarse build in the coarse build, a far build holds nothing', () => {
+  it('holds the coarse build in the coarse build, the far one in a far build with a rig, nothing in one without', () => {
     const p = person();
     const c = person();
     const far = person();
@@ -233,6 +233,11 @@ describe('a pack person holding an item', () => {
     expect(t.coarse!().held).toBe((rc.team.length + rc.fixed.length) / 7);
     expect(t.coarse!()).toBe(t.coarse!());
     expect(t.far!()).toBe(far);
+    const rigged = person();
+    p.far = () => rigged;
+    const t2 = holdItem(p, r);
+    expect(t2.far!().held).toBeGreaterThan(0);
+    expect(t2.far!()).toBe(t2.far!());
     // A build that is its own coarse build (a full-detail model's second) is the held figure itself.
     const self = person();
     self.coarse = () => self;

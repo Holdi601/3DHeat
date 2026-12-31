@@ -8,6 +8,7 @@ import { match, noVehicles, RIDERS, vehicles } from './testRiders';
 import { emptyPose, evaluateTrack } from './evaluate';
 import { nearFigures } from './near';
 import { personWordsNow } from './people';
+import { pickedTrack, pickRange, pickScan } from './pick';
 import { ridersInsideAt, seatRides, type ShapeOfTrack } from './rides';
 import { shapeOf } from '../../figures/cabin';
 import { CATALOG } from '../../figures/catalog';
@@ -73,6 +74,35 @@ describe('people in vehicles, placed by the graphics card', () => {
       marked++;
     }
     expect(marked).toBe(3);
+  });
+
+  // A vehicle is clicked by its length, which reaches over whoever sits on it: every click on them was the vehicle's.
+  it('are clicked where they sit, the vehicle everywhere else; somebody on foot from the feet to the head', () => {
+    const d = match('madeup-open-truck');
+    const s = gpuTrackStore(d, { maxKeys: 1 << 20 })!;
+    const p = emptyPose();
+    const click = (x: number, y: number, z: number, t: number) => {
+      const l = Math.hypot(6, 9, 6);
+      const scan = pickScan(s);
+      const ray = { origin: { x: x + 6, y: y + 9, z: z + 6 }, dir: { x: -6 / l, y: -9 / l, z: -6 / l } };
+      const f = { ...FRAME, focalPx: 1000, orthoPx: 0, t, store: s } as unknown as Parameters<typeof pickRange>[0];
+      // A slice at a time, as a pointer that moves asks.
+      while (scan.next < s.tracks) pickRange(f, ray, scan, Math.min(s.tracks, scan.next + 2));
+      const i = pickedTrack(scan);
+      return i < 0 ? '' : d.personLabels[s.personOf[i]];
+    };
+    let seen = 0;
+    for (let r = 0; r < RIDERS; r++) {
+      evaluateTrack(s, s.trackOf[person(d, `P${r}`)], 5, Infinity, p);
+      if (p.inside) continue;
+      seen++;
+      expect(click(p.x, p.y + 1.1, p.z, 5)).toMatch(/^P\d$/);
+    }
+    expect(seen).toBe(3);
+    evaluateTrack(s, s.trackOf[person(d, 'Truck #1')], 5, Infinity, p);
+    expect(click(p.x + p.f[0] * 2.4, p.y + 0.3, p.z + p.f[2] * 2.4, 5)).toBe('Truck #1');
+    evaluateTrack(s, s.trackOf[person(d, 'P0')], 11, Infinity, p);
+    for (const up of [0.1, 0.9, 1.65]) expect(click(p.x, p.y + up, p.z, 11)).toMatch(/^P\d$/);
   });
 
   it('go with the vehicle between the samples, and stay on their place of it', () => {

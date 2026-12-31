@@ -51,16 +51,22 @@ export function ridePlace(v: RideVehicle, own: ArrayLike<number> | null, nth: nu
   return out;
 }
 
-/** Every one of `tracks` who is in a vehicle (`FigureReplay.aboard`) at their seat, by the vehicle's own place in the list; one inside it at the vehicle. */
-export function seatedTracks(tracks: { person: number; x: number; y: number; z: number }[], aboard: ReadonlyMap<number, { carrier: number; by: ArrayLike<number> }>): void {
+/**
+ * Every one of `tracks` who is in a vehicle (`FigureReplay.aboard`) at their seat, by the vehicle's own place in the
+ * list; one inside it at the vehicle. `sits`: they are seen sitting, their eyes lower than on their feet.
+ */
+export function seatedTracks(tracks: { person: number; x: number; y: number; z: number; sits?: boolean }[], aboard: ReadonlyMap<number, { carrier: number; by: ArrayLike<number> }>): void {
   const at = new Map<number, (typeof tracks)[number]>();
   for (const x of tracks) at.set(x.person, x);
   // The places first: a carrier may ride itself (its box is the vehicle's all the same).
-  const moved: [(typeof tracks)[number], number, number, number][] = [];
+  const moved: [(typeof tracks)[number], number, number, number, boolean][] = [];
   for (const [p, { carrier, by }] of aboard) {
     const me = at.get(p);
     const v = at.get(carrier);
-    if (me && v && me !== v) moved.push([me, v.x + by[0], v.y + by[1], v.z + by[2]]);
+    if (me && v && me !== v) moved.push([me, v.x + by[0], v.y + by[1], v.z + by[2], !!(by[0] || by[1] || by[2])]);
   }
-  for (const [me, x, y, z] of moved) [me.x, me.y, me.z] = [x, y, z];
+  for (const [me, x, y, z, sits] of moved) {
+    [me.x, me.y, me.z] = [x, y, z];
+    if (sits) me.sits = true;
+  }
 }

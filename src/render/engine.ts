@@ -55,8 +55,8 @@ import { useNearMiss } from '../state/nearMissStore';
 import { FireLayer, MAX_FIRES, type FirePose, type FireView } from '../figures/fires';
 import { FireBody, firesSoon } from '../data/fires';
 import { HitMarkLayer, MAX_MARKS, hitMarksStep, stepStats, type HitMarks, type MarkPose, type MarkView } from '../figures/hitmarks';
-import { forgetGpuTrackStore, gpuTrackStoreSliced, keyTime, kindIsStandIn, prioritiseLateKinds, registeredGpuTrackStore, takeModelAnswers, rowOfKey, trackFloats, TRACK_U32, type GpuTrackStore } from './gpuTracks/store';
-import { emptyPose, evaluateTrack, heldFor } from './gpuTracks/evaluate';
+import { forgetGpuTrackStore, gpuTrackStoreSliced, kindIsStandIn, prioritiseLateKinds, registeredGpuTrackStore, takeModelAnswers, rowOfKey, trackFloats, type GpuTrackStore } from './gpuTracks/store';
+import { emptyPose, evaluateTrack } from './gpuTracks/evaluate';
 import { personWordsNow } from './gpuTracks/people';
 import type { Limbs } from '../figures/limbMarks';
 import { peopleMove } from '../ui/peopleMove';
@@ -66,12 +66,12 @@ import { marksTakeUndo, plainLeft, toolTakesPress } from '../marks/press';
 import { poseHeld } from '../marks/hold';
 import { AllTracks } from './gpuTracks/allTracks';
 import { ridersInsideAt } from './gpuTracks/rides';
-import { ridesEver } from './gpuTracks/moreWords';
+import { pickedTrack, pickRange, pickScan, type PickScan } from './gpuTracks/pick';
 import { isOverlay } from '../match/overlay';
 import { effectScopeOf, SCOPE_ALL, SCOPE_NONE, togetherSoon, type Together } from '../match/together';
 import { GPU_TRACKS_FROM, GPU_TRACKS_FROM_OVERLAY, gpuTracksForced } from './gpuTracks/forced';
 import { levelIndexSets, onlyIndicesChanged, onlyTexturesChanged, type LevelIndexUploader, type LevelTextureUploader, sameIndexSets, type LevelPlantUploader } from './levelIndices';
-import { isShown, rayNearTrack, trackVisibility, withHidden } from './gpuTracks/visibility';
+import { isShown, trackVisibility, withHidden } from './gpuTracks/visibility';
 import { markerSeconds } from '../overlay/lean/leanState';
 import { InstanceBatches, meshOf, type FigureBatch } from '../figures/instances';
 import { surfaceMapsFrame } from './figureSkins';
@@ -391,14 +391,6 @@ if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as 
 
 /** Units a hover looks at in one frame for the one under the pointer (about a millisecond). */
 const PICK_SLICE = 1 << 17;
-
-/** A pass through the GPU units for the one under the pointer: where it is, and the nearest so far. */
-interface PickScan {
-  store: GpuTrackStore;
-  next: number;
-  best: number;
-  bestT: number;
-}
 
 /**
  * Time constants of the follow cameras' easing, seconds: how long a change takes
@@ -1189,7 +1181,7 @@ export class Engine {
    * Box replay's live tracks as last built: who, which row, where, which way
    * (box yaw). What the replay's labels and the follow camera read.
    */
-  liveTracks: { person: number; row: number; x: number; y: number; z: number; yaw: number; pitch: number; q: number[] | null }[] = [];
+  liveTracks: { person: number; row: number; x: number; y: number; z: number; yaw: number; pitch: number; q: number[] | null; sits?: boolean }[] = [];
   /** The units alive now that the cut takes away: not drawn and not labelled, so not in `liveTracks`, but in the match and somewhere (`trackOf`). */
   cutUnits: typeof this.liveTracks = [];
 
@@ -3334,67 +3326,16 @@ export class Engine {
     const key = `${Math.round(cssX)},${Math.round(cssY)},${p.t.toFixed(3)},${this.viewProjArr.join(',')}`;
     if (this.gpuPick && this.gpuPick.key === key) return this.gpuPick.person;
     let scan = this.gpuScan;
-    if (!hover || st.tracks <= PICK_SLICE) scan = { store: st, next: 0, best: -1, bestT: Infinity };
-    else if (!scan || scan.store !== st) scan = this.gpuScan = { store: st, next: 0, best: -1, bestT: Infinity };
+    if (!hover || st.tracks <= PICK_SLICE) scan = pickScan(st);
+    else if (!scan || scan.store !== st) scan = this.gpuScan = pickScan(st);
     const to = hover ? Math.min(st.tracks, scan.next + PICK_SLICE) : st.tracks;
-    this.pickRange(p, ray, scan, to);
+    pickRange(p, ray, scan, to);
     if (scan.next < st.tracks) return this.gpuPick?.person ?? null;
-    const person = scan.best >= 0 ? st.personOf[scan.best] : null;
+    const found = pickedTrack(scan);
+    const person = found >= 0 ? st.personOf[found] : null;
     this.gpuPick = { key, person, t: scan.best >= 0 ? scan.bestT : Infinity };
     if (scan === this.gpuScan) this.gpuScan = null;
     return person;
-  }
-
-  /** Tracks `scan.next` up to `to` looked at for the unit under the ray, `scan` kept up to date. */
-  private pickRange(p: GpuTracksParams, ray: { origin: { x: number; y: number; z: number }; dir: { x: number; y: number; z: number } }, scan: PickScan, to: number): void {
-    const st = scan.store;
-    const pose = this.pickPose;
-    const o = ray.origin;
-    const dir = ray.dir;
-    const f32 = trackFloats(st.trackData);
-    const T = st.trackData;
-    const oa = this.pickO;
-    const da = this.pickD;
-    oa[0] = o.x;
-    oa[1] = o.y;
-    oa[2] = o.z;
-    da[0] = dir.x;
-    da[1] = dir.y;
-    da[2] = dir.z;
-    // Near enough to matter: the longest figure at true size, or the pixel minimum at the box's distance.
-    const fixed = 200 * p.scale + (p.focalPx > 0 ? 0 : Math.max(p.minPixels, 8) * p.orthoPx);
-    const perDistance = p.focalPx > 0 ? Math.max(p.minPixels, 8) / p.focalPx : 0;
-    const visible = p.visible ?? null;
-    let i = scan.next;
-    for (; i < to; i++) {
-      if (!isShown(visible, i)) continue;
-      const b = i * TRACK_U32;
-      const n = T[b + 1];
-      if (n === 0 || p.t < keyTime(st, b, T[b])) continue;
-      // Who rides in a vehicle is where it is, whatever their own keys say.
-      if (!ridesEver(T, st.tracks, i)) {
-        // Held past its last key as the drawing holds it: a still unit's one key for good.
-        if (p.t > keyTime(st, b, T[b] + n - 1) + heldFor(f32, b, p.stale)) continue;
-        if (!rayNearTrack(st, i, oa, da, fixed, perDistance)) continue;
-      }
-      // Somebody inside a closed vehicle is not to be seen: the click is the vehicle's.
-      if (!evaluateTrack(st, i, p.t, p.stale, pose, undefined, false, !!p.fogOff, p.scale) || pose.inside) continue;
-      const dx = pose.x - o.x;
-      const dy = pose.y - o.y;
-      const dz = pose.z - o.z;
-      const along = dx * dir.x + dy * dir.y + dz * dir.z;
-      if (along <= 0 || along > scan.bestT) continue;
-      const off = Math.hypot(dx - dir.x * along, dy - dir.y * along, dz - dir.z * along);
-      // Its drawn half length: true size, or the pixel minimum at that distance.
-      const longest = f32[pose.look + 4];
-      const px = p.focalPx > 0 ? along / p.focalPx : p.orthoPx;
-      const half = Math.max(longest * p.scale, pose.ride ? 0 : p.minPixels * px) / 2;
-      if (off <= Math.max(half, 4 * px)) {
-        scan.bestT = along;
-        scan.best = i;
-      }
-    }
-    scan.next = i;
   }
 
   /** The people inside vehicles this frame (`FigureReplay.inside`): by whose box the vehicle is, and the other way; null: nobody. */
@@ -3437,9 +3378,6 @@ export class Engine {
   private gpuPick: { key: string; person: number | null; t: number } | null = null;
   /** A hover's pass through the units, a slice a frame (`gpuUnitAt`). */
   private gpuScan: PickScan | null = null;
-  private readonly pickPose = emptyPose();
-  private readonly pickO = [0, 0, 0];
-  private readonly pickD = [0, 0, 0];
 
   /**
    * Whether `d`'s units are placed by the GPU here (its size, the backend, `?gputracks`) when its figures are
@@ -3557,7 +3495,7 @@ export class Engine {
       const i = store.trackOf[p] ?? -1;
       if (i < 0 || !evaluateTrack(store, i, t, s.timeline.defaultLifetime, pose)) continue;
       const f = pose.f;
-      tracks.push({ person: p, row: rowOfKey(store, i, pose.key), x: pose.x, y: pose.y, z: pose.z, yaw: Math.atan2(f[0], -f[2]), pitch: Math.asin(Math.max(-1, Math.min(1, f[1]))), q: null });
+      tracks.push({ person: p, row: rowOfKey(store, i, pose.key), x: pose.x, y: pose.y, z: pose.z, yaw: Math.atan2(f[0], -f[2]), pitch: Math.asin(Math.max(-1, Math.min(1, f[1]))), q: null, sits: pose.ride > 0 && !pose.inside });
     }
     // Every other shown unit too while the labels or the 2D map ask for them (`askAllTracks`): placed on the CPU
     // as the compute pass places them, never read back from the GPU.
@@ -7151,7 +7089,7 @@ export class Engine {
       const pose = this.gpuPose;
       if (i < 0 || !evaluateTrack(store, i, this.playhead, s.timeline.defaultLifetime, pose)) return last;
       const f = pose.f;
-      return { person, row: last?.row ?? -1, x: pose.x, y: pose.y, z: pose.z, yaw: Math.atan2(f[0], -f[2]), pitch: Math.asin(Math.max(-1, Math.min(1, f[1]))), q: null };
+      return { person, row: last?.row ?? -1, x: pose.x, y: pose.y, z: pose.z, yaw: Math.atan2(f[0], -f[2]), pitch: Math.asin(Math.max(-1, Math.min(1, f[1]))), q: null, sits: pose.ride > 0 && !pose.inside };
     }
     const m = s.team.interpolate && last ? MotionModel.of(d, s.team.session) : null;
     // In a vehicle: with it at the playhead, as far from its place as they were drawn last.
@@ -7219,7 +7157,7 @@ export class Engine {
       const size = this.figureScaleAt(follow) * units;
       // Somebody on foot looks from eye height, straight over the feet however far the head is down.
       const eyes = (rigMode === 'cockpit' || rigMode === 'padlock') && !(this.dataset && cameraTracks(this.dataset).persons[follow]) && onFoot(this.dataset, follow);
-      const lift = eyes ? eyeOverPoint(this.peopleOverFloor(units)) * size : 0;
+      const lift = eyes ? eyeOverPoint(this.peopleOverFloor(units), t.sits) * size : 0;
       const zoom = this.followRig.update(c, {
         mode: rigMode,
         person: follow,

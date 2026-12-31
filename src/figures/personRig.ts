@@ -1563,7 +1563,9 @@ export function heldRigOf(name: string): PersonRig | undefined {
 
 /**
  * Gives a person figure its rig (`Template.rig`): its pack's, else one from its shape; its coarse and finest
- * builds the same (they share its frame), never its far or tiny builds. Figures that do not stand get none.
+ * builds the same (they share its frame), and its far one: a game model's is drawn up to 100 px long and more
+ * (`Template.farFromPx`), where somebody standing through the seat of a truck is plain to see. Its tiny build none.
+ * Figures that do not stand get none.
  */
 export function attachRig(name: string, t: Template | null): Template | null {
   if (!t || t.rig !== undefined || NOT_STANDING.test(name)) return t;
@@ -1577,6 +1579,13 @@ export function attachRig(name: string, t: Template | null): Template | null {
       const c = coarse();
       if (c && c !== t && c.rig === undefined) c.rig = rig;
       return c;
+    };
+  const far = t.far;
+  if (far)
+    t.far = () => {
+      const f = far();
+      if (f && f !== t && f.rig === undefined) f.rig = rig;
+      return f;
     };
   const fine = t.fine;
   if (fine)

@@ -93,6 +93,16 @@ export function holdItem(person: Template, item: Template | null | undefined, lo
       return (c = pc === person ? out : holdItem(pc, item.coarse?.() ?? item, look));
     };
   }
+  // The far build too where it has a rig: a game model's is drawn at 100 px, and the item was gone from the hands there.
+  const far = person.far;
+  if (far) {
+    let r: Template | undefined;
+    out.far = () => {
+      if (r) return r;
+      const pf = far();
+      return (r = pf === person ? out : holdItem(pf, item.far?.() ?? item.coarse?.() ?? item, look));
+    };
+  }
   const fine = person.fine;
   if (fine) {
     let f: Template | undefined;

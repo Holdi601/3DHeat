@@ -43,8 +43,7 @@ function marks(markKind: (i: number) => string): Dataset {
   } as unknown as Dataset;
 }
 
-function drawn(d: Dataset, t: number): number {
-  const out = new VertexBuffer();
+function drawn(d: Dataset, t: number, out = new VertexBuffer()): number {
   const layer = new WeaponLayer();
   const view = { t, session: -1, eye: [0, 20, 20] as [number, number, number], pixelSize: () => 0.001, motion: MotionModel.of(d), kindOfRow: () => null, colorOfPerson: () => [1, 1, 1] as [number, number, number] };
   const live = { cubes: new Float32Array(0), stride: CUBE_STRIDE, count: 0, rows: new Int32Array(0), kinds: [] };
@@ -139,5 +138,45 @@ describe('a smoke screen', () => {
   });
   it('is no lasting cloud where the game says none', () => {
     expect(drawn(screen(false), 40)).toBe(0);
+  });
+});
+
+/** Somebody in their tank; a second into it, the helicopter they left burns on 300 m away (a `hit` row of theirs there), or their tank is hit. */
+function burning(x: number): Dataset {
+  const rows = [...Array.from({ length: 101 }, (_, i) => ({ t: i * 0.1, x: 5, ev: 'position' })), { t: 5.02, x, ev: 'hit' }].sort((a, b) => a.t - b.t);
+  const n = rows.length;
+  const labels = ['position', 'hit'];
+  return {
+    id: `burning ${x}`,
+    name: 'burning',
+    count: n,
+    px: Float32Array.from(rows, (r) => r.x),
+    py: new Float32Array(n).fill(1),
+    pz: new Float32Array(n),
+    time: Float32Array.from(rows, (r) => r.t),
+    personId: new Uint32Array(n),
+    personLabels: ['driver'],
+    personShared: null,
+    sessionId: null,
+    lifetime: null,
+    yaw: null,
+    pitch: null,
+    bounds: { minX: 0, minY: 0, minZ: -10, maxX: 400, maxY: 3, maxZ: 10 },
+    timeRange: [0, 10],
+    attrs: [{ name: 'event', kind: 'category', data: Uint32Array.from(rows, (r) => labels.indexOf(r.ev)), min: 0, max: 1, categories: labels }],
+  } as unknown as Dataset;
+}
+
+describe('a hit', () => {
+  const middle = (d: Dataset): number => {
+    const out = new VertexBuffer();
+    drawn(d, 5.3, out);
+    let sum = 0;
+    for (let v = 0; v < out.count; v++) sum += out.data[v * 7];
+    return sum / out.count;
+  };
+  it('on what somebody left burning flashes there, not on what they drive now', () => {
+    expect(middle(burning(305))).toBeCloseTo(305, 0);
+    expect(middle(burning(6))).toBeCloseTo(5, 0);
   });
 });

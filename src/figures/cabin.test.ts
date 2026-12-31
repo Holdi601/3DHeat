@@ -235,6 +235,31 @@ describe('the match: in the vehicle or in its hull', () => {
     expect(fr.inside.get(person(d, 'Truck #1'))).toHaveLength(2);
   });
 
+  // The vehicle's box reaches over its open bed: every click on somebody there opened the vehicle's card.
+  it('a click on somebody on the bed is for them, one on the bonnet or a wheel for the vehicle', () => {
+    const { d, fr } = draw('madeup-open-truck', 5);
+    const truck = person(d, 'Truck #1');
+    const seen = [...fr.aboard].filter(([p]) => !fr.insideOf.has(p));
+    expect(seen).toHaveLength(3);
+    for (const [p, { by }] of seen) {
+      // From a corner high up, to the chest.
+      const to = [10 + by[0], 2 + by[1] + 1.1, 20 + by[2]];
+      const from: [number, number, number] = [to[0] + 6, to[1] + 9, to[2] + 6];
+      const l = Math.hypot(6, 9, 6);
+      const hit = fr.hit(from, [-6 / l, -9 / l, -6 / l]);
+      expect(fr.aboard.get(p) && hit).toBeGreaterThan(0);
+      expect(seen.some(([q]) => `P${hit - 1}` === d.personLabels[q])).toBe(true);
+    }
+    const low = [10, 2.2, 20];
+    expect(fr.hit([low[0] + 20, low[1], low[2]], [-1, 0, 0])).toBe(0);
+    expect(fr.hit([low[0], low[1], low[2] + 20], [0, 0, -1])).toBe(0);
+    expect(truck).toBe(d.personId![0]);
+    // Their eyes are a sitting person's.
+    const tracks = [...new Set(d.personId!)].map((q): { person: number; x: number; y: number; z: number; sits?: boolean } => ({ person: q, x: 10, y: 2, z: 20 }));
+    seatedTracks(tracks, fr.aboard);
+    expect(tracks.filter((x) => x.sits).map((x) => x.person).sort()).toEqual(seen.map(([q]) => q).sort());
+  });
+
   it('nobody stands in the vehicle as a box while their own figure is still being made', () => {
     const { d, rows, cubes } = match('madeup-open-truck', 3);
     const fr = new FigureReplay();

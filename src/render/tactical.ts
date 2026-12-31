@@ -28,7 +28,7 @@ import { useStore } from '../state/store';
 import { aimSoon, type AimNow } from '../figures/aim';
 import { LIGHT_CONE_METRES, cameraGlyph, cameraTracks, fovAt, lightCone, personConeLength, viewCone, type LookFrame } from './lookAids';
 import { nearFaded } from './lineFade';
-import { PERSON_CLIP_M } from './personEye';
+import { PERSON_CLIP_M, SEATED_EYE_M } from './personEye';
 import { domainOf } from '../ui/replay/kindFields';
 import { deadAt, deathsSoon } from '../data/deaths';
 import { matchOfRow } from '../data/matchRows';
@@ -50,6 +50,8 @@ export interface TacticalTrack {
   pitch?: number;
   /** Attitude, x y z w, turning the figure frame (x forward, y up, z right) into the world; null without one. */
   q?: ArrayLike<number> | null;
+  /** Seen sitting in a vehicle: their eyes are lower than on their feet. */
+  sits?: boolean;
 }
 
 const RAD = Math.PI / 180;
@@ -544,7 +546,7 @@ export class TacticalLayer {
     const a = axesOfTrack({ ...tr, q: null });
     const level = Math.hypot(a.fwd[0], a.fwd[2]) > 1e-6;
     const up: Vec3 = level ? a.up : [0, 1, 0];
-    const eye: Vec3 = [p[0], p[1] + 1.6 * k, p[2]];
+    const eye: Vec3 = [p[0], p[1] + (tr.sits ? SEATED_EYE_M : 1.6) * k, p[2]];
     const fr: LookFrame = { o: eye, fwd: a.fwd, up, right: a.right };
     if (!full) {
       // Light by default: a short fading outline near the unit.

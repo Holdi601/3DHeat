@@ -14,6 +14,8 @@ describe('out of a person\'s eyes', () => {
     expect(middle).toBeCloseTo(0.98);
     expect(0.98 + eyeOverPoint(middle)).toBeCloseTo(1.62);
     expect(eyeOverPoint(feet)).toBeCloseTo(1.62);
+    // Sitting, whatever the recording's points are: placed by the feet, the eyes lower.
+    expect(eyeOverPoint(middle, true)).toBeCloseTo(1.22);
   });
 
   it('says nothing with too few people over a floor, and takes the feet then', () => {
