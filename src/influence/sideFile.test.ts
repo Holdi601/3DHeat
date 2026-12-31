@@ -102,6 +102,9 @@ describe('influence side file', () => {
     influenceSideSpans(d);
     await tick();
     expect(log).toEqual(['b1.influences.parquet']);
+    // The other match has no file at all: not recorded, not "nothing affected it".
+    influenceSideSpans(d);
+    expect([influenceStatus(d, 0), influenceStatus(d, 1)]).toEqual(['ok', 'missing']);
   });
 
   it('leaves the heat, its presum path and every count as they were', async () => {

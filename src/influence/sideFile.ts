@@ -175,6 +175,8 @@ function build(d: Dataset, plan: Plan, answers: readonly (SideRead | null)[]): R
       joiner.add(r);
     }
   });
+  // A match with no file beside others that have one: not recorded, rather than nothing on.
+  if (recorded.size) plan.sessions.forEach((ss, i) => plan.asked[i] || ss.forEach((s) => recorded.has(s) || recorded.set(s, 'missing')));
   return { spans: joiner.finish((s) => (later.get(s)?.length ? later.get(s)! : null)), recorded };
 }
 

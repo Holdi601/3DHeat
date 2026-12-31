@@ -58,15 +58,30 @@ export function influencesAtShot(set: InfluenceSet, v: ShotLike): Map<string, In
   return out;
 }
 
+/**
+ * Whether a volley says anything of an influence: its match has its influences written down (`recorded` is not false),
+ * or that influence itself. A match converted before its converter wrote them is on neither side.
+ */
+function tells(set: InfluenceSet, id: string, recorded: Recorded): (v: ShotLike) => boolean {
+  const own = new Set<number>();
+  for (const s of set.spans) if (s.id === id) for (const k of [s.session, ...(s.sessions ?? [])]) own.add(k);
+  return (v) => recorded(v.session) !== false || own.has(v.session);
+}
+
+/** Whether a session's match has its influences written down and read; null where that is not known (`influenceStatus`). */
+export type Recorded = (session: number) => boolean | null;
+const UNKNOWN: Recorded = () => null;
+
 /** Each influence on at some volleys and off at others, the one most often on first. */
-export function compareVolleys(set: InfluenceSet, volleys: readonly ShotLike[]): InfluenceCompare[] {
+export function compareVolleys(set: InfluenceSet, volleys: readonly ShotLike[], recorded: Recorded = UNKNOWN): InfluenceCompare[] {
   const at = volleys.map((v) => influencesAtShot(set, v));
   const seen = new Map<string, InfluenceSpan>();
   for (const m of at) for (const [id, s] of m) if (!seen.has(id)) seen.set(id, s);
   const out: InfluenceCompare[] = [];
   for (const [id, span] of seen) {
     const c: InfluenceCompare = { id, span, few: false, with: tally(), without: tally() };
-    volleys.forEach((v, i) => add(at[i].has(id) ? c.with : c.without, v));
+    const told = tells(set, id, recorded);
+    volleys.forEach((v, i) => told(v) && add(at[i].has(id) ? c.with : c.without, v));
     c.few = Math.min(c.with.judged, c.without.judged) < FEW_VOLLEYS;
     if (c.with.volleys && c.without.volleys) out.push(c);
   }
@@ -74,6 +89,7 @@ export function compareVolleys(set: InfluenceSet, volleys: readonly ShotLike[]):
 }
 
 /** The volleys with (`on`) or without an influence. */
-export function volleysWith<T extends ShotLike>(set: InfluenceSet, volleys: readonly T[], id: string, on: boolean): T[] {
-  return volleys.filter((v) => influencesAtShot(set, v).has(id) === on);
+export function volleysWith<T extends ShotLike>(set: InfluenceSet, volleys: readonly T[], id: string, on: boolean, recorded: Recorded = UNKNOWN): T[] {
+  const told = tells(set, id, recorded);
+  return volleys.filter((v) => told(v) && influencesAtShot(set, v).has(id) === on);
 }

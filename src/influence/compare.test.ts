@@ -42,6 +42,18 @@ describe('with and without', () => {
     expect(volleysWith(set, volleys, 'booster', false).map((x) => x.time)).toEqual([10, 45, 55]);
   });
 
+  it('leaves out the volleys of a match whose influences nobody wrote down', () => {
+    // An older conversion loaded beside a newer one: its volleys were all said to be without the booster.
+    const set = influencesOf(d);
+    const old = Array.from({ length: 40 }, (_, i) => ({ ...v(20 + i * 0.1, 0, 1), session: 1 }));
+    const recorded = (s: number) => s === 0;
+    const c = compareVolleys(set, [...volleys, ...old], recorded);
+    expect(c.map((x) => [x.id, x.with.volleys, x.without.volleys])).toEqual([['booster', 2, 3], ['fire', 1, 4]]);
+    expect(volleysWith(set, [...volleys, ...old], 'booster', false, recorded)).toHaveLength(3);
+    // One written with rows of its own all the same (states from columns every file has) counts where it is.
+    expect(volleysWith(set, volleys, 'booster', false, () => false)).toHaveLength(3);
+  });
+
   it('marks on the timeline where what comes and goes began, not what is fitted', () => {
     expect(influenceMarks(influencesOf(d), [A, B], -1)).toEqual([{ time: 20, effect: 1 }, { time: 50, effect: -1 }]);
   });

@@ -424,7 +424,7 @@ function VolleyDetail({ v }: { v: Volley }) {
             <tr title={t('salvo.x.leadTitle')}><th>{t('salvo.x.lead')}</th><td>{upright ? side1(v.leadSide) : err(v.leadSide, v.leadRange)}</td></tr>
             <tr title={t('salvo.x.turnTitle')}><th>{t('salvo.x.turn')}</th><td>{upright ? side1(v.turnSide) : err(v.turnSide, v.turnRange)}</td></tr>
             {upright ? (
-              <tr title={note(game, 'readingTitle')}><th>{t(isExact(v) ? 'salvo.x.ellipse' : 'salvo.x.reading')}</th><td>{Number.isFinite(v.dispH) ? `± ${formatDistance(v.dispH, u, 1)} · ± ${formatDistance(v.dispV, u, 1)}` : '—'}</td></tr>
+              <tr title={note(game, 'readingTitle')}><th>{t(isExact(v) ? 'salvo.x.ellipse' : 'salvo.x.reading')}</th><td>{Number.isFinite(v.dispH) ? `Â± ${formatDistance(v.dispH, u, 1)} Â· Â± ${formatDistance(v.dispV, u, 1)}` : 'â€”'}</td></tr>
             ) : (
               <>
                 <tr title={t('salvo.x.sideErrTitle')}><th>{t('salvo.x.sideErr')}</th><td>Â± {formatDistance(v.aimSideError, u, 0)}</td></tr>
@@ -566,9 +566,10 @@ function SummaryView({ log, mine }: { log: VolleyLog; mine: Volley[] }) {
   const influences = useInfluences(dataset ? rowsOf(dataset) : null);
   const scoped = useMemo(() => (ui.scope === 'unit' ? mine : ui.scope === 'own' ? log.volleys.filter((v) => v.own) : log.volleys), [ui.scope, mine, log]);
   // With and without what was on: each influence on at some of these volleys and off at others.
-  const compared = useMemo(() => compareVolleys(influences, scoped), [influences, scoped]);
+  const recorded = useMemo(() => (s: number) => ((x) => x && x === 'ok')(influenceStatus(dataset, s)), [dataset]);
+  const compared = useMemo(() => compareVolleys(influences, scoped, recorded), [influences, scoped, recorded]);
   const infl = ui.infl && compared.some((c) => c.id === ui.infl!.id) ? ui.infl : null;
-  const vs = useMemo(() => (infl ? volleysWith(influences, scoped, infl.id, infl.on) : scoped), [influences, scoped, infl]);
+  const vs = useMemo(() => (infl ? volleysWith(influences, scoped, infl.id, infl.on, recorded) : scoped), [influences, scoped, infl, recorded]);
   const shellsOnly = useMemo(() => vs.length > 0 && vs.every(isUpright), [vs]);
   const s: Summary = useMemo(() => summarise(vs, shellsOnly ? shotBandKm(vs) : 4), [vs, shellsOnly]);
   const hasOwn = useMemo(() => log.volleys.some((v) => v.own), [log]);
