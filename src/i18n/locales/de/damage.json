@@ -193,6 +193,7 @@
   "damage.from.fire": "davon {n} durch Feuer",
   "damage.from.flooding": "davon {n} durch Wassereinbruch",
   "damage.from.bleed": "davon {n} durch Blutung",
+  "damage.weapon.mounted": "{gun} auf {vehicle}",
   "damage.weapon.kinetic": "panzerbrechendes Geschoss",
   "damage.weapon.collision": "Zusammenstoß",
   "damage.part.superstructure": "Aufbau",

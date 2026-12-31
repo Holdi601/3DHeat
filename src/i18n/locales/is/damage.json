@@ -193,6 +193,7 @@
   "damage.from.fire": "{n} of it from fire",
   "damage.from.flooding": "{n} of it from flooding",
   "damage.from.bleed": "{n} of it from bleeding",
+  "damage.weapon.mounted": "{gun} on {vehicle}",
   "damage.weapon.kinetic": "armour-piercing round",
   "damage.weapon.collision": "collision",
   "damage.part.superstructure": "Superstructure",

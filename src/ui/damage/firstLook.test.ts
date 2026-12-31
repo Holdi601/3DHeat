@@ -6,7 +6,7 @@ import { moduleTracks, summarise, type DamageEvent } from '../../damage/model';
 import { damageLogOf, healthAfterLast, hitsUpTo } from '../../damage/read';
 import { prettyVehicle } from '../replay/units';
 import { alike } from './DamagePanel';
-import { weaponWords } from '../replay/killedText';
+import { weaponWords, weaponWordsOf } from '../replay/killedText';
 import { partLabel } from '../../damage/partName';
 import { burnsOf } from '../../damage/repairs';
 import { DamageEvents } from '../../damage/events';
@@ -64,6 +64,18 @@ describe('words of the game in the reader\'s language', () => {
     } finally {
       await setLanguage('en');
     }
+  });
+
+  it('a gun on a vehicle, as Arma 3 writes it, names the vehicle once', async () => {
+    const id = 'Truck (Open/M2) [M2 [M2 Ball]]';
+    expect(weaponWords(id)).toBe('M2 [M2 Ball] on Truck (Open/M2)');
+    expect(weaponWordsOf(id, 'Truck (Open/M2)')).toBe('M2 [M2 Ball]');
+    expect(weaponWordsOf(id, 'Player One')).toBe('M2 [M2 Ball] on Truck (Open/M2)');
+    // A rifle with its round and a mod's mark before a name stay; brackets with nothing in them go.
+    expect(['L85A3 [M855A1 EPR]', '[CUP] Mk16 STD [Woodland]', 'AH-64D []', ' []'].map(weaponWords)).toEqual(['L85A3 [M855A1 EPR]', '[CUP] Mk16 STD [Woodland]', 'AH-64D', '']);
+    await setLanguage('de');
+    expect(weaponWords(id)).toBe('M2 [M2 Ball] auf Truck (Open/M2)');
+    await setLanguage('en');
   });
 
   it('a helicopter that still burns at the end was not destroyed because its last pilot died in a tank', () => {

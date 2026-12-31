@@ -8,8 +8,21 @@ import { prettyVehicle, vehicleWords } from './units';
 /** Damage without a shot: said by what it was, and by whom where the file says so. */
 const BY_KIND = ['fire', 'flooding', 'ram', 'ammo_rack'] as const;
 
+const MOUNTED = /^(.+?) \[([^[\]]+?) ?\[([^[\]]*)\]\]$/;
+const gunOf = (m: RegExpExecArray): string => (m[3] ? `${m[2]} [${m[3]}]` : m[2]);
+
+/** A weapon under the name of who used it: a vehicle's gun without that vehicle once more. */
+export function weaponWordsOf(id: string, who: string): string {
+  const mounted = MOUNTED.exec(id);
+  return mounted && mounted[1] === who ? gunOf(mounted) : weaponWords(id);
+}
+
 /** A weapon or round in words: Squad's damage classes as what they mean, any other by its own name. */
 export function weaponWords(id: string): string {
+  // Arma 3 writes a vehicle's gun inside its vehicle, `M1240 [M2 [M2 Ball]]`, and empty brackets where it knows no round.
+  const mounted = MOUNTED.exec(id);
+  if (mounted) return t('damage.weapon.mounted', { gun: gunOf(mounted), vehicle: mounted[1] });
+  if (id.endsWith('[]')) return id.slice(0, -2).trim();
   if (/kinetic_?damagetype/i.test(id)) return t('damage.weapon.kinetic');
   if (/damagetype_?collision/i.test(id)) return t('damage.weapon.collision');
   if (/^sqburningdamage/i.test(id)) return t('damage.kind.fire');
@@ -46,7 +59,7 @@ export function killedText(k: KilledBy | null, own: boolean, nameOf: (person: nu
   const parts = partsInWords(k.parts, 3);
   const who = k.self ? '' : nameOf(k.byPerson, k.by, k.byVehicle);
   const kind = (BY_KIND as readonly string[]).includes(k.kind) ? k.kind : '';
-  const ammo = k.ammo ? weaponWords(k.ammo) : k.kind === 'torpedo' ? t('damage.kind.torpedo') : '';
+  const ammo = k.ammo ? weaponWordsOf(k.ammo, k.by) : k.kind === 'torpedo' ? t('damage.kind.torpedo') : '';
   let head: string;
   let withAmmo = !!ammo;
   if (k.self) head = t('damage.killed.self');

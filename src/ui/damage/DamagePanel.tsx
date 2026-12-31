@@ -7,7 +7,7 @@ import { int as num, num as tenths, t, useLang } from '../../i18n';
 import { useSoon } from '../useSoon';
 import { usePlayhead } from '../replay/hooks';
 import { partLabel as placeLabel } from '../replay/burning';
-import { weaponWords } from '../replay/killedText';
+import { weaponWords, weaponWordsOf } from '../replay/killedText';
 import { personAt, prettyVehicle, unitsSteps, vehicleOf, type Unit, type UnitIndex } from '../replay/units';
 import { damageLogSteps } from '../../damage/read';
 import {
@@ -320,7 +320,7 @@ function DamageView({
             {sum.byAttacker.slice(0, 8).map((a) => {
               const name = a.key || nameOf(a.person, '', '');
               const who = name || a.vehicle ? [name, a.vehicle && ((v) => (v === name ? '' : v))(vehicleName(a.person, a.vehicle))].filter(Boolean).join(' · ') : t('damage.unknownEnemy');
-              const weapons = a.weapons.filter((w) => w.key).slice(0, 3);
+              const weapons = a.weapons.filter((w) => weaponWords(w.key)).slice(0, 3);
               return (
                 <div key={`${a.key}|${a.person}|${a.vehicle}`} className="dmg-row dmg-enemy">
                   <span className="dmg-label" title={who}>
@@ -335,7 +335,7 @@ function DamageView({
                   </span>
                   {weapons.length > 0 && (
                     <span className="dmg-weapons">
-                      {weapons.map((w) => `${(DAMAGE_KINDS as readonly string[]).includes(w.key) ? t(`damage.kind.${w.key}`) : weaponWords(w.key)} ×${w.count}`).join(', ')}
+                      {weapons.map((w) => `${(DAMAGE_KINDS as readonly string[]).includes(w.key) ? t(`damage.kind.${w.key}`) : weaponWordsOf(w.key, name)} ×${w.count}`).join(', ')}
                     </span>
                   )}
                 </div>
@@ -705,7 +705,7 @@ function EventLines({
                 {who}
               </span>
             )}
-            {((w) => w && w !== t(`damage.kind.${e.kind}`) && <span className="dmg-w">{w}</span>)(weaponWords(e.ammo || e.weapon))}
+            {((w) => w && w !== t(`damage.kind.${e.kind}`) && <span className="dmg-w">{w}</span>)(weaponWordsOf(e.ammo || e.weapon, e.attacker))}
             {e.part && <span className="dmg-part">{partLabel(e.part)}</span>}
             {e.knockedOut.length > 0 && (
               <span className="dmg-res bad">
