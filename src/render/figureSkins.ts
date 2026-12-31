@@ -104,14 +104,15 @@ let late = false;
 let onTimeSince = 0;
 /**
  * The frame interval (ms, smoothed) at a frame's start: past 21 ms the surface maps stop being drawn from (the plain
- * atlas pipelines draw), and start again after 5 s under 16.5 ms - never on and off frame to frame.
+ * atlas pipelines draw), and start again after 5 s under 16.5 ms - never on and off frame to frame. A 60 Hz display
+ * never goes under that: there 5 s of frames on time whose measured work leaves `room` (`LevelGovernor.room`).
  */
-export function surfaceMapsFrame(frameMs: number, now = performance.now()): void {
+export function surfaceMapsFrame(frameMs: number, now = performance.now(), room = false): void {
   if (frameMs > 21) {
     late = true;
     onTimeSince = 0;
   } else if (late) {
-    if (frameMs >= 16.5) onTimeSince = 0;
+    if (frameMs >= 16.5 && !(room && frameMs < 18)) onTimeSince = 0;
     else if (!onTimeSince) onTimeSince = now;
     else if (now - onTimeSince > 5000) late = false;
   }

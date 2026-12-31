@@ -38,7 +38,7 @@ import { LastKnownLayer, type LastKnownView } from '../figures/lastKnown';
 import { packFiguresVersion } from '../figures/figurepack';
 import { effectiveDistance, FINE_FROM_PX, fineFloorPx, FULL_FROM_PX, fullFloorPx, governFine, governFull, governGpuFull } from '../figures/detail';
 import { reportDistanceNow, useDetailDistance } from '../figures/detailDistance';
-import { governLevelBias, levelBias, useLevelDetail } from './levelDetail';
+import { levelBias, LevelGovernor, useLevelDetail } from './levelDetail';
 import { installPackModels, releaseFigures } from '../figures/packModels';
 import { notePlayback } from '../figures/residency';
 import { EffectLayer } from '../figures/effects';
@@ -1021,11 +1021,11 @@ export class Engine {
   private heatRows: Dataset | null = null;
   /** Frame interval, ms, smoothed: what steers the GPU tracks' level of detail. */
   private frameMsAvg = 16;
-  /** The level's automatic detail (`levelDetail.ts`, `governLevelBias`): 1 the game's own distances. */
-  private levelAutoBias = 1;
+  /** The level's automatic detail (`levelDetail.ts`). */
+  private readonly levelAuto = new LevelGovernor();
   /** The bias this frame's level draws its placed things with (`PlantView.bias`). */
   levelDrawBias(): number {
-    return levelBias(useLevelDetail.getState().detail, this.levelAutoBias);
+    return levelBias(useLevelDetail.getState().detail, this.levelAuto.bias);
   }
   /**
    * Each frame's work on the main thread (the engine's whole frame, ms), as a ring: `n` written so far, frame i at
@@ -4363,9 +4363,13 @@ export class Engine {
     const frameCostMs = Math.max(dtRaw * 1000, awayGpuMs !== null ? awayGpuMs / AWAY_GPU_SHARE : 0);
     if (dtRaw > 0 && dtRaw < 1) this.frameMsAvg += (frameCostMs - this.frameMsAvg) * 0.1;
     // The level's automatic detail follows the frames too (`levelDetail.ts`).
-    if (dtRaw > 0 && dtRaw < 1) this.levelAutoBias = governLevelBias(this.levelAutoBias, this.frameMsAvg);
+    if (dtRaw > 0 && dtRaw < 1) {
+      const w = this.frameWork;
+      const g = this.gpuFrames;
+      this.levelAuto.step(frameCostMs, w.n ? w.cpu[(w.n - 1) % w.cpu.length] : 0, awayGpuMs ?? (g && g.n ? g.ms[(g.n - 1) % g.ms.length] : null));
+    }
     // Surface maps (normal, metal/roughness) stop being drawn while frames run late (`figureSkins.ts`).
-    surfaceMapsFrame(this.frameMsAvg, now);
+    surfaceMapsFrame(this.frameMsAvg, now, this.levelAuto.room);
     const s = snapshot();
 
     /**

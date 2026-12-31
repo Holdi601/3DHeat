@@ -177,6 +177,12 @@ describe('figure atlases on the GPU', () => {
     expect(surfaceMapsDrawn()).toBe(false);
     surfaceMapsFrame(15, 9100);
     expect(surfaceMapsDrawn()).toBe(true);
+    // A 60 Hz display's frames never get shorter than 16.7 ms: there the measured room says it.
+    surfaceMapsFrame(25, 10_000);
+    for (let t = 10_100; t < 20_000; t += 100) surfaceMapsFrame(16.7, t);
+    expect(surfaceMapsDrawn()).toBe(false);
+    for (let t = 20_000; t < 25_200; t += 100) surfaceMapsFrame(16.7, t, true);
+    expect(surfaceMapsDrawn()).toBe(true);
   });
 });
 
