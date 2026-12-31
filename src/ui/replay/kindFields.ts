@@ -15,6 +15,7 @@ import type { Dataset } from '../../state/types';
 import { t } from '../../i18n';
 import { personRows } from '../../data/flight';
 import { rideAt, ridersSoon } from '../../data/riders';
+import { sessionShown } from '../../data/sessionTeams';
 import { ANY_MATCH, matchOfRow } from '../../data/matchRows';
 import { aimSoon, type AimNow } from '../../figures/aim';
 import { catalogItem } from '../../figures/unitcatalog';
@@ -294,8 +295,9 @@ function plateText(set: HitSet, h: VehicleHit): string {
  */
 export function domainAt(d: Dataset, person: number, t: number): Domain {
   const riders = ridersSoon(d);
-  if (!riders?.byRider.get(person)?.some((r) => r.vehicle < 0 && r.key)) return domainOf(d, person);
-  const ride = rideAt(riders, person, t);
+  const session = sessionShown(d);
+  if (!riders?.byRider.get(person)?.some((r) => r.vehicle < 0 && r.key && (session < 0 || r.session === session))) return domainOf(d, person);
+  const ride = rideAt(riders, person, t, session);
   if (!ride?.moves) return 'person';
   return domainOfWord(ride.type) ?? domainOfWord(catalogItem(ride.name)?.domain ?? '') ?? 'ground';
 }

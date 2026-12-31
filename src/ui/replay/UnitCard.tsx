@@ -194,7 +194,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
       // Tacview's Visible 0 and Disabled 1 at the unit's row now: hidden or out of combat, not destroyed.
       const at = tr ? tr.row : rowAt(dataset, personAt(unit, now), now);
       // Who sits in a vehicle does not stand, crouch or lie: the lines below say what they sit in.
-      const ride = tr ? rideAt(ridersSoon(dataset), tr.person, now) : null;
+      const ride = tr ? rideAt(ridersSoon(dataset), tr.person, now, useStore.getState().team.session) : null;
       const rides = !!ride;
       const guessed = !!tr && !rides && stanceAssumed(dataset, tr.person, at);
       const s =
@@ -225,7 +225,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
     if (parts.current) {
       // The parts and crew knocked out now, whether it can drive and shoot, and what has just come back.
       const over = tr ? deathsSoon(dataset) : null;
-      const s = damageLog && tr && !(over && deadAt(over, tr.person, now)) ? partsText(damageLog, tr.person, now) : '';
+      const s = damageLog && tr && !(over && deadAt(over, tr.person, now, matchOfRow(dataset, tr.row))) ? partsText(damageLog, tr.person, now) : '';
       if (parts.current.textContent !== s) parts.current.textContent = s;
     }
     if (killed.current) {

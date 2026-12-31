@@ -7,6 +7,8 @@ import { outagesFor } from '../damage/repairs';
 import { eventRows } from '../ui/replay/replayData';
 import type { Dataset } from '../state/types';
 import { domainAt } from '../ui/replay/kindFields';
+import { vehicleNow, type Unit } from '../ui/replay/units';
+import { showTeamsOf } from './sessionTeams';
 import { positionRows } from './positionRows';
 import { parseOcap } from './ocap';
 import { sliceFrame } from './slices';
@@ -114,6 +116,24 @@ describe('who sits in what', () => {
     for (let i = 0; i < 100 && !ridersSoon(d); i++) sliceFrame();
     const ann = person(d, 'Ann');
     expect([0, 3, 5.5, 8, 10].map((t) => domainAt(d, ann, t))).toEqual(['person', 'air', 'person', 'ground', 'person']);
+  });
+
+  it('what somebody rides is that of the match on show, of several on one clock', () => {
+    const rows: Row[] = [];
+    for (let t = 0; t <= 9; t++) {
+      rows.push({ time: t, who: 'Ann', event: t ? 'vehicle' : 'seat', type: 'Helicopter', vehicle: 'BP_Loach', entity: 70, x: t });
+      rows.push({ time: t, who: 'Ann', event: 'position', type: 'Soldier', vehicle: '', entity: 10, x: 0 });
+    }
+    const d = Object.assign(made(rows), { sessionId: Uint32Array.from(rows, (_, i) => i % 2), sessionLabels: ['one', 'two'], teamId: new Uint16Array(rows.length), teamLabels: ['red'], personTeam: new Uint16Array(1), personSlot: new Uint16Array(1), teamSizes: Uint32Array.of(1) });
+    for (let i = 0; i < 100 && !ridersSoon(d); i++) sliceFrame();
+    const u = { persons: [0], vehicles: [''], vehicle: 'BP_M60T', spans: [[0, 9]] } as unknown as Unit;
+    const now = (session: number) => {
+      showTeamsOf(d, session);
+      return [domainAt(d, 0, 5), vehicleNow(d, u, 0, 5)];
+    };
+    expect(now(0)).toEqual(['air', 'Loach']);
+    // On foot in the second: what they are is their track's, not the first one's helicopter.
+    expect(now(1)[1]).toBe('BP_M60T');
   });
 
   it('a table that only says somebody is in a vehicle: which one and with whom stays unsaid', () => {

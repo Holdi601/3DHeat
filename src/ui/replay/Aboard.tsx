@@ -4,6 +4,7 @@ import { rowsOf } from '../../state/lineage';
 import { useStore } from '../../state/store';
 import type { Dataset } from '../../state/types';
 import { aboardAt, rideAt, ridersSteps, vehicleKey, type Ride } from '../../data/riders';
+import { matchOfSession } from '../../data/matchRows';
 import { deadAt, deathsSoon } from '../../data/deaths';
 import { useEngine } from '../EngineContext';
 import { useSoon } from '../useSoon';
@@ -68,7 +69,7 @@ export function Aboard({ dataset, index, unit }: { dataset: Dataset; index: Unit
               <button type="button" className="link" title={t('replay.aboard.show')} onClick={() => show(r.rider)}>
                 {nameOf(r.rider)}
               </button>
-              {((words) => (words ? <small> {words}</small> : null))([seatText(r), deaths && deadAt(deaths, r.rider, now) ? t('replay.aboard.dead') : ''].filter(Boolean).join(', '))}
+              {((words) => (words ? <small> {words}</small> : null))([seatText(r), deaths && deadAt(deaths, r.rider, now, matchOfSession(dataset, session)) ? t('replay.aboard.dead') : ''].filter(Boolean).join(', '))}
             </li>
           ))}
           {others.length > shown.length && (

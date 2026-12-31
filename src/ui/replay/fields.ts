@@ -26,6 +26,7 @@ import { operatorLabel } from '../../figures/tactical';
 import { postureColumns, postureHeld, postureSign, type PostureColumns } from '../../figures/personMotion';
 import { rowReader } from '../../data/packed';
 import { damageLogReady, healthAfterLast } from '../../damage/read';
+import { damageOfMatch } from '../../damage/ofMatch';
 import { deadAt, deathsSoon } from '../../data/deaths';
 import { gameUnitsPerMetreOf } from '../../data/worldUnits';
 import { influencesOf, unitInfluencesAt } from '../../influence/store';
@@ -321,7 +322,8 @@ export function fieldText(c: FieldContext, id: string, teamLabel: (team: number)
   const log = id === 'health' && !Number.isFinite(said.v) ? damageLogReady(c.d) : null;
   const over = id === 'health' && (log?.has.health || said.v > 0) ? deathsSoon(c.d) : null;
   // The last health before the end stands on in some files (Squad): what is destroyed has none left.
-  const v = over && deadAt(over, c.person, c.time) ? 0 : log ? healthAfterLast(log, c.person, c.time) : said.v;
+  const match = matchOfSession(c.d, c.session);
+  const v = over && deadAt(over, c.person, c.time, match) ? 0 : log ? healthAfterLast(damageOfMatch(c.d, log, match), c.person, c.time) : said.v;
   if (!Number.isFinite(v)) return '';
   if (id === 'heading' || id === 'course') return (estimate ? '~' : '') + headingText(c, v);
   const kind = paramKindIn(c.d, id);

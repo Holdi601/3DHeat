@@ -3,10 +3,12 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { setLanguage } from '../../i18n';
 import { dataset, person, type Row } from '../../damage/testRows';
 import { moduleTracks, summarise, type DamageEvent } from '../../damage/model';
-import { damageLogOf, healthAfterLast, hitsUpTo } from '../../damage/read';
+import { damageLogOf, damageLogSteps, healthAfterLast, hitsUpTo } from '../../damage/read';
 import { prettyVehicle } from '../replay/units';
 import { alike } from './DamagePanel';
 import { weaponWords, weaponWordsOf } from '../replay/killedText';
+import { fieldText } from '../replay/fields';
+import { vehicleFieldText } from '../replay/kindFields';
 import { partLabel } from '../../damage/partName';
 import { burnsOf } from '../../damage/repairs';
 import { DamageEvents } from '../../damage/events';
@@ -104,6 +106,19 @@ describe("the card beside the window", () => {
     expect([4, 6, 9].map((t) => hitsUpTo(log, ann, t, 'taken'))).toEqual([0, 1, 2]);
     expect(hitsUpTo(log, person(d, 'Bob'), 9, 'dealt')).toBe(2);
     expect([4, 6, 9].map((t) => healthAfterLast(log, ann, t))).toEqual([NaN, 700, 0]);
+  });
+
+  it('says both of the match on show, of several on one clock', () => {
+    const hit = (time: number, match: string, health: number): Row => ({ time, who: 'Ann', match, event: 'damaged', other: 'Bob', weapon: 'gun', damage: 100, health });
+    const rows: Row[] = [{ time: 0, who: 'Ann', match: 'one', event: 'position' }, { time: 0, who: 'Ann', match: 'two', event: 'position' }, hit(2, 'two', 400), hit(3, 'one', 900), hit(4, 'two', 300), ...[4.4, 4.6].flatMap((time) => ['one', 'two'].map((match) => ({ time, who: 'Ann', match, event: 'position' }))), hit(5, 'one', 800)];
+    const d = Object.assign(dataset(rows), { sessionId: Uint32Array.from(rows, (r) => (r.match === 'one' ? 0 : 1)), sessionLabels: ['one', 'two'] });
+    d.attrs.find((a) => a.name === 'health')!.max = 900;
+    for (const g = damageLogSteps(d); !g.next().done; );
+    const ann = person(d, 'Ann');
+    const card = (session: number, id: string) =>
+      fieldText({ d, unit: { name: 'Ann', persons: [ann] } as never, person: ann, time: 4.5, session, units: 'metric' as never, pos: { x: 0, y: 0, z: 0 }, k: 1, ref: null }, id, () => '');
+    expect([0, 1].map((s) => card(s, 'health').replace(/\D/g, ''))).toEqual(['900', '300']);
+    expect([0, 1].map((s) => vehicleFieldText({ d, person: ann, time: 4.5, match: s + 1, units: 'metric' } as never, 'hitsTaken'))).toEqual(['1', '2']);
   });
 });
 

@@ -532,8 +532,9 @@ export function vehicleOf(u: Unit, person: number): string {
  */
 export function vehicleNow(d: Dataset, u: Unit, person: number, t: number): string {
   const riders = ridersSoon(d);
-  if (!riders?.byRider.get(person)?.some((r) => r.vehicle < 0 && r.key)) return vehicleOf(u, person);
-  return vehicleWords(rideAt(riders, person, t)?.name ?? '');
+  const session = sessionShown(d);
+  if (!riders?.byRider.get(person)?.some((r) => r.vehicle < 0 && r.key && (session < 0 || r.session === session))) return vehicleOf(u, person);
+  return vehicleWords(rideAt(riders, person, t, session)?.name ?? '');
 }
 
 /** The unit's track at `time` (in the match shown, `tracksShown`): the life that spans it, else the last that started before it, else the first. */
