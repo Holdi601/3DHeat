@@ -1682,7 +1682,7 @@ export class Engine {
       dataset: d,
       ...window,
       owner: renderer,
-      look: [s.teamVisibility, s.filters, s.team.unitsHidden, cursor, cursor.colourRev, inside ? v.volumes : null, inside ? v.filter : null, cutKey(cut), cut ? this.underNow : null, follow],
+      look: [s.teamVisibility, drawnFilters(s.filters), s.team.unitsHidden, cursor, cursor.colourRev, inside ? v.volumes : null, inside ? v.filter : null, cutKey(cut), cut ? this.underNow : null, follow],
       shown,
       colours: cursor.personColours,
       keep: inside || cut ? (row, x, y, z) => (!inside || inside(x, y, z)) && (!cut || this.unitInCut(cut, x, y, z) || (follow !== null && pid !== null && pid[row] === follow)) : null,
