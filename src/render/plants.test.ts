@@ -23,6 +23,7 @@ import {
   LOD_REF_FOCAL_PX,
   type PlantKind,
   type PlantShape,
+  shapeExtent,
 } from './plants';
 
 /** A pyramid `h` tall: a stand-in tree shape. */
@@ -681,5 +682,29 @@ describe('plants: the file', () => {
 
   it('a file without plants has none', () => {
     expect(parseGlb(plantsGlb(0, 0)).plants).toBeUndefined();
+  });
+
+  it("the loader measures each kind once: the page's first plan goes over no vertex", () => {
+    const p = parseGlb(plantsGlb(2, 8)).plants!;
+    expect(p.extents).toHaveLength(p.kinds.length * 3);
+    p.kinds.forEach((k, n) => {
+      const e = shapeExtent(k.lods[0]);
+      expect(Array.from(p.extents!.subarray(n * 3, n * 3 + 3))).toEqual([Math.max(k.height, e.top), Math.min(k.low ?? 0, e.low, 0), Math.max(k.reach ?? 0, e.reach)]);
+    });
+    const plan = (q: typeof p) => {
+      const out = new PlantPlan();
+      out.plan(q, new Float32Array(24), { camera: [50, 10, 50], focalPx: 800, orthoPx: 0 });
+      return Array.from(out.list.subarray(0, out.draws * 4));
+    };
+    const want = plan({ ...p, extents: undefined, entryBox: p.entryBox.slice() });
+    for (const s of p.kinds.flatMap((k) => k.lods)) {
+      Object.defineProperty(s, 'vertices', {
+        get() {
+          throw new Error('a vertex read on the page');
+        },
+      });
+    }
+    expect(want.length).toBeGreaterThan(0);
+    expect(plan(p)).toEqual(want);
   });
 });

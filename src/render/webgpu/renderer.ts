@@ -3511,7 +3511,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     const kept = params.sceneStatic ? this.keptScene(params.sceneStatic) : null;
     if (kept && kept.lineCount) {
       pass.setPipeline(this.linePipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.linePipeline, 'line', dataOffset));
+      pass.setBindGroup(0, this.sceneBindGroup(this.linePipeline, dataOffset));
       pass.setVertexBuffer(0, kept.lines);
       pass.draw(kept.lineCount);
     }
@@ -3545,7 +3545,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     }
     if (kept && kept.triCount) {
       pass.setPipeline(this.triPipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.triPipeline, 'tris', dataOffset));
+      pass.setBindGroup(0, this.sceneBindGroup(this.triPipeline, dataOffset));
       pass.setVertexBuffer(0, kept.tris);
       pass.draw(kept.triCount);
     }
@@ -3566,7 +3566,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     if (params.gpuTracks && this.tracks) this.tracks.drawEvents(pass);
     if (kept && kept.triCount) {
       pass.setPipeline(this.triSeePipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.triSeePipeline, 'trisSee', dataOffset));
+      pass.setBindGroup(0, this.sceneBindGroup(this.triSeePipeline, dataOffset));
       pass.setVertexBuffer(0, kept.tris);
       pass.draw(kept.triCount);
     }

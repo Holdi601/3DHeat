@@ -177,6 +177,11 @@ export interface LevelPlants {
    */
   entryBox: Float32Array;
   entryTall: Float32Array;
+  /**
+   * Per kind its finest shape's top, low and reach, as `buildPlants` boxed its trees: worked out again from every
+   * vertex on the page, the first picture with a level's plants took 95 ms longer.
+   */
+  extents?: Float64Array;
   /** The breakable objects' ids (`data/breakables.ts`) `treePart` and `PlantShape.partOf` count from 1. */
   breakables?: string[] | null;
   /** Per tree the breakable object it is, 0 none, in the order of `instances`. */
@@ -221,6 +226,16 @@ export function shapeExtent(s: PlantShape): { top: number; low: number; reach: n
     if (r > reach) reach = r;
   }
   return top >= low ? { top, low, reach } : { top: 0, low: 0, reach: 0 };
+}
+
+/** `LevelPlants.extents` of these kinds. */
+function kindExtents(kinds: readonly PlantKind[]): Float64Array {
+  const out = new Float64Array(kinds.length * 3);
+  kinds.forEach((k, n) => {
+    const x = shapeExtent(k.lods[0]);
+    out.set([Math.max(k.height, x.top), Math.min(k.low ?? 0, x.low, 0), Math.max(k.reach ?? 0, x.reach)], n * 3);
+  });
+  return out;
 }
 
 /** Cells per side the trees are put in order by (`placeOrder`): 1,024, on a 400 km map under half a kilometre. */
@@ -323,10 +338,8 @@ export function buildPlants(fromFile: PlantKind[], trees: Float32Array, givenKin
     entryCount[e] = counts[s];
     entryBox.set([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], e * 6);
   }
-  const ext = kinds.map((k) => {
-    const x = shapeExtent(k.lods[0]);
-    return { top: Math.max(k.height, x.top), low: Math.min(k.low ?? 0, x.low, 0), reach: Math.max(k.reach ?? 0, x.reach) };
-  });
+  const extents = kindExtents(kinds);
+  const ext = kinds.map((_, n) => ({ top: extents[n * 3], low: extents[n * 3 + 1], reach: extents[n * 3 + 2] }));
   const instances = new Float32Array(count * PLANT_FLOATS);
   const beside = placeOrder(trees, count, minX, minZ, cell * grid);
   const treePart = partOfTree?.some((q) => q > 0) ? new Uint32Array(count) : null;
@@ -355,7 +368,7 @@ export function buildPlants(fromFile: PlantKind[], trees: Float32Array, givenKin
     const tall = Math.max((x.top - x.low) * Math.hypot(trees[o + 1], trees[o + 5], trees[o + 9]), across);
     if (tall > entryTall[e]) entryTall[e] = tall;
   }
-  return { kinds, firstStructure: firstStructure < 0 ? kinds.length : firstStructure, instances, count, grid, minX, minZ, cell, entries, entryKind, entryFirst, entryCount, entryBox, entryTall, ...(treePart ? { treePart } : {}) };
+  return { kinds, firstStructure: firstStructure < 0 ? kinds.length : firstStructure, instances, count, grid, minX, minZ, cell, entries, entryKind, entryFirst, entryCount, entryBox, entryTall, extents, ...(treePart ? { treePart } : {}) };
 }
 
 /** Every tree's kind, in the order of `instances`: what `buildPlants` was given, read back from the entries. */
@@ -557,13 +570,12 @@ function dataOf(p: LevelPlants): PlanData {
       blockTall[b] = Math.max(blockTall[b], p.entryTall[e]);
     }
   }
+  const extents = p.extents ?? kindExtents(p.kinds);
   const out: PlanData = {
     tris: p.kinds.map(shapeTriangles),
-    ext: p.kinds.map((k) => {
-      const x = shapeExtent(k.lods[0]);
-      const top = Math.max(k.height, x.top);
-      const low = Math.min(k.low ?? 0, x.low, 0);
-      return { mid: (top + low) / 2, half: (top - low) / 2, reach: Math.max(k.reach ?? 0, x.reach) };
+    ext: p.kinds.map((_, n) => {
+      const [top, low, reach] = extents.subarray(n * 3, n * 3 + 3);
+      return { mid: (top + low) / 2, half: (top - low) / 2, reach };
     }),
     blockFirst: Uint32Array.from([...firsts, p.entries]),
     blockBox,
