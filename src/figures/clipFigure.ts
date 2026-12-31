@@ -259,12 +259,19 @@ export interface HeldPart {
 /** Vertices of a mesh that may stand where the model has none (a disc or ring drawn beside it), of all. */
 const STRAY = 0.02;
 
-/**
- * A build's mesh (`meshOf`) again, its vertices bound to joints: each takes those of the model's vertex at its
- * place, whichever build it is of. Null where too many have none there: the figure keeps its built movement.
- */
-export function clipMesh(data: Float32Array, count: number, m: ModelSkeleton, held?: HeldPart): Float32Array | null {
-  const { p, j, w, n } = m.points;
+/** A model's vertices by their place, and each one's way back to where it was bound; made once a model. */
+interface Binder {
+  /** The model's vertex at a place; -1: none there. */
+  at(x: number, y: number, z: number): number;
+  back(v: number): M4 | null;
+}
+
+const binders = new WeakMap<ModelSkeleton, Binder>();
+
+function binderOf(m: ModelSkeleton): Binder {
+  const made = binders.get(m);
+  if (made) return made;
+  const { p, n } = m.points;
   let size = 1e-3;
   for (let i = 0; i < p.length; i++) size = Math.max(size, Math.abs(p[i]));
   // The builds keep 16 bits of the box: far finer than this.
@@ -278,13 +285,82 @@ export function clipMesh(data: Float32Array, count: number, m: ModelSkeleton, he
     else grid.set(k, [v]);
   }
   const back = new Map<number, M4 | null>();
+  const b: Binder = {
+    at(x, y, z) {
+      const [cx, cy, cz] = [Math.round(x / cell), Math.round(y / cell), Math.round(z / cell)];
+      let best = -1;
+      let near = cell * cell;
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dz = -1; dz <= 1; dz++)
+            for (const v of grid.get(key(cx + dx, cy + dy, cz + dz)) ?? []) {
+              const d = (p[v * 3] - x) ** 2 + (p[v * 3 + 1] - y) ** 2 + (p[v * 3 + 2] - z) ** 2;
+              if (d < near) {
+                near = d;
+                best = v;
+              }
+            }
+      return best;
+    },
+    back(v) {
+      let i = back.get(v);
+      if (i === undefined) back.set(v, (i = fromIdle(m, v)));
+      return i;
+    },
+  };
+  binders.set(m, b);
+  return b;
+}
+
+/** The vertex of `data` at `o`, standing in the idle pose, bound to the joints of the model's vertex `v`, into `out` at `to`; false: it cannot be. */
+function bindVertex(m: ModelSkeleton, v: number, data: Float32Array, o: number, out: Float32Array, to: number): boolean {
+  const i = binderOf(m).back(v);
+  if (!i) return false;
+  const { j, w } = m.points;
+  const [x, y, z, nx, ny, nz] = [data[o], data[o + 1], data[o + 2], data[o + 7], data[o + 8], data[o + 9]];
+  for (let r = 0; r < 3; r++) {
+    out[to + r] = i[r * 4] * x + i[r * 4 + 1] * y + i[r * 4 + 2] * z + i[r * 4 + 3];
+    out[to + 7 + r] = i[r * 4] * nx + i[r * 4 + 1] * ny + i[r * 4 + 2] * nz;
+  }
+  out[to + 12] = CLIP_KIND;
+  out[to + 13] = j[v * 4] + 256 * j[v * 4 + 1];
+  out[to + 14] = j[v * 4 + 2] + 256 * j[v * 4 + 3];
+  out[to + 15] = m.skeleton.names.length;
+  out.set(w.subarray(v * 4, v * 4 + 4), to + 16);
+  out[to + 20] = 0;
+  out[to + 21] = 0;
+  return true;
+}
+
+/** The way back (row-major 3x4) of the model's vertex at a place of the idle pose to where it was bound; null: none there. */
+export function wayBack(m: ModelSkeleton, x: number, y: number, z: number): ArrayLike<number> | null {
+  const b = binderOf(m);
+  const v = b.at(x, y, z);
+  return v < 0 ? null : b.back(v);
+}
+
+/** `n` vertices of a figure as built, at `o` in `data`, bound to the joints as `clipMesh` binds them, in place; false: one of them is none of the model's. */
+export function bindToClips(m: ModelSkeleton, data: Float32Array, o: number, n: number): boolean {
+  const b = binderOf(m);
+  for (let p = o; p < o + n * STRIDE; p += STRIDE) {
+    const v = b.at(data[p], data[p + 1], data[p + 2]);
+    if (v < 0 || !bindVertex(m, v, data, p, data, p)) return false;
+  }
+  return true;
+}
+
+/**
+ * A build's mesh (`meshOf`) again, its vertices bound to joints: each takes those of the model's vertex at its
+ * place, whichever build it is of. Null where too many have none there: the figure keeps its built movement.
+ */
+export function clipMesh(data: Float32Array, count: number, m: ModelSkeleton, held?: HeldPart): Float32Array | null {
+  const b = binderOf(m);
   const out = data.slice(0, count * STRIDE);
   let stray = 0;
   const hold = held ? inverse(m.skeleton.inverseBind[held.joint]) : null;
   for (let o = 0; o < count * STRIDE; o += STRIDE) {
-    const at = [data[o], data[o + 1], data[o + 2]];
     if (held && hold && o >= held.from * STRIDE && o < held.to * STRIDE) {
-      const v = [at[0] - held.grip[0], at[1] - held.grip[1], at[2] - held.grip[2]];
+      const v = [data[o] - held.grip[0], data[o + 1] - held.grip[1], data[o + 2] - held.grip[2]];
       for (let r = 0; r < 3; r++) {
         out[o + r] = hold[r * 4] * v[0] + hold[r * 4 + 1] * v[1] + hold[r * 4 + 2] * v[2] + hold[r * 4 + 3];
         out[o + 7 + r] = hold[r * 4] * data[o + 7] + hold[r * 4 + 1] * data[o + 8] + hold[r * 4 + 2] * data[o + 9];
@@ -292,37 +368,12 @@ export function clipMesh(data: Float32Array, count: number, m: ModelSkeleton, he
       out.set([CLIP_KIND, held.joint, 0, m.skeleton.names.length, 1, 0, 0, 0, 0, 0], o + 12);
       continue;
     }
-    const c = at.map((x) => Math.round(x / cell));
-    let best = -1;
-    let near = cell * cell;
-    for (let dx = -1; dx <= 1; dx++)
-      for (let dy = -1; dy <= 1; dy++)
-        for (let dz = -1; dz <= 1; dz++)
-          for (const v of grid.get(key(c[0] + dx, c[1] + dy, c[2] + dz)) ?? []) {
-            const d = (p[v * 3] - at[0]) ** 2 + (p[v * 3 + 1] - at[1]) ** 2 + (p[v * 3 + 2] - at[2]) ** 2;
-            if (d < near) {
-              near = d;
-              best = v;
-            }
-          }
+    let best = b.at(data[o], data[o + 1], data[o + 2]);
     if (best < 0) {
       if (++stray > count * STRAY) return null;
       best = 0;
     }
-    let i = back.get(best);
-    if (i === undefined) back.set(best, (i = fromIdle(m, best)));
-    if (!i) return null;
-    for (let r = 0; r < 3; r++) {
-      out[o + r] = i[r * 4] * at[0] + i[r * 4 + 1] * at[1] + i[r * 4 + 2] * at[2] + i[r * 4 + 3];
-      out[o + 7 + r] = i[r * 4] * data[o + 7] + i[r * 4 + 1] * data[o + 8] + i[r * 4 + 2] * data[o + 9];
-    }
-    out[o + 12] = CLIP_KIND;
-    out[o + 13] = j[best * 4] + 256 * j[best * 4 + 1];
-    out[o + 14] = j[best * 4 + 2] + 256 * j[best * 4 + 3];
-    out[o + 15] = m.skeleton.names.length;
-    out.set(w.subarray(best * 4, best * 4 + 4), o + 16);
-    out[o + 20] = 0;
-    out[o + 21] = 0;
+    if (!bindVertex(m, best, data, o, out, o)) return null;
   }
   return out;
 }

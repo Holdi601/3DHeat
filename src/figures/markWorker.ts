@@ -11,6 +11,9 @@ import { sharedFigureBytes } from './sharedFigure';
 import type { Template } from './kit';
 import { fitScale, gunJoints, reachOf, snapToFigure, type GunJoint } from './snap';
 import { turretOf } from './turret';
+import { readSkeleton, type ModelSkeleton } from './clipFigure';
+import { clipSource } from './clipSets';
+import { limbTriangles, type LimbTriangles } from './limbMarks';
 
 /** The figures snapped onto last, with the grid their triangles are found by: a vehicle's marks come in runs. */
 const built = new Map<string, Template | null>();
@@ -26,8 +29,32 @@ function figureOf(figure: string): Template | null {
   return t;
 }
 
+/** The joints a figure's own clips move, read again here: its marks go with them. */
+const joints = new Map<string, Promise<ModelSkeleton | null>>();
+
+async function jointsOf(figure: string): Promise<ModelSkeleton | null> {
+  const from = clipSource(figure);
+  if (!from) return null;
+  const v = encodeURIComponent(from.tag);
+  const r = await fetch(from.skin ? `${from.skin}?v=${v}` : `${from.model}?v=${v}&raw=1`);
+  if (r.status !== 200) return null;
+  const scale = Number(r.headers.get('x-heat3d-scale'));
+  return readSkeleton(new Uint8Array(await r.arrayBuffer()), scale > 0 ? scale : 1);
+}
+
+function jointsKept(figure: string): Promise<ModelSkeleton | null> {
+  let j = joints.get(figure);
+  if (!j) {
+    joints.set(figure, (j = jointsOf(figure).catch(() => null)));
+    for (const k of joints.keys()) if (joints.size > BUILT_KEPT) joints.delete(k);
+  }
+  return j;
+}
+
 interface Ask {
   id: number;
+  /** A person: the triangles their marks lie on are asked for too (`limbMarks.ts`). */
+  person?: boolean;
   figure: string;
   pts: Float32Array;
   yaw: Float32Array;
@@ -46,10 +73,13 @@ let installing: Promise<unknown> = Promise.resolve();
 self.onmessage = async (e: MessageEvent<Ask | PackInstall>) => {
   if ('session' in e.data) {
     const s = e.data.session;
-    installing = installing.then(() => installSessionPacks(s.models, s.catalogs, s.figures)).then(() => built.clear());
+    installing = installing.then(() => installSessionPacks(s.models, s.catalogs, s.figures)).then(() => {
+      built.clear();
+      joints.clear();
+    });
     return;
   }
-  const { id, figure, pts, yaw, dir, on, scale, fit } = e.data;
+  const { id, figure, pts, yaw, dir, on, scale, fit, person } = e.data;
   // The figures as the model worker draws them: a local figure pack's (`figurepack.ts`) when there is one.
   await figurePackReady;
   await installing;
@@ -71,6 +101,8 @@ self.onmessage = async (e: MessageEvent<Ask | PackInstall>) => {
   let snapped: Float32Array | null = null;
   let reach: number | undefined;
   let guns: (GunJoint | null)[] | undefined;
+  let limbs: LimbTriangles | null = null;
+  const skeleton = person ? await jointsKept(figure) : null;
   try {
     const t = figureOf(figure);
     if (t) {
@@ -78,9 +110,10 @@ self.onmessage = async (e: MessageEvent<Ask | PackInstall>) => {
       snapped = snapToFigure(t, pts, yaw, dir, scale ?? 1, on);
       reach = reachOf(t);
       guns = gunJoints(t);
+      if (person) limbs = limbTriangles(t, snapped, skeleton);
     }
   } catch {
     // A figure that fails to build leaves its marks where the data says.
   }
-  (self as unknown as Worker).postMessage({ id, box, snapped, reach, guns }, snapped ? [snapped.buffer] : []);
+  (self as unknown as Worker).postMessage({ id, box, snapped, reach, guns, limbs }, [snapped, limbs?.walk, limbs?.clips].flatMap((a) => (a ? [a.buffer] : [])));
 };

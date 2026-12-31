@@ -27,7 +27,9 @@
  * off the surface). A data point far off every surface of the figure (another
  * model, or the point off) goes to the nearest surface as a plain grey dot,
  * approximate. A mark on a gun is raised with the gun, one on a person's arm
- * or leg goes with it (`limbMarks.ts`).
+ * or leg goes with it (`limbMarks.ts`), whether the built walk or the game's
+ * own clips move them. A person's marks are on the body they are drawn as,
+ * whatever they hold.
  *
  * A thin ring round each in the hit analysis' outcome colour
  * (`vehicle/scene.ts`), so this view and the Vehicles tab agree; the killing
@@ -64,7 +66,9 @@ import { mountKeys, mountsSoon, partOfJoints, turretParts, type GunNow } from '.
 import { matchIndexSteps } from './match';
 import { packGameOf } from './figurepack';
 import { bodyOf, FireBody } from '../data/fires';
-import { LimbMarks, standingHeight, type Limbs } from './limbMarks';
+import { forgetJoints, limbTriangles, moveWithLimb, onLimb, standingHeight, trianglesFor, type Limbs, type LimbTriangles } from './limbMarks';
+import { CATALOG } from './catalog';
+import { splitHeld } from './heldName';
 import type { FirePose } from './fires';
 
 /** Marks drawn a frame at most in a browser: the nearest units' first, the newest of each first; the app draws all of them. */
@@ -151,9 +155,10 @@ export interface HitMarks {
    * Per vehicle hit: the figure its marks are put on, its marks, whether they are on the figure yet and whether that
    * was asked for. `lost`: there was no figure to put them on (they are not drawn: a mark never hangs in the air);
    * `guns` the figure's guns (`gunJoints`); `resolved` once the figure is the one the unit is drawn as at its hits
-   * (`MarkView.kindOfRow`); `gen` counts the times it was put onto another figure (an answer for an older one is dropped).
+   * (`MarkView.kindOfRow`); `person`: a person, one entry each - people of one name are drawn as many figures - whose
+   * marks go on the body they are drawn as, asked for once they are seen, with the triangles they lie on (`limbs`); `gen` counts the times it was put onto another figure (an answer for an older one is dropped).
    */
-  vehicles: { figure: string; marks: number[]; done: boolean; asked: boolean; reach?: number; lost?: boolean; guns?: (GunJoint | null)[]; resolved?: boolean; gen?: number; keys?: Int32Array }[];
+  vehicles: { figure: string; marks: number[]; done: boolean; asked: boolean; reach?: number; lost?: boolean; guns?: (GunJoint | null)[]; resolved?: boolean; gen?: number; keys?: Int32Array; person?: boolean; limbs?: LimbTriangles | null }[];
   /** The points and shots' ways as the data gave them (x y z, then dx dy dz, per mark): to put them onto another figure. */
   raw?: Float32Array;
   /** The figure's joint each mark's surface moves with (1-based, 0 none): a gun's marks are raised with it. */
@@ -169,8 +174,8 @@ export interface HitMarks {
   on?: Uint8Array;
   /** The units hit, and each one's marks in time order (`marks` from `start[i]` to `start[i + 1]`). */
   persons: Int32Array;
-  /** The limbs the marks on moving people lie on, looked up as they are drawn. */
-  onLimbs?: LimbMarks;
+  /** A person's marks: which of its vehicle's each is (`vehicles[].limbs`). */
+  slot?: Int32Array;
   start: Int32Array;
   marks: Int32Array;
   /** Per unit hit: its marks' largest hole (m), to leave a unit out whose marks would all be below a pixel. */
@@ -258,7 +263,7 @@ export function hitMarksStep(d: Dataset, budgetMs: number): HitMarks | null {
       cache.set(d, { marks: r.value, full: hitsFull(d) });
       jobs.delete(d);
       // Every vehicle's marks put onto its figure in the worker now, before they are drawn.
-      if (markWorker()) for (let v = 0; v < r.value.vehicles.length; v++) placeOnFigure(r.value, v);
+      if (markWorker()) placeVehicles(r.value);
       return r.value;
     }
     if (performance.now() >= end) return null;
@@ -308,6 +313,7 @@ function* marksFromSteps(d: Dataset, set: HitSet, places: HitPlaces): Generator<
   const now: AimNow = { yaw: NaN, pitch: NaN };
   const out = empty(keep.length);
   const index = new Map<string, number>();
+  const figures = new Map<string, string>();
   // The recording's game as the model packs tell it: a unit id two games' packs both have is drawn as this game's.
   const game = packGameOf(set.vehicles.keys());
   for (let k = 0; k < keep.length; k++) {
@@ -328,11 +334,15 @@ function* marksFromSteps(d: Dataset, set: HitSet, places: HitPlaces): Generator<
     out.body[k] = bodyOf(info?.kind || h.vehicle);
     out.look[k] = lookOf(OUTCOMES[out.outcome[k]], NaN, out.explosive[k] === 1);
     if (aim && row >= 0 && out.body[k] === FireBody.Ground) out.yawHit[k] = aim.at(row, h.time, now).yaw;
-    let v = index.get(h.vehicle);
+    let figure = figures.get(h.vehicle);
+    if (figure === undefined) figures.set(h.vehicle, (figure = figureOfVehicle(info ?? { id: h.vehicle, name: '', kind: '' }, game)));
+    const human = h.vehicle === 'soldier' || info?.kind === 'person' || CATALOG[figure]?.domain === 'person';
+    const who = human ? `${h.vehicle}\u0001${person}` : h.vehicle;
+    let v = index.get(who);
     if (v === undefined) {
       v = out.vehicles.length;
-      index.set(h.vehicle, v);
-      out.vehicles.push({ figure: figureOfVehicle(info ?? { id: h.vehicle, name: '', kind: '' }, game), marks: [], done: false, asked: false });
+      index.set(who, v);
+      out.vehicles.push({ figure, marks: [], done: false, asked: false, ...(human ? { person: true } : {}) });
       // Finding a vehicle's figure goes through the catalogue's names: a step of its own.
       yield;
     }
@@ -423,6 +433,13 @@ interface Placed {
   scale?: number;
   /** The figure's guns (`gunJoints`). */
   guns?: (GunJoint | null)[];
+  /** A person's: the triangles the marks lie on. */
+  limbs?: LimbTriangles | null;
+}
+
+/** Every vehicle's marks put onto its figure, but the people's: theirs once they are seen (`HitMarkLayer.build`), on the body they are drawn as. */
+function placeVehicles(m: HitMarks): void {
+  for (let v = 0; v < m.vehicles.length; v++) if (!m.vehicles[v].person) placeOnFigure(m, v);
 }
 
 function markWorker(): Worker | null {
@@ -438,12 +455,12 @@ function markWorker(): Worker | null {
         if (e.data.scale !== undefined) {
           job.m.scale = e.data.scale;
           // Every vehicle's marks onto its figure now, at that scale.
-          for (let v = 0; v < job.m.vehicles.length; v++) placeOnFigure(job.m, v);
+          placeVehicles(job.m);
           return;
         }
         // Asked for a figure the vehicle has since left for another (`retarget`): that one's answer comes on its own.
         if ((job.m.vehicles[job.v].gen ?? 0) !== (job.gen ?? 0)) return;
-        applyPlaced(job.m, job.v, e.data.box, e.data.snapped, e.data.reach, e.data.guns);
+        applyPlaced(job.m, job.v, e.data.box, e.data.snapped, e.data.reach, e.data.guns, undefined, e.data.limbs);
       });
     } catch {
       worker = null;
@@ -516,7 +533,7 @@ export function placeOnFigure(m: HitMarks, v: number): boolean {
       pending.set(id, { m, v, gen: veh.gen ?? 0 });
       const r = request(m, v);
       const scale = scaleOf(m, v);
-      w.postMessage({ id, figure: veh.figure, ...r, scale }, [r.pts.buffer, r.yaw.buffer, r.dir.buffer, r.on.buffer]);
+      w.postMessage({ id, figure: veh.figure, ...r, scale, ...(veh.person ? { person: true } : {}) }, [r.pts.buffer, r.yaw.buffer, r.dir.buffer, r.on.buffer]);
     }
     return false;
   }
@@ -529,7 +546,8 @@ export function placeOnFigure(m: HitMarks, v: number): boolean {
   }
   const t = templateOfFigure(veh.figure);
   const r = request(m, v);
-  applyPlaced(m, v, t ? turretOf(t) : null, t ? snapToFigure(t, r.pts, r.yaw, r.dir, scaleOf(m, v), r.on) : null, t ? reachOf(t) : undefined, t ? gunJoints(t) : undefined, t);
+  const snapped = t ? snapToFigure(t, r.pts, r.yaw, r.dir, scaleOf(m, v), r.on) : null;
+  applyPlaced(m, v, t ? turretOf(t) : null, snapped, t ? reachOf(t) : undefined, t ? gunJoints(t) : undefined, t, veh.person && t && snapped ? limbTriangles(t, snapped) : null);
   return true;
 }
 
@@ -546,6 +564,7 @@ export function retarget(m: HitMarks, v: number, figure: string): void {
   veh.guns = undefined;
   veh.reach = undefined;
   veh.keys = undefined;
+  veh.limbs = undefined;
   veh.gen = (veh.gen ?? 0) + 1;
   for (const k of veh.marks) {
     if (m.raw) {
@@ -557,7 +576,6 @@ export function retarget(m: HitMarks, v: number, figure: string): void {
     if (m.joint) m.joint[k] = 0;
     if (m.part) m.part[k] = 0;
     if (m.approx) m.approx[k] = 0;
-    m.onLimbs?.forget(k);
   }
 }
 
@@ -572,6 +590,20 @@ function resolveFigure(m: HitMarks, v: number, view: MarkView): void {
   const row = m.row[veh.marks[0]];
   const want = row >= 0 ? view.kindOfRow(row) : null;
   if (want && want !== veh.figure) retarget(m, v, want);
+}
+
+/** The body a figure's name stands for: a person holding an item (`heldName`) is the person. */
+export function bodyKind(kind: string): string {
+  return splitHeld(kind)?.person ?? kind;
+}
+
+/** A person's marks go on the body they are drawn as now (`kind`): put onto it where they were on another. */
+function onBody(m: HitMarks, v: number, kind: string | undefined): void {
+  const veh = m.vehicles[v];
+  if (!veh.person || !kind) return;
+  veh.resolved = true;
+  const want = bodyKind(kind);
+  if (want !== veh.figure && CATALOG[want]?.domain === 'person') retarget(m, v, want);
 }
 
 /**
@@ -599,11 +631,16 @@ function scaleOf(m: HitMarks, v: number): number {
 }
 
 /** A vehicle's marks as snapped (`snapToFigure`): the point, the normal, the turret, the look. */
-function applyPlaced(m: HitMarks, v: number, box: TurretBox | null, snapped: Float32Array | null, reach?: number, guns?: (GunJoint | null)[], t?: Template | null): void {
+function applyPlaced(m: HitMarks, v: number, box: TurretBox | null, snapped: Float32Array | null, reach?: number, guns?: (GunJoint | null)[], t?: Template | null, limbs?: LimbTriangles | null): void {
   const veh = m.vehicles[v];
   veh.done = true;
   veh.reach = reach;
   veh.guns = guns;
+  veh.limbs = limbs;
+  if (limbs) {
+    const slot = (m.slot ??= new Int32Array(m.count));
+    veh.marks.forEach((k, i) => (slot[k] = i));
+  }
   // Several turrets that turn on their own (a ship): each mark on a turret goes with that turret (`part`).
   const tp = t && t.joints ? turretParts(t.joints) : [];
   const own = tp.length >= 2 ? partOfJoints(t!.joints) : null;
@@ -657,7 +694,7 @@ export interface MarkPose extends FirePose {
    */
   kind?: string;
   real?: boolean;
-  /** A person moved by the built walk, as drawn this frame: their marks go with their limbs (`limbMarks.ts`). */
+  /** A person who moves, as drawn this frame: their marks go with their limbs (`limbMarks.ts`). */
   limbs?: Limbs;
 }
 
@@ -730,6 +767,9 @@ export function markRadius(calibre: number, body: number, unitsPerMetre: number,
   return holeRadius(calibre, body) * unitsPerMetre * k;
 }
 
+/** People whose marks a frame asks to be put onto their figures, at most. */
+const ASKS = 16;
+
 /** A disc's corners round, unit circle. */
 const RING = Array.from({ length: 9 }, (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)]);
 const OUTLINE: [number, number, number] = [0.03, 0.03, 0.05];
@@ -757,6 +797,8 @@ export class HitMarkLayer {
   private kinds: (string | undefined)[] = [];
   private limbs: (Limbs | undefined)[] = [];
   private readonly pt = [0, 0, 0];
+  private readonly nn = [0, 0, 0];
+  private readonly dd = [0, 0, 0];
   private readonly aimNow: AimNow = { yaw: NaN, pitch: NaN };
   private readonly gunNow: GunNow = { yaw: NaN, pitch: NaN };
   /** The marks drawn last frame: where (data space) and which hit, for the pointer. */
@@ -766,6 +808,8 @@ export class HitMarkLayer {
    * counted too. 0 while they still come in over the first frames.
    */
   left = 0;
+  /** People in sight last frame whose marks are not on their figure yet: another frame shows them. */
+  waiting = 0;
   // The frame's scratch: the mark's centre and the two ways across it (on the surface, or facing the eye).
   private cx = 0;
   private cy = 0;
@@ -797,6 +841,8 @@ export class HitMarkLayer {
     this.last = null;
     this.drawn.count = 0;
     this.left = 0;
+    this.waiting = 0;
+    forgetJoints();
     // The marks still asked of the worker: their answers are not waited for.
     pending.clear();
   }
@@ -815,6 +861,7 @@ export class HitMarkLayer {
   build(m: HitMarks, v: MarkView, out: VertexBuffer): number {
     this.drawn.count = 0;
     this.left = 0;
+    this.waiting = 0;
     if (!m.count) return 0;
     this.out = out;
     // Newly ready marks come in over a few frames, so the first frame with them is not the one that grows the buffers.
@@ -832,14 +879,15 @@ export class HitMarkLayer {
       this.order = new Int32Array(n);
     }
     const p = this.pose;
-    m.onLimbs?.frame();
     let shown = 0;
+    let asks = ASKS;
     for (let i = 0; i < n; i++) {
       const first = m.marks[m.start[i]];
       if (m.time[first] > v.t) continue;
-      resolveFigure(m, m.vehicle[first], v);
+      const human = !!m.vehicles[m.vehicle[first]].person;
+      if (!human) resolveFigure(m, m.vehicle[first], v);
       // Its marks not on its figure yet (the worker is at it): nothing to draw.
-      if (!m.vehicles[m.vehicle[first]].done && !placeOnFigure(m, m.vehicle[first])) continue;
+      if (!human && !m.vehicles[m.vehicle[first]].done && !placeOnFigure(m, m.vehicle[first])) continue;
       p.scale = 1;
       p.row = -1;
       p.kind = undefined;
@@ -856,6 +904,16 @@ export class HitMarkLayer {
       const ps = v.pixelSize(p.x, p.y, p.z);
       // Every mark of it below a fifth of a pixel, and no floating marker wanted: nothing to see.
       if (!v.float && m.largest[i] * v.units * v.markScale < FAR_PX * ps) continue;
+      if (human) {
+        // On the body they are drawn as, asked for now that they are seen; a few a frame.
+        const veh = m.vehicles[m.vehicle[first]];
+        if (p.kind === undefined) resolveFigure(m, m.vehicle[first], v);
+        else onBody(m, m.vehicle[first], p.kind);
+        if (!veh.done && ((!veh.asked && asks-- <= 0) || !placeOnFigure(m, m.vehicle[first]))) {
+          this.waiting++;
+          continue;
+        }
+      }
       const o = i * 13;
       const q = this.poses;
       q[o] = p.x;
@@ -919,8 +977,9 @@ export class HitMarkLayer {
         if (v.hide && (v.hide >> m.outcome[k]) & 1) continue;
         // A mark is drawn once it is on the figure the unit is drawn as; until then not at all.
         const veh = m.vehicles[m.vehicle[k]];
-        resolveFigure(m, m.vehicle[k], v);
-        if (kind !== undefined && veh.figure !== kind) continue;
+        if (veh.person && kind !== undefined) onBody(m, m.vehicle[k], kind);
+        else resolveFigure(m, m.vehicle[k], v);
+        if (kind !== undefined && veh.figure !== (veh.person ? bodyKind(kind) : kind)) continue;
         const placed = (veh.done || placeOnFigure(m, m.vehicle[k])) && !veh.lost && Number.isFinite(m.normal[k * 3]);
         if (!placed) continue;
         // On one of a ship's turrets drawn by its own rows (`addTurretParts`): that turret's yaw and its guns' elevation now.
@@ -978,18 +1037,17 @@ export class HitMarkLayer {
       dc = d0 * si + dc * co;
     }
     if (p.limbs) {
-      const l = (m.onLimbs ??= new LimbMarks(m.count));
-      if (!l.find(k, p.limbs.mesh, a, b, c, na, nb, nc)) return;
-      const q = this.pt;
-      const w = p.limbs.words;
-      if (Number.isFinite(da)) {
-        l.turn(k, w, da, db, dc, q);
-        da = q[0]; db = q[1]; dc = q[2];
-      }
-      l.turn(k, w, na, nb, nc, q);
-      na = q[0]; nb = q[1]; nc = q[2];
-      l.place(k, w, na, nb, nc, q);
-      a = q[0]; b = q[1]; c = q[2];
+      const w = trianglesFor(m.vehicles[m.vehicle[k]].limbs, p.limbs);
+      const i = m.slot ? m.slot[k] : 0;
+      // Not known where it is on them as they move: not drawn, rather than beside them.
+      if (!w || !onLimb(w, i)) return;
+      const { pt, nn, dd } = this;
+      nn[0] = na; nn[1] = nb; nn[2] = nc;
+      dd[0] = da; dd[1] = db; dd[2] = dc;
+      moveWithLimb(w, i, p.limbs, nn, dd, pt);
+      a = pt[0]; b = pt[1]; c = pt[2];
+      na = nn[0]; nb = nn[1]; nc = nn[2];
+      da = dd[0]; db = dd[1]; dc = dd[2];
     }
     const scale = v.units * (p.scale > 0 ? p.scale : 1);
     // Right = forward x up (`figures/kit.ts` poseFrame).

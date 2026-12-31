@@ -3614,6 +3614,8 @@ export class Engine {
     if (out === this.fireTris && !own) out.reset();
     this.noteEffects(out.count, store, t).marks = marks;
     if (this.hitMarkLayer.build(marks, v, out) > 0 || ft) this.figureTris = out.count ? { data: out.data, count: out.count } : ft;
+    // Marks of people in sight still on their way from the worker: on a still picture too another frame shows them.
+    if (this.hitMarkLayer.waiting) this.invalidate(2);
     const ms = performance.now() - t0;
     st.drawMs = Math.max(st.drawMs, ms);
     st.draws[st.n++ & 2047] = ms;

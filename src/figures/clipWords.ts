@@ -163,33 +163,49 @@ function halfTable(): Float32Array {
   return HALF;
 }
 
+/** A joint's matrix (3x4, row-major) in an instance's poses, into `out` at `to`; `n`: joints a pose, `data` from joint 0 of the texture. */
+export function clipJoint(data: Uint16Array, n: number, j: number, up: readonly number[], yaw: number, pitch: number, out: Float64Array, to: number): void {
+  const h = halfTable();
+  const word = pitch - POSE_MARK;
+  const wb = (Math.floor(word / 4) % 1024) / 1023;
+  const wc = Math.floor(word / 4096) / 1023;
+  const first = up[0] - STANCE_MARK + j;
+  const next = n * POSE_WORDS;
+  let k = Math.floor(yaw);
+  let s = yaw - k;
+  let at = (first + k * n) * POSE_WORDS;
+  // On a key the pose after it is not read: there may be none.
+  for (let i = 0; i < 12; i++) {
+    const a = h[data[at + i]];
+    out[to + i] = s > 0 ? a + (h[data[at + next + i]] - a) * s : a;
+  }
+  for (let p = 1; p < 3; p++) {
+    const w = p === 1 ? wb : wc;
+    if (!(w > 0)) continue;
+    k = Math.floor(up[p]);
+    s = up[p] - k;
+    at = (first + k * n) * POSE_WORDS;
+    // Zeros: that clip leaves this joint alone.
+    if (p === 2 && !((data[at] | data[at + 1] | data[at + 2]) & 0x7fff) && !(s > 0 && (data[at + next] | data[at + next + 1] | data[at + next + 2]) & 0x7fff)) continue;
+    for (let i = 0; i < 12; i++) {
+      const a = h[data[at + i]];
+      const b = s > 0 ? a + (h[data[at + next + i]] - a) * s : a;
+      out[to + i] += (b - out[to + i]) * w;
+    }
+  }
+}
+
+const M = new Float64Array(12);
+
 /** What the shaders do, in JavaScript: a vertex (or with `point` false a normal) of a `clipMesh` in its poses. `data` starts at joint 0 of the texture. */
 export function clipArticulate(m: Float32Array, p: number, v: readonly number[], up: readonly number[], yaw: number, pitch: number, point: boolean, data: Uint16Array, out: number[]): void {
   out[0] = out[1] = out[2] = 0;
   if (m[p + 12] !== CLIP_KIND) return;
-  const h = halfTable();
-  const base = up[0] - STANCE_MARK;
-  const word = pitch - POSE_MARK;
-  const wb = (Math.floor(word / 4) % 1024) / 1023;
-  const wc = Math.floor(word / 4096) / 1023;
-  const n = m[p + 15];
-  const row = (key: number, j: number, i: number) => {
-    const k = Math.floor(key);
-    const at = ((base + k * n + j) * POSE_WORDS) + i;
-    const a = h[data[at]];
-    return a + (h[data[at + n * POSE_WORDS]] - a) * (key - k);
-  };
   for (let c = 0; c < 4; c++) {
     const w = m[p + 16 + c];
     if (!(w > 0)) continue;
     const ids = m[p + (c < 2 ? 13 : 14)];
-    const j = c % 2 ? Math.floor(ids / 256) : ids % 256;
-    const M = Array.from({ length: 12 }, (_, i) => row(yaw, j, i));
-    if (wb > 0) for (let i = 0; i < 12; i++) M[i] += (row(up[1], j, i) - M[i]) * wb;
-    if (wc > 0) {
-      const C = Array.from({ length: 12 }, (_, i) => row(up[2], j, i));
-      if (C[0] * C[0] + C[1] * C[1] + C[2] * C[2] > 0) for (let i = 0; i < 12; i++) M[i] += (C[i] - M[i]) * wc;
-    }
+    clipJoint(data, m[p + 15], c % 2 ? Math.floor(ids / 256) : ids % 256, up, yaw, pitch, M, 0);
     for (let r = 0; r < 3; r++) out[r] += w * (M[r * 4] * v[0] + M[r * 4 + 1] * v[1] + M[r * 4 + 2] * v[2] + (point ? M[r * 4 + 3] : 0));
   }
 }

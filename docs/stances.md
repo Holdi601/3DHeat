@@ -96,4 +96,8 @@ Heroes of Dota 2 and Deadlock have clips of their own each: they run by the metr
 
 - The same in the desktop app, also for loads so large that the app prepares them itself.
 
+### Hit marks on people who move
+
+Where a recording says at which point of the body a person was hit, the mark lies on the part it struck and goes with it: on a forearm it is raised with the weapon, on a thigh it runs along, on one who fell it lies with them. That holds for the walk 3DHeat works out and for the game's own clips, whatever the person holds. In crowds drawn whole on the graphics card the marks stay where the figure has that point when it stands still.
+
 See [Figures](figures.md) for the models, lean and actions.

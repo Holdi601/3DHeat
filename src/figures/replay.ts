@@ -63,11 +63,11 @@ import { anyClips, clipSource, clipsFor, personClipsFor, personClipsHere } from 
 import { splitHeld } from './heldName';
 import { saidRowsSoon } from '../data/saidRows';
 import { personState, type PersonPoser } from './peoplePose';
-import type { Limbs } from './limbMarks';
+import type { ClipLimbs, Limbs } from './limbMarks';
 import { feetAt, feetSteps, peopleTrackSteps, styleColumns, type PeopleTrack, type Step, type StyleColumns } from './peopleTrack';
 import { POSE_WORDS } from './clipFigure';
 import { poseStore } from './poseStore';
-import { clipPoses, clipWords } from './clipWords';
+import { clipPoses, clipWords, type ClipPoses } from './clipWords';
 import { catalogItem } from './unitcatalog';
 import { factsOf } from '../match/abilityShown';
 import { ringLevel, teamTintLevel } from '../ui/teamTint';
@@ -270,6 +270,19 @@ export function operatorModel(name: string): string | undefined {
   return undefined;
 }
 
+/** A figure as its own clips move it: the mesh to draw, the instance's words, and the same for the marks on it. */
+interface OwnMove {
+  mesh: FigureMesh;
+  words: ReturnType<typeof clipWords>;
+  limbs: ClipLimbs;
+}
+
+/** `data`: the poses from the texture's joint `base` on; the figure's own at `at` in them. */
+function ownMove(mesh: FigureMesh, base: number, at: number, poses: ClipPoses, tint: TeamTint, data: Uint16Array): OwnMove {
+  const words = clipWords(base + at, poses, tint);
+  return { mesh, words, limbs: { up: [words.up[0] - base, words.up[1], words.up[2]], yaw: words.yaw, pitch: words.pitch, data } };
+}
+
 export class FigureReplay {
   private dataset: Dataset | null = null;
   private names: AttributeColumn[] = [];
@@ -343,7 +356,7 @@ export class FigureReplay {
   /**
    * The units placed this frame. `shown`: drawn as the figure of `kind` itself - not only as a symbol, and not as the
    * stand-in a pack model is drawn as until it is here (what lies on a figure, its hit marks, waits for that).
-   * `limbs`: a person moved by the built walk (`personRig.ts`): the mesh drawn and its pose words, for what lies on a limb.
+   * `limbs`: a person who moves, by the built walk (`personRig.ts`) or their game's clips: how, for what lies on a limb.
    */
   readonly placed: { box: number; row: number; kind: string; fr: Frame3; scale: number; min: Vec3; max: Vec3; shown: boolean; limbs?: Limbs }[] = [];
   /** The living people of the last build, for their shapes behind walls (`render/peopleThrough.ts`: PERSON_STRIDE numbers each). */
@@ -1078,7 +1091,7 @@ export class FigureReplay {
    * A figure moved by its own clips (`clipSets.ts`): the mesh and words to draw now; null: its built movement (no
    * clips, not on the GPU yet, or none for this moment). Of the playhead alone, as `personWords`.
    */
-  private ownClips(d: Dataset, row: number, kind: string, drawn: Template, like: Template, fr: Frame3, size: number, time: number | undefined): { mesh: FigureMesh; words: ReturnType<typeof clipWords> } | null {
+  private ownClips(d: Dataset, row: number, kind: string, drawn: Template, like: Template, fr: Frame3, size: number, time: number | undefined): OwnMove | null {
     if (row < 0 || !d.personId || time === undefined) return null;
     const clips = clipsFor(kind, drawn, like);
     if (!clips) return null;
@@ -1102,7 +1115,7 @@ export class FigureReplay {
       actions: actionsAbout(this.frameClips?.get(id), time),
       person: id,
     });
-    return poses && { mesh: clips.mesh, words: clipWords(clips.base, poses, this.frameTint) };
+    return poses && ownMove(clips.mesh, clips.base, 0, poses, this.frameTint, clips.set.data);
   }
 
   /** Where standing people's feet stay while they look round, by person. */
@@ -1134,7 +1147,7 @@ export class FigureReplay {
    * A person moved by the clips all people of their pack share (`peoplePose.ts`), posed whole for this moment in the
    * pose texture; null: the built movement (no such clips, not here yet, or no room for one more).
    */
-  private ownPerson(d: Dataset, row: number, kind: string, drawn: Template, like: Template, far: boolean, fr: Frame3, size: number, time: number | undefined, aim: Aim | null): { mesh: FigureMesh; words: ReturnType<typeof clipWords> } | null {
+  private ownPerson(d: Dataset, row: number, kind: string, drawn: Template, like: Template, far: boolean, fr: Frame3, size: number, time: number | undefined, aim: Aim | null): OwnMove | null {
     if (row < 0 || !d.personId || time === undefined) return null;
     const own = personClipsFor(kind, drawn, like);
     if (!own) return null;
@@ -1209,7 +1222,7 @@ export class FigureReplay {
       slot.key = key;
       poseStore.live.wrote(slot);
     }
-    return { mesh: own.mesh, words: clipWords(base + slot.at, STILL_POSES, this.frameTint) };
+    return ownMove(own.mesh, base, slot.at, STILL_POSES, this.frameTint, poseStore.live.set.data);
   }
   /** Whose the places in the live poses are (`forCamera`'s builds share them: one moment, one pose). */
   private readonly slots = {};
@@ -1654,6 +1667,7 @@ export class FigureReplay {
       const own = this.cpuPlace || o.clips === false ? null : (this.ownPerson(d, row, kind!, drawn, level >= 2 ? (t.far?.() ?? t) : t, level >= 2, fr, o.scale, o.time, aim) ?? this.ownClips(d, row, kind!, drawn, level >= 2 ? (t.far?.() ?? t) : t, fr, o.scale, o.time));
       if (this.cpuPlace) placeFrame(this.tris, drawn, fr, scale, shown);
       else if (own) {
+        limbs = own.limbs;
         const level0 = relativeFrame(fr, o.origin);
         this.batches.add(own.mesh, { ...level0, u: own.words.up as Vec3 }, scale, team, alpha, own.words.yaw, own.words.pitch, this.lookOf(own.mesh.skin, row));
         if (this.frameTint > 0 && !dead) this.batches.add(teamRingMesh(this.frameTint === 2 ? 2 : 1), level0, scale, team, whole, 0, NO_PITCH);
@@ -1681,7 +1695,7 @@ export class FigureReplay {
         const level0 = relativeFrame(fr, o.origin);
         // The stance word goes in the up axis's x: a person's up is up.
         const rf = words ? { ...level0, u: [words[2], 1, 0] as Vec3 } : level0;
-        if (words) limbs = { mesh: m, words };
+        if (words) limbs = { words };
         const skin = m.person ? this.lookOf(m.skin, row) : undefined;
         this.batches.add(m, rf, scale, team, alpha * pose.blend, words ? words[0] : 0, words ? words[1] : roll, skin);
         if (inHand) this.batches.add(meshOf(inHand), rf, scale, team, alpha * pose.blend, words![0], words![1]);
