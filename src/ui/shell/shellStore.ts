@@ -81,6 +81,8 @@ interface ShellState extends Kept {
   palette: boolean;
   sheet: boolean;
   settings: boolean;
+  /** A page was asked for by name (a command, "show me where", Ask): it shows on the empty start page too; not kept. */
+  pageAsked: boolean;
   /** Every bar away, only the view (F4); not kept. */
   clean: boolean;
   setTheme: (t: Theme) => void;
@@ -115,6 +117,7 @@ export const useShell = create<ShellState>((set, get) => {
     palette: false,
     sheet: false,
     settings: false,
+    pageAsked: false,
     clean: false,
     setTheme: (theme) => (set({ theme }), keep()),
     setSidebarHidden: (sidebarHidden) => (set({ sidebarHidden }), keep()),
@@ -122,7 +125,7 @@ export const useShell = create<ShellState>((set, get) => {
     setMore: (id, open) => (set({ more: { ...get().more, [id]: open } }), keep()),
     setDevTools: (devTools) => (set({ devTools }), keep()),
     setLayout: (layout) => ((layoutKept = layout), set({ layout }), keep()),
-    setPage: (tab, page) => (set({ page: { ...get().page, [tab]: page } }), keep()),
+    setPage: (tab, page) => (set({ page: { ...get().page, [tab]: page }, pageAsked: true }), keep()),
     setPageHidden: (pageHidden) => (set({ pageHidden }), keep()),
     setClean: (clean) => set({ clean }),
     // One overlay at a time: the palette, the key sheet and the settings close each other.

@@ -12,6 +12,7 @@ export const useAskShown = create<{ shown: boolean }>(() => ({ shown: false }));
 export function showAsk(on = true): void {
   useAskShown.setState({ shown: on });
   if (!on) return;
+  useShell.setState({ pageAsked: true });
   const s = useShell.getState();
   if (s.pageHidden) s.setPageHidden(false);
 }

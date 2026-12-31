@@ -276,8 +276,10 @@ export function App() {
   const lang = useLang();
   const loading = useStore((s) => s.load.active);
   // First start, nothing loaded (DESIGN.md RA-2): only the start page, nothing technical around it; no page, no lens,
-  // no rails, no transport. Opening anything brings them back.
-  const startEmpty = docks && (tab === 'heat' || tab === 'match') && !dataset && !pendingPick && !tileHeat && !watching && !loading;
+  // no rails, no transport. Opening anything brings them back: a level alone too, and a page asked for by name.
+  const levelOpen = useStore((s) => !!s.level);
+  const pageAsked = useShell((s) => s.pageAsked);
+  const startEmpty = docks && (tab === 'heat' || tab === 'match') && !dataset && !levelOpen && !pageAsked && !pendingPick && !tileHeat && !watching && !loading;
 
   /**
    * The replay lives on the match tab: there the units play back as figures

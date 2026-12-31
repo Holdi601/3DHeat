@@ -57,6 +57,19 @@ describe('the start page with nothing loaded', () => {
     expect(css).toContain('.app.docks.start-empty > :is(.dock-lens, .dock-rail, .dock-strip, .sidebar, .timeline-bar)');
     expect(css).toMatch(/\.app\.docks\.start-empty :is\(\.speed-hud, \[data-testid='view-hint'\]/);
   });
+  it('goes for a level opened alone and for a page asked for by name', async () => {
+    const app = readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8');
+    expect(app).toMatch(/const startEmpty = [^;]*&& !levelOpen && !pageAsked/);
+    const { useShell } = await import('../shell/shellStore');
+    const { openPage } = await import('../docks/pages');
+    const { showAsk } = await import('../docks/askPlace');
+    expect(useShell.getState().pageAsked).toBe(false);
+    openPage('filter');
+    expect(useShell.getState().pageAsked).toBe(true);
+    useShell.setState({ pageAsked: false });
+    showAsk(true);
+    expect(useShell.getState().pageAsked).toBe(true);
+  });
   it("speaks the mock's Display words for the heat shape", () => {
     const en = JSON.parse(readFileSync(new URL('../../i18n/locales/en/heat.json', import.meta.url), 'utf8')) as Record<string, string>;
     expect(en['heat.heatPanel.radius']).toBe('Spot size');

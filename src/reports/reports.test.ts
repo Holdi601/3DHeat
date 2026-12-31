@@ -31,7 +31,7 @@ async function fresh() {
 }
 
 // The first import brings half the viewer with it.
-beforeAll(() => fresh(), 60_000);
+beforeAll(async () => void (await fresh(), await import('./kit')), 60_000);
 
 beforeEach(() => {
   store.clear();
