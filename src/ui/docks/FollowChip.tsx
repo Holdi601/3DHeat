@@ -5,7 +5,7 @@
  * keys stay the camera's: the players are stepped with Shift and [ or ].
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { inFrames, type SliceJob } from '../../data/slices';
 import { deadAt, deathsSoon } from '../../data/deaths';
 import { lang, num, t } from '../../i18n';
@@ -27,7 +27,7 @@ import { bindActions, hit, keyText, runShortcut } from '../shell/shortcuts';
 import { typing } from '../viewKeys';
 import { useSoon } from '../useSoon';
 import { useEyeLevel } from './eyeLevel';
-import { usePopover } from './TimeParts';
+import { usePopover, useShut } from './TimeParts';
 import { Check, Slider } from '../controls';
 import { DISTANT, NEEDS_TARGET } from '../replay/ReplayPanel';
 import { lookTargets } from '../replay/pair';
@@ -133,7 +133,7 @@ function Chip() {
   const index = useSoon(unitsSteps, d ? rowsOf(d) : null);
   const u = key ? index?.byKey.get(key) : undefined;
   const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
+  const close = useShut(setOpen);
   const box = usePopover('follow-camera', open, close);
 
   // Looked up while the chip is there, so the fight's button answers at once.

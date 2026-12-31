@@ -32,6 +32,14 @@ export function usePopover(way: string | null, open: boolean, close: () => void)
   return box;
 }
 
+/**
+ * Shuts what `set` opens, the same function every time. Made here, not in the component: one made there keeps all the
+ * component saw when it was first drawn, and the first match stayed in memory with it after it was unloaded.
+ */
+export function useShut(set: (open: boolean) => void): () => void {
+  return useCallback(() => set(false), [set]);
+}
+
 /** Puts a card right under the button that opened it (its `data-testid`); the bar itself cuts off what stands over its edge. */
 export function useUnder(button: string): (el: HTMLDivElement | null) => void {
   return useCallback(
@@ -96,7 +104,7 @@ interface JumpProps<K extends string> {
 /** ‹ what the arrows go to ›, with its card: the kinds there are, how long before, and whether the camera goes along. */
 export function Jump<K extends JumpKind | RaceJump>({ kind, choice, there, following, patch }: JumpProps<K>) {
   const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
+  const close = useShut(setOpen);
   const box = usePopover(null, open, close);
   return (
     <div className="dock-step dock-jump" role="group" aria-label={t('docks.jump.label')} ref={box}>

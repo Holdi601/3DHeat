@@ -1,6 +1,6 @@
 /** The race tab's bar under the top bar: ‹ the lap watched ›, the swap, the lap it is compared with and by how much, and loading another. */
 
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { int, num, t } from '../../i18n';
 import { formatLapTime } from '../../race/lap';
 import { lapColors } from '../../race/scene';
@@ -12,7 +12,7 @@ import { Icon } from '../shell/Icon';
 import { keyText, runShortcut } from '../shell/shortcuts';
 import { againstOf, compareWith, lapsShown, othersIn, swapLaps, type Against, type LapsShown } from './lapStep';
 import { openPage } from './pages';
-import { usePopover, useUnder } from './TimeParts';
+import { usePopover, useShut, useUnder } from './TimeParts';
 
 export function RaceLaps() {
   const laps = useRaceStore((s) => s.laps);
@@ -89,7 +89,7 @@ export function RaceLaps() {
 /** "other drivers...": each other car's fastest lap, to be compared with. */
 function Others({ at, swatch }: { at: LapsShown; swatch: (lap: number) => ReactNode }) {
   const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
+  const close = useShut(setOpen);
   const box = usePopover('laps-others', open, close);
   const place = useUnder('lap-others');
   const others = useMemo(() => othersIn(at), [at]);

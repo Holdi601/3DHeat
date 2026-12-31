@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { ChartView } from '../../charts/ChartView';
 import type { ChartData } from '../../charts/types';
@@ -17,7 +17,7 @@ import { num, t, useLang } from '../../i18n';
 import { useStore } from '../../state/store';
 import { useBar } from '../../volumes/signs/bar';
 import { BarFrame, Card } from '../chartsBar/ChartsBar';
-import { usePopover } from '../docks/TimeParts';
+import { usePopover, useShut } from '../docks/TimeParts';
 import { Icon } from '../shell/Icon';
 import { chartTitle, filterText, rangeText, wordsText } from './chartWords';
 import { useRegions } from './GlobeCountries';
@@ -274,7 +274,7 @@ const coloursOf = (id: string) => {
 function ChartCard({ id, title, note, out, children }: { id: AnyChart; title: string; note?: string; out: () => void; children: (w: number, table: boolean) => ReactNode }) {
   const [menu, setMenu] = useState(false);
   const [table, setTable] = useState(false);
-  const close = useCallback(() => setMenu(false), []);
+  const close = useShut(setMenu);
   const box = usePopover('globe-charts-more', menu, close);
   return (
     <Card

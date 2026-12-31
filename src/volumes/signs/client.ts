@@ -232,13 +232,22 @@ class SignClient {
     this.merger?.terminate();
     this.merger = null;
     this.ready = false;
-    this.building = false;
     this.buildKey = '';
     // A new worker knows nothing: the next start tells it the data again.
     this.ds = null;
     this.meta = null;
-    this.buildId++;
+    this.dropBuild();
     this.stopRecount();
+  }
+
+  /** A build under way ends, and nothing of it is kept: its steps hold the data they copy from. */
+  private dropBuild(): void {
+    this.buildId++;
+    this.building = false;
+    this.progress = null;
+    this.onAck = null;
+    if (this.buildTimer) clearTimeout(this.buildTimer);
+    this.buildTimer = null;
   }
 
   /** Tell the overlay something around the charts changed (a build began or ended). */
@@ -349,6 +358,7 @@ class SignClient {
       this.buildKey = '';
       this.results.clear();
       this.raw.clear();
+      this.dropBuild();
       if (this.meta) this.post({ type: 'meta', meta: this.meta });
     }
     if (!ds || !this.meta) return;
@@ -449,6 +459,8 @@ class SignClient {
       }
       if (next >= ds.count && inFlight === 0 && !done) {
         done = true;
+        // Its steps hold the data: gone with the last of them.
+        this.onAck = null;
         this.post({ type: 'built', build: id });
         this.post({ type: 'signs', signs: jobs });
         this.progress = null;

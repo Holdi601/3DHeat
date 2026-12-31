@@ -341,6 +341,34 @@ function takeHandedLevel(load: { readonly current: (f: File) => unknown }): () =
   });
 }
 
+/** Simplifies the loaded level to `lod` in a worker. Outside the panel, as above: its end stays with the level, and kept the first match loaded beside it. */
+function simplifyTo(lod: LodPreset, patchLevel: ReturnType<typeof useStore.getState>['patchLevel'], say: { busy: (s: string | null) => void; note: (s: string) => void; error: (s: string) => void }): (() => void) | undefined {
+  const now = useStore.getState().level;
+  if (now?.kind !== 'model' || !canResimplify(now)) return undefined;
+  const vertices = now.vertices;
+  let live = true;
+  say.busy(t('heat.levelPanel.simplification'));
+  resimplifyLevel(now, lod)
+    .then(({ sets, source, error }) => {
+      const cur = useStore.getState().level;
+      if (!live || cur?.kind !== 'model' || cur.vertices !== vertices) return;
+      if (cur.indices === sets.indices && cur.structureIndices === sets.structureIndices) return;
+      patchLevel(sets);
+      const after = sets.triangles + (sets.structureTriangles ?? 0);
+      say.note(t('heat.levelPanel.imported', { source: formatTriangles(source), now: formatTriangles(after), deviation: num(error * 100, 2) }));
+    })
+    .catch((err: unknown) => {
+      if (live && !(err instanceof Error && err.message === 'cancelled')) say.error(err instanceof Error ? err.message : String(err));
+    })
+    .finally(() => {
+      if (live) say.busy(null);
+    });
+  return () => {
+    live = false;
+    cancelResimplify();
+  };
+}
+
 export function LevelPanel() {
   useUnits();
   const level = useStore((s) => s.level);
@@ -372,32 +400,7 @@ export function LevelPanel() {
   const setLod = (v: LodPreset) => setLodState((chosenLod = v));
   // The loaded level at the chosen target: simplified again in a worker from what it was loaded with (levelSimplify.ts).
   const levelVertices = level?.kind === 'model' ? level.vertices : null;
-  useEffect(() => {
-    const now = useStore.getState().level;
-    if (now?.kind !== 'model' || !canResimplify(now)) return;
-    const vertices = now.vertices;
-    let live = true;
-    setBusy(t('heat.levelPanel.simplification'));
-    resimplifyLevel(now, lod)
-      .then(({ sets, source, error }) => {
-        const cur = useStore.getState().level;
-        if (!live || cur?.kind !== 'model' || cur.vertices !== vertices) return;
-        if (cur.indices === sets.indices && cur.structureIndices === sets.structureIndices) return;
-        patchLevel(sets);
-        const after = sets.triangles + (sets.structureTriangles ?? 0);
-        setNote(t('heat.levelPanel.imported', { source: formatTriangles(source), now: formatTriangles(after), deviation: num(error * 100, 2) }));
-      })
-      .catch((err: unknown) => {
-        if (live && !(err instanceof Error && err.message === 'cancelled')) setError(err instanceof Error ? err.message : String(err));
-      })
-      .finally(() => {
-        if (live) setBusy(null);
-      });
-    return () => {
-      live = false;
-      cancelResimplify();
-    };
-  }, [levelVertices, lod, patchLevel]);
+  useEffect(() => simplifyTo(lod, patchLevel, { busy: setBusy, note: setNote, error: setError }), [levelVertices, lod, patchLevel]);
   const [library, setLibrary] = useState<StoredLevelMeta[]>([]);
   const recent = useRecent('levels');
   const librarySort = useSort<StoredLevelMeta>(

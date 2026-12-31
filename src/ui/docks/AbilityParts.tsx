@@ -5,7 +5,7 @@
  * the recording cannot fill is grey and says so. Rainbow Six says "Gadgets" for the same switch and parts.
  */
 
-import { useCallback, useEffect, useReducer, useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 import { t, useLang } from '../../i18n';
 import { useAbilityHeat } from '../../state/abilityHeatStore';
 import { useStore, type TeamSettings } from '../../state/store';
@@ -17,7 +17,7 @@ import { useShell } from '../shell/shellStore';
 import { abilitiesPatch, abilityGame } from './mapRow';
 import { openAbilityFilter } from './Filters';
 import { CloseX } from '../shell/wayBack';
-import { usePopover, useUnder } from './TimeParts';
+import { usePopover, useShut, useUnder } from './TimeParts';
 
 export const ABILITY_PARTS = ['names', 'targets', 'rings', 'effects', 'signs'] as const;
 export type AbilityPart = (typeof ABILITY_PARTS)[number];
@@ -67,7 +67,7 @@ export function AbilityTicks({ d }: { d: Dataset | null }) {
 export function AbilityArrow({ d }: { d: Dataset }) {
   useLang();
   const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
+  const close = useShut(setOpen);
   // Its X names the way back (`CloseX`); a press beside it closes it too.
   const box = usePopover(null, open, close);
   const place = useUnder('row-abilities-parts');

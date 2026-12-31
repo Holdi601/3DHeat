@@ -9,7 +9,7 @@
  * nothing here draws again while it runs.
  */
 
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { int, num, t, useLang } from '../../i18n';
 import { useStore, type TimelineSettings } from '../../state/store';
 import { RoundBar, RoundButton } from '../match/Rounds';
@@ -21,7 +21,7 @@ import { ChartsButton } from '../chartsBar/ChartsBar';
 import { SpanBar, setSpan, spanText } from './SpanBar';
 import { Clock, Scrub, SpeedControl, TimeSettings, usePlaySpan } from '../Timeline';
 import { CloseX } from '../shell/wayBack';
-import { BookmarkButton, EventJump, setSpeed, SpeedStepper, useJumpShown, usePopover } from './TimeParts';
+import { BookmarkButton, EventJump, setSpeed, SpeedStepper, useJumpShown, usePopover, useShut } from './TimeParts';
 
 /** What of the time is on the picture. */
 export type Showing = 'whole' | 'upToNow' | 'last' | 'instant' | 'span';
@@ -147,7 +147,7 @@ export function Transport() {
 /** Where the bar has no room for the choices side by side: the one in force, and the list of them over it, each with what it does. */
 function ShowingPicker({ now, word, onPick }: { now: Showing; word: (s: Showing) => string; onPick: (s: Showing) => void }) {
   const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
+  const close = useShut(setOpen);
   const box = usePopover('showing', open, close);
   return (
     <div className="dock-show-pick" ref={box}>
@@ -170,7 +170,7 @@ function ShowingPicker({ now, word, onPick }: { now: Showing; word: (s: Showing)
 
 /** Now and then: a speed of one's own, the tail and its length, looping; in a card over the bar. */
 function TimeMore({ open, onOpen, lines, round }: { open: boolean; onOpen: (v: boolean) => void; lines: boolean; round: boolean }) {
-  const close = useCallback(() => onOpen(false), [onOpen]);
+  const close = useShut(onOpen);
   const box = usePopover(null, open, close);
   const speed = useStore((s) => s.timeline.speed);
   return (

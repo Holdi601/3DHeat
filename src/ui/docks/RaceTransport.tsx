@@ -1,6 +1,6 @@
 /** The race's bar in the docks: play and the lap clock, the jump to the corners, the mistakes or the bookmarks, the speed, and how the cars are lined up. */
 
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { formatLapTime } from '../../race/lap';
 import type { ReplayMode } from '../../race/replay';
 import { raceClock, useRaceStore } from '../../state/raceStore';
@@ -13,7 +13,7 @@ import { keyText } from '../shell/shortcuts';
 import { RACE_JUMPS, useJump } from './jump';
 import { raceMarks, useRaceMarks } from '../../race/marks';
 import { raceStops, toggleRaceMark } from './lapStep';
-import { Jump, SpeedStepper, usePopover } from './TimeParts';
+import { Jump, SpeedStepper, usePopover, useShut } from './TimeParts';
 
 interface Props {
   clock: number;
@@ -80,7 +80,7 @@ const RaceJumps = memo(function RaceJumps() {
 
 function More({ distance }: { distance: number }) {
   const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
+  const close = useShut(setOpen);
   const box = usePopover(null, open, close);
   const loop = useRaceStore((s) => s.replay.loop);
   const ready = useRaceStore((s) => !!s.analysis);

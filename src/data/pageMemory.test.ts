@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
@@ -186,6 +186,20 @@ describe("the page's memory beside the core's rows", () => {
       expect(inside.length, file).toBeGreaterThan(1);
       for (const f of inside) expect(f, file).not.toMatch(/\.subscribe\(|new (?:Resize|Mutation)Observer/);
     }
+  });
+
+  it('is let go by the menus, the level panel and the signs under way', () => {
+    // Seen in the new layout after an unload: the first `close` of a menu, the level panel's simplifier and the last build's
+    // ack each kept the match (check-unload.mjs --layout docks).
+    const src = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    const ui = readdirSync(new URL('../ui/', import.meta.url), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.tsx'));
+    expect(ui.length).toBeGreaterThan(50);
+    for (const f of ui) expect(src(`ui/${f.replaceAll('\\', '/')}`), f).not.toMatch(/useCallback\(\(\) => (?:set[A-Z]\w*|on[A-Z]\w*|use[A-Z]\w*\.setState)\([^()]*\), \[\w*\]\)/);
+    expect(src('ui/docks/Filters.tsx')).toMatch(/^const close = /m);
+    expect(src('ui/panels/LevelPanel.tsx')).toMatch(/^function simplifyTo\(/m);
+    const client = src('volumes/signs/client.ts');
+    expect(client.match(/this\.dropBuild\(\);/g)).toHaveLength(2);
+    expect(client.match(/this\.onAck = null;/g)).toHaveLength(2);
   });
 
   it('is let go by the Vehicles tab', async () => {

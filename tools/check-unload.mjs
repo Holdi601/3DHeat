@@ -151,10 +151,17 @@ try {
       if (!n) break;
     }
   };
+  /** The Charts bar open, its charts counted (`--layout docks` has it). */
+  const charts = async () => {
+    if (arg('layout', '') !== 'docks') return;
+    if (!(await page.locator('[data-testid=charts-bar]').count())) await page.locator('[data-testid=charts-button]').first().click({ timeout: 10_000 });
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=charts-card] canvas').length > 0, null, { timeout: 30_000 });
+  };
   const TABS = {
     heat: async () => {
       await tab('heat');
       await openAll();
+      await charts();
       for (const display of ['surface', 'volume', 'bars', 'sprites']) {
         await page.evaluate((d) => globalThis.__3dheat.useStore.getState().patchHeat({ display: d }), display);
         await sleep(700);
@@ -167,6 +174,7 @@ try {
       await tab('match');
       await sleep(1500);
       await openAll();
+      await charts();
       for (const f of [0.1, 0.45, 0.7]) {
         await seek(f);
         await sleep(1200);

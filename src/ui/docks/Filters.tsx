@@ -63,6 +63,9 @@ const abilityText = (d: Dataset | null, key: string) => t(abilityGame(d) === 'si
 /** The game the data is of, for its list of filters. */
 const gameNow = () => useAutoLevel.getState().wanted?.game ?? '';
 
+/** Outside the bar: one made in it kept the first match it was drawn with (`useShut`). */
+const close = () => useFilterOpen.setState({ open: null });
+
 export function Filters({ d }: { d: Dataset }) {
   useLang();
   const filters = useStore((s) => s.filters);
@@ -75,7 +78,6 @@ export function Filters({ d }: { d: Dataset }) {
   const chips = chipsOf(d, filters);
   const open = useFilterOpen((s) => s.open);
   const setOpen = (next: { column: string | null } | null) => useFilterOpen.setState({ open: next });
-  const close = useCallback(() => useFilterOpen.setState({ open: null }), []);
   // The heat of abilities stands in for the loaded rows while it is shown: a chip of its own, its x goes back.
   const standing = useAbilityHeat((s) => s.standing);
   const cast = useAbilityHeat((s) => s.place === 'cast');

@@ -29,7 +29,7 @@ import { useSignStore } from '../../volumes/signs/store';
 import { useVolumeStore } from '../../volumes/store';
 import { useEngine } from '../EngineContext';
 import { useGraphed } from '../docks/Graphs';
-import { usePopover } from '../docks/TimeParts';
+import { usePopover, useShut } from '../docks/TimeParts';
 import { TrackGraph } from '../replay/TrackGraph';
 import { usePlayhead } from '../replay/hooks';
 import { unitsSteps } from '../replay/units';
@@ -176,7 +176,7 @@ function SignCard({ sign }: { sign: Sign }) {
   const whole = useWholeMatch(sign);
   const d = whole ?? signClient.results.get(sign.id);
   const [menu, setMenu] = useState(false);
-  const close = useCallback(() => setMenu(false), []);
+  const close = useShut(setMenu);
   const box = usePopover('charts-more', menu, close);
   const title = starterTitle(sign);
   // What was lit from here goes with the card.

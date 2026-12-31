@@ -81,8 +81,10 @@ jobs:
         run: node tools/qa-all-games.mjs --software --out "$RUNNER_TEMP/qa-all-games"
       - name: Unloading a match gives its memory back, from every tab (synthetic, software WebGL2)
         if: runner.os == 'Linux'
-        timeout-minutes: 10
-        run: node tools/check-unload.mjs --software --out "$RUNNER_TEMP/check-unload"
+        timeout-minutes: 15
+        run: |
+          node tools/check-unload.mjs --software --out "$RUNNER_TEMP/check-unload"
+          node tools/check-unload.mjs --software --layout docks --out "$RUNNER_TEMP/check-unload-docks"
       - name: Installers
         working-directory: native
         run: npx tauri build
