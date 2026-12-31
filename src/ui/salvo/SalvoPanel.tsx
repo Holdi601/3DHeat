@@ -1,3 +1,4 @@
+import { useLoadPart } from '../../load/useLoadPart';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
@@ -124,6 +125,8 @@ function SalvoBody({ unitKey }: { unitKey: string }) {
   const index = useSoon(unitsSteps, dataset ? rowsOf(dataset) : null) ?? null;
   const log = useVolleyLog();
   const whole = useWholeLog();
+  // The volleys worked out: a part of the load line until they are.
+  useLoadPart('aim', !!dataset && !log, { kind: 'aim' });
   const unit = index?.byKey.get(unitKey) ?? null;
   const now = usePlayhead(250);
   const game = useGame();

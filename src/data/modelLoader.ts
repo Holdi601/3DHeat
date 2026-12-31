@@ -9,6 +9,7 @@ import type { LevelPlants } from '../render/plants';
 import { indexArrived, type LevelIndexHolder } from '../render/levelIndex';
 import { unpackParts } from './partTable';
 import { rememberShape } from './shapeHash';
+import { fail as loadFailed, finish as loadFinished, report as loadReport, type PartKind } from '../load/register';
 
 export interface ModelProgress {
   label: string;
@@ -118,6 +119,9 @@ export class ModelLoader {
     onProgress?: (p: ModelProgress) => void;
   } | null = null;
 
+  /** Its part in the load line (`load/register.ts`): the level, or the finer surfaces of `levelSurfaces.ts`. */
+  constructor(private readonly part: { id: string; kind: PartKind } = { id: 'level', kind: 'level' }) {}
+
   load(
     file: File | ModelUrl,
     targetTriangles: number,
@@ -128,6 +132,27 @@ export class ModelLoader {
     sameShapeAs?: string,
   ): Promise<LoadedModel> {
     this.cancel();
+    const part = this.part;
+    loadReport(part.id, { kind: part.kind, name: file.name });
+    return this.loadNow(file, targetTriangles, onProgress, overrides, only, surfaces, sameShapeAs).then(
+      (m) => (loadFinished(part.id), m),
+      (e: unknown) => {
+        // Another load took over: that one reports itself.
+        if (!(e instanceof LoadCancelled)) loadFailed(part.id, part.kind, e instanceof Error ? e.message : String(e));
+        throw e;
+      },
+    );
+  }
+
+  private loadNow(
+    file: File | ModelUrl,
+    targetTriangles: number,
+    onProgress?: (p: ModelProgress) => void,
+    overrides?: Record<string, PartClass>,
+    only?: 'structures',
+    surfaces?: File | ModelUrl | null,
+    sameShapeAs?: string,
+  ): Promise<LoadedModel> {
     const worker = new Worker(new URL('./modelWorker.ts', import.meta.url), { type: 'module' });
     this.worker = worker;
     const id = this.nextId++;
@@ -157,6 +182,7 @@ export class ModelLoader {
         }
         if (!this.active || msg.id !== this.active.id) return;
         if (msg.kind === 'progress') {
+          if (msg.bytes) loadReport(this.part.id, { kind: this.part.kind, done: msg.bytes[0], total: msg.bytes[1], unit: 'bytes' });
           this.active.onProgress?.({ label: say(msg.label), fraction: msg.fraction });
           return;
         }

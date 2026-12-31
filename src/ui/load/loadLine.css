@@ -1,0 +1,160 @@
+/* The load line (LoadLine.tsx): bottom left of the 3D view, over the key hints, never over the timeline (it is in the view). */
+.load-line {
+  position: absolute;
+  /* The list opens upwards: the line stays where it is, nothing below it is covered. */
+  display: flex;
+  flex-direction: column-reverse;
+  left: 12px;
+  bottom: 12px;
+  z-index: var(--z-hud, 3);
+  max-width: min(560px, calc(100% - 24px));
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 6px);
+  background: var(--glass, var(--panel));
+  backdrop-filter: blur(8px);
+  color: var(--text-dim);
+  font-size: 11px;
+  pointer-events: auto;
+}
+
+/* Over the key hints, which may take two lines. */
+.stage:has(.help) .load-line {
+  bottom: 60px;
+}
+
+.load-line-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 4px 9px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.load-line-head:disabled {
+  cursor: default;
+}
+
+.load-line-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.load-spin {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--text-faint, #888);
+  border-top-color: var(--accent, #4aa3ff);
+  border-radius: 50%;
+  animation: load-spin 0.9s linear infinite;
+}
+
+@keyframes load-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .load-spin {
+    animation: none;
+  }
+}
+
+/* Only finer detail coming: quiet, no spinner colour, never a warning. */
+.load-line.fine {
+  color: var(--text-faint, #999);
+  opacity: 0.85;
+}
+
+.load-list .load-head {
+  padding: 5px 0 2px;
+  color: var(--text-faint, #999);
+  font-size: 10.5px;
+}
+
+.load-list li.waiting .load-row b {
+  color: var(--text-faint, #999);
+}
+
+.load-bar.waits i {
+  opacity: 0.15;
+}
+
+/* Complete: calm and short. Incomplete: a warning colour and a mark, so it never looks finished. */
+.load-line.done {
+  color: var(--good, #5fbf77);
+}
+
+.load-line.incomplete {
+  border-color: var(--warn, #d8a03a);
+  color: var(--text);
+}
+
+.load-line.incomplete .load-line-text::before {
+  content: '! ';
+  color: var(--warn, #d8a03a);
+  font-weight: 700;
+}
+
+.load-list {
+  margin: 0;
+  padding: 2px 9px 7px;
+  list-style: none;
+  max-height: 40vh;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.load-list li {
+  padding: 4px 0;
+}
+
+.load-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.load-row b {
+  color: var(--text);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.load-list li.failed .load-row b,
+.load-list li.missing .load-row b {
+  color: var(--warn, #d8a03a);
+}
+
+.load-bar {
+  height: 3px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.load-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent, #4aa3ff);
+}
+
+/* No total known: a still, half-filled bar that says "working", never a made-up share. */
+.load-bar.unknown i {
+  width: 100%;
+  opacity: 0.35;
+}
+
+.load-note {
+  margin-top: 2px;
+  color: var(--text-faint, #999);
+}

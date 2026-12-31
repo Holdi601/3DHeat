@@ -1086,6 +1086,8 @@ const TYPE_COMPONENTS: Record<string, number> = {
 /** What of a file to read: `structures` keeps only its placed objects (`structure:*` nodes), for a tiled terrain's level. */
 export interface ParseOptions {
   only?: 'structures';
+  /** Bytes of the level's file read so far, of its size, as ranges come in (the load line, `load/register.ts`). */
+  onBytes?: (done: number, total: number) => void;
   /**
    * A level's surface maps (`<level>.surfaces.glb`, `readSurfaceSidecar`), its bytes: merged into the level's
    * materials by name (`mergeSurfaces`) before its surfaces are marked. Only asked for at Level detail: Full.
@@ -2431,7 +2433,19 @@ export const WHOLE_BYTES = 64 * 1024 * 1024;
  * A model behind a URL: its bytes, or its ranges where it is bigger than `WHOLE_BYTES` and the server gives ranges
  * (a server that does not answers with the whole file, which is then read).
  */
-async function openUrl(url: string): Promise<ArrayBuffer | RangeBytes> {
+/** A range reader that says how many bytes came in, of the file's size. */
+function counted(size: number, read: (start: number, length: number) => Promise<ArrayBuffer>, onBytes?: (done: number, total: number) => void, had = 0) {
+  if (!onBytes) return read;
+  let got = had;
+  return async (start: number, length: number) => {
+    const b = await read(start, length);
+    got += b.byteLength;
+    onBytes(Math.min(got, size), size);
+    return b;
+  };
+}
+
+async function openUrl(url: string, onBytes?: (done: number, total: number) => void): Promise<ArrayBuffer | RangeBytes> {
   let r = await fetch(url, { headers: { Range: `bytes=0-${WHOLE_BYTES - 1}` } });
   const size = r.status === 206 ? Number(/\/(\d+)$/.exec(r.headers.get('content-range') ?? '')?.[1] ?? NaN) : NaN;
   // An empty file has no range; and a part of a file of unknown size says nothing of the rest.
@@ -2439,13 +2453,19 @@ async function openUrl(url: string): Promise<ArrayBuffer | RangeBytes> {
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const head = await bodyBytes(r);
   if (!(size > head.byteLength)) return head;
+  onBytes?.(head.byteLength, size);
   return new RangeBytes(
     size,
-    async (start, length) => {
-      const part = await fetch(url, { headers: { Range: `bytes=${start}-${start + length - 1}` } });
-      if (part.status !== 206) throw new Error(part.ok ? 'the server gave no range' : `HTTP ${part.status}`);
-      return bodyBytes(part);
-    },
+    counted(
+      size,
+      async (start, length) => {
+        const part = await fetch(url, { headers: { Range: `bytes=${start}-${start + length - 1}` } });
+        if (part.status !== 206) throw new Error(part.ok ? 'the server gave no range' : `HTTP ${part.status}`);
+        return bodyBytes(part);
+      },
+      onBytes,
+      head.byteLength,
+    ),
     head,
   );
 }
@@ -2474,9 +2494,9 @@ export async function parseModel(file: File | ModelUrl, opts: ParseOptions = {},
   if (glb) {
     const src =
       'url' in file
-        ? await openUrl(file.url)
+        ? await openUrl(file.url, opts.onBytes)
         : file.size > WHOLE_BYTES
-          ? new RangeBytes(file.size, (start, length) => file.slice(start, start + length).arrayBuffer())
+          ? new RangeBytes(file.size, counted(file.size, (start, length) => file.slice(start, start + length).arrayBuffer(), opts.onBytes))
           : await fileBytes(file);
     if (src instanceof RangeBytes) {
       const mesh = await parseGlbRanges(src, opts);

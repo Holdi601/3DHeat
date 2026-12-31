@@ -12,6 +12,7 @@ import { notInRecording } from '../../influence/notInRecording';
 import '../../match/influenceFromStates';
 import { unitInfluencesNow } from './influenceUnit';
 import './influence.css';
+import { useLoadPart } from '../../load/useLoadPart';
 
 /** Seconds between two asks once every adapter has answered: a catalogue arriving later still shows. */
 const SETTLED_MS = 1000;
@@ -41,6 +42,8 @@ export function useInfluences(d: Dataset | null): InfluenceSet {
       clearTimeout(timer);
     };
   }, [d]);
+  // While an adapter is still reading: a part of the load line.
+  useLoadPart('influences', !!d && set.partial, { kind: 'influences' });
   return set;
 }
 

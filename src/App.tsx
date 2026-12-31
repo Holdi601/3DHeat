@@ -80,7 +80,7 @@ import { figureShapeBytes } from './figures/meshBudget';
 import { poseStore } from './figures/poseStore';
 import { AutoLevelChip, useAutoLevel } from './ui/panels/autoLevel';
 import { WorkedOutNote } from './ui/replay/WorkedOutNote';
-import { UnitModelsFailed } from './ui/panels/UnitModels';
+import { LoadLine } from './ui/load/LoadLine';
 import { LiveCard } from './ui/live/LiveCard';
 import { setLiveEngine } from './live/live';
 import { tacticsGameFor } from './tactics/games';
@@ -845,7 +845,6 @@ export function App() {
               {!dataset && !pendingPick && !tileHeat && !watching && <StartScreen />}
               <LoadCard />
               <AutoLevelChip />
-              <UnitModelsFailed />
               <LiveCard />
               <TileHeatStatus />
               <OverlayBuildStatus />
@@ -857,6 +856,8 @@ export function App() {
               {!globeTab && <WorldOverlay />}
               {!globeTab && <WorldCredits />}
               <SessionLayer />
+              {/* What of the picture is still on its way, in one line (load/register.ts); figures that failed say it there too. */}
+              <LoadLine />
               {!globeTab && !docks && <QuickBar />}
               {!globeTab && <MarkBar />}
               {!globeTab && <SpeedFlash />}

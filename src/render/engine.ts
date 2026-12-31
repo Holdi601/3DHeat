@@ -556,6 +556,12 @@ function teamPaletteFor(dataset: Dataset | null): { neutral: number; slices: num
 export class Engine {
   readonly camera = new FlyCamera();
   private renderer: Renderer | null = null;
+  /** Rows, figures, tiles or a level still on their way to the graphics card (the load line, `load/sources.ts`). */
+  get loadPending(): boolean {
+    const r = this.renderer as { dataPending?: boolean; uploadsPending?: boolean; levelPending?: boolean; levelRevealing?: boolean } | null;
+    // The app's level is its own (nativeRenderer.ts); in the browser `uploadsPending` holds it too.
+    return !!r && (!!r.dataPending || !!r.uploadsPending || !!r.levelPending || !!r.levelRevealing);
+  }
   private raf = 0;
   private detachInput: (() => void) | null = null;
   private disposed = false;

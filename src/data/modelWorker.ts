@@ -48,7 +48,7 @@ export interface ModelRequest {
 }
 
 export type ModelResponse =
-  | { id: number; kind: 'progress'; label: Msg; fraction: number | null }
+  | { id: number; kind: 'progress'; label: Msg; fraction: number | null; bytes?: [number, number] }
   | {
       id: number;
       kind: 'done';
@@ -170,7 +170,16 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest | ModelNext>) => {
 
   try {
     post({ id, kind: 'progress', label: msg('data.modelWorker.parsing', { file: file.name }), fraction: null });
-    const raw = await parseModel(file, only ? { only } : {}, surfaces);
+    // The file's bytes as they come, at most four times a second and at the end (the load line).
+    let bytesAt = 0;
+    const parsing = msg('data.modelWorker.parsing', { file: file.name });
+    const onBytes = (done: number, total: number) => {
+      const now = performance.now();
+      if (done < total && now - bytesAt < 250) return;
+      bytesAt = now;
+      post({ id, kind: 'progress', label: parsing, fraction: null, bytes: [done, total] });
+    };
+    const raw = await parseModel(file, only ? { only, onBytes } : { onBytes }, surfaces);
 
     // Textures are packed before anything is simplified or compacted, so that
     // from here on a textured level is just one more per-vertex array riding

@@ -8,6 +8,8 @@
  * panel never passes a borrowed model off as the game's own.
  */
 
+import { drop as dropPart, missing as missingPart } from '../load/register';
+import { t } from '../i18n';
 import type { Dataset } from '../state/types';
 import { personRows } from '../data/flight';
 import { modelPackIndexStamp } from './figurepack';
@@ -45,5 +47,8 @@ export function modelUse(d: Dataset, game: string | null = null): ModelUse {
     }
   }
   memo.set(d, { key, use });
+  // Units drawn as simple figures for want of a model on this PC: said in the load line (load/register.ts).
+  if (use.units > use.models) missingPart('units-simple', 'figures', t('load.why.unitsSimple', { count: use.units - use.models }));
+  else dropPart('units-simple');
   return use;
 }

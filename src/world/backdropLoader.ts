@@ -1,6 +1,8 @@
 import { msg, say } from '../data/msg';
 import type { BackdropRequest, BackdropResult } from './backdrop';
 import type { BackdropWorkerRequest, BackdropWorkerResponse } from './backdropWorker';
+import { fail as loadFailed, finish as loadFinished, report as loadReport } from '../load/register';
+import { t } from '../i18n';
 
 /**
  * Main-thread client for the backdrop worker. One build at a time: a second
@@ -21,6 +23,9 @@ class BackdropLoader {
     const worker = new Worker(new URL('./backdropWorker.ts', import.meta.url), { type: 'module' });
     this.worker = worker;
     const id = this.nextId++;
+    // Its part in the load line: the terrain and pictures round the map.
+    const name = t('load.name.surroundings');
+    loadReport('backdrop', { kind: 'level', name });
     return new Promise<BackdropResult>((resolve, reject) => {
       this.reject = reject;
       const end = () => {
@@ -34,22 +39,33 @@ class BackdropLoader {
         const m = ev.data;
         if (m.id !== id) return;
         if (m.kind === 'progress') {
+          if (m.fraction !== null) loadReport('backdrop', { kind: 'level', name, done: m.fraction, total: 1, unit: 'share' });
           onProgress?.(say(m.label), m.fraction);
           return;
         }
         end();
-        if (m.kind === 'error') reject(new Error(typeof m.message === 'string' ? m.message : say(m.message)));
-        else resolve(m.result);
+        if (m.kind === 'error') {
+          const why = typeof m.message === 'string' ? m.message : say(m.message);
+          loadFailed('backdrop', 'level', why);
+          reject(new Error(why));
+        } else {
+          loadFinished('backdrop');
+          resolve(m.result);
+        }
       };
       worker.onerror = (ev) => {
         end();
-        reject(new Error(ev.message || say(msg('heat.world.error.crashed'))));
+        const why = ev.message || say(msg('heat.world.error.crashed'));
+        loadFailed('backdrop', 'level', why);
+        reject(new Error(why));
       };
       worker.postMessage({ id, ...req } satisfies BackdropWorkerRequest);
     });
   }
 
   cancel(): void {
+    // Another build or none: that one reports itself.
+    if (this.worker) loadFinished('backdrop');
     this.reject?.(new Error(say(msg('heat.world.error.cancelled'))));
     this.reject = null;
     this.worker?.terminate();

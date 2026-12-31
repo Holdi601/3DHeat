@@ -15,6 +15,8 @@
  * (`personRig.ts` `itemAway`).
  */
 
+import { drop as dropPart, missing as missingPart } from '../load/register';
+import { t } from '../i18n';
 import { HELD_ITEM_COLUMNS } from '../data/postureColumns';
 import { whoseColumn } from '../data/matchRows';
 import { rowReader, rowsIn } from '../data/packed';
@@ -213,5 +215,8 @@ export function heldItemsFor(d: Dataset, game: string | null): HeldItems | null 
   if (hit && hit.key === key) return hit.value;
   const value = heldItems({ attrs: d.attrs, personId: d.personId, persons: d.personLabels.length, whose: () => whoseColumn(d) }, packItems(game));
   cache.set(d, { key, value });
+  // Weapons without a model on this PC: said in the load line until the data goes (load/register.ts).
+  if (value?.missing.size) missingPart('weapons-missing', 'weapons', t('load.why.weaponsMissing', { count: value.missing.size }));
+  else dropPart('weapons-missing');
   return value;
 }

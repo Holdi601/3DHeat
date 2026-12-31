@@ -80,6 +80,21 @@ The gear's **Layout** setting (also in the palette) switches between two arrange
 
 The new layout is being built step by step; what has not moved yet looks as it does in the classic one.
 
+## What is still loading
+
+While anything of the picture is still on its way, one line at the bottom left of the 3D view says what and how much: for example "Loading: map 62 MB of 140 MB, figures 12 of 20, textures 310 (size not known yet)". It counts what is really known: bytes where the size of a file is known, a count of things otherwise, and "working" where neither is. Click it for one row per part, each with its bar and what the picture looks like until it is there ("people stand as simple figures", "walls are plain grey").
+
+The parts are the recording's rows, the map and its surfaces, the terrain round it, what is on its way to the graphics card, figures with their weapons and animations, figure textures, the heat from tiles, hits of many matches, influences, salvos, an overlay of many matches, the World map's pieces, and what a session host shares.
+
+The line has four looks:
+
+- **Loading**: parts of the picture are not there yet.
+- **Only finer detail**: everything is there, closer shapes or sharper textures are still coming. Quieter, and never a fault.
+- **Loaded, but**: something failed or is not on this computer, for example "8 weapons have no model on this PC". It stays until the data goes.
+- **Everything loaded**: for two seconds, then the line is gone.
+
+A part that takes less than half a second never shows. The line reads its numbers a few times a second, never each frame; it is the same in both layouts, in the app, in the browser and for session guests.
+
 ## The way back
 
 The same in both layouts and everywhere: a window, a panel or a pop-up has an **X** at its top right, and `Esc` goes one step back - what was opened last closes first, whatever has the focus. In a text box `Esc` leaves the box and the next one closes the window around it; a marking or drawing tool in hand is put down before a window beside the view closes. A note, a chart or feedback that is not saved yet is not thrown away without asking. 

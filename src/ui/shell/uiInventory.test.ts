@@ -53,6 +53,7 @@ const LEFT: Record<string, string> = {
   'control||insights.resetTitle': BACK,
   'control||docks.graphs.title': GRAPHS,
   'part|Graphs': GRAPHS,
+  'part|UnitModelsFailed': 'Figures that could not be made are said in the load line at the edge of the view, with what is still loading (ui/load/LoadLine.tsx).',
   'control||versus.diffMap': PAIR,
   'control||versus.diffMapNo': PAIR,
   'control||versus.diffMapTitle': PAIR,

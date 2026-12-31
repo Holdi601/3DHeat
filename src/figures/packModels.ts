@@ -70,7 +70,7 @@ export function packModelsStatus(): { loading: number; retrying: number; failed:
   return { loading: pending.size, retrying: retrying.size, failed: failed.size };
 }
 
-/** Why, for each reason how many figures and the first few of them (the note on the page, `UnitModelsFailed`). */
+/** Why, for each reason how many figures and the first few of them (the load line, `load/sources.ts`). */
 export function packModelsFailures(): string[] {
   const by = new Map<string, string[]>();
   for (const [name, why] of failed) by.set(why, [...(by.get(why) ?? []), name.slice(name.indexOf('@model:') < 0 ? 0 : name.indexOf('@model:') + 7)]);

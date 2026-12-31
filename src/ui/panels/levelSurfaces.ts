@@ -112,7 +112,7 @@ export async function surfacedLevel(drawn: ModelLevel, again: LevelReadAgain): P
   };
 }
 
-const loader = new ModelLoader();
+const loader = new ModelLoader({ id: 'surfaces', kind: 'surfaces' });
 
 interface Hooks {
   items: () => Promise<CatalogItem[]>;

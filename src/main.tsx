@@ -74,6 +74,7 @@ if (import.meta.env.DEV) {
       'volumes/store': () => import('./volumes/store'),
       'state/matchSubset': () => import('./state/matchSubset'),
       'volumes/scope': () => import('./volumes/scope'),
+      'load/register': () => import('./load/register'),
       'versus/pair': () => import('./versus/pair'),
       'state/replayStore': () => import('./state/replayStore'),
       'ui/replay/engagements': () => import('./ui/replay/engagements'),
