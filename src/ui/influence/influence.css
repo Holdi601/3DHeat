@@ -58,6 +58,13 @@
   opacity: 0.7;
 }
 
+/* What the game's recordings leave out: under the list, quieter than it. */
+.infl-missing {
+  margin-top: 4px;
+  font-size: 0.92em;
+  opacity: 0.7;
+}
+
 /* Too few volleys on one side to tell anything: said in words, not only a colour. */
 .infl-few {
   color: #e69f00;

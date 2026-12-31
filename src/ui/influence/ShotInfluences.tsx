@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Dataset } from '../../state/types';
-import { t, useLang } from '../../i18n';
+import { list, t, useLang } from '../../i18n';
 import { EMPTY_INFLUENCES, influencesOf, shotInfluences, unitInfluencesAt, type InfluenceSet } from '../../influence/store';
 import type { InfluenceSpan } from '../../influence/types';
 import { effectWord, influenceName, spanChanges } from '../../influence/words';
@@ -9,6 +9,7 @@ import { influenceStatus } from '../../influence/sideFile';
 import '../../influence/cs2States';
 import '../../influence/stateColumns';
 import { withLevelNow } from '../../influence/figureSigns';
+import { notInRecording } from '../../influence/notInRecording';
 import { rowAtTime } from '../replay/kindFields';
 import '../../match/influenceFromStates';
 import './influence.css';
@@ -98,7 +99,25 @@ export function ShotInfluences({ dataset, session, shooter, target, targetName, 
       </div>
     </div>
   );
-  if (!set.spans.length) return set.partial ? <div className="infl-card infl-loading">{t('influence.loading')}</div> : missing ? notRecorded : null;
+  // What the game's recordings leave out, said under what is shown (influence/notInRecording.ts).
+  const left = notInRecording(dataset);
+  const leftOut = left.length > 0 && (
+    <div className="infl-missing" data-influence-left={left.length}>
+      {t('influence.notRecorded', { list: list(left.map((k) => t(k))) })}
+    </div>
+  );
+  if (!set.spans.length) {
+    if (set.partial) return <div className="infl-card infl-loading">{t('influence.loading')}</div>;
+    if (missing) return notRecorded;
+    // A game whose recordings hold none of it: said plainly, with what they leave out.
+    return left.length ? (
+      <div className="infl-card" data-influence-card="shot">
+        <div className="infl-title">{t('influence.title')}</div>
+        <div className="infl-none">{t('influence.nothingHeld')}</div>
+        {leftOut}
+      </div>
+    ) : null;
+  }
   const { own, incoming } = shotInfluences(set, session, shooter, target, time);
   if (!own.length && !incoming.length && missing) return notRecorded;
   return (
@@ -117,6 +136,7 @@ export function ShotInfluences({ dataset, session, shooter, target, targetName, 
           <ul>{grouped(incoming).map((s, i) => <InfluenceLine key={`${s.id}-${i}`} s={s} />)}</ul>
         </>
       )}
+      {leftOut}
     </div>
   );
 }
