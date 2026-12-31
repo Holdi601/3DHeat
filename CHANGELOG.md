@@ -82,6 +82,7 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 - **Where should your library be?** The question now says why it suggests a drive (it has the most room) and tells you when the drive of your folders is nearly full; the new folder is ticked then.
 - **The view you are given stays:** a camera from a session, a link or a saved view is no longer replaced a moment later by the overview of the freshly loaded data.
 - **Second round and notes on units** stand where the player stood; in Counter-Strike they jumped to where the player's shot struck.
+- **Two games with a map of the same name** (Korea in War Thunder and IL-2, `MP_Naval` in two Battlefields): the next recording gets the map of its own game, and in a session you get the host's map, not the other game's from your folder.
 - **Back to the data's map** works on maps with tiled terrain too, and a map you pick while another is still loading is the one you get.
 - **What stands out** forgets the findings of a file when you open the next one.
 - **New replays turn into matches by themselves:** finish a match, and it is in the Library. For each game you say whether it is watched, whether new replays are converted right away, and whether the original stays, moves into your library or goes to the recycle bin (only after the match was checked, and never as the default). The Watcher shows the same settings and does it while 3DHeat is closed ([The Library](docs/library.md#new-replays-by-themselves)).

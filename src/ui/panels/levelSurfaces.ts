@@ -20,6 +20,7 @@ import type { ModelLevel } from '../../render/level';
 import { retiledPlants, type LevelPlants } from '../../render/plants';
 import { useLevelDetail, type LevelDetail } from '../../render/levelDetail';
 import { sameLevel } from '../../session/levelRequest';
+import { currentLevelId, subscribeCatalogSelection } from '../../state/catalogSelection';
 import { useStore } from '../../state/store';
 
 interface LevelSurfacesState {
@@ -126,7 +127,9 @@ let asked = '';
 /** The drawn level's levels-folder item, or null (a level from elsewhere: a picked file, the library's own). */
 async function itemOf(level: ModelLevel): Promise<CatalogItem | null> {
   const items = await hooks!.items().catch(() => [] as CatalogItem[]);
-  return items.find((i) => i.kind === 'level' && sameLevel(level.name, i)) ?? null;
+  const named = items.filter((i) => i.kind === 'level' && sameLevel(level.name, i));
+  // Two games may have a map of one name: then only the one known to be on screen.
+  return named.length > 1 ? (named.find((i) => i.path === currentLevelId()) ?? null) : (named[0] ?? null);
 }
 
 async function follow(): Promise<void> {
@@ -210,10 +213,13 @@ export function followLevelSurfaces(h: Hooks): () => void {
     void follow();
   });
   const offDetail = useLevelDetail.subscribe(() => void follow());
+  // Which of the folder's levels it is, is noted once it is on screen.
+  const offPicked = subscribeCatalogSelection(() => void follow());
   void follow();
   return () => {
     offStore();
     offDetail();
+    offPicked();
     loader.cancel();
     hooks = null;
   };

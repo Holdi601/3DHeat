@@ -16,6 +16,7 @@ vi.mock('../../data/modelLoader', () => ({
 
 const { followLevelSurfaces, surfacedLevel, surfacesWanted, useLevelSurfaces } = await import('./levelSurfaces');
 const { useStore } = await import('../../state/store');
+const { notePickedLevel } = await import('../../state/catalogSelection');
 const { useLevelDetail } = await import('../../render/levelDetail');
 const { rememberShape } = await import('../../data/shapeHash');
 
@@ -166,6 +167,28 @@ describe("a level's surface maps beside it", () => {
       expect(now.vertices).toBe(drawn.vertices);
       expect(now.indices).toBe(drawn.indices);
       expect(useLevelSurfaces.getState()).toMatchObject({ loading: false, drawn: 'r6/Test.surfaces.glb' });
+    } finally {
+      stop();
+    }
+  });
+
+  it("are the drawn map's own where two games have one of the same name", async () => {
+    const [one, two] = [item({ game: 'one', path: 'one/Test.glb', surfaces: 'one/Test.surfaces.glb' }), item({ game: 'two', path: 'two/Test.glb', surfaces: 'two/Test.surfaces.glb' })];
+    const stop = followLevelSurfaces({
+      items: () => Promise.resolve([one, two]),
+      model: (path) => ({ name: path, url: `http://x/${path}` }),
+      levelOf: (name) => level(name, 'x'),
+      atlasMax: () => undefined,
+    });
+    try {
+      useLevelDetail.getState().set('full');
+      useStore.getState().setLevel(level('Test.glb', 'old'));
+      await tick();
+      // Not known yet which it is: nothing of the other's is put on it.
+      expect(loads).toHaveLength(0);
+      notePickedLevel(two);
+      await tick();
+      expect(loads.map((l) => l.surfaces)).toEqual([{ name: 'two/Test.surfaces.glb', url: 'http://x/two/Test.surfaces.glb' }]);
     } finally {
       stop();
     }

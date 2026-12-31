@@ -19,6 +19,7 @@
 
 import { create } from 'zustand';
 import { gameName } from '../data/pickIdentity';
+import { sameGame } from '../library/games';
 import { FIGURES_ONLY, OTHER_DATA, setHostModelChoice } from '../figures/modelChoice';
 import { currentCatalogSelection } from '../state/catalogSelection';
 import { useRaceStore } from '../state/raceStore';
@@ -38,7 +39,7 @@ import { usePlanStore } from '../state/planStore';
 import { hasContent } from '../tactics/autosave';
 import { appVersion } from '../crash/capture';
 import type { PackKind } from './sharedPacks';
-import { dropTaken, takenItems } from './sessionFiles';
+import { dropTaken, isHostLevel, takenItems } from './sessionFiles';
 import { useSessionStore, type SessionRole } from './store';
 
 export const ROOM_DOC = 'host-room';
@@ -592,7 +593,7 @@ interface MemberRoom {
 
 export const useMemberRoom = create<MemberRoom>(() => ({ status: {}, ask: [], declined: new Set(), progress: null, error: null, stopped: false }));
 
-/** The host's map last followed, so a map is loaded once per change of the host's. */
+/** The host's map last followed and its game, so a map is loaded once per change of the host's. */
 let followed = '';
 /** Needs tried from this machine's own folder already. */
 const triedLocal = new Set<string>();
@@ -631,7 +632,10 @@ function setStatus(id: string, s: NeedStatus): void {
 
 function haveLevel(n: Need): boolean {
   const lv = useStore.getState().level;
-  return !!lv && sameLevel(n.name, { name: lv.name.replace(/\.(glb|gltf)$/i, '') });
+  if (!lv || !sameLevel(n.name, { name: lv.name.replace(/\.(glb|gltf)$/i, '') })) return false;
+  // Two games may have a map of one name.
+  const mine = isHostLevel(lv) ? null : currentCatalogSelection().level;
+  return !mine || !n.game || sameGame(mine.game, n.game);
 }
 
 /** The host's data is here: the same files loaded (shared before, or this member's own copy of them). */
@@ -674,7 +678,7 @@ async function ownPack(n: Need): Promise<boolean> {
 async function localLevel(n: Need): Promise<boolean> {
   try {
     const { catalogLevel } = await import('../ui/panels/CatalogSection');
-    const item = await catalogLevel((i) => sameLevel(n.name, i));
+    const item = await catalogLevel((i) => sameLevel(n.name, i) && (!n.game || sameGame(i.game, n.game)));
     if (!item) return false;
     const { loadCatalogLevel } = await import('../ui/panels/autoLevel');
     await loadCatalogLevel(item, true);
@@ -744,7 +748,8 @@ async function checkOnce(): Promise<void> {
   const ask: Offer[] = [];
   const declined = useMemberRoom.getState().declined;
   // The host changed its map: it is followed (from this machine's folder again, if the host went back to one).
-  if (doc.level !== followed) triedLocal.delete(doc.level);
+  const level = `${doc.level}|${doc.needs.find((n) => n.id === doc.level)?.game ?? ''}`;
+  if (level !== followed) triedLocal.delete(doc.level);
   for (const n of doc.needs) {
     const offer = doc.offers.find((o) => o.need === n.id);
     // Said Yes to and still on its way (the map just loaded runs this check while the rest downloads).
@@ -797,7 +802,7 @@ async function checkOnce(): Promise<void> {
       if (!declined.has(offer.manifest)) ask.push(offer);
     } else setStatus(n.id, 'missing');
   }
-  if (doc.level) followed = doc.level;
+  if (doc.level) followed = level;
   setMyLacks(lacks);
   const cur = useMemberRoom.getState().ask;
   if (cur.map((o) => o.manifest).join() !== ask.map((o) => o.manifest).join()) useMemberRoom.setState({ ask });

@@ -49,7 +49,7 @@ import { useShell } from '../shell/shellStore';
 import { openHomes } from '../docks/homes';
 import { useRaceStore } from '../../state/raceStore';
 import { CATALOG_ROUTE, terrainLevelOf, terrainObjectsOf } from './CatalogSection';
-import { notePickedLevel } from '../../state/catalogSelection';
+import { currentLevelId, notePickedLevel } from '../../state/catalogSelection';
 import { modelLevelFrom, worldLevelFrom } from './LevelPanel';
 import { followLevelSurfaces } from './levelSurfaces';
 import { dcsLabels, streamedLevel, type DcsLevelMeta } from './WorldBackdrop';
@@ -344,7 +344,7 @@ async function streamTheatreUnder(d: Dataset): Promise<boolean> {
 }
 
 /** Picks the level once the data is in; see the top. */
-async function pickLevel(d: Dataset): Promise<void> {
+export async function pickLevel(d: Dataset): Promise<void> {
   const { wanted } = useAutoLevel.getState();
   const game = wanted?.game ?? null;
   useAutoLevel.setState({ status: 'loading' });
@@ -357,9 +357,10 @@ async function pickLevel(d: Dataset): Promise<void> {
   if (wanted?.map) {
     const hit = levelForMap(await catalogItems(), wanted.map, game);
     if (levelTaken() || !sameData(useStore.getState().dataset, d)) return void useAutoLevel.setState({ status: 'none' });
-    // The level there already is this map's (two recordings of one map): it stays, not loaded again.
+    // The level there already is this map's (two recordings of one map): it stays, not loaded again. Not another game's
+    // map of the same name.
     const there = useStore.getState().level?.name ?? null;
-    if (hit && there && there === hit.path.split('/').pop()) return void useAutoLevel.setState({ status: 'loaded', level: there, label: hit.name });
+    if (hit && there && there === hit.path.split('/').pop() && (currentLevelId() ?? hit.path) === hit.path) return void useAutoLevel.setState({ status: 'loaded', level: there, label: hit.name });
     if (hit) return loadCatalogLevel(hit);
   }
   // No level of the new map: the one before stays (the chip says it is another map's).

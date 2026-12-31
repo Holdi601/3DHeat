@@ -74,6 +74,9 @@ export function canonGame(raw: string | null | undefined): string {
   return Object.hasOwn(GAMES, s) ? s : '';
 }
 
+/** Whether two names mean one game; names nobody knows, when they are the same. */
+export const sameGame = (a: string, b: string): boolean => (canonGame(a) || a) === (canonGame(b) || b);
+
 export function gameName(id: string | null | undefined): string {
   if (!id) return t('library.game.unknown');
   return GAMES[id]?.name ?? id;

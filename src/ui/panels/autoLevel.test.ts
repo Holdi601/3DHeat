@@ -15,10 +15,13 @@ vi.mock('./CatalogSection', () => ({
   },
 }));
 vi.mock('./LevelPanel', () => ({ modelLevelFrom: (name: string) => level(name), worldLevelFrom: () => null }));
+const folder: CatalogItem[] = [];
+vi.mock('../../data/catalogIndex', async (real) => ({ ...(await real<object>()), fetchCatalogIndex: async () => ({ items: folder }) }));
 vi.mock('../../data/modelLoader', async (real) => ({ ...(await real<object>()), modelLoader: { load: async () => (whileLoading(), {}) } }));
 
 import { useStore } from '../../state/store';
-import { loadCatalogLevel, useAutoLevel } from './autoLevel';
+import { currentLevelId, notePickedLevel } from '../../state/catalogSelection';
+import { loadCatalogLevel, pickLevel, useAutoLevel } from './autoLevel';
 
 const item = (more: object = {}) => ({ kind: 'level', game: 'made-up', name: 'North', path: 'made-up/North.glb', ...more }) as unknown as CatalogItem;
 const shown = () => useStore.getState().level?.name ?? null;
@@ -54,4 +57,28 @@ it('leaves a map that was picked before', async () => {
   put('Mine');
   await loadCatalogLevel(item());
   expect(shown()).toBe('Mine');
+});
+
+it('takes the map of its own game where two games have one of the same name', async () => {
+  const [one, two] = [item({ game: 'one', path: 'one/North.glb' }), item({ game: 'two', path: 'two/North.glb' })];
+  folder.push(one, two);
+  const data = { name: 'made-up', count: 0, attrs: [], bounds: { minX: 0, minY: 0, minZ: 0, maxX: 1, maxY: 1, maxZ: 1 } } as never;
+  useStore.setState({ dataset: data });
+  const open = async (game: string) => {
+    useAutoLevel.setState({ status: 'idle', wanted: { game, map: 'North' }, replaces: shown() ? { level: shown()!, from: null } : null });
+    await pickLevel(data);
+    return currentLevelId();
+  };
+  expect(await open('one')).toBe('one/North.glb');
+  let read = 0;
+  whileLoading = () => read++;
+  expect(await open('one')).toBe('one/North.glb');
+  expect(read).toBe(0);
+  expect(await open('two')).toBe('two/North.glb');
+  expect(shown()).toBe('North.glb');
+  // One the person picked stands.
+  notePickedLevel(one);
+  useAutoLevel.setState({ status: 'idle', wanted: { game: 'two', map: 'North' }, replaces: null });
+  await pickLevel(data);
+  expect(currentLevelId()).toBe('one/North.glb');
 });
