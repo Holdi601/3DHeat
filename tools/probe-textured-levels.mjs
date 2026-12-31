@@ -17,6 +17,11 @@
  * the same clock (`events`: its atlas and surface atlas in place, each slab of a big level touched) and, where the
  * context times whole frames (WebGL2's timer queries), the frames whose GPU time passed 30 ms (`gpuLong`).
  *
+ * --software: WebGL2 drawn by the processor (SwiftShader), the graphics card left alone: for --profile, which functions
+ * a long frame's own time goes to. Its frame times mean nothing.
+ *
+ * --long=MS: what counts as a long frame of the load (50).
+ *
  * --max-frame=MS: a guard - exits 1 when a level's longest frame while it loads or settles is past MS (a frame drop).
  *
  * --glass: after the orbit, a close look at the level's glass (`ModelLevel.structureGlass`: the pane nearest the
@@ -36,6 +41,7 @@ const OUT = resolve(opt('out', 'tools/.shots/texlevels'));
 const BACKEND = opt('backend', 'webgpu');
 const PORT = Number(opt('port', 5313));
 const SECONDS = Number(opt('seconds', 8));
+const SOFTWARE = argv.includes('--software');
 const PROFILE = argv.includes('--profile');
 // --trace: a browser trace of the load, and per long frame the main thread's longest native events (what the
 // profile shows only as "(program)": message decoding, GPU calls, garbage collection, layout).
@@ -47,6 +53,8 @@ const AT = opt('at', '') ? opt('at', '').split(',').map(Number) : null;
 const GLASS = argv.includes('--glass') || !!AT;
 const SETTLE_MS = Number(opt('settle', 4000));
 const MAX_FRAME = Number(opt('max-frame', 0));
+// Frames of the load longer than this are listed and, with --trace, looked into.
+const LONG = Number(opt('long', 50));
 mkdirSync(OUT, { recursive: true });
 
 // The levels from a file server of their own, streamed from disk. Not `page.route`: its body goes to the page
@@ -90,9 +98,7 @@ const launchOptions = {
   channel: 'msedge',
   args: [
     '--enable-unsafe-webgpu',
-    '--use-angle=d3d11',
-    '--enable-gpu',
-    '--ignore-gpu-blocklist',
+    ...(SOFTWARE ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist']),
     // Unpaced frames would fill a trace's buffer with hundreds of thousands of frames in seconds.
     ...(TRACE || PACED ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit']),
     '--renderer-process-limit=2',
@@ -235,11 +241,11 @@ try {
     const cdp = PROFILE ? await page.context().newCDPSession(page) : null;
     if (cdp) {
       await cdp.send('Profiler.enable');
-      await cdp.send('Profiler.setSamplingInterval', { interval: 250 });
+      await cdp.send('Profiler.setSamplingInterval', { interval: Number(opt('sample', 1000)) });
       await cdp.send('Profiler.start');
     }
     try {
-      load = await page.evaluate(async ([n, port, settleMs]) => {
+      load = await page.evaluate(async ([n, port, settleMs, longMs]) => {
         const bytes = await (await fetch(`http://127.0.0.1:${port}/${encodeURIComponent(n)}`)).blob();
         const t0 = performance.now();
         // The renderer's milestones (atlas, surface atlas, a slab touched) and its whole frames' GPU time where it has it.
@@ -282,7 +288,7 @@ try {
           if (now >= readyAt) settle.push([now - readyAt, now - last]);
           else {
             gaps.push(now - last);
-            if (now - last > 50) long.push([last, now]);
+            if (now - last > longMs) long.push([last, now]);
           }
           last = now;
           for (const fr = ft?.frames; fr && gpuSeen < fr.n; gpuSeen++) {
@@ -325,7 +331,7 @@ try {
           bounds: lv?.bounds,
           backend: globalThis.__3dheat_engine.live.backend,
         };
-      }, [name, FILE_PORT, SETTLE_MS]);
+      }, [name, FILE_PORT, SETTLE_MS, LONG]);
     } catch (e) {
       await failed(e);
       continue;
