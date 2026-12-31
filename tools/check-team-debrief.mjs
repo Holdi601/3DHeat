@@ -309,20 +309,33 @@ try {
     await shot('room-plain');
     await p.locator('[data-testid="teamwork-floor"] input').check();
     if (has('--gpu')) {
-      const ms = await p.evaluate(async () => {
+      // In turns without and with the paint: on a full PC frames drop either way, and that says nothing about the paint.
+      const play = (on) => p.evaluate(async (on) => {
+        const box = document.querySelector('[data-testid="teamwork-floor"] input');
+        if (box.checked !== on) box.click();
         window.__3dheat.useStore.getState().seek(9);
+        await new Promise((done) => setTimeout(done, 300));
         window.__3dheat.useStore.getState().setPlaying(true);
         const l = [];
         await new Promise((done) => {
           let last = performance.now();
-          const end = last + 6000;
+          const end = last + 4000;
           const step = (n) => (l.push(n - last), (last = n), n < end ? requestAnimationFrame(step) : done());
           requestAnimationFrame(step);
         });
         window.__3dheat.useStore.getState().setPlaying(false);
-        return l.slice(5).sort((a, b) => a - b);
-      });
-      check('playing with the paint on drops no frame', ms[Math.floor(ms.length * 0.99)] < 25, `median ${ms[ms.length >> 1].toFixed(1)}, p99 ${ms[Math.floor(ms.length * 0.99)].toFixed(1)}, longest ${ms[ms.length - 1].toFixed(1)} ms`);
+        return l.slice(5);
+      }, on);
+      const all = { off: [], on: [] };
+      const c0 = cpu();
+      for (let k = 0; k < 3; k++) for (const how of ['off', 'on']) all[how].push(...(await play(how === 'on')));
+      const [idle, whole] = cpu().map((v, i) => v - c0[i]);
+      const say = (l) => (l.sort((a, b) => a - b), `median ${l[l.length >> 1].toFixed(1)}, p99 ${l[Math.floor(l.length * 0.99)].toFixed(1)}, longest ${l[l.length - 1].toFixed(1)} ms, over 20 ms ${l.filter((x) => x > 20).length} of ${l.length}`);
+      console.log(`     without the paint: ${say(all.off)}`);
+      console.log(`     with the paint:    ${say(all.on)}; the whole PC ${Math.round(100 * (1 - idle / whole))} % busy`);
+      const p99 = (l) => l[Math.floor(l.length * 0.99)];
+      if (p99(all.off) >= 25) console.log('     not judged: frames drop without the paint too');
+      else check('playing with the paint on drops no frame', p99(all.on) < 25, `p99 ${p99(all.on).toFixed(1)} ms, without ${p99(all.off).toFixed(1)} ms`);
     }
   }
   check('no error on the page', errors.length === 0, errors.slice(0, 3).join(' | '));
