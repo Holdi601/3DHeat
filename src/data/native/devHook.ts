@@ -286,6 +286,11 @@ export function installNativeHook(): void {
       return import('../../vehicle/mass/client');
     },
 
+    /** Compare's group columns (`groupsRecipe`, `groupsSplit`, `pairOf`), for `tools/probe-capacity.mjs --modes groups`. */
+    pair() {
+      return import('../../versus/pair');
+    },
+
     /** The sides' line-up (`TeamPanel`'s "line up sides"), for `tools/check-figure-flicker.mjs` to switch it as a person would. */
     teamSides() {
       return import('../teamSides');

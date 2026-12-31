@@ -2,7 +2,7 @@
  * Capacity benchmark: how many rows each heat mode draws in real time on this machine (docs/capacity-benchmark.md).
  *
  *   node tools/probe-capacity.mjs --dir <folder for the data> --out <results folder> --map cs2|open
- *        --rows 1,10,100 (millions) [--modes heat3d,heat2d,teams,difference,lines,bars,cloud,figures] (paint needs a level: add it only with one loaded)
+ *        --rows 1,10,100 (millions) [--modes heat3d,heat2d,teams,groups,difference,lines,bars,cloud,figures] (paint needs a level: add it only with one loaded)
  *        [--seconds 30] [--target app|webgpu|webgl2] [--exe <3dheat-app.exe>] [--url http://127.0.0.1:5273/]
  *        [--size 2560x1440] [--refresh <Hz, default: the primary display's>] [--min-free-gb 6] [--cpu-profile] [--strict]
  *        [--labels] [--hidden] [--at x,y] [--gpu-tracks on|off] [--overlay-core off] [--keep-times] [--browser-args "<WebView2 arguments>"] [--gc-trace]
@@ -503,8 +503,20 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks, o
     display: mode === 'bars' ? 'bars' : mode === 'cloud' ? 'volume' : mode === 'paint' ? 'surface' : 'sprites',
     groundProjected: twoD,
   });
+  // `groups`: the map split in eight bands along x, each its own group in its own colour (Compare's "Each in its
+  // colour", split mode 3, DESIGN.md R3-7), its column worked out before the motion is timed.
+  let pairWait = null;
+  if (mode === 'groups') {
+    const pair = globalThis.__heat3dNative ? await globalThis.__heat3dNative.pair() : await globalThis.__3dheat.modules['versus/pair']();
+    const groups = Array.from({ length: 8 }, (_, k) => ({ label: `band ${k + 1}`, filter: `x < ${b.minX + ((k + 1) * span[0]) / 8}` }));
+    const split = pair.groupsSplit(pair.groupsRecipe(groups, []));
+    st.setSplit(split);
+    const t0 = performance.now();
+    while (!pair.pairOf(useStore.getState().dataset, split.column) && performance.now() - t0 < 120_000) await raf();
+    pairWait = pair.pairOf(useStore.getState().dataset, split.column) ? Math.round(performance.now() - t0) : -1;
+  } else if (st.split?.pair) st.setSplit({ kind: 'teams' });
   st.setMode(
-    mode === 'teams'
+    mode === 'teams' || mode === 'groups'
       ? 'heat-teams'
       : mode === 'difference'
         ? 'heat-difference'
@@ -796,6 +808,7 @@ async function measure([mode, secs, refresh, BUILD_WAIT_MS, labels, gpuTracks, o
   if (labels && replay) replay.setState({ overlayLabels: false });
   return {
     mode,
+    ...(pairWait !== null ? { pairWaitMs: pairWait } : {}),
     labels: labelsOut,
     readyMs,
     phases,
@@ -1304,7 +1317,7 @@ async function runLoad(rows, modes) {
           continue;
         }
         // A heat mode that drew no row of a load the GPU holds (after the figure overlay emptied the data).
-        if (/^(heat3d|heat2d|teams|difference|lines)$/.test(mode) && r.live.residentRows > 0 && !(r.drawnP50 > 0)) {
+        if (/^(heat3d|heat2d|teams|groups|difference|lines)$/.test(mode) && r.live.residentRows > 0 && !(r.drawnP50 > 0)) {
           result.modes.push({ mode, error: 'drew no row', live: r.live });
           failures++;
           console.log(`  ${mode.padEnd(10)} DREW NOTHING: no row of ${r.live.residentRows} on the GPU`);
