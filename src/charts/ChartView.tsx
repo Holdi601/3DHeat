@@ -197,6 +197,8 @@ export function ChartView({
         }}
         onPointerMove={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
+          // Let go outside the chart, before the pointer was held here: no drag goes on without a button.
+          if (!e.buttons) drag.current = null;
           const d = drag.current;
           if (d && d.from >= 0 && (range || Math.abs(e.clientX - r.left - d.x) > 5)) {
             if (!range) {
