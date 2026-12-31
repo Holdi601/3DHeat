@@ -136,7 +136,7 @@ async function openApp() {
   let log = '';
   app.stdout.on('data', (d) => (log += d));
   app.stderr.on('data', (d) => (log += d));
-  const { chromium } = await import('playwright');
+  const { chromium } = await import('./browser-guard.mjs');
   let browser = null;
   for (const until = Date.now() + 120_000; !browser && Date.now() < until; ) {
     try {
@@ -174,7 +174,7 @@ function show(pid) {
 }
 
 async function openBrowser() {
-  const { chromium } = await import('playwright');
+  const { chromium } = await import('./browser-guard.mjs');
   const args =
     TARGET === 'webgpu'
       ? ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', ...(SOFTWARE ? ['--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--disable-vulkan-surface'] : ['--enable-gpu', '--use-angle=d3d11'])]

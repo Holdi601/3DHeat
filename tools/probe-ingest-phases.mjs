@@ -16,7 +16,7 @@
  */
 import { readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const REPO = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const region = process.argv[2] ?? 'us';

@@ -12,7 +12,7 @@
  * Pictures go to the folder in HEAT3D_SHOTS (none when unset).
  */
 import { resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const url = process.argv[2];
 if (!url) {

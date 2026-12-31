@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const SCENE = `
   const s = globalThis.__3dheat.useStore.getState();

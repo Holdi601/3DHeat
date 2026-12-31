@@ -17,7 +17,7 @@
  * samples are more than 2 m off. Dev server only (it reads the dev hooks).
  * The real GPU, one browser, closed however the run ends.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {

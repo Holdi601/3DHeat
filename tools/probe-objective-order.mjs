@@ -19,7 +19,7 @@
  *
  *   node tools/probe-objective-order.mjs [url] [--old]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const url = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'http://127.0.0.1:5273/?backend=webgl2';
 const wantWebgpu = /backend=webgpu/.test(url);

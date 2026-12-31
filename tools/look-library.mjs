@@ -10,12 +10,11 @@
  * -p heat3d-library` in native/). Starts the Library's API and a dev server of its own (LIB_PORT, APP_PORT), holds
  * the graphics card (task LOCK_TASK) only while the browser is open, and ends everything it started.
  */
-import { chromium } from 'playwright';
+import { chromium, GUARD_ARGS, guardedEnv } from './browser-guard.mjs';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { freemem } from 'node:os';
 import { join, resolve } from 'node:path';
-import { GUARD_ARGS, guardedEnv, watchBrowser } from './browser-guard.mjs';
 
 const EXE = process.platform === 'win32' ? '.exe' : '';
 const BIN_DIR = process.env.BIN_DIR;
@@ -145,8 +144,7 @@ try {
     held = true;
   }
   if (!LOCK && freemem() < NEED_FREE_GB * 2 ** 30) throw new Error(`${(freemem() / 2 ** 30).toFixed(1)} GB free, ${NEED_FREE_GB} GB needed (LOOK_NEED_FREE_GB)`);
-  const browser = await chromium.launch({ args: [...GUARD_ARGS, '--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : [])] });
-  const stop = watchBrowser(browser, 10, (why) => check('the browser stays small', false, why));
+  const browser = await chromium.launch({ onTooBig: (why) => check('the browser stays small', false, why), args: [...GUARD_ARGS, '--enable-gpu', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : [])] });
   const errors = [];
   try {
     for (const lang of ['en', 'de']) {
@@ -206,7 +204,6 @@ try {
     }
     check('no errors in the page', errors.length === 0, errors.slice(0, 2).join(' | '));
   } finally {
-    stop();
     await browser.close().catch(() => {});
     free();
   }

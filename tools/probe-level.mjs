@@ -14,7 +14,7 @@
  *
  *   node tools/probe-level.mjs [glb-url-path] [url]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { readdirSync, existsSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 

@@ -12,7 +12,7 @@
  *
  *   node tools/smoke.mjs [url]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { mkdirSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 

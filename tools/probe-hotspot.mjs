@@ -9,7 +9,7 @@
  *
  *   node tools/probe-hotspot.mjs [parquet]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 

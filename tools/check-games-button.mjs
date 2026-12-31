@@ -10,7 +10,7 @@
  * Pictures go to the folder in HEAT3D_SHOTS. Exit code 1 when a check fails.
  */
 import { mkdirSync } from 'node:fs';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const url = process.argv[2];
 if (!url || url.startsWith('--')) {

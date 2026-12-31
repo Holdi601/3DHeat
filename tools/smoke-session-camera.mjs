@@ -30,7 +30,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { impair } from './net-impair.mjs';
 import { serveBin } from './serve-bin.mjs';
 

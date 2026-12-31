@@ -25,7 +25,7 @@
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);

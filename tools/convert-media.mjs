@@ -7,7 +7,7 @@
  *   node tools/convert-media.mjs image <in.avif> <out.png>
  *   node tools/convert-media.mjs video <in.mp4> <outDir> [count]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 

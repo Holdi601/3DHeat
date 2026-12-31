@@ -16,7 +16,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { freemem } from 'node:os';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { browserPeakGb, chromium } from './browser-guard.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (name) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? null;
@@ -39,7 +39,6 @@ if (freeBytes() < NEED_FREE_GB * 2 ** 30) {
 mkdirSync(OUT, { recursive: true });
 const REPO = resolve(import.meta.dirname, '..');
 const PORT = Number(opt('port') ?? 5298);
-const MARK = `--check-hero-play-${process.pid}`;
 let failed = 0;
 const check = (name, good, detail = '') => {
   if (!good) failed++;
@@ -53,9 +52,7 @@ const vite = spawn(process.execPath, [join(REPO, 'node_modules', 'vite', 'bin', 
 vite.stdout.on('data', (d) => (log += d));
 vite.stderr.on('data', (d) => (log += d));
 let browser = null;
-let watch = null;
 const stop = async () => {
-  clearInterval(watch);
   await browser?.close().catch(() => {});
   vite.kill();
 };
@@ -68,19 +65,7 @@ try {
   // The page has to be this checkout's: a server that was there already would answer too, and ours would have ended.
   await new Promise((r) => setTimeout(r, 1000));
   if (vite.exitCode !== null || !/ready in/.test(log)) throw new Error(`port ${PORT} is somebody else's: ${log.slice(-300)}`);
-  browser = await chromium.launch({ channel: 'msedge', headless: true, args: [MARK, '--enable-unsafe-webgpu', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'] });
-  let most = 0;
-  watch = setInterval(() => {
-    try {
-      const n = Number(execFileSync('powershell.exe', ['-NoProfile', '-Command', `$a = Get-CimInstance Win32_Process; $i = @($a | Where-Object { $_.CommandLine -like '*${MARK}*' -and $_.Name -eq 'msedge.exe' } | ForEach-Object ProcessId); do { $n = $i.Count; $i = @($a | Where-Object { $i -contains $_.ProcessId -or $i -contains $_.ParentProcessId } | ForEach-Object ProcessId) } while ($i.Count -gt $n); ($a | Where-Object { $i -contains $_.ProcessId } | Measure-Object -Property PrivatePageCount -Sum).Sum`], { encoding: 'utf8', windowsHide: true }).trim()) || 0;
-      most = Math.max(most, n);
-      if (n > BROWSER_LIMIT_GB * 2 ** 30) {
-        console.log(`FAIL the browser holds ${(n / 2 ** 30).toFixed(1)} GB: ended`);
-        failed++;
-        void browser.close();
-      }
-    } catch { /* it cannot tell now */ }
-  }, 5000);
+  browser = await chromium.launch({ channel: 'msedge', headless: true, guardGb: BROWSER_LIMIT_GB, args: ['--enable-unsafe-webgpu', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -280,7 +265,7 @@ try {
   for (const [k, x] of Object.entries(frames)) console.log(`     the busiest seconds, abilities ${k}: half under ${x.half.toFixed(1)} ms, 99 % under ${x.p99.toFixed(1)}, longest ${x.max.toFixed(1)}`);
   check('the busiest seconds play smoothly with abilities', frames.on.p99 < Number(opt('p99') ?? 33), `99 % under ${frames.on.p99.toFixed(1)} ms`);
   check('no error on the page', !errors.length, errors.slice(0, 3).join(' | '));
-  console.log(`     the browser held at most ${(most / 2 ** 30).toFixed(1)} GB`);
+  console.log(`     the browser held at most ${browserPeakGb(browser).toFixed(1)} GB`);
   writeFileSync(join(OUT, 'found.json'), JSON.stringify(found, null, 1));
 } catch (e) {
   failed++;

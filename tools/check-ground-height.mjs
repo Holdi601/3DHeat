@@ -12,7 +12,7 @@
  * Exits 1 when a match is off by more than 2 m after the app's correction.
  */
 
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (n) => argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? null;

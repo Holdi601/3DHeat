@@ -17,7 +17,7 @@
  * -p heat3d-library` in native/). It starts the Library's API and a dev server
  * of its own (ports 5340-5349, 127.0.0.1) and writes screenshots to SHOTS.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

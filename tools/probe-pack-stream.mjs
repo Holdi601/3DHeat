@@ -24,7 +24,7 @@
  * Headless Edge (or the app) on this machine's graphics card: hold the GPU lock (agent rules) while it runs.
  */
 
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';

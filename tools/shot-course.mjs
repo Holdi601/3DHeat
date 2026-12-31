@@ -13,7 +13,7 @@
  * The url picks the backend: add ?backend=webgpu to check that one, which also
  * needs SMOKE_WEBGPU=1 for the flags that expose an adapter.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 

@@ -6,7 +6,7 @@
  * version-dependent and undocumented, so this probes combinations rather than
  * guessing one.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const BASE = [
   '--enable-unsafe-webgpu',

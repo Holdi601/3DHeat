@@ -17,7 +17,7 @@
  *
  * Software GL (a correctness test; frame times are not taken here).
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const url = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : 'http://127.0.0.1:5273/';
 const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;

@@ -16,7 +16,7 @@
  * `--list` also prints each vehicle type and the model it is drawn as (or "figure").
  */
 
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { readFileSync } from 'node:fs';
 
 const argv = process.argv.slice(2);

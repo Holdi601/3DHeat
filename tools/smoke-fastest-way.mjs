@@ -13,7 +13,7 @@
  *
  * MOVEMAP=<a .movemap.bin> TO=x,y,z FROM=x,y,z uses a real map (local only).
  */
-import { chromium } from "playwright";
+import { chromium } from "./browser-guard.mjs";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

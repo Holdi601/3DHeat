@@ -20,7 +20,7 @@
  * `.json` beside it is picked too). Real matches and levels stay local: nothing is written into the repo.
  * Needs the dev server. Hold the GPU lock (agent-rules) while it runs. Exit 1 when a check fails.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 

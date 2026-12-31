@@ -107,7 +107,7 @@ async function openApp(tag) {
   let log = '';
   app.stdout.on('data', (d) => (log += d));
   app.stderr.on('data', (d) => (log += d));
-  const { chromium } = await import('playwright');
+  const { chromium } = await import('./browser-guard.mjs');
   let browser = null;
   for (const until = Date.now() + 120_000; !browser && Date.now() < until; ) {
     try {
@@ -150,7 +150,7 @@ function show(pid) {
 }
 
 async function openBrowser() {
-  const { chromium } = await import('playwright');
+  const { chromium } = await import('./browser-guard.mjs');
   const software = has('software');
   const args =
     TARGET === 'webgpu'

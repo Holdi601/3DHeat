@@ -18,7 +18,7 @@
 import { createWriteStream, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { parquetWriteBuffer } from 'hyparquet-writer';
 import { build, preview } from 'vite';
 import { writeContainer } from './container.mjs';

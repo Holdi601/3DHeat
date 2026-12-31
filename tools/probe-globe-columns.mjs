@@ -23,7 +23,7 @@
  * Needs the network for the ground (as a user does) and a GPU; the counting
  * and drawing rules themselves are in the static tests (src/globe/*.test.ts).
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 

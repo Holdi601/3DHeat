@@ -5,7 +5,7 @@
  *
  *   node tools/check-standout-docks.mjs [url] [--gpu] [--lang de] [--width 1366] [--shots DIR]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 

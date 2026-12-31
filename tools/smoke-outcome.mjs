@@ -16,7 +16,7 @@
  *
  *   node tools/smoke-outcome.mjs [url]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';

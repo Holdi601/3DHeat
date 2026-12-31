@@ -10,7 +10,7 @@
  * Starts its own dev server (SUS_PORT, default 5291) and stops it at the end. Screenshots go to tools/.smoke/.
  */
 
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

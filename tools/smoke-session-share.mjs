@@ -25,7 +25,7 @@
  * HEAT3D_LEVELS=<the folder this script prints and makes, see SHARE_ROOT>
  * and the server binary (HEAT3D_SERVE_BIN). Screenshots to SHOTS (default: none).
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

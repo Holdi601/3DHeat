@@ -15,8 +15,7 @@ import { spawn } from 'node:child_process';
 import { freemem } from 'node:os';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
-import { GUARD_ARGS, guardedEnv, watchBrowser } from './browser-guard.mjs';
+import { chromium, GUARD_ARGS, guardedEnv } from './browser-guard.mjs';
 import { townLevel } from './make-town-level.mjs';
 
 const REPO = resolve(import.meta.dirname, '..');
@@ -75,7 +74,6 @@ const say = (ok, what) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
 };
 let browser = null;
-let unwatch = null;
 
 /** Percent of the pixels whose colour differs by more than 24 of 255 in a channel. */
 const difference = (page, a, b) =>
@@ -109,8 +107,9 @@ try {
     headless: true,
     channel: 'msedge',
     args: ['--enable-unsafe-webgpu', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', ...GUARD_ARGS],
+    guardGb: BROWSER_LIMIT_GB,
+    onTooBig: (why) => say(false, why),
   });
-  unwatch = watchBrowser(browser, BROWSER_LIMIT_GB, (why) => say(false, why));
 
   for (const backend of BACKENDS) {
     const shots = new Map();
@@ -202,7 +201,6 @@ try {
 } catch (e) {
   say(false, e instanceof Error ? e.message : String(e));
 } finally {
-  unwatch?.();
   await browser?.close().catch(() => {});
   vite.kill();
 }

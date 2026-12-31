@@ -10,7 +10,7 @@
  *
  *   node tools/smoke-marks.mjs [url]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://127.0.0.1:5273/';
 const shots = process.env.SMOKE_SHOTS ?? '';

@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium } from '../../tools/browser-guard.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const icons = join(here, '..', 'crates', 'app-tauri', 'icons');

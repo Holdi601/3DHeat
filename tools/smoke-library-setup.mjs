@@ -13,7 +13,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const EXE = process.platform === 'win32' ? '.exe' : '';
 const BIN_DIR = process.env.BIN_DIR ?? 'native/target/release';

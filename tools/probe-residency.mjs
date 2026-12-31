@@ -8,7 +8,7 @@
  *
  *   node tools/probe-residency.mjs
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { localSample } from './local-data.mjs';
 
 const browser = await chromium.launch({

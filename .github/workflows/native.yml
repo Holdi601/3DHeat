@@ -7,9 +7,9 @@ name: native
 on:
   push:
     branches: [main]
-    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/check-bars-cloud.mjs', 'tools/check-unload.mjs', 'tools/heap-holders.mjs', 'tools/probe-capacity.mjs', 'tools/qa-all-games.mjs', 'tools/qa-metrics.mjs']
+    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/check-bars-cloud.mjs', 'tools/check-unload.mjs', 'tools/*browser-guard*', 'tools/heap-holders.mjs', 'tools/probe-capacity.mjs', 'tools/qa-all-games.mjs', 'tools/qa-metrics.mjs']
   pull_request:
-    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/check-bars-cloud.mjs', 'tools/check-unload.mjs', 'tools/heap-holders.mjs', 'tools/probe-capacity.mjs', 'tools/qa-all-games.mjs', 'tools/qa-metrics.mjs']
+    paths: ['native/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml', 'tools/check-figure-flicker.mjs', 'tools/check-bars-cloud.mjs', 'tools/check-unload.mjs', 'tools/*browser-guard*', 'tools/heap-holders.mjs', 'tools/probe-capacity.mjs', 'tools/qa-all-games.mjs', 'tools/qa-metrics.mjs']
   workflow_dispatch:
 
 jobs:
@@ -63,6 +63,9 @@ jobs:
         run: |
           npx playwright install chromium
           npm run icons
+      - name: The memory guard ends a test browser that grows, and only that one
+        timeout-minutes: 6
+        run: node tools/check-browser-guard.mjs
       - name: Figures never vanish and come back (software WebGL2, steady camera, line-up switch, orbit, pause)
         if: runner.os == 'Linux'
         run: |

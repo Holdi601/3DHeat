@@ -10,7 +10,7 @@
  * Screenshots go to $PROBE_OUT (default: the OS temp folder). Only one browser at a time on this machine:
  * hold the GPU lock (work/agent-rules.md).
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

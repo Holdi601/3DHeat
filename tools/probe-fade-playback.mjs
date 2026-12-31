@@ -12,7 +12,7 @@
  *
  *   node tools/probe-fade2.mjs [url]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 

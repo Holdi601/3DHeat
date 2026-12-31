@@ -24,7 +24,7 @@
  * two pictures of it held still differ (flicker); `--at=x,y,z,tx,ty,tz` puts that camera there instead (the same
  * view in a build without glass, for a before/after).
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { spawn } from 'node:child_process';
 import { createReadStream, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';

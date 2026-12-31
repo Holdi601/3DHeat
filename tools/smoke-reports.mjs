@@ -6,12 +6,12 @@
  *
  *   node tools/smoke-reports.mjs [port]   (default 5311; starts and stops its own dev server)
  */
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { freemem } from 'node:os';
 import { join, resolve } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { FakeRelay } from '../src/reports/fakeRelay.ts';
 
 const REPO = resolve(import.meta.dirname, '..');
@@ -71,21 +71,7 @@ for (const until = Date.now() + 180_000; ; ) {
   await new Promise((r) => setTimeout(r, 500));
 }
 
-const MARK = `--smoke-reports-${process.pid}`;
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', MARK] });
-const watchdog = setInterval(() => {
-  if (process.platform !== 'win32') return;
-  try {
-    const ps = `(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${MARK}*' } | Measure-Object -Property PrivatePageCount -Sum).Sum`;
-    if (Number(execFileSync('powershell.exe', ['-NoProfile', '-Command', ps], { encoding: 'utf8', windowsHide: true }).trim()) > BROWSER_LIMIT_GB * 2 ** 30) {
-      failed++;
-      console.log('FAIL the browser grew too large: ended');
-      void browser.close().catch(() => {});
-    }
-  } catch {
-    // Asked again.
-  }
-}, 5000);
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'], guardGb: BROWSER_LIMIT_GB });
 
 const relay = new FakeRelay();
 relay.part = 1500;
@@ -270,7 +256,6 @@ try {
   failed++;
   console.log(`FAIL ${e instanceof Error ? e.message : e}`);
 } finally {
-  clearInterval(watchdog);
   await browser.close().catch(() => {});
   vite.kill();
   rmSync(SCRATCH, { recursive: true, force: true });

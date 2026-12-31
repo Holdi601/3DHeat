@@ -20,7 +20,7 @@
  *
  *   node tools/probe-alloc-ceiling.mjs [url]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:5273/?backend=webgl2';
 /** Block size. Large enough to reach a ceiling quickly, small enough to bracket it. */

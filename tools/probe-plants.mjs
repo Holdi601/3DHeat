@@ -13,12 +13,11 @@
  * Frames are unpaced (no vsync), so a gap is what a frame costs, not the display's 16.7 ms.
  * Hold the GPU lock (agent-rules) while it runs.
  */
-import { chromium } from 'playwright';
+import { chromium, GUARD_ARGS, guardedEnv } from './browser-guard.mjs';
 import { spawn } from 'node:child_process';
 import { createReadStream, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { basename, join, resolve } from 'node:path';
-import { GUARD_ARGS, guardedEnv, watchBrowser } from './browser-guard.mjs';
 import { plantsLevel } from './make-plants-level.mjs';
 
 const argv = process.argv.slice(2);
@@ -80,13 +79,10 @@ const browser = await chromium.launch({
   headless: true,
   channel: 'msedge',
   args: ['--enable-unsafe-webgpu', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', ...GUARD_ARGS],
+  guardGb: Number(opt('browser-limit-gb', 10)),
 });
 
 let failed = false;
-const unwatch = watchBrowser(browser, Number(opt('browser-limit-gb', 10)), (why) => {
-  failed = true;
-  console.log(`FAIL ${why}`);
-});
 const results = [];
 try {
   for (const file of FILES) {
@@ -190,7 +186,6 @@ try {
   }
 } finally {
   writeFileSync(join(OUT, `results-${BACKEND}.json`), JSON.stringify(results, null, 1));
-  unwatch();
   await browser.close();
   files.close();
   server?.kill();

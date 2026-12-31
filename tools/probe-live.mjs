@@ -15,7 +15,7 @@
  * on the start screen (the Watcher's default address, so a running Watcher or tools/live_replay.py --watch feeds
  * it), frame times from the page's soak counters (`?soak`), the lag from the Live card.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { startFeed } from './live-feed.mjs';
 
 const argv = process.argv.slice(2);

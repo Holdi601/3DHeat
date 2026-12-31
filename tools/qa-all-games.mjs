@@ -40,7 +40,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { pageSource } from './qa-metrics.mjs';
 
 const argv = process.argv.slice(2);

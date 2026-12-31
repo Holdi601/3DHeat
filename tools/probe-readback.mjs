@@ -14,7 +14,7 @@
  *
  *   node tools/probe-readback.mjs [url] [rounds]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:5273/?backend=webgpu&heat=f16';
 const rounds = Number(process.argv[3] ?? 6);

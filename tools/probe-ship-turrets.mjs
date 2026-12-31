@@ -21,7 +21,7 @@
  * pack in its levels folder). Hold the GPU lock (agent-rules) while it runs.
  */
 
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 

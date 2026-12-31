@@ -27,7 +27,7 @@
 
 import { spawn } from 'node:child_process';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from '../../tools/browser-guard.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);

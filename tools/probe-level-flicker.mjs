@@ -17,7 +17,7 @@
  * Starts its own dev server (port 5321), or uses the one `--url=` names. Hold the GPU lock (agent-rules) while it runs. Real levels stay local:
  * give their paths, never commit them.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { spawn } from 'node:child_process';
 import { createReadStream, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';

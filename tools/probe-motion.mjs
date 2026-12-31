@@ -25,7 +25,7 @@
  */
 import { readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:5273/?backend=webgl2';
 const wantWebgpu = /backend=webgpu/.test(url);

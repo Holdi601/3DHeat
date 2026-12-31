@@ -19,7 +19,7 @@
  * figures during the flight. Windows only for the memory counters.
  */
 
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';

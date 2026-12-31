@@ -8,7 +8,7 @@
  *
  *   node tools/probe-wows-ranges.mjs <replay.parquet> [port=5391]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';

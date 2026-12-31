@@ -26,7 +26,7 @@
  * makes, SHARE_ROOT, printed first> and the server binary (HEAT3D_SERVE_BIN, else built: `serve-bin.mjs`).
  * Headless Chromium; exits 1 when a check fails.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';

@@ -131,7 +131,7 @@ async function writeSet(n, surface) {
 }
 
 async function openBrowser() {
-  const { chromium } = await import('playwright');
+  const { chromium } = await import('./browser-guard.mjs');
   // Full Chromium (not the headless shell): the real GPU. `--enable-gpu` stops Dawn's D3D12 device here, so WebGPU goes without it.
   const gpu = TARGET === 'webgpu' ? ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] : ['--ignore-gpu-blocklist', '--enable-gpu'];
   const browser = await chromium.launch({ channel: 'chromium', args: [...gpu, '--renderer-process-limit=2', '--num-raster-threads=2', NO_REPORTS] });
@@ -173,11 +173,11 @@ async function openApp() {
   let log = '';
   app.stdout.on('data', (d) => (log += d));
   app.stderr.on('data', (d) => (log += d));
-  const { chromium } = await import('playwright');
+  const { chromium } = await import('./browser-guard.mjs');
   let browser;
   for (const until = Date.now() + 120_000; !browser && Date.now() < until;) {
     try {
-      browser = await chromium.connectOverCDP(await quietCdp(PORT));
+      browser = await chromium.connectOverCDP(await quietCdp(PORT), { guardPort: PORT });
     } catch {
       await sleep(250);
     }

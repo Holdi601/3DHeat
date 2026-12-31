@@ -13,7 +13,7 @@
  * Needs the dev server (APP, default http://127.0.0.1:5275/) and the server
  * and loadgen builds (cargo build --release -p heat3d-server -p heat3d-session --examples in native/).
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';

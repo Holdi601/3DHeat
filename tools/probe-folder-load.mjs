@@ -26,7 +26,7 @@ import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {

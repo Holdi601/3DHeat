@@ -23,7 +23,7 @@
  * Needs the dev server (APP, default http://127.0.0.1:5318/) and the server
  * binary (HEAT3D_SERVE_BIN). Software GL: a correctness test.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync } from 'node:fs';

@@ -16,7 +16,7 @@
  * Pictures go to the folder in HEAT3D_SHOTS.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const APP = process.argv.includes('--app') ? process.argv[process.argv.indexOf('--app') + 1] : null;
 const url = process.argv[2];

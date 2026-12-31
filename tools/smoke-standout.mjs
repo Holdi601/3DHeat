@@ -13,7 +13,7 @@
  * --gpu: the real graphics card, and frame times are judged (a held search
  * may not stall the view); without it they are only printed.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

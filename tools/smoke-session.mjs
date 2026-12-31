@@ -24,7 +24,7 @@
  * tools/serve-bin.mjs). Software GL: a correctness test, not a
  * performance one (that is tools/probe-session-perf.mjs).
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';

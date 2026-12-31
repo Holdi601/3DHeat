@@ -37,7 +37,7 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, linkSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from '../../tools/browser-guard.mjs';
 import { SourceMapConsumer } from 'source-map-js';
 import { ownAppEnv, RELAY_OFF } from '../../tools/own-app-env.mjs';
 
@@ -205,7 +205,8 @@ async function attempt(rows) {
     // A loaded machine may take a minute to start the app and its WebView2.
     for (const until = Date.now() + 120_000; !browser && Date.now() < until; ) {
       try {
-        browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
+        // How much a load takes is the question here: it stops at MIN_FREE; this limit is for a runaway.
+        browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`, { guardGb: 64 });
       } catch {
         await sleep(100);
       }

@@ -18,7 +18,7 @@
  *   node tools/probe-wows-salvos.mjs <replay.parquet> [port=5397] [backend=webgl2]   (SOFTWARE=1: the software adapter;
  *   AT=<seconds>: the recording player's volley fired nearest that time instead of its biggest)
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';

@@ -10,7 +10,7 @@
  *
  *   node tools/smoke-input.mjs [http://127.0.0.1:5291/?backend=webgl2] [--shots <dir>]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const args = process.argv.slice(2);
 const url = args.find((a) => a.startsWith('http')) ?? 'http://127.0.0.1:5291/?backend=webgl2';

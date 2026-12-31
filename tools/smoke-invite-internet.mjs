@@ -36,7 +36,7 @@ import os from 'node:os';
 import tls from 'node:tls';
 import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { impair } from './net-impair.mjs';
 import { ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
 import { tickAgreement } from './share-agree.mjs';

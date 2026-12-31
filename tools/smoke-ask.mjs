@@ -13,7 +13,7 @@
  * local_llm_auth_token), through this script. Its address and token are never
  * printed.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';

@@ -18,7 +18,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { NO_REPORTS } from './own-app-env.mjs';
 import { dropInApp, holdFiles, openAppPage } from './release-app-page.mjs';
 import { impair } from './net-impair.mjs';

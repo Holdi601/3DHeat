@@ -9,7 +9,7 @@
  * (SHOTS=dir for another place). Close-ups are taken as in the game and again in the laps' colours; the car atlases'
  * state (`figureSkinsState`) is printed with each step.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { mkdirSync } from 'node:fs';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:5273/?backend=webgl2';

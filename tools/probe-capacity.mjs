@@ -922,11 +922,12 @@ async function openApp() {
   let log = '';
   app.stdout.on('data', (d) => (log += d));
   app.stderr.on('data', (d) => (log += d));
-  const { chromium } = await import('playwright');
+  const { chromium } = await import('./browser-guard.mjs');
   let browser;
   for (const until = Date.now() + 120_000; !browser && Date.now() < until;) {
     try {
-      browser = await chromium.connectOverCDP(await quietCdp(PORT));
+      // How much the app holds is the question here: its limit is the free memory above; this one is for a runaway.
+      browser = await chromium.connectOverCDP(await quietCdp(PORT), { guardGb: 64, guardPort: PORT });
     } catch {
       await sleep(200);
     }
@@ -957,7 +958,7 @@ async function openApp() {
 }
 
 async function openBrowser() {
-  const { chromium } = await import('playwright');
+  const { chromium } = await import('./browser-guard.mjs');
   const backend = TARGET;
   const browser = await chromium.launch({
     channel: 'chromium',

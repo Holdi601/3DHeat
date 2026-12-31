@@ -11,7 +11,7 @@
  * (`node tools/demo-data.mjs`) and the server binary (HEAT3D_SERVE_BIN). Software GL: a correctness
  * test. Exit 1 on any failure.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';

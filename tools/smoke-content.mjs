@@ -19,11 +19,11 @@
  *   node tools/smoke-content.mjs [port]   (default 5297; starts and stops its own servers;
  *                                          CARGO_TARGET_DIR is where cargo builds)
  */
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { freemem } from 'node:os';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const REPO = resolve(import.meta.dirname, '..');
 const NATIVE = join(REPO, 'native');
@@ -58,17 +58,6 @@ const BROWSER_LIMIT_GB = Number(process.env.SMOKE_BROWSER_LIMIT_GB ?? 4);
 if (freemem() < NEED_FREE_GB * 2 ** 30) {
   console.log(`skipped: ${(freemem() / 2 ** 30).toFixed(1)} GB free, ${NEED_FREE_GB} GB needed (SMOKE_NEED_FREE_GB)`);
   process.exit(2);
-}
-const MARK = `--smoke-content-${process.pid}`;
-/** Bytes the probe's browser holds now (its processes carry MARK on their command line); 0 where it cannot tell. */
-function browserBytes() {
-  if (process.platform !== 'win32') return 0;
-  try {
-    const ps = `(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${MARK}*' } | Measure-Object -Property PrivatePageCount -Sum).Sum`;
-    return Number(execFileSync('powershell.exe', ['-NoProfile', '-Command', ps], { encoding: 'utf8', windowsHide: true }).trim()) || 0;
-  } catch {
-    return 0;
-  }
 }
 
 rmSync(SCRATCH, { recursive: true, force: true });
@@ -116,17 +105,7 @@ for (const until = Date.now() + 300_000; ; ) {
 }
 
 // No error reports from a probe (the relay blocked).
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', MARK] });
-let tooBig = false;
-const watchdog = setInterval(() => {
-  const b = browserBytes();
-  if (b > BROWSER_LIMIT_GB * 2 ** 30 && !tooBig) {
-    tooBig = true;
-    failed++;
-    console.log(`FAIL the browser held ${(b / 2 ** 30).toFixed(1)} GB (limit ${BROWSER_LIMIT_GB} GB, SMOKE_BROWSER_LIMIT_GB): ended`);
-    browser.close().catch(() => {});
-  }
-}, 5000);
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'], guardGb: BROWSER_LIMIT_GB });
 const WAIT = 180_000;
 let game = null;
 
@@ -305,7 +284,6 @@ try {
 
   await step('no page errors', async () => expect(!errors.length, errors.join('\n')));
 } finally {
-  clearInterval(watchdog);
   stopping = true;
   game?.kill();
   await browser.close().catch(() => {});

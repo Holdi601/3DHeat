@@ -5,12 +5,11 @@
  * `PROBE_LAYOUT=docks` (or `classic`): the page in that layout; `PROBE_ONLY=reach`:
  * only whether every control is at hand there.
  */
-import { execFileSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { freemem } from 'node:os';
 import { extname, join, normalize } from 'node:path';
-import { chromium } from 'playwright';
+import { browserPeakGb, chromium } from './browser-guard.mjs';
 
 const NEED_FREE_GB = Number(process.env.SMOKE_NEED_FREE_GB ?? 12);
 const BROWSER_LIMIT_GB = Number(process.env.SMOKE_BROWSER_LIMIT_GB ?? 8);
@@ -49,28 +48,12 @@ export async function probe(name, { dist, out }, run) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${server.address().port}/${process.env.PROBE_LAYOUT ? `?layout=${process.env.PROBE_LAYOUT}` : ''}`;
 
-  const MARK = `--probe-${name}-${process.pid}`;
-  const browserBytes = () => {
-    if (process.platform !== 'win32') return 0;
-    try {
-      return Number(execFileSync('powershell.exe', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${MARK}*' } | Measure-Object -Property PrivatePageCount -Sum).Sum`], { encoding: 'utf8', windowsHide: true }).trim()) || 0;
-    } catch {
-      return 0;
-    }
-  };
   const browser = await chromium.launch({
     headless: true,
-    args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', MARK],
+    args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'],
+    guardGb: BROWSER_LIMIT_GB,
+    onTooBig: (why) => check(false, why),
   });
-  let peak = 0;
-  const watchdog = setInterval(() => {
-    const b = browserBytes();
-    peak = Math.max(peak, b);
-    if (b > BROWSER_LIMIT_GB * 2 ** 30) {
-      check(false, `the browser held ${(b / 2 ** 30).toFixed(1)} GB (limit ${BROWSER_LIMIT_GB})`);
-      void browser.close();
-    }
-  }, 5000);
   const errors = [];
   try {
     const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
@@ -147,11 +130,10 @@ export async function probe(name, { dist, out }, run) {
   } finally {
     // Also after a probe that broke off: an error on the page is often why.
     check(!errors.length, `no errors on the page${errors.length ? `: ${[...new Set(errors)].slice(0, 5).join(' | ').slice(0, 900)}` : ''}`);
-    clearInterval(watchdog);
     await browser.close().catch(() => undefined);
     server.close();
   }
-  console.log(`browser memory at most ${(peak / 2 ** 30).toFixed(1)} GB; pictures in ${out}`);
+  console.log(`browser memory at most ${browserPeakGb(browser).toFixed(1)} GB; pictures in ${out}`);
   console.log(failures.length ? `${failures.length} failed` : 'all passed');
   process.exit(failures.length ? 1 : 0);
 }

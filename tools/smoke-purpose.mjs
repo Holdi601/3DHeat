@@ -10,7 +10,7 @@
  *
  *   node tools/smoke-purpose.mjs [url]          (dev server, default http://127.0.0.1:5273/)
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

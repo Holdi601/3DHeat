@@ -15,7 +15,7 @@
  * EXE / CHANNEL pick the browser, GPU=1 uses the real graphics card, ROWS=n
  * generates an n-million-row dataset first, RACE=1 imports from the race tab.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const file = process.argv[2];
 if (!file) {

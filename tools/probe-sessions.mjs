@@ -10,7 +10,7 @@
  *
  *   node tools/probe-sessions.mjs [path-under-the-repo]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { localSample } from './local-data.mjs';
 
 // Default to a file that exists after the region sort. The old default,

@@ -18,7 +18,7 @@
  *   - in every motion the globe's own work stays under 12 ms and the time
  *     between frames under 40 ms, both at the 99th percentile.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 

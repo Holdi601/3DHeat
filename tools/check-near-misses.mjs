@@ -23,10 +23,10 @@
  * server unless `--url` is given; hold the GPU lock (agent rules) - it uses the graphics card, headless. The
  * browser is closed when its processes pass 10 GB. Synthetic data only.
  */
-import { spawn, execSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (name, def = null) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? def;
@@ -77,29 +77,10 @@ function report(name, pass, detail) {
   console.log(`  ${pass === null ? 'info' : pass ? 'ok  ' : 'FAIL'} near misses / ${name}: ${detail}`);
 }
 
-/** The headless browsers' memory, GB (their own process name, never the user's Edge). */
-function browserGb() {
-  try {
-    const out = execSync('powershell -NoProfile -Command "(Get-Process chrome-headless-shell,chrome -ErrorAction SilentlyContinue | Where-Object { $_.Path -match \'ms-playwright\' } | Measure-Object WorkingSet64 -Sum).Sum"', { encoding: 'utf8', windowsHide: true });
-    return (Number(out.trim()) || 0) / 2 ** 30;
-  } catch {
-    return 0;
-  }
-}
-
 const browser = await chromium.launch({
   headless: true,
   args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'],
 });
-const guard = setInterval(() => {
-  const gb = browserGb();
-  if (gb > 10) {
-    console.log(`  FAIL browser memory ${gb.toFixed(1)} GB over 10 GB: closed`);
-    results.push(false);
-    browser.close().catch(() => {});
-    clearInterval(guard);
-  }
-}, 4000);
 
 const page = await browser.newPage({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1 });
 page.on('pageerror', (e) => console.log('  pageerror:', e.message));
@@ -403,7 +384,6 @@ try {
 } catch (e) {
   report('run', false, String(e?.stack ?? e));
 } finally {
-  clearInterval(guard);
   await browser.close().catch(() => {});
   stopAll();
 }

@@ -26,7 +26,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { startFeed } from './live-feed.mjs';
 import { impair } from './net-impair.mjs';
 import { serveBin } from './serve-bin.mjs';

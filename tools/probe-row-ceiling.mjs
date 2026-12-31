@@ -326,7 +326,7 @@ if (arg('distinct', null)) {
   await writeDistinct(Number(arg('distinct')), Number(arg('jobs', 6)));
   process.exit(0);
 }
-const { chromium } = await import('playwright');
+const { chromium } = await import('./browser-guard.mjs');
 await writeBase();
 console.log(`row ceiling, ${mode}, ${extra} measures, ${perFile / 1e6}M rows a file${soft ? ', software GL' : ''}`);
 for (let rows = from; rows <= to; rows += step) {

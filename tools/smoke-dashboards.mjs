@@ -15,7 +15,7 @@
  *
  *   node tools/smoke-dashboards.mjs [url] [--only=<step substring>]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { mkdirSync, readFileSync } from 'node:fs';
 
 const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://127.0.0.1:5361/';

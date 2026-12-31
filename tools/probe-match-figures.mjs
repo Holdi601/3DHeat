@@ -18,7 +18,7 @@
  *   node tools/probe-match-figures.mjs --data=<file.3dheat|parquet> [--url=http://127.0.0.1:5273/] [--webgl] [--headful] [--figure-cache-mb=N]
  */
 
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { readFileSync } from 'node:fs';
 
 const argv = process.argv.slice(2);

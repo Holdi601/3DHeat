@@ -14,8 +14,7 @@
  * drawn, and when the person shown is a box or a simple figure standing in for their model.
  */
 
-import { chromium } from 'playwright';
-import { execFile } from 'node:child_process';
+import { browserPeakGb, chromium } from './browser-guard.mjs';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { freemem } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -53,23 +52,10 @@ if (argv.includes('--commit')) {
 const browser = await chromium.launch({
   channel: 'msedge',
   headless: true,
-  args: ['--enable-unsafe-webgpu', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', MARK],
+  args: ['--enable-unsafe-webgpu', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'],
+  guardGb: LIMIT_GB,
 });
 let failed = 0;
-let mostGb = 0;
-const watchdog = setInterval(() => {
-  if (process.platform !== 'win32') return;
-  // The browser and its children (page, graphics), which do not carry its command line's mark.
-  const ps = `$p = Get-CimInstance Win32_Process; $r = @($p | Where-Object { $_.CommandLine -like '*${MARK}*' -and $_.Name -notlike 'powershell*' } | ForEach-Object ProcessId); ($p | Where-Object { $r -contains $_.ProcessId -or $r -contains $_.ParentProcessId } | Measure-Object -Property PrivatePageCount -Sum).Sum`;
-  execFile('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true }, (_e, out) => {
-    const gb = (Number(String(out).trim()) || 0) / 2 ** 30;
-    mostGb = Math.max(mostGb, gb);
-    if (gb <= LIMIT_GB) return;
-    console.log(`FAIL: the browser holds ${gb.toFixed(1)} GB (limit ${LIMIT_GB} GB): ended`);
-    process.exitCode = 1;
-    void browser.close().finally(() => process.exit(1));
-  });
-}, 5000);
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   page.on('pageerror', (e) => console.log('  pageerror:', e.message));
@@ -356,8 +342,7 @@ try {
   }
   console.log(`  not in the recording: ${['stand', 'walk', 'run', 'sprint', 'sideways', 'backwards', 'crouch-walk', 'crawl', 'turn', 'air', 'climb', 'fire', 'reload', 'throw', 'slash', 'death'].filter((k) => !found.best[k]).join(', ') || 'nothing'}`);
 } finally {
-  clearInterval(watchdog);
-  console.log(`  the browser's memory: ${mostGb.toFixed(1)} GB at most`);
+  console.log(`  the browser's memory: ${browserPeakGb(browser).toFixed(1)} GB at most`);
   await browser.close();
 }
 console.log(failed ? `FAIL: ${failed}` : 'PASS');

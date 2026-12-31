@@ -17,7 +17,7 @@
  * and HEAT3D_FIGURE_PACK=<SHARE_ROOT>/figure-packs/figures.json, and the server binary (HEAT3D_SERVE_BIN, else built:
  * `serve-bin.mjs`). Headless Chromium; exits 1 when a check fails.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

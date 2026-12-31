@@ -6,7 +6,7 @@ import { execFile, spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { connect } from 'node:net';
 import path from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -83,7 +83,7 @@ export async function startApp({ exe, out, port = 5391, cdpPort = 9343, args = '
   };
   try {
     for (const until = Date.now() + 120_000; !browser && Date.now() < until; )
-      browser = await quietCdp(cdpPort).then((t) => chromium.connectOverCDP(t)).catch(() => sleep(250).then(() => null));
+      browser = await quietCdp(cdpPort).then((t) => chromium.connectOverCDP(t, { guardPort: cdpPort })).catch(() => sleep(250).then(() => null));
     let page = null;
     for (let i = 0; i < 600 && !page; i++) {
       page = browser.contexts().flatMap((c) => c.pages()).find((p) => /tauri\.localhost|127\.0\.0\.1/.test(p.url())) ?? null;

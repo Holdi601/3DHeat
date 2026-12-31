@@ -16,7 +16,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import path from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { NO_REPORTS, ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
 
 const arg = (name, def) => {
@@ -87,7 +87,7 @@ const rows = [];
 try {
   for (const until = Date.now() + 120_000; !browser && Date.now() < until;) {
     try {
-      browser = await chromium.connectOverCDP(await quietCdp(CDP));
+      browser = await chromium.connectOverCDP(await quietCdp(CDP), { guardPort: CDP });
     } catch {
       await sleep(250);
     }

@@ -18,7 +18,7 @@
  */
 import { readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {

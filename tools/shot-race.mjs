@@ -10,7 +10,7 @@
  *   RACE_LAPS="a.json;b.json" node tools/shot-race.mjs   real laps instead of the demo
  *   RACE_LEVEL=exporters/.../course.glb ...                and the course under them
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { mkdirSync } from 'node:fs';
 
 const webgpu = process.env.SHOT_WEBGPU === '1';

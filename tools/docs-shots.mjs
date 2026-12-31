@@ -15,7 +15,7 @@
  * text. Software rendering (SwiftShader) is used, as in tools/smoke.mjs, so
  * the run needs no GPU; the banner that warns about it is hidden.
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';

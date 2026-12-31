@@ -28,7 +28,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const arg = (k, d) => {
   const i = process.argv.indexOf(`--${k}`);

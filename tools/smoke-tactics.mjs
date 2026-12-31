@@ -10,7 +10,7 @@
  *
  *   node tools/smoke-tactics.mjs [url]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const url = process.argv[2] ?? 'http://127.0.0.1:5273/';
 const GPU = process.env.TACTICS_GPU === '1';

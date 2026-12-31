@@ -12,7 +12,7 @@
  *
  *   node tools/probe-precision.mjs [backend]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const backend = process.argv[2] ?? 'webgl2';
 const browser = await chromium.launch({

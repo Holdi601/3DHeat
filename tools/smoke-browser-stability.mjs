@@ -12,7 +12,7 @@
  *
  *   node tools/smoke-browser-stability.mjs [http://127.0.0.1:5297/?backend=webgl2]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const url = process.argv.slice(2).find((a) => a.startsWith('http')) ?? 'http://127.0.0.1:5297/?backend=webgl2';
 const CSV_NAME = 'stability-sample-5531.csv';

@@ -8,7 +8,7 @@
  *
  *   node tools/probe-groupcolor.mjs
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],

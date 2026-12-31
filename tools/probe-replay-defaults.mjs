@@ -10,7 +10,7 @@
  *
  *   node tools/probe-replay-defaults.mjs [file...]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 import { localSample } from './local-data.mjs';
 
 const files = process.argv.slice(2);

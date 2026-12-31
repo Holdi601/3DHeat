@@ -23,7 +23,7 @@
  * The pure half (the split, figures, ends, switches, drops) is src/data/unitTracks.test.ts.
  */
 import { spawn } from 'node:child_process';
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (name) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? null;

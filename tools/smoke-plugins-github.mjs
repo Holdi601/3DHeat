@@ -15,7 +15,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { chromium } from "playwright";
+import { chromium } from "./browser-guard.mjs";
 
 const REPO = resolve(import.meta.dirname, "..");
 const NATIVE = join(REPO, "native");

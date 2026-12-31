@@ -10,7 +10,7 @@
  *
  *   node tools/probe-notes.mjs [url] [--soft] [--notes=1000] [--seconds=6]
  */
-import { chromium } from 'playwright';
+import { chromium } from './browser-guard.mjs';
 
 const args = process.argv.slice(2);
 const url = args.find((a) => !a.startsWith('--')) ?? 'http://127.0.0.1:5273/';
