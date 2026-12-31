@@ -37,6 +37,7 @@
 import { ownPlace } from '../../data/actorCentre';
 import { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32, encodeChunk } from '../../render/gpuTracks/chunks';
 import { DeathOnce } from '../../data/oneDeath';
+import { ON_FOOT, RIDE_ROW, VEHICLE_ROW } from '../../data/rideRows';
 import type { AttributeColumn, Dataset } from '../../state/types';
 import { personNow, postureColumns, trackSteps } from '../../figures/personMotion';
 import { LEAN_LEG, packPerson } from '../../render/gpuTracks/personWord';
@@ -110,6 +111,10 @@ export interface LeanSpec {
   roll: string | null;
   /** Columns that say what a unit is and whose it is, read at its first own row. */
   meta: string[];
+  /** Those of them that name what it is: a player is on foot, then the helicopter they fly (`Pass1Result.changes`). */
+  kinds?: string[];
+  /** The columns that say who sits in what (`RIDE_COLUMNS`), where the files have them. */
+  rides?: RideColumn[];
   /** The alive column (1 alive, 0 a wreck), where the files have one. */
   alive?: string | null;
   /** The units are (or may be) people: their strides and stances are written with the keys (`Pass2Result.keysP`). */
@@ -122,13 +127,37 @@ export interface LeanSpec {
   units: number;
 }
 
+/** A column `data/riders.ts` reads by the name `as`, by its name in the file. */
+export interface RideColumn {
+  as: string;
+  column: string;
+}
+
+/** What says who sits in what, by rows that name the vehicle's track, or by events with the ids of things. */
+const BY_NAME = ['RidingUnit', 'Riding'];
+const BY_EVENT = ['event', 'entity', 'vehicleId', 'type', 'vehicle', 'seat', 'seatName', 'states'];
+
+/** The columns of a file that say who sits in what; null: none do. `event`: its event column. */
+export function rideColumns(columns: string[], event: string | null): RideColumn[] | null {
+  const of = (names: string[]) =>
+    names.flatMap((as) => {
+      const column = as === 'event' ? event : columns.find((c) => c.trim().toLowerCase() === as.toLowerCase());
+      return column ? [{ as, column }] : [];
+    });
+  const name = of(BY_NAME);
+  if (name.some((c) => c.as === 'RidingUnit')) return name;
+  const said = of(BY_EVENT);
+  const has = (as: string) => said.some((c) => c.as === as);
+  return has('event') && has('entity') && (has('vehicleId') || has('seat')) ? said : null;
+}
+
 export type Columns = Record<string, ArrayLike<unknown> | undefined>;
 
 /** The columns pass 1 or pass 2 reads. */
 export function specColumns(s: LeanSpec, pass: 1 | 2): string[] {
   // The alive column in both passes: which death rows are deaths must come out the same.
   const c = [s.time, s.x, s.y, s.z, s.track, s.match, s.event, s.alive ?? null, s.lower?.kind ?? null];
-  if (pass === 1) c.push(s.team, ...s.meta);
+  if (pass === 1) c.push(s.team, ...s.meta, ...(s.rides ?? []).map((x) => x.column));
   else if (s.look === 'vector') c.push(s.dirX, s.dirY, s.dirZ, s.roll);
   else if (s.look === 'yawPitch') c.push(s.yaw, s.pitch, s.roll);
   if (pass === 2 && s.people) c.push(...(s.posture ?? []));
@@ -411,6 +440,25 @@ export interface LeanEvents {
   labels: string[];
 }
 
+/** Units becoming something else: the values of `LeanSpec.kinds` at every own row where one is another than at the unit's own row before. */
+export interface LeanChanges {
+  count: number;
+  /** Local unit, a unit's in time order. */
+  unit: Int32Array;
+  /** Seconds, as in the file. */
+  t: Float64Array;
+  /** Per column of `LeanSpec.kinds`, a change's value. */
+  values: string[][];
+}
+
+/** What the rows say of who sits in what (`LeanSpec.rides`): of a unit's rows that say the same one after another, the first and the job's last. */
+export interface LeanSaid {
+  count: number;
+  unit: Int32Array;
+  t: Float64Array;
+  values: string[][];
+}
+
 export interface Pass1Result {
   rows: number;
   units: number;
@@ -438,6 +486,77 @@ export interface Pass1Result {
   groupRows: Uint32Array;
   markers: Markers;
   events: LeanEvents;
+  changes: LeanChanges;
+  /** Null where the files have no such columns. */
+  said: LeanSaid | null;
+}
+
+/** Most changes of one unit in a job: more are a column that flickers. */
+const MOST_CHANGES = 1024;
+
+/** The rows that say who sits in what, a unit's told apart by what they say. */
+class SaidRows {
+  private readonly rows: number[] = [];
+  private readonly units: number[] = [];
+  private readonly last: Int32Array;
+  private readonly out: Int32Array;
+  private readonly cols: { as: string; data: ArrayLike<unknown> }[];
+  private readonly event: ArrayLike<unknown> | undefined;
+  private readonly tells = new Map<unknown, boolean>();
+
+  constructor(
+    cols: Columns,
+    private readonly names: RideColumn[],
+    units: number,
+  ) {
+    this.last = new Int32Array(units).fill(-1);
+    this.out = new Int32Array(units).fill(-1);
+    this.cols = names.flatMap((c) => (cols[c.column] ? [{ as: c.as, data: cols[c.column]! }] : []));
+    this.event = names.some((c) => c.as === 'RidingUnit') ? undefined : this.cols.find((c) => c.as === 'event')?.data;
+  }
+
+  /** Row `i` of unit `u`. */
+  push(u: number, i: number): void {
+    if (this.event) {
+      const e = this.event[i];
+      let ok = this.tells.get(e);
+      if (ok === undefined) {
+        const l = toText(e).trim();
+        this.tells.set(e, (ok = /^seat$/i.test(l) || RIDE_ROW.test(l) || ON_FOOT.test(l) || VEHICLE_ROW.test(l)));
+      }
+      if (!ok) return;
+    }
+    const l = this.last[u];
+    this.last[u] = i;
+    if (l >= 0 && this.cols.every((c) => c.data[i] === c.data[l] || saidText(c.as, c.data[i]) === saidText(c.as, c.data[l]))) return;
+    this.add(u, i);
+  }
+
+  private add(u: number, i: number): void {
+    this.rows.push(i);
+    this.units.push(u);
+    this.out[u] = i;
+  }
+
+  done(t: Float64Array): LeanSaid {
+    // Until when it said so: a ride goes to the last row of it.
+    for (let u = 0; u < this.last.length; u++) if (this.last[u] >= 0 && this.last[u] !== this.out[u]) this.add(u, this.last[u]);
+    return {
+      count: this.rows.length,
+      unit: Int32Array.from(this.units),
+      t: Float64Array.from(this.rows, (i) => t[i]),
+      values: this.names.map((n) => {
+        const c = this.cols.find((x) => x.as === n.as);
+        return this.rows.map((i) => (c ? saidText(c.as, c.data[i]) : ''));
+      }),
+    };
+  }
+}
+
+/** A cell as the riders need it: of the many states of a person only the one they read (`looksOut`). */
+function saidText(as: string, v: unknown): string {
+  const s = toText(v).trim();
+  return as === 'states' ? (/\bturned_?out\b/i.test(s) ? 'turnedOut' : '') : s;
 }
 
 export const BOX = 8;
@@ -513,6 +632,11 @@ export function scanPass1(cols: Columns, n: number, s: LeanSpec, rowBase: number
   const eLabels: string[] = [];
   const eLabelIdx = new Map<string, number>();
   const evc = s.event ? cols[s.event] : undefined;
+  const kc = (s.kinds ?? []).map((c) => cols[c]).filter((c) => c !== undefined);
+  const cRow: number[] = [];
+  const cUnit: number[] = [];
+  const changed = new Uint16Array(kc.length ? U : 0);
+  const said = s.rides ? new SaidRows(cols, s.rides, U) : null;
   const { t, x, y, z } = p;
   for (let i = 0; i < n; i++) {
     const g = p.group[i];
@@ -544,11 +668,17 @@ export function scanPass1(cols: Columns, n: number, s: LeanSpec, rowBase: number
     if (firstRow[u] < 0) firstRow[u] = rowBase + i;
     lastRow[u] = rowBase + i;
     if (p.death[i] && t[i] < death[u]) death[u] = t[i];
+    said?.push(u, i);
     if (!p.own[i]) continue;
     // Out of time order within the job: left out, so a track's keys only go forwards.
     const pr = th.prev[u];
     if (pr >= 0 && t[i] < t[pr]) continue;
     if (firstOwn[u] < 0) firstOwn[u] = i;
+    else if (changed.length && changed[u] < MOST_CHANGES && kc.some((c) => c[i] !== c[pr] && toText(c[i]) !== toText(c[pr]))) {
+      changed[u]++;
+      cRow.push(i);
+      cUnit.push(u);
+    }
     samples[u]++;
     const o = u * BOX;
     if (x[i] < box[o]) box[o] = x[i];
@@ -589,6 +719,8 @@ export function scanPass1(cols: Columns, n: number, s: LeanSpec, rowBase: number
     groupRows,
     markers: { count: mT.length, pos: Float32Array.from(mPos), t: Float64Array.from(mT), group: Uint32Array.from(mG), team: markerTeam },
     events: { count: eT.length, pos: Float32Array.from(ePos), t: Float64Array.from(eT), group: Uint32Array.from(eG), unit: Int32Array.from(eU), label: Uint16Array.from(eL), labels: eLabels },
+    changes: { count: cRow.length, unit: Int32Array.from(cUnit), t: Float64Array.from(cRow, (r) => t[r]), values: (s.kinds ?? []).map((c) => cRow.map((r) => text(c, r))) },
+    said: said?.done(t) ?? null,
   };
 }
 

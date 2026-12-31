@@ -14,7 +14,7 @@ import { ridePlace } from '../../figures/ridePlace';
 import { SEAT, sitHeight, USUAL_LEG_M, type SeatCode } from '../../figures/personRig';
 import { emptyPose, ownTrack } from './evaluate';
 import { lookAt, RIDE_FREE, RIDE_OPEN, RIDE_SEAT_SHIFT, RIDE_TRACKS, RIDE_U32, SOON } from './moreWords';
-import { FLAG_PERSON, keyTime, TRACK_U32, trackFloats, type GpuTrackStore } from './store';
+import { decodeKey, FLAG_PERSON, keyTime, TRACK_U32, trackFloats, type GpuTrackStore } from './store';
 
 /** The rides in a store's `trackData`, `RIDE_U32` words each from `at` on, and what their seats are worked out from. */
 export interface StoreRides {
@@ -39,10 +39,11 @@ export type ShapeOfTrack = (track: number, t: number) => { shape: Shape; cls: st
 /**
  * The rides of the people of `s` as the words to go into its table at `at`, a person's together and in time order.
  * Null: nobody rides. Where they sit is still to be worked out (`ownPlaces`, `seatRides`).
+ * `outAt`: whether a track's person looks out of the hatch at a second, for a store whose keys know no rows.
  */
-export function* ridesSteps(d: Dataset, s: GpuTrackStore, riders: Riders | null, at: number): SliceJob<{ words: Uint32Array; rides: StoreRides } | null> {
-  if (!riders?.byRider.size || !s.keyRow || !d.time) return null;
-  const outOf = looksOut(d);
+export function* ridesSteps(d: Dataset, s: GpuTrackStore, riders: Riders | null, at: number, outAt?: ((track: number, t: number) => boolean) | null): SliceJob<{ words: Uint32Array; rides: StoreRides } | null> {
+  if (!riders?.byRider.size || !d.time) return null;
+  const outOf = s.keyRow ? looksOut(d) : null;
   const found: { i: number; v: number; nth: number; mid: number; seat: SeatCode; moves: boolean; t0: number; t1: number }[] = [];
   let since = 0;
   for (let i = 0; i < Math.min(s.extraFrom ?? s.tracks, RIDE_TRACKS); i++) {
@@ -81,7 +82,7 @@ export function* ridesSteps(d: Dataset, s: GpuTrackStore, riders: Riders | null,
     vehicle: Int32Array.from(found, (x) => x.v),
     nth: Int16Array.from(found, (x) => Math.min(x.nth, 0x7fff)),
     mid: Int32Array.from(found, (x) => x.mid),
-    out: Uint8Array.from(found, (x) => (x.mid >= 0 && outOf?.(s.keyRow![x.mid]) ? 1 : 0)),
+    out: Uint8Array.from(found, (x) => (outAt?.(x.i, (x.t0 + x.t1) / 2) || (x.mid >= 0 && outOf?.(s.keyRow![x.mid])) ? 1 : 0)),
     // A file without seats has the places of its riders of another moment than their vehicle's (Arma 3).
     own: Float32Array.from({ length: count * 2 }, (_, k) => (riders.seats && found[k >> 1].moves ? 0 : NaN)),
   };
@@ -109,22 +110,27 @@ function midKey(s: GpuTrackStore, o: number, t0: number, t1: number): number {
   return best;
 }
 
+/** Metres keys may be left out by for a rider's own key to say their place in the vehicle. */
+const SEEN_TOLERANCE = 0.25;
+
 /** The riders' own places in their vehicles where the recording has them (`StoreRides.own` not NaN), by the tracks of `s` as they are. */
-export function* ownPlaces(d: Dataset, s: GpuTrackStore, r: StoreRides): SliceJob<void> {
+export function* ownPlaces(s: GpuTrackStore, r: StoreRides): SliceJob<void> {
   const pose = emptyPose();
+  const me = [0, 0, 0, 0];
   for (let n = 0; n < r.count; n++) {
     if ((n & 1023) === 1023) yield;
     if (Number.isNaN(r.own[n * 2])) continue;
-    const k = r.mid[n];
+    // Keys left out along the way: the one there is says too little of a place in a vehicle.
+    const k = s.keyRow || s.tolerance <= SEEN_TOLERANCE ? r.mid[n] : -1;
     if (k < 0 || !ownTrack(s, r.vehicle[n], keyTime(s, r.rider[n] * TRACK_U32, k), Infinity, pose)) {
       r.own[n * 2] = r.own[n * 2 + 1] = NaN;
       continue;
     }
-    const row = s.keyRow![k];
+    decodeKey(s, r.rider[n] * TRACK_U32, k, me);
     const { f, u } = pose;
-    const x = (d.px[row] - pose.x) / s.units;
-    const y = (d.py[row] - pose.y) / s.units;
-    const z = (d.pz[row] - pose.z) / s.units;
+    const x = (me[0] - pose.x) / s.units;
+    const y = (me[1] - pose.y) / s.units;
+    const z = (me[2] - pose.z) / s.units;
     r.own[n * 2] = x * f[0] + y * f[1] + z * f[2];
     r.own[n * 2 + 1] = x * (f[1] * u[2] - f[2] * u[1]) + y * (f[2] * u[0] - f[0] * u[2]) + z * (f[0] * u[1] - f[1] * u[0]);
   }

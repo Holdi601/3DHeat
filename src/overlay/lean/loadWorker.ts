@@ -284,6 +284,7 @@ ctx.onmessage = async (ev: MessageEvent<LoadRequest | PieceAck>) => {
       built[key] = new Uint32Array(0);
     }
     const transfer: ArrayBufferLike[] = [built.groupStart.buffer, built.trackData.buffer, built.keysA.buffer, built.keysB.buffer, built.keysP.buffer, built.trackRow.buffer, built.trackGroup.buffer, built.trackFile.buffer, built.trackRows.buffer, built.markers.data.buffer, built.markers.team.buffer, built.markers.group.buffer];
+    if (built.rides) transfer.push(built.rides.track.buffer, built.rides.group.buffer, built.rides.time.buffer, ...built.rides.columns.map((c) => c.ids.buffer));
     for (const a of [d.px, d.py, d.pz, d.time, d.lifetime, d.personId, d.teamId, d.personShared, d.personTeam, d.personSlot, d.teamSizes]) if (a) transfer.push(a.buffer);
     built.dataset = sealColumns(d);
     const cols = new Set<ArrayBufferLike>();

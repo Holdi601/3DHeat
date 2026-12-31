@@ -16,6 +16,7 @@ import type { AttributeColumn, Dataset } from '../state/types';
 import { rowsOf } from '../state/lineage';
 import { personRowsSteps } from './flight';
 import { rowReader } from './packed';
+import { ON_FOOT, RIDE_ROW, VEHICLE_ROW } from './rideRows';
 import { sliced, type SliceJob } from './slices';
 
 /** A seat by what is done in it; '' where the file names none, or one that says nothing. */
@@ -49,11 +50,6 @@ export interface Riders {
   /** Whether the file names any seat. */
   seats: boolean;
 }
-
-const RIDE_ROW = /^(seated|vehicle)$/i;
-const ON_FOOT = /^(position|pos|move|sample|spawn|spawned|respawn|death|died|dead|killed|wounded|revived?|seat_out)$/i;
-/** Rows that say what a vehicle's own track is, where the table has an id a thing (`entity`). */
-const VEHICLE_ROW = /^(vehicle|spawn|damaged|destroyed|removed)$/i;
 
 /** The seat a file's word for it means. */
 export function seatOf(word: string): Seat {
@@ -245,6 +241,11 @@ function add<K>(m: Map<K, Ride[]>, k: K, r: Ride): void {
   const l = m.get(k);
   if (l) l.push(r);
   else m.set(k, [r]);
+}
+
+/** The riders of a dataset whose own rows do not say them: an overlay's, read from its files (`overlay/lean/rides.ts`). */
+export function knownRiders(d: Dataset, riders: Riders | null): void {
+  cache.set(rowsOf(d), riders);
 }
 
 /** The riders, whole; for tests and tools. */

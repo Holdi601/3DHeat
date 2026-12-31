@@ -1578,7 +1578,7 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
     if (riding) all.set(riding.words, table.length);
     all.set(heads, all.length - heads.length);
     store = { ...alone, trackData: all, looks: other, rides: riding?.rides ?? null, bytes: alone.bytes + (all.length - table.length) * 4 };
-    if (riding) yield* ownPlaces(d, store, riding.rides);
+    if (riding) yield* ownPlaces(store, riding.rides);
     yield* seatsOfRides(store, figures);
   }
   if (figures.late.size) lateKinds.set(d, { kinds: new Set(figures.late), at: performance.now(), figures, extraKinds, rebuild: false });
@@ -1589,7 +1589,7 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
 }
 
 /** Where everybody in a vehicle sits, by the figures that are here (`rides.ts`). */
-function* seatsOfRides(s: GpuTrackStore, figures: TrackFigures): SliceJob<void> {
+export function* seatsOfRides(s: GpuTrackStore, figures: TrackFigures): SliceJob<void> {
   if (!s.rides) return;
   const f32 = trackFloats(s.trackData);
   // The vehicle by what its track is then: a driver's is who drives it before and after.
@@ -1604,7 +1604,7 @@ function* seatsOfRides(s: GpuTrackStore, figures: TrackFigures): SliceJob<void> 
 /** The row a track's own words are for (`looks.ts` baseRow), else its first key's. */
 export function kindRow(s: GpuTrackStore, i: number): number {
   const own = s.looks ? s.looks.baseRow[i] : -1;
-  return own >= 0 ? own : s.keyRow![s.trackData[i * TRACK_U32]];
+  return own >= 0 ? own : s.keyRow ? s.keyRow[s.trackData[i * TRACK_U32]] : (s.trackRow?.[i] ?? -1);
 }
 
 /** What a track's guns are, and when each are its: a player's tanks one after another. */
@@ -1636,7 +1636,7 @@ function othersOf(l: StoreLooks): Map<number, number[]> {
 }
 
 /** What the tracks with more than their own words are, for their heads (`writeHeads`): their looks by the second, and their rides. */
-function moreOf(s: GpuTrackStore, l: StoreLooks | null, r: StoreRides | null): TrackMore[] {
+export function moreOf(s: GpuTrackStore, l: StoreLooks | null, r: StoreRides | null): TrackMore[] {
   const by = new Map<number, TrackMore>();
   const of = (track: number) => {
     let m = by.get(track);

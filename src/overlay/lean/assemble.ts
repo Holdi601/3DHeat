@@ -2,7 +2,8 @@
  * The lean overlay's coordinator: plans the jobs, merges what pass 1 found,
  * chooses how much to thin (nothing, when it fits), lays the keys out, takes
  * pass 2's keys into place and builds the small dataset that stands for the
- * overlay - two rows a unit, its first and last place, with what it is, and
+ * overlay - two rows a unit, its first and last place, with what it is, a row
+ * each time it becomes something else (`more.ts`: a player their helicopter), and
  * a row each event worth a filter (`KEEP_EVENT`), labelled in the file's event
  * column - so the viewer's panels, filters (the event type among them, on the
  * GPU like any), heat, cards and timeline have something to read while the
@@ -27,6 +28,7 @@ import { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32, encodeChunk } from '../../render/gp
 import { BOX, KEY_LEVELS, SPAN, STEPS, type LeanSpec, type Pass1Result, type Pass2Result } from './scan';
 import { holdFor } from '../../data/despawn';
 import { stridesBetween } from '../../render/gpuTracks/personWord';
+import { UnitsOverTime, type LeanRides } from './more';
 
 export interface LeanFile {
   name: string;
@@ -139,6 +141,10 @@ export interface LeanBuilt {
   /** Names of the files read, by the index `trackFile` holds. */
   files: string[];
   markers: LeanMarkers;
+  /** Whether any unit becomes something else: its rows of `dataset` say what, in time order. */
+  changes: boolean;
+  /** Who sits in what, by the files' rows (`more.ts`); null: nobody, or the files do not say. */
+  rides: LeanRides | null;
   /** Rows read in all, and units with no own sample (left out). */
   rows: number;
   empty: number;
@@ -162,6 +168,8 @@ export class LeanAssembler {
   private readonly uTeam = new Column((n) => new Uint32Array(n), 0);
   private readonly metaDict: Dictionary[];
   private readonly teamDict = new Dictionary();
+  /** What the units are and whom they carry, by time. */
+  private readonly over: UnitsOverTime;
   private readonly uKey: string[] = [];
   private readonly uMatch: string[] = [];
   private readonly groupIndex = new Map<string, number>();
@@ -221,6 +229,7 @@ export class LeanAssembler {
     this.eDict.intern('');
     this.jobUnits = jobs.map(() => null);
     this.jobKeys = jobs.map(() => null);
+    this.over = new UnitsOverTime(spec, { firstJob: (g) => this.uMetaJob.data[g], meta: (m, g) => this.metaDict[m].labels[this.uMeta[m].data[g]] ?? '' });
   }
 
   /** The matches as the sessions of one campaign round, in real order with breaks between (`Dataset.series`), or null. */
@@ -348,6 +357,7 @@ export class LeanAssembler {
     }
     this.jobUnits[j] = ids;
     this.jobKeys[j] = r.keys;
+    this.over.add(j, ids, r);
   }
 
   /** Own samples counted, and keys at each level (of `levels`). */
@@ -616,7 +626,15 @@ export class LeanAssembler {
     const trackOf = this.trackOfUnit!;
     const evRows: number[] = [];
     for (let e = 0; e < this.eT.length; e++) if (trackOf[this.eUnit[e]] >= 0) evRows.push(e);
-    const rows = T * 2 + evRows.length;
+    // Then a row each time a unit becomes something else.
+    const turned: { i: number; t: number }[] = [];
+    for (let i = 0; i < T; i++) for (const c of this.over.of(order[i])) turned.push({ i, t: c.t });
+    const rows = T * 2 + evRows.length + turned.length;
+    /** The columns that say what a unit is, at row `r` for unit `g` at `t` (file seconds). */
+    const metaAt = (r: number, g: number, t: number) => {
+      const same = this.over.of(g).length === 0;
+      for (let m = 0; m < metaIds.length; m++) metaIds[m][r] = same ? this.uMeta[m].data[g] : this.metaDict[m].intern(this.over.at(g, m, t));
+    };
     const px = new Float32Array(rows);
     const py = new Float32Array(rows);
     const pz = new Float32Array(rows);
@@ -672,7 +690,7 @@ export class LeanAssembler {
         personIds[r] = i;
         teamIds[r] = this.uTeam.data[g];
         groupIds[r] = grp;
-        for (let m = 0; m < metaIds.length; m++) metaIds[m][r] = this.uMeta[m].data[g];
+        metaAt(r, g, e === 0 ? -Infinity : Infinity);
       }
       personLabels[i] = `${this.uKey[g]} · ${this.groupLabel[grp]}`;
       trackGroup[i] = grp;
@@ -696,8 +714,36 @@ export class LeanAssembler {
       personIds[r] = i;
       teamIds[r] = this.uTeam.data[g];
       groupIds[r] = grp;
-      for (let m = 0; m < metaIds.length; m++) metaIds[m][r] = this.uMeta[m].data[g];
+      metaAt(r, g, this.eT[e]);
       if (eventIds) eventIds[r] = this.eLabel[e];
+    }
+    for (let k = 0; k < turned.length; k++) {
+      const { i, t } = turned[k];
+      const g = order[i];
+      const grp = this.uGroup.data[g];
+      const r = T * 2 + evRows.length + k;
+      const tr = i * TRACK_U32;
+      const first = trackData[tr];
+      const cs = (q: number) => trackData[tr + 7] - head + ((q - first) >> CHUNK_SHIFT) * CHUNK_U32;
+      const timeOf = (q: number) => CT[cs(q) + 4] + (keysA[q * 2 + 1] >>> 16) * CT[cs(q) + 5];
+      // Where it is then: its last key by then.
+      const rel = t - groupStart[grp] - this.origin;
+      let lo = first;
+      let hi = first + trackData[tr + 1];
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (timeOf(mid) <= rel + 2e-3) lo = mid;
+        else hi = mid;
+      }
+      const so = cs(lo);
+      px[r] = CT[so] + (keysA[lo * 2] & 0xffff) * CT[so + 3];
+      py[r] = CT[so + 1] + (keysA[lo * 2] >>> 16) * CT[so + 3];
+      pz[r] = CT[so + 2] + (keysA[lo * 2 + 1] & 0xffff) * CT[so + 3];
+      time[r] = t - groupStart[grp];
+      personIds[r] = i;
+      teamIds[r] = this.uTeam.data[g];
+      groupIds[r] = grp;
+      metaAt(r, g, t);
     }
     const groupCol = this.spec.match ?? 'match';
     const attrs: BlockAttr[] = this.spec.meta
@@ -759,6 +805,7 @@ export class LeanAssembler {
       mTeam[i] = teamIdx.get(this.mTeam[i]) ?? 0xffff;
     }
     const { samples } = this.totals();
+    const rides = this.over.rides(trackOf, this.uGroup.data, (grp, t) => t - groupStart[grp] - origin);
     return {
       dataset,
       tracks: T,
@@ -783,6 +830,8 @@ export class LeanAssembler {
       spec: this.spec,
       files: this.files.map((f) => f.name),
       markers: { count: M, data: mData, team: mTeam, group: Uint32Array.from(this.mGroup) },
+      changes: turned.length > 0,
+      rides,
       rows: this.rowsRead,
       empty: this.units - T,
     };

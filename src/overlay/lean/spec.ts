@@ -9,7 +9,7 @@ import { unitsPerMetreOf } from '../../data/worldUnits';
 import { applyHints, autoMap, geoOfHints, parseHints } from '../../data/automap';
 import type { ColumnMapping, GeoReference, TimeUnit } from '../../state/types';
 import { bodyCentre } from '../../data/actorCentre';
-import type { LeanSpec } from './scan';
+import { rideColumns, type LeanSpec } from './scan';
 import { POSTURE_COLUMNS } from '../../figures/personMotion';
 
 const TIME_SCALE: Partial<Record<TimeUnit, number>> = {
@@ -63,7 +63,9 @@ export function leanSpec(input: SpecInput): SpecResult {
   const look = mapping.lookMode === 'vector' && mapping.dirX && mapping.dirY && mapping.dirZ ? 'vector' : mapping.lookMode === 'yawPitch' && mapping.yaw ? 'yawPitch' : 'none';
   // Their stance, lean and jumps, for the figures (`figures/personMotion.ts`); a table that names no kind of unit is people's.
   const posture = input.columns.filter((c) => POSTURE_COLUMNS.includes(c.trim().toLowerCase()));
-  const people = posture.length > 0 || !input.columns.some((c) => NAME_COLUMN.test(c.trim()) || TYPE_COLUMN.test(c.trim()));
+  // Who sits in what (`data/riders.ts`): only people do.
+  const rides = rideColumns(input.columns, event);
+  const people = posture.length > 0 || rides !== null || !input.columns.some((c) => NAME_COLUMN.test(c.trim()) || TYPE_COLUMN.test(c.trim()));
   const scale = mapping.axes.scale || 1;
   const entitySize = mapping.entitySize ? mapping.entitySize * scale : undefined;
   const metresPerUnit = mapping.metresPerUnit ? mapping.metresPerUnit / scale : undefined;
@@ -87,7 +89,9 @@ export function leanSpec(input: SpecInput): SpecResult {
     angleScale: mapping.angleUnit === 'degrees' ? Math.PI / 180 : 1,
     roll,
     meta,
+    kinds: meta.filter((c) => !series.includes(c) && (NAME_COLUMN.test(c.trim()) || TYPE_COLUMN.test(c.trim()))),
     alive,
+    ...(rides ? { rides } : {}),
     ...(people ? { people, posture } : {}),
     units: unitsPerMetreOf({ entitySize, metresPerUnit }),
     ...lowerOf(new Set(input.columns), input.hints),

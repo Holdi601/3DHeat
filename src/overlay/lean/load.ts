@@ -12,7 +12,13 @@
 import { unitsPerMetreOf } from '../../data/worldUnits';
 import { parquetMetadataAsync } from 'hyparquet';
 import type { Dataset } from '../../state/types';
-import { FLAG_PERSON, registerGpuTrackStore, TRACK_U32, TrackFigures, wholeHere, type GpuTrackStore } from '../../render/gpuTracks/store';
+import { FLAG_PERSON, keyTime, moreOf, registerGpuTrackStore, seatsOfRides, TRACK_U32, TrackFigures, wholeHere, type GpuTrackStore } from '../../render/gpuTracks/store';
+import { LooksBuilder, type StoreLooks } from '../../render/gpuTracks/looks';
+import { pointerWords, SOON, writeHeads } from '../../render/gpuTracks/moreWords';
+import { ownPlaces, ridesSteps } from '../../render/gpuTracks/rides';
+import { personRowsSteps } from '../../data/flight';
+import { knownRiders } from '../../data/riders';
+import { leanLooksOut, leanRiders } from './more';
 import { WAIT, type SliceJob } from '../../data/slices';
 import { matchIndexSteps } from '../../figures/match';
 import { teamHeatColor, teamMemberColor } from '../../render/colors';
@@ -146,34 +152,57 @@ function* leanStoreSteps(b: LeanBuilt, colour: LeanColour, figures = new TrackFi
   const t0 = performance.now();
   const d = b.dataset;
   const T = b.tracks;
-  const trackData = b.trackData;
-  const f32 = new Float32Array(trackData.buffer, trackData.byteOffset, trackData.length);
   figures.unplace();
   noteSides(d);
   // The catalogue's name index, which naming the first kind would otherwise build at once.
   yield* matchIndexSteps();
   const kinds = d.attrs.filter((a) => a.kind === 'category' && /^(kind|type|class|category)$/i.test(a.name.trim()));
+  // What a unit is besides its first row (a player flies a helicopter, then walks), and who sits in what: their words
+  // behind the tracks and their chunks, as a match loaded in full has them (`gpuTracks/moreWords.ts`).
+  const riders = b.keysP.length ? yield* leanRiders(b) : null;
+  if (riders) knownRiders(d, riders);
+  const looks = b.changes ? yield* looksOfRows(d, figures) : null;
+  const pointers = looks || riders?.byRider.size ? pointerWords(Math.max(1, T)) : 0;
+  const trackData = pointers ? new Uint32Array(b.trackData.length + pointers + (looks?.builder.size ?? 0)) : b.trackData;
+  if (pointers) {
+    const own = Math.max(1, T) * TRACK_U32;
+    trackData.set(b.trackData.subarray(0, own));
+    trackData.set(b.trackData.subarray(own), own + pointers);
+    for (let i = 0; i < T; i++) trackData[i * TRACK_U32 + 7] += pointers;
+  }
+  const f32 = new Float32Array(trackData.buffer, trackData.byteOffset, trackData.length);
+  const other = looks?.builder.done(T, b.trackData.length + pointers) ?? null;
+  /** The row a track's own words are for. */
+  const rowOf = (i: number) => (other && other.baseRow[i] >= 0 ? other.baseRow[i] : b.trackRow[i]);
   // Every kind asked of the model worker first, so it builds them all while the tracks are placed.
   const kindOf: (string | null)[] = new Array(T);
   for (let i = 0; i < T; i++) {
     // A kind met for the first time is matched against the catalogue: well under a millisecond, a few hundred a step.
     if ((i & 127) === 127) yield;
-    kindOf[i] = b.trackRow[i] >= 0 ? figures.kindAt(b.trackRow[i]) : null;
+    kindOf[i] = rowOf(i) >= 0 ? figures.kindAt(rowOf(i)) : null;
     figures.request(kindOf[i]);
   }
+  for (const r of other?.row ?? []) figures.request(figures.kindAt(r));
   const personOf = new Int32Array(T);
   const trackOf = new Int32Array(T);
   const G = b.groups.length;
   for (let i = 0; i < T; i++) {
     if ((i & 255) === 255) yield;
     yield* figures.prepare(kindOf[i]);
-    const row = b.trackRow[i];
+    const row = rowOf(i);
     const weapon = row >= 0 && kinds.some((a) => WEAPON_WORD.test(a.categories![cell(a, row)] ?? ''));
     figures.place(trackData, f32, i * TRACK_U32, i, row, b.keysB.length > 0, colour === 'group' ? teamHeatColor(b.trackGroup[i], G) : null, weapon);
     // A figure with joints walks and takes the stances its keys say.
     if (b.keysP.length && figures.meshes[trackData[i * TRACK_U32 + 3] & 0xffff]?.person) trackData[i * TRACK_U32 + 5] |= FLAG_PERSON;
     personOf[i] = i;
     trackOf[i] = i;
+  }
+  for (let n = 0; other && n < other.row.length; n++) {
+    if ((n & 255) === 255) yield;
+    const row = other.row[n];
+    const i = other.track[n];
+    yield* figures.prepare(figures.kindAt(row));
+    figures.place(trackData, f32, other.words[n], i, row, b.keysB.length > 0, colour === 'group' ? teamHeatColor(b.trackGroup[i], G) : null);
   }
   const M = b.markers.count;
   const mc = new Uint32Array(M);
@@ -184,7 +213,7 @@ function* leanStoreSteps(b: LeanBuilt, colour: LeanColour, figures = new TrackFi
     const c = (x: number) => Math.round(Math.max(0, Math.min(1, x)) * 255);
     mc[i] = (c(r) | (c(g) << 8) | (c(bl) << 16) | (255 << 24)) >>> 0;
   }
-  const store: GpuTrackStore = {
+  const alone: GpuTrackStore = {
     dataset: d,
     tracks: T,
     // The tracks with their chunk spans after them.
@@ -206,7 +235,48 @@ function* leanStoreSteps(b: LeanBuilt, colour: LeanColour, figures = new TrackFi
     bytes: trackData.byteLength + b.keysA.byteLength + b.keysB.byteLength + b.keysP.byteLength,
     buildMs: performance.now() - t0,
   };
-  return store;
+  if (!pointers) return alone;
+  if (other) keysOfChanges(alone, other, looks!.rows);
+  const riding = yield* ridesSteps(d, alone, riders, trackData.length, leanLooksOut(b));
+  if (!riding && !other) return alone;
+  const heads = writeHeads(trackData, T, moreOf(alone, other, riding?.rides ?? null), trackData.length + (riding?.words.length ?? 0));
+  const all = new Uint32Array(trackData.length + (riding?.words.length ?? 0) + heads.length);
+  all.set(trackData);
+  if (riding) all.set(riding.words, trackData.length);
+  all.set(heads, all.length - heads.length);
+  const store: GpuTrackStore = { ...alone, trackData: all, looks: other, rides: riding?.rides ?? null, bytes: alone.bytes + (all.length - trackData.length) * 4 };
+  if (riding) yield* ownPlaces(store, riding.rides);
+  yield* seatsOfRides(store, figures);
+  return { ...store, buildMs: performance.now() - t0 };
+}
+
+/** What the units become, by the rows of the overlay's dataset: a unit's rows in time order. */
+function* looksOfRows(d: Dataset, figures: TrackFigures): SliceJob<{ builder: LooksBuilder; rows: Uint32Array } | null> {
+  const said = figures.lookRows();
+  const idx = said && (yield* personRowsSteps(d));
+  if (!said || !idx) return null;
+  const builder = new LooksBuilder(said);
+  for (let i = 0; i + 1 < idx.start.length; i++) {
+    if ((i & 1023) === 1023) yield;
+    if (idx.start[i + 1] - idx.start[i] > 2) yield* builder.add(i, idx.start[i], idx.start[i + 1], idx.rows);
+  }
+  return { builder, rows: idx.rows };
+}
+
+/** The changes of the looks from the rows they were found in (`rows`) to the tracks' keys: the first at or after the row's second. */
+function keysOfChanges(s: GpuTrackStore, l: StoreLooks, rows: Uint32Array): void {
+  for (let n = 0; n < l.changeKey.length; n++) {
+    const o = l.changeTrack[n] * TRACK_U32;
+    const t = s.dataset.time![rows[l.changeKey[n]]];
+    let lo = s.trackData[o] - 1;
+    let hi = s.trackData[o] + Math.max(1, s.trackData[o + 1]) - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (keyTime(s, o, mid) >= t - SOON) hi = mid;
+      else lo = mid;
+    }
+    l.changeKey[n] = hi;
+  }
 }
 
 const figuresOf = new WeakMap<LeanBuilt, TrackFigures>();
