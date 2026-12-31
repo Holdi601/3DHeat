@@ -75,6 +75,9 @@ const library = new PeopleClips(
     still('comply/down', 0, 1),
     still('cuffed/down', 0, 1.4),
     still('cowering/idle', 0, 0.7),
+    // Doing something: the whole body in the one, a layer in the other (its legs say nothing).
+    clip('action/stagger', 1, 5, () => [ONE, arm(0.8), arm(2), ONE, leg(0.5, 0), ONE, ONE, ONE]),
+    { ...clip('action/reload', 1, 5, () => [ONE, arm(0.8), arm(2), ONE, leg(0.5, 0), ONE, ONE, ONE]), facts: { seconds: 1, loop: false, layer: true } },
   ],
   { joints: JOINTS, hip: 1 },
 );
@@ -247,6 +250,31 @@ describe('people moved by their own clips', () => {
     expect(low.up).toBeLessThan(ready.up - 0.05);
     expect(away.up).toBeLessThan(low.up - 0.01);
     for (let i = 0; i < 3; i++) expect(low.foot[i]).toBeCloseTo(ready.foot[i], 6);
+  });
+
+  it('a clip laid over moves the arms alone, one of the whole body the legs too while they stand', () => {
+    const at = (over: string, v: number, overAt = 0.5) => {
+      const rows = go(6, () => ({ v, way: 0, yaw: 0, more: { moveStyle: 'male01_swat_rifle' } }));
+      const k = track(rows);
+      const poser = new PersonPoser(skeleton, library);
+      const s = personState();
+      k.at(4, 0, 0, 0, NaN, 1, s);
+      Object.assign(s, { over, overAt });
+      expect(poser.pose(s, false, new Uint16Array(JOINTS.length * POSE_WORDS), 0)).toBe(true);
+      return JOINTS.map((j) => [...poser.place(j)]);
+    };
+    const off = (a: number[][], b: number[][], j: string) => Math.hypot(...a[JOINTS.indexOf(j)].map((x, i) => x - b[JOINTS.indexOf(j)][i]));
+    for (const v of [0, 1.2]) {
+      const [plain, layer, whole] = ['', 'action/reload', 'action/stagger'].map((o) => at(o, v));
+      expect(off(layer, plain, 'hand_RI')).toBeGreaterThan(0.1);
+      expect(off(whole, plain, 'hand_RI')).toBeGreaterThan(0.1);
+      expect(off(layer, plain, 'foot_LE')).toBeLessThan(1e-6);
+      if (v) expect(off(whole, plain, 'foot_LE')).toBeLessThan(1e-6);
+      else expect(off(whole, plain, 'foot_LE')).toBeGreaterThan(0.3);
+      // It comes and goes softly.
+      expect(off(at('action/stagger', v, 0.001), plain, 'hand_RI')).toBeLessThan(0.01);
+      expect(off(at('action/stagger', v, 0.999), plain, 'hand_RI')).toBeLessThan(0.01);
+    }
   });
 
   it('down when knocked out, up again after, down for good when killed', () => {

@@ -97,7 +97,7 @@ export interface PersonState {
   /** Where the feet still point from where the body faces, radians, right positive; how far into a turning step (0: none). */
   feet: number;
   turning: number;
-  /** A clip over the upper body, and how far into it 0 to 1. */
+  /** A clip laid over: over the upper body, one of the whole body (no `layer`) over all of it while they stand; and how far into it 0 to 1. */
   over: string;
   overAt: number;
   /** A shot just fired: 1 at the shot, 0 when the recoil is over. */
@@ -357,6 +357,8 @@ export class PeopleClips {
 }
 const SCRATCH: Part[] = [];
 
+/** Slower than this (m/s) a clip of the whole body laid over takes the legs, wholly when standing. */
+const OVER_STILL = 0.6;
 /** Seconds a fall comes in over. */
 const FALL_IN_S = 0.15;
 /** How far a body bends to aim up or down, radians; past it the view alone goes on. */
@@ -372,6 +374,8 @@ export class PersonPoser {
   private readonly spine: number[];
   private readonly isSpine: Uint8Array;
   private readonly arm: Uint8Array;
+  /** All but `arm`: the legs, the hips and the back. */
+  private readonly body: Uint8Array;
   private readonly upper: Uint8Array;
   private readonly head: number;
   private readonly item: number;
@@ -402,6 +406,7 @@ export class PersonPoser {
     this.item = low.indexOf(ITEM_JOINT);
     const under = (i: number, rx: RegExp): boolean => rx.test(low[i]) || (parent[i] >= 0 && under(parent[i], rx));
     this.arm = Uint8Array.from(low, (_, i) => (under(i, /^clavicle|^(l|r|left|right)_?shoulder|^neck/) ? 1 : 0));
+    this.body = this.arm.map((x) => 1 - x);
     this.upper = Uint8Array.from(low, (_, i) => (under(i, /^spine/) ? 1 : 0));
     this.scale = clips.hip > 0 ? rest[1] / clips.hip : 1;
     // Parents before what hangs on them.
@@ -656,6 +661,9 @@ export class PersonPoser {
           this.add(c, s.overAt * (c.keys - 1), 1, q2, p2);
           PersonPoser.unit(q2);
           this.over(w, this.arm);
+          // One of the whole body (giving up, a hit that makes them stagger, someone lifted up) moves the rest too while
+          // they stand: walking, the feet stay the walk's, or they would slide.
+          if (!c.facts?.layer) this.over(w * (1 - smooth(s.speed / OVER_STILL)), this.body);
         }
       }
     }
