@@ -29,7 +29,7 @@ The first time 3DHeat opens, a **Welcome to 3DHeat** window asks **"Which games 
 - The games found on this computer are at the top, marked **On this computer**, and already ticked.
 - Tick or untick what you like, and leave **"Also get their maps now"** on.
 - Click **Add 2 games** (the button counts the games you ticked). 3DHeat downloads what it needs for each game, checks every download against the checksums of its release, and then reads the maps out of your own copy of the game. Each game shows how far it is; this keeps going if you close the window, and you can already look around.
-- When it is done, **Open a replay** opens one, and **See your games** goes to the page below. **Not now** closes the welcome without adding anything; it does not come back by itself.
+- When it is done, **See your games** goes to the page below. **Not now** closes the welcome without adding anything; it does not come back by itself.
 
 Before anything is open, Heatmap, Match and Race are drawn dim in the top bar; pointing at one says what to open first (a match, a table or a race lap). They can still be clicked.
 
@@ -58,7 +58,11 @@ Nothing is updated without asking you, unless you tick **Update automatically** 
 
 ## 3. Open a replay
 
-Click **Open a replay** at the end of the welcome, or **Open files** on the start screen, and pick a replay or demo of your game. 3DHeat converts it with that game's plugin and lays it on the game's own map. The [Library](library.md) (`3DHeat Library` in the start menu) finds the replays in the folders your games keep them in, and converts many at once. Once it holds two or more matches of one map, the start screen offers **All n matches on that map as a heat map**: the map with the most matches, opened in one click.
+Open the [Library](library.md) (the books in the top bar, or `3DHeat Library` in the start menu), click **Add a folder** and pick the folder your game keeps its replays or demos in. Click a replay, then **Convert**: 3DHeat turns it into a match with that game's plugin. When it is done, **Open in 3DHeat** shows it, on the game's own map once that map has been fetched. The Library converts many at once, too.
+
+**Open files** on the start screen opens what is ready to look at: converted matches (`.3dheat`), tables (`.csv`, `.parquet`), Tacview recordings and GPS tracks.
+
+Once the Library holds two or more matches of one map, the start screen offers **All n matches on that map as a heat map**: the map with the most matches, opened in one click.
 
 ## What a plugin is
 
