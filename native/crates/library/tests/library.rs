@@ -438,7 +438,7 @@ fn a_converter_updated_meanwhile_is_the_one_that_runs() {
     };
     list("0.1.0");
     let lib = Library::start(&data).unwrap();
-    lib.set_settings(Settings { output_dir: tmp.path().join("converted"), library_dir: tmp.path().join("library"), levels_dir: Some(data.join("levels")), max_jobs: 1, ..Default::default() }).unwrap();
+    lib.set_settings(Settings { output_dir: tmp.path().join("converted"), library_dir: tmp.path().join("library"), levels_dir: Some(data.join("levels")), max_jobs: 1, ..lib.settings() }).unwrap();
     let root = lib.add_root(&files, true).unwrap();
     lib.scan_now(root).unwrap();
     list("0.2.0");
