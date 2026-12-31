@@ -2077,6 +2077,30 @@
   margin: 8px 0;
 }
 
+/* DESIGN.md RA-18: game models still on their way, as a small ring in the players' list. */
+.models-ring {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin: 2px 0;
+  border: 2px solid color-mix(in srgb, var(--text-dim) 40%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: models-ring-turn 0.9s linear infinite;
+}
+
+@keyframes models-ring-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .models-ring {
+    animation: none;
+  }
+}
+
 /* DESIGN.md RA-22: the "On the map" switches at the top of the Display page, wrapping, always in view. */
 .display-map-row {
   position: sticky;

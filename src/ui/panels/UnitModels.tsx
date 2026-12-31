@@ -200,6 +200,8 @@ export function UnitModelsNote() {
   const status = useUnitModelsStatus();
   const docks = useShell((s) => s.layout === 'docks');
   if (!status) return null;
+  // DESIGN.md RA-18: the Players page speaks of the match, not of the program; models on their way are a small ring.
+  if (docks) return packModelsStatus().loading ? <span className="models-ring" role="status" title={status.text} aria-label={status.text} data-testid="models-ring" /> : null;
   return (
     <div className="hint" data-unit-models-note={status.tone}>
       {t('catalog.models.note', { status: status.text, where: `${t(docks ? 'docks.style.title' : 'units.figures.title')} › ${t('catalog.models.label')}` })}

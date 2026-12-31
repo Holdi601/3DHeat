@@ -18,6 +18,7 @@ import { eventRows } from '../replay/replayData';
 import type { Dataset } from '../../state/types';
 import { NoteBadge } from '../notes/NoteBadge';
 import { useStagedCount } from '../Staged';
+import { useShell } from '../shell/shellStore';
 
 function duration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return '';
@@ -56,6 +57,7 @@ export function areRounds(names: readonly string[]): boolean {
  */
 export function MatchPicker() {
   const engine = useEngine();
+  const docks = useShell((s) => s.layout === 'docks');
   const dataset = useStore((s) => s.dataset);
   const filters = useStore((s) => s.filters);
   const session = useStore((s) => s.team.session);
@@ -152,7 +154,7 @@ export function MatchPicker() {
           );
         })}
       </div>
-      {set.entries.length > 1 && replay && <div className="hint">{t('match.picker.sessionHint')}</div>}
+      {set.entries.length > 1 && replay && !docks && <div className="hint">{t('match.picker.sessionHint')}</div>}
     </Section>
   );
 }
