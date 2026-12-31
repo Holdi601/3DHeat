@@ -48,6 +48,7 @@ import { blastPixels, blastReader, type BlastLook } from '../data/blasts';
 import { matchIds, SCOPE_ALL, SCOPE_NONE } from '../match/together';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 import { rowReader } from '../data/packed';
+import { ShotRows } from './shotRows';
 
 type Rgb = [number, number, number];
 
@@ -237,7 +238,7 @@ export interface WeaponEnd {
 }
 
 interface Events {
-  shots: Shot[];
+  shots: ShotRows;
   bursts: Burst[];
   /** Smoke screens' puffs: apart from the bursts, which last seconds and are looked up by it. */
   clouds: Cloud[];
@@ -315,7 +316,7 @@ function* namesOf(d: Dataset): Generator<void, Map<string, number[]>, void> {
 /** Rows between the steps of the events' work (`eventsSteps`): about a millisecond. */
 const ROWS_MASK = (1 << 15) - 1;
 const jobs = new WeakMap<Dataset, SliceJob<Events>>();
-const noEvents = (): Events => ({ shots: [], bursts: [], clouds: [], struck: [], launches: [], ends: [], longestShot: 0, longestBurst: 0, matches: null });
+const noEvents = (): Events => ({ shots: new ShotRows(), bursts: [], clouds: [], struck: [], launches: [], ends: [], longestShot: 0, longestBurst: 0, matches: null });
 
 /**
  * A dataset's shots, bursts and hits, worked out once within the frames' share
@@ -483,7 +484,7 @@ export function* eventsSteps(d: Dataset, units: number, kindOfRow: (row: number)
     return best;
   };
 
-  const addShot = (s: Shot) => void (sink ? sink.shot(s) : e.shots.push(s));
+  const addShot = (s: Shot) => void (sink ? sink.shot(s) : e.shots.add(s));
   const addBurst = (b: Burst) => {
     e.longestBurst = Math.max(e.longestBurst, b.seconds);
     if (sink) sink.burst(b);
@@ -617,7 +618,7 @@ export function* eventsSteps(d: Dataset, units: number, kindOfRow: (row: number)
       if (kind) e.launches.push({ t, row: r, launcher: pid[r], kind });
     }
   }
-  e.shots.sort((a, b) => a.t - b.t);
+  e.shots.done();
   return e;
 }
 
@@ -694,9 +695,9 @@ export class WeaponLayer {
     // Shots: the round flies from the gun at its speed, out to its impact or range.
     const shots = e.shots;
     const span = e.longestShot + 0.1;
-    for (let i = showShots ? lowerBound(shots, t - span) : shots.length; i < shots.length && shots[i].t <= t; i++) {
-      let s = shots[i];
-      if (!inSession(s.row)) continue;
+    for (let i = showShots ? shots.from(t - span) : shots.length; i < shots.length && shots.at(i) <= t; i++) {
+      if (!inSession(shots.rowOf(i))) continue;
+      let s = shots.get(i);
       if (s.end && s.person !== undefined && m && m.at(s.person, s.t, view.session, this.s)) {
         // From the gun where it fired, to where the round struck.
         const o: Vec3 = [this.s.x, this.s.y, this.s.z];
