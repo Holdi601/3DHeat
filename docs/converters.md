@@ -276,7 +276,7 @@ Tacview ACMI, OCAP and the GPS formats are read in the browser from the
 user's own file; the viewer stores nothing of them, so the file itself stays
 the record. They still read as much as they can:
 
-- **Tacview ACMI** (`src/data/acmi.ts`): every object line with a position is
+- **Tacview ACMI** (`src/data/acmiTable.ts`): every object line with a position is
   a row with every property the recording carries, every event a row, every
   removal a row, the recording's own properties (with the header's
   FileType and FileVersion) on every row as `RecordingInfo`; a comment line is

@@ -10,11 +10,12 @@
  * position - sit at the reference point, as `parseAcmi` puts them, and a
  * reader that draws positions keeps them apart.
  *
- * No other imports than `acmi.ts`, so Node runs it as it is (the converter in
+ * No other imports than `acmi.ts` and `ownText.ts`, so Node runs it as it is (the converter in
  * tools/acmi-to-parquet.mjs).
  */
 
 import { tangentPlane } from './acmi.ts';
+import { ownText } from './ownText.ts';
 
 export { tangentPlane };
 
@@ -27,6 +28,9 @@ export interface AcmiStreamRow {
   /** Degrees, the reference already added; the reference point for an unplaced row. */
   lon: number;
   lat: number;
+  /** Degrees from the reference point, as the file writes them. */
+  lonOff: number;
+  latOff: number;
   alt: number;
   roll: number;
   pitch: number;
@@ -113,11 +117,14 @@ export class AcmiStreamReader {
   private readonly objects = new Map<string, ObjState>();
   private carry = '';
   private acc = '';
-  private readonly row: AcmiStreamRow = { id: '', t: 0, lon: 0, lat: 0, alt: 0, roll: NaN, pitch: NaN, yaw: NaN, u: NaN, v: NaN, heading: NaN, props: NO_PROPS, event: '', objects: '', placed: false };
+  private readonly row: AcmiStreamRow = { id: '', t: 0, lon: 0, lat: 0, lonOff: 0, latOff: 0, alt: 0, roll: NaN, pitch: NaN, yaw: NaN, u: NaN, v: NaN, heading: NaN, props: NO_PROPS, event: '', objects: '', placed: false };
   private readonly onRow: (r: AcmiStreamRow) => void;
+  private readonly onSet: ((props: ReadonlyMap<string, string>, key: string, value: string) => void) | null;
 
-  constructor(onRow: (r: AcmiStreamRow) => void, name = 'recording') {
+  /** `onSet`: told of each property an object is given, before the rows that have it. */
+  constructor(onRow: (r: AcmiStreamRow) => void, name = 'recording', onSet: ((props: ReadonlyMap<string, string>, key: string, value: string) => void) | null = null) {
     this.onRow = onRow;
+    this.onSet = onSet;
     this.title = name;
   }
 
@@ -175,7 +182,7 @@ export class AcmiStreamReader {
 
   private setGlobal(key: string, value: string): void {
     if (this.globals[key] === value) return;
-    this.globals[key] = value;
+    this.globals[key] = ownText(value);
     this.globalsVersion++;
   }
 
@@ -185,6 +192,8 @@ export class AcmiStreamReader {
     r.t = this.t;
     r.lon = this.refLon + o.lon;
     r.lat = this.refLat + o.lat;
+    r.lonOff = o.lon;
+    r.latOff = o.lat;
     r.alt = o.alt;
     r.roll = o.roll;
     r.pitch = o.pitch;
@@ -208,6 +217,7 @@ export class AcmiStreamReader {
     r.t = this.t;
     r.lon = this.refLon;
     r.lat = this.refLat;
+    r.lonOff = r.latOff = 0;
     r.alt = 0;
     r.roll = r.pitch = r.yaw = r.u = r.v = r.heading = NaN;
     r.props = props;
@@ -289,9 +299,11 @@ export class AcmiStreamReader {
         moved = true;
       } else {
         // Changed in place: a row is handed out at once, with the properties of its moment.
-        o.props.set(key, value);
+        const same = o.props.get(key) === value;
+        if (!same) o.props.set(key, ownText(value));
         if (ACMI_TEXT_KEYS.has(key) || (value !== '' && !Number.isFinite(Number(value)))) this.textKeys.add(key);
         else if (value !== '') this.numericKeys.add(key);
+        if (!same) this.onSet?.(o.props, key, value);
       }
     }
     if (moved && Number.isFinite(o.lon) && Number.isFinite(o.lat)) {

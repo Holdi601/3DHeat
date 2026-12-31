@@ -17,6 +17,7 @@ import { ingestAcmi } from '../ingestAcmi';
 import type { AcmiTable } from '../acmi';
 import type { ColumnRequest } from '../parquet';
 import type { RowFilterClause } from '../rowFilter';
+import { Words } from '../words';
 import { detectFormat } from '../sourcePreview';
 import { call, NativeError, view, type CoreEndpoint } from './core';
 import type { NativeFileRef } from './files';
@@ -138,10 +139,7 @@ export function acmiParser(url: CoreEndpoint, ref: NativeFileRef): () => Promise
     const info = JSON.parse(r.body.infoJson) as Omit<AcmiTable, 'columns' | 'data' | 'numeric' | 'rows'>;
     const data = r.body.columns.map((c) => {
       if (c.kind === ColumnKind.F64) return view(r, c.values, Float64Array);
-      const ids = view(r, c.values, Uint32Array);
-      const out = new Array<string>(ids.length);
-      for (let i = 0; i < ids.length; i++) out[i] = c.labels[ids[i]];
-      return out;
+      return new Words(view(r, c.values, Uint32Array), c.labels);
     });
     return {
       ...info,

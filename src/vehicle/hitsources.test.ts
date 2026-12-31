@@ -5,7 +5,7 @@ import { boneRegion, regionOf } from './regions';
 import { findPlaces, localFromWorld, placeOf } from './places';
 import { inArea, countsByVolume, placeless } from './area';
 import { figureOfVehicle } from './scene';
-import { parseAcmi } from '../data/acmi';
+import { parseAcmi } from '../data/acmiTable';
 
 type Row = Record<string, string | number> & { time: number; x?: number; y?: number; z?: number; yaw?: number; who?: string };
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAcmi } from './acmi';
+import { parseAcmi } from './acmiTable';
 import { AcmiStreamReader, acmiObjectLabel, type AcmiStreamRow } from './acmiStream';
 
 // Recordings of our own, as in acmi.test.ts: every T= shape, events, removals, continued lines, a comment, an unplaced object.

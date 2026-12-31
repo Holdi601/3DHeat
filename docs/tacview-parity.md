@@ -171,7 +171,7 @@ Where to find the features: the **Match** tab, **Figure replay** (or **Figure ov
 
 ## For developers: ACMI 2.2 properties
 
-Read by `data/acmi.ts`; numeric properties become number columns, text ones category columns. All of them are shown under **Raw** in the unit card. These are read for a purpose:
+Read by `data/acmiTable.ts`; numeric properties become number columns, text ones category columns. All of them are shown under **Raw** in the unit card. These are read for a purpose:
 
 | Properties | Use |
 |---|---|

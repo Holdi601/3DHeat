@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseAcmi } from './acmi';
+import type { AcmiTable } from './acmi';
+import { parseAcmi } from './acmiTable';
+import { Words } from './words';
 import { withAcmiNearMisses } from './acmiTableNearMisses';
 
 /** A made-up recording: a red gun, a blue tank 900 m north of it and one beside that, shells every 0.25 s. */
@@ -21,7 +23,8 @@ function recording(shells: { id: string; x: number; from: number; removed?: bool
   return lines.join('\n');
 }
 
-const rowsOf = (t: ReturnType<typeof parseAcmi>) => Array.from({ length: t.rows }, (_, r) => Object.fromEntries(t.columns.map((c, i) => [c, t.data[i][r]])));
+const rowsOf = (t: AcmiTable) => Array.from({ length: t.rows }, (_, r) => Object.fromEntries(t.columns.map((c, i) => [c, valueAt(t.data[i], r)])));
+const valueAt = (d: AcmiTable['data'][number], r: number) => (d instanceof Words ? d.at(r) : d[r]);
 
 describe('near misses of a Tacview recording as it is opened', () => {
   it('adds a row at each unit a shell passed, in its place in time', () => {

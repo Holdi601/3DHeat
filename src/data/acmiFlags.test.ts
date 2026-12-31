@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { endsOf } from './despawn';
 import { CUBE_STRIDE, TrackCursor } from './tracks';
-import { parseAcmi } from './acmi';
+import { parseAcmi } from './acmiTable';
 import { gpuTrackStore } from '../render/gpuTracks/store';
 import { isGreyed, isShown, visWords, withHidden } from '../render/gpuTracks/visibility';
 import { hiddenAt } from './acmiFlags';

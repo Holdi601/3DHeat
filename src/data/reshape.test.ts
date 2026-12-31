@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { acmiHints, parseAcmi } from './acmi';
+import { acmiHints } from './acmi';
+import { parseAcmi } from './acmiTable';
 import { ingestAcmi } from './ingestAcmi';
 import { applyHints, type MappingHints } from './automap';
 import { DatasetBuilder } from './builder';

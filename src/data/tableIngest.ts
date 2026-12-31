@@ -9,14 +9,15 @@ import type { BlockAttr, SourceBlock } from './builder';
 import { Dictionary } from './growable';
 import { assertAxes, buildLookFrom, isAbsoluteUnit, progress, remapAxesInPlace, timeFromNumbers, type IngestProgress } from './ingest';
 import { compact } from './ingestParquet';
+import { Words } from './words';
 import { msg, MsgError } from './msg';
 import type { MappingHints } from './automap';
 import type { ColumnMapping } from '../state/types';
 
 export interface MemoryTable {
   columns: string[];
-  /** Per column: numbers (NaN for absent) or strings. */
-  data: (Float64Array | string[])[];
+  /** Per column: numbers (NaN for absent) or texts. */
+  data: (Float64Array | string[] | Words)[];
   numeric: boolean[];
   rows: number;
 }
@@ -33,7 +34,7 @@ export interface TablePreview {
 export function previewTable(t: MemoryTable, hints: MappingHints): TablePreview {
   const rows: string[][] = [];
   for (let i = 0; i < Math.min(50, t.rows); i++) {
-    rows.push(t.data.map((d) => (d instanceof Float64Array ? (Number.isFinite(d[i]) ? String(d[i]) : '') : d[i])));
+    rows.push(t.data.map((d) => (d instanceof Float64Array ? (Number.isFinite(d[i]) ? String(d[i]) : '') : d instanceof Words ? d.at(i) : d[i])));
   }
   return { columns: t.columns, rows, numeric: t.numeric, rowCount: t.rows, hints };
 }
@@ -56,7 +57,7 @@ export function tableToBlock(
   const reading = msg('data.ingestParquet.reading', { file: file.name });
   const n = t.rows;
   if (n === 0) throw new MsgError(msg('data.ingestParquet.noRows', { file: file.name }));
-  const col = (name: string | null, role: string): Float64Array | string[] | null => {
+  const col = (name: string | null, role: string): Float64Array | string[] | Words | null => {
     if (!name) return null;
     const i = t.columns.indexOf(name);
     if (i < 0) throw new MsgError(msg('data.ingestParquet.noColumn', { file: file.name, column: name, role }));
@@ -67,12 +68,16 @@ export function tableToBlock(
     if (!d) return null;
     const out = new Float32Array(n);
     if (d instanceof Float64Array) out.set(d);
-    else for (let i = 0; i < n; i++) out[i] = Number(d[i]);
+    else if (d instanceof Words) {
+      const values = Float32Array.from(d.words, Number);
+      for (let i = 0; i < n; i++) out[i] = values[d.ids[i]];
+    } else for (let i = 0; i < n; i++) out[i] = Number(d[i]);
     return out;
   };
   const dict = (name: string | null, role: string): { ids: Uint32Array; labels: string[] } | null => {
     const d = col(name, role);
     if (!d) return null;
+    if (d instanceof Words) return d.inOrder();
     const dd = new Dictionary();
     const ids = new Uint32Array(n);
     for (let i = 0; i < n; i++) ids[i] = dd.intern(d instanceof Float64Array ? String(d[i]) : d[i]);
@@ -85,7 +90,7 @@ export function tableToBlock(
   const yawRaw = mapping.lookMode === 'yawPitch' ? f32(mapping.yaw, 'yaw') : null;
   const pitchRaw = mapping.lookMode === 'yawPitch' ? f32(mapping.pitch, 'pitch') : null;
   const timeCol = col(mapping.time, 'time');
-  const timeRaw = timeCol ? (timeCol instanceof Float64Array ? timeCol : Float64Array.from(timeCol, Number)) : null;
+  const timeRaw = timeCol ? (timeCol instanceof Float64Array ? timeCol : Float64Array.from(timeCol instanceof Words ? timeCol.all() : timeCol, Number)) : null;
   const person = dict(mapping.personId, 'person');
   const team = dict(mapping.teamId, 'team');
   const session = dict(mapping.sessionId, 'session');

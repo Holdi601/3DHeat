@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { deflateRawSync } from 'node:zlib';
-import { acmiHints, acmiText, parseAcmi, tangentPlane, ACMI_FIXED_COLUMNS } from './acmi';
+import { acmiHints, acmiPieces, tangentPlane, ACMI_FIXED_COLUMNS } from './acmi';
+import { parseAcmi } from './acmiTable';
 import { ingestAcmi } from './ingestAcmi';
 import { applyHints, type MappingHints } from './automap';
 import type { ColumnMapping } from '../state/types';
@@ -150,7 +151,8 @@ describe('ACMI', () => {
     end.writeUInt32LE(central.length + name.length, 12);
     end.writeUInt32LE(cdOffset, 16);
     const zip = Buffer.concat([local, name, comp, central, name, end]);
-    const text = await acmiText(new Blob([zip]));
+    let text = '';
+    for await (const p of acmiPieces(new Blob([zip]))) text += p;
     expect(text).toBe(RECORDING);
   });
 

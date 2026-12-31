@@ -5,7 +5,8 @@
  */
 
 import type { SourceBlock } from './builder';
-import { acmiHints, acmiText, parseAcmi, type AcmiTable } from './acmi';
+import { acmiHints, acmiPieces, type AcmiTable } from './acmi';
+import { acmiTable } from './acmiTable';
 import { withAcmiNearMisses } from './acmiTableNearMisses';
 import { progress, type IngestProgress } from './ingest';
 import { msg } from './msg';
@@ -13,16 +14,29 @@ import { previewTable, tableToBlock, type TablePreview } from './tableIngest';
 import type { MappingHints } from './automap';
 import type { ColumnMapping } from '../state/types';
 
-const tables = new WeakMap<Blob, Promise<AcmiTable>>();
+/** The table read last, for the load after its preview: the same file comes as another object with every message. */
+let last: { key: string; table: Promise<AcmiTable>; drop: ReturnType<typeof setTimeout> } | null = null;
+/** How long a preview's table waits for its load: reading it again costs seconds, keeping it 100 bytes a row and more. */
+const KEEP_MS = 120_000;
+const keyOf = (f: File) => `${f.name}\n${f.size}\n${f.lastModified}`;
 
-/** The recording's table, parsed once per file. */
-export function acmiTableOf(file: File): Promise<AcmiTable> {
-  let t = tables.get(file);
-  if (!t) {
-    t = acmiText(file).then((text) => withAcmiNearMisses(parseAcmi(text, file.name.replace(/\.(zip|txt)?\.?acmi$/i, ''))));
-    tables.set(file, t);
+/** The recording's table, parsed once for its preview and its load; `done` lets go of it. */
+export function acmiTableOf(file: File, done = false): Promise<AcmiTable> {
+  const key = keyOf(file);
+  const held = last?.key === key ? last.table : null;
+  if (last && (done || !held)) {
+    clearTimeout(last.drop);
+    last = null;
   }
-  return t;
+  if (held) return held;
+  const table = acmiTable(() => acmiPieces(file), file.name.replace(/\.(zip|txt)?\.?acmi$/i, '')).then(withAcmiNearMisses);
+  if (!done) {
+    const mine = { key, table, drop: setTimeout(() => last === mine && (last = null), KEEP_MS) };
+    (mine.drop as { unref?: () => void }).unref?.();
+    last = mine;
+    table.catch(() => last === mine && (last = null));
+  }
+  return table;
 }
 
 /** What the mapping step shows of a recording: its columns, the first rows, and how to read it. */
@@ -41,7 +55,7 @@ export async function ingestAcmi(
   parse?: () => Promise<AcmiTable>,
 ): Promise<SourceBlock> {
   onProgress(progress(msg('data.ingestParquet.reading', { file: file.name }), 0, 0));
-  const t = parse ? withAcmiNearMisses(await parse()) : await acmiTableOf(file);
+  const t = parse ? withAcmiNearMisses(await parse()) : await acmiTableOf(file, true);
   return tableToBlock(t, file, mapping, onProgress, stride, {
     // The recording's place on the earth, as long as the positions are the
     // projected ones: a load that maps the game's own U and V, or any other
