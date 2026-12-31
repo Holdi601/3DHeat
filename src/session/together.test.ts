@@ -241,6 +241,17 @@ describe('several viewers in one session on a bad line', () => {
     expect(w.viewers.map((v) => store(v).filters.length)).toEqual([0, 0, 0]);
   });
 
+  it('single numbers picked of a column (rounds 3 and 7) are the same numbers for everyone', async () => {
+    const column = store(host).dataset!.attrs.find((a) => !a.categories && new Set(a.data).size > 2)!;
+    const [a, , b] = [...new Set(column.data)].filter(Number.isFinite).sort((x, y) => x - y);
+    store(host).setFilters([{ kind: 'categories', column: column.name, allowed: [a, b] }]);
+    await w.run(4000);
+    for (const v of w.viewers) expect(store(v).filters, v.name).toEqual([{ kind: 'categories', column: column.name, allowed: [a, b] }]);
+    store(anna).setFilters([]);
+    await w.run(3000);
+    same('filters');
+  });
+
   it('a split by a column’s values means the same values where the column lists them otherwise', async () => {
     store(host).setSplit({ kind: 'categories', column: 'Zone', positive: [0], negative: [2, 1] });
     await w.run(3000);
