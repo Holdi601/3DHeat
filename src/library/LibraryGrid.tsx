@@ -50,7 +50,9 @@ function Badge({ game }: { game: string | null }) {
 }
 
 /** What a replay's conversion is, in a word, when there is something to say. */
-export function ConvTag({ it }: { it: Pick<Item, 'conv' | 'kind'> }) {
+export function ConvTag({ it }: { it: Pick<Item, 'conv' | 'kind'> & { id?: number } }) {
+  const job = useLibrary((s) => (it.id === undefined ? undefined : s.jobs.find((j) => j.kind === 'convert' && j.item === it.id && (j.state === 'running' || j.state === 'queued'))?.state));
+  if (job) return <span className="lib-tag warn">{t(`library.conv.${job}`)}</span>;
   if (it.kind !== 'replay' && it.conv !== 'outdated') return null;
   const c = it.conv ?? 'none';
   if (c === 'current') return <span className="lib-tag good">{t('library.conv.current')}</span>;

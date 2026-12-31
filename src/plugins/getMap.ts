@@ -34,20 +34,26 @@ export interface MapHit {
   state: string;
 }
 
+/** Digital Combat Simulator's own names of theatres whose folder is called otherwise (`DCS_FOLDERS` in world/theatres.ts). */
+const ALSO: Record<string, string> = { germanycw: 'germanycoldwar', marianaislandswwii: 'marianaswwii', sinaimap: 'sinai' };
+
 /** The map a match names, among those the plugin's program can fetch (the same rule as `same_map` in my_maps.rs). */
 export function mapOfPlugin(p: Plugin, game: string, map: string): MapHit | null {
   const found = (p.maps?.status?.games ?? []).filter((g) => g.found);
   const own = found.filter((g) => canon(g.game) === canon(game) || canon(g.label) === canon(game));
   const names = [map, map.split(/[\\/]/).pop() ?? map].map(plain).filter(Boolean);
-  for (const g of own.length ? own : found.length === 1 ? found : [])
-    for (const m of g.maps) if (names.some((n) => n === plain(m.id) || n === plain(m.title) || plain(g.game) + n === plain(m.id))) return { game: g.game, id: m.id, title: m.title, state: m.state };
+  names.push(...names.flatMap((n) => ALSO[n] ?? []));
+  for (const g of own.length ? own : found.length === 1 ? found : []) {
+    // A race track's layout is a map of its own (`ks_barcelona@layout_gp`); a lap may name the track alone.
+    const m = g.maps.find((x) => names.some((n) => n === plain(x.id) || n === plain(x.title) || plain(g.game) + n === plain(x.id))) ?? g.maps.find((x) => x.id.includes('@') && names.includes(plain(x.id.split('@')[0])));
+    if (m) return { game: g.game, id: m.id, title: m.title, state: m.state };
+  }
   return null;
 }
 
-/** Megabytes and seconds a map takes, by the program's game key: means of the maps fetched on one fast computer (2026-12-31). */
+/** Megabytes and seconds a map takes, by the program's own game key: means of the maps fetched on one fast computer (2026-12-31). */
 const EACH: Record<string, readonly [mb: number, seconds: number]> = {
-  acrally: [197, 56], 'arma-reforger': [174, 58], arma3: [444, 91], 'assetto-corsa': [101, 10], 'assetto-corsa-competizione': [83, 55], 'assetto-corsa-evo': [199, 60],
-  'battlefield-1': [137, 30], 'battlefield-4': [127, 36], 'battlefield-6': [792, 640], 'battlefield-bad-company-2': [159, 71], 'battlefield-v': [159, 115],
+  ac: [101, 10], acc: [83, 55], acevo: [199, 60], acrally: [197, 56], 'arma-reforger': [174, 58], arma3: [444, 91], bc2: [159, 71], bf1: [137, 30], bf4: [127, 36], bf6: [792, 640], bfv: [159, 115],
   cs2: [278, 270], dcs: [3274, 1290], forza: [158, 270], il2: [714, 334], warthunder: [205, 36], wows: [69, 65],
 };
 const USUAL = [200, 90] as const;

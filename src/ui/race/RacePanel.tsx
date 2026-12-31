@@ -264,7 +264,7 @@ function LapsSection() {
       {laps.length === 0 && (
         <div className="hint">
           {rich('race.ui.laps.empty', {
-            recorder: <span className="mono">heat3d_capture telemetry</span>,
+            recorder: <b>GameCapture</b>,
             ibt: <span className="mono">.ibt</span>,
           })}
         </div>

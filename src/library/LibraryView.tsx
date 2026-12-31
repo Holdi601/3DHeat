@@ -246,7 +246,8 @@ function TopBar({ docked }: { docked: boolean }) {
         <>
           <button type="button" className={`lib-queue-btn${jobs && (jobs.running || jobs.queued) ? ' busy' : ''}`} onClick={() => set({ queueOpen: !useLibrary.getState().queueOpen })} data-usage="cmd:lib.queue">
             {t('library.queue.button')}
-            {jobs && jobs.running + jobs.queued > 0 && <span className="lib-count on">{t('library.queue.waitingN', { count: jobs.running + jobs.queued })}</span>}
+            {jobs && jobs.running > 0 && <span className="lib-count on">{t('library.queue.runningN', { count: jobs.running })}</span>}
+            {jobs && jobs.queued > 0 && <span className="lib-count on">{t('library.queue.waitingN', { count: jobs.queued })}</span>}
             {jobs && jobs.failed > 0 && <span className="lib-count bad">{t('library.queue.failedN', { count: jobs.failed })}</span>}
           </button>
           <button type="button" disabled={!n} title={n ? undefined : t('library.act.pickFirst')} onClick={() => void convertItems(targets())} data-usage="cmd:lib.convert">

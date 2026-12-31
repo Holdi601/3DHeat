@@ -92,7 +92,7 @@ function failedHint(j: Job): ReactNode {
   return downloadAsk(j) ?? installHint(j.hint) ?? <div className="lib-hint">{t('library.hint.retry')}</div>;
 }
 
-function JobRow({ j }: { j: Job }) {
+export function JobRow({ j }: { j: Job }) {
   const [log, setLog] = useState<string | null>(null);
   const pct = j.progress === null ? null : Math.round(j.progress * 100);
   return (
@@ -129,7 +129,8 @@ function JobRow({ j }: { j: Job }) {
           <div className={pct === null ? 'indeterminate' : ''} style={pct === null ? undefined : { width: `${pct}%` }} />
         </div>
       )}
-      {j.message && j.state !== 'done' && <div className={`lib-job-msg ${j.state === 'failed' ? 'bad' : ''}`}>{j.message}</div>}
+      {/* (What a converter prints while it runs is for its log: file paths and options.) */}
+      {j.message && j.state !== 'done' && j.state !== 'running' && <div className={`lib-job-msg ${j.state === 'failed' ? 'bad' : ''}`}>{j.message}</div>}
       {j.state === 'failed' && failedHint(j)}
       {j.state === 'done' && j.finished && <div className="lib-job-msg">{`${j.message ?? ''} · ${date(j.finished)}`}</div>}
       {log !== null && <pre className="lib-log">{log || t('library.job.noLog')}</pre>}

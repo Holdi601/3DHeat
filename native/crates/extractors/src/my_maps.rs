@@ -32,13 +32,19 @@ fn same_game(played: &str, name: &str) -> bool {
     !p.is_empty() && (p == n || (p == "dota" && n == "dota2") || (p == "dota2" && n == "dota"))
 }
 
+/// Digital Combat Simulator's own names of theatres whose folder is called otherwise (as `ALSO` in src/plugins/getMap.ts).
+const ALSO: [(&str, &str); 3] = [("germanycw", "germanycoldwar"), ("marianaislandswwii", "marianaswwii"), ("sinaimap", "sinai")];
+
 /// Whether an extractor's map (`id`, `title`) is the one a match names: by its whole name, its last part
-/// (`spaces/44_Path_warrior`), or with the game before it (`r6_Clubhouse`).
+/// (`spaces/44_Path_warrior`), or with the game before it (`r6_Clubhouse`). A lap that names a track without its layout
+/// is on any of them (`ks_barcelona@layout_gp`).
 fn same_map(played: &str, game: &str, id: &str, title: &str) -> bool {
     let last = played.rsplit(['/', '\\']).next().unwrap_or(played);
+    let track = id.split_once('@').map(|(t, _)| plain(t));
     [played, last].into_iter().map(plain).any(|p| {
         let id = plain(id);
-        !p.is_empty() && (p == id || p == plain(title) || format!("{}{p}", plain(game)) == id)
+        let also = ALSO.iter().find(|(a, _)| *a == p).map(|(_, b)| *b);
+        !p.is_empty() && (p == id || also == Some(id.as_str()) || track.as_deref() == Some(p.as_str()) || p == plain(title) || format!("{}{p}", plain(game)) == id)
     })
 }
 
@@ -147,6 +153,18 @@ mod tests {
         let got = mine(&s, None, &played(&[("battlefield-6", "mp_one"), ("r6siege", "House"), ("wows", "spaces/44_Some_way"), ("gone", "a")]));
         assert_eq!(got.keys().collect::<Vec<_>>(), ["battlefield-6", "r6", "wows"]);
         assert_eq!(got["r6"], ["r6_House"]);
+    }
+
+    /// The keys and names the tools really use (2026-12-31).
+    #[test]
+    fn a_theatre_by_its_own_name_and_a_track_without_its_layout() {
+        let s = parse_status(
+            br#"{"games":[{"game":"dcs","label":"DCS World","found":true,"maps":[{"id":"GermanyColdWar","state":"new"},{"id":"Syria","state":"new"}]},
+            {"game":"ac","label":"Assetto Corsa","found":true,"maps":[{"id":"ks_one@layout_a","state":"new"},{"id":"ks_one@layout_b","state":"new"},{"id":"ks_two","state":"new"}]}]}"#,
+        );
+        let got = mine(&s, None, &played(&[("dcs", "GermanyCW"), ("assetto-corsa", "ks_one")]));
+        assert_eq!(got["dcs"], ["GermanyColdWar"]);
+        assert_eq!(got["ac"], ["ks_one@layout_a", "ks_one@layout_b"]);
     }
 
     #[test]

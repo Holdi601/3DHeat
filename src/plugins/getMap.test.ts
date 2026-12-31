@@ -39,6 +39,25 @@ describe('the map a match names', () => {
   });
 });
 
+// The keys and names the tools and the converters really use (2026-12-31).
+describe('names as the games have them', () => {
+  const one = (game: string, id: string, title = id) => plugin({}, [{ game, label: game, maps: [map('other'), map(id, 'new', title)] }]);
+  it.each([
+    ['dcs', 'GermanyColdWar', 'dcs', 'GermanyCW'],
+    ['dcs', 'MarianasWWII', 'dcs', 'MarianaIslandsWWII'],
+    ['wows', '41_Conquest', 'wows', 'spaces/41_Conquest'],
+    ['ac', 'ks_made_up@layout_gp', 'assetto-corsa', 'ks_made_up'],
+    ['ac', 'ks_made_up@layout_gp', 'assetto-corsa', 'ks_made_up layout_gp'],
+    ['r6siege', 'r6_Made-Up', 'r6siege', 'Made-Up'],
+  ])('%s: %s', (game, id, played, name) => expect(mapOfPlugin(one(game, id, id.replace('r6_', '')), played, name)?.id).toBe(id));
+
+  it('the cost of all maps is that of the game, not the usual one', () => {
+    const cost = (game: string) => allMapsCost(plugin({}, [{ game, label: game, maps: [map('a')] }])).bytes / 1e6;
+    expect([cost('ac'), cost('acc'), cost('acevo'), cost('acrally'), cost('bf6'), cost('bf4'), cost('dcs'), cost('warthunder'), cost('arma-reforger'), cost('il2')]).toEqual([101, 83, 199, 197, 792, 127, 3274, 205, 174, 714]);
+    expect(cost('chess')).toBe(200);
+  });
+});
+
 describe('fetching it', () => {
   const asked: Array<[string, unknown]> = [];
   let answers: PluginsState[] = [];
