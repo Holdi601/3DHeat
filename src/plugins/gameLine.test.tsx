@@ -145,6 +145,15 @@ describe('with many games', () => {
   });
 });
 
+describe('without internet', () => {
+  const lacks = (latestError: string) => game({ installed: false, programs: [{ id: 'x-maps', needed: true, installed: null, latestError }] as unknown as Plugin['programs'] });
+  const button = (p: Plugin) => /<button[^>]*games-step-x[^>]*>/.exec(renderToStaticMarkup(<GameLines state={state([p])} words="" />))![0];
+  it('Add stays, a tool that is not out yet cannot be added', () => {
+    expect(button(lacks('GitHub could not be reached (dns error)'))).not.toMatch(/disabled=""|GitHub/);
+    expect(button(lacks('no release published yet'))).toMatch(/disabled=""/);
+  });
+});
+
 describe('single maps', () => {
   const item = (g: string, name: string, bytes: number): CatalogItem => ({ path: `${g}/${name}.glb`, game: g, kind: 'level', name, bytes, mtime: 0, sha256: null, extractor: null, gameBuild: null });
   it('have the file of their own game and name, and no other: only those can be removed', () => {

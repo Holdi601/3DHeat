@@ -19,7 +19,7 @@ import { failedLine, foldLines, gameLine, mapLines, mapsHeld, orderLines, withNe
 import { Card, contentWords, getContent, UpdateDialog } from './GamesPage';
 import { chooseFolder, FolderDialog, FolderOf } from './GameFolder';
 import { useGames } from './gamesStore';
-import { errorSentence, pluginProgress, pluginStatus, type Plugin, type PluginsState } from './plugins';
+import { errorSentence, holdOf, pluginProgress, pluginStatus, type Plugin, type PluginsState } from './plugins';
 
 const say = (e: unknown) => toast(String((e as Error).message ?? e), 'bad', 6000);
 const act = (path: string, json?: unknown) => useGames.getState().act('POST', path, json).catch(say);
@@ -289,8 +289,8 @@ function Line({ p, state, open, onOpen }: { p: Plugin; state: PluginsState; open
           <button
             type="button"
             className={primary ? 'primary' : ''}
-            disabled={busy || waits || (!!notOut && !p.partial && !p.installed)}
-            title={notOut && !p.installed ? t('games.notOut', { why: notOut }) : step === 'add' && size > 0 ? formatBytes(size) : undefined}
+            disabled={busy || waits || (!!notOut && holdOf(notOut) !== 'noNet' && !p.partial && !p.installed)}
+            title={notOut && !p.installed ? (holdOf(notOut) ? errorSentence(notOut) : t('games.notOut', { why: notOut })) : step === 'add' && size > 0 ? formatBytes(size) : undefined}
             data-testid={`games-step-${p.id}`}
             onClick={() => {
               if (step === 'update') return setAsking(true);
