@@ -187,6 +187,10 @@ export class NumbersBuilder {
   /** `before`: rows already there without this column; they read NaN. */
   constructor(private readonly before = 0) {}
 
+  get length(): number {
+    return this.before + this.n;
+  }
+
   push(v: number): void {
     const at = this.n % PIECE;
     if (at === 0) this.pieces.push((this.piece = new Float64Array(PIECE)));

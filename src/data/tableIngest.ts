@@ -48,7 +48,9 @@ export function previewTable(t: MemoryTable, hints: MappingHints): TablePreview 
  * The table as a block: the mapped columns turned into the renderer's arrays,
  * axes remapped, look angles built, rows without a position (or outside the
  * stride) dropped. `extra` is merged into the block before compaction - an
- * ACMI recording's geographic reference, say.
+ * ACMI recording's geographic reference, say. `spent`: the table is not needed
+ * after this and lets go of each column once it is in the block, so that a long
+ * recording is not there twice.
  */
 export function tableToBlock(
   t: MemoryTable,
@@ -57,16 +59,26 @@ export function tableToBlock(
   onProgress: (p: IngestProgress) => void,
   stride = 1,
   extra: Partial<SourceBlock> = {},
+  spent = false,
 ): SourceBlock {
   assertAxes(mapping);
   const reading = msg('data.ingestParquet.reading', { file: file.name });
   const n = t.rows;
   if (n === 0) throw new MsgError(msg('data.ingestParquet.noRows', { file: file.name }));
+  const looks = mapping.lookMode === 'yawPitch' ? [mapping.yaw, mapping.pitch] : [];
+  /** How often each column is still to be read. */
+  const reads = new Map<string, number>();
+  for (const c of [mapping.x, mapping.y, mapping.z, ...looks, mapping.time, mapping.personId, mapping.teamId, mapping.sessionId, ...mapping.extra]) if (c) reads.set(c, (reads.get(c) ?? 0) + 1);
+  if (spent) t.columns.forEach((c, i) => !reads.has(c) && (t.data[i] = []));
   const col = (name: string | null, role: string): Float64Array | string[] | Words | FewNumbers | null => {
     if (!name) return null;
     const i = t.columns.indexOf(name);
     if (i < 0) throw new MsgError(msg('data.ingestParquet.noColumn', { file: file.name, column: name, role }));
-    return t.data[i];
+    const d = t.data[i];
+    const left = (reads.get(name) ?? 1) - 1;
+    reads.set(name, left);
+    if (spent && !left) t.data[i] = [];
+    return d;
   };
   const f32 = (name: string | null, role: string): Float32Array | null => {
     const d = col(name, role);

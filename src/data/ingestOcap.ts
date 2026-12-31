@@ -53,5 +53,5 @@ export async function ingestOcap(file: File, mapping: ColumnMapping, onProgress:
   onProgress(progress(msg('data.ingestParquet.reading', { file: file.name }), 0, 0));
   const t = await ocapTableOf(file);
   tables.delete(file);
-  return tableToBlock(t, file, mapping, onProgress, stride);
+  return tableToBlock(t, file, mapping, onProgress, stride, {}, true);
 }

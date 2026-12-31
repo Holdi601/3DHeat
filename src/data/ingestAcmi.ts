@@ -63,5 +63,5 @@ export async function ingestAcmi(
     ...(mapping.x === 'X' && mapping.y === 'Y'
       ? { geo: { lat0: t.reference.lat, lon0: t.reference.lon, projection: 'tangent-plane' as const } }
       : {}),
-  });
+  }, true);
 }

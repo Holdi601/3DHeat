@@ -95,8 +95,7 @@
  */
 
 import { FRAME_MARK } from './frames';
-import { GrowableF64 } from './growable';
-import { FewNumbers, Words, WordsBuilder } from './words';
+import { FewNumbers, NumbersBuilder, Words, WordsBuilder } from './words';
 import { armaWorldOf, isReforgerWorldName } from './armaWorlds';
 import { isDangerous, ocapNearMisses, weaponOfMarker, type OcapMiss, type OcapPose, type OcapShot } from './ocapNearMiss';
 import { arma3RealVehicle, arma3SoldierUnit, reforgerFactionOfSide, reforgerUnitId, sideOfFaction, winnerOfText } from './armaUnits';
@@ -560,25 +559,25 @@ export function ocapTable(text: string, name = 'recording'): OcapTable {
     shots.set(t.e.id!, m);
   }
 
-  const TIME = new GrowableF64();
-  const FRAME = new GrowableF64();
-  const X = new GrowableF64();
-  const Y = new GrowableF64();
-  const Z = new GrowableF64();
-  const HEAD = new GrowableF64();
-  const ALIVE = new GrowableF64();
-  const INVEH = new GrowableF64();
-  const CREW = new GrowableF64();
-  const PLAYER = new GrowableF64();
-  const SHOTS = new GrowableF64();
-  const DIST = new GrowableF64();
-  const TX = new GrowableF64();
-  const TY = new GrowableF64();
-  const TZ = new GrowableF64();
-  const MULT = new GrowableF64();
-  const WON = new GrowableF64();
-  const TYAW = new GrowableF64();
-  const GPITCH = new GrowableF64();
+  const TIME = new NumbersBuilder();
+  const FRAME = new NumbersBuilder();
+  const X = new NumbersBuilder();
+  const Y = new NumbersBuilder();
+  const Z = new NumbersBuilder();
+  const HEAD = new NumbersBuilder();
+  const ALIVE = new NumbersBuilder();
+  const INVEH = new NumbersBuilder();
+  const CREW = new NumbersBuilder();
+  const PLAYER = new NumbersBuilder();
+  const SHOTS = new NumbersBuilder();
+  const DIST = new NumbersBuilder();
+  const TX = new NumbersBuilder();
+  const TY = new NumbersBuilder();
+  const TZ = new NumbersBuilder();
+  const MULT = new NumbersBuilder();
+  const WON = new NumbersBuilder();
+  const TYAW = new NumbersBuilder();
+  const GPITCH = new NumbersBuilder();
   // The rows that are near misses, few among many: their columns hold these rows alone.
   const missRows = new Map<number, OcapMiss>();
   // Texts by number: a long mission says the same few on millions of rows (`words.ts`).
