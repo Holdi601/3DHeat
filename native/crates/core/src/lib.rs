@@ -43,6 +43,7 @@ pub mod parquet;
 pub mod people;
 pub mod search;
 pub mod service;
+pub mod shelf;
 pub mod rowmodes;
 pub mod source;
 pub mod sort;

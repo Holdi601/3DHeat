@@ -4193,7 +4193,10 @@ export type Search = Message<"heat3d.v1.Search"> & {
   /**
    * "keep": the few rows the page judges from. "gather": columns at those rows
    * (`{"names", "added"}`). "duels": the rows around the fights asked about.
-   * "count": the tables over every row.
+   * "count": the tables over every row. "shelve": puts the dataset `handle` beside
+   * others for one search over many recordings (`{"on", "columns"}`,
+   * `crates/core/src/shelf.rs`); the answer's `handle` is that of them all, which
+   * `CloseDataset` lets go of.
    *
    * @generated from field: string step = 3;
    */

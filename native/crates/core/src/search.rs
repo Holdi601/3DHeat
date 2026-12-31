@@ -15,6 +15,7 @@ use serde::Deserialize;
 
 use crate::dataset::{Dataset, View, TEAM_RAW};
 use crate::service::Payload;
+use crate::shelf::{self, Shelf, ShelfPlan};
 
 /// Seconds between two looks whether a game runs, and between two while one does.
 const LOOK: Duration = Duration::from_secs(5);
@@ -26,6 +27,8 @@ type Pause = Arc<dyn Fn() -> bool + Send + Sync>;
 #[derive(Default)]
 pub struct Searches {
     open: Mutex<HashMap<String, Arc<One>>>,
+    /// Recordings put aside for a search over many of them, by their handle.
+    shelves: Mutex<HashMap<u64, Arc<Shelf>>>,
     pause: RwLock<Option<Pause>>,
 }
 
@@ -164,8 +167,44 @@ impl Searches {
         *self.pause.write().unwrap() = Some(Arc::new(pause));
     }
 
+    /// The recordings put aside under this handle.
+    pub fn shelf(&self, handle: u64) -> Option<Arc<Shelf>> {
+        self.shelves.lock().unwrap().get(&handle).cloned()
+    }
+
+    /// Step `shelve`: puts a built recording on the shelf `on` (0: a new one, under `new`). The bag: the shelf's
+    /// `handle`, its `rows` and the `bytes` it takes on the disk.
+    pub fn shelve(&self, ds: &Dataset, json: &str, new: impl FnOnce() -> u64, out: &mut Payload) -> Result<(Body, u64)> {
+        #[derive(Deserialize)]
+        struct Put {
+            on: u64,
+            #[serde(flatten)]
+            plan: ShelfPlan,
+        }
+        let q: Put = serde_json::from_str(json)?;
+        let (handle, on) = match q.on {
+            0 => {
+                let dir = crate::tiles::default_root().with_file_name("search");
+                let s = Arc::new(Shelf::new(&dir, shelf::HOLD)?);
+                let h = new();
+                self.shelves.lock().unwrap().insert(h, s.clone());
+                (h, s)
+            }
+            h => (h, self.shelf(h).ok_or_else(|| anyhow!(search::STOPPED))?),
+        };
+        let src = Rows { ds, raw: false };
+        on.add(ds.rows, &q.plan, |name, f| ds.with_kept(src.name(name), |c| f(c))?.ok_or_else(|| anyhow!("no column {name}")))?;
+        let mut b = search::Bag::default();
+        b.num("handle", handle as f64);
+        b.num("rows", on.rows() as f64);
+        b.num("bytes", on.bytes() as f64);
+        let (head, bytes) = b.done();
+        Ok((Body::SearchAnswer(v1::SearchAnswer { head, data: Some(out.push(&bytes)) }), handle))
+    }
+
     /// A dataset is gone: so are its searches.
     pub fn closed(&self, handle: u64) {
+        self.shelves.lock().unwrap().remove(&handle);
         self.open.lock().unwrap().retain(|_, s| {
             if s.handle == handle {
                 s.stop.store(true, Relaxed);
@@ -192,6 +231,15 @@ impl Searches {
 
     /// `Search`: one step, answered when it is done.
     pub fn step(&self, ds: &Dataset, q: &v1::Search, out: &mut Payload) -> Result<Body> {
+        self.steps(&Rows { ds, raw: ds.columns_held().iter().any(|c| c.0 == TEAM_RAW) }, usize::MAX, q, out)
+    }
+
+    /// The same over the recordings of a shelf.
+    pub fn step_over(&self, on: &Shelf, q: &v1::Search, out: &mut Payload) -> Result<Body> {
+        self.steps(on, shelf::MOST_UNITS, q, out)
+    }
+
+    fn steps(&self, src: &dyn search::Source, most: usize, q: &v1::Search, out: &mut Payload) -> Result<Body> {
         let one = match q.step.as_str() {
             "keep" => {
                 let one = Arc::new(One {
@@ -216,12 +264,11 @@ impl Searches {
         if told {
             one.done.store(0, Relaxed);
         }
-        let src = Rows { ds, raw: ds.columns_held().iter().any(|c| c.0 == TEAM_RAW) };
         // Its own thread, so it alone is slowed.
         let bag = std::thread::scope(|s| {
             std::thread::Builder::new().name("search".into()).spawn_scoped(s, || {
                 search::quietly();
-                one.run(&src, q, &Way { one: &one, told })
+                one.run(src, most, q, &Way { one: &one, told })
             })?.join().map_err(|_| anyhow!("the search failed"))?
         })?;
         let (head, bytes) = bag.done();
@@ -238,11 +285,14 @@ impl Searches {
 }
 
 impl One {
-    fn run(&self, src: &Rows, q: &v1::Search, way: &Way) -> Result<search::Bag> {
+    fn run(&self, src: &dyn search::Source, most: usize, q: &v1::Search, way: &Way) -> Result<search::Bag> {
         let said = |e: String| anyhow!(e);
         if q.step == "keep" {
             let plan: search::KeepPlan = serde_json::from_str(&q.json)?;
             let (k, bag) = search::keep(src, &plan, way).map_err(said)?;
+            if k.units > most {
+                bail!(shelf::TOO_MANY);
+            }
             *self.kept.lock().unwrap() = Some(Arc::new((plan, k)));
             return Ok(bag);
         }

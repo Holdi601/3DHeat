@@ -201,6 +201,19 @@ impl Core {
         }
     }
 
+    /// Notes something under `handle` for `page`; for a page gone meanwhile it goes at once.
+    fn hold_handle(&self, page: u64, handle: u64) {
+        if page == 0 {
+            return;
+        }
+        match self.pages.lock().unwrap().get_mut(&page) {
+            Some(held) if held.handles.contains(&handle) => return,
+            Some(held) => return held.handles.push(handle),
+            None => {}
+        }
+        self.close(handle);
+    }
+
     /// Lets the core hand columns and chunks to the app's window in shared memory.
     pub fn set_shared_sink(&self, sink: Arc<dyn SharedSink>) {
         *self.sink.write().unwrap() = Some(sink);
@@ -421,7 +434,15 @@ impl Core {
                 let columns = (0..s.columns.len()).map(|k| out.push(&s.gather(k, page))).collect();
                 Body::HitStoreRows(v1::HitStoreRows { total: idx.len() as u64, rows: page.len() as u64, index: Some(index), columns })
             }
-            Body::Search(q) => self.searches.step(&*self.dataset(q.handle)?, &q, out)?,
+            Body::Search(q) if q.step == "shelve" => {
+                let (answer, handle) = self.searches.shelve(&*self.dataset(q.handle)?, &q.json, || self.next.fetch_add(1, Ordering::Relaxed), out)?;
+                self.hold_handle(access.page, handle);
+                answer
+            }
+            Body::Search(q) => match self.searches.shelf(q.handle) {
+                Some(on) => self.searches.step_over(&on, &q, out)?,
+                None => self.searches.step(&*self.dataset(q.handle)?, &q, out)?,
+            },
             Body::SearchControl(c) => self.searches.control(&c),
             Body::HitStoreRelease(r) => {
                 self.hits.lock().unwrap().remove(&r.handle);

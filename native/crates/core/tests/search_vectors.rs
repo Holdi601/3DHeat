@@ -102,3 +102,66 @@ fn the_core_answers_as_written_down() {
         assert!(matches!(ask(&core, search(handle, "count", &json!({})), &[]).0, Body::Error(_)));
     }
 }
+
+/// `rows` of a column.
+fn part(c: &Col, r: std::ops::Range<usize>) -> Col {
+    match c {
+        Col::F32(v) => Col::F32(v[r].to_vec()),
+        Col::U32(v) => Col::U32(v[r].to_vec()),
+        Col::U16(v) => Col::U16(v[r].to_vec()),
+        Col::U8(v) => Col::U8(v[r].to_vec()),
+    }
+}
+
+/// Nobody's number, the same in every recording.
+const NOBODY: u32 = u32::MAX;
+
+#[test]
+fn recordings_put_aside_answer_as_one_table() {
+    for name in ["rounds", "air", "sessions"] {
+        let v = vector(name);
+        let rows = v["rows"].as_u64().unwrap() as usize;
+        let columns: Vec<(String, Col)> = v["columns"].as_array().unwrap().iter().map(|c| (c[0].as_str().unwrap().to_owned(), column(c[1].as_str().unwrap(), &bytes(c[2].as_str().unwrap())))).collect();
+        let core = Core::default();
+        let mut shelf = 0u64;
+        // Three recordings of different lengths, each with its people, teams and labels numbered in its own way.
+        let ends = [0, rows / 5, rows / 5 + rows / 2, rows];
+        for w in ends.windows(2) {
+            let mut own = Vec::new();
+            let mut plan = Vec::new();
+            for (n, c) in &columns {
+                let c = part(c, w[0]..w[1]);
+                let Col::U32(ids) = &c else {
+                    plan.push(json!({ "name": n, "id": matches!(c, Col::U16(_) | Col::U8(_)), "from": n }));
+                    own.push((n.clone(), c));
+                    continue;
+                };
+                let mut map: Vec<u32> = ids.iter().copied().filter(|&x| x != NOBODY).collect();
+                map.sort_unstable();
+                map.dedup();
+                map.reverse();
+                let here = ids.iter().map(|x| map.iter().position(|m| m == x).map_or(NOBODY, |p| p as u32)).collect();
+                plan.push(json!({ "name": n, "id": true, "from": n, "map": map }));
+                own.push((n.clone(), Col::U32(here)));
+            }
+            let part = load(&core, &json!({ "rows": w[1] - w[0], "columns": [] }));
+            core.built_dataset(part).unwrap().add_columns(own);
+            let got = answered(&core, part, "shelve", &json!({ "on": shelf, "columns": plan }));
+            let num = |n: &str| f64::from_le_bytes(got.iter().find(|g| g.0 == n).unwrap().2[..8].try_into().unwrap());
+            assert!(shelf == 0 || shelf == num("handle") as u64);
+            shelf = num("handle") as u64;
+            assert_eq!(num("rows") as usize, w[1]);
+            // The recording is not needed any more.
+            ask(&core, Body::CloseDataset(v1::CloseDataset { handle: part }), &[]);
+        }
+        for a in v["asks"].as_array().unwrap() {
+            let step = a["step"].as_str().unwrap();
+            let got = answered(&core, shelf, step, &a["json"]);
+            for (g, w) in got.iter().zip(&arrays(&a["head"], &bytes(a["bytes"].as_str().unwrap()))) {
+                assert!(g == w, "{name} {step}: {} differs", w.0);
+            }
+        }
+        ask(&core, Body::CloseDataset(v1::CloseDataset { handle: shelf }), &[]);
+        assert!(matches!(ask(&core, search(shelf, "count", &json!({})), &[]).0, Body::Error(_)));
+    }
+}

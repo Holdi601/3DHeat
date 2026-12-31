@@ -22,5 +22,5 @@ mod work;
 pub use duels::{duels, DuelPlan};
 pub use keep::{gather, keep, Kept, KeepPlan, Marks};
 pub use out::Bag;
-pub use rows::{Gate, Kind, Source, BLOCK, STOPPED};
+pub use rows::{missing, Gate, Kind, Source, BLOCK, STOPPED};
 pub use work::{count, quietly, CountPlan};

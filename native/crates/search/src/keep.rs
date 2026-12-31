@@ -196,6 +196,8 @@ struct Pace {
 
 /// The rows kept, the weight of each, and what counting all of them needs of the deaths.
 pub struct Kept {
+    /// People counted once in each match and session: what a count's tables grow with.
+    pub units: usize,
     pub marks: Marks,
     pub rows: Vec<u32>,
     pub spans: Spans,
@@ -499,7 +501,7 @@ pub fn keep(src: &dyn Source, p: &KeepPlan, gate: &dyn Gate) -> Result<(Kept, Ba
             .collect();
         o.u8s("pace", &said);
     }
-    Ok((Kept { marks, rows: list, spans }, o))
+    Ok((Kept { units: units.len(), marks, rows: list, spans }, o))
 }
 
 /// Marks the rows that are not what they seem once a unit is dead (`data/deaths.ts` `ghostRowsSteps`).
