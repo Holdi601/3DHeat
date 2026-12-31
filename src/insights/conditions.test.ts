@@ -326,6 +326,21 @@ describe('rounds, weapons and what one match says', () => {
       'conditions.weapon',
     );
   });
+  it('compares no weapon of which only the hits are written', () => {
+    const r = rng(9);
+    const rows: Plain[] = [];
+    for (let m = 0; m < 12; m++)
+      for (let k = 0; k < 40; k++) {
+        // As in a flight recording: a missile's end is written either way, a shell's only where it hit.
+        const arm = ['shell', 'dart', 'stone'][k % 3];
+        rows.push({ m, t: k * 20, p: k % 6, e: arm === 'shell' || r() < 0.3 ? 'hit' : 'miss', text: { Weapon: arm }, num: {} });
+      }
+    const ds = table(rows, ['x', 'y'], (x) => x.p % 2);
+    const got = ask(ds, 12);
+    expect(got.asked.filter((a) => a.kind === 'weapon').map((a) => a.key).sort()).toEqual(['dart', 'stone']);
+    expect(got.insights).toEqual([]);
+    expect(search(ds).rejected).toEqual([]);
+  });
   it('tells who took the objectives, who stayed ahead, and who was taken alive', () => {
     const rows: Plain[] = [];
     for (let t = 0; t <= 600; t += 5) for (let p = 0; p < 6; p++) rows.push({ m: 0, t, p, e: 'position', num: { souls: p < 3 ? t * 2 : t < 100 ? t * 3 : t } });

@@ -8,7 +8,7 @@
 
 import { CANON } from '../data/canonical';
 import { rowReader } from '../data/packed';
-import { OBJECTIVE, PICK, weaponColumn } from '../insights/conditions';
+import { armsIn, OBJECTIVE, PICK, weaponColumn } from '../insights/conditions';
 import { ARRESTED } from '../insights/matchFacts';
 import type { AttributeColumn, Dataset } from '../state/types';
 
@@ -75,7 +75,8 @@ function find(ds: Dataset): Idea[] {
   if (arrests && teams >= 2) out.push({ key: 'arrests' });
   if (goals >= 4 && teams >= 2) out.push({ key: 'objectives' });
   const shooting = weaponColumn(ds, shots);
-  if (hits >= FEW && shots.length - hits >= FEW && tells(shooting, shots)) out.push({ key: 'hits' });
+  const some = shooting ? armsIn(shooting, shots.filter((r) => kindOf!(r) === miss)).size >= 2 : false;
+  if (hits >= FEW && shots.length - hits >= FEW && some && tells(shooting, shots)) out.push({ key: 'hits' });
   const by = column(PICK) ?? column(VEHICLE) ?? [weaponColumn(ds, kills)].find((a) => tells(a, kills));
   if (by) out.push({ key: 'by', column: by.name });
   out.push({ key: kills.length + deaths >= FEW ? 'where' : 'rows' });

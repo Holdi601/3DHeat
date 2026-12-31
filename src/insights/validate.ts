@@ -18,6 +18,7 @@
 
 import { CANON } from '../data/canonical';
 import { deadAt, deathsSteps, ghostRowsSteps } from '../data/deaths';
+import { matchOfRow } from '../data/matchRows';
 import { unitsPerMetreOf } from '../data/worldUnits';
 import { matchesOf, matchesSteps, type MatchEntry } from '../match/matches';
 import type { Dataset } from '../state/types';
@@ -333,7 +334,7 @@ function* recountMates(ds: Dataset, rows: Rows, c: Of<'duels'>, upm: number): Ge
       const at = last[i].get(who);
       if (at === undefined) return false;
       return [...last[i]].some(
-        ([p, q]) => p !== a && p !== b && ds.teamId![q] === ds.teamId![at] && !(dead && deadAt(dead, p, t)) && Math.hypot(ds.px[q] - ds.px[at], ds.py[q] - ds.py[at], ds.pz[q] - ds.pz[at]) / upm <= c.near,
+        ([p, q]) => p !== a && p !== b && ds.teamId![q] === ds.teamId![at] && !(dead && deadAt(dead, p, t, matchOfRow(ds, q))) && Math.hypot(ds.px[q] - ds.px[at], ds.py[q] - ds.py[at], ds.pz[q] - ds.pz[at]) / upm <= c.near,
       );
     };
     const [x, y] = [near(a), near(b)];
@@ -400,10 +401,12 @@ function* recountAimed(ds: Dataset, rows: Rows, c: Of<'aimed'>): Generator<void,
   const col = ds.attrs.find((a) => a.name === c.column && a.categories);
   if (!col) return 'its column is not there';
   const of = { mine: [0, 0], others: [0, 0] };
+  const label = (r: number) => col.categories![cell(col, r)]?.trim();
+  const missed = new Set([...rows.byKind('miss')].map(label));
   for (const kind of ['hit', 'miss'])
     for (const r of rows.byKind(kind)) {
-      const v = col.categories![cell(col, r)]?.trim();
-      if (!v || rows.matchOf(r) < 0) continue;
+      const v = label(r);
+      if (!v || !missed.has(v) || rows.matchOf(r) < 0) continue;
       const g = v === c.label ? of.mine : of.others;
       g[1]++;
       if (kind === 'hit') g[0]++;

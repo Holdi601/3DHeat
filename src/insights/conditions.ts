@@ -27,6 +27,7 @@
 
 import { CANON } from '../data/canonical';
 import { deadAt, type Deaths } from '../data/deaths';
+import { matchOfRow } from '../data/matchRows';
 import { cell, rowReader } from '../data/packed';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { MATCH_UNITS, MIN_UNITS, Question } from './contrast';
@@ -286,7 +287,7 @@ export function* duelStates(inp: ConditionsInput): Generator<void, DuelStates, v
       const [a, b] = [late[0][i], late[1][i]];
       if (a < 0 || b < 0) continue;
       for (const [p, r] of others[i]) {
-        if (inp.deaths && deadAt(inp.deaths, p, duels[i].t)) continue;
+        if (inp.deaths && deadAt(inp.deaths, p, duels[i].t, matchOfRow(ds, r))) continue;
         if (ds.teamId[r] === duels[i].killerTeam && dist(a, r) <= near) mates[0][i]++;
         else if (ds.teamId[r] === duels[i].victimTeam && dist(b, r) <= near) mates[1][i]++;
       }
@@ -472,7 +473,8 @@ export function* conditionSteps(inp: ConditionsInput): Generator<void, { insight
     const arm = aimed.length >= 2 * MIN_SHOTS ? weaponColumn(ds, aimed) : null;
     if (arm && namesOn(arm, aimed) >= 2) {
       const label = (r: number) => arm.categories![cell(arm, r)]?.trim() ?? '';
-      const rows = aimed.filter((r) => label(r) && inp.matchOf(r) >= 0);
+      const told = armsIn(arm, aimed.filter((r) => kindOf(r) === missK));
+      const rows = aimed.filter((r) => told.has(label(r)) && inp.matchOf(r) >= 0);
       const groups = new Map<string, number[]>();
       for (const r of rows) (groups.get(label(r)) ?? groups.set(label(r), []).get(label(r))!).push(r);
       const ms = matchesIn(rows);
@@ -686,6 +688,20 @@ export function weaponColumn(ds: Dataset, rows: number[]): AttributeColumn | nul
     .filter((x) => x.n > 0);
   const most = Math.max(0, ...have.map((x) => x.n));
   return have.filter((x) => x.n >= 0.9 * most).sort((x, y) => rank(x.a) - rank(y.a))[0]?.a ?? null;
+}
+
+/**
+ * The weapons named on these rows. Of the misses: those whose misses the data writes at all. A flight
+ * recording tells a missile's end either way, but a gun's shells only where they hit, and of hits alone
+ * nobody knows out of how many.
+ */
+export function armsIn(arm: AttributeColumn, rows: Iterable<number>): Set<string> {
+  const out = new Set<string>();
+  for (const r of rows) {
+    const l = arm.categories![cell(arm, r)]?.trim();
+    if (l) out.add(l);
+  }
+  return out;
 }
 
 const ROUND = /^round(.?(number|no|index))?$/i;

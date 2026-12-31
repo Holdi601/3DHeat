@@ -9,9 +9,11 @@ import { levelsOf } from './maps';
 import { MODES } from './registry';
 import { placesSteps } from './places';
 import { CANON } from '../data/canonical';
+import { rowReader } from '../data/packed';
 import { inFrames } from '../data/slices';
 import type { Engine } from '../render/engine';
 import { toFilterSpec } from '../insights/apply';
+import { armsIn, weaponColumn } from '../insights/conditions';
 import { withoutPersonal } from '../insights/later';
 import { startSearch, cancelSearch } from '../insights/search';
 import { useInsights } from '../insights/store';
@@ -85,6 +87,36 @@ export function filterText(column: string, values: readonly string[]): string {
 const ONE_CLOCK_S = 2;
 const COUNTED = ['rows', 'kills', 'deaths', 'players'] as const;
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
+
+const hitsOnly = new WeakMap<Dataset, string>();
+/**
+ * The hits that are half of a share, as a condition: not those of a weapon whose misses nobody writes. A flight
+ * recording tells a missile's end either way, but a gun's shells only where they hit.
+ */
+function countedHits(d: Dataset): string {
+  let text = hitsOnly.get(d);
+  if (text === undefined) {
+    const ev = d.attrs.find((a) => a.name === CANON.event)!;
+    const kindOf = rowReader(ev);
+    const [hit, miss] = ['hit', 'miss'].map((k) => ev.categories!.indexOf(k));
+    const rows: [number[], number[]] = [[], []];
+    for (let r = 0; r < d.count; r++) {
+      const k = kindOf(r);
+      if (k === hit) rows[0].push(r);
+      else if (k === miss) rows[1].push(r);
+    }
+    const arm = weaponColumn(d, rows[0].concat(rows[1]));
+    text = '';
+    if (arm && rows[1].length) {
+      const miss = armsIn(arm, rows[1]);
+      const blind = [...armsIn(arm, rows[0])].filter((l) => !miss.has(l));
+      // The labels as they are written, spaces around them included.
+      text = arm.categories!.filter((c) => blind.includes(c.trim())).map((c) => ` and ${quoted(arm.name, '`')} != ${quoted(c, '"')}`).join('');
+    }
+    hitsOnly.set(d, text);
+  }
+  return `countIf(event == "hit"${text})`;
+}
 
 function where(v: Volume): { id: string; name: string; x: number; z: number; radius: number } {
   const b = volumeBounds(v);
@@ -345,6 +377,8 @@ export function viewerHost(getEngine: () => Engine | null): Host {
       const kinds = d.attrs.find((a) => a.name === CANON.event)?.categories;
       const shots = !!kinds?.includes('hit') && kinds.includes('miss');
       const metrics = builtinMetrics(d).filter((m) => (COUNTED as readonly string[]).includes(m.id) || (shots && (m.id === 'ev:hit' || m.id === 'ev:miss')));
+      const half = metrics.find((m) => m.id === 'ev:hit');
+      if (shots && half) metrics.push({ ...half, id: 'hit:told', expr: countedHits(d) });
       const p = prepare(
         d,
         {
@@ -373,10 +407,11 @@ export function viewerHost(getEngine: () => Engine | null): Host {
         // As anybody would work them out from the two counts beside them.
         if (values.kills !== undefined && values.deaths !== undefined) values.kd = values.deaths ? round3((values.kills ?? 0) / values.deaths) : null;
         if (shots) {
-          const [hit, miss] = [values['ev:hit'] ?? 0, values['ev:miss'] ?? 0];
-          delete values['ev:hit'];
-          delete values['ev:miss'];
-          Object.assign(values, { hits: hit, shots: hit + miss, hit_share: hit + miss ? round3(hit / (hit + miss)) : null });
+          const [all, hit, miss] = [values['ev:hit'] ?? 0, values['hit:told'] ?? 0, values['ev:miss'] ?? 0];
+          for (const k of ['ev:hit', 'hit:told', 'ev:miss']) delete values[k];
+          const of = hit + miss;
+          // Only hits whose misses nobody writes: how many hit, and nothing of how many were fired.
+          Object.assign(values, of || !all ? { hits: hit, shots: of, hit_share: of ? round3(hit / of) : null } : { hits: all, shots: null, hit_share: null });
         }
         if (row.s === -1) total.push({ label: 'total', values });
         else if (row.s === -2) folded.push({ label: THE_OTHERS, values });

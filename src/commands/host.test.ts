@@ -68,6 +68,22 @@ it('counts hits out of shots where the misses are written, and a K/D anybody can
   const data = Uint32Array.from(kinds.data, (k) => (k === 0 && n < 8 ? (n++ < 2 ? 3 : 4) : k === 2 ? 0 : k));
   useStore.getState().setDataset({ ...s, id: 'shots', attrs: s.attrs.map((a) => (a === kinds ? { ...a, data, categories: ['position', 'kill', 'death', 'hit', 'miss'] } : a)) });
   expect(await count()).toMatchObject({ hits: 2, shots: 8, hit_share: 0.25, deaths: 0, kd: null });
+  // Five more hits, of shells: nobody writes where a shell missed, so they are no part of the share.
+  const plain = [...data.keys()].filter((r) => data[r] === 0).slice(0, 5);
+  const events = data.slice();
+  for (const r of plain) events[r] = 3;
+  const weapon = s.attrs.find((a) => a.name === 'weapon')!;
+  const arms = Uint32Array.from(data, (k, r) => (plain.includes(r) ? 1 : k === 3 || k === 4 ? 2 : 0));
+  useStore.getState().setDataset({
+    ...s,
+    id: 'shells',
+    attrs: s.attrs.map((a) => (a === kinds ? { ...a, data: events, categories: ['position', 'kill', 'death', 'hit', 'miss'] } : a === weapon ? { ...a, data: arms, categories: ['', 'shell', 'missile'] } : a)),
+  });
+  expect(await count()).toMatchObject({ hits: 2, shots: 8, hit_share: 0.25 });
+  const by = (await new Runner(viewerHost(() => null)).run('count', { by: 'weapon' })) as unknown as { step: { done: { result: Record<string, number | null>[] } } };
+  const line = (l: string) => by.step.done.result.find((x) => (x.label as unknown) === l);
+  expect(line('missile')).toMatchObject({ hits: 2, shots: 8, hit_share: 0.25 });
+  expect(line('shell')).toMatchObject({ hits: 5, shots: null, hit_share: null });
 });
 
 it('reads the laps of the race page, corner by corner, and shows one', async () => {
