@@ -11,8 +11,9 @@ import { rowReader } from './packed';
  * squadron's or a torpedo's, on a track of its own since the load: `data/unitTracks.ts`). `vehicle` is a sample at the
  * vehicle's place - of the one who drives it (Squad) or of the vehicle itself (Arma Reforger) - and `seated` one of
  * somebody in a vehicle: without them a driver stood where they got in, and a Reforger vehicle had no track at all.
+ * `camera_position` is the place a player looks at, on the camera's own track (strategy games).
  */
-const POSITION_EVENT = /^(position|pos|move|moved|sample|state|tick|update|spawn|spawned|alive|unit|unit_start|unit_end|vehicle|seated)?$/i;
+const POSITION_EVENT = /^(position|pos|move|moved|sample|state|tick|update|spawn|spawned|alive|unit|unit_start|unit_end|vehicle|seated|camera_position)?$/i;
 /** Event labels whose rows are somewhere else: what was fired, where it struck. */
 const ELSEWHERE_EVENT = /^(shot|shots|tracer|impact|impacts|torpedo|explosion|flak|projectile|bullet|shell|weapon_fire|fire|fired)$/i;
 

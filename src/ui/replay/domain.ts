@@ -6,6 +6,7 @@
 import { personRows } from '../../data/flight';
 import { rowReader } from '../../data/packed';
 import { unitsPerMetreOf } from '../../data/worldUnits';
+import { rtsDomain } from '../../figures/rtsKinds';
 import { catalogItem } from '../../figures/unitcatalog';
 import type { Dataset } from '../../state/types';
 
@@ -71,6 +72,8 @@ export function domainOf(d: Dataset, person: number): Domain {
     // A unit a person sent out (`data/unitTracks.ts`): its own kind, not its owner's (a carrier's planes fly).
     const unit = (category(d, ['unitKind'])?.(row) ?? '').trim().toLowerCase();
     out =
+      // A strategy game's figure says it outright, whatever its class is called ("Transport").
+      rtsDomain(category(d, ['figure'])?.(row) ?? '') ??
       (unit === 'aircraft' ? 'air' : unit === 'torpedo' ? 'sea' : null) ??
       domainOfWord(category(d, ['kind'])?.(row) ?? '') ??
       domainOfWord(category(d, ['type'])?.(row) ?? '') ??

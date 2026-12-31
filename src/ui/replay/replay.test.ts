@@ -13,6 +13,7 @@ import { has } from '../../i18n';
 import type { Dataset } from '../../state/types';
 import { PRESET_UNITS } from '../../units/units';
 import { deriveHeights } from '../../state/lineage';
+import { positionRows } from '../../data/positionRows';
 import { autoBookmarks } from './bookmarks';
 
 describe('debrief', () => {
@@ -74,6 +75,17 @@ describe('debrief', () => {
       personId: new Uint32Array([0, 0, 0]),
       attrs: [{ name: 'event', kind: 'category', data: new Uint32Array([0, 1, 2]), min: 0, max: 2, categories: ['currency_0', 'currency_3', 'kill'] }],
     } as unknown as Dataset;
+    expect(eventRows(d)!.labels.all()).toEqual(['kill']);
+  });
+
+  it('gives what a strategy game player looks at a track, and calls none of its samples an event', () => {
+    const d = {
+      count: 4,
+      time: new Float32Array([0, 1, 2, 3]),
+      personId: new Uint32Array([0, 1, 1, 0]),
+      attrs: [{ name: 'event', kind: 'category', data: new Uint32Array([0, 1, 1, 2]), min: 0, max: 2, categories: ['position', 'camera_position', 'kill'] }],
+    } as unknown as Dataset;
+    expect(Array.from(positionRows(d).own!)).toEqual([1, 1, 0]);
     expect(eventRows(d)!.labels.all()).toEqual(['kill']);
   });
 

@@ -12,7 +12,7 @@
 import type { AttributeColumn, Dataset } from '../../state/types';
 import { personRows } from '../../data/flight';
 import { domainOfType, figureFor } from '../../figures/match';
-import { CATALOG, type FigureDomain } from '../../figures/catalog';
+import { CATALOG, type FigureDomain, type FigureEntry } from '../../figures/catalog';
 import type { Unit } from './units';
 import { cell } from '../../data/packed';
 
@@ -82,6 +82,24 @@ export function shapeOf(types: string[], names: string[]): ObjectShape | null {
   return f ? shapeOfDomain(CATALOG[f]?.domain ?? null) : null;
 }
 
+/**
+ * The figure a table names for a row outright: an exact catalogue name in a `figure` column (a strategy game's
+ * `rts-ship`). It says what the thing is before any word about its class does; null where the table names none.
+ */
+export function namedFigure(d: Dataset, row: number): FigureEntry | null {
+  const a = row >= 0 ? attrs(d, ['figure'])[0] : undefined;
+  const name = a ? text(a, row) : '';
+  return name && Object.hasOwn(CATALOG, name) ? CATALOG[name] : null;
+}
+
+/** Whether a unit is part of the map (`FigureEntry.scenery`): not labelled among the others. */
+export function isScenery(d: Dataset, u: Unit): boolean {
+  if (!d.attrs.some((a) => a.name.trim() === 'figure')) return false;
+  const idx = personRows(d);
+  const p = u.persons.find((q) => idx && idx.start[q + 1] > idx.start[q]);
+  return !!idx && p !== undefined && !!namedFigure(d, idx.rows[idx.start[p]])?.scenery;
+}
+
 const cache = new WeakMap<Dataset, Map<string, ObjectShape>>();
 
 /** A unit's shape: a weapon is one whatever else it says. */
@@ -99,7 +117,7 @@ export function unitShape(d: Dataset, u: Unit): ObjectShape {
     for (const p of u.persons) {
       if (idx.start[p + 1] === idx.start[p]) continue;
       const row = idx.rows[idx.start[p]];
-      shape = shapeOf(
+      shape = shapeOfDomain(namedFigure(d, row)?.domain ?? null) ?? shapeOf(
         types.map((a) => text(a, row)),
         [...names.map((a) => text(a, row)), u.vehicle],
       );

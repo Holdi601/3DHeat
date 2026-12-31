@@ -36,6 +36,8 @@ export interface FigureEntry {
   domain: FigureDomain;
   /** The taxonomy class (see taxonomy notes); for matching data to figures. */
   cls: string;
+  /** Part of the map (a mineral field, rocks): drawn, but no label of its own among the units' until it is asked about. */
+  scenery?: boolean;
   build: () => Template;
 }
 

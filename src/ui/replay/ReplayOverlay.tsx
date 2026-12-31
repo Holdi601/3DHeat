@@ -17,7 +17,7 @@ import { soon } from '../../data/slices';
 import { groundProbe, teamName } from './replayView';
 import { labelCategory, labelRank, labelSpot, ruleFields, spotDx, spotDy } from './labelRules';
 import type { LabelRule } from '../../state/replayStore';
-import { unitCategory } from './objectType';
+import { isScenery, unitCategory } from './objectType';
 import { isOverlay } from '../../match/overlay';
 import { limitSide } from './altitudeLimits';
 import { num, t } from '../../i18n';
@@ -512,7 +512,7 @@ export function ReplayOverlay() {
         let u = rules.get(unit);
         if (!u) {
           const b = r.labelRules[labelCategory(dataset, unit, false)];
-          u = { base: b, show: unit.decoy || (unit.kind === 'weapon' && weaponMarks) ? !unit.decoy : b.show, rank: labelRank(null, b.priority) };
+          u = { base: b, show: unit.decoy || isScenery(dataset, unit) ? false : unit.kind === 'weapon' && weaponMarks ? true : b.show, rank: labelRank(null, b.priority) };
           rules.set(unit, u);
         }
         base = u.base;

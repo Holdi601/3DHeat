@@ -91,9 +91,9 @@ export function* eventKindsSteps(ev: EventRows): Generator<void, EventKinds, voi
 /**
  * Labels an event column uses for rows that are only samples (`unit`: a squadron's or torpedo's own sample, World of
  * Warships; `turret` and `aim`: where a gun points; `currency_3`: Deadlock's running count of a currency by its number, thousands a match;
- * `ability_object`: where something of an ability is).
+ * `ability_object`: where something of an ability is; `camera_position`: what a strategy game's player looks at).
  */
-const NOT_EVENTS = /^(position|positions|pos|sample|move|movement|tick|frame|state|alive|unit|turret|vehicle|seated|projectile|aim|currency_\d+|ability_object|none|-)$/i;
+const NOT_EVENTS = /^(position|positions|pos|sample|move|movement|tick|frame|state|alive|unit|turret|vehicle|seated|camera_position|projectile|aim|currency_\d+|ability_object|none|-)$/i;
 
 /**
  * An event label as its kind and its text: ACMI events read "Kind: text"

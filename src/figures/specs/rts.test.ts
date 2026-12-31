@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ALIASES, CATALOG } from '../catalog';
 import { figureFor, figureForName } from '../match';
 import { classOfKind, Domain } from '../symbolClass';
-import { RTS_KINDS } from '../rts';
+import { RTS_KINDS } from '../rtsKinds';
 import { RTS } from './rts';
 
 describe('strategy game figures', () => {

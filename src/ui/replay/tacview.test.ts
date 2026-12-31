@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Dataset } from '../../state/types';
 import { computeStats, csvField, eventRole, flightPhases, statsCsv, telemetryCsv } from './stats';
 import { autoBookmarks, autoKind, bookmarkKey, parseBookmarks } from './bookmarks';
-import { categoryOfShape, shapeOf, unitCategory } from './objectType';
+import { categoryOfShape, isScenery, shapeOf, unitCategory } from './objectType';
+import type { Unit } from './units';
 import { labelCategory, labelRank, labelSpot, ruleFields } from './labelRules';
 import { linePath, niceLength, niceTicks, robustSpanOf, spanOf, xyPath, zoomSpan } from './charts';
 import { fromMap, frameBox, headingOnMap, toMap, zoomAt } from './tacmap';
@@ -276,6 +277,20 @@ describe('object kinds and label rules', () => {
     expect(at(3, above)).toBe(1);
     expect(at(3, all)).toBe(-1);
     expect(at(3, all, false)).toBe(0);
+  });
+
+  it('leaves the parts of a map unlabelled among the units (128 mineral fields hid a base), and only those', () => {
+    const figures = ['rts-minerals', 'rts-geyser', 'rts-rocks', 'rts-worker', 'rts-base'];
+    const n = figures.length;
+    const d = {
+      id: 'scenery', name: 's', count: n, px: new Float32Array(n), py: new Float32Array(n), pz: new Float32Array(n), time: new Float32Array(n), timeSorted: true,
+      personId: Uint32Array.from(figures.keys()), personLabels: figures.map((f, i) => `${f} ${i}`), teamLabels: [], warnings: [],
+      attrs: [{ name: 'figure', kind: 'category', categories: figures, data: Uint32Array.from(figures.keys()), min: 0, max: n - 1 }],
+    } as unknown as Dataset;
+    const unit = (i: number) => ({ key: `u${i}`, name: figures[i], persons: [i], kind: 'player', vehicle: '' }) as unknown as Unit;
+    expect(figures.map((_, i) => isScenery(d, unit(i)))).toEqual([true, true, true, false, false]);
+    expect(unitCategory(d, unit(3))).toBe('ground');
+    expect(isScenery({ ...d, attrs: [] } as Dataset, unit(0))).toBe(false);
   });
 
   it('labels each unit by its own rule, the ones in question first', () => {

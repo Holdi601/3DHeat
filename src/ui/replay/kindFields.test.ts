@@ -97,6 +97,11 @@ describe('a unit card by what the unit is', () => {
     expect([0, 1, 2, 3].map((p) => domainOf(mixed, p))).toEqual(['person', 'ground', 'air', 'sea']);
   });
 
+  it('takes a figure the table names outright before any word about its class (a strategy game: "Transport", "Production")', () => {
+    const d = { ...table({ figure: ['rts-ship', 'rts-tank', 'rts-boat', 'rts-base', 'no-such-figure'], class: ['Transport', 'Ship killer', 'Hovercraft', 'Production', 'Anything'] }), entitySize: 0.4 } as Dataset;
+    expect([0, 1, 2, 3, 4].map((p) => domainOf(d, p))).toEqual(['air', 'ground', 'sea', 'ground', 'person']);
+  });
+
   it('goes by the speed where the data says nothing: a walk, a drive, a flight', () => {
     expect(domainOf(going(5), 0)).toBe('person');
     expect(domainOf(going(20), 0)).toBe('ground');

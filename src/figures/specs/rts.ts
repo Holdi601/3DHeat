@@ -8,7 +8,8 @@
 
 import type { FigureEntry } from '../catalog';
 import type { SpecSet } from './index';
-import { buildRts, RTS_KINDS, type RtsKind } from '../rts';
+import { buildRts } from '../rts';
+import { RTS_KINDS, rtsKindDomain, type RtsKind } from '../rtsKinds';
 
 /** The class each stands for far off, where a symbol is drawn (`../symbolClass.ts`). */
 const CLS: Record<RtsKind, string> = {
@@ -18,10 +19,11 @@ const CLS: Record<RtsKind, string> = {
   turret: 'emplacement-mg', supply: 'building', refinery: 'building', hall: 'building', tech: 'building', addon: 'building', base: 'building', tower: 'building',
   minerals: 'platform', geyser: 'platform', rocks: 'platform', view: 'platform',
 };
-const FLIES = new Set<RtsKind>(['flyer-small', 'flyer', 'ship-small', 'ship', 'ship-large', 'eye']);
+/** The map's own: a hundred and more of them stand on one, and their labels hid the units'. */
+const SCENERY = new Set<RtsKind>(['minerals', 'geyser', 'rocks']);
 
 export const RTS: SpecSet = {
   figures: Object.fromEntries(
-    RTS_KINDS.map((kind): [string, FigureEntry] => [`rts-${kind}`, { domain: FLIES.has(kind) ? 'air' : kind === 'boat' ? 'sea' : 'ground', cls: CLS[kind], build: () => buildRts(kind) }]),
+    RTS_KINDS.map((kind): [string, FigureEntry] => [`rts-${kind}`, { domain: rtsKindDomain(kind), cls: CLS[kind], ...(SCENERY.has(kind) ? { scenery: true } : {}), build: () => buildRts(kind) }]),
   ),
 };

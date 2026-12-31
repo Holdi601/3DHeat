@@ -14,6 +14,7 @@
 import { finish, newKit, type Template } from './kit';
 import { blob, block, plate, ring, tube } from './parts';
 import type { Rgb } from '../race/geometry';
+import type { RtsKind } from './rtsKinds';
 
 const grey = (k: number): Rgb => [k, k, k];
 const PALE = grey(0.92);
@@ -26,13 +27,6 @@ const HORN: Rgb = [0.86, 0.8, 0.68];
 const CRYSTAL: Rgb = [0.33, 0.66, 0.95];
 const GAS: Rgb = [0.35, 0.8, 0.5];
 const ROCK: Rgb = [0.45, 0.42, 0.38];
-
-export const RTS_KINDS = [
-  'worker', 'trooper', 'caster', 'orb', 'buggy', 'tank', 'walker', 'walker-small', 'mine', 'beast-small', 'beast', 'beast-large',
-  'flyer-small', 'flyer', 'ship-small', 'ship', 'ship-large', 'boat', 'eye', 'larva', 'egg',
-  'turret', 'supply', 'refinery', 'hall', 'tech', 'addon', 'base', 'tower', 'minerals', 'geyser', 'rocks', 'view',
-] as const;
-export type RtsKind = (typeof RTS_KINDS)[number];
 
 export function buildRts(kind: RtsKind): Template {
   const k = newKit();
