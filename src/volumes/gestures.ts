@@ -73,7 +73,15 @@ const CLICK_PX = 5;
 
 type Drag =
   | { kind: 'draw'; tool: Exclude<DrawKind, 'polygon'>; from: Vec3; sx: number; sy: number; shape: VolumeShape | null }
-  | { kind: 'handle'; id: string; handle: Handle; from: Vec3 | null; start: VolumeShape; sx: number; sy: number; moved: boolean; /** The press put this corner there. */ made?: boolean };
+  | { kind: 'handle'; id: string; handle: Handle; from: Vec3 | null; start: VolumeShape; sx: number; sy: number; moved: boolean; /** The press put this corner there. */ made?: boolean; before: Before };
+
+/** How it was before the press: the volume's shape, the undo steps, and the volume a copy was taken of (Alt). */
+interface Before {
+  shape: VolumeShape;
+  past: Volume[][];
+  future: Volume[][];
+  copyOf: string | null;
+}
 
 export class VolumeGestures {
   private drag: Drag | null = null;
@@ -217,6 +225,7 @@ export class VolumeGestures {
     }
     const sel = selectedVolume(st);
     if (!sel || !sel.visible) return false;
+    const before: Before = { shape: sel.shape, past: st.past, future: st.future, copyOf: null };
     let handle = this.handleAt(sel, sx, sy);
     const edge = handle || mods.alt ? null : this.edgeAt(sel, sx, sy);
     if (edge && sel.shape.kind === 'prism') {
@@ -224,7 +233,7 @@ export class VolumeGestures {
       const shape = addVertex(sel.shape, edge.after, edge.at[0], edge.at[2]);
       st.update(sel.id, { shape }, false);
       // In the hand at once: the corner goes where the press is dragged. A press alone leaves it on the edge.
-      this.drag = { kind: 'handle', id: sel.id, handle: { kind: 'vertex', index: edge.after + 1, at: edge.at }, from: null, start: shape, sx, sy, moved: false, made: true };
+      this.drag = { kind: 'handle', id: sel.id, handle: { kind: 'vertex', index: edge.after + 1, at: edge.at }, from: null, start: shape, sx, sy, moved: false, made: true, before };
       this.bump();
       return true;
     }
@@ -237,11 +246,15 @@ export class VolumeGestures {
     if (mods.alt) {
       // Alt-drag moves a copy and leaves the original where it was.
       const copy = st.duplicate(sel.id);
-      if (copy) target = copy;
+      if (copy) {
+        target = copy;
+        before.copyOf = sel.id;
+      }
     }
-    st.checkpoint();
+    // The copy is a step of its own already: undone, it is gone, not left on its original.
+    if (before.copyOf === null) st.checkpoint();
     const from = handle.kind === 'move' ? this.host.ground(sx, sy) : null;
-    this.drag = { kind: 'handle', id: target.id, handle, from, start: target.shape, sx, sy, moved: false };
+    this.drag = { kind: 'handle', id: target.id, handle, from, start: target.shape, sx, sy, moved: false, before };
     this.bump();
     return true;
   }
@@ -292,9 +305,9 @@ export class VolumeGestures {
         st.cancelDraw();
       }
     } else if (!drag.moved && !drag.made) {
-      // A press and release on the selected volume without moving: nothing
-      // changed, so drop the checkpoint taken for it.
-      useVolumeStore.setState((s) => ({ past: s.past.slice(0, -1) }));
+      // A press and release on the selected volume without moving: nothing changed, nothing to undo, and no copy that
+      // lies unseen on its original (Alt).
+      this.takeBack(drag);
     }
     this.bump();
   }
@@ -334,7 +347,7 @@ export class VolumeGestures {
     const st = useVolumeStore.getState();
     if (hit('volCancel', ev)) {
       if (this.drag?.kind === 'handle') {
-        st.update(this.drag.id, { shape: this.drag.start }, false);
+        this.takeBack(this.drag);
         this.drag = null;
         this.bump();
         return true;
@@ -391,6 +404,17 @@ export class VolumeGestures {
       return true;
     }
     return false;
+  }
+
+  /** Leaves everything as before the press: the shape, the undo steps, and no copy. */
+  private takeBack(drag: Extract<Drag, { kind: 'handle' }>): void {
+    const { shape, past, future, copyOf } = drag.before;
+    useVolumeStore.setState((s) => ({
+      volumes: copyOf === null ? s.volumes.map((v) => (v.id === drag.id && v.shape !== shape ? { ...v, shape } : v)) : s.volumes.filter((v) => v.id !== drag.id),
+      selected: copyOf ?? s.selected,
+      past,
+      future,
+    }));
   }
 
   cancel(): void {

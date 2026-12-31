@@ -408,6 +408,41 @@ describe('drawing', () => {
     expect(useVolumeStore.getState().volumes.length).toBe(2);
   });
 
+  it('Alt without a drag leaves no unseen copy, and one undo takes a dragged copy away', () => {
+    const g = new VolumeGestures(host(null));
+    const v = useVolumeStore.getState().add(box(5, 1, 5, 4, 2, 4));
+    g.down(5, 5, { shift: false, alt: true });
+    g.up(5, 5, { shift: false, alt: true });
+    expect(useVolumeStore.getState().volumes.map((x) => x.id)).toEqual([v.id]);
+    expect(useVolumeStore.getState().selected).toBe(v.id);
+    g.down(5, 5, { shift: false, alt: true });
+    g.move(20, 5, { shift: false, alt: true });
+    g.up(20, 5, { shift: false, alt: true });
+    useVolumeStore.getState().undo();
+    expect(useVolumeStore.getState().volumes.map((x) => x.id)).toEqual([v.id]);
+  });
+
+  it('Esc in a drag leaves everything as it was: the shape, no new corner, the undo and redo steps', () => {
+    const esc = { code: 'Escape', key: 'Escape', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false };
+    const g = new VolumeGestures(host(null));
+    square();
+    const steps = useVolumeStore.getState().past.length;
+    g.down(50, 1, mods);
+    g.move(50, -30, mods);
+    expect(g.key(esc)).toBe(true);
+    expect(corners().length).toBe(4);
+    expect(useVolumeStore.getState().past.length).toBe(steps);
+    // A mere press on it keeps what could be done again.
+    g.down(50, 50, mods);
+    g.move(60, 50, mods);
+    g.up(60, 50, mods);
+    useVolumeStore.getState().undo();
+    g.down(50, 50, mods);
+    g.up(50, 50, mods);
+    useVolumeStore.getState().redo();
+    expect(corners()[0]).toEqual([10, 0]);
+  });
+
   it('clicks out a polygon and closes it on the first point', () => {
     const g = new VolumeGestures(host(null));
     useVolumeStore.getState().startDraw('polygon');
