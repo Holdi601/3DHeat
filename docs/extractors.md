@@ -120,7 +120,7 @@ before; `<id>-cli.cmd` beside it makes a terminal wait for it.
 | `<id> check-new [--json] [--auto-extract] [--game KEY]` | the unattended check (below): never opens a window, writes the status file |
 | `<id> convert <replay>... -o <out> [--progress-json]` | replay readers: each replay into a match under `<out>`; with `--progress-json` stdout carries only JSON lines: `{"event":"start","total":N}`, `{"event":"file","index":i,"input":"...","state":"ok"\|"failed","detail":"..."}`, `{"progress":0.5}`, `{"event":"done","ok":n,"failed":m}`; exit 1 when one failed |
 | `<id> info <replay> --json` | replay readers: what the replay says about its match, from its header, without converting it |
-| `<id> --update` | looks for a newer release and applies it (asks first) |
+| `<id> --update` | looks for a newer release and applies it (asks first): the whole package, checked, started once before it takes the old one's place; if anything goes wrong the old program is put back and started again |
 | `<id> <tool> [args...]`, `<id> [args...]` | the tool's own commands, unchanged (so `<id> <replay> -o <out>` keeps working) |
 
 `info --json` answers one object; keys the replay does not hold are `null` (or `[]`):
