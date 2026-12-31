@@ -34,8 +34,9 @@ export function sayFinding(done: Pick<TeamDone, 'people' | 'report'>, f: Finding
       return t('teamwork.say.alone', { door, name: name(a), secs: secs(n('gap')) });
     case 'openAngle': {
       const base = t('teamwork.say.openAngle', { door, where: String(x.where), depth: num(n('depth'), 0) });
-      const after = n('open') < 0 ? t('teamwork.say.openLong') : t('teamwork.say.openFor', { secs: secs(n('open')) });
-      return `${base} ${n('inside') > 0 ? `${t('teamwork.say.openFoe', { name: name(n('foe')) })} ` : ''}${after}`;
+      // -1 nobody in ten seconds; -2 the round was over before that.
+      const after = n('open') === -2 ? '' : n('open') < 0 ? t('teamwork.say.openLong') : t('teamwork.say.openFor', { secs: secs(n('open')) });
+      return [base, n('inside') > 0 ? t('teamwork.say.openFoe', { name: name(n('foe')) }) : '', after].filter(Boolean).join(' ');
     }
     case 'allCovered':
       return t('teamwork.say.allCovered', { door, count: f.people.length });

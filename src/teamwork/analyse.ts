@@ -1,7 +1,7 @@
 /** The team debrief of a recording: the measurements of every round put into findings (`types.ts`). Pure. */
 
 import { contactsOf, couldSee, pastBody, sightSince, type Contact } from './contact';
-import { coverOf, roofed } from './cover';
+import { coverOf, LOOKED, roofed, WATCH } from './cover';
 import { levelDoors } from './doors';
 import { entriesOf, TOGETHER, type Crossing, type Entry } from './entries';
 import { floorOf, roomAt } from './floor';
@@ -158,6 +158,8 @@ export function analyseTeam(inp: TeamInput, shape: Shape | null, progress: (f: n
       const t1 = e.people[e.people.length - 1].t;
       const gap = e.people.length > 1 ? e.people[1].t - t0 : Infinity;
       const lone = e.people.length === 1 && mates(people[0], t0).length > 0;
+      // "Nobody within so many seconds" is only true where the round went on that long.
+      const lasted = (secs: number) => t0 + secs <= round.t1 + 0.05;
       // A cupboard or a toilet takes one person.
       const small = plan !== null && into >= 0 && plan.rooms[into].area < 6;
       const base = { door: d.name, source: d.source, room: into, count: people.length, span: t1 - t0 };
@@ -166,27 +168,27 @@ export function analyseTeam(inp: TeamInput, shape: Shape | null, progress: (f: n
         return [[`gap:${i + 2}:${q.went}`, q.t - e.people[i].t, 's'], ...(a && b ? ([[`ahead:${i + 2}`, flat(a, b), 'm']] as Finding['numbers']) : [])];
       });
       add('entry', 'fact', round.id, t0, e.side, people, d.at, { t1: t1 + 2, facts: { ...base, first: e.people[0].went, ways: e.people.map((q) => q.went).join(',') }, numbers, marks, weight: people.length });
-      if (gap > GAP && (lone || Number.isFinite(gap)))
+      if (gap > GAP && (lone ? lasted(TOGETHER) : Number.isFinite(gap)))
         add(lone ? 'alone' : 'entryGap', versus || small ? 'fact' : 'look', round.id, t0, e.side, people, d.at, { t1: lone ? t0 + TOGETHER : e.people[1].t, facts: { ...base, gap: lone ? TOGETHER : gap }, marks, weight: lone ? 1.5 : 2 });
       const two = e.people.length > 1 && gap <= GAP;
       // Where the recording lacks the views of those going in, nothing is known of what they looked at.
       if (sight.index && e.people.every((q) => viewAt(of.get(q.person)!, q.t))) {
         const c = coverOf(sight, d, e.dir, t0, round.id, tracks.filter((q) => inp.people[q.person].side === e.side && inp.people[q.person].role === 'team'), foes(e.side).filter((q) => !gaveUp(q, t0)), feet);
         const cn: Finding['numbers'] = [['looked', c.looked * 100, 'n'], ['area', c.area, 'm2']];
-        if (c.open.length) {
+        if (c.open.length && lasted(WATCH)) {
           const o = c.open[0];
           const mid = (o.from + o.to) / 2;
           const where = o.to - o.from > 120 ? 'wide' : mid < -30 ? 'left' : mid > 30 ? 'right' : 'ahead';
           add('openAngle', versus && !o.inside.length ? 'fact' : 'look', round.id, t0, e.side, [...people, ...o.inside], d.at, {
-            t1: t0 + Math.min(10, Number.isFinite(o.open) ? o.open : 10),
-            facts: { ...base, where, deg: o.to - o.from, depth: o.depth, open: Number.isFinite(o.open) ? o.open : -1, inside: o.inside.length, foe: o.inside[0] ?? -1 },
+            t1: Math.min(round.t1, t0 + Math.min(LOOKED, o.open)),
+            facts: { ...base, where, deg: o.to - o.from, depth: o.depth, open: Number.isFinite(o.open) ? o.open : lasted(LOOKED) ? -1 : -2, inside: o.inside.length, foe: o.inside[0] ?? -1 },
             numbers: [...cn, ...c.open.slice(0, 4).flatMap((q, i): Finding['numbers'] => [[`angle:${i + 1}`, q.to - q.from, 'deg'], [`depth:${i + 1}`, q.depth, 'm']])],
             marks: [...marks, ...c.open.map((q): Mark => ({ kind: 'angle', from: c.from, rim: q.rim, tone: 'look' }))],
             weight: 1 + o.inside.length * 5 + o.area / 20,
           });
           if (two && e.people[0].went !== 'straight' && e.people[0].went === e.people[1].went && where === (e.people[0].went === 'left' ? 'right' : 'left'))
             add('sameSide', 'look', round.id, t0, e.side, people, d.at, { t1: e.people[1].t + 2, facts: { ...base, went: e.people[0].went, where }, marks, weight: 2 });
-        } else if (c.area > 4) add('allCovered', 'good', round.id, t0, e.side, people, d.at, { t1: t0 + 2, facts: base, numbers: cn, marks, weight: 1 + people.length + c.area / 40 });
+        } else if (!c.open.length && c.area > 4) add('allCovered', 'good', round.id, t0, e.side, people, d.at, { t1: t0 + 2, facts: base, numbers: cn, marks, weight: 1 + people.length + c.area / 40 });
       }
       // Stood still in the doorway with somebody behind waiting to come in.
       for (const [i, q] of e.people.entries()) {
@@ -378,9 +380,9 @@ export function analyseTeam(inp: TeamInput, shape: Shape | null, progress: (f: n
       const near = team.map((m) => ({ m, d: flat(posAt(m, e.t)!, at) })).sort((x, y) => x.d - y.d)[0];
       const line: Mark = { kind: 'line', a: lift(from, EYE - feet), b: lift(at, CHEST - feet), tone: 'look' };
       if (back) add('trade', 'good', round.id, back.t, side, [back.by, e.to, e.by], at, { t0: e.t, facts: { secs: back.t - e.t }, numbers: [['near', near.d, 'm']], marks: [line], weight: 3 });
-      else {
+      else if (e.t + TRADE <= round.t1 + 0.05) {
         const saw = sight.index ? team.filter((m) => couldSee(sight, m, foe!, e.t, round.id, feet)).length : -1;
-        add('untraded', near.d <= 15 ? 'look' : 'fact', round.id, e.t, side, [e.to, near.m.person, e.by], at, { t1: Math.min(round.t1, e.t + TRADE), facts: { near: near.d, saw }, marks: [line, { kind: 'line', a: lift(posAt(near.m, e.t)!, CHEST - feet), b: lift(at, CHEST - feet), tone: 'fact' }], weight: near.d <= 15 ? 3 + Math.max(0, saw) : 1 });
+        add('untraded', near.d <= 15 ? 'look' : 'fact', round.id, e.t, side, [e.to, near.m.person, e.by], at, { t1: e.t + TRADE, facts: { near: near.d, saw }, marks: [line, { kind: 'line', a: lift(posAt(near.m, e.t)!, CHEST - feet), b: lift(at, CHEST - feet), tone: 'fact' }], weight: near.d <= 15 ? 3 + Math.max(0, saw) : 1 });
       }
     }
     progress(0.1 + (0.9 * (r + 1)) / inp.rounds.length);

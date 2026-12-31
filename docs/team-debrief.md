@@ -40,7 +40,7 @@ In a match between two teams, pick below the check box whose view you want to se
 | Into the room | The first time a team goes through a doorway into a room it has not been in: the order, the seconds between them, and who turned left, right or went straight on. The numbers over the picture are the order |
 | Nobody looked ... | Part of the room that nobody on the team looked at in the first 2 seconds. Drawn as a yellow fan from the doorway. If an opponent stood there, it says who |
 | Every part in view | The whole room was looked at within 2 seconds |
-| The only one inside, nobody followed | The second person came more than 2.5 seconds later, or not within 8 seconds |
+| The only one inside, nobody followed | The second person came more than 2.5 seconds later, or not within 8 seconds. Not said when the round ended sooner |
 | Both went the same way | The first two turned to the same side and the other side stayed open |
 | Stood in the doorway | More than 1.5 seconds in the frame with a team mate waiting behind |
 | Fired at ... | The time from the first moment the target could be seen to the first shot |
@@ -53,7 +53,7 @@ In a match between two teams, pick below the check box whose view you want to se
 | Handcuffs, nobody looked | The time from giving up to the handcuffs, and stretches of 3 seconds or more in between when nobody had the person in view |
 | Weapon lowered | Somebody was hit while their weapon was lowered or put away and they had not fired for 5 seconds. It is only told, not judged |
 | Surrendered, handcuffs, civilian | A shot or hit on somebody who had given up, was cuffed, or is a civilian (where the recording says so). A death only counts when the shooter fired within the second before it, which is the debrief's own rule: the game also lays a later death from older wounds at the shooter |
-| Answered, nobody answered | A death followed by the killer's death within 5 seconds, or not |
+| Answered, nobody answered | A death followed by the killer's death within 5 seconds, or not. Not said when the round ended sooner |
 
 In a match between two teams, being alone in a doorway is normal, so those lines stand under **What else happened** and not under **Worth a look**.
 
@@ -72,4 +72,5 @@ In a [session](multiplayer.md), one person's **debrief** is everybody's: each vi
 - A room counts as looked over once nine tenths of its floor were in somebody's view.
 - A door that stands ajar hides what is behind it, where the recording says how far it was open. Eyes are higher standing than crouching or lying, where the recording says so. Leaning round a corner is not counted.
 - Where a recording does not say when a door was opened, the door counts as open from when the first person walked through. If that would change a time to the first shot, no time is given.
+- Somebody who died counts as gone until the recording says they are back: a return, or health again. Where it says neither, they are gone until the round ends.
 - **How this is measured**, at the end of the panel, says what this recording had and lacked.

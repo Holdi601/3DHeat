@@ -177,6 +177,10 @@ describe('those who gave up', () => {
     expect(u.tone).toBe('look');
     expect(of(go(180, 12, [], 2), 'unguarded')[0].tone).toBe('fact');
     expect(of(go(0, 99), 'notCuffed')).toHaveLength(1);
+    // Gave up at 5, over at 12: no time to do it.
+    const short = input([{ side: 0, keys: stand([0, -1], 0) }, { side: 1, keys: him(99) }, { side: 1, keys: stand([3, -5], 180, S_CUFFED) }]);
+    short.rounds[0].t1 = 12;
+    expect(of(analyseTeam(short, room()), 'notCuffed')).toHaveLength(0);
   });
   it('hit with the weapon down: told once, as a fact, and not when he had just fired', () => {
     const down = stand([0, -4], 180).map((k) => ({ ...k, hold: HOLD.down }));

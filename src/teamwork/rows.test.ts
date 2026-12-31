@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ModelLevel } from '../render/level';
 import type { AttributeColumn, Dataset } from '../state/types';
+import { analyseTeam } from './analyse';
 import { momentsOf, rowsAt } from './client';
 import { cropLevel, joinShape } from './crop';
 import { inputOf } from './input';
@@ -188,6 +189,43 @@ describe('the rows of a mission', () => {
   });
 });
 
+describe('who comes back after a death', () => {
+  /** Bob dies at 3; what the table says of his return at 8 is `how`. Ann dies beside him at 20. */
+  const states = (how: Partial<Row>, health: boolean, kill = 'death') => {
+    const at: (Row & { hp?: number })[] = [];
+    for (let t = 0; t <= 30; t += 0.5) {
+      at.push({ t, who: 'Ann', x: 0 }, { t, who: 'Sus', kind: 'suspect', x: 20 });
+      if (t < 3 || t >= 8 || health) at.push({ t, who: 'Bob', x: 4, hp: t >= 3 && t < 8 ? 0 : 1 });
+    }
+    if (kill === 'death') at.push({ t: 3, who: 'Bob', event: 'death', target: 'Sus', x: 4, hp: 0 }, { t: 20, who: 'Ann', event: 'death', target: 'Sus', x: 0, hp: 0 });
+    else at.push({ t: 3, who: 'Sus', kind: 'suspect', event: 'kill', target: 'Bob', x: 20 }, { t: 20, who: 'Sus', kind: 'suspect', event: 'kill', target: 'Ann', x: 20 });
+    if (how.event) at.push({ t: 8, who: 'Bob', x: 4, ...how });
+    at.sort((a, b) => a.t - b.t);
+    const d = table(at);
+    if (health) (d.attrs as unknown[]).push({ name: 'health', kind: 'number', data: Float32Array.from(at, (r) => r.hp ?? 1), min: 0, max: 1 });
+    const { input } = inputOf(run(readRows(d, -1))!);
+    const tr = input.tracks[0].find((x) => input.people[x.person].name === 'Bob')!;
+    const down = [...tr.t].filter((_, i) => tr.state[i] & S_DOWN);
+    return { down, untraded: analyseTeam(input, null).findings.filter((f) => f.kind === 'untraded' && input.people[f.people[0]].name === 'Ann').length };
+  };
+  it('is up again from the row that says so: a return, or health', () => {
+    const spawned = states({ event: 'respawn' }, false);
+    expect(spawned.down.filter((t) => t >= 8)).toEqual([]);
+    expect(spawned.untraded).toBe(1);
+    const healed = states({}, true);
+    expect(healed.down).toEqual([3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5]);
+    expect(healed.untraded).toBe(1);
+    // A table of kills by the shooter, with returns.
+    expect(states({ event: 'spawn' }, false, 'kill').down.filter((t) => t >= 8)).toEqual([]);
+  });
+  it('stays down where nothing says anybody comes back', () => {
+    const { down, untraded } = states({}, false, 'kill');
+    expect(down[0]).toBe(8);
+    expect(down[down.length - 1]).toBe(30);
+    expect(untraded).toBe(0);
+  });
+});
+
 it('sides that swap at half-time make two teams of the same people, a round each', () => {
   const n = 8;
   const rows: Rows = {
@@ -209,6 +247,7 @@ it('sides that swap at half-time make two teams of the same people, a round each
     names: ['A', 'B'],
     sides: [{ name: 'CT', word: null }, { name: 'T', word: null }],
     doorNames: [],
+    back: [],
     rounds: [{ id: 0, label: '1', t0: 0, t1: 40 }, { id: 1, label: '2', t0: 40, t1: 90 }],
     sessionOf: [0, 1],
     hasStates: false,

@@ -4,6 +4,8 @@
  */
 
 import type { SliceJob } from '../data/slices';
+import { deathsSteps, inMatch, REVIVE_EVENT } from '../data/deaths';
+import { matchOfRow } from '../data/matchRows';
 import { gameUnitsPerMetreOf } from '../data/worldUnits';
 import { CROUCH_COLUMNS, CUFFED_COLUMNS, DOWN_COLUMNS, PRONE_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
 import { mayHaveRounds, roundPlanSteps } from '../match/roundInfo';
@@ -22,7 +24,7 @@ const LOOK = 1 << 8;
 const STEP_MS = 3;
 
 /** An event's name as this debrief's kind; null for one it has no use for. `death` and `hurt` are told by who suffered. */
-export function kindOfEvent(name: string): EventKind | 'position' | 'death' | 'hurt' | 'doorState' | null {
+export function kindOfEvent(name: string): EventKind | 'position' | 'death' | 'hurt' | 'doorState' | 'back' | null {
   const n = name.trim().toLowerCase();
   if (!n || /^(position|pos|sample|move|movement|tick|state)$/.test(n)) return 'position';
   if (/^(shot|shoot|fire|fired|weapon_?fire|gun_?shot|shot_?fired)$/.test(n)) return 'shot';
@@ -35,6 +37,7 @@ export function kindOfEvent(name: string): EventKind | 'position' | 'death' | 'h
   if (/^door_?open(ed)?$/.test(n)) return 'doorOpen';
   if (/^door_?close(d)?$/.test(n)) return 'doorClose';
   if (/^door_?state$/.test(n)) return 'doorState';
+  if (REVIVE_EVENT.test(n)) return 'back';
   return null;
 }
 
@@ -71,12 +74,14 @@ export interface Rows {
   rounds: Round[];
   /** Per round its session in the data, -1 without sessions. */
   sessionOf: number[];
+  /** Who was alive again after a death, and when (`data/deaths.ts`): the round's number, the person, the time. */
+  back: [number, number, number][];
   hasStates: boolean;
   hasHold: boolean;
   /** World units a metre, to draw by. */
   upm: number;
 }
-export const KINDS = ['position', 'shot', 'hit', 'kill', 'down', 'doorOpen', 'doorClose', 'surrender', 'death', 'hurt', 'doorState', 'cuff'] as const;
+export const KINDS = ['position', 'shot', 'hit', 'kill', 'down', 'doorOpen', 'doorClose', 'surrender', 'death', 'hurt', 'doorState', 'cuff', 'back'] as const;
 /** A door's leaf turned further than this stands open, degrees (either way). */
 const AJAR = 1;
 
@@ -92,7 +97,7 @@ const DOORS = new Set<string>(['doorOpen', 'doorClose', 'doorState']);
 const eventColumn = (d: Dataset) => category(d, ['event']);
 
 /** Columns that may still be in the files: read before `readRows`. */
-export const teamColumns = (): string[] => ['event', 'target', 'other', 'object', 'health', 'kind', 'ai', 'round', 'doorAngle', 'missKind', 'stance', 'crouch', 'prone'];
+export const teamColumns = (): string[] => ['event', 'target', 'other', 'object', 'health', 'kind', 'ai', 'round', 'doorAngle', 'missKind', 'stance', 'crouch', 'prone', 'alive', 'isAlive', 'is_alive'];
 
 /** A shooter on foot: people with views and fights, in rounds or with recorded weapon holds or states. */
 export function teamDataThere(d: Dataset | null): boolean {
@@ -114,6 +119,7 @@ export function* readRows(d: Dataset, session: number): SliceJob<Rows | null> {
   const ids = d.personId;
   if (!time || !ids) return null;
   const plan = yield* roundPlanSteps(d);
+  const deaths = yield* deathsSteps(d);
   const sid = d.sessionId;
   const rounds: Round[] = [];
   const sessionOf: number[] = [];
@@ -235,10 +241,18 @@ export function* readRows(d: Dataset, session: number): SliceJob<Rows | null> {
     doorNames,
     rounds,
     sessionOf,
+    back: [],
     hasStates: surrendered.length + cuffed.length > 0,
     hasHold: !!sc?.weapon,
     upm,
   };
+  // One match is read, and a player may have died in others too.
+  const match = n ? matchOfRow(d, pick[0]) : 0;
+  for (let q = 0; q + 1 < deaths.start.length; q++)
+    for (let k = deaths.start[q]; k < deaths.start[q + 1]; k++) {
+      const t = deaths.to[k];
+      if (Number.isFinite(t) && inMatch(deaths, k, match)) for (const x of rounds) if (deaths.from[k] >= x.t0 && t <= x.t1) out.back.push([x.id, q, t]);
+    }
   const { px, py, pz, yaw, pitch, teamId } = d;
   for (let k = 0; k < n; k++) {
     if (k % LOOK === LOOK - 1 && performance.now() - since > STEP_MS) {

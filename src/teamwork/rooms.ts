@@ -26,6 +26,8 @@ const APART = 10;
 const APART_FOR = 10;
 /** Somebody who gave up and is not in handcuffs, looked at by nobody for this long, s. */
 const UNGUARDED = 3;
+/** Never in handcuffs is said where there was this long to put them on before the round or the recording ended, s. */
+const TIME_TO_CUFF = 10;
 
 export interface RoomsIn {
   inp: TeamInput;
@@ -268,7 +270,7 @@ export function roomsOf(x: RoomsIn): RoomLog[] {
           return eye ? [{ kind: 'line', a: eye, b: lift(posAt(him, t) ?? spot, 1.2 - feet), tone: 'good' }] : [];
         };
         if (cuffed >= 0) add('cuffed', 'fact', round.id, cuffed, side, [by >= 0 ? by : near?.p ?? him.person, him.person], spot, { t0: gave, facts: { ...facts, sure: by >= 0 ? 1 : 0 }, marks: line(by >= 0 ? by : near?.p ?? -1, cuffed), weight: 1 });
-        else if (cuffs) add('notCuffed', 'look', round.id, gave, side, [near?.p ?? him.person, him.person], spot, { t1: end, facts, weight: facts.civilian ? 2 : 4 });
+        else if (cuffs && end - gave >= TIME_TO_CUFF) add('notCuffed', 'look', round.id, gave, side, [near?.p ?? him.person, him.person], spot, { t1: end, facts, weight: facts.civilian ? 2 : 4 });
         if (sight.index && best[1] - best[0] >= UNGUARDED && !(cuffed < 0 && !cuffs))
           add('unguarded', facts.civilian ? 'fact' : 'look', round.id, best[0], side, [near?.p ?? him.person, him.person], posAt(him, best[0]) ?? spot, { t1: best[1], facts: { ...facts, gone: best[1] - best[0], after: best[0] - gave }, weight: 2 + Math.min(3, (best[1] - best[0]) / 5) });
       }

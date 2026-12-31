@@ -94,6 +94,16 @@ describe('room entry', () => {
     expect(of(joined, 'entry')).toHaveLength(0);
   });
 
+  it('a round that ends soon after says nothing of the seconds it did not have', () => {
+    const ends = (t1: number) => analyseTeam(input([{ side: 0, keys: walkIn(3, [-3, -2], -60) }, { side: 0, keys: stand([2, 4], 0) }], [], { rounds: [{ id: 0, label: 'm', t0: 0, t1 }] }), room());
+    const open = (t1: number) => of(ends(t1), 'openAngle').map((f) => f.facts.open);
+    expect(of(ends(9), 'alone')).toHaveLength(0);
+    expect(of(ends(12), 'alone')).toHaveLength(1);
+    expect(of(ends(4), 'entry')).toHaveLength(1);
+    expect([open(4), open(9), open(14)]).toEqual([[], [-2], [-1]]);
+    expect(of(ends(9), 'openAngle')[0].t1).toBeLessThanOrEqual(9);
+  });
+
   it('a room the team was in before is no entry, coming out of one is none either', () => {
     const inOut: Key[] = [...walkIn(3, [0, -3], 0).slice(0, 5), { t: 8, at: [0, -3], look: 180 }, { t: 12, at: [0, 3], look: 0 }, { t: 14, at: [0, 3], look: 0 }, { t: 18, at: [0, -3], look: 0 }, { t: 20, at: [0, -3], look: 0 }];
     const r = analyseTeam(input([{ side: 0, keys: inOut }]), room());
@@ -206,6 +216,11 @@ describe('trades', () => {
     const bad = analyseTeam(input(people, [one, { t: 11, kind: 'kill', by: 1, to: 2 }]), room());
     expect(of(bad, 'trade')).toHaveLength(0);
     expect(of(bad, 'untraded')[0].facts.near).toBeCloseTo(Math.hypot(1, 2), 1);
+  });
+  it('a round that ends before the five seconds are over had no time for an answer', () => {
+    const ends = (t1: number) => of(analyseTeam(input(people, [{ t: 5, kind: 'kill', by: 2, to: 0 }], { rounds: [{ id: 0, label: 'm', t0: 0, t1 }] }), room()), 'untraded');
+    expect(ends(6)).toHaveLength(0);
+    expect(ends(10)).toHaveLength(1);
   });
 });
 

@@ -1,5 +1,6 @@
 /** The rows read (`read.ts`) as people, tracks and events by round (`types.ts`). Runs in the worker. Pure. */
 
+import { SETTLE } from '../data/deaths';
 import { KINDS, type Rows } from './read';
 import { S_DOWN, type EventKind, type Person, type TeamEvent, type TeamInput, type Track } from './types';
 
@@ -103,6 +104,17 @@ export function inputOf(r: Rows): TeamRows {
     else if ((had.by < 0 || had.by === had.to) && e.by >= 0) had.by = e.by;
   }
 
+  const back = new Map<string, number[]>();
+  const returned = (round: number, person: number, t: number) => {
+    const k = `${round}|${person}`;
+    const l = back.get(k);
+    if (l) l.push(t);
+    else back.set(k, [t]);
+  };
+  // To the clock of the rows (32 bits): the row that says so is the first one alive.
+  for (const [round, person, t] of r.back) returned(round, person, Math.fround(t));
+  for (let i = 0; i < r.n; i++) if (r.kind[i] === K.back) returned(r.round[i], r.person[i], r.t[i]);
+
   const tracks: Track[][] = r.rounds.map(() => []);
   const lists = new Map<string, number[]>();
   for (let i = 0; i < r.n; i++) {
@@ -120,14 +132,16 @@ export function inputOf(r: Rows): TeamRows {
     const n = l.length;
     if (n < 2) continue;
     const me = at(round, person);
-    const died = kept.find((e) => e.kind === 'kill' && e.round === round && e.to === me)?.t ?? Infinity;
+    // Down from a death until the data says they are back; where it never does, to the end of the round.
+    const returns = back.get(k)?.sort((a, b) => a - b) ?? [];
+    const gone = kept.flatMap((e) => (e.kind === 'kill' && e.round === round && e.to === me ? [[e.t, returns.find((t) => t > e.t + SETTLE) ?? Infinity]] : []));
     const tr: Track = { person: me, t: new Float32Array(n), p: new Float32Array(n * 3), yaw: new Float32Array(n), pitch: new Float32Array(n), state: new Uint8Array(n), hold: new Uint8Array(n) };
     l.forEach((i, q) => {
       tr.t[q] = r.t[i];
       tr.p.set(r.p.subarray(i * 3, i * 3 + 3), q * 3);
       tr.yaw[q] = r.yaw[i];
       tr.pitch[q] = r.pitch[i];
-      tr.state[q] = r.state[i] | (r.t[i] >= died ? S_DOWN : 0);
+      tr.state[q] = r.state[i] | (gone.some(([from, to]) => r.t[i] >= from && r.t[i] < to) ? S_DOWN : 0);
       tr.hold[q] = r.hold[i];
     });
     tracks[round].push(tr);

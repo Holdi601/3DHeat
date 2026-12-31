@@ -10,6 +10,8 @@ import { fanOf, inFan, RAYS } from './watch';
 
 /** How long after the first through the door the angles are watched, s, and how long a look must last. */
 export const WATCH = 2;
+/** How long after the first through the door it is followed whether somebody looked there after all, s. */
+export const LOOKED = 10;
 const LOOK_FOR = 0.2;
 const TICK = 0.1;
 /** The fan: 95 deg to each side in steps of 5, 12 m deep in steps of 1.5. */
@@ -129,7 +131,7 @@ export function coverOf(sight: Sight, d: Door, dir: 1 | -1, t0: number, round: n
   }
   if (open.length) {
     // How long it stayed open: on past the first two seconds, half a second at a time.
-    for (let t = t0 + WATCH; t <= t0 + 10; t += 0.25) look(t, false);
+    for (let t = t0 + WATCH; t <= t0 + LOOKED; t += 0.25) look(t, false);
     for (const o of open) {
       const ts: number[] = [];
       bins.forEach((b, i) => b.a >= o.from && b.a <= o.to && first[i].forEach((x) => ts.push(x)));

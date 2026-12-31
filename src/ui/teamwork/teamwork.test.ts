@@ -60,6 +60,10 @@ describe('what the debrief says', () => {
   it('names the order, the way each went and who stood in the open angle', () => {
     expect(sayFinding(done, f('entry', { ways: 'left,right,straight', span: 2 }))).toMatch(/Ann \(left\).*Ben \(right\).*Cid \(straight on\)/);
     expect(sayFinding(done, f('openAngle', { where: 'right', depth: 4, open: 3, inside: 1, foe: 2 }))).toMatch(/to the right.*Cid was standing there.*after 3/);
+    // The round was over before ten seconds were: nothing is said of them.
+    const [ten, over] = [-1, -2].map((open) => sayFinding(done, f('openAngle', { where: 'right', depth: 4, open, inside: 0 })));
+    expect(ten).toContain('Nobody looked there for 10 s.');
+    expect(over).toBe(ten.replace(' Nobody looked there for 10 s.', ''));
   });
 
   it('gives the folded numbers their words and units', () => {
