@@ -3,7 +3,7 @@ import type { AttributeColumn, Dataset } from '../state/types';
 import type { Clip } from './clips';
 import { clipIndex } from './clips';
 import { POSE_WORDS } from './clipFigure';
-import { personState, PeopleClips, PersonPoser, styleSet, WAYS, type PersonSkeleton, type PersonState } from './peoplePose';
+import { overWeight, personState, PeopleClips, PersonPoser, styleSet, WAYS, type PersonSkeleton, type PersonState } from './peoplePose';
 import { Changes, peopleTrackSteps, styleColumns, TWIST, type PeopleTrack } from './peopleTrack';
 import { postureColumns, trackSteps, type PathRows } from './personMotion';
 import { LIVE_ROWS, LivePoses, POSE_ROWS, PoseStore } from './poseStore';
@@ -420,5 +420,17 @@ describe('the finished poses of people in the pose texture', () => {
     s.uploader(false);
     s.uploader(true);
     expect([...s.next()].reduce((x, y) => x + y.rows, 0)).toBe(LIVE_ROWS);
+  });
+});
+
+describe('a clip laid over: how much shows', () => {
+  it('a long clip (an arrest, 5.3 s) is in full a quarter second after it starts, a short one in a sixth', () => {
+    expect(overWeight(0, 5.33)).toBe(0);
+    expect(overWeight(0.35 / 5.33, 5.33)).toBe(1);
+    expect(overWeight(0.1 / 5.33, 5.33)).toBeGreaterThan(0.1);
+    expect(overWeight(1, 5.33)).toBe(0);
+    expect(overWeight(0.5, 0.6)).toBe(1);
+    expect(overWeight(0.05, 0.6)).toBeLessThan(1);
+    expect(overWeight(0.05, 0.6)).toBeGreaterThan(0);
   });
 });

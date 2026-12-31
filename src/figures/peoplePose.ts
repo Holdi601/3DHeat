@@ -17,6 +17,15 @@ import { halfway, planted } from './footPlant';
 import { POSE_WORDS } from './clipFigure';
 import { halfBits } from './modelSkin';
 
+/** How much of a clip laid over shows `at` (0 to 1) into its `seconds`: in and out over a quarter second, a sixth of a
+ * short clip. A long one (an arrest, 5 s) shows from its start, not only after a sixth of it. */
+export const OVER_FADE_S = 0.25;
+export function overWeight(at: number, seconds: number): number {
+  const f = Math.max(1e-3, Math.min(OVER_FADE_S, seconds / 6));
+  const t = at * seconds;
+  return smooth(t / f) * smooth((seconds - t) / f);
+}
+
 /** The eight ways to go, an eighth turn apart, clockwise from ahead. */
 export const WAYS = ['f', 'fr', 'r', 'br', 'b', 'bl', 'l', 'fl'] as const;
 /** What the hands hold. */
@@ -654,7 +663,7 @@ export class PersonPoser {
       else turned = this.off;
       if (s.over) {
         const c = this.clips.get(s.over);
-        const w = c ? smooth(6 * s.overAt) * smooth(6 * (1 - s.overAt)) : 0;
+        const w = c ? overWeight(s.overAt, c.seconds) : 0;
         if (c && w > 0) {
           q2.fill(0);
           p2.fill(0);
