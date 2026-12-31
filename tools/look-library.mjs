@@ -115,13 +115,19 @@ try {
   const withThumb = folded.items.filter((i) => i.thumb).slice(0, 40);
   for (const i of withThumb) bytes += (await (await fetch(`${API}/thumb/${status.thumbToken}/${i.id}`)).arrayBuffer()).byteLength;
   const mean = withThumb.length ? bytes / withThumb.length : 0;
-  check('a picture is small on disk (under 60 KB on average)', withThumb.length > 0 && mean < 60_000, `${(mean / 1000).toFixed(1)} KB over ${withThumb.length}`);
+  check('a picture is small on disk (under 30 KB on average)', withThumb.length > 0 && mean < 30_000, `${(mean / 1000).toFixed(1)} KB over ${withThumb.length}`);
 
   // The page built before the graphics card is asked for.
   const APP = `http://127.0.0.1:${APP_PORT}/`;
   await until('the dev server answers', async () => (await fetch(APP)).ok, 180_000);
   await fetch(`${APP}src/library/LibraryView.tsx`).catch(() => {});
 
+  if (process.env.LOOK_NO_BROWSER) {
+    // The catalogue's part alone (no graphics card needed).
+    failed = results.filter((r) => !r.ok).length;
+    console.log(`\n${results.length - failed}/${results.length} passed (without the window)`);
+    throw new Error('stopped before the window (LOOK_NO_BROWSER)');
+  }
   if (LOCK) {
     const ok = await until(
       'the graphics card is free',
@@ -198,7 +204,7 @@ try {
   failed = results.filter((r) => !r.ok).length;
   console.log(`\n${results.length - failed}/${results.length} passed; pictures in ${SHOTS}`);
 } catch (e) {
-  console.log(`FAIL ${e.message}`);
+  console.log(`${process.env.LOOK_NO_BROWSER ? 'NOTE' : 'FAIL'} ${e.message}`);
 } finally {
   api.kill();
   vite.kill();

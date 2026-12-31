@@ -91,9 +91,11 @@ impl Canvas {
             let mut enc = png::Encoder::new(&mut out, W as u32, H as u32);
             enc.set_color(png::ColorType::Rgb);
             enc.set_depth(png::BitDepth::Eight);
-            enc.set_compression(png::Compression::Fast);
+            // Made once and kept for every match: small on disk counts for more than a few milliseconds here.
+            enc.set_compression(png::Compression::High);
             let mut wr = enc.write_header().expect("PNG header");
-            let raw: Vec<u8> = self.px.iter().flat_map(|p| p.map(|v| v.clamp(0.0, 255.0) as u8)).collect();
+            // 32 steps a channel: at this size the eye sees no difference, and the picture packs to about half.
+            let raw: Vec<u8> = self.px.iter().flat_map(|p| p.map(|v| (v.clamp(0.0, 255.0) as u8 & 0xf8) | 0x04)).collect();
             wr.write_image_data(&raw).expect("PNG data");
         }
         out
@@ -238,6 +240,37 @@ mod tests {
         let dec = png::Decoder::new(std::io::Cursor::new(&png));
         let r = dec.read_info().unwrap();
         assert_eq!((r.info().width, r.info().height), (W as u32, H as u32));
+    }
+
+    /// 10,000 matches keep 10,000 pictures: one over a busy map picture stays small.
+    #[test]
+    fn a_picture_is_small_on_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let map = dir.path().join("map.png");
+        // A made-up map picture with fine detail everywhere (the worst case for packing).
+        let (w, h) = (1024usize, 1024usize);
+        let mut seed = 7u32;
+        let mut noise = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 24) as f32
+        };
+        let rgb: Vec<u8> = (0..w * h).flat_map(|i| {
+            let (x, y) = ((i % w) as f32, (i / w) as f32);
+            let base = 90.0 + 60.0 * ((x / 37.0).sin() * (y / 53.0).cos());
+            let n = noise() * 0.12;
+            [(base + n) as u8, (base * 1.1 + n) as u8, (base * 0.8 + n) as u8]
+        }).collect();
+        {
+            let mut enc = png::Encoder::new(std::io::BufWriter::new(File::create(&map).unwrap()), w as u32, h as u32);
+            enc.set_color(png::ColorType::Rgb);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.write_header().unwrap().write_image_data(&rgb).unwrap();
+        }
+        let pts: Vec<[f32; 3]> = (0..3000).map(|i| [((i * 37) % 900) as f32 - 450.0, ((i * 91) % 700) as f32 - 350.0, 1.0 + (i % 9) as f32]).collect();
+        let png = render(&pts, Some((&map, [-500.0, -500.0, 500.0, 500.0]))).unwrap();
+        assert!(png.len() < 40_000, "{} bytes", png.len());
+        let alone = render(&[], Some((&map, [0.0; 4]))).unwrap();
+        assert!(alone.len() < 60_000, "{} bytes", alone.len());
     }
 
     #[test]
