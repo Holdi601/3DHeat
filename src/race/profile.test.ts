@@ -43,6 +43,17 @@ describe('car profile', () => {
     expect(said.driving.join(' ')).toMatch(/In Grip car.*"U" line.*in Power car.*"V" line/);
   });
 
+  it('does not call one of two much alike cars the weak one, nor tell them how to use a strength they lack', () => {
+    const one = measured(syntheticLap(GRIP, {}, 'a'));
+    const same = compareProfiles(one, { ...one }, 'Car A', 'Car B');
+    expect(same.driving).toEqual([]);
+    const hair = compareProfiles(one, { ...one, grip: one.grip * 1.01, pull: { ...one.pull, mid: one.pull.mid * 0.99 } }, 'Car A', 'Car B');
+    expect(hair.points).toEqual(same.points);
+    expect(hair.driving).toEqual([]);
+    const weak = compareProfiles(one, { ...one, grip: one.grip * 0.9, pull: { ...one.pull, mid: one.pull.mid * 0.9 } }, 'Car A', 'Car B');
+    expect(weak.driving.join(' ')).toMatch(/^Car B is down on both grip and pull/);
+  });
+
   it('counts a rear that had to be caught, and says so', () => {
     const stable = syntheticLap(GRIP, {}, 'stable');
     const loose = syntheticLap(GRIP, {}, 'loose');
