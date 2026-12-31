@@ -177,7 +177,7 @@ import { appendVolumeOverlay } from '../volumes/overlay';
 import { GL_VIEWS, MAX_VIEWS } from '../ranges/viewshedShaders';
 import { GL_VOLUMES, GPU_VOLUMES, packVolumes, type VolumeDraw } from '../volumes/gpu';
 import { volumeContourDraw } from './volumeContours';
-import { selectedVolume, useVolumeStore } from '../volumes/store';
+import { shownVolumes, useVolumeStore, volumeGlides } from '../volumes/store';
 import { volumeFilter } from '../volumes/volume';
 import { postDrawFor, tacticalLevel, tacticalLines, LOOK_TINT, type LookTrack, type TacticalLook } from './tacticalLook';
 import type { PostDraw } from './types';
@@ -5167,9 +5167,16 @@ export class Engine {
     const volGest = this.volumeGestures;
     let volumeSig = '';
     if (!raceTab && (vols.volumes.length > 0 || volGest.busy)) {
-      const sel = selectedVolume(vols);
+      // One someone else in the session moves glides there; what is counted and filtered goes by where it is already.
+      const gliding = volumeGlides.moving();
+      const drawn = shownVolumes();
+      if (gliding) {
+        this.volumeRev++;
+        this.invalidate(1);
+      }
+      const sel = drawn.find((v) => v.id === vols.selected) ?? null;
       const ov = appendVolumeOverlay(this.overlayBuf, overlayVertCount, {
-        volumes: vols.volumes,
+        volumes: drawn,
         selected: vols.selected,
         handles: sel && sel.visible ? volGest.handles(sel) : [],
         hover: volGest.hover,

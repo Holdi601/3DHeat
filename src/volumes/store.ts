@@ -15,6 +15,7 @@ import { useRaceStore } from '../state/raceStore';
 import type { Dataset } from '../state/types';
 import { mirroredGame, turnBounds } from '../data/frames';
 import { turnedVolume } from '../data/keptPlaces';
+import { Glides } from './glide';
 import { newVolumeId, VOLUME_COLORS, type Volume, type VolumeFilter, type VolumeShape } from './volume';
 
 export type DrawKind = 'box' | 'ngon' | 'polygon' | 'sphere' | 'cylinder';
@@ -193,6 +194,7 @@ export const useVolumeStore = create<VolumeState>((set, get) => {
       commit([...get().volumes, ...list], { selected: list[list.length - 1].id });
     },
     update: (id, patch, record = true) => {
+      volumeGlides.stop(id);
       const s = get();
       const volumes = s.volumes.map((v) => (v.id === id ? { ...v, ...patch, id } : v));
       if (record) commit(volumes);
@@ -308,4 +310,14 @@ export function drawFrom(kind: DrawKind): void {
 /** The selected volume, or null. */
 export function selectedVolume(s: Pick<VolumeState, 'volumes' | 'selected'>): Volume | null {
   return s.volumes.find((v) => v.id === s.selected) ?? null;
+}
+
+/** The areas someone else in the session moved, on their way to where they are now (`glide.ts`). */
+export const volumeGlides = new Glides<VolumeShape>();
+
+/** The areas as they are drawn now: those someone else moves gliding, not hopping. The store's own list when none is. */
+export function shownVolumes(): Volume[] {
+  const { volumes } = useVolumeStore.getState();
+  if (!volumeGlides.moving()) return volumes;
+  return volumes.map((v) => (volumeGlides.moving(v.id) ? { ...v, shape: volumeGlides.shown(v.id, v.shape) } : v));
 }

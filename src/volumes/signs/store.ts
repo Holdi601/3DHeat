@@ -12,6 +12,7 @@
 import { create } from 'zustand';
 import { useStore } from '../../state/store';
 import { applyCollectionOps, diffCollection, isDocBatch, newBatchId, registerSharedDoc, type DocBatch } from '../../state/sharedDocs';
+import { Glides } from '../glide';
 import { datasetKey, mirroredKey, readKept, useVolumeStore } from '../store';
 import { turnedSigns } from '../../data/keptPlaces';
 import { ALL, makeSign, parseSign, type Sign } from './sign';
@@ -112,11 +113,13 @@ export const useSignStore = create<SignState>((set, get) => {
       return sign;
     },
     update: (id, patch) => {
+      signGlides.stop(id);
       const s = get();
       if (!s.signs.some((x) => x.id === id)) return;
       commit(s.signs.map((x) => (x.id === id ? { ...x, ...patch, id } : x)));
     },
     preview: (id, patch) => {
+      signGlides.stop(id);
       const s = get();
       if (!dragBase) dragBase = s.signs;
       set({ signs: s.signs.map((x) => (x.id === id ? { ...x, ...patch, id } : x)) });
@@ -175,6 +178,13 @@ useVolumeStore.subscribe((v, prev) => {
   if (ed && ed.volumeId !== ALL && !v.volumes.some((x) => x.id === ed.volumeId)) useSignStore.getState().closeEditor();
 });
 
+/** The charts someone else in the session moved, on their way (`volumes/glide.ts`): where a sign stands and its size. */
+export type SignPlace = Pick<Sign, 'px' | 'offset' | 'yaw' | 'scale' | 'at'>;
+export const signGlides = new Glides<SignPlace>();
+const placeOf = ({ px, offset, yaw, scale, at }: Sign): SignPlace => ({ px, offset, yaw, scale, ...(at ? { at } : {}) });
+/** The sign as it is drawn now. */
+export const shownSign = (s: Sign): Sign => (signGlides.moving(s.id) ? { ...s, ...signGlides.shown(s.id, placeOf(s)) } : s);
+
 registerSharedDoc({
   key: SIGNS_DOC,
   colls: [COLL],
@@ -184,7 +194,12 @@ registerSharedDoc({
   set: (state) => {
     const list = (state as { signs?: unknown }).signs;
     const signs = Array.isArray(list) ? list.map(parseSign).filter((x): x is Sign => !!x) : [];
-    const ed = useSignStore.getState().editor;
+    const { editor: ed, signs: had } = useSignStore.getState();
+    for (const x of signs) {
+      const was = had.find((y) => y.id === x.id);
+      // From the place it stood at to another one of the same kind; the board folded or its chart changed is no move.
+      if (was && was.mode === x.mode && was.volumeId === x.volumeId) signGlides.note(x.id, placeOf(was), placeOf(x));
+    }
     useSignStore.setState({ signs, editor: ed && signs.some((x) => x.volumeId === ed.volumeId) ? ed : null });
   },
   empty: () => ({ signs: [] }),

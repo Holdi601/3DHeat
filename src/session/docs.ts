@@ -18,7 +18,7 @@ import { EMPTY_BOOK, readBook, type NotesBook } from '../notes/model';
 import { registerSharedDoc } from './shared';
 import { MARK_COLLS, emptyMarks, useMarks, type MarksState } from './marks';
 import { useTileHeatShare } from '../render/heatTiles/tileHeat';
-import { useVolumeStore } from '../volumes/store';
+import { useVolumeStore, volumeGlides } from '../volumes/store';
 import { parseVolume, type Volume } from '../volumes/volume';
 import { parseBookmarks, useBookmarkStore, type Bookmark } from '../ui/replay/bookmarks';
 
@@ -107,6 +107,10 @@ export function registerBuiltInDocs(): void {
       const list = (state as { volumes?: unknown }).volumes;
       const volumes = Array.isArray(list) ? list.map((v, i) => parseVolume(v, i)).filter((v): v is Volume => !!v) : [];
       const s = useVolumeStore.getState();
+      for (const v of volumes) {
+        const was = s.volumes.find((x) => x.id === v.id);
+        if (was) volumeGlides.note(v.id, was.shape, v.shape);
+      }
       useVolumeStore.setState({ volumes, selected: s.selected && volumes.some((v) => v.id === s.selected) ? s.selected : null });
     },
     empty: () => ({ volumes: [] }),

@@ -25,7 +25,7 @@ import { formatLength, formatLong } from '../../units/format';
 import { fromAltitude, longUnitMetres } from '../../units/units';
 import { VolumeGestures } from '../../volumes/gestures';
 import { drawVolumesOnMap, mapHost } from '../../volumes/mapDraw';
-import { useVolumeStore } from '../../volumes/store';
+import { shownVolumes, useVolumeStore } from '../../volumes/store';
 import { useWayBack } from '../shell/wayBack';
 
 interface Drawn {
@@ -427,7 +427,7 @@ export function TacticalMap() {
     const vol = useVolumeStore.getState();
     // A tool put down elsewhere (Esc on the view, the panel) drops a polygon half drawn here.
     if (!vol.drawing && gest.polygonPoints().length > 0) gest.cancel();
-    drawVolumesOnMap(g, vol.volumes, vol.selected, gest, (x, z) => toMap(v, w, h, x, z));
+    drawVolumesOnMap(g, shownVolumes(), vol.selected, gest, (x, z) => toMap(v, w, h, x, z));
 
     // ---- the marks (docs/marking-tools.md), on units moving with them
     drawMarksOnMap(g, engine, now, (x, z) => toMap(v, w, h, x, z));

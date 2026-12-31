@@ -23,11 +23,12 @@ import { readTheme } from '../../charts/palette';
 import { t, useLang } from '../../i18n';
 import type { Engine } from '../../render/engine';
 import { useStore } from '../../state/store';
-import { useVolumeStore } from '../../volumes/store';
+import type { Dataset } from '../../state/types';
+import { shownVolumes, useVolumeStore, volumeGlides } from '../../volumes/store';
 import { volumeBounds, type Vec3, type Volume } from '../../volumes/volume';
 import { noteSignMs, signClient, signTiming } from '../../volumes/signs/client';
 import { ALL, placeVolume, signAnchor, volumeWidth, SIGN_H, SIGN_HEAD, SIGN_W, type Sign } from '../../volumes/signs/sign';
-import { liveSigns, useSignStore } from '../../volumes/signs/store';
+import { liveSigns, shownSign, signGlides, useSignStore } from '../../volumes/signs/store';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFromScreen, labelsWanted } from '../../session/videoLabels';
 import { Icon } from '../shell/Icon';
@@ -173,6 +174,15 @@ function followPicked(placed: ReadonlyMap<string, unknown>, dirty: Set<string>, 
   });
 }
 
+/** What a sign stands at: its area, or for a chart of everything the place it was put; null without either. */
+function homeOf(s: Sign, volumes: readonly Volume[], dataset: Dataset | null, up: number): Home | null {
+  const v = s.volumeId === ALL ? (dataset ? placeVolume(s, dataset.bounds) : null) : volumes.find((x) => x.id === s.volumeId);
+  if (!v) return null;
+  const b = volumeBounds(v);
+  const at = signAnchor(v);
+  return { v, at, top: s.volumeId === ALL ? at : [(b.min[0] + b.max[0]) / 2, b.max[1], (b.min[2] + b.max[2]) / 2], up };
+}
+
 export function VolumeSigns() {
   const engine = useEngine();
   const lang = useLang();
@@ -216,9 +226,7 @@ export function VolumeSigns() {
       const key = s.volumeId === ALL ? s.id : v.id;
       const up = s.collapsed && s.mode === 'billboard' ? (plates.get(key) ?? 0) : 0;
       if (s.collapsed) plates.set(key, up + 1);
-      const b = volumeBounds(v);
-      const at = signAnchor(v);
-      out.set(s.id, { v, at, top: s.volumeId === ALL ? at : [(b.min[0] + b.max[0]) / 2, b.max[1], (b.min[2] + b.max[2]) / 2], up });
+      out.set(s.id, homeOf(s, volumes, dataset, up)!);
     }
     return out;
   }, [live, volumes, dataset]);
@@ -246,7 +254,7 @@ export function VolumeSigns() {
     // The buttons, at their corners.
     for (const v of shown) {
       const el = buttons.current.get(v.id);
-      const a = anchors.get(v.id);
+      const a = volumeGlides.moving(v.id) ? signAnchor({ ...v, shape: volumeGlides.shown(v.id, v.shape) }) : anchors.get(v.id);
       if (!el || !a) continue;
       const p = engine.project(a[0], a[1], a[2]);
       const tf = on(p) ? `translate(${p!.x.toFixed(1)}px, ${p!.y.toFixed(1)}px)` : 'none';
@@ -256,12 +264,16 @@ export function VolumeSigns() {
         if (tf !== 'none') el.style.transform = tf;
       }
     }
+    // What someone else in the session moves is drawn on its way there.
+    const onWay = volumeGlides.moving() || signGlides.moving() ? shownVolumes() : null;
     /** The plates placed this frame: one over another moves up, its pole longer. */
     const plates: number[] = [];
     // The signs: a billboard beside its corner, a board on its four corners.
-    for (const s of live) {
+    for (const now of live) {
+      const s = onWay ? shownSign(now) : now;
       const pl = placed.current.get(s.id);
-      const home = homes.get(s.id);
+      const rest = homes.get(s.id);
+      const home = onWay && rest ? (homeOf(s, onWay, dataset, rest.up) ?? rest) : rest;
       const line = leaders.current.get(s.id);
       if (!pl || !home) continue;
       const { v, at: a } = home;
