@@ -30,7 +30,7 @@ import type { Joint, Template } from './kit';
 import { shade } from './light';
 import type { SkinRef } from './skinLayout';
 import { TINT_TEAM, tintOf, washed } from './tint';
-import { bends, cutAcross, personArticulate, personTint, HELD_MARK, PERSON_KIND, rigMesh, STANCE_MARK } from './personRig';
+import { bends, cutAcross, personArticulate, personTint, HELD_MARK, PERSON_KIND, rigMesh, STANCE_MARK, standUp } from './personRig';
 import { wreckShade } from './wreck';
 import { mountKeys, partOfJoints, turretParts } from './mounts';
 
@@ -168,16 +168,18 @@ export function meshOf(t: Template): FigureMesh {
     data = x.data;
     laid = x.parts;
   }
+  // One made in a firing stance stands up first: the walk is for straight legs.
+  const rig = t.rig && !vpart ? standUp(data, count, t.rig) : t.rig;
   // A plain person's long faces are cut where the body bends.
-  if (t.rig && !vpart && !t.skin && count < 6000) {
+  if (rig && !vpart && !t.skin && count < 6000) {
     let low = Infinity;
     for (let v = 0; v < count; v++) low = Math.min(low, data[v * MESH_STRIDE + 1]);
-    data = cutAcross(data, count, bends(t.rig, low));
+    data = cutAcross(data, count, bends(rig, low));
     count = data.length / MESH_STRIDE;
   }
   markEdges(data, count);
   // A person: every vertex moves with its limb (`personRig.ts`).
-  const person = !!t.rig && rigMesh(data, count, t.rig);
+  const person = !!rig && rigMesh(data, count, rig);
   m = { id: nextId++, data, count, ...(t.skin ? { skin: t.skin } : {}), ...(laid ? { parts: laid } : {}), ...(gunPart ? { guns: true } : {}), ...(person ? { person } : {}) };
   meshes.set(t, m);
   return m;

@@ -76,7 +76,7 @@ They are label values and card values (**Weapon held**, **State**, **Side**), an
 ## Which figures move
 
 - **Built figures** (soldiers, operators, most heroes) and **game models** alike, on every graphics backend.
-- A game model with joints in its pack (`rig` in `model-pack.json`: Siege operators, Arma 3 soldiers, Counter-Strike agents and Dota 2 heroes written by the current readers) bends at its own joints. A model without them gets joints from its own shape: feet, legs, body and arms are found in the mesh, and arms held out in a T or A are lowered.
+- A game model with joints in its pack (`rig` in `model-pack.json`: Siege operators, Arma 3 soldiers, Counter-Strike agents and Dota 2 heroes written by the current readers) bends at its own joints. A model without them gets joints from its own shape: feet, legs, body and arms are found in the mesh, and arms held out in a T or A are lowered. A model made in a firing stance (Arma's, Reforger's and Battlefield's soldiers) stands up first: its legs are laid straight under the hips, as the walk needs them. A person of a pack that came without joints takes those the others of the pack share, where their feet stand alike.
 - Figures that do not stand on two legs - riders, serpents, beasts, robes to the floor, a pilot under a parachute - glide along as they are.
 
 ## The movement

@@ -629,6 +629,118 @@ export function cutAcross(data: Float32Array, count: number, ys: readonly number
   return out;
 }
 
+/** From this lean of a thigh or shin on a model stands with bent legs (radians); beyond the second it kneels or sits. */
+const BENT = (15 * Math.PI) / 180;
+const KNEELS = (75 * Math.PI) / 180;
+
+/**
+ * Stands a model up that was made in a crouch or a firing stance (Arma's, Reforger's and Battlefield's soldiers): the
+ * walk (`legAt`) turns legs that hang straight down from the hips. Each leg is laid straight under its hip, the feet
+ * kept flat, and the whole figure raised by what the legs got longer. `data` is changed in place; returns the rig of
+ * the model as it stands then (`rig` itself, and `data` untouched, where the legs are straight, not known or far too
+ * bent).
+ */
+export function standUp(data: Float32Array, count: number, rig: PersonRig): PersonRig {
+  const p = rig.points;
+  if (rig.found || !p.ankle_l || !p.ankle_r || !p.hip_l || !p.hip_r || !p.knee_l || !p.knee_r || !p.neck) return rig;
+  const lean = (a: Vec3, b: Vec3) => Math.atan2(Math.abs(b[0] - a[0]), a[1] - b[1]);
+  const most = Math.max(lean(p.hip_l, p.knee_l), lean(p.hip_r, p.knee_r), lean(p.knee_l, p.ankle_l), lean(p.knee_r, p.ankle_r));
+  if (!(most > BENT) || most > KNEELS) return rig;
+  let minY = Infinity;
+  for (let v = 0; v < count; v++) minY = Math.min(minY, data[v * MESH_STRIDE + 1]);
+  const tall = Math.max(0.3, (p.neck[1] - minY) / 0.85);
+  const pelvis = p.pelvis ?? mul(add(p.hip_l, p.hip_r), 0.5);
+  const legs = ([['l', p.hip_l, p.knee_l, p.ankle_l], ['r', p.hip_r, p.knee_r, p.ankle_r]] as const).map(([side, hip, knee, ankle]) => ({ side, hip, knee, ankle, long: len(sub(knee, hip)) + len(sub(ankle, knee)) }));
+  const low = Math.min(p.ankle_l[1], p.ankle_r[1]);
+  // Both feet flat on one ground, as far under the hips as the legs reach.
+  const base = (p.hip_l[1] + p.hip_r[1] - legs[0].long - legs[1].long) / 2;
+  const rise = low - base;
+  if (!(rise > 0) || rise > 0.4 * (low - minY + legs[0].long)) return rig;
+  const made = legs.map((g) => {
+    const y = base + (g.ankle[1] - low);
+    const k = len(sub(g.knee, g.hip)) / g.long;
+    const ankle: Vec3 = [g.hip[0], y, g.hip[2]];
+    const knee: Vec3 = [g.hip[0], g.hip[1] + (y - g.hip[1]) * k, g.hip[2]];
+    return { ...g, newKnee: knee, newAnkle: ankle, thigh: toDown(sub(g.knee, g.hip)), shin: toDown(sub(g.ankle, g.knee)) };
+  });
+  // Nearest to what: a leg's two bones, the body or an arm.
+  const rest: Segment[] = [{ a: pelvis, b: p.neck, limb: 0, part: 'torso', P: pelvis, Q: p.neck }];
+  const arms: Segment[] = [];
+  for (const s of ['l', 'r'] as const) {
+    const [sh, el, wr] = [p[`shoulder_${s}`], p[`elbow_${s}`], p[`wrist_${s}`]];
+    if (sh && el && wr) arms.push({ a: sh, b: el, limb: 0, part: 'upperarm', P: sh, Q: el }, { a: el, b: add(wr, mul(sub(wr, el), 0.45)), limb: 0, part: 'forearm', P: sh, Q: el });
+  }
+  const mids = p.shoulder_l && p.shoulder_r ? mul(add(p.shoulder_l, p.shoulder_r), 0.5) : p.neck;
+  const pieces = piecesOf(data, count, tall);
+  const still = groundPieces(data, count, pieces, minY, tall);
+  const held = rig.armed ? heldPieces(data, count, pieces, [...rest, ...arms], p, tall, pelvis, p.neck, mids) : null;
+  const q: Vec3 = [0, 0, 0];
+  for (let v = 0; v < count; v++) {
+    const o = v * MESH_STRIDE;
+    for (let i = 0; i < 3; i++) q[i] = data[o + i];
+    // A stand under the feet stays; a buckle or lace of a leg set far out goes with it.
+    if (still[v] && !made.some((g) => Math.min(along(q, { a: g.hip, b: g.knee } as Segment).d, along(q, { a: g.knee, b: g.ankle } as Segment).d) < 0.08 * tall)) continue;
+    let y = q[1];
+    if (data[o + 21] !== HELD_MARK && !held?.[v]) {
+      let best: (typeof made)[number] | null = null;
+      let near = Math.min(...rest.map((s) => along(q, s).d));
+      for (const s of arms) {
+        const d = along(q, s).d;
+        if (d < 0.045 * tall) near = Math.min(near, d);
+      }
+      let hipW = 1;
+      let kneeW = 0;
+      for (const g of made) {
+        const t = along(q, { a: g.hip, b: g.knee } as Segment);
+        const s = along(q, { a: g.knee, b: g.ankle } as Segment);
+        const down = q[1] < g.ankle[1] ? Math.min(s.d, Math.hypot(q[0] - g.ankle[0], q[2] - g.ankle[2])) : s.d;
+        if (Math.min(t.d, down) >= near) continue;
+        near = Math.min(t.d, down);
+        best = g;
+        const thigh = t.d <= down;
+        hipW = thigh ? smooth(-0.3, 0.12, t.t) : 1;
+        kneeW = thigh ? 0.5 * smooth(0.8, 1.2, t.t) : 0.5 + 0.5 * smooth(-0.2, 0.2, s.t);
+      }
+      if (best) {
+        const g = best;
+        const footW = smooth(0.8, 1.05, along(q, { a: g.knee, b: g.ankle } as Segment).t);
+        const a = add(g.hip, turnBy(g.thigh, sub(q, g.hip)));
+        const b = add(g.newKnee, turnBy(g.shin, sub(q, g.knee)));
+        const c = add(g.newAnkle, sub(q, g.ankle));
+        const n: Vec3 = [data[o + 7], data[o + 8], data[o + 9]];
+        const na = turnBy(g.thigh, n);
+        const nb = turnBy(g.shin, n);
+        const [wa, wb, wc] = [hipW * (1 - kneeW), hipW * kneeW * (1 - footW), hipW * kneeW * footW];
+        const r = [0, 1, 2].map((i) => n[i] * (1 - hipW + wc) + na[i] * wa + nb[i] * wb);
+        const l = Math.hypot(r[0], r[1], r[2]) || 1;
+        for (let i = 0; i < 3; i++) {
+          data[o + i] = q[i] * (1 - hipW) + a[i] * wa + b[i] * wb + c[i] * wc;
+          data[o + 7 + i] = r[i] / l;
+        }
+        y = data[o + 1];
+      }
+    }
+    data[o + 1] = y + rise;
+  }
+  const points: PersonRig['points'] = {};
+  for (const n of NAMES) if (p[n]) points[n] = [p[n]![0], p[n]![1] + rise, p[n]![2]];
+  for (const g of made) {
+    points[`knee_${g.side}`] = [g.newKnee[0], g.newKnee[1] + rise, g.newKnee[2]];
+    points[`ankle_${g.side}`] = [g.newAnkle[0], g.newAnkle[1] + rise, g.newAnkle[2]];
+  }
+  return { ...rig, points };
+}
+
+/** The shortest turn that takes the direction `d` straight down: its axis and angle (`turnBy`). */
+function toDown(d: Vec3): { k: Vec3; a: number } {
+  const l = len(d) || 1;
+  // d x (0, -1, 0).
+  const k: Vec3 = [d[2], 0, -d[0]];
+  const s = Math.hypot(k[0], k[2]);
+  return s < 1e-6 * l ? { k: [1, 0, 0], a: 0 } : { k: [k[0] / s, 0, k[2] / s], a: Math.atan2(s, -d[1]) };
+}
+const turnBy = (r: { k: Vec3; a: number }, v: Vec3): Vec3 => (r.a ? rotate(v, r.k, r.a) : v);
+
 /** The heights a rig's legs and waist bend at, for `cutAcross`. */
 export function bends(rig: PersonRig, minY: number): number[] {
   const p = rig.points;
@@ -1179,9 +1291,9 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
   const R = pace.R;
   const fl = legAt(phase, pace);
   const fr = legAt(phase + 0.5 - Math.floor(phase + 0.5), pace);
-  // In the air one knee up, the other leg behind; crouched and still one foot before the other.
+  // In the air one knee up, the other leg behind; still, and more so crouched, one foot before the other.
   const air = st.air * up * alive;
-  const set = 0.2 * L * crouch * (1 - Math.min(1, vn / 0.5)) * (1 - air);
+  const set = 0.2 * L * Math.max(crouch, 0.35 * up) * (1 - Math.min(1, vn / 0.5)) * (1 - air);
   fl[0] = mix(fl[0], 0.12 * L, air) + set;
   fl[1] = mix(fl[1], 0.3 * L, air);
   fl[2] = mix(fl[2], L, air);
@@ -1249,7 +1361,8 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     // The legs the way they walk.
     rotY(out, P0, P2, st.legs * up * alive, wP, point);
   } else if (limb === LIMB.armL || limb === LIMB.armR) {
-    const xo = limb === LIMB.armL ? fr[0] : fl[0];
+    // With the other side's leg, not with feet that only stand apart.
+    const xo = limb === LIMB.armL ? fr[0] + set : fl[0] - set;
     let elbow = 0.12 + 0.9 * run * up + 0.5 * lie;
     let shoulder = 0.9 * Math.atan2(xo, L) * (1 - 0.5 * crouch) + 0.6 * air + (st.supine ? 0.3 : 2.4) * lie;
     // Hands up (standing or kneeling; lying they are out before the head already), or bound behind the back.
@@ -1341,13 +1454,16 @@ export function personTint(tw: number, B: number, own = false): number {
 const NOT_STANDING = /-(crouch|prone|supine)(-|@|$)|parachut/i;
 
 /** Model pack units' rigs by figure name (`<figure>@model:<game>:<unit>`), from the packs' index. */
+const lentRigs = new Map<string, PersonRig>();
 const packRigs = new Map<string, PersonRig>();
 
 /** Figures of people posed with no joints -> the figure of the same pack drawn in their place while they walk. */
 const packMoving = new Map<string, string>();
 
 /** The packs' rigs and `movingAs`, replaced whole (`figurepack.ts` installs the index on the page and in the pack worker). */
-export function setPackRigs(rigs: Map<string, PersonRig>, moving?: Map<string, string>): void {
+export function setPackRigs(rigs: Map<string, PersonRig>, moving?: Map<string, string>, lent?: Map<string, PersonRig>): void {
+  lentRigs.clear();
+  for (const [n, r] of lent ?? []) lentRigs.set(n, r);
   packRigs.clear();
   for (const [k, v] of rigs) packRigs.set(k, v);
   packMoving.clear();
@@ -1357,6 +1473,40 @@ export function setPackRigs(rigs: Map<string, PersonRig>, moving?: Map<string, s
 /** The figure a person's figure is drawn as while on the move (`model-pack.json` `movingAs`), if another. */
 export function movingFigure(name: string): string | undefined {
   return packMoving.get(name);
+}
+
+/**
+ * The joints a pack's people share, for those of it that came without (an Arma 3 pack where some soldiers were made by
+ * an older reader): all are made in one pose, so the middle one of their rigs. Null where the pack's people are few or
+ * stand differently.
+ */
+export function commonRig(rigs: readonly PersonRig[]): PersonRig | null {
+  if (rigs.length < 8) return null;
+  const by = new Map<string, PersonRig[]>();
+  for (const r of rigs) if (r.pose && r.points.ankle_l && r.points.ankle_r) by.set(r.pose, [...(by.get(r.pose) ?? []), r]);
+  const most = [...by.values()].sort((a, b) => b.length - a.length)[0];
+  if (!most || most.length < 0.9 * rigs.length) return null;
+  const hip = (r: PersonRig) => r.points.hip_l![1] + r.points.hip_r![1];
+  return most.sort((a, b) => hip(a) - hip(b))[most.length >> 1];
+}
+
+/** Whether a figure's feet are where a rig lent to it has them. */
+function standsOn(t: Template, rig: PersonRig): boolean {
+  const feet = [rig.points.ankle_l!, rig.points.ankle_r!];
+  let low = Infinity;
+  for (const d of [t.fixed, t.team]) for (let i = 1; i < d.length; i += 7) low = Math.min(low, d[i]);
+  let n = 0;
+  const on = [0, 0];
+  for (const d of [t.fixed, t.team])
+    for (let i = 0; i < d.length; i += 7) {
+      if (d[i + 1] > low + 0.06) continue;
+      n++;
+      feet.forEach((f, k) => {
+        if (Math.hypot(d[i] - f[0], d[i + 2] - f[2]) < 0.24) on[k]++;
+      });
+    }
+  // Both feet, and next to nothing beside them.
+  return n > 0 && on[0] + on[1] > 0.9 * n && Math.min(on[0], on[1]) > 0.2 * n;
 }
 
 /** A pack unit's rig by its figure name, if its pack wrote one. */
@@ -1370,7 +1520,8 @@ export function packRigOf(name: string): PersonRig | undefined {
  */
 export function attachRig(name: string, t: Template | null): Template | null {
   if (!t || t.rig !== undefined || NOT_STANDING.test(name)) return t;
-  const rig = packRigs.get(name) ?? packRigs.get(splitHeld(name)?.person ?? '') ?? shapeRig(t) ?? syntheticRig(t);
+  const lent = lentRigs.get(name) ?? lentRigs.get(splitHeld(name)?.person ?? '');
+  const rig = packRigs.get(name) ?? packRigs.get(splitHeld(name)?.person ?? '') ?? (lent && standsOn(t, lent) ? lent : null) ?? shapeRig(t) ?? syntheticRig(t);
   if (!rig) return t;
   t.rig = rig;
   const coarse = t.coarse;

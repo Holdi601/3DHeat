@@ -295,7 +295,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   var fr : vec4<f32> = personLegAt(fract(phase + 0.5), beta, S, lift, R, L, run);
   // In the air one knee up, the other leg behind; crouched and still one foot before the other.
   air = air * up * alive;
-  let apart = 0.2 * L * crouch * (1.0 - min(1.0, vn / 0.5)) * (1.0 - air);
+  let apart = 0.2 * L * max(crouch, 0.35 * up) * (1.0 - min(1.0, vn / 0.5)) * (1.0 - air);
   fl = mix(fl, vec4<f32>(0.12, 0.3, 1.0, 0.0) * L, air) + vec4<f32>(apart, 0.0, 0.0, 0.0);
   fr = mix(fr, vec4<f32>(-0.18, 0.16, 1.0, 0.0) * L, air) - vec4<f32>(apart, 0.0, 0.0, 0.0);
   // On a ladder (personRig.ts climbArms): a hand and the other foot up in turn.
@@ -359,7 +359,7 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     // The legs the way they walk.
     o = personRotY(o, P.xz, legs * up * alive, wP, point);
   } else if (limb > 3.5 && limb < 5.5) {
-    let xo = select(fl.x, fr.x, limb < 4.5);
+    let xo = select(fl.x - apart, fr.x + apart, limb < 4.5);
     var elbow : f32 = 0.12 + 0.9 * run * up + 0.5 * lie;
     var shoulder : f32 = 0.9 * atan2(xo, L) * (1.0 - 0.5 * crouch) + 0.6 * air + select(2.4, 0.3, side < 0.0) * lie;
     // Hands up, or bound behind the back (personRig.ts ARMS_UP, ARMS_BOUND).

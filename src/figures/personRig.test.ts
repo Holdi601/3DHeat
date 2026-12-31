@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { articulate, expand, meshOf, MESH_STRIDE, NO_PITCH, type FigureBatch } from './instances';
 import { CATALOG } from './catalog';
-import { ACTION, AIM_STEP, gaitWord, GAIT_MARK, KIND_AT, LIMB, parseRig, PERSON_KIND, poseParts, poseWord, POSE_MARK, rigMesh, shapeRig, speedQ, stanceParts, stanceWord, syntheticRig, WEAPON, type PersonRig } from './personRig';
+import { ACTION, AIM_STEP, commonRig, standUp, gaitWord, GAIT_MARK, KIND_AT, LIMB, parseRig, PERSON_KIND, poseParts, poseWord, POSE_MARK, rigMesh, shapeRig, speedQ, stanceParts, stanceWord, syntheticRig, WEAPON, type PersonRig } from './personRig';
 import { finish, newKit, type Template } from './kit';
 import { block } from './parts';
 import { figureGlslVs, figureWgsl } from '../render/figureShaders';
@@ -140,6 +140,50 @@ describe('people: the rig', () => {
     pts.forEach((p, i) => m.set(p, i * MESH_STRIDE));
     expect(rigMesh(m, pts.length, rig!)).toBe(true);
     for (let v = 0; v < pts.length; v++) expect(m[v * MESH_STRIDE + KIND_AT]).toBe(PERSON_KIND);
+  });
+
+  /** A person made in a firing stance: the left knee before the hip, the right foot behind it. */
+  const stance = (dy = 0): PersonRig =>
+    parseRig({
+      format: 1,
+      pose: 'stance',
+      armed: true,
+      points: { pelvis: [0, 0.8 + dy, 0], neck: [0.2, 1.4 + dy, 0], hip_l: [0, 0.8 + dy, -0.1], knee_l: [0.26, 0.55, -0.1], ankle_l: [0.26, 0.12, -0.1], hip_r: [0, 0.8 + dy, 0.1], knee_r: [0.05, 0.46, 0.1], ankle_r: [-0.18, 0.1, 0.1] },
+    })!;
+
+  it('stands a figure up that was made with bent legs', () => {
+    const rig = stance();
+    const p = rig.points;
+    const at = [p.hip_l!, p.knee_l!, p.ankle_l!, p.knee_r!, p.ankle_r!, [0.26, 0, -0.1], [-0.18, 0, 0.1], [0.36, 0.02, -0.1], [0.2, 1.4, 0]] as [number, number, number][];
+    const m = new Float32Array(at.length * MESH_STRIDE);
+    at.forEach((q, i) => m.set(q, i * MESH_STRIDE));
+    const up = standUp(m, at.length, rig);
+    const now = (i: number) => [m[i * MESH_STRIDE], m[i * MESH_STRIDE + 1], m[i * MESH_STRIDE + 2]];
+    for (const s of ['l', 'r'] as const) {
+      const [hip, knee, ankle] = [up.points[`hip_${s}`]!, up.points[`knee_${s}`]!, up.points[`ankle_${s}`]!];
+      expect(knee[0]).toBeCloseTo(hip[0], 6);
+      expect(ankle[0]).toBeCloseTo(hip[0], 6);
+      // The bones keep their lengths but for what sets both feet on one ground.
+      const len = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      expect(Math.abs(len(hip, ankle) - len(p[`hip_${s}`]!, p[`knee_${s}`]!) - len(p[`knee_${s}`]!, p[`ankle_${s}`]!))).toBeLessThan(0.04);
+    }
+    // The soles are on the ground they were on, right under the ankles, the toe still before the heel; the head came up.
+    expect(now(5)[0]).toBeCloseTo(0, 5);
+    for (const i of [5, 6]) expect(Math.abs(now(i)[1])).toBeLessThan(1e-5);
+    expect(now(7)[0]).toBeCloseTo(0.1, 5);
+    expect(now(8)[1]).toBeGreaterThan(1.45);
+    // One with straight legs stays as it is.
+    const t = tposed();
+    const mesh = new Float32Array(MESH_STRIDE);
+    expect(standUp(mesh, 1, t.rig)).toBe(t.rig);
+  });
+
+  it('lends the joints a pack\'s people share to one that came without', () => {
+    const all = Array.from({ length: 11 }, (_, i) => stance((i - 5) / 100));
+    expect(commonRig(all)!.points.hip_l![1]).toBeCloseTo(0.8, 6);
+    // Too few, or people who stand each their own way: none.
+    expect(commonRig(all.slice(0, 5))).toBeNull();
+    expect(commonRig(all.map((r, i) => ({ ...r, pose: `p${i % 3}` })))).toBeNull();
   });
 
   it('comes from the model worker still a person (the people placed on the graphics card walk and crouch)', () => {

@@ -31,7 +31,7 @@
 
 import { setPackIcons } from './clips';
 import { setClipSources, type ClipSource } from './clipSets';
-import { parseRig, setPackRigs, withPersonRig, type PersonRig } from './personRig';
+import { commonRig, parseRig, setPackRigs, withPersonRig, type PersonRig } from './personRig';
 import { decodePackFigure, encodePackFigure } from './figurepackBin';
 import { buildMeshFigure, type MeshFigureData } from './meshfig';
 import { figureFromModelGlb, figureSide, kinFor, MODEL_PACK_ROUTE, modelVariantName, packSide, sidesMeet, vehicleKey, type ModelPackIndex, type PackVariant, type UnitSide } from './modelpack';
@@ -338,6 +338,9 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
   const newRealNames = new Map<string, string[]>();
   const newLooks = new Map<string, PackVariant[]>();
   const newRigs = new Map<string, PersonRig>();
+  // A pack's people without joints of their own: those the others of it have (`commonRig`).
+  const lentRigs = new Map<string, PersonRig>();
+  const without = new Map<string, { rigs: PersonRig[]; names: string[] }>();
   const newClips = new Map<string, ClipSource>();
   const newItems = new Map<string, PackItem[]>();
   // Units drawn as another of their pack while they move (`movingAs`): its variant -> game and unit id; and every person's variant.
@@ -391,6 +394,12 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
       // A person's joints, where its extractor wrote them (`personRig.ts`).
       const rig = info.domain === 'person' ? parseRig(info.rig) : null;
       if (rig) newRigs.set(name, rig);
+      if (info.domain === 'person') {
+        let w = without.get(pack.game);
+        if (!w) without.set(pack.game, (w = { rigs: [], names: [] }));
+        if (rig) w.rigs.push(rig);
+        else w.names.push(name);
+      }
       // Its own movements, played in place of the built one (`clipSets.ts`); not a shared pack's: its host sends models alone.
       if (info.clips && !info.at) newClips.set(name, { model: ix.at, tag: ix.tag, clips: `${MODEL_PACK_ROUTE}/clips/${encodeURIComponent(pack.game)}/${encodeURIComponent(id)}`, names: info.clips.names, ...(info.clips.skin ? { skin: `${MODEL_PACK_ROUTE}/skin/${encodeURIComponent(pack.game)}/${encodeURIComponent(id)}`, shared: `${pack.game}/${info.clips.file}` } : {}) });
       if (info.domain === 'person') {
@@ -489,7 +498,11 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
     const as = variantOf.get(to);
     if (as && as !== n) newMoving.set(n, as);
   }
-  setPackRigs(newRigs, newMoving);
+  for (const w of without.values()) {
+    const rig = w.names.length ? commonRig(w.rigs) : null;
+    if (rig) for (const n of w.names) lentRigs.set(n, rig);
+  }
+  setPackRigs(newRigs, newMoving, lentRigs);
   setClipSources(newClips);
   packGameList = index.packs.filter((p) => p && typeof p.game === 'string').map((p) => p.game);
   // The packs' level climates: which look a level picks (`looks.ts`).
