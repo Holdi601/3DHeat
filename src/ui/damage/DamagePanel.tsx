@@ -569,6 +569,14 @@ function Repairs({ log, view, now, seek, nameOf, vehicleName }: { vehicleName: (
   );
 }
 
+/** Of a long list 400 lines round the playhead; past the last one, the last 400. */
+export function roundNow<T extends { time: number }>(lines: T[], now: number): T[] {
+  if (lines.length <= 400) return lines;
+  const next = lines.findIndex((l) => l.time > now);
+  const at = Math.min(Math.max(0, (next < 0 ? lines.length : next) - 200), lines.length - 400);
+  return lines.slice(at, at + 400);
+}
+
 /** Outages of the same moments as one line: a crew of four lost to one shell, an aircraft made whole on its airfield. */
 export function gather(outages: readonly Outage[]): { t0: number; until: number; ended: Outage['ended']; ids: string[] }[] {
   const out: { t0: number; until: number; ended: Outage['ended']; ids: string[] }[] = [];
@@ -694,9 +702,7 @@ function EventLines({
       ...back.map((b) => ({ time: b.time, back: b.parts.map((p) => p.id) })),
     ].sort((a, b) => a.time - b.time);
   }, [modules, events, notes]);
-  // Long lists: 400 lines round the playhead.
-  const at = Math.max(0, lines.findIndex((l) => l.time > now) - 200);
-  const shown = lines.length > 400 ? lines.slice(at, at + 400) : lines;
+  const shown = roundNow(lines, now);
   return (
     <div className="dmg-list">
       {shown.map((l, i) => {

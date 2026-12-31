@@ -60,3 +60,19 @@ describe('the damage of a player of two matches', () => {
     expect(v.notes).toEqual([]);
   });
 });
+
+describe('a long list of what happened', () => {
+  it('stays round the playhead, also past its last line', async () => {
+    const { roundNow } = await import('../ui/damage/DamagePanel');
+    const lines = Array.from({ length: 1000 }, (_, i) => ({ time: i }));
+    const span = (now: number) => {
+      const l = roundNow(lines, now);
+      return [l[0].time, l.length, l[l.length - 1].time];
+    };
+    expect(span(0)).toEqual([0, 400, 399]);
+    expect(span(499)).toEqual([300, 400, 699]);
+    expect(span(998)).toEqual([600, 400, 999]);
+    // The match is over: the last lines, not the first ones again.
+    expect(span(1500)).toEqual([600, 400, 999]);
+  });
+});
