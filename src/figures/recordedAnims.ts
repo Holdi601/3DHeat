@@ -1,8 +1,8 @@
 /**
- * The game's own animation a row names (`detail` "animation <name>", Ready or Not's recorder), for the moments a
- * person reloads, checks a magazine, raises a weapon, picks up evidence, cuffs someone or pushes a door: played over
- * the upper body from the game's clip of the same name (`action/<name>` in the model pack's clips) where the pack has
- * it. Per person, in time order.
+ * The game's own animation a row names (`detail` "animation <name>", Ready or Not's recorder), for every moment it
+ * names one: a reload, a magazine check, a raised weapon, evidence picked up, cuffing, a pushed door, a flashbang's
+ * blinding, giving up, a hit. Played over the upper body from the game's clip of the same name (`action/<name>` in the
+ * model pack's clips) where the pack has it; one the pack lacks leaves the figure's own movement. Per person, in time order.
  */
 
 import type { Dataset } from '../state/types';
@@ -11,8 +11,8 @@ import { rowsOf } from '../state/lineage';
 import { sliced, type SliceJob } from '../data/slices';
 import { cell } from '../data/packed';
 
-/** Events whose animation is a movement of the hands and arms, over whatever the legs do. */
-const OVER_EVENTS = /^(reload|magCheck|raiseWeapon|collectEvidence|arrest|doorPush)$/i;
+/** Every event row may name an animation but the plain position rows (which never do). */
+const NOT_EVENTS = /^position$/i;
 const ANIMATION = /^animation\s+(\S+)/i;
 /** The clip name a recorded animation goes by in the pack. */
 export const actionClip = (anim: string) => `action/${anim.toLowerCase()}`;
@@ -43,7 +43,7 @@ function* recordedAnimsSteps(d: Dataset): SliceJob<RecordedAnims> {
   const none: RecordedAnims = { start: new Int32Array(persons + 1), time: new Float64Array(0), clip: [], fallback: [] };
   const ev = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim())) ?? null;
   const det = d.attrs.find((a) => a.kind === 'category' && a.categories && /^detail$/i.test(a.name.trim())) ?? null;
-  const wanted = ev ? ev.categories!.map((c) => OVER_EVENTS.test(c.trim())) : null;
+  const wanted = ev ? ev.categories!.map((c) => !NOT_EVENTS.test(c.trim())) : null;
   if (!ev || !det || !wanted?.some(Boolean) || !d.personId || !d.time) return none;
   const names = det.categories!.map((c) => ANIMATION.exec(c.trim())?.[1] ?? '');
   const idx = yield* personRowsSteps(d);
@@ -76,7 +76,7 @@ function* recordedAnimsSteps(d: Dataset): SliceJob<RecordedAnims> {
   return { start, time: Float64Array.from(T), clip: C, fallback: F };
 }
 
-/** The recorded animation playing for person `p` at `t` whose clip `has` and `seconds` says how long: its clip and how far 0..1; null: none. */
+/** The recorded animation playing for person `p` at `t` whose clip `seconds` says how long (0: none in the pack): its clip and how far 0..1; null: none. */
 export function recordedAnimAt(a: RecordedAnims | null, p: number, t: number, seconds: (clip: string) => number): { clip: string; at: number } | null {
   if (!a || p < 0 || p + 1 >= a.start.length) return null;
   for (let i = a.start[p + 1] - 1; i >= a.start[p]; i--) {
@@ -84,7 +84,8 @@ export function recordedAnimAt(a: RecordedAnims | null, p: number, t: number, se
     const own = seconds(a.clip[i]) > 0;
     const clip = own ? a.clip[i] : a.fallback[i];
     const s = clip ? seconds(clip) : 0;
-    if (!(s > 0)) return null;
+    // No clip for it: the one before may still be playing (a hit during a reload).
+    if (!(s > 0)) continue;
     const at = (t - a.time[i]) / s;
     return at <= 1 ? { clip, at } : null;
   }
