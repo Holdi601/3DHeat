@@ -40,8 +40,11 @@ describe('the moment of a finding in the loaded data', () => {
   });
 
   it('knows a match by its file and by the id in the file name', () => {
-    expect(matchIn(data(['7f3a99'], 'Berlin_Domination_Ranked_7f3a99.3dheat'), 'Berlin_Domination_Ranked_7f3a99')).toBe(-1);
-    expect(matchIn(data(['x'], 'Berlin_7f3a99.3dheat', null), 'Berlin_7f3a99')).toBe(-1);
-    expect(matchIn(data(['anna.parquet', 'ben.parquet'], '2 files', 'Source file'), 'ben')).toBe(1);
+    expect(matchIn(data(['7f3a99'], 'Berlin_Domination_Ranked_7f3a99.3dheat'), ['Berlin_Domination_Ranked_7f3a99'])).toBe(-1);
+    expect(matchIn(data(['x'], 'Berlin_7f3a99.3dheat', null), ['Berlin_7f3a99'])).toBe(-1);
+    expect(matchIn(data(['anna.parquet', 'ben.parquet'], '2 files', 'Source file'), ['ben'])).toBe(1);
+    // The table in a match file can have another name than the file.
+    const d = data(['x'], 'Berlin_Blue_2026-10-01.3dheat', null);
+    expect([rowFor(d, 'Tacview-20261001', null, 'Ada', 10, 'Berlin_Blue_2026-10-01'), rowFor(d, 'Tacview-20261002', null, 'Ada', 10, 'Berlin_Blue_2026-10-02')]).toEqual([0, -1]);
   });
 });
