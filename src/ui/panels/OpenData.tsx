@@ -3,6 +3,8 @@
  * empty view, a drop on the view, and the Source panel's own buttons. Files
  * picked or dropped outside the Source panel are handed to it (`handPicked`),
  * so they go through the same preview, mapping and fit check as a pick there.
+ * Laps go to the Race tab, replays as a game wrote them are converted first
+ * (open/openReplay.tsx), and what 3DHeat cannot read is said over the view.
  *
  * The start screen is the first thing a new user sees, so it leads with
  * Open files: someone who has replays or tables wants them on the screen. The
@@ -15,6 +17,7 @@ import { noteNames } from '../../crash/trail';
 import { useEffect, useMemo, useState } from 'react';
 import { filesFromDataTransfer, type PickedFile } from '../../data/filePick';
 import { pickData } from '../../data/fileHandles';
+import { inNativeApp } from '../../data/native/core';
 import { listLevels } from '../../data/levelLibrary';
 import { generatePerfData } from '../../data/perfData';
 import { t, useLang, dateTime } from '../../i18n';
@@ -31,6 +34,9 @@ import { fetchCatalogIndex } from '../../data/catalogIndex';
 import { openGames } from '../../plugins/gamesStore';
 import { lib } from '../../library/api';
 import { groupFilter, openTogether } from '../../library/groups';
+import { sortFiles } from '../../open/sortFiles';
+import { toast } from '../shell/kit';
+import { runShortcut } from '../shell/shortcuts';
 import { mostMatchesMap } from './mostMatches';
 import { LatestMatches, useLatestMatches } from './LatestMatches';
 
@@ -64,17 +70,35 @@ async function sourceHere(): Promise<void> {
   for (let i = 0; i < 100 && !sectionMounted(SOURCE); i++) await new Promise((r) => setTimeout(r, 50));
 }
 
-/** Hands files to the Source panel, as if picked there. */
+/** Opens files: to the Source panel as if picked there, laps on the Race tab, a game's own replays by way of its converter. */
 export async function takeFiles(files: PickedFile[]): Promise<void> {
   if (!files.length) return;
   // Their names never go into a crash report (`crash/trail.ts`).
   noteNames(files.flatMap((f) => [f.file.name, f.relativePath]));
+  const s = await sortFiles(files);
+  if (!s.data) {
+    if (s.session) return openSessionFile(s.session.file);
+    if (s.laps.length) {
+      useRaceStore.getState().setTab('race');
+      const { loadLapFiles } = await import('../race/actions');
+      return loadLapFiles(s.laps, () => void runShortcut('frame'));
+    }
+    if (s.replays.length) return (await import('../../open/openReplay')).openReplays(s.replays.map((f) => f.file));
+    return cannotRead(files);
+  }
+  if (s.replays.length) toast(t('opening.leftOut', { count: s.replays.length }), 'info', 6000);
   await sourceHere();
   showLoadGroup();
   handPicked(files);
 }
 
-/** A file or folder picker, its pick handed to the Source panel. */
+/** Nothing 3DHeat reads was among the files: said over the view, with what it does read. */
+function cannotRead(files: PickedFile[]): void {
+  const empty = files.every((f) => f.file.size === 0);
+  toast(t(empty ? 'opening.empty' : 'opening.unread', { count: files.length, name: files[0].file.name }), 'warn', 12_000);
+}
+
+/** A file or folder picker, its pick opened. */
 export async function openData(directory: boolean): Promise<void> {
   await takeFiles(await pickData(directory, true));
 }
@@ -84,11 +108,11 @@ export async function dropData(dt: DataTransfer): Promise<void> {
   await takeFiles(await filesFromDataTransfer(dt));
 }
 
-/** The session panel's file picker: a saved `.3dheat-session` (views, notes, the board, the data it names). */
-export function openSessionFile(): void {
+/** The session panel's file picker, or `file` at once: a saved `.3dheat-session` (views, notes, the board, the data it names). */
+export function openSessionFile(file?: File): void {
   // Opened by the session layer; its report shows in the data panel, the server's panel is not needed for it.
   showLoadGroup();
-  window.dispatchEvent(new Event('heat3d:open-session'));
+  window.dispatchEvent(new CustomEvent('heat3d:open-session', { detail: file }));
 }
 
 /** Takes up the last session kept in this browser (the session layer does it, its report shows in the data panel). */
@@ -195,7 +219,7 @@ export function StartScreen() {
         </button>
       </div>
       <AllOnMap />
-      <div className="start-formats">{t('app.empty.start.formats')}</div>
+      <div className="start-formats">{t(inNativeApp() ? 'opening.formats' : 'app.empty.start.formats')}</div>
       <RecentSession />
       <button type="button" className="link" data-testid="start-games" onClick={() => openGames()}>
         {t('games.open')}

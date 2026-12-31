@@ -19,7 +19,7 @@ import { t, useLang } from '../i18n';
 import { confirmDialog, toast } from '../ui/shell/kit';
 import { ContentInbox } from '../extractors/ContentNotices';
 import { coverStage } from '../render/native/stageCover';
-import { lib } from './api';
+import { lib, nothingYet } from './api';
 import { date, hours, size } from './games';
 import { LibraryGrid, pick } from './LibraryGrid';
 import { LibraryGroups } from './LibraryGroups';
@@ -118,6 +118,7 @@ function AddFolder() {
 
 function Welcome() {
   const set = useLibrary((s) => s.set);
+  const folders = useLibrary((s) => (s.status?.roots ?? 0) > 0);
   return (
     <div className="lib-welcome">
       <div className="lib-welcome-art" aria-hidden="true">
@@ -126,6 +127,7 @@ function Welcome() {
         ))}
       </div>
       <h2>{t('library.welcome.title')}</h2>
+      {folders && <p className="lib-hint">{t('library.welcome.none')}</p>}
       <p>{t('library.welcome.text')}</p>
       <ul>
         <li>{t('library.welcome.what1')}</li>
@@ -501,7 +503,7 @@ export function LibraryView() {
           <>
             {!docks && <LibrarySide />}
             <main className="lib-main">
-              <Listing docked={docks} />
+              {nothingYet(status) ? <Welcome /> : <Listing docked={docks} />}
             </main>
             {inspector && (!table || focus !== null) && <LibraryInspector />}
           </>

@@ -24,7 +24,7 @@ interface Toast {
   action?: { label: string; run: () => void };
 }
 
-const useToasts = create<{ list: Toast[] }>(() => ({ list: [] }));
+export const useToasts = create<{ list: Toast[] }>(() => ({ list: [] }));
 let nextId = 1;
 const tagTimers = new Map<string, number>();
 

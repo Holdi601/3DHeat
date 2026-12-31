@@ -369,6 +369,64 @@ fn a_converter_that_writes_its_own_code_page_is_read_to_its_end() {
     assert!(w.converted("whole-latin").is_file());
 }
 
+/// 2026-12-31: a replay of 1 MB took seven and a half minutes on a busy computer, one minute at the usual priority.
+#[cfg(windows)]
+#[test]
+fn a_replay_asked_for_by_hand_runs_at_the_usual_priority_and_a_batch_behind() {
+    let w = world("pace", json!({ "convert": false }));
+    let add = |names: &[&str]| heat3d_library::scan::add_files(&w.lib, &names.iter().map(|n| w.write(n)).collect::<Vec<_>>()).unwrap();
+    let said = |item: i64| {
+        let t = Instant::now();
+        loop {
+            let (id, state): (i64, String) = w.lib.reader().unwrap().query_row("SELECT id, state FROM jobs WHERE item = ?1", [item], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+            if state == "done" {
+                return jobs::job_log(&w.lib, id).unwrap().unwrap_or_default();
+            }
+            assert!(t.elapsed() < Duration::from_secs(60), "{state}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    // Five asked for at once, before a worker is there: the first starts while five are open.
+    let many = add(&["b1.wrpl", "b2.wrpl", "b3.wrpl", "b4.wrpl", "b5.wrpl"]);
+    jobs::queue_convert(&w.lib, &many, false).unwrap();
+    jobs::start(&w.lib);
+    assert!(said(many[0]).contains("priority 16384"), "below normal: {}", said(many[0]));
+    many.iter().for_each(|i| drop(said(*i)));
+    let one = add(&["one.wrpl"]);
+    jobs::queue_convert(&w.lib, &one, false).unwrap();
+    assert!(said(one[0]).contains("priority 32\n"), "normal: {}", said(one[0]));
+}
+
+/// 2026-12-31: opening a replay in the viewer converts it, wherever it lies, and opens the match.
+#[test]
+fn a_replay_opened_in_the_viewer_is_converted_where_it_lies() {
+    let w = world("bring", json!({ "convert": false }));
+    let p = w.dir.join("elsewhere.wrpl");
+    std::fs::write(&p, "made-up replay").unwrap();
+    let v = api::bring(&w.lib, &[p.clone()], &[]).unwrap();
+    assert_eq!(v["items"][0]["state"], "converting", "{v}");
+    let id = v["items"][0]["id"].as_i64().unwrap();
+    jobs::start(&w.lib);
+    let t = Instant::now();
+    while api::bring(&w.lib, &[], &[id]).unwrap()["items"][0]["state"] != "ready" {
+        assert!(t.elapsed() < Duration::from_secs(60));
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // Opened again: the match is there, nothing is converted a second time.
+    let v = api::bring(&w.lib, &[p.clone()], &[]).unwrap();
+    assert_eq!((v["items"][0]["id"].as_i64(), v["items"][0]["state"].as_str()), (Some(id), Some("ready")), "{v}");
+    assert_eq!(jobs::list(&w.lib, 10).unwrap()["jobs"].as_array().unwrap().len(), 1);
+    assert!(p.is_file(), "the replay stays where it is");
+    // Two rounds of a match its game keeps as a folder: the match, once.
+    let m = w.dir.join("Match-1");
+    std::fs::create_dir_all(&m).unwrap();
+    let rounds: Vec<PathBuf> = ["R01.rec", "R02.rec"].iter().map(|n| m.join(n)).collect();
+    rounds.iter().for_each(|r| std::fs::write(r, "made-up round").unwrap());
+    let v = api::bring(&w.lib, &rounds, &[]).unwrap();
+    assert_eq!(v["items"].as_array().unwrap().len(), 1, "{v}");
+    assert_eq!(v["items"][0]["name"], "R01.rec", "{v}");
+}
+
 #[test]
 fn without_a_converter_it_waits() {
     let w = world("noconv", json!({ "convert": true }));

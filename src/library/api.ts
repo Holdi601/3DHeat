@@ -164,6 +164,9 @@ export interface Status {
   thumbToken: string;
 }
 
+/** Nothing is in the Library yet and nothing is being looked for: the way to the first folder is shown, though the library's own (empty) folders are there. */
+export const nothingYet = (s: Status | null): boolean => s !== null && s.items === 0 && !s.scan.running;
+
 export interface Extractor {
   id: string;
   name: string;
@@ -265,6 +268,8 @@ export const lib = {
   duplicates: () => call<{ groups: Array<{ qhash: string; count: number; size: number; confirmed: boolean; items: Array<{ id: number; path: string; mtime: number }> }>; wastedBytes: number }>('GET', 'duplicates'),
   jobs: () => call<{ jobs: Job[]; counts: Record<string, number>; paused: boolean; limit: number; running: number }>('GET', 'jobs'),
   convert: (ids: number[], force = false) => call<{ queued: number; skipped: Array<{ id: number; name: string; reason: string }> }>('POST', 'convert', { ids, force }),
+  /** Makes replays ready to be seen: files the user picked (by the window's tokens) or items; what needs it is converted. */
+  bring: (what: { tokens: string[] } | { ids: number[] }) => call<{ items: Brought[] }>('POST', 'bring', what),
   cancelJob: (id: number) => call('POST', `jobs/${id}/cancel`),
   retryJob: (id: number) => call('POST', `jobs/${id}/retry`),
   jobLog: (id: number) => call<{ log: string | null }>('GET', `jobs/${id}/log`),
@@ -299,6 +304,15 @@ export const lib = {
   bookmarks: (ids: number[], at?: number[]) => call<{ at: number[] }>('POST', 'bookmarks', { ids, at }),
   link: (ids: number[], kind: 'session' | 'analysis' | 'note' | 'shared', label: string, target = '') => call('POST', 'links', { ids, kind, label, target }),
 };
+
+/** A replay on its way to the viewer: `needs` its converter (`extractor`) installed, or nothing converts it (`unknown`). */
+export interface Brought {
+  id: number;
+  name: string;
+  game: string | null;
+  state: 'ready' | 'converting' | 'needs' | 'unknown';
+  extractor: string | null;
+}
 
 export interface OpenFile {
   id: number;

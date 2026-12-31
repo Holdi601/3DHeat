@@ -13,6 +13,44 @@ use serde_json::{json, Value};
 use crate::db::{self, Filter};
 use crate::{intake, jobs, same_match, setup, Library};
 
+/// Replays somebody opened in the viewer, made ready to be seen: files come into the catalogue where they lie (no
+/// folder is added), and what has no match yet is converted. The answer says for each how it stands: `ready`,
+/// `converting`, `needs` (its converter, `extractor`, is not installed) or `unknown` (nothing converts it).
+pub fn bring(lib: &Library, files: &[PathBuf], ids: &[i64]) -> Result<Value> {
+    let mut all = crate::scan::add_files(lib, files)?;
+    all.extend(ids);
+    {
+        // A round of a match kept as a folder stands for the match, as in the queue.
+        let c = lib.reader()?;
+        for id in all.iter_mut() {
+            let Some((path, format)) = c.query_row("SELECT path, format FROM items WHERE id = ?1", params![*id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).optional()? else { continue };
+            if let Some(d) = intake::rounds_folder(std::path::Path::new(&path), &format) {
+                *id = intake::first_round(&c, &d, *id)?;
+            }
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    all.retain(|i| seen.insert(*i));
+    let converters = lib.extractors();
+    let (mut out, mut go) = (Vec::new(), Vec::new());
+    for r in db::rows_by_id(&*lib.reader()?, &all)? {
+        let made: Option<i64> = lib.reader()?.query_row("SELECT id FROM items WHERE source = ?1 AND missing = 0 LIMIT 1", params![r.id], |x| x.get(0)).optional()?;
+        let with = crate::extractors::converter_for(&converters, r.game.as_deref(), &r.format);
+        let state = match with {
+            _ if r.kind != "replay" || made.is_some() => "ready",
+            None => "unknown",
+            Some(x) if !x.installed => "needs",
+            Some(_) => {
+                go.push(r.id);
+                "converting"
+            }
+        };
+        out.push(json!({ "id": r.id, "name": r.name, "game": r.game, "state": state, "extractor": with.map(|x| x.id.clone()) }));
+    }
+    jobs::queue_convert(lib, &go, false)?;
+    Ok(json!({ "items": out }))
+}
+
 /// What an answer carries.
 pub enum Body {
     Json(Value),
@@ -298,6 +336,8 @@ fn route(lib: &Arc<Library>, method: &str, path: &str, query: &[(String, String)
         }
         ("GET", ["duplicates"]) => ok(db::duplicates(&*lib.reader()?, q(query, "limit").and_then(|v| v.parse().ok()).unwrap_or(200))?),
         ("GET", ["jobs"]) => ok(jobs::list(lib, q(query, "limit").and_then(|v| v.parse().ok()).unwrap_or(300))?),
+        // The viewer's own files come by their tokens: `heat3d-server` turns them into paths (library.rs) and calls `bring`.
+        ("POST", ["bring"]) => ok(bring(lib, &[], &body::<Ids>(req)?.resolve(lib)?)?),
         ("POST", ["convert"]) => {
             let ids: Ids = body(req)?;
             let force = ids.force;

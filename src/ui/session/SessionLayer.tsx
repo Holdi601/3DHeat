@@ -34,7 +34,7 @@ import { posesAt } from '../../tactics/plan';
 import { useCinema } from '../insights/cinemaStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { toast } from '../shell/kit';
-import { chooseSessionFile, SessionPanel } from './SessionPanel';
+import { chooseSessionFile, openChosen, SessionPanel } from './SessionPanel';
 import { readAutosave } from '../../session/sessionFile';
 import { restoreSession } from '../../session/sessionOpen';
 import { urlIntent } from './sessionUrl';
@@ -738,7 +738,11 @@ export function SessionLayer() {
   // Opening a session file and taking up the autosave, from anywhere (the start screen, the data panel, the palette):
   // the report shows in the data panel and in this panel, the server part is not needed for it.
   useEffect(() => {
-    const onOpen = () => chooseSessionFile(engine);
+    const onOpen = (e: Event) => {
+      const file = (e as CustomEvent<File | undefined>).detail;
+      if (file) void openChosen(engine, file);
+      else chooseSessionFile(engine);
+    };
     const onRestore = () => {
       const st = useSessionStore.getState();
       const auto = st.state !== 'joined' ? readAutosave() : null;

@@ -14,7 +14,7 @@
 
 import { create } from 'zustand';
 import { notePick } from '../usage/hooks';
-import { openPicker, type PickedFile } from './filePick';
+import { openExtensions, openPicker, type PickedFile } from './filePick';
 
 /** The handles this module uses (a subset of `FileSystemHandle`), so tests can stand in for them. */
 export interface FileHandleLike {
@@ -54,8 +54,6 @@ const KEY = 'workspace';
 const MAX_DEPTH = 12;
 /** Files read at once while a folder is listed. */
 const BATCH = 64;
-
-const DATA_ACCEPT = ['.3dheat', '.parquet', '.pq', '.csv', '.tsv', '.txt', '.acmi', '.json', '.jsonl', '.gz', '.gpx', '.kml', '.kmz', '.nmea', '.nma', '.igc', '.fit', '.glb', '.gltf'];
 
 type OpenFilePicker = (o?: { multiple?: boolean; id?: string; types?: Array<{ description: string; accept: Record<string, string[]> }>; excludeAcceptAllOption?: boolean }) => Promise<FileHandleLike[]>;
 type DirPicker = (o?: { id?: string; mode?: 'read' }) => Promise<DirHandleLike>;
@@ -159,7 +157,7 @@ export async function pickData(directory: boolean, multiple = true): Promise<Pic
     const hs = await w.showOpenFilePicker!({
       multiple,
       id: 'heat3d-data',
-      types: [{ description: '3DHeat data', accept: { 'application/octet-stream': DATA_ACCEPT } }],
+      types: [{ description: '3DHeat data', accept: { 'application/octet-stream': [...openExtensions()] } }],
       excludeAcceptAllOption: false,
     });
     const out: PickedFile[] = [];

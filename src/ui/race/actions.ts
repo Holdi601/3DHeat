@@ -20,6 +20,7 @@ import type { PickedFile } from '../../data/filePick';
 import type { Engine } from '../../render/engine';
 import { raceClock, useRaceStore } from '../../state/raceStore';
 import { t } from '../../i18n';
+import { pluginsOfReplay } from '../../open/sortFiles';
 
 /** A gzip file's text, decompressed by the browser. */
 async function gunzip(file: Blob): Promise<string> {
@@ -79,7 +80,10 @@ export async function loadLapFiles(files: Iterable<LapFile>, after?: () => void)
       errors.push(t('race.ui.load.fileError', { file: f.file.name, error: e instanceof Error ? e.message : String(e) }));
     });
   }
-  const picked = everything.filter((f) => !carFiles.includes(f));
+  const picked = everything.filter((f) => !carFiles.includes(f) && !pluginsOfReplay(f.file.name).length);
+  // A game's own replay is converted first; what it becomes opens where it can be read.
+  const raw = everything.filter((f) => pluginsOfReplay(f.file.name).length > 0);
+  if (raw.length && !picked.some((f) => LAP_FILE.test(f.file.name))) return (await import('../../open/openReplay')).openReplays(raw.map((f) => f.file));
   if (carFiles.length && !picked.length) {
     useRaceStore.setState({ error: errors.length ? errors.join('\n') : null });
     return;
@@ -148,6 +152,7 @@ export async function loadLapFiles(files: Iterable<LapFile>, after?: () => void)
       else if (/\.tele\.gz$/i.test(file.name))
         laps.push(named(readForzaTelemetry(JSON.parse(await gunzip(file)), file.name), f));
       else {
+        if (!LAP_FILE.test(file.name)) throw new UnreadableLap(t('race.ui.load.notLaps', { file: file.name }));
         const read = readLaps(await file.text(), file.name).map((lap) => named(lap, f));
         for (const lap of read) keepFile(lap, file);
         laps.push(...read);

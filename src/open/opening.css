@@ -1,0 +1,60 @@
+/* The window that says how far an opened replay is (openReplay.tsx). */
+.opening.dialog {
+  width: min(480px, calc(100vw - 32px));
+}
+
+.opening .dialog-actions {
+  flex-wrap: wrap;
+}
+
+.opening .games-get {
+  align-self: center;
+}
+
+.opening-name {
+  margin: 0 0 var(--sp-2);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.opening-why {
+  overflow-wrap: anywhere;
+}
+
+.opening-bar {
+  height: 6px;
+  margin: var(--sp-3) 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.opening-bar > div {
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--motion-base) var(--motion-ease);
+}
+
+.opening-bar > .going {
+  width: 30%;
+  animation: opening-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes opening-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opening-bar > .going {
+    width: 100%;
+    animation: none;
+    opacity: 0.5;
+  }
+}

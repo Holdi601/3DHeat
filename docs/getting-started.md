@@ -58,9 +58,11 @@ Nothing is updated without asking you, unless you tick **Update automatically** 
 
 ## 3. Open a replay
 
-Open the [Library](library.md) (the books in the top bar, or `3DHeat Library` in the start menu), click **Add a folder** and pick the folder your game keeps its replays or demos in. Click a replay, then **Convert**: 3DHeat turns it into a match with that game's plugin. When it is done, **Open in 3DHeat** shows it, on the game's own map once that map has been fetched. The Library converts many at once, too.
+Press **Open files** on the start screen and pick a replay or demo as your game wrote it, or drop it anywhere on the window. 3DHeat reads it with that game's plugin; a window in the middle says how far it is, and the match opens when it is done, on the game's own map once that map has been fetched. **Go on in the background** closes the window: a line with **Open** tells you when the match is ready. If the game's plugin is missing, the same window offers to add it.
 
-**Open files** on the start screen opens what is ready to look at: converted matches (`.3dheat`), tables (`.csv`, `.parquet`), Tacview recordings and GPS tracks.
+For many replays, open the [Library](library.md) (the books in the top bar, or `3DHeat Library` in the start menu), click **Add a folder** and pick the folder your game keeps its replays in. There you can filter them, pick some and convert them all at once.
+
+**Open files** also opens what is ready to look at: converted matches (`.3dheat`), tables (`.csv`, `.parquet`), Tacview recordings, GPS tracks and lap files (those open in **Race**).
 
 Once the Library holds two or more matches of one map, the start screen offers **All n matches on that map as a heat map**: the map with the most matches, opened in one click.
 

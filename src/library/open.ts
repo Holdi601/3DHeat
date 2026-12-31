@@ -3,7 +3,7 @@
  * a collection: every file goes to the Source panel as one load (the viewer's
  * mass load of many matches), or to the mass analysis, or is opened and the
  * session panel shown to share it. A replay opens as its newest converted
- * match. In the Library's own window the items open in a viewer window.
+ * match, converted now where it has none (open/openReplay.tsx). In the Library's own window the items open in a viewer window.
  *
  * What was opened is remembered for this tab (ids only), so a session saved
  * afterwards is linked to its library items.
@@ -108,8 +108,8 @@ export async function openItems(ids: number[], how: OpenHow = 'view'): Promise<v
   await openHere(ids, how);
 }
 
-/** Opens items in this page's viewer. */
-export async function openHere(ids: number[], how: OpenHow): Promise<void> {
+/** Opens items in this page's viewer; replays not converted yet are converted first (`prepared`: that was done). */
+export async function openHere(ids: number[], how: OpenHow, prepared = false): Promise<void> {
   let r;
   try {
     // The mass analysis counts files: only the entry's own. The view shows a match's recordings as one.
@@ -120,6 +120,11 @@ export async function openHere(ids: number[], how: OpenHow): Promise<void> {
     return;
   }
   const notConverted = r.skipped.filter((s) => s.kind === 'replay');
+  if (notConverted.length && !prepared) {
+    const { openUnconverted } = await import('../open/openReplay');
+    const names = new Map(r.skipped.map((s) => [s.id, s.name]));
+    return openUnconverted(ids.map((id) => ({ id, name: names.get(id) ?? '' })), how);
+  }
   if (notConverted.length) toast(t('library.open.notConverted', { count: notConverted.length }), 'info', 5000);
   const missing = r.skipped.filter((s) => s.missing);
   if (missing.length) toast(t('library.open.missing', { count: missing.length }), 'bad', 5000);

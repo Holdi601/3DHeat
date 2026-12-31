@@ -128,6 +128,18 @@ export function filterDataFiles(files: PickedFile[]): {
   return { accepted, skipped, levels };
 }
 
+/** What the file windows show (only letters, digits, `+` and `.`: the browser's picker refuses the whole list else): data, a level's model picked with it, laps, and the games' own replays. */
+const OPEN = ['.3dheat', '.parquet', '.pq', '.csv', '.tsv', '.txt', '.acmi', '.json', '.jsonl', '.gz', '.gpx', '.kml', '.kmz', '.nmea', '.nma', '.igc', '.fit', '.glb', '.gltf', '.ibt'];
+let replays: readonly string[] = [];
+
+/** The games' replay formats, from their plugins' manifests (open/sortFiles.ts says them once). */
+export function offerReplays(extensions: readonly string[]): void {
+  replays = extensions;
+}
+
+/** The extensions the file windows show. Without the replays, the window hid the very file a new user looks for. */
+export const openExtensions = (): readonly string[] => [...OPEN, ...replays.filter((x) => !OPEN.includes(x))];
+
 /** Open a native picker. `directory` switches to folder mode (recursive). */
 export function openPicker(directory: boolean, multiple = true): Promise<PickedFile[]> {
   return new Promise((resolve) => {
@@ -139,8 +151,7 @@ export function openPicker(directory: boolean, multiple = true): Promise<PickedF
       input.setAttribute('directory', '');
     } else {
       input.multiple = multiple;
-      // A level's model too: picked with the matches, it is their level.
-      input.accept = '.3dheat,.parquet,.pq,.csv,.tsv,.txt,.acmi,.json,.jsonl,.gz,.gpx,.kml,.kmz,.nmea,.nma,.igc,.fit,.glb,.gltf';
+      input.accept = openExtensions().join(',');
     }
     input.style.display = 'none';
     document.body.appendChild(input);

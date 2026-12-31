@@ -77,7 +77,16 @@ async fn answer(State(s): State<Lib>, ConnectInfo(peer): ConnectInfo<SocketAddr>
     };
     let lib = s.lib.clone();
     let m = method.as_str().to_owned();
-    let a = match tokio::task::spawn_blocking(move || api::handle(&lib, &m, &path, &query, &body)).await {
+    let opened = (m == "POST" && path.trim_matches('/') == "bring").then(|| files_of(&s.core, &body)).filter(|f| !f.is_empty());
+    let a = match tokio::task::spawn_blocking(move || match opened {
+        Some(files) => match api::bring(&lib, &files, &[]) {
+            Ok(v) => api::Answer { status: 200, body: ApiBody::Json(v) },
+            Err(e) => api::Answer { status: 500, body: ApiBody::Json(serde_json::json!({ "error": format!("{e:#}") })) },
+        },
+        None => api::handle(&lib, &m, &path, &query, &body),
+    })
+    .await
+    {
         Ok(a) => a,
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
@@ -87,6 +96,12 @@ async fn answer(State(s): State<Lib>, ConnectInfo(peer): ConnectInfo<SocketAddr>
         ApiBody::Bytes(b, ct) => (status, [(header::CONTENT_TYPE, ct), (header::CACHE_CONTROL, "private, max-age=3600")], b).into_response(),
         ApiBody::File(p, name) => send_file(&s.core, p, &name, range).await,
     }
+}
+
+/// The files a page names by the tokens the window gave it (`{"tokens": [...]}`): only what the user picked or dropped has one.
+fn files_of(core: &Core, body: &[u8]) -> Vec<PathBuf> {
+    let v: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
+    v["tokens"].as_array().into_iter().flatten().filter_map(|t| core.token_path(t.as_str()?)).collect()
 }
 
 /// A file whole or by range, with the core's token for it: the window hands the
@@ -200,4 +215,35 @@ fn scan(data: &std::path::Path, dirs: &[PathBuf], deep: bool) -> Result<()> {
         println!("deep pass: {n} files in {:.1} s", t.elapsed().as_secs_f64());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn ask(app: &Router, body: &str) -> (StatusCode, serde_json::Value) {
+        let mut req = Request::post("/bring").header(header::HOST, "127.0.0.1:1").header("x-heat3d-key", "k").body(Body::from(body.to_owned())).unwrap();
+        req.extensions_mut().insert(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 9))));
+        let r = app.clone().oneshot(req).await.unwrap();
+        let s = r.status();
+        (s, serde_json::from_slice(&axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap()).unwrap_or_default())
+    }
+
+    /// 2026-12-31: a replay opened in the viewer did nothing at all. A file is named by the window's token, never by its path.
+    #[tokio::test]
+    async fn a_replay_opened_in_the_viewer_is_taken_in_by_its_token() {
+        let dir = std::env::temp_dir().join(format!("heat3d-bring-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let replay = dir.join("made up.wrpl");
+        std::fs::write(&replay, b"made up").unwrap();
+        let core = Arc::new(Core::new());
+        let app = router(Arc::new(Library::open(&dir.join("data")).unwrap()), core.clone(), Some("k".into()));
+        let token = core.register_file(replay);
+        let (s, v) = ask(&app, &format!(r#"{{"tokens":["{token}","f-nobody"]}}"#)).await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(v["items"].as_array().unwrap().len(), 1, "{v}");
+        assert_eq!((v["items"][0]["state"].as_str(), v["items"][0]["extractor"].as_str(), v["items"][0]["game"].as_str()), (Some("needs"), Some("heat3d-warthunder"), Some("warthunder")), "{v}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

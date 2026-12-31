@@ -1,0 +1,142 @@
+/** Opening a game's own replay, step by step: converted and shown, its add-on fetched first, stopped, failed, and in a browser. */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.hoisted(() => vi.stubGlobal('window', { setTimeout, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true }));
+const h = vi.hoisted(() => ({ app: true, tokens: ['f1'] as Array<string | null>, opened: [] as unknown[] }));
+vi.mock('../data/native/core', async (real) => ({ ...(await real<object>()), inNativeApp: () => h.app }));
+vi.mock('../data/native/files', async (real) => ({ ...(await real<object>()), nativeTokens: async () => h.tokens }));
+vi.mock('../library/open', () => ({ openHere: async (...a: unknown[]) => void h.opened.push(a) }));
+
+import { setLanguage } from '../i18n';
+import { lib, type Brought, type Job } from '../library/api';
+import { useGames } from '../plugins/gamesStore';
+import { useToasts } from '../ui/shell/kit';
+import { addAndOpen, closeOpening, LOOK, openReplays, openUnconverted, stepWords, stopOpening, useOpening } from './openReplay';
+
+const demo = (name = 'made-up.dem') => new File(['made up'], name);
+const item = (state: Brought['state'], over: Partial<Brought> = {}): Brought => ({ id: 7, name: 'made-up.dem', game: 'cs2', state, extractor: 'heat3d-cs2', ...over });
+const job = (state: Job['state'], over: Partial<Job> = {}) => ({ id: 1, kind: 'convert', item: 7, state, progress: null, message: null, hint: null, ...over }) as Job;
+/** The queue's answers, one a look; the last one stays. */
+function queue(...looks: Job[][]) {
+  vi.spyOn(lib, 'jobs').mockImplementation(async () => ({ jobs: looks.length > 1 ? looks.shift()! : looks[0], counts: {}, paused: false, limit: 1, running: 1 }));
+}
+const now = () => useOpening.getState().now;
+const files = { files: [{ id: 8, name: 'm.3dheat', size: 1, kind: 'match' as const }], skipped: [] };
+
+beforeEach(async () => {
+  vi.restoreAllMocks();
+  await setLanguage('en');
+  Object.assign(h, { app: true, tokens: ['f1'], opened: [] });
+  LOOK.ms = 1;
+  useOpening.setState({ now: null });
+  useToasts.setState({ list: [] });
+  vi.spyOn(lib, 'open').mockResolvedValue(files);
+});
+
+describe("a game's own replay, opened", () => {
+  it('is converted and then shown', async () => {
+    const bring = vi.spyOn(lib, 'bring').mockResolvedValue({ items: [item('converting')] });
+    const seen: string[] = [];
+    const stop = useOpening.subscribe((s) => s.now && seen.push(s.now.step.is));
+    queue([job('queued')], [job('running', { progress: 0.5 })], [job('done')]);
+    await openReplays([demo()]);
+    stop();
+    expect(bring).toHaveBeenCalledWith({ tokens: ['f1'] });
+    expect([...new Set(seen)]).toEqual(['looking', 'converting']);
+    expect(h.opened).toEqual([[[7], 'view', true]]);
+    expect(now()).toBeNull();
+  });
+
+  it('is shown at once when it was converted before', async () => {
+    vi.spyOn(lib, 'bring').mockResolvedValue({ items: [item('ready')] });
+    await openReplays([demo()]);
+    expect(h.opened).toHaveLength(1);
+  });
+
+  it('says what went wrong, and is not opened', async () => {
+    vi.spyOn(lib, 'bring').mockResolvedValue({ items: [item('converting')] });
+    queue([job('failed', { message: 'not a replay' })]);
+    await openReplays([demo()]);
+    expect(now()?.step).toEqual({ is: 'failed', why: 'not a replay', hint: null });
+    expect(h.opened).toEqual([]);
+  });
+
+  it('that becomes nothing does not go round in circles', async () => {
+    const bring = vi.spyOn(lib, 'bring').mockResolvedValue({ items: [item('converting')] });
+    vi.spyOn(lib, 'open').mockResolvedValue({ files: [], skipped: [] });
+    queue([job('done')]);
+    await openReplays([demo()]);
+    expect(now()?.step.is).toBe('failed');
+    expect(bring).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes on when its window is closed, and a line says when it is ready', async () => {
+    vi.spyOn(lib, 'bring').mockResolvedValue({ items: [item('converting')] });
+    let k = 0;
+    vi.spyOn(lib, 'jobs').mockImplementation(async () => {
+      if (++k === 2) closeOpening();
+      return { jobs: [job(k < 4 ? 'running' : 'done')], counts: {}, paused: false, limit: 1, running: 1 };
+    });
+    await openReplays([demo()]);
+    expect(h.opened).toEqual([]);
+    const [line] = useToasts.getState().list;
+    expect(line.text).toBe('made-up.dem is ready.');
+    line.action!.run();
+    expect(h.opened).toHaveLength(1);
+  });
+
+  it('can be stopped: its conversion ends too', async () => {
+    vi.spyOn(lib, 'bring').mockResolvedValue({ items: [item('converting')] });
+    const cancel = vi.spyOn(lib, 'cancelJob').mockResolvedValue(undefined as never);
+    let k = 0;
+    vi.spyOn(lib, 'jobs').mockImplementation(async () => {
+      if (++k === 3) void stopOpening();
+      return { jobs: [job('running')], counts: {}, paused: false, limit: 1, running: 1 };
+    });
+    await openReplays([demo()]);
+    expect(cancel).toHaveBeenCalledWith(1);
+    expect(now()).toBeNull();
+    expect(h.opened).toEqual([]);
+  });
+
+  it("offers its game's add-on where that is missing, adds it and goes on", async () => {
+    vi.spyOn(lib, 'bring').mockResolvedValueOnce({ items: [item('needs')] }).mockResolvedValue({ items: [item('ready')] });
+    vi.spyOn(lib, 'reloadExtractors').mockResolvedValue(undefined as never);
+    await openReplays([demo()]);
+    expect(now()?.step).toEqual({ is: 'needs', plugins: ['cs2'] });
+    expect(stepWords(now()!.step, 1)).toContain('Counter-Strike 2');
+    const act = vi.fn(async () => undefined);
+    useGames.setState({ act, reload: async () => ({ plugins: [{ id: 'cs2', installed: true, programs: [] }] }) as never });
+    await addAndOpen('cs2');
+    // Not all its maps at once: they would keep the computer busy for hours.
+    expect(act).toHaveBeenCalledWith('POST', '/plugins/setup', { plugins: ['cs2'], extract: false });
+    expect(h.opened).toHaveLength(1);
+  });
+
+  it('asks which game a file is from when several write such files', async () => {
+    vi.spyOn(lib, 'bring').mockResolvedValue({ items: [item('needs', { name: 'x.replay', game: null, extractor: 'heat3d-squad' })] });
+    await openReplays([demo('x.replay')]);
+    const s = now()!.step;
+    expect(s.is === 'needs' && [...s.plugins].sort()).toEqual(['readyornot', 'squad']);
+  });
+
+  it('says why nothing happens in a browser, and where the file has no place', async () => {
+    h.app = false;
+    await openReplays([demo()]);
+    expect(now()?.step.is).toBe('web');
+    h.app = true;
+    h.tokens = [null];
+    await openReplays([demo()]);
+    expect(now()?.step.is).toBe('noPath');
+  });
+
+  it('asks first when it is a whole evening of them', async () => {
+    const bring = vi.spyOn(lib, 'bring').mockResolvedValue({ items: [item('ready')] });
+    void openUnconverted(Array.from({ length: 300 }, (_, i) => ({ id: i + 1, name: `${i}.dem` })), 'view');
+    await Promise.resolve();
+    expect(now()?.step.is).toBe('many');
+    closeOpening();
+    expect(bring).not.toHaveBeenCalled();
+  });
+});

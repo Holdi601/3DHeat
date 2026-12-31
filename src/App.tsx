@@ -139,6 +139,7 @@ import { RadialWheel } from './ui/shell/RadialWheel';
 import { ShortcutSheet } from './ui/shell/ShortcutSheet';
 import { GamesPage } from './plugins/GamesPage';
 import { WelcomeHost } from './plugins/Welcome';
+import { OpeningHost } from './open/openReplay';
 import { LibraryView } from './library/LibraryView';
 import { useLibrary } from './library/store';
 import { QuickBar } from './ui/shell/QuickBar';
@@ -876,6 +877,7 @@ export function App() {
         <ShortcutSheet />
         <GamesPage />
         <WelcomeHost />
+        <OpeningHost />
         <LibraryView />
         {docks && <SettingsPage />}
         <ReportsHost />

@@ -250,6 +250,7 @@
   "library.suggest.dota2": "Dota 2-Replays",
   "library.suggest.wows": "World of Warships-Replays",
   "library.welcome.title": "Deine Replays, an einem Ort",
+  "library.welcome.none": "In deinen Ordnern gibt es noch kein Replay, kein Match und keine Karte.",
   "library.welcome.text": "Füge die Ordner hinzu, in denen deine Replays, Demos, Tacview-Aufnahmen und Level liegen. Die Bibliothek findet sie, liest, was jedes Match war, zeichnet ein Bild davon und konvertiert, was konvertiert werden muss.",
   "library.welcome.what1": "Nach Spiel, Karte, Datum, Spielern und Ergebnis filtern; bewerten, markieren und taggen",
   "library.welcome.what2": "Viele Replays auf einmal mit deinen installierten Konvertern umwandeln",

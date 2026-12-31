@@ -1435,7 +1435,8 @@ export function chooseSessionFile(engine: Engine | null): void {
   input.click();
 }
 
-async function openChosen(engine: Engine | null, f: File): Promise<void> {
+/** Opens a session file somebody chose or dropped, saying what went wrong. */
+export async function openChosen(engine: Engine | null, f: File): Promise<void> {
   try {
     const { file, packed } = await readSessionBlob(f);
     await restoreSession(engine, file, packed);

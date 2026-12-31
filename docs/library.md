@@ -57,6 +57,8 @@ You can change the folder later in the Library's **Settings**. The viewer's own 
 
 Replays written after you switched converting on are taken by themselves. When older ones without a match are there, the Library says so under the switch, for example "12 older replays are waiting (3.1 GB). Convert them too?": **Convert** takes them all, **Only new ones** leaves them, and it does not ask again until you switch converting on anew. You can also select single ones and press **Convert**. The original of an older replay is never put in the recycle bin by itself.
 
+One to three replays you convert or open by hand are converted at the usual speed, because you are waiting for them. Whole batches, new replays that come in by themselves and the fetching of maps stay behind the other programs on the computer, and while a game runs everything does.
+
 **Deleting originals** can only be switched on for a single game, never as the default. A better converter that comes later can then not read more from those matches. An original goes to the recycle bin (Linux: the trash) only when all of this is true:
 
 - the match opens, its checksums are right, it has a map, players or units, and a length that makes sense;
@@ -224,7 +226,7 @@ Tacview recordings, `.3dheat` files, tables and Watcher sessions open as they ar
 
 Several players' recordings of one match are **one entry**, with "2 recordings" on its card, and open as one match ([One match, several recordings](same-match.md)). The Library joins them only when both files carry the game's own match number (War Thunder, World of Warships, World of Tanks) and name different recorders; anything less certain stays two entries, and you are asked when you open both together. Where a folder, a search, a tag or your stars fit only one of the recordings, that one is listed.
 
-Over the viewer, the Library closes and the files load in that window. In the Library's own window, they open in a new viewer window. A replay opens as its newest converted match, and the Library says how many were not converted yet.
+Over the viewer, the Library closes and the files load in that window. In the Library's own window, they open in a new viewer window. A replay opens as its newest converted match. A replay without one is converted first, while a window says how far it is, and then opened (**Go on in the background** closes the window, the work goes on).
 
 The app hands the files to the native core by their path, so the core reads them in place ([The native app](native-app.md)).
 
