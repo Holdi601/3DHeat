@@ -132,6 +132,8 @@ export const SLICES: Record<string, Rule | 'own'> = {
   second: 'data',
   people: { fields: { roofs: F, moves: F, tint: F, damage: F } },
   debrief: F,
+  // Which finding is picked: counted from the recording.
+  teamwork: 'data',
   racemass: 'laps',
   groups: 'data',
   globe: {

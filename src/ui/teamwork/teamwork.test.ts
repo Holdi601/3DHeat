@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { setLanguage } from '../../i18n';
 import type { Door, Finding, FindingKind, TeamReport } from '../../teamwork/types';
-import { framing } from './go';
+import { framing } from './shown';
 import { sayRoom } from './RoomList';
 import { numbersOf, sayFinding, sideName } from './say';
 

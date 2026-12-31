@@ -50,6 +50,7 @@ import { LOOK_COLOURS, type TacticalLook } from '../render/tacticalLook';
 import { hitsSide, hitsSlice } from '../vehicle/mass/sessionHits';
 import { broughtToGlobe, globeSlices } from './viewSlicesGlobe';
 import { matchSlices } from './viewSlicesMatch';
+import { teamworkSlice } from './teamworkSlice';
 import { isPairColumn, pairName, readPairRecipe } from '../versus/pair';
 import { gated } from './outGate';
 
@@ -827,6 +828,7 @@ function slicesOf(engine: () => Engine | null): ViewSlice[] {
       },
     },
     ...matchSlices(),
+    teamworkSlice(engine),
     ...globeSlices(),
     // ---------------------------------------------------------------- the clocks
     {
@@ -1034,6 +1036,7 @@ export const SLICE_WORDS: Record<string, string> = {
   second: 'match',
   people: 'figures',
   debrief: 'board',
+  teamwork: 'match',
   groups: 'compare',
   bar: 'compare',
   racemass: 'race',

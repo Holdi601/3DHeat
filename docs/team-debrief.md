@@ -59,6 +59,10 @@ In a match between two teams, being alone in a doorway is normal, so those lines
 
 **Numbers per person** holds the rooms entered, the usual distance to the nearest team mate, and the usual time to the first shot.
 
+## In a session
+
+In a [session](multiplayer.md), one person's **debrief** is everybody's: each viewer measures the shared match itself, and a click on a finding or a room shows the same moment and the same marks to all. Somebody who has no map loaded, or another one, sees no marks where it finds something else.
+
 ## How sure it is
 
 - Lines are drawn through the loaded map from people's eyes. A place counts as looked at when it lies within 30 degrees of the view, with nothing solid between, for at least 0.2 seconds. Somebody can be seen inside a 90 degree view.
