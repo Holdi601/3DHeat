@@ -32,6 +32,8 @@ export const globeView = {
   /** The camera drawn last and when (`performance.now()`); null while no globe is open. */
   cam: null as GlobeCamera | null,
   at: 0,
+  /** Where it is flying to by itself; null: nowhere. */
+  to: null as GlobeCamera | null,
   /** How the followed unit is looked at; null: none is followed. */
   state: null as { mode: FollowMode; numbers: FollowLook } | null,
   /** What the pointer is over: latitude, longitude and height. */

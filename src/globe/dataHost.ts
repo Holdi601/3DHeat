@@ -100,11 +100,26 @@ export interface TableMeta {
   unknown: string[];
 }
 
+/** South, west, north, east of shapes, by their outer rings. */
+export function boxOf(shapes: RegionSet['shapes']): PlacesMeta['box'] {
+  const box: PlacesMeta['box'] = [90, 180, -90, -180];
+  for (const [ring] of shapes.flat())
+    for (let i = 0; i + 1 < (ring?.length ?? 0); i += 2) {
+      box[0] = Math.min(box[0], ring[i + 1]);
+      box[1] = Math.min(box[1], ring[i]);
+      box[2] = Math.max(box[2], ring[i + 1]);
+      box[3] = Math.max(box[3], ring[i]);
+    }
+  return box;
+}
+
 export interface ShapesMeta {
   kind: 'shapes';
   name: string;
   columns: string[];
   regions: Region[];
+  /** South, west, north, east of them all. */
+  box: PlacesMeta['box'];
 }
 
 /** Paths: what they are, and the same as rows (path in cells) for columns and totals. */
@@ -470,7 +485,7 @@ export class DataHost {
         if (t.kind === 'shapes') {
           this.data.setRegions('file', t.set);
           this.loading.delete('mesh file');
-          return { kind: 'shapes', name: file.name, columns: t.columns, regions: t.set.regions };
+          return { kind: 'shapes', name: file.name, columns: t.columns, regions: t.set.regions, box: boxOf(t.set.shapes) };
         }
         return t;
       } catch (err) {

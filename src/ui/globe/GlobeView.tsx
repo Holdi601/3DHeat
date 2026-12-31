@@ -520,6 +520,7 @@ export function GlobeView() {
       }
       globeView.cam = cam;
       globeView.at = now;
+      globeView.to = fly?.to ?? null;
       globeView.state = with_ ? { mode: viewMode, numbers: view.state(viewMode, cam) } : null;
       if (!dirty) return;
       dirty = false;
@@ -952,7 +953,7 @@ export function GlobeView() {
     };
     return () => {
       lastCamera = { ...cam };
-      globeView.cam = globeView.state = globeView.pointer = null;
+      globeView.cam = globeView.to = globeView.state = globeView.pointer = null;
       cancelAnimationFrame(raf);
       unsub();
       unsubUnits();

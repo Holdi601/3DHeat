@@ -292,7 +292,7 @@ function engineOf(m: Mods) {
 }
 
 async function modules() {
-  const [client, session, store, rounds, roundStore, docs, plan, race, replay, signs, bar, volumes, columns, nearMiss, debrief, marks, place, highlight, roundInfo, ghost, versus, people, laps, subset, notes, origin, units, layers, globe, globeView, globeLive] = await Promise.all([
+  const [client, session, store, rounds, roundStore, docs, plan, race, replay, signs, bar, volumes, columns, nearMiss, debrief, marks, place, highlight, roundInfo, ghost, versus, people, laps, subset, notes, origin, units, layers, globe, globeView, globeLive, goesOut] = await Promise.all([
     import('./client'),
     import('./store'),
     import('../state/store'),
@@ -324,8 +324,9 @@ async function modules() {
     import('../globe/store'),
     import('../globe/viewShare'),
     import('./globeLive'),
+    import('./goesOut'),
   ]);
-  return { client, session, store, rounds, roundStore, docs, plan, race, replay, signs, bar, volumes, columns, nearMiss, debrief, marks, place, highlight, roundInfo, ghost, versus, people, laps, subset, notes, origin, units, layers, globe, globeView, globeLive };
+  return { client, session, store, rounds, roundStore, docs, plan, race, replay, signs, bar, volumes, columns, nearMiss, debrief, marks, place, highlight, roundInfo, ghost, versus, people, laps, subset, notes, origin, units, layers, globe, globeView, globeLive, goesOut };
 }
 type Mods = Awaited<ReturnType<typeof modules>>;
 

@@ -11,12 +11,23 @@
  * is on a unit that is here too, the same unit followed on this viewer's own
  * map every frame, looked at in the same way. Any hand on the map takes the
  * camera back (`SessionLayer.tsx`), as in the other tabs.
+ *
+ * While a recording that may not go to the others is what the view shows - it
+ * goes along with a unit of it, flies there, or has its area in sight - the
+ * camera and the pointer would say where on the earth it is: only that they
+ * are held is told, and the followers keep the view they have. The same for a
+ * file opened on the map itself, until its owner says yes to its own question
+ * (`mayGoOut`, `place`): one's own positions may show where one lives.
  */
 
+import { create } from 'zustand';
+import type { GlobeCamera } from '../globe/camera';
 import type { FollowLook } from '../globe/followView';
+import { useGlobeLayers } from '../globe/layerStore';
 import { useGlobeUnits } from '../globe/unitsStore';
 import { globeView, type GlobeLead, type GlobePointer } from '../globe/viewShare';
 import { FOLLOW_MODES, useReplayStore, type FollowMode } from '../state/replayStore';
+import { mayGoOut, nothingOut } from './goesOut';
 import { useStore } from '../state/store';
 import { TimedTrack } from './timedTrack';
 
@@ -29,6 +40,8 @@ const STILL_AGAIN = 2;
 interface Said {
   /** The server's time it was taken, ms. */
   t: number;
+  /** The camera shows something not shared: it is not told, `cam` is the last one that was. */
+  held?: boolean;
   /** Latitude, longitude, height, log of the range, heading, tilt. */
   cam: number[];
   /** The unit it goes along with, by name, the view, the second unit, and how it is looked at. */
@@ -42,6 +55,50 @@ const finite = (v: unknown, n: number): v is number[] => Array.isArray(v) && v.l
 const text = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 && v.length <= 200 ? v : null);
 
 const labels = () => useStore.getState().dataset?.personLabels ?? [];
+
+/** Whether a camera has some of a box (south, west, north, east) in sight, or close by: seen from high up, that is much of the earth. */
+export function inSight(cam: Pick<GlobeCamera, 'lat' | 'lon' | 'range'>, [s, w, n, e]: readonly [number, number, number, number]): boolean {
+  const lat = Math.max(s, Math.min(n, cam.lat));
+  // From the box's middle, the short way round the earth; then to its edge.
+  const off = ((((cam.lon - (w + e) / 2) % 360) + 540) % 360) - 180;
+  const lon = Math.max(0, Math.abs(off) - Math.max(0, e - w) / 2);
+  const rad = Math.PI / 180;
+  const h = Math.sin(((cam.lat - lat) * rad) / 2) ** 2 + Math.cos(cam.lat * rad) * Math.cos(lat * rad) * Math.sin((lon * rad) / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h))) < 1.5 * cam.range;
+}
+
+const shows = (box: Parameters<typeof inSight>[1] | undefined): boolean => !!box && [globeView.cam, globeView.to].some((c) => c && inSight(c, box));
+/** The rows on the map are those of the recording on screen. */
+const ofRecording = (): boolean => useGlobeLayers.getState().from !== null && useGlobeLayers.getState().from === useStore.getState().dataset;
+
+/** Whether this viewer's view would tell where the loaded recording is. */
+function showsRecording(): boolean {
+  const u = useGlobeUnits.getState();
+  return (u.follow && u.picked !== null) || shows(u.recording?.box) || (ofRecording() && shows(useGlobeLayers.getState().data?.box));
+}
+
+/** What else is in view that only this viewer has: a file opened on the map, the rows of a recording that is no longer on screen. As a key. */
+function showsFile(): string {
+  const { data, shapes, loads } = useGlobeLayers.getState();
+  const seen = [loads.data && !ofRecording() && shows(data?.box) ? loads.data : 0, loads.shapes && shows(shapes?.box) ? loads.shapes : 0].filter(Boolean);
+  return seen.length ? `place|${seen.join()}` : '';
+}
+/** Whether it may be told where that is; asked first. */
+function fileMayGo(): boolean {
+  const key = globeView.cam ? showsFile() : '';
+  if (!key) nothingOut('place');
+  return !key || mayGoOut({ kind: 'place', key, n: 1 });
+}
+
+/** Whose camera is held back: this viewer's own (`mine`: for its recording, or a file it opened on the map), and the members' by their ids. */
+export const useGlobeHeld = create<{ mine: false | 'recording' | 'file'; of: number[] }>(() => ({ mine: false, of: [] }));
+const holdMine = (mine: false | 'recording' | 'file'): void => {
+  if (useGlobeHeld.getState().mine !== mine) useGlobeHeld.setState({ mine });
+};
+const holdOf = (id: number, held: boolean): void => {
+  const { of } = useGlobeHeld.getState();
+  if (of.includes(id) !== held) useGlobeHeld.setState({ of: held ? [...of, id] : of.filter((x) => x !== id) });
+};
 
 /** This viewer's camera on the map now; null: the map is not open. `names`: the units it goes along with may be named. */
 function mine(names: boolean): Omit<Said, 't'> | null {
@@ -62,12 +119,15 @@ let again = 0;
 
 /**
  * Called ten times a second: a message when something moved, when it was due, and `room` says the member may.
- * `serverNow`: the server's clock, ms. `names`: the recording's names may go to the others (`goesOut.ts`); without,
- * the camera goes by its place alone.
+ * `serverNow`: the server's clock, ms. `names`: what the recording says may go to the others (`goesOut.ts`); without,
+ * the camera goes by its place alone, and not at all while it shows where the recording is.
  */
 export function globeLiveTick(now: number, serverNow: number, room: boolean, names: boolean, send: (json: string) => void): void {
-  const m = mine(names);
-  const body = m ? JSON.stringify({ c: m.cam, ...(m.on ? { p: m.on.person, m: m.on.mode, o: m.on.other, l: m.on.look } : {}), ...(m.pointer ? { q: m.pointer } : {}) }) : '';
+  const file = !fileMayGo();
+  const held = !names && globeView.cam !== null && showsRecording() ? 'recording' : file && 'file';
+  holdMine(held);
+  const m = held ? null : mine(names);
+  const body = held ? '{"h":1}' : m ? JSON.stringify({ c: m.cam, ...(m.on ? { p: m.on.person, m: m.on.mode, o: m.on.other, l: m.on.look } : {}), ...(m.pointer ? { q: m.pointer } : {}) }) : '';
   if (!body && !last) return;
   const moved = body !== last;
   if (now - lastSent < EVERY_MS || (moved && !room)) return;
@@ -91,7 +151,9 @@ export function readGlobe(json: string): Said | null | undefined {
     return null;
   }
   const { c, t } = m;
-  if (typeof t !== 'number' || !Number.isFinite(t) || !finite(c, 6)) return null;
+  if (typeof t !== 'number' || !Number.isFinite(t)) return null;
+  if (m.h === 1) return { t, held: true, cam: [], on: null, pointer: null };
+  if (!finite(c, 6)) return null;
   const [lat, lon, height, range, , tilt] = c;
   if (Math.abs(lat) > 90 || Math.abs(lon) > 360 || Math.abs(height) > 1e6 || range < 0 || range > 20 || tilt < 0 || tilt > Math.PI) return null;
   const person = text(m.p);
@@ -129,20 +191,23 @@ export function receiveGlobeLive(from: number, json: string, now = performance.n
   const s = readGlobe(json);
   if (s === undefined) return false;
   if (s === null) {
-    peers.delete(from);
+    globeLiveGone(from);
     return true;
   }
+  holdOf(from, s.held === true);
   let p = peers.get(from);
   if (!p) peers.set(from, (p = { said: s, cam: new TimedTrack({ 1: 360, 4: TAU }, farApart), look: null, pointer: new TimedTrack({ 1: 360 }, () => false), pointed: now }));
   if (s.pointer && s.pointer.join() !== p.said.pointer?.join()) {
     if (!p.said.pointer) p.pointer = new TimedTrack({ 1: 360 }, () => false);
     p.pointed = now;
   }
+  // Held: it stands where it was last told.
+  if (s.held) s.cam = p.said.cam;
   p.said = s;
   // A clock that is off by so much is none: later tellings must not be held back by it.
   const server = serverNow();
   if (Math.abs(s.t - server) > 30_000) return true;
-  p.cam.push(s.t, s.cam, server);
+  if (s.cam.length) p.cam.push(s.t, s.cam, server);
   if (s.pointer) p.pointer.push(s.t, s.pointer, server);
   if (s.on) {
     const of = `${s.on.person}|${s.on.mode}`;
@@ -152,12 +217,16 @@ export function receiveGlobeLive(from: number, json: string, now = performance.n
   return true;
 }
 
-export const globeLiveGone = (id: number): void => void peers.delete(id);
+export const globeLiveGone = (id: number): void => {
+  peers.delete(id);
+  holdOf(id, false);
+};
 /** Whose map is open, as last heard. */
 export const onGlobe = (): number[] => [...peers.keys()];
 
 export function clearGlobeLive(): void {
   peers.clear();
+  useGlobeHeld.setState({ mine: false, of: [] });
   last = '';
   lastSent = -Infinity;
   again = 0;

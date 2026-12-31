@@ -72,7 +72,7 @@ function firstHeight(m: PlacesMeta) {
   return { kind: 'count' as const, column: 0 };
 }
 
-function take(r: LoadResult, fly: boolean, hidden: boolean): void {
+function take(r: LoadResult, fly: boolean, hidden: boolean, own: number): void {
   if (r.kind === 'error') return get().set({ busy: null, error: t(`globe.heat.error.${r.error}`, { detail: r.detail ?? '' }) });
   if (r.kind === 'regions') {
     if (!r.rows.length) return get().set({ busy: null, error: t('globe.values.noneKnown', { names: r.unknown.slice(0, 5).join(', ') }) });
@@ -84,12 +84,12 @@ function take(r: LoadResult, fly: boolean, hidden: boolean): void {
   if (r.kind === 'shapes') {
     const regions = { ...get().regions };
     delete regions.file;
-    get().set({ busy: null, error: null, shapes: r, regions, picked: [], values: r.columns.length ? { ...VALUE_LOOK, source: 'shapes' as const } : null, countries: { ...get().countries, show: true, set: 'file' } });
+    get().set({ busy: null, error: null, shapes: r, loads: { ...get().loads, shapes: own }, regions, picked: [], values: r.columns.length ? { ...VALUE_LOOK, source: 'shapes' as const } : null, countries: { ...get().countries, show: true, set: 'file' } });
     return;
   }
   if (r.kind === 'tracks') {
     const p = r.places!;
-    get().set({ busy: null, error: r.cut.length ? t('globe.paths.cut', { names: r.cut.join(', ') }) : null, data: p, from: null, charts: NO_CHARTS, tracks: r, days: null, bands: null, grid: null, trackFilter: EVERY_TRACK, replay: null, gap: GAP_LIMIT, height: { kind: 'sum', column: 0 }, colour: null, order: null, scale: null, hover: null, totals: null, mode: 'paths', spots: false });
+    get().set({ busy: null, error: r.cut.length ? t('globe.paths.cut', { names: r.cut.join(', ') }) : null, data: p, from: null, loads: { ...get().loads, data: own }, charts: NO_CHARTS, tracks: r, days: null, bands: null, grid: null, trackFilter: EVERY_TRACK, replay: null, gap: GAP_LIMIT, height: { kind: 'sum', column: 0 }, colour: null, order: null, scale: null, hover: null, totals: null, mode: 'paths', spots: false });
     useGlobeStore.getState().setHeat(null);
     if (fly) flyToBox(p.box);
     return;
@@ -101,20 +101,20 @@ function take(r: LoadResult, fly: boolean, hidden: boolean): void {
   const gridded = r.order !== null || r.sourceCells !== null;
   const kept = get().mode;
   const mode: DataMode = hidden ? 'none' : grid?.unitless || days ? 'paths' : !heat || gridded ? 'columns' : kept === 'paths' && !tracks ? 'spots' : kept;
-  get().set({ busy: null, error: null, data, from: null, charts: NO_CHARTS, tracks, days, bands: null, grid, trackFilter: EVERY_TRACK, replay: null, gap: GAP_LIMIT, height: firstHeight(r), colour: null, order: null, scale: null, hover: null, totals: null, mode, spots: !!heat });
+  get().set({ busy: null, error: null, data, from: null, loads: { ...get().loads, data: own }, charts: NO_CHARTS, tracks, days, bands: null, grid, trackFilter: EVERY_TRACK, replay: null, gap: GAP_LIMIT, height: firstHeight(r), colour: null, order: null, scale: null, hover: null, totals: null, mode, spots: !!heat });
   if (heat) showHeat(heat, mode === 'spots');
   else useGlobeStore.getState().setHeat(null);
   if (fly) flyToBox(r.box);
 }
 
 /** Runs one load at a time; a newer one wins. */
-async function load(name: string, ask: () => Promise<LoadResult | null>, fly = true, hidden = false): Promise<void> {
+async function load(name: string, ask: () => Promise<LoadResult | null>, fly = true, hidden = false, shipped = false): Promise<void> {
   const mine = ++run;
   get().set({ busy: { share: null, name }, error: null });
   try {
     const r = await ask();
     if (mine !== run) return;
-    if (r) take(r, fly, hidden);
+    if (r) take(r, fly, hidden, shipped ? 0 : mine);
     else get().set({ busy: null });
   } catch (err) {
     if (mine === run) get().set({ busy: null, error: err instanceof Error ? err.message : String(err) });
@@ -135,7 +135,7 @@ export function loadGlobeFiles(files: File[]): Promise<void> {
 }
 
 /** The shipped example: the people of the world. */
-export const loadPeople = (fly = true): Promise<void> => load(t('globe.data.people'), () => globeData.ask('sample', {}), fly);
+export const loadPeople = (fly = true): Promise<void> => load(t('globe.data.people'), () => globeData.ask('sample', {}), fly, false, true);
 
 /** The loaded data's rows, each at its place through the geographic reference, with its columns; `hidden`: only for the charts, not on the map. */
 export async function dataFromDataset(d: Dataset, { fly = true, hidden = false } = {}): Promise<void> {

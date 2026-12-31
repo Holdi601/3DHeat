@@ -51,7 +51,8 @@ import { formatLength } from '../../render/measure';
 import { liveRulers, rulerMetres, useLiveRulers } from '../../session/measureLive';
 import { freesCamera, handTookCamera } from '../../session/followFree';
 import { typing } from '../viewKeys';
-import { globeOwnChange, globePointers, mirrorGlobe, releaseGlobe } from '../../session/globeLive';
+import { askAgain, outHeld, useGoesOut } from '../../session/goesOut';
+import { globeOwnChange, globePointers, mirrorGlobe, releaseGlobe, useGlobeHeld } from '../../session/globeLive';
 import { globeView } from '../../globe/viewShare';
 import { leaderFollow, mirrorLeader, ownChange, useLiveFollows } from '../../session/followLive';
 import { useDetailDistance } from '../../figures/detailDistance';
@@ -487,6 +488,25 @@ function PeekBar() {
   );
 }
 
+/** On the World map, to whoever's own recording or file is in sight: the others do not see where they look. */
+export function HeldBar() {
+  useLang();
+  const mine = useGlobeHeld((s) => s.mine);
+  const no = useGoesOut((s) => (mine === 'file' ? outHeld(s).find((o) => o.kind === 'place') : undefined));
+  const here = useSessionStore((s) => s.state === 'joined' && s.followPeer === null && s.peek === null && s.members.some((m) => m.connected && m.id !== s.me));
+  if (!mine || !here) return null;
+  return (
+    <div className="session-follow-bar" role="status" data-testid="globe-held-mine">
+      <span className="session-hint">{t(mine === 'file' ? 'session.out.held.place' : 'session.globeHeld')}</span>
+      {no && (
+        <button type="button" className="link" onClick={() => askAgain(no.key)} data-testid="globe-held-ask">
+          {t('session.out.yes')}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /**
  * Follows the leader's camera while this viewer said yes to it: their place and look, smoothly (`shownPose`: carried
  * on between their frames). When the leader's camera follows a unit in the replay or a car in the race view, this
@@ -500,6 +520,8 @@ function FollowDriver({ engine }: { engine: Engine }) {
   const leader = useSessionStore((s) => (s.state === 'joined' ? s.followPeer : null));
   const peek = useSessionStore((s) => s.peek);
   useSessionStore((s) => s.members);
+  const onMap = useRaceStore((s) => s.tab === 'globe');
+  const held = useGlobeHeld((s) => leader !== null && s.of.includes(leader));
   const lastT = useRef(0);
   /** Whose camera the last frame followed, and since when (input before that is not taking it back). */
   const led = useRef<{ id: number | null; since: number }>({ id: null, since: 0 });
@@ -565,7 +587,7 @@ function FollowDriver({ engine }: { engine: Engine }) {
   return (
     <div className="session-follow-bar" role="status" data-testid="follow-bar">
       <span>{t('session.followBar.following', { name: nameOf(leader) })}</span>
-      <span className="session-hint">{t('session.followBar.howFree')}</span>
+      <span className="session-hint" data-testid={onMap && held ? 'globe-held' : undefined}>{onMap && held ? t('session.followBar.held') : t('session.followBar.howFree')}</span>
       <button type="button" className="primary small" data-testid="free-camera" onClick={free}>
         {t('session.followBar.free')}
       </button>
@@ -799,6 +821,7 @@ export function SessionLayer() {
         </>
       )}
       <FollowDriver engine={engine} />
+      {onMap && <HeldBar />}
       <PeekBar />
       <div className="session-looks">
         <FollowAskCard />

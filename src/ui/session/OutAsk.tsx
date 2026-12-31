@@ -5,7 +5,7 @@
  */
 
 import { t, useLang } from '../../i18n';
-import { answerOut, outHeld, outWaiting, useGoesOut } from '../../session/goesOut';
+import { answerOut, askAgain, outHeld, outWaiting, useGoesOut } from '../../session/goesOut';
 import { useSessionStore } from '../../session/store';
 import { useStore } from '../../state/store';
 import { leanOverlayOf } from '../../overlay/lean/load';
@@ -13,8 +13,11 @@ import { leanOverlayOf } from '../../overlay/lean/load';
 export function OutAsk() {
   useLang();
   const s = useGoesOut();
-  const host = useSessionStore((x) => x.state === 'joined' && x.role === 'host');
-  const out = host ? outWaiting(s) : null;
+  const joined = useSessionStore((x) => x.state === 'joined');
+  const host = useSessionStore((x) => x.role === 'host');
+  const next = joined ? outWaiting(s) : null;
+  // A file on the World map is asked about by whoever opened it, the rest by the host.
+  const out = host || next?.kind === 'place' ? next : null;
   if (!out) return null;
   return (
     <div className="session-room-card" role="alertdialog" aria-label={t('session.out.title')} data-testid="out-ask">
@@ -54,7 +57,7 @@ export function OutHeld() {
       {held.map((o) => (
         <p key={o.key} className="session-hint" data-testid={`out-held-${o.kind}`}>
           {t(`session.out.held.${o.kind}`)}{' '}
-          <button type="button" className="link" onClick={() => answerOut(o.key, true)}>
+          <button type="button" className="link" onClick={() => (o.kind === 'place' ? askAgain(o.key) : answerOut(o.key, true))}>
             {t('session.out.yes')}
           </button>
         </p>
