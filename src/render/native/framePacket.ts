@@ -977,8 +977,9 @@ export function writeGeometry(w: PacketWriter, data: Float32Array, n: number): v
     w.word(2);
     w.floats([top]);
     const k = 255 / top;
-    const xyz = w.reserveFloats(n * 3);
-    const rgba = w.reserveWords(n);
+    // Both at once: room made for the colours after the points were asked for moved the packet, and the points were lost.
+    const rgba = w.reserveWords(n * 4).subarray(n * 3);
+    const xyz = new Float32Array(rgba.buffer, rgba.byteOffset - n * 12, n * 3);
     for (let v = 0, i = 0; v < n; v++, i += 3) {
       const at = v * 7;
       xyz[i] = data[at];

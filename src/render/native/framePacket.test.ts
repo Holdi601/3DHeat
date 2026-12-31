@@ -70,6 +70,21 @@ describe('frame geometry', () => {
     }
   });
 
+  it('keeps every point where the packet grows between the points and the colours', () => {
+    // The writer starts with 16,384 words: the points of these fit, their colours do not.
+    for (const n of [4096, 5000, 5400]) {
+      const d = verts(n, 2);
+      const w = new PacketWriter();
+      w.begin(1);
+      writeGeometry(w, d, n);
+      const back = readBack(w, n);
+      expect(back.kind).toBe(2);
+      let wrong = 0;
+      for (let i = 0; i < d.length; i++) if (i % 7 < 3 && back.data[i] !== d[i]) wrong++;
+      expect(wrong, `${n} vertices`).toBe(0);
+    }
+  });
+
   it('sends colours below 0, and small lists, as they are', () => {
     const odd = verts(600, 2);
     odd[5 * 7 + 3] = -1;
