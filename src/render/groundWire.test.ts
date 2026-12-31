@@ -40,6 +40,24 @@ describe('the ground wire', () => {
     expect(groundWireDefault(g.vertices, g.indices, { minX: -32_000, maxX: 32_000, minZ: -32_000, maxZ: 32_000 })).toBe(0);
   });
 
+  it('picks the same length a full sort would', () => {
+    let s = 7;
+    const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const n = 9_000;
+    const vertices = Float32Array.from({ length: n * 6 }, () => rnd() * 400);
+    const indices = Uint32Array.from({ length: n }, () => Math.floor(rnd() * n));
+    const all: number[] = [];
+    for (let t = 0; t < n; t += 3)
+      for (let e = 0; e < 3; e++) {
+        const p = indices[t + e] * 6;
+        const q = indices[t + ((e + 1) % 3)] * 6;
+        const d = Math.hypot(vertices[p] - vertices[q], vertices[p + 1] - vertices[q + 1], vertices[p + 2] - vertices[q + 2]);
+        if (d > 0) all.push(d);
+      }
+    all.sort((a, b) => a - b);
+    expect(groundEdgeLength(vertices, indices)).toBeCloseTo(all[Math.floor(all.length * 0.1)], 3);
+  });
+
   it('fades out by distance so its lines are never closer than a few pixels on the screen', () => {
     const focal = 700;
     const [start, end] = groundWireFadeOf(4, focal)!;

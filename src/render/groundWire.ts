@@ -6,6 +6,8 @@
  * of the level away.
  */
 
+import { kthSmallest } from './actionFrame';
+
 /** Pixels apart below which the wire's lines are not drawn at all. */
 export const WIRE_LEAST_PX = 6;
 /** Pixels apart from which the wire is drawn at its full opacity. */
@@ -41,20 +43,25 @@ export function groundEdgeLength(vertices: Float32Array, indices: Uint32Array): 
   if (known !== undefined) return known;
   const tris = Math.floor(indices.length / 3);
   const every = Math.max(1, Math.floor(tris / SAMPLED));
-  // A typed array: its sort is native (60,000 numbers through a comparator held the arriving level's frame 30 ms).
-  const lengths = new Float32Array(Math.ceil(tris / every) * 3);
+  // Squared, in one typed array, the one wanted picked: as numbers in a list sorted by a function it was 28-39 ms
+  // of the frame a level arrived in, this 2-10 ms.
+  const lengths = new Float32Array(3 * Math.ceil(tris / every));
   let n = 0;
-  const at = (v: number, k: number) => vertices[v * STRIDE + k];
   for (let t = 0; t < tris; t += every) {
     for (let e = 0; e < 3; e++) {
       const a = indices[t * 3 + e];
       const b = indices[t * 3 + ((e + 1) % 3)];
       if ((Math.max(a, b) + 1) * STRIDE > vertices.length) continue;
-      const len = Math.hypot(at(a, 0) - at(b, 0), at(a, 1) - at(b, 1), at(a, 2) - at(b, 2));
+      const p = a * STRIDE;
+      const q = b * STRIDE;
+      const dx = vertices[p] - vertices[q];
+      const dy = vertices[p + 1] - vertices[q + 1];
+      const dz = vertices[p + 2] - vertices[q + 2];
+      const len = dx * dx + dy * dy + dz * dz;
       if (len > 0) lengths[n++] = len;
     }
   }
-  const out = n ? lengths.subarray(0, n).sort()[Math.floor(n * SHORT_SHARE)] : 0;
+  const out = n ? Math.sqrt(kthSmallest(lengths.subarray(0, n), Math.floor(n * SHORT_SHARE))) : 0;
   edgeCache.set(indices, out);
   return out;
 }
