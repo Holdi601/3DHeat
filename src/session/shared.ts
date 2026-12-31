@@ -24,7 +24,7 @@
 import { hashText } from './viewSync';
 import { applyDocOps, diffDocs, type DocOp } from '../tactics/ops';
 import { applySplice, readSplice, spliceOf, textHash } from './textMerge';
-import { registerSharedDoc as registerInApp, sharedDoc as appDoc, sharedDocs as appDocs, type SharedDoc as AppSharedDoc } from '../state/sharedDocs';
+import { ownDocs, registerSharedDoc as registerInApp, setOwnDocs, sharedDoc as appDoc, sharedDocs as appDocs, type OwnDocs, type SharedDoc as AppSharedDoc } from '../state/sharedDocs';
 
 type Fields = Record<string, unknown>;
 
@@ -275,6 +275,21 @@ function withPrivate(state: object, own: object, colls: readonly string[], d: Pi
   return out ?? state;
 }
 
+/** The viewer's `own` document with what is private of the one in the store `now`: theirs too, made or changed since. */
+function withNewPrivate(own: object, now: object, colls: readonly string[], d: Pick<SharedDoc, 'privacy'>): object {
+  const st = now as Record<string, unknown>;
+  const test = testOf(d, now);
+  let out: Record<string, unknown> | null = null;
+  for (const c of colls) {
+    const priv = Array.isArray(st[c]) ? (st[c] as Ent[]).filter((x) => test(c, x)) : [];
+    if (!priv.length) continue;
+    out ??= { ...(own as Record<string, unknown>) };
+    const was = (Array.isArray(out[c]) ? out[c] : []) as Ent[];
+    out[c] = [...was.map((x) => priv.find((y) => y.id === x.id) ?? x), ...priv.filter((x) => !was.some((y) => y.id === x.id))];
+  }
+  return out ?? own;
+}
+
 /** An entity without the fields that only travel (splices, corrections). */
 function clean(e: Ent): Ent {
   let out: Ent | null = null;
@@ -290,7 +305,7 @@ function clean(e: Ent): Ent {
  * The shared layers of one session. Built when the viewer joins, dropped
  * when it leaves; `send` hands a batch to the connection.
  */
-export class SharedSync {
+export class SharedSync implements OwnDocs {
   private byKey = new Map<string, DocSync>();
   /** Each document's own state from before the session, put back when the viewer leaves (not the host's). */
   private backup = new Map<string, object>();
@@ -329,6 +344,7 @@ export class SharedSync {
    */
   snapshot(states: Record<string, DocState>, asHost: boolean): void {
     this.host = asHost;
+    if (!asHost && !this.started && this.reg === registry) setOwnDocs(this);
     for (const s of this.byKey.values()) this.flush(s);
     const keys = new Set([...Object.keys(states), ...this.reg.all().map((d) => d.key)]);
     for (const key of keys) {
@@ -653,10 +669,28 @@ export class SharedSync {
     return out;
   }
 
+  keptOwn(key: string, now: object): object {
+    const own = this.backup.get(key);
+    const d = this.reg.get(key);
+    return own && d ? withNewPrivate(own, now, d.colls, d) : now;
+  }
+
+  readOwn(key: string, own: object, now: object): object {
+    const d = this.reg.get(key);
+    if (!d || !this.backup.has(key)) return own;
+    this.backup.set(key, own);
+    return withPrivate(sharedPart(now, d.colls, d), own, d.colls, d);
+  }
+
   /** The session ended for this viewer: its own documents back (not for the host, whose they are). */
   close(restore: boolean): void {
     this.unsub();
-    if (restore) for (const [key, state] of this.backup) this.reg.get(key)?.set(state);
+    if (restore)
+      for (const key of this.backup.keys()) {
+        const d = this.reg.get(key);
+        d?.set(this.keptOwn(key, d.get()));
+      }
+    if (ownDocs() === this) setOwnDocs(null);
     this.byKey.clear();
     this.backup.clear();
   }

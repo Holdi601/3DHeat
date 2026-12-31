@@ -131,6 +131,32 @@ export function applyCollectionOps<T extends { id: string }>(list: readonly T[],
   return xs;
 }
 
+/**
+ * The viewer's own documents while they are in someone else's session (`session/shared.ts`): the stores hold the
+ * session's then, and the viewer's wait aside for when they leave. What a store keeps in this browser goes through
+ * `ownOf`, what it reads of the viewer's from there through `ownRead`: the session's is never kept over the viewer's
+ * own, and the viewer's own (a map's areas, a recording's bookmarks) never goes into the session by loading its data.
+ */
+export interface OwnDocs {
+  /** What is the viewer's own of a document that is `now` in its store: what waits aside, and what they keep to themselves. */
+  keptOwn(key: string, now: object): object;
+  /** The viewer's own is `own` from now on (other data, another map); what its store is to show. */
+  readOwn(key: string, own: object, now: object): object;
+}
+
+let aside: OwnDocs | null = null;
+
+export function setOwnDocs(o: OwnDocs | null): void {
+  aside = o;
+}
+
+/** Whose documents are aside, or null outside someone else's session. */
+export const ownDocs = (): OwnDocs | null => aside;
+
+export const ownOf = <T extends object>(key: string, now: T): T => (aside ? (aside.keptOwn(key, now) as T) : now);
+
+export const ownRead = <T extends object>(key: string, own: T, now: T): T => (aside ? (aside.readOwn(key, own, now) as T) : own);
+
 /** Whether a value is a batch for a document (from a file or a peer). */
 export function isDocBatch(v: unknown, doc?: string): v is DocBatch {
   const b = v as Partial<DocBatch>;

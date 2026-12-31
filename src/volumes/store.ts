@@ -11,6 +11,7 @@
 import { create } from 'zustand';
 import { t } from '../i18n';
 import { useStore } from '../state/store';
+import { ownDocs, ownOf, ownRead } from '../state/sharedDocs';
 import { useRaceStore } from '../state/raceStore';
 import type { Dataset } from '../state/types';
 import { mirroredGame, turnBounds } from '../data/frames';
@@ -261,15 +262,19 @@ export const useVolumeStore = create<VolumeState>((set, get) => {
     loadFor: (key, mirrored) => {
       if (key === get().datasetKey) return;
       const saved = key ? readSaved(key, mirrored) : { volumes: [], filter: 'off' as VolumeFilter };
-      set({ datasetKey: key, mapKey: null, volumes: saved.volumes, filter: saved.filter, selected: null, drawing: null, past: [], future: [] });
+      const { volumes } = ownRead('volumes', { volumes: saved.volumes }, { volumes: get().volumes });
+      set({ datasetKey: key, mapKey: null, volumes, filter: ownDocs() ? get().filter : saved.filter, selected: null, drawing: null, past: [], future: [] });
     },
     forMap: (map) => {
       const s = get();
       if (!s.datasetKey || s.mapKey === map) return;
       const there = readMap(map);
       const ids = new Set(there.map((v) => v.id));
-      // Drawn on this data before its map was known: they join the map's.
-      set({ mapKey: map, volumes: [...there, ...s.volumes.filter((v) => !ids.has(v.id))] });
+      // Drawn on this data before its map was known: they join the map's, and undoing one takes none of the map's.
+      const joined = (list: Volume[]) => [...there, ...list.filter((v) => !ids.has(v.id))];
+      const now = { volumes: s.volumes };
+      const { volumes } = ownRead('volumes', { volumes: joined(ownOf('volumes', now).volumes) }, now);
+      set({ mapKey: map, volumes, ...(ownDocs() ? {} : { past: s.past.map(joined), future: s.future.map(joined) }) });
     },
   };
 });
@@ -279,6 +284,8 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 useVolumeStore.subscribe((s, prev) => {
   if (s.volumes === prev.volumes && s.filter === prev.filter && s.mapKey === prev.mapKey) return;
   if (s.datasetKey !== prev.datasetKey) return;
+  // In someone else's session the list is theirs: what is kept here is not touched.
+  if (ownDocs()) return;
   if (saveTimer) clearTimeout(saveTimer);
   const { datasetKey: key, mapKey, volumes, filter } = s;
   saveTimer = setTimeout(() => save(key, mapKey, volumes, filter), 300);

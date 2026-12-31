@@ -290,7 +290,7 @@ function engineOf(m: Mods) {
 }
 
 async function modules() {
-  const [client, session, store, rounds, roundStore, docs, plan, race, replay, signs, bar, volumes, columns, nearMiss, debrief, marks, place, highlight, roundInfo, ghost, versus, people, laps, subset] = await Promise.all([
+  const [client, session, store, rounds, roundStore, docs, plan, race, replay, signs, bar, volumes, columns, nearMiss, debrief, marks, place, highlight, roundInfo, ghost, versus, people, laps, subset, notes] = await Promise.all([
     import('./client'),
     import('./store'),
     import('../state/store'),
@@ -315,8 +315,9 @@ async function modules() {
     import('../ui/peopleMove'),
     import('./lapShare'),
     import('../state/matchSubset'),
+    import('../notes/store'),
   ]);
-  return { client, session, store, rounds, roundStore, docs, plan, race, replay, signs, bar, volumes, columns, nearMiss, debrief, marks, place, highlight, roundInfo, ghost, versus, people, laps, subset };
+  return { client, session, store, rounds, roundStore, docs, plan, race, replay, signs, bar, volumes, columns, nearMiss, debrief, marks, place, highlight, roundInfo, ghost, versus, people, laps, subset, notes };
 }
 type Mods = Awaited<ReturnType<typeof modules>>;
 
@@ -330,8 +331,8 @@ export interface Viewer extends Mods {
 export interface Together {
   relay: Relay;
   viewers: Viewer[];
-  /** One more viewer in the session, its data loaded; `old`: as an app of before `without` were known. */
-  add(name: string, opts?: { host?: boolean; data?: Dataset | null; mods?: Mods; without?: Record<string, string[]> }): Promise<Viewer>;
+  /** One more viewer in the session, its data loaded; `old`: as an app of before `without` were known; `before`: what they do before they join. */
+  add(name: string, opts?: { host?: boolean; data?: Dataset | null; mods?: Mods; without?: Record<string, string[]>; before?: (v: Viewer) => Promise<void> }): Promise<Viewer>;
   /** The session goes on for `ms`. */
   run(ms: number): Promise<void>;
   /** Every viewer's view slices named, as JSON, the first viewer's first. */
@@ -392,6 +393,7 @@ export function together(line: Line = { delay: 160, jitter: 80, loss: 0.03 }, se
         v.roundInfo.roundPlan(o.data);
       }
       if (o.without) olden(v, o.without);
+      await o.before?.(v);
       v.client.session.join({ url: `http://${o.host ? 'host.test' : `${viewers.length}.test`}/`, name, ...(o.host ? { hostToken: 'h' } : { invite: 'i' }) });
       viewers.push(v);
       return v;

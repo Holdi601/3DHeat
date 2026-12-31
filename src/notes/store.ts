@@ -16,6 +16,7 @@
 
 import { create } from 'zustand';
 import { loadAuthor, saveAuthor } from '../tactics/autosave';
+import { ownDocs, ownOf, ownRead } from '../state/sharedDocs';
 import { EMPTY_BOOK, NOTES_SCHEMA, newId, readBook, type AnalysisDoc, type DataNote, type NotesBook } from './model';
 import { applyBookOps, diffBooks, isNoteBatch, type NoteBatch } from './ops';
 import type { Anchor } from './anchors';
@@ -255,7 +256,7 @@ function scheduleSave(): void {
     timer = null;
     // The log as far as it is worth keeping between visits: the last few hundred edits.
     const s = notesState();
-    void writeKept({ ...s, log: s.log.slice(-200) }).then((ok) => useNotes.setState({ storageFull: !ok }));
+    void writeKept({ ...s, book: ownOf('notes', s.book), log: s.log.slice(-200) }).then((ok) => useNotes.setState({ storageFull: !ok }));
   }, 700);
 }
 
@@ -266,8 +267,8 @@ export async function startNotes(): Promise<void> {
   const s = useNotes.getState();
   const o = (kept && typeof kept === 'object' ? kept : {}) as Partial<NotesSessionState>;
   let book = readBook(o.book ?? {});
-  for (const b of s.log) book = applyBookOps(book, b.ops);
+  if (!ownDocs()) for (const b of s.log) book = applyBookOps(book, b.ops);
   const log = [...(Array.isArray(o.log) ? o.log.filter(isNoteBatch) : []), ...s.log].slice(-LOG_KEEP);
-  useNotes.setState({ book, log, rev: s.rev + 1, loaded: true });
+  useNotes.setState({ book: ownRead('notes', book, s.book), log, rev: s.rev + 1, loaded: true });
   if (s.log.length) scheduleSave();
 }

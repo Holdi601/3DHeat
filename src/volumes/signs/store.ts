@@ -11,7 +11,7 @@
 
 import { create } from 'zustand';
 import { useStore } from '../../state/store';
-import { applyCollectionOps, diffCollection, isDocBatch, newBatchId, registerSharedDoc, type DocBatch } from '../../state/sharedDocs';
+import { applyCollectionOps, diffCollection, isDocBatch, newBatchId, ownOf, ownRead, registerSharedDoc, type DocBatch } from '../../state/sharedDocs';
 import { Glides } from '../glide';
 import { datasetKey, mirroredKey, readKept, useVolumeStore } from '../store';
 import { turnedSigns } from '../../data/keptPlaces';
@@ -149,7 +149,8 @@ export const useSignStore = create<SignState>((set, get) => {
     closeEditor: () => set({ editor: null }),
     loadFor: (key, mirrored) => {
       if (key === get().datasetKey) return;
-      set({ datasetKey: key, signs: key ? readSaved(key, mirrored) : [], editor: null });
+      const { signs } = ownRead(SIGNS_DOC, { signs: key ? readSaved(key, mirrored) : [] }, { signs: get().signs });
+      set({ datasetKey: key, signs, editor: null });
     },
   };
 });
@@ -159,7 +160,8 @@ useSignStore.subscribe((s, prev) => {
   if (s.signs === prev.signs || s.datasetKey !== prev.datasetKey) return;
   if (saveTimer) clearTimeout(saveTimer);
   const { datasetKey: key, signs } = s;
-  saveTimer = setTimeout(() => save(key, signs), 300);
+  const own = ownOf(SIGNS_DOC, { signs }).signs;
+  saveTimer = setTimeout(() => save(key, own), 300);
 });
 
 // Each dataset brings its own signs, as it brings its own volumes.

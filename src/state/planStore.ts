@@ -18,6 +18,7 @@ import { templateOf } from '../tactics/scene';
 import { applyOps, diffPlans, isOpBatch, type OpBatch } from '../tactics/ops';
 import { loadAuthor, loadLocal, loadView, saveAuthor, saveLocal, saveView } from '../tactics/autosave';
 import { gamePreset } from '../tactics/games';
+import { ownOf } from './sharedDocs';
 import { CATALOG } from '../figures/catalog';
 import { figureLabel } from '../tactics/names';
 import { cruiseHeight, flies } from '../tactics/motionPath';
@@ -1787,7 +1788,7 @@ usePlanStore.subscribe((s, prev) => {
   saveTimer = setTimeout(() => {
     saveTimer = null;
     const st = usePlanStore.getState();
-    const r = saveLocal(st.full ?? st.plan);
+    const r = saveLocal(ownOf('tactics', st.full ?? st.plan));
     if (r !== 'off') usePlanStore.setState({ autosave: { at: r === 'ok' ? new Date().toISOString() : st.autosave.at, restored: false, full: r === 'full' } });
   }, 800);
 });

@@ -14,6 +14,7 @@ import { ghostRowsSteps } from '../../data/deaths';
 import { FRAME_MARK, mirroredGame } from '../../data/frames';
 import { turnedBookmark } from '../../data/keptPlaces';
 import { rowsOf } from '../../state/lineage';
+import { ownDocs, ownRead } from '../../state/sharedDocs';
 
 export interface Bookmark {
   id: string;
@@ -172,7 +173,8 @@ interface BookmarkState {
 }
 
 function keep(key: string | null, list: Bookmark[]): void {
-  if (!key) return;
+  // In someone else's session the list is theirs: what is kept here is not touched.
+  if (!key || ownDocs()) return;
   try {
     if (list.length) localStorage.setItem(key, JSON.stringify(list));
     else localStorage.removeItem(key);
@@ -193,7 +195,8 @@ export const useBookmarkStore = create<BookmarkState>((set, get) => ({
     } catch {
       text = null;
     }
-    set({ key, list: parseBookmarks(text, !!mirroredGame(d?.axes?.game)) });
+    const { bookmarks } = ownRead('bookmarks', { bookmarks: parseBookmarks(text, !!mirroredGame(d?.axes?.game)) }, { bookmarks: get().list });
+    set({ key, list: bookmarks });
   },
   add: (b) => {
     const made = Date.now();

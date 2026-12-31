@@ -488,6 +488,16 @@ describe('drawing', () => {
       vi.runAllTimers();
       // The map is known a moment after the data: what is there already becomes the map's.
       st().forMap(ridge);
+      // Undone over that moment: the map's stay.
+      kept.set('3dheat.areas.map.some game|dell', JSON.stringify({ volumes: [{ ...before, id: 'dell' }] }));
+      st().loadFor('match 0');
+      square();
+      st().forMap(areaMapKey('some game', 'Dell'));
+      st().undo();
+      expect(st().volumes.map((v) => v.id)).toEqual(['dell']);
+      vi.runAllTimers();
+      st().loadFor('match 1');
+      st().forMap(ridge);
       const second = st().add(box(5, 1, 5, 4, 2, 4));
       vi.runAllTimers();
       st().loadFor('match 2');

@@ -12,7 +12,7 @@
  */
 
 import { create } from 'zustand';
-import { applyCollectionOps, diffCollection, isDocBatch, newBatchId, registerSharedDoc, type DocBatch } from '../state/sharedDocs';
+import { applyCollectionOps, diffCollection, isDocBatch, newBatchId, ownOf, registerSharedDoc, type DocBatch } from '../state/sharedDocs';
 import { DASH_SCHEMA, makeDashboard, makeTile, newId, parseBundle, parseDashboard, parsePage, parseTile, reid, type DashBundle, type Dashboard, type FilterDef, type Page, type Tile, type TileKind } from './model';
 import type { DrillState, Interaction, Selection } from './plan';
 
@@ -390,7 +390,7 @@ useDash.subscribe((s, p) => {
   saveTimer = setTimeout(() => {
     try {
       const st = useDash.getState();
-      localStorage.setItem(STORAGE, JSON.stringify({ dashboards: st.dashboards, pages: st.pages, tiles: st.tiles }));
+      localStorage.setItem(STORAGE, JSON.stringify(ownOf(DASH_DOC, { dashboards: st.dashboards, pages: st.pages, tiles: st.tiles })));
     } catch {
       // Full storage: the session file and an export still keep them.
     }
