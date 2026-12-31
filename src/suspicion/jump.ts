@@ -7,6 +7,8 @@
  */
 
 import { roundSession } from '../match/focus';
+import { matchesOf } from '../match/matches';
+import { ANY_MATCH, matchOfRow } from '../data/matchRows';
 import { toWorld } from '../match/objectives';
 import type { Engine } from '../render/engine';
 import { useRaceStore } from '../state/raceStore';
@@ -21,11 +23,32 @@ import { situationLines, useSuspicionLines } from './lines';
 /** Lead-in before the moment (s). */
 const LEAD = 1.5;
 
+/** Whether `long` has `short` in it as a whole word: "m1" is not in "m10". */
+function hasName(long: string, short: string): boolean {
+  const i = long.indexOf(short);
+  return short.length > 0 && i >= 0 && !/[\p{L}\p{N}]/u.test(`${long[i - 1] ?? ''}${long[i + short.length] ?? ''}`);
+}
+
+/**
+ * Which of the loaded rows are of `match`, a table's file name without its ending: its number as the rows have it
+ * (`matchOfRow`), `ANY_MATCH` where the data is that match alone, null where it is not loaded. Its rows name it as the
+ * file does, or by the id at the end of the file's name.
+ */
+export function matchIn(ds: Dataset, match: string): number | null {
+  const { entries } = matchesOf(ds);
+  const of = entries.find((e) => e.id === match || e.file === match) ?? entries.find((e) => (e.id.length > 3 && hasName(match, e.id)) || hasName(e.id, match));
+  if (of) return entries.length > 1 ? of.index : ANY_MATCH;
+  return entries.length === 1 && hasName(ds.name, match) ? ANY_MATCH : null;
+}
+
 /** The loaded data's row of this player in this round of this match nearest to match time t, or -1. */
 export function rowFor(ds: Dataset, match: string, round: number | null, player: string, t: number): number {
   if (!ds.time || !ds.personId) return -1;
   const origin = ds.timeOrigin ?? 0;
   const sess = round !== null && ds.sessionLabels ? ds.sessionLabels.indexOf(roundSession(match, round)) : -1;
+  // Another match loaded has the same player at that second too: that is not the moment.
+  const only = sess >= 0 ? ANY_MATCH : matchIn(ds, match);
+  if (only === null) return -1;
   const person = ds.personLabels.indexOf(player);
   if (person < 0) return -1;
   let best = -1;
@@ -33,6 +56,7 @@ export function rowFor(ds: Dataset, match: string, round: number | null, player:
   for (let r = 0; r < ds.count; r++) {
     if (ds.personId[r] !== person) continue;
     if (sess >= 0 && ds.sessionId && ds.sessionId[r] !== sess) continue;
+    if (only !== ANY_MATCH && matchOfRow(ds, r) !== only) continue;
     const d = Math.abs(ds.time[r] + origin - t);
     if (d < bestD) [best, bestD] = [r, d];
   }
