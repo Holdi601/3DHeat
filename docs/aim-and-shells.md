@@ -138,7 +138,7 @@ What each game's converted recording holds for this window (it appears for every
 | DCS (Tacview) | airframe attitude | every shell its own object with its path | inferred hits (within 15 m) | can be measured from the paths | possible |
 | War Thunder | every tank's gun line at each main-gun shot (hull, turret, gun); every tank player's view (server replays) | every gun shot (`gun_shot`), the shell's drop and drag by its ammunition | hits with their point; a miss where its path met the ground, else where it passed the target | not in the replay (tank guns barely spread); the reading's own error measured instead | **shown** (Ext-WarThunder with `salvo` rows): line against target, lead, ground in the way, hit chance |
 | Squad | body yaw and view pitch; a shot's direction already has the spread in it | every shot: muzzle and direction | players: the recorded end, with surface and object, and the persons struck; bots: not in the demo | not recorded | not possible: the place aimed at is not in the demo |
-| Ready or Not | view angles 30 a second | fire calls, raw | raw | — | needs the calls decoded first |
+| Ready or Not (own converter, not released yet) | view angles 30 a second | every shot with its weapon, every pellet's path | place and what was struck | — | shots and hits; near misses |
 | Arma 3 (OCAP) | heading only | shots with their end point | hits and kills by shooter | — | not possible: heading only |
 | Rainbow Six Siege | yaw only | count per tick, no direction | marks on walls | — | not possible |
 | IL-2 (own recorder) | airframe attitude | every shell, bomb and rocket its own object with its path | hits by shooter, target and ammunition; else the path's last point | not recorded | not possible: no gunsight recorded |
@@ -155,11 +155,12 @@ nothing is drawn.
 |---|---|---|---|
 | World of Warships, World of Tanks, War Thunder (ground) | yes | yes | yes (World of Tanks: the recording player's shots) |
 | CS2 | yes | walls are not checked | aim and bullet, in the window |
-| DCS (Tacview, converted), DCS and IL-2 (own recorders) | yes | yes | no |
+| DCS (Tacview), DCS and IL-2 (own recorders) | yes | yes | no |
 | Arma 3 (OCAP) | yes | yes | no |
 | Squad | yes (bots' shots worked out) | players' shots | no |
 | Arma Reforger (own recorder, not released yet) | yes | yes | no |
-| Ready or Not, Rainbow Six Siege, Battlefield, Valorant | no: no shot line in the recording | no | no |
+| Ready or Not (own converter, not released yet) | yes | no | no |
+| Rainbow Six Siege, Battlefield, Valorant | no: no shot line in the recording | no | no |
 
 ## For converter authors
 

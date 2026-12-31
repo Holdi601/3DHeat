@@ -6,6 +6,7 @@
 
 import type { SourceBlock } from './builder';
 import { acmiHints, acmiText, parseAcmi, type AcmiTable } from './acmi';
+import { withAcmiNearMisses } from './acmiTableNearMisses';
 import { progress, type IngestProgress } from './ingest';
 import { msg } from './msg';
 import { previewTable, tableToBlock, type TablePreview } from './tableIngest';
@@ -18,7 +19,7 @@ const tables = new WeakMap<Blob, Promise<AcmiTable>>();
 export function acmiTableOf(file: File): Promise<AcmiTable> {
   let t = tables.get(file);
   if (!t) {
-    t = acmiText(file).then((text) => parseAcmi(text, file.name.replace(/\.(zip|txt)?\.?acmi$/i, '')));
+    t = acmiText(file).then((text) => withAcmiNearMisses(parseAcmi(text, file.name.replace(/\.(zip|txt)?\.?acmi$/i, ''))));
     tables.set(file, t);
   }
   return t;
@@ -40,7 +41,7 @@ export async function ingestAcmi(
   parse?: () => Promise<AcmiTable>,
 ): Promise<SourceBlock> {
   onProgress(progress(msg('data.ingestParquet.reading', { file: file.name }), 0, 0));
-  const t = parse ? await parse() : await acmiTableOf(file);
+  const t = parse ? withAcmiNearMisses(await parse()) : await acmiTableOf(file);
   return tableToBlock(t, file, mapping, onProgress, stride, {
     // The recording's place on the earth, as long as the positions are the
     // projected ones: a load that maps the game's own U and V, or any other

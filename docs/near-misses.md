@@ -67,7 +67,7 @@ Each converter writes misses up to its far limit and states the smallest distanc
 | War Thunder (ground) | 2 m from the hull box; short: 5 m on the ground | 10 m; short: 25 m | about 1.6 m (the gun line's fitted spread) | shell lines from hull and turret angles with the shell's drop (calculated); short and over from the install's ground |
 | World of Warships | 30 m from the hull (or within the dispersion ellipse's minor radius) | 150 m | about 14 m (recorded hits off the fitted hull box, p50 4 m) | each shell's recorded end; HE within its splash radius counts as "could have splashed" |
 | World of Tanks | 2 m from the hull | 10 m past it, 25 m for a shell that landed | 0.5 m (404 recorded hits: 19 of 20 within 0.4 m of the tank's box) | every shell's recorded start, velocity and end against the tanks' recorded places (one middling size for all tanks) |
-| DCS (Tacview, converted) | shells 10 m from the airframe or vehicle, missiles, bombs and rockets 50 m | shells 50 m, the others 200 m | 5 m (a sample every quarter to half second) | every shell, missile and bomb is an object of the recording: its own path against every enemy's at the same moment (calculated between the samples) |
+| DCS (Tacview) | shells 10 m from the airframe or vehicle, missiles, bombs and rockets 50 m | shells 50 m, the others 200 m | 5 m (a sample every quarter to half second) | every shell, missile and bomb is an object of the recording: its own path against every enemy's at the same moment (calculated between the samples) |
 | Arma 3 (OCAP) | bullets and gun rounds 3 m, rockets, shells and grenades 10 m | 15 m, 50 m | 2 m (one place a second) | the recorded end of each shot; the line from the shooter to it is calculated |
 | Squad | 1 m from the body | 10 m | 0.3 m (shots meet the persons they struck within 0.11 m to the side) | players: every shot's recorded muzzle and end; bots: the demo has their muzzle and direction only, so the end is worked out |
 | DCS and IL-2 (3DHeat's own recorders) | shells 10 m from the airframe or vehicle, missiles, bombs and rockets 50 m | shells 50 m, the others 200 m | 5 m | as for DCS: the recorded path of every shell, bomb, rocket and missile |
@@ -76,8 +76,8 @@ Each converter writes misses up to its far limit and states the smallest distanc
 | Others | per converter docs | per converter docs | | |
 
 In a **DCS** recording a shell "came down" where its last sample stands; one that vanished at a unit struck it. The
-recording says nothing of trees or buildings. The rows come from the converter (`tools/acmi-to-parquet.mjs`); an `.acmi` file
-opened directly shows none.
+recording says nothing of trees or buildings. The rows come from the converter (`tools/acmi-to-parquet.mjs`), and the same
+ones appear when you open an `.acmi` file as it is (up to four million rows; convert longer recordings).
 
 In a **Squad** demo a wall between a bot and the person it fired at is not seen: such a shot is followed to that person and no
 further, and its rows are marked as worked out. Vehicles are not covered, their sizes are not in the demo.
