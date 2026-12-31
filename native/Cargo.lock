@@ -2295,6 +2295,7 @@ dependencies = [
  "arrow-schema",
  "bytes",
  "flate2",
+ "fs4",
  "getrandom 0.4.3",
  "half",
  "heat3d-proto",

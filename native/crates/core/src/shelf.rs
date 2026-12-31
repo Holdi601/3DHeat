@@ -1,27 +1,36 @@
-//! Recordings put aside for a search over many of them (`search.rs`): the columns of one after another, as packed as
-//! the core keeps them, in a file of their own that is gone with the shelf. A search reads them as one table, the
-//! recordings end to end, and holds only the columns of the ones it is at (`HOLD`), however many there are.
+//! Recordings put aside for a search over many of them (`search.rs`): the columns of one after another, packed and
+//! pressed, in a file of their own that is gone with the shelf. A search reads them as one table, the recordings end to
+//! end, and holds only the stretch it is at (`HOLD`), however many there are.
 //!
 //! People, teams and labels are numbered recording by recording; the viewer keeps the shared list
 //! (`src/insights/many/shelf.ts`) and says with each recording what its numbers are in it.
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, RwLock};
 
 use anyhow::{anyhow, bail, Context, Result};
 use heat3d_search as search;
+use heat3d_search::Source;
 use serde::Deserialize;
 
 use crate::dataset::{Elem, View};
 use crate::packed::{self, Bytes, Form, Kept, Packed};
 
-/// Bytes of columns read back that a shelf holds at a time.
+/// Bytes of columns read back that a shelf holds at a time: a stretch of every column of a wide recording, and more.
 pub const HOLD: usize = 256 << 20;
+/// Rows a stretch: what is packed, pressed and read back in one piece.
+const STRETCH: usize = 8 * search::BLOCK;
 /// People, each counted once a match, that one search takes: its tables grow with them (about a kilobyte each).
 pub const MOST_UNITS: usize = 2_000_000;
-/// What the viewer knows the two ends of the road by (`src/insights/many/run.ts`).
+/// Room left on the disk whatever a search would like to put there, once it has put `SMALL` there.
+const LEAVE_FREE: u64 = 10 << 30;
+const SMALL: u64 = 1 << 30;
+/// Threads that pack a recording, each below everything else on the machine.
+const PACKERS: usize = 4;
+/// What the viewer knows the ends of the road by (`src/insights/many/run.ts`).
 pub const NO_DISK: &str = "no room on the disk for the search";
 pub const TOO_MANY: &str = "too many people for one search";
 
@@ -40,7 +49,7 @@ pub struct ColumnPlan {
     /// Per id of the recording, the one it has on the shelf; none: as they are.
     #[serde(default)]
     pub map: Option<Vec<u32>>,
-    /// What the rows of recordings that had no such column read.
+    /// What the rows of recordings without such a column read.
     #[serde(default)]
     pub absent: Option<f64>,
 }
@@ -55,69 +64,59 @@ struct Known {
     absent: f64,
 }
 
-/// Bytes in the file.
+/// Bytes in the file: `len` there, `whole` unpressed.
 #[derive(Clone, Copy)]
 struct At {
     from: u64,
     len: usize,
+    whole: usize,
 }
 
+/// A stretch of a column, as `packed.rs` has it.
 enum Held {
     Same(f64),
-    Whole(At, Elem),
+    Whole(At),
     Narrow(At),
     Sparse { rest: f64, presence: At, elem: Elem, values: At },
-}
-
-struct Column {
-    held: Held,
-    elem: Elem,
-    map: Option<Vec<u32>>,
 }
 
 struct Part {
     first: usize,
     rows: usize,
-    columns: HashMap<String, Column>,
+    columns: HashMap<String, Held>,
 }
 
 enum Loaded {
-    Whole(Vec<u8>, Elem),
+    Whole(Vec<u8>),
     Kept(Kept),
 }
 
 impl Loaded {
     fn bytes(&self) -> usize {
         match self {
-            Loaded::Whole(b, _) => b.len(),
+            Loaded::Whole(b) => b.len(),
             Loaded::Kept(k) => k.bytes(),
         }
     }
     fn floats(&self, start: usize, out: &mut [f32]) {
         match self {
-            Loaded::Whole(b, Elem::F32) => out.iter_mut().zip(b[start * 4..].as_chunks::<4>().0).for_each(|(o, w)| *o = f32::from_le_bytes(*w)),
-            Loaded::Whole(b, e) => out.iter_mut().enumerate().for_each(|(j, o)| *o = id_at(b, *e, start + j) as f32),
+            Loaded::Whole(b) => words(b, start).zip(out).for_each(|(w, o)| *o = f32::from_bits(w)),
             Loaded::Kept(k) => k.floats(start, out),
         }
     }
     fn ids(&self, start: usize, out: &mut [u32]) {
         match self {
-            Loaded::Whole(b, e) => out.iter_mut().enumerate().for_each(|(j, o)| *o = id_at(b, *e, start + j)),
+            Loaded::Whole(b) => words(b, start).zip(out).for_each(|(w, o)| *o = w),
             Loaded::Kept(k) => k.ids(start, out),
         }
     }
 }
 
-fn id_at(b: &[u8], e: Elem, i: usize) -> u32 {
-    match e {
-        Elem::F32 => f32::from_le_bytes(b[i * 4..i * 4 + 4].try_into().unwrap()) as u32,
-        Elem::U32 => u32::from_le_bytes(b[i * 4..i * 4 + 4].try_into().unwrap()),
-        Elem::U16 => u16::from_le_bytes([b[i * 2], b[i * 2 + 1]]) as u32,
-        Elem::U8 => b[i] as u32,
-    }
+fn words(b: &[u8], start: usize) -> impl Iterator<Item = u32> + '_ {
+    b[start * 4..].chunks_exact(4).map(|w| u32::from_le_bytes(w.try_into().unwrap()))
 }
 
-/// The columns read back, the one asked for longest ago going first.
+/// The stretches read back, the one asked for longest ago going first.
 #[derive(Default)]
 struct Hand {
     of: HashMap<(usize, String), (Arc<Loaded>, u64)>,
@@ -129,6 +128,7 @@ pub struct Shelf {
     file: File,
     /// Its name goes with it where the system does not do that itself.
     _gone: Gone,
+    dir: PathBuf,
     len: Mutex<u64>,
     table: RwLock<Table>,
     hand: Mutex<Hand>,
@@ -142,7 +142,7 @@ struct Table {
     rows: usize,
 }
 
-struct Gone(#[cfg_attr(windows, allow(dead_code))] std::path::PathBuf);
+struct Gone(#[cfg_attr(windows, allow(dead_code))] PathBuf);
 
 impl Drop for Gone {
     fn drop(&mut self) {
@@ -206,24 +206,15 @@ fn write_at(f: &File, b: &[u8], from: u64) -> std::io::Result<()> {
     std::os::unix::fs::FileExt::write_all_at(f, b, from)
 }
 
-fn view_bytes(v: View<'_>) -> Vec<u8> {
-    match v {
-        View::F32(s) => s.iter().flat_map(|x| x.to_le_bytes()).collect(),
-        View::U32(s) => s.iter().flat_map(|x| x.to_le_bytes()).collect(),
-        View::U16(s) => s.iter().flat_map(|x| x.to_le_bytes()).collect(),
-        View::U8(s) => s.to_vec(),
-    }
+fn bytes_of<T: Copy, const N: usize>(v: &[T], of: impl Fn(T) -> [u8; N]) -> Vec<u8> {
+    v.iter().flat_map(|&x| of(x)).collect()
 }
 
 impl Shelf {
     /// An empty one, its file in `dir`.
     pub fn new(dir: &Path, hold: usize) -> Result<Self> {
         let (file, gone) = open_file(dir)?;
-        Ok(Shelf { file, _gone: gone, len: Mutex::new(0), table: Default::default(), hand: Default::default(), hold })
-    }
-
-    pub fn rows(&self) -> usize {
-        self.table.read().unwrap().rows
+        Ok(Shelf { file, _gone: gone, dir: dir.to_owned(), len: Mutex::new(0), table: Default::default(), hand: Default::default(), hold })
     }
 
     /// Bytes on the disk.
@@ -232,64 +223,115 @@ impl Shelf {
     }
 
     fn write(&self, b: &[u8]) -> Result<At> {
-        let mut len = self.len.lock().unwrap();
-        write_at(&self.file, b, *len).context(NO_DISK)?;
-        let at = At { from: *len, len: b.len() };
-        *len += b.len() as u64;
-        Ok(at)
+        let pressed = zstd::bulk::compress(b, 1)?;
+        let from = {
+            let mut len = self.len.lock().unwrap();
+            *len += pressed.len() as u64;
+            *len - pressed.len() as u64
+        };
+        write_at(&self.file, &pressed, from).context(NO_DISK)?;
+        Ok(At { from, len: pressed.len(), whole: b.len() })
     }
 
-    /// Puts a recording of `rows` rows behind the others; `read` hands out its columns.
-    pub fn add(&self, rows: usize, plan: &ShelfPlan, read: impl Fn(&str, &mut dyn FnMut(std::result::Result<View<'_>, &Kept>)) -> Result<()>) -> Result<()> {
-        let mut columns = HashMap::new();
+    fn read(&self, at: At) -> std::io::Result<Vec<u8>> {
+        zstd::bulk::decompress(&read_at(&self.file, at)?, at.whole)
+    }
+
+    fn put(&self, v: View<'_>) -> Result<Held> {
+        Ok(match packed::pack(v) {
+            Packed::Whole => Held::Whole(self.write(&match v {
+                View::F32(s) => bytes_of(s, f32::to_le_bytes),
+                View::U32(s) => bytes_of(s, u32::to_le_bytes),
+                _ => unreachable!("numbers or ids"),
+            })?),
+            Packed::Same(x) => Held::Same(x),
+            Packed::Narrow(b) => Held::Narrow(self.write(&b)?),
+            Packed::Sparse { rest, presence, elem, values, .. } => Held::Sparse { rest, presence: self.write(&packed::le_bytes(&presence))?, elem, values: self.write(&values)? },
+        })
+    }
+
+    /// One stretch of a column of `src`, its ids those of the shelf.
+    fn stretch(&self, src: &dyn Source, c: &ColumnPlan, start: usize, n: usize) -> Result<Held> {
+        let Some(from) = &c.from else { return Ok(Held::Same(c.value.unwrap_or(f64::NAN))) };
+        let said = |e: String| anyhow!(e);
+        if !c.id {
+            let mut v = vec![0f32; n];
+            src.numbers(from, start, &mut v).map_err(said)?;
+            return self.put(View::F32(&v));
+        }
+        let mut v = vec![0u32; n];
+        src.ids(from, start, &mut v).map_err(said)?;
+        if let Some(m) = &c.map {
+            // One past the list is nobody's here as it is on the page.
+            v.iter_mut().for_each(|x| *x = m.get(*x as usize).copied().unwrap_or(u32::MAX));
+        }
+        self.put(View::U32(&v))
+    }
+
+    /// Puts a recording behind the others.
+    pub fn add(&self, src: &dyn Source, plan: &ShelfPlan) -> Result<()> {
+        let rows = src.rows();
+        if self.bytes() > SMALL && fs4::available_space(&self.dir).is_ok_and(|free| free < LEAVE_FREE) {
+            bail!(NO_DISK);
+        }
+        if self.rows() + rows > u32::MAX as usize - 1 {
+            bail!(TOO_MANY);
+        }
         for c in &plan.columns {
-            let Some(from) = &c.from else {
-                columns.insert(c.name.clone(), Column { held: Held::Same(c.value.unwrap_or(f64::NAN)), elem: if c.id { Elem::U32 } else { Elem::F32 }, map: None });
-                continue;
-            };
-            let mut got: Option<Result<(Held, Elem)>> = None;
-            read(from, &mut |v| {
-                got = Some((|| {
-                    Ok(match v {
-                        Ok(v) if v.len() != rows => bail!("{from}: {} rows of {rows}", v.len()),
-                        Ok(v) => (
-                            match packed::pack(v) {
-                                Packed::Whole => Held::Whole(self.write(&view_bytes(v))?, v.elem()),
-                                Packed::Same(x) => Held::Same(x),
-                                Packed::Narrow(b) => Held::Narrow(self.write(&b)?),
-                                Packed::Sparse { rest, presence, elem, values, .. } => Held::Sparse { rest, presence: self.write(&packed::le_bytes(&presence))?, elem, values: self.write(&values)? },
-                            },
-                            v.elem(),
-                        ),
-                        Err(k) if k.rows != rows => bail!("{from}: {} rows of {rows}", k.rows),
-                        Err(k) => (
-                            match &k.form {
-                                Form::Same(x) => Held::Same(*x),
-                                Form::Narrow(b) => Held::Narrow(self.write(b.get())?),
-                                Form::Sparse { rest, presence, elem, values } => Held::Sparse { rest: *rest, presence: self.write(presence.get())?, elem: *elem, values: self.write(values.get())? },
-                            },
-                            k.elem,
-                        ),
+            let kind = if c.id { search::Kind::Id } else { search::Kind::Number };
+            if self.kind(&c.name).is_some_and(|k| k != kind) {
+                bail!("{}: numbers in one recording, labels in another", c.name);
+            }
+            if c.from.as_ref().is_some_and(|f| src.kind(f).is_none()) {
+                bail!(search::missing(c.from.as_ref().unwrap()));
+            }
+        }
+        let starts: Vec<usize> = (0..rows).step_by(STRETCH).collect();
+        let work = AtomicUsize::new(0);
+        let jobs = starts.len() * plan.columns.len();
+        let done = std::thread::scope(|s| -> Result<Vec<(usize, Held)>> {
+            let hands: Vec<_> = (0..PACKERS.min(jobs))
+                .map(|_| {
+                    s.spawn(|| -> Result<Vec<(usize, Held)>> {
+                        search::quietly();
+                        let mut out = Vec::new();
+                        loop {
+                            let j = work.fetch_add(1, Relaxed);
+                            if j >= jobs {
+                                return Ok(out);
+                            }
+                            let start = starts[j / plan.columns.len()];
+                            let got = self.stretch(src, &plan.columns[j % plan.columns.len()], start, STRETCH.min(rows - start));
+                            // The others need not go on.
+                            out.push((j, got.inspect_err(|_| work.store(jobs, Relaxed))?));
+                        }
                     })
-                })());
-            })?;
-            let (held, elem) = got.ok_or_else(|| anyhow!("no column {from}"))??;
-            columns.insert(c.name.clone(), Column { held, elem, map: c.map.clone() });
+                })
+                .collect();
+            let mut all = Vec::with_capacity(jobs);
+            for h in hands {
+                all.extend(h.join().map_err(|_| anyhow!("the search failed"))??);
+            }
+            Ok(all)
+        })?;
+        let mut parts: Vec<HashMap<String, Held>> = starts.iter().map(|_| HashMap::new()).collect();
+        for (j, held) in done {
+            parts[j / plan.columns.len()].insert(plan.columns[j % plan.columns.len()].name.clone(), held);
         }
         let mut t = self.table.write().unwrap();
         for c in &plan.columns {
             t.known.entry(c.name.clone()).or_insert(Known { id: c.id, absent: c.absent.unwrap_or(if c.id { 0.0 } else { f64::NAN }) });
         }
-        let first = t.rows;
-        if first + rows > u32::MAX as usize - 1 {
-            bail!("too many rows");
+        for (start, columns) in starts.into_iter().zip(parts) {
+            let n = STRETCH.min(rows - start);
+            let first = t.rows;
+            t.parts.push(Arc::new(Part { first, rows: n, columns }));
+            t.rows += n;
         }
-        t.rows += rows;
-        t.parts.push(Arc::new(Part { first, rows, columns }));
         Ok(())
     }
 
-    fn load(&self, part: usize, name: &str, c: &Column, rows: usize) -> std::io::Result<Arc<Loaded>> {
+    fn load(&self, part: usize, name: &str, held: &Held, id: bool, rows: usize) -> std::io::Result<Arc<Loaded>> {
         let key = (part, name.to_owned());
         {
             let mut h = self.hand.lock().unwrap();
@@ -300,11 +342,11 @@ impl Shelf {
                 return Ok(l.0.clone());
             }
         }
-        let own = |at: At| read_at(&self.file, at).map(Bytes::Own);
-        let kept = |form| Loaded::Kept(Kept { rows, elem: c.elem, form });
-        let l = Arc::new(match &c.held {
+        let own = |at: At| self.read(at).map(Bytes::Own);
+        let kept = |form| Loaded::Kept(Kept { rows, elem: if id { Elem::U32 } else { Elem::F32 }, form });
+        let l = Arc::new(match held {
             Held::Same(x) => kept(Form::Same(*x)),
-            Held::Whole(at, e) => Loaded::Whole(read_at(&self.file, *at)?, *e),
+            Held::Whole(at) => Loaded::Whole(self.read(*at)?),
             Held::Narrow(at) => kept(Form::Narrow(own(*at)?)),
             Held::Sparse { rest, presence, elem, values } => kept(Form::Sparse { rest: *rest, presence: own(*presence)?, elem: *elem, values: own(*values)? }),
         });
@@ -314,7 +356,7 @@ impl Shelf {
         if let Some((old, _)) = h.of.insert(key, (l.clone(), now)) {
             h.bytes -= old.bytes();
         }
-        while h.bytes > self.hold && h.of.len() > 1 {
+        while h.bytes > self.hold {
             // The longest unused, never the one just read.
             let Some(k) = h.of.iter().filter(|(_, v)| !Arc::ptr_eq(&v.0, &l)).min_by_key(|(_, v)| v.1).map(|(k, _)| k.clone()) else { break };
             if let Some((old, _)) = h.of.remove(&k) {
@@ -324,58 +366,46 @@ impl Shelf {
         Ok(l)
     }
 
-    /// The rows from `start` on into `out`, recording by recording.
-    fn each<T>(&self, name: &str, start: usize, out: &mut [T], mut read: impl FnMut(Option<(&Loaded, Option<&[u32]>)>, f64, usize, &mut [T])) -> std::result::Result<(), String> {
-        let (parts, absent, mut p) = {
+    /// The rows from `start` on into `out`, stretch by stretch.
+    fn each<T>(&self, name: &str, start: usize, out: &mut [T], mut read: impl FnMut(Option<&Loaded>, f64, usize, &mut [T])) -> std::result::Result<(), String> {
+        let (parts, id, absent, from) = {
             let t = self.table.read().unwrap();
-            let absent = t.known.get(name).ok_or_else(|| search::missing(name))?.absent;
+            let k = t.known.get(name).ok_or_else(|| search::missing(name))?;
             let end = start + out.len();
             let from = t.parts.partition_point(|p| p.first + p.rows <= start);
             let to = t.parts.partition_point(|p| p.first < end);
-            (t.parts[from..to.max(from)].to_vec(), absent, from)
+            (t.parts[from..to.max(from)].to_vec(), k.id, k.absent, from)
         };
         let mut at = start;
         let mut rest = out;
-        for part in parts {
+        for (p, part) in parts.iter().enumerate() {
             let n = (part.first + part.rows - at).min(rest.len());
             let (here, more) = rest.split_at_mut(n);
-            match part.columns.get(name) {
-                Some(c) => {
-                    let l = self.load(p, name, c, part.rows).map_err(|e| e.to_string())?;
-                    read(Some((&l, c.map.as_deref())), absent, at - part.first, here);
-                }
-                None => read(None, absent, 0, here),
-            }
+            let l = part.columns.get(name).map(|c| self.load(from + p, name, c, id, part.rows)).transpose().map_err(|e| e.to_string())?;
+            read(l.as_deref(), absent, at - part.first, here);
             rest = more;
             at += n;
-            p += 1;
         }
         Ok(())
     }
 }
 
-impl search::Source for Shelf {
+impl Source for Shelf {
     fn rows(&self) -> usize {
-        Shelf::rows(self)
+        self.table.read().unwrap().rows
     }
     fn kind(&self, name: &str) -> Option<search::Kind> {
         self.table.read().unwrap().known.get(name).map(|k| if k.id { search::Kind::Id } else { search::Kind::Number })
     }
     fn numbers(&self, name: &str, start: usize, out: &mut [f32]) -> std::result::Result<(), String> {
         self.each(name, start, out, |l, absent, from, out| match l {
-            Some((l, _)) => l.floats(from, out),
+            Some(l) => l.floats(from, out),
             None => out.fill(absent as f32),
         })
     }
     fn ids(&self, name: &str, start: usize, out: &mut [u32]) -> std::result::Result<(), String> {
         self.each(name, start, out, |l, absent, from, out| match l {
-            Some((l, map)) => {
-                l.ids(from, out);
-                if let Some(m) = map {
-                    // One past the list is nobody's here as it is on the page.
-                    out.iter_mut().for_each(|x| *x = m.get(*x as usize).copied().unwrap_or(u32::MAX));
-                }
-            }
+            Some(l) => l.ids(from, out),
             None => out.fill(absent as u32),
         })
     }
@@ -384,11 +414,32 @@ impl search::Source for Shelf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use search::Source;
 
-    fn plan(columns: Vec<ColumnPlan>) -> ShelfPlan {
-        ShelfPlan { columns }
+    struct Recording {
+        k: usize,
+        rows: usize,
     }
+
+    impl Source for Recording {
+        fn rows(&self) -> usize {
+            self.rows
+        }
+        fn kind(&self, name: &str) -> Option<search::Kind> {
+            Some(if name == "@person" { search::Kind::Id } else { search::Kind::Number })
+        }
+        fn numbers(&self, name: &str, start: usize, out: &mut [f32]) -> std::result::Result<(), String> {
+            out.iter_mut().enumerate().for_each(|(j, o)| {
+                let i = start + j;
+                *o = if name == "x" { (self.k * 1_000_000 + i) as f32 } else if i % 97 == 5 { i as f32 } else { f32::NAN };
+            });
+            Ok(())
+        }
+        fn ids(&self, _: &str, start: usize, out: &mut [u32]) -> std::result::Result<(), String> {
+            out.iter_mut().enumerate().for_each(|(j, o)| *o = (start + j) as u32 % 4);
+            Ok(())
+        }
+    }
+
     fn col(name: &str, id: bool) -> ColumnPlan {
         ColumnPlan { name: name.into(), id, from: Some(name.into()), value: None, map: None, absent: None }
     }
@@ -398,25 +449,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("heat3d-shelf-{}", std::process::id()));
         // Room for hardly one column: everything is read back again and again.
         let s = Shelf::new(&dir, 1000).unwrap();
-        let sizes = [70_000usize, 1, 300, 80_000];
+        let sizes = [70_000usize, 1, 300, STRETCH + 80_000];
         for (k, &rows) in sizes.iter().enumerate() {
-            let x: Vec<f32> = (0..rows).map(|i| (k * 1_000_000 + i) as f32).collect();
-            let who: Vec<u32> = (0..rows).map(|i| i as u32 % 3).collect();
-            let hits: Vec<f32> = (0..rows).map(|i| if i % 97 == 5 { i as f32 } else { f32::NAN }).collect();
-            let mut cs = vec![col("x", false), ColumnPlan { map: Some(vec![k as u32 * 10, 7, k as u32 * 10 + 2]), ..col("@person", true) }, ColumnPlan { from: None, value: Some(k as f64), ..col("file", true) }];
+            let mut columns = vec![col("x", false), ColumnPlan { map: Some(vec![k as u32 * 1000, 7, k as u32 * 1000 + 2]), ..col("@person", true) }, ColumnPlan { from: None, value: Some(k as f64), ..col("file", true) }];
             // A column only later recordings have.
             if k >= 2 {
-                cs.push(ColumnPlan { absent: Some(1.0), ..col("hits", false) });
+                columns.push(ColumnPlan { absent: Some(1.0), ..col("hits", false) });
             }
-            s.add(rows, &plan(cs), |name, f| {
-                match name {
-                    "x" => f(Ok(View::F32(&x))),
-                    "hits" => f(Ok(View::F32(&hits))),
-                    _ => f(Ok(View::U32(&who))),
-                }
-                Ok(())
-            })
-            .unwrap();
+            s.add(&Recording { k, rows }, &ShelfPlan { columns }).unwrap();
         }
         let n: usize = sizes.iter().sum();
         assert_eq!(s.rows(), n);
@@ -429,7 +469,7 @@ mod tests {
             }
             unreachable!()
         };
-        for (from, len) in [(0, 10), (69_990, 400), (70_000, 1), (0, n), (n - 3, 3), (70_100, 70_000)] {
+        for (from, len) in [(0, 10), (69_990, 400), (70_000, 1), (0, n), (n - 3, 3), (70_100, STRETCH)] {
             let (mut x, mut who, mut file, mut hits) = (vec![0f32; len], vec![0u32; len], vec![9u32; len], vec![0f32; len]);
             s.numbers("x", from, &mut x).unwrap();
             s.numbers("hits", from, &mut hits).unwrap();
@@ -438,7 +478,8 @@ mod tests {
             for j in 0..len {
                 let (k, i) = place(from + j);
                 assert_eq!(x[j], (k * 1_000_000 + i) as f32);
-                assert_eq!(who[j], [k as u32 * 10, 7, k as u32 * 10 + 2][i % 3]);
+                // One the list does not name is nobody.
+                assert_eq!(who[j], [k as u32 * 1000, 7, k as u32 * 1000 + 2, u32::MAX][i % 4]);
                 assert_eq!(file[j], k as u32);
                 let h = if k < 2 { 1.0 } else if i % 97 == 5 { i as f32 } else { f32::NAN };
                 assert!(hits[j] == h || (hits[j].is_nan() && h.is_nan()), "row {}", from + j);
@@ -446,10 +487,14 @@ mod tests {
         }
         let mut few = vec![];
         s.ids_at("@person", &[2, 69_999, 70_301], &mut few).unwrap();
-        assert_eq!(few, [2, 0, 30]);
+        assert_eq!(few, [2, u32::MAX, 3000]);
         assert!(s.numbers("nothing", 0, &mut [0.0]).is_err());
-        assert!(s.hand.lock().unwrap().of.len() <= 2, "it holds what it has room for");
-        assert!(s.bytes() > 0 && std::fs::read_dir(&dir).unwrap().count() == 1);
+        // What was numbers does not become labels.
+        assert!(s.add(&Recording { k: 9, rows: 5 }, &ShelfPlan { columns: vec![col("x", true)] }).is_err());
+        assert_eq!(s.rows(), n);
+        assert!(s.hand.lock().unwrap().bytes <= STRETCH * 4, "it holds what it has room for");
+        assert!(s.bytes() > 0 && s.bytes() < n as u64 * 4, "pressed");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         drop(s);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "its file goes with it");
         let _ = std::fs::remove_dir(&dir);

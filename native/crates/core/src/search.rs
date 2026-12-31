@@ -192,11 +192,16 @@ impl Searches {
             }
             h => (h, self.shelf(h).ok_or_else(|| anyhow!(search::STOPPED))?),
         };
-        let src = Rows { ds, raw: false };
-        on.add(ds.rows, &q.plan, |name, f| ds.with_kept(src.name(name), |c| f(c))?.ok_or_else(|| anyhow!("no column {name}")))?;
+        if let Err(e) = on.add(&Rows { ds, raw: false }, &q.plan) {
+            // One never answered for is nobody's to close.
+            if q.on == 0 {
+                self.shelves.lock().unwrap().remove(&handle);
+            }
+            return Err(e);
+        }
         let mut b = search::Bag::default();
         b.num("handle", handle as f64);
-        b.num("rows", on.rows() as f64);
+        b.num("rows", search::Source::rows(&*on) as f64);
         b.num("bytes", on.bytes() as f64);
         let (head, bytes) = b.done();
         Ok((Body::SearchAnswer(v1::SearchAnswer { head, data: Some(out.push(&bytes)) }), handle))

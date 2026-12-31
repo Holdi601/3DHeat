@@ -35,7 +35,7 @@ pub enum Bytes {
 }
 
 impl Bytes {
-    pub(crate) fn get(&self) -> &[u8] {
+    fn get(&self) -> &[u8] {
         match self {
             Bytes::Own(v) => v,
             // SAFETY: the memory lives as long as `m` and holds as many bytes; nobody writes there once it is filled.
