@@ -17,9 +17,10 @@ use std::time::Duration;
 /// cores and on 4; a runner's shared cores make a part's CPU time longer than the reference's), at least 4 (the
 /// thread clock ticks in 15.6 ms). The regressions this is for were hundreds of references (27 s
 /// and 41 s against 75 ms). A part not named here fails: give it its budget.
-/// "heat" and "overlays" since 2026-12-30: 256 volumes instead of 8, so their loops end at the volumes there are and
-/// the compiler no longer writes eight turns out. 0.65 to 0.9 s of CPU instead of 0.25 (5 to 9 references, 13 on a CI
-/// runner), on threads of their own beside "figures", which takes several times that: the start is not longer.
+/// "heat" and "overlays" went to 4-6 references here, 12 on CI, with 256 volumes (2026-12-30): not the loops but the
+/// volumes' uniform block of 48 KiB, which FXC compiles the slower the larger it is (the same code with the block at
+/// 1 KiB: 1.5-2 references). The block is a texture since 2026-12-31 (`src/volumes/gpu.ts`); the budgets are back,
+/// and `src/render/native/uniformSize.test.ts` keeps big uniform blocks out.
 const BUDGET: &[(&str, f64)] = &[
     ("figures", 190.0),
     ("tracks", 100.0),
@@ -29,9 +30,9 @@ const BUDGET: &[(&str, f64)] = &[
     ("plants", 18.0),
     ("occ", 16.0),
     ("scene", 12.0),
-    ("heat", 30.0),
+    ("heat", 8.0),
     ("ranges", 9.0),
-    ("overlays", 30.0),
+    ("overlays", 9.0),
     ("post", 6.0),
     ("modes", 6.0),
     ("world heat", 4.0),

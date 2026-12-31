@@ -602,7 +602,8 @@ pub struct Renderer {
     block_scratch: Vec<u32>,
     sign_buf: wgpu::Buffer,
     signs: Vec<f32>,
-    volume_buf: wgpu::Buffer,
+    /// The volumes filter's block (`overlays::volume_texture`).
+    volume_tex: (wgpu::Texture, wgpu::TextureView),
     filter_table: wgpu::Buffer,
     empty: wgpu::Buffer,
     atlas_view: wgpu::TextureView,
@@ -986,7 +987,7 @@ impl Renderer {
         let buf = |label: &str, size: u64, usage: wgpu::BufferUsages| device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage, mapped_at_creation: false });
         let block_buf = buf("block starts", MAX_PLAN_BLOCKS as u64 * 4, storage);
         let sign_buf = buf("sign tables", (SIGN_TABLE_SIZE * 2 * 4) as u64, storage);
-        let volume_buf = buf("volumes", VOLUME_BLOCK_FLOATS as u64 * 4, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
+        let volume_tex = crate::overlays::volume_texture(&device, "volumes");
         let filter_table = buf("filter table", 4096, storage);
         let empty = buf("empty storage", 16, storage);
         let ring = Ring { buf: buf("uniforms", RING_BYTES, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST), data: Vec::with_capacity(1 << 20) };
@@ -1222,7 +1223,7 @@ impl Renderer {
             block_scratch: Vec::new(),
             sign_buf,
             signs,
-            volume_buf,
+            volume_tex,
             filter_table,
             empty,
             atlas_view,
@@ -1834,7 +1835,7 @@ impl Renderer {
         if let Some(v) = &p.volumes {
             if v.len() == VOLUME_BLOCK_FLOATS as usize {
                 self.volumes_on = v[0] >= 0.5;
-                self.queue.write_buffer(&self.volume_buf, 0, bytemuck::cast_slice(v));
+                crate::overlays::write_volumes(&self.queue, &self.volume_tex.0, v);
             }
         }
         if let Some(f) = &p.filters {
@@ -3963,7 +3964,7 @@ impl Renderer {
             wgpu::BindGroupEntry { binding: 11, resource: wgpu::BindingResource::TextureView(self.occ.layer(1).unwrap_or(depth)) },
             wgpu::BindGroupEntry { binding: 12, resource: wgpu::BindingResource::TextureView(self.occ.layer(2).unwrap_or(depth)) },
             wgpu::BindGroupEntry { binding: 13, resource: wgpu::BindingResource::TextureView(sd) },
-            wgpu::BindGroupEntry { binding: 15, resource: self.volume_buf.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 15, resource: wgpu::BindingResource::TextureView(&self.volume_tex.1) },
         ];
         if !bin {
             entries.push(wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(&self.curve_view) });
@@ -5004,9 +5005,9 @@ impl Renderer {
             g.spawn = Some(self.overlays.spawn_group(&self.device, &self.ring.buf, off));
         }
         if let (Some(c), Some((_, depth))) = (&o.contours, &self.depth) {
-            let vol = self.ring.push(bytemuck::cast_slice(&c.block), 256);
+            self.overlays.write_contour_volumes(&self.queue, &c.block);
             let u = self.ring.push(bytemuck::cast_slice(&Overlays::contour_uniform(c, self.width as f32, self.height as f32, origin)), 256);
-            g.contour = Some(self.overlays.contour_group(&self.device, &self.ring.buf, vol, u, depth));
+            g.contour = Some(self.overlays.contour_group(&self.device, &self.ring.buf, u, depth));
         }
         g
     }

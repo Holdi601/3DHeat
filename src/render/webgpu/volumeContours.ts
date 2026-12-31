@@ -4,14 +4,15 @@
  * over the picture. Two small uniform buffers, written each frame it draws.
  */
 
-import { GPU_VOLUMES } from '../../volumes/gpu';
+import { GPU_VOLUMES, VOL_TEX_ROWS, VOL_TEX_WIDTH, volumeTexels } from '../../volumes/gpu';
 import { GPU_DEPTH_CLEAR } from '../depth';
 import type { FrameParams } from '../types';
 import { CONTOUR_UNIFORM_BYTES as CONTOUR_BYTES, invert4, volumeContourWgsl, type VolumeContourDraw } from '../volumeContours';
 
 export class GpuVolumeContours {
   private readonly pipeline: GPURenderPipeline;
-  private readonly volumes: GPUBuffer;
+  private readonly volumes: GPUTexture;
+  private readonly volumesView: GPUTextureView;
   private readonly uniforms: GPUBuffer;
   private block: Float32Array | null = null;
   private group: GPUBindGroup | null = null;
@@ -43,7 +44,9 @@ export class GpuVolumeContours {
       },
       primitive: { topology: 'triangle-list' },
     });
-    this.volumes = device.createBuffer({ label: 'volume contours: volumes', size: GPU_VOLUMES.floats * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    // A texture, not a uniform block: see `volumes/gpu.ts`.
+    this.volumes = device.createTexture({ label: 'volume contours: volumes', size: [VOL_TEX_WIDTH, VOL_TEX_ROWS], format: 'rgba32uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    this.volumesView = this.volumes.createView();
     this.uniforms = device.createBuffer({ label: 'volume contours', size: CONTOUR_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
 
@@ -51,7 +54,7 @@ export class GpuVolumeContours {
   prepare(params: FrameParams, c: VolumeContourDraw, depth: GPUTextureView, width: number, height: number): void {
     // The same object while nothing changes (`volumeContourDraw`): the block goes up once.
     if (this.block !== c.block) {
-      this.device.queue.writeBuffer(this.volumes, 0, c.block as unknown as BufferSource);
+      this.device.queue.writeTexture({ texture: this.volumes }, volumeTexels(c.block) as unknown as BufferSource, { bytesPerRow: VOL_TEX_WIDTH * 16 }, [VOL_TEX_WIDTH, VOL_TEX_ROWS]);
       this.block = c.block;
     }
     const u = this.staging;
@@ -69,7 +72,7 @@ export class GpuVolumeContours {
         label: 'volume contours',
         layout: this.pipeline.getBindGroupLayout(0),
         entries: [
-          { binding: 0, resource: { buffer: this.volumes } },
+          { binding: 0, resource: this.volumesView },
           { binding: 1, resource: { buffer: this.uniforms } },
           { binding: 2, resource: depth },
         ],

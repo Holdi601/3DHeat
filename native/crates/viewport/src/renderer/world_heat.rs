@@ -960,7 +960,7 @@ impl Renderer {
                     wgpu::BindGroupEntry { binding: 6, resource: c.pass_bits.as_ref().unwrap_or(&self.empty).as_entire_binding() },
                     wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(&self.curve_view) },
                     wgpu::BindGroupEntry { binding: 8, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                    wgpu::BindGroupEntry { binding: 15, resource: self.volume_buf.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 15, resource: wgpu::BindingResource::TextureView(&self.volume_tex.1) },
                     wgpu::BindGroupEntry { binding: 17, resource: self.ring.binding(params, PARAM_BYTES) },
                     wgpu::BindGroupEntry { binding: 18, resource: b.sums.as_entire_binding() },
                     wgpu::BindGroupEntry { binding: 19, resource: b.edges_abs.as_entire_binding() },

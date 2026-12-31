@@ -9,7 +9,7 @@ import { GPU_DEPTH_CLEAR, GPU_DEPTH_FORMAT, GPU_DEPTH_TEST, PEEL_EPSILON_REVERSE
 import { GpuRanges } from './ranges';
 import { GpuPost } from './post';
 import { GpuDirField } from './dirField';
-import { GPU_VOLUMES } from '../../volumes/gpu';
+import { GPU_VOLUMES, VOL_TEX_ROWS, VOL_TEX_WIDTH, volumeTexels } from '../../volumes/gpu';
 import { GpuFigures } from './figures';
 import { GpuPeople } from './people';
 import { GpuTracks } from './tracks';
@@ -388,7 +388,9 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   private readonly emptyStorage: GPUBuffer;
   private teamSignBuffer: GPUBuffer;
   /** The volumes filter's uniform block (volumes/gpu.ts), rewritten when it changes. */
-  private volumeBuffer: GPUBuffer;
+  /** The volumes filter's block as a texture (`volumes/gpu.ts`: a uniform block that size slowed the shader compiler). */
+  private volumeTexture: GPUTexture;
+  private volumeView: GPUTextureView;
   private volumeKey = '';
   private readonly lutTexture: GPUTexture;
   private readonly curveTexture: GPUTexture;
@@ -782,11 +784,13 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       size: 4096,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
-    this.volumeBuffer = device.createBuffer({
+    this.volumeTexture = device.createTexture({
       label: 'volumes',
-      size: GPU_VOLUMES.floats * 4,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+      size: [VOL_TEX_WIDTH, VOL_TEX_ROWS],
+      format: 'rgba32uint',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
     });
+    this.volumeView = this.volumeTexture.createView();
     this.emptyStorage = device.createBuffer({
       label: 'empty storage',
       size: 16,
@@ -4313,7 +4317,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     if (volKey !== this.volumeKey) {
       this.volumeKey = volKey;
       const block = vol ? vol.block : new Float32Array(GPU_VOLUMES.floats);
-      this.device.queue.writeBuffer(this.volumeBuffer, 0, block as unknown as BufferSource);
+      this.device.queue.writeTexture({ texture: this.volumeTexture }, volumeTexels(block) as unknown as BufferSource, { bytesPerRow: VOL_TEX_WIDTH * 16 }, [VOL_TEX_WIDTH, VOL_TEX_ROWS]);
     }
 
     // Binned: set up before the uniforms, which carry each plan entry's share of the list.
@@ -5679,7 +5683,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
         // makes every occluder look like a structure and so culls nothing — the
         // safe direction when the target does not exist.
         { binding: 13, resource: this.structDepthView ?? this.mustDepthView() },
-        { binding: 15, resource: { buffer: this.volumeBuffer } },
+        { binding: 15, resource: this.volumeView },
     ];
   }
 

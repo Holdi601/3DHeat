@@ -100,24 +100,26 @@ var<private> TEAM_PAL_LEN : array<u32, 3> = array<u32, 3>(0u, 9u, 7u);
 // The user's volumes, as a filter: see volumes/gpu.ts. A uniform block of its
 // own, written once a frame, rather than lanes of the per-chunk ring slot.
 
-struct VolumeUniforms {
-  cfg  : vec4<f32>,
-  m    : array<vec4<f32>, 768>,
-  info : array<vec4<f32>, 256>,
-  poly : array<vec4<f32>, 2048>,
-};
-@group(0) @binding(15) var<uniform> vol : VolumeUniforms;
+@group(0) @binding(15) var volTex : texture_2d<u32>;
+
+// The block's k-th vector: cfg at 0, then the matrices, the infos, the outline points.
+fn volAt(k : i32) -> vec4<f32> {
+  return bitcast<vec4<f32>>(textureLoad(volTex, vec2<i32>(k & 1023, k / 1024), 0));
+}
+fn volCfg() -> vec4<f32> { return volAt(0); }
+fn volM(j : i32) -> vec4<f32> { return volAt(1 + j); }
+fn volInfo(i : i32) -> vec4<f32> { return volAt(769 + i); }
 
 fn volPoint(k : i32) -> vec2<f32> {
-  let v = vol.poly[k >> 1u];
+  let v = volAt(1025 + (k >> 1u));
   if ((k & 1) == 0) { return v.xy; }
   return v.zw;
 }
 
 fn volHolds(i : i32, p : vec3<f32>) -> bool {
-  let info = vol.info[i];
+  let info = volInfo(i);
   let ph = vec4<f32>(p, 1.0);
-  let uy = dot(vol.m[i * 3 + 1], ph);
+  let uy = dot(volM(i * 3 + 1), ph);
   let code = i32(info.x + 0.5);
   if (code == 4) {
     if (abs(uy) > 1.0) { return false; }
@@ -132,30 +134,30 @@ fn volHolds(i : i32, p : vec3<f32>) -> bool {
     }
     return inside;
   }
-  let ux = dot(vol.m[i * 3], ph);
-  let uz = dot(vol.m[i * 3 + 2], ph);
+  let ux = dot(volM(i * 3), ph);
+  let uz = dot(volM(i * 3 + 2), ph);
   if (code == 1) { return abs(ux) <= 1.0 && abs(uy) <= 1.0 && abs(uz) <= 1.0; }
   if (code == 2) { return ux * ux + uy * uy + uz * uz <= 1.0; }
   return ux * ux + uz * uz <= 1.0 && abs(uy) <= 1.0;
 }
 
 fn volSelected(p : vec3<f32>) -> bool {
-  let count = min(i32(vol.cfg.y + 0.5), 256);
+  let count = min(i32(volCfg().y + 0.5), 256);
   var inInclude = false;
   for (var i = 0; i < count; i = i + 1) {
-    if (vol.info[i].y > 0.0) {
+    if (volInfo(i).y > 0.0) {
       if (!inInclude && volHolds(i, p)) { inInclude = true; }
     } else if (volHolds(i, p)) {
       return false;
     }
   }
-  return vol.cfg.z < 0.5 || inInclude;
+  return volCfg().z < 0.5 || inInclude;
 }
 
 fn volKeep(p : vec3<f32>) -> bool {
-  if (vol.cfg.x < 0.5) { return true; }
+  if (volCfg().x < 0.5) { return true; }
   let sel = volSelected(p);
-  if (vol.cfg.x < 1.5) { return sel; }
+  if (volCfg().x < 1.5) { return sel; }
   return !sel;
 }
 

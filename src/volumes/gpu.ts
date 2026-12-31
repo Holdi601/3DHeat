@@ -1,12 +1,18 @@
 /**
- * The volumes as the heat shaders test them: a fixed block of uniforms, the
- * same for both backends, and the test itself in GLSL and in WGSL.
+ * The volumes as the heat shaders test them: one fixed block, the same for both
+ * backends, and the test itself in GLSL and in WGSL.
  *
- * Uniforms rather than a texture or a storage buffer because the heat vertex
- * stage is already at the sampler and storage-buffer floors the APIs guarantee,
- * and the block costs nothing to update: moving a volume rewrites the
- * block, nothing per row. Each row then pays a handful of dot products - per
- * volume, after the cheap rejections - so 100M rows stay on the GPU.
+ * WebGL2 reads the block as uniforms. WebGPU and the app read it as a small
+ * rgba32uint texture (`VOL_TEX_WIDTH` texels a row): a 48 KiB uniform block made
+ * DirectX's shader compiler (FXC, which wgpu uses) take three to four times as long
+ * for every shader that holds it - 0.3 s became 1.0 s for the heat splat, 0.25 s
+ * 0.9 s for the contours, the app's start about 4.5 s more CPU (2026-12-31,
+ * `native/crates/viewport/tests/pipeline_times.rs`). Its cost grows with the
+ * block's size; a texture's does not. Not a storage buffer: the heat vertex
+ * stage and the world passes are at the eight storage buffers every device has.
+ * Moving a volume rewrites the block, nothing per row. Each row then pays a
+ * handful of dot products - per volume, after the cheap rejections - so 100M
+ * rows stay on the GPU.
  */
 
 import { compiled, type Volume, type VolumeFilter } from './volume';
@@ -34,8 +40,20 @@ function layoutOf(volumes: number, points: number): VolumeLayout {
 
 /** WebGL2: a vertex stage is only sure of 256 vectors, all its uniforms together. */
 export const GL_VOLUMES = layoutOf(8, 64);
-/** WebGPU and the app: what one uniform block holds (64 KiB, the size every device has). The shader's loops end at the volumes there are. */
+/** WebGPU and the app: 256 volumes, 4,096 outline points. The shader's loops end at the volumes there are. */
 export const GPU_VOLUMES = layoutOf(256, 4096);
+
+/** The block as WebGPU and the app read it: texels of four 32-bit words (the floats' bits), this many a row. */
+export const VOL_TEX_WIDTH = 1024;
+/** Rows of the volumes' texture. */
+export const VOL_TEX_ROWS = Math.ceil(GPU_VOLUMES.floats / 4 / VOL_TEX_WIDTH);
+
+/** `block` (laid out as `GPU_VOLUMES`) as the texture's words, the rows' rest zero. */
+export function volumeTexels(block: Float32Array): Uint32Array {
+  const out = new Uint32Array(VOL_TEX_WIDTH * VOL_TEX_ROWS * 4);
+  out.set(new Uint32Array(block.buffer, block.byteOffset, Math.min(block.length, out.length)));
+  return out;
+}
 
 export interface VolumeDraw {
   /** 1 draws only the selection, 2 only what is outside it. */
@@ -165,27 +183,29 @@ bool volKeep(vec3 p) {
 }
 `;
 
-/** WGSL: the uniform block at `@group(0) @binding(binding)` and `volKeep(p)`. */
+/** WGSL: the volumes' texture at `@group(0) @binding(binding)` and `volKeep(p)`. */
 export function volumeWgsl(binding: number): string {
   return /* wgsl */ `
-struct VolumeUniforms {
-  cfg  : vec4<f32>,
-  m    : array<vec4<f32>, ${GPU_VOLUMES.volumes * 3}>,
-  info : array<vec4<f32>, ${GPU_VOLUMES.volumes}>,
-  poly : array<vec4<f32>, ${GPU_VOLUMES.points / 2}>,
-};
-@group(0) @binding(${binding}) var<uniform> vol : VolumeUniforms;
+@group(0) @binding(${binding}) var volTex : texture_2d<u32>;
+
+// The block's k-th vector: cfg at 0, then the matrices, the infos, the outline points.
+fn volAt(k : i32) -> vec4<f32> {
+  return bitcast<vec4<f32>>(textureLoad(volTex, vec2<i32>(k & ${VOL_TEX_WIDTH - 1}, k / ${VOL_TEX_WIDTH}), 0));
+}
+fn volCfg() -> vec4<f32> { return volAt(0); }
+fn volM(j : i32) -> vec4<f32> { return volAt(${VOL_M / 4} + j); }
+fn volInfo(i : i32) -> vec4<f32> { return volAt(${GPU_VOLUMES.info / 4} + i); }
 
 fn volPoint(k : i32) -> vec2<f32> {
-  let v = vol.poly[k >> 1u];
+  let v = volAt(${GPU_VOLUMES.poly / 4} + (k >> 1u));
   if ((k & 1) == 0) { return v.xy; }
   return v.zw;
 }
 
 fn volHolds(i : i32, p : vec3<f32>) -> bool {
-  let info = vol.info[i];
+  let info = volInfo(i);
   let ph = vec4<f32>(p, 1.0);
-  let uy = dot(vol.m[i * 3 + 1], ph);
+  let uy = dot(volM(i * 3 + 1), ph);
   let code = i32(info.x + 0.5);
   if (code == 4) {
     if (abs(uy) > 1.0) { return false; }
@@ -200,30 +220,30 @@ fn volHolds(i : i32, p : vec3<f32>) -> bool {
     }
     return inside;
   }
-  let ux = dot(vol.m[i * 3], ph);
-  let uz = dot(vol.m[i * 3 + 2], ph);
+  let ux = dot(volM(i * 3), ph);
+  let uz = dot(volM(i * 3 + 2), ph);
   if (code == 1) { return abs(ux) <= 1.0 && abs(uy) <= 1.0 && abs(uz) <= 1.0; }
   if (code == 2) { return ux * ux + uy * uy + uz * uz <= 1.0; }
   return ux * ux + uz * uz <= 1.0 && abs(uy) <= 1.0;
 }
 
 fn volSelected(p : vec3<f32>) -> bool {
-  let count = min(i32(vol.cfg.y + 0.5), ${GPU_VOLUMES.volumes});
+  let count = min(i32(volCfg().y + 0.5), ${GPU_VOLUMES.volumes});
   var inInclude = false;
   for (var i = 0; i < count; i = i + 1) {
-    if (vol.info[i].y > 0.0) {
+    if (volInfo(i).y > 0.0) {
       if (!inInclude && volHolds(i, p)) { inInclude = true; }
     } else if (volHolds(i, p)) {
       return false;
     }
   }
-  return vol.cfg.z < 0.5 || inInclude;
+  return volCfg().z < 0.5 || inInclude;
 }
 
 fn volKeep(p : vec3<f32>) -> bool {
-  if (vol.cfg.x < 0.5) { return true; }
+  if (volCfg().x < 0.5) { return true; }
   let sel = volSelected(p);
-  if (vol.cfg.x < 1.5) { return sel; }
+  if (volCfg().x < 1.5) { return sel; }
   return !sel;
 }
 `;

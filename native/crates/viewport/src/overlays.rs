@@ -9,7 +9,7 @@
 
 use crate::generated::*;
 use crate::packet::{self, Packet, Spawns, Zones};
-use crate::renderer::{DEPTH_FORMAT, SCENE_FORMAT};
+use crate::renderer::{tex2d, DEPTH_FORMAT, SCENE_FORMAT};
 
 const W_ZONE: &str = include_str!("../wgsl/zone.wgsl");
 const W_SPAWN: &str = include_str!("../wgsl/spawn.wgsl");
@@ -40,6 +40,26 @@ fn uniform_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     }
 }
 
+/// The volumes' block as the shaders read it: an rgba32uint texture of the floats' bits, `VOLUME_TEX_WIDTH` texels a
+/// row (`src/volumes/gpu.ts`). A uniform block of 48 KiB made the shader compiler (FXC) take three to four times as
+/// long for every shader that held it (`tests/pipeline_times.rs`, 2026-12-31).
+pub(crate) fn volume_texture(device: &wgpu::Device, label: &str) -> (wgpu::Texture, wgpu::TextureView) {
+    tex2d(device, label, VOLUME_TEX_WIDTH, VOLUME_TEX_ROWS, wgpu::TextureFormat::Rgba32Uint, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST)
+}
+
+/// `block` (`VOLUME_BLOCK_FLOATS`) into the volumes' texture, the rows' rest zero.
+pub(crate) fn write_volumes(queue: &wgpu::Queue, tex: &wgpu::Texture, block: &[f32]) {
+    let mut words = vec![0u32; (VOLUME_TEX_WIDTH * VOLUME_TEX_ROWS * 4) as usize];
+    let n = block.len().min(words.len());
+    words[..n].copy_from_slice(bytemuck::cast_slice(&block[..n]));
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+        bytemuck::cast_slice(&words),
+        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(VOLUME_TEX_WIDTH * 16), rows_per_image: Some(VOLUME_TEX_ROWS) },
+        wgpu::Extent3d { width: VOLUME_TEX_WIDTH, height: VOLUME_TEX_ROWS, depth_or_array_layers: 1 },
+    );
+}
+
 pub struct Overlays {
     zone_layout: wgpu::BindGroupLayout,
     zone_ground: wgpu::RenderPipeline,
@@ -54,6 +74,8 @@ pub struct Overlays {
     spawn_buf: Option<wgpu::Buffer>,
     contour_layout: wgpu::BindGroupLayout,
     contour: wgpu::RenderPipeline,
+    /// The contours' volumes (`volume_texture`).
+    contour_volumes: (wgpu::Texture, wgpu::TextureView),
 }
 
 /// The bind groups one packet's overlays draw with.
@@ -132,7 +154,12 @@ impl Overlays {
         let contour_layout = layout(
             "volume contours",
             &[
-                uniform_entry(0),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Uint, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
+                    count: None,
+                },
                 uniform_entry(1),
                 wgpu::BindGroupLayoutEntry {
                     binding: 2,
@@ -146,7 +173,7 @@ impl Overlays {
         let cm = module("volume contours", W_CONTOUR);
         let contour = make("volume contours", &cl, &cm, "vsContour", "fsContour", &[], out_format, false, None);
 
-        Self { zone_layout, zone_ground, zone_under, zone_top, zone_buf: None, zone_state: None, spawn_layout, spawn_marks, spawn_lines, spawn_buf: None, contour_layout, contour }
+        Self { zone_layout, zone_ground, zone_under, zone_top, zone_buf: None, zone_state: None, spawn_layout, spawn_marks, spawn_lines, spawn_buf: None, contour_layout, contour, contour_volumes: volume_texture(device, "volume contours: volumes") }
     }
 
     /// A packet's kept arrays, when new, and the zones' state.
@@ -228,12 +255,17 @@ impl Overlays {
         Self::group(device, &self.spawn_layout, &[Self::uniform(0, buf, offset, SPAWN_UNIFORM_FLOATS as u64 * 4)])
     }
 
-    pub fn contour_group(&self, device: &wgpu::Device, buf: &wgpu::Buffer, volumes: u64, uniforms: u64, depth: &wgpu::TextureView) -> wgpu::BindGroup {
+    /// The contours' volumes written (`block`, `VOLUME_BLOCK_FLOATS`): before the frame's `contour_group`.
+    pub fn write_contour_volumes(&self, queue: &wgpu::Queue, block: &[f32]) {
+        write_volumes(queue, &self.contour_volumes.0, block);
+    }
+
+    pub fn contour_group(&self, device: &wgpu::Device, buf: &wgpu::Buffer, uniforms: u64, depth: &wgpu::TextureView) -> wgpu::BindGroup {
         Self::group(
             device,
             &self.contour_layout,
             &[
-                Self::uniform(0, buf, volumes, VOLUME_BLOCK_FLOATS as u64 * 4),
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&self.contour_volumes.1) },
                 Self::uniform(1, buf, uniforms, CONTOUR_UNIFORM_BYTES as u64),
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(depth) },
             ],

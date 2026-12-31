@@ -8,7 +8,7 @@
  * zero on its surface, negative inside - is evaluated there. A pixel the
  * boundary crosses (|f| under a pixel's change of f) is lit; across an edge in
  * the depth, where the next pixel is another surface, nothing is. No geometry is built and
- * nothing is read back; a volume moved is a new uniform block. The volumes'
+ * nothing is read back; a volume moved is a new block (uniforms in WebGL2, a texture in WebGPU). The volumes'
  * transforms are the heat filter's (volumes/gpu.ts), packed the same way.
  */
 
@@ -267,11 +267,11 @@ fn vsContour(@builtin(vertex_index) vid : u32) -> VsOut {
 }
 
 fn volEdge(i : i32, p : vec3<f32>) -> f32 {
-  let info = vol.info[i];
+  let info = volInfo(i);
   let ph = vec4<f32>(p, 1.0);
-  let ux = dot(vol.m[i * 3], ph);
-  let uy = dot(vol.m[i * 3 + 1], ph);
-  let uz = dot(vol.m[i * 3 + 2], ph);
+  let ux = dot(volM(i * 3), ph);
+  let uy = dot(volM(i * 3 + 1), ph);
+  let uz = dot(volM(i * 3 + 2), ph);
   let code = i32(info.x + 0.5);
   if (code == 1) { return max(max(abs(ux), abs(uy)), abs(uz)) - 1.0; }
   if (code == 2) { return length(vec3<f32>(ux, uy, uz)) - 1.0; }
@@ -290,7 +290,7 @@ fn volEdge(i : i32, p : vec3<f32>) -> f32 {
       if ((a.y > p.z) != (b.y > p.z) && p.x < (b.x - a.x) * (p.z - a.y) / (b.y - a.y) + a.x) { inside = !inside; }
       b = a;
     }
-    let halfH = 1.0 / max(1e-9, length(vol.m[i * 3 + 1].xyz));
+    let halfH = 1.0 / max(1e-9, length(volM(i * 3 + 1).xyz));
     return max(select(d, -d, inside), (abs(uy) - 1.0) * halfH);
   }
   return max(length(vec2<f32>(ux, uz)) - 1.0, abs(uy) - 1.0);
@@ -308,8 +308,8 @@ fn fsContour(in : VsOut) -> @location(0) vec4<f32> {
   // which no loop of a length of its own may take. So the loop ends at the volumes there are.
   let across = p + dpdx(p);
   let down = p + dpdy(p);
-  let count = i32(vol.cfg.y + 0.5);
-  let width = max(0.5, vol.cfg.w);
+  let count = i32(volCfg().y + 0.5);
+  let width = max(0.5, volCfg().w);
   var col = vec4<f32>(0.0);
   for (var i = 0; i < count; i++) {
     let f = volEdge(i, p);

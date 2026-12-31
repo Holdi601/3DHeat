@@ -89,7 +89,7 @@ import { BOX_FLOATS } from '../../world/terrainObjects';
 import { INSTANCE_FLOATS as TERRAIN_INSTANCE_FLOATS } from '../../world/terrainStream';
 import { LUT_HEIGHT, LUT_WIDTH } from '../colors';
 import { CURVE_LUT_SIZE } from '../../state/curve';
-import { GPU_VOLUMES } from '../../volumes/gpu';
+import { GPU_VOLUMES, VOL_TEX_ROWS, VOL_TEX_WIDTH } from '../../volumes/gpu';
 import { figureWgsl, SEE_THROUGH_BELOW } from '../figureShaders';
 import { INSTANCE_STRIDE, MESH_STRIDE } from '../../figures/instances';
 import { ATLAS_HEIGHT, ATLAS_WIDTH } from '../symbols/atlas';
@@ -241,6 +241,8 @@ export function nativeConstants(): string {
   int('HEAT_UNIFORM_BYTES', HEAT_UNIFORM_BYTES);
   int('COMPOSITE_UNIFORM_BYTES', COMPOSITE_UNIFORM_BYTES);
   int('VOLUME_BLOCK_FLOATS', GPU_VOLUMES.floats);
+  int('VOLUME_TEX_WIDTH', VOL_TEX_WIDTH);
+  int('VOLUME_TEX_ROWS', VOL_TEX_ROWS);
   int('POST_FLOATS', POST_FLOATS);
   int('POST_BLOCK_BYTES', POST_BLOCK_BYTES);
   int('LUT_WIDTH', LUT_WIDTH);
