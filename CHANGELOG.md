@@ -99,6 +99,10 @@ What changed for people who use the viewer, newest first. The format follows [Ke
   for another game gets that game's units.
 - **Aim & shells in CS2** calls a wall a wall: such a shot was said to have gone into the ground, or not to be known
   well enough. Bad luck is in the summary of single shots, and War Thunder's notes on rough gun angles stay with it.
+- **Missions written back:** a DCS orbit with a place of its own, and a racetrack whose waypoint was moved, stay where the board shows them when the mission is opened again. In War Thunder a single plane or tank moved out of its group cannot be written, and you are told so.
+- **Recordings written out** as CSV keep whole numbers to the last digit (long player ids), and a game's own rows of movement are positions in the Tacview file.
+- **Unit card, "Affecting it now"** is filled in every game, and only by the match shown.
+- **Loading a map:** a fault while one map's surface is prepared no longer ends the loading of the next one.
 
 ## 0.3.0
 
