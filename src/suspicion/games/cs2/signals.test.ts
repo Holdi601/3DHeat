@@ -41,3 +41,17 @@ it('a bullet the hit on the shooter threw off is no silent aim; the same one wit
   const silent = cs2Signals(() => undefined).find((s) => s.id === 'silent')!;
   expect(silent.observe(m, makeKit(m)).map((o) => Math.round(o.value!))).toEqual([0, 12, 9]);
 });
+
+it('the three bullets of a burst are no quicker gun; more of them so close are', () => {
+  const shots = (item: number, ticks: number[]) => {
+    const m = { shots: ticks.map((k) => ({ t: 10 + k / 64, player: 0 })) } as unknown as MatchInput;
+    const rof = cs2Signals(() => ({ shotItem: ticks.map(() => item) }) as never).find((s) => s.id === 'rof')!;
+    return rof.observe(m, null as never).length;
+  };
+  // A Glock's bursts (0.05 s between its bullets, half a second to the next), a FAMAS's, then the same held on.
+  expect(shots(4, [0, 3, 6, 38, 41, 44])).toBe(0);
+  expect(shots(10, [0, 3, 6, 41, 44, 47])).toBe(0);
+  expect(shots(4, [0, 3, 6, 9, 12])).toBeGreaterThan(0);
+  // An AK has no bursts.
+  expect(shots(7, [0, 3, 6])).toBe(1);
+});
