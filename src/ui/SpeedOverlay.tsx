@@ -38,6 +38,7 @@ export function SpeedOverlay() {
   const readout = useRef<HTMLElement>(null);
   const scale = useRef<HTMLElement>(null);
   const hud = useRef<HTMLDivElement>(null);
+  const flewAt = useRef(-Infinity);
 
   // The level's size when there is one, the data's otherwise — the same rule the
   // slice uses, so "across" means the same thing in both places.
@@ -74,6 +75,10 @@ export function SpeedOverlay() {
     setText(scale, extent > 0 ? t('heat.speedOverlay.toCross', { time: formatSpan(extent / Math.max(1e-6, v)) }) : '');
     // Set with the wheel: the readout lit a moment (and `SpeedFlash` shows the new speed).
     hud.current?.classList.toggle('lit', speedJustSet(engine.camera.speedSetAt));
+    // In the new layout the read-out shows only while the camera flies (and a moment after), DESIGN.md RA-9.
+    const now = performance.now();
+    if (engine.camera.flying) flewAt.current = now;
+    hud.current?.classList.toggle('flying', now - flewAt.current < FLASH_MS);
   }, !!engine);
 
   // Orthographic has no forward motion, so it has no fly speed to show; the

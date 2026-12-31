@@ -605,5 +605,9 @@
   "replay.me.a.missedNear": "Shots pass you narrowly most here: {n} of {of}.",
   "replay.me.a.missedNearFew": "Only {n} near misses on you are in the data: too few to say where most are.",
   "replay.me.a.standsOut": "{n} things stand out for you; the first is on the map. The rest are under What stands out.",
-  "replay.me.a.standsOutNone": "Nothing stands out for you in this data."
+  "replay.me.a.standsOutNone": "Nothing stands out for you in this data.",
+  "replay.teamColour.blue": "Blue",
+  "replay.teamColour.red": "Red",
+  "replay.teamColour.green": "Green",
+  "replay.teamColour.yellow": "Yellow"
 }

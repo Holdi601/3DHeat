@@ -605,5 +605,9 @@
   "replay.me.a.missedNear": "Hier verfehlen dich Schüsse am häufigsten knapp: {n} von {of}.",
   "replay.me.a.missedNearFew": "Nur {n} knappe Fehlschüsse auf dich sind in den Daten: zu wenige, um zu sagen, wo die meisten sind.",
   "replay.me.a.standsOut": "Bei dir fallen {n} Dinge auf; das erste ist auf der Karte. Der Rest steht unter Was auffällt.",
-  "replay.me.a.standsOutNone": "In diesen Daten fällt bei dir nichts auf."
+  "replay.me.a.standsOutNone": "In diesen Daten fällt bei dir nichts auf.",
+  "replay.teamColour.blue": "Blau",
+  "replay.teamColour.red": "Rot",
+  "replay.teamColour.green": "Grün",
+  "replay.teamColour.yellow": "Gelb"
 }

@@ -47,6 +47,8 @@ async function open(width, file) {
     localStorage.setItem('heat3d.language', l);
     // Pictures for review are taken after the crash-report line is answered (DESIGN.md RA-1).
     localStorage.setItem('heat3d.crash.settings', JSON.stringify({ send: true, told: true }));
+    // And not as a first session: the key strip stands in the view only then (DESIGN.md RA-9).
+    localStorage.setItem('heat3d.hint.firstSession', '1');
   }, lang);
   const p = await ctx.newPage();
   const errors = [];
@@ -269,6 +271,8 @@ async function startTabs(width) {
     localStorage.setItem('heat3d.language', l);
     // Pictures for review are taken after the crash-report line is answered (DESIGN.md RA-1).
     localStorage.setItem('heat3d.crash.settings', JSON.stringify({ send: true, told: true }));
+    // And not as a first session: the key strip stands in the view only then (DESIGN.md RA-9).
+    localStorage.setItem('heat3d.hint.firstSession', '1');
   }, lang);
   const p = await ctx.newPage();
   await p.goto(`${url}?layout=docks`, { waitUntil: 'load' });

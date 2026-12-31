@@ -2009,3 +2009,12 @@
 .app.docks.start-empty :is(.speed-hud, [data-testid='view-hint'], .cut-bar) {
   display: none;
 }
+
+/* DESIGN.md RA-9: the speed read-out only while the camera flies, while it is held or set, or on the Views page. */
+.app.docks .speed-hud:not(.flying, .lit, .active, :hover) {
+  opacity: 0;
+}
+
+.app.docks:has(> .sidebar[data-page='views']) .speed-hud {
+  opacity: 1;
+}

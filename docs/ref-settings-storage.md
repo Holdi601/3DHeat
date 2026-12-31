@@ -33,6 +33,7 @@ What the viewer keeps in your browser (`localStorage`) between visits. Nothing o
 | `heat3d.coreTeamMap` |  | `src/data/native/build.ts` |
 | `heat3d.crash.reports` | problem reports waiting to be sent, and the last ones sent (in a browser; the app keeps them in its data folder) | `src/crash/reports.ts` |
 | `heat3d.crash.sentFp` | which problems were reported in the last day, so one is not sent twice | `src/crash/reports.ts` |
+| `heat3d.hint.firstSession` | when 3DHeat first ran here: the key strip in the view shows only in that first session (new layout) | `src/ui/ViewHint.tsx` |
 | `heat3d.crash.settings` | whether problem reports are sent, and whether the line saying so was shown | `src/crash/reports.ts` |
 | `heat3d.cut.follow` |  | `src/ui/docks/cut.ts` |
 | `heat3d.descendKey` | the key besides Q that flies the camera down | `src/state/store.ts` |

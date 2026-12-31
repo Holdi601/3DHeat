@@ -94,7 +94,7 @@ export function Filters({ d }: { d: Dataset }) {
       <TeamsOrSides d={d} />
       <Teams d={d} />
       <button type="button" className="ghost add" disabled={locked} aria-haspopup="menu" aria-expanded={open?.column === null} title={t(locked ? 'heat.filterPanel.viewerLocked' : 'docks.filter.addTitle')} data-usage="panel:addFilter" data-testid="filter-add" onClick={() => setOpen(open?.column === null ? null : { column: null })}>
-        <Icon name="more" size={13} /> <span>{t('docks.filter.add')}</span>
+        <Icon name="plus" size={13} /> <span>{t('docks.filter.add')}</span>
       </button>
       <span className="chips" ref={row}>
         {chips.map((f) => {

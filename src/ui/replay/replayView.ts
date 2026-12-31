@@ -43,8 +43,13 @@ export function groundProbe(engine: Engine, d: Dataset): (x: number, y: number, 
 export function teamName(d: Dataset, team: number): string {
   const label = d.teamLabels[team] ?? '';
   if (/^-\d+$/.test(label.trim())) return '';
-  return /^\d+$/.test(label.trim()) ? t('replay.team', { n: label.trim() }) : label;
+  if (/^\d+$/.test(label.trim())) return t('replay.team', { n: label.trim() });
+  // A bare colour is no name of the data's own (DCS coalitions, the samples): said in the reader's language (DESIGN.md RA-8).
+  const colour = TEAM_COLOURS.exec(label.trim());
+  return colour ? t(`replay.teamColour.${colour[1].toLowerCase()}`) : label;
 }
+
+const TEAM_COLOURS = /^(blue|red|green|yellow)$/i;
 
 let flight = 0;
 

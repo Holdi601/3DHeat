@@ -50,7 +50,7 @@ When the camera follows a unit in a replay ([Match replay](match-replay.md)), th
 | `V` / `Shift+V` | Next / previous camera view |
 | `Esc` | Stop looking at the second unit first, then stop following |
 
-Moving keys add up with a [gamepad](gamepad.md); see the [keyboard reference](keyboard-reference.md) for everything else. The keys fly the view only while it has the focus: click it first. The line of key hints under the view says *click the view to give it the keys* until it has them. Keys are ignored while a text box, a drop-down, an editor or a dialog has focus. Pitch is clamped just short of straight up and down.
+Moving keys add up with a [gamepad](gamepad.md); see the [keyboard reference](keyboard-reference.md) for everything else. The keys fly the view only while it has the focus: click it first. The line of key hints under the view says *click the view to give it the keys* until it has them (in the new layout this line stands in the view only in your first session; after that the keys are under **?** in the top bar, and the speed read-out shows only while the camera flies or on the **Views** page). Keys are ignored while a text box, a drop-down, an editor or a dialog has focus. Pitch is clamped just short of straight up and down.
 
 ### In a parallel view
 

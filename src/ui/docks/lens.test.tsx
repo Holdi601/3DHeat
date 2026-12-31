@@ -343,3 +343,24 @@ describe('the counts over the view say what they are', () => {
     expect(words['docks.counted.head']).toBe('Count');
   });
 });
+
+describe('the lens bar of the real app (DESIGN.md RA-8)', () => {
+  it('never names the file in the scope: without a map or match, how many matches', () => {
+    expect(scopeWords('', '', 1)).toEqual(['1 match', '']);
+    expect(scopeWords('', '', 3)).toEqual(['3 matches', '']);
+    const src = readFileSync(new URL('./Scope.tsx', import.meta.url), 'utf8');
+    expect(src).not.toContain('d.name');
+    expect(src).toContain('<Icon name="chevron" size={12} />');
+  });
+  it('gives the "Filter" chip its plus', () => {
+    const src = readFileSync(new URL('./Filters.tsx', import.meta.url), 'utf8');
+    expect(src).toContain(`<Icon name="plus" size={13} /> <span>{t('docks.filter.add')}</span>`);
+  });
+  it('says bare colour teams in the reader\'s language', async () => {
+    const { teamName } = await import('../replay/replayView');
+    const d = { teamLabels: ['Blue', 'red', 'Wolves', '2'] } as unknown as Dataset;
+    expect(teamName(d, 0)).toBe('Blue');
+    expect(teamName(d, 1)).toBe('Red');
+    expect(teamName(d, 2)).toBe('Wolves');
+  });
+});

@@ -32,6 +32,22 @@
   content: '› ';
 }
 
+/* The picker's frame, icon and chevron (DESIGN.md RA-8). */
+.dock-scope {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.dock-scope > svg {
+  flex: none;
+  overflow: visible;
+  color: var(--text-dim);
+}
+
+.dock-scope > svg:last-child {
+  margin-left: auto;
+}
+
 @media (min-width: 1600px) {
   .dock-scope {
     width: 264px;
