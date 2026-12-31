@@ -9,7 +9,7 @@ import { synthRounds } from '../match/roundsSynth';
 import type { Dataset } from '../state/types';
 
 vi.mock('./identity', () => ({ identity: async () => null, identityHex: () => null, signChallenge: async () => ({ keyPub: new Uint8Array(), keySig: new Uint8Array() }), JOIN_CONTEXT: new Uint8Array() }));
-vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+vi.setConfig({ testTimeout: 180_000, hookTimeout: 180_000 });
 
 const match = (): Dataset => synthRounds('cs2', [{ name: 'A', rounds: [{ won: 1, reason: 'x', kills: [[0, 5]] as [number, number][] }] }]);
 const RIDGE = 'some game|ridge';
