@@ -58,25 +58,23 @@ const gpuArgs =
       : ['--use-angle=d3d11', '--ignore-gpu-blocklist'];
 // WebGPU on the graphics card needs the full browser's headless mode, not the headless shell (as tools/check-visual.mjs).
 const browser = await chromium.launch({ ...(BACKEND === 'webgpu' && !SOFTWARE ? { channel: 'chromium' } : {}), args: [...gpuArgs, '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'] });
-// The browser's memory, every 10 s (all its processes, by its profile folder): closed over 10 GB.
-const profile = (browser.process()?.spawnargs ?? []).find((a) => a.startsWith('--user-data-dir='))?.slice(15) ?? '';
+// The browser's memory, every 10 s (Playwright's own browser processes, never the user's): closed over 10 GB.
+// (A launched browser has no process handle to find its profile by, so by name and Playwright's folder.)
 let tooBig = 0;
-const watch = profile
-  ? setInterval(() => {
-      const ps = spawn('powershell.exe', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process | ? { $_.CommandLine -like '*${profile.replace(/'/g, "''")}*' } | Measure-Object -Sum PrivatePageCount).Sum`], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
-      let out = '';
-      ps.stdout.on('data', (b) => (out += b));
-      ps.on('exit', () => {
-        const gb = Number(out.trim()) / 1e9;
-        if (gb > 10 && !tooBig) {
-          tooBig = gb;
-          console.log(`FAIL the browser took ${gb.toFixed(1)} GB: closed`);
-          failures.push('browser memory');
-          browser.close().catch(() => {});
-        }
-      });
-    }, 10_000)
-  : null;
+const watch = setInterval(() => {
+  const ps = spawn('powershell.exe', ['-NoProfile', '-Command', "(Get-Process chrome-headless-shell,chrome -ErrorAction SilentlyContinue | Where-Object { $_.Path -match 'ms-playwright' } | Measure-Object PrivateMemorySize64 -Sum).Sum"], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+  let out = '';
+  ps.stdout.on('data', (b) => (out += b));
+  ps.on('exit', () => {
+    const gb = Number(out.trim()) / 1e9;
+    if (gb > 10 && !tooBig) {
+      tooBig = gb;
+      console.log(`FAIL the browser took ${gb.toFixed(1)} GB: closed`);
+      failures.push('browser memory');
+      browser.close().catch(() => {});
+    }
+  });
+}, 10_000);
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   const errors = [];

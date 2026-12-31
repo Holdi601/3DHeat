@@ -193,6 +193,17 @@ export function salvoColumns(columns: readonly string[]): string[] {
   return columns.filter((c) => want.has(c));
 }
 
+/**
+ * The near-miss rows' columns (`nearmiss/model.ts` NEARMISS_COLUMNS), loaded whenever the file has them (it has
+ * `missDistance` and `missKind`): a converter's list may predate them, and nothing would ask for them otherwise.
+ */
+export function nearMissColumns(columns: readonly string[]): string[] {
+  if (!columns.includes('missDistance') || !columns.includes('missKind')) return [];
+  const want = new Set(['missKind', 'missRole', 'missDistance', 'missRight', 'missUp', 'missFwd', 'missPassUp', 'missCalc', 'missNear', 'burst', 'missLevel',
+    'fromX', 'fromY', 'fromZ', 'impactX', 'impactY', 'impactZ', 'closeX', 'closeY', 'closeZ', 'other', 'weapon', 'ammoType', 'calibre']);
+  return columns.filter((c) => want.has(c));
+}
+
 /** A converter's map side of each row (`data/teamSides.ts` lines teams up by it): loaded always, one value throughout or not. */
 export function mapSideColumns(columns: readonly string[]): string[] {
   return columns.filter((c) => c === 'mapSide' || c === 'mapSideFrom');
@@ -238,6 +249,7 @@ export function applyHints(
     for (const c of factorColumns(columns, constant)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
     for (const c of mapSideColumns(columns)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
     for (const c of salvoColumns(columns)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
+    for (const c of nearMissColumns(columns)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
     // What the figures' stance is read from (a converter's list may predate them).
     for (const c of postureColumnsOf(columns)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
     for (const c of sideColumns(columns)) if (!roles.has(c) && !out.extra.includes(c) && !numeric[columns.indexOf(c)]) out.extra.push(c);

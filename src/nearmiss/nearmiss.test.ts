@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { eventKindOf } from '../data/canonical';
 import { cs2Rows, datasetOf, tankRows } from './fixture';
 import { setColumnAsk } from '../data/columnWant';
-import { nearMissesOf } from './model';
+import { nearMissesOf, NEARMISS_COLUMNS } from './model';
+import { nearMissColumns } from '../data/automap';
 import { closestMisses, dirOf, gameOf, hasNearMisses, isNearMissLabel, kindOf, limitsOf, nearMissRows, readNearMisses, situationsOf, type NearMiss } from './model';
 import { hitSpotsSoon } from './hitSpots';
 import { bandIndex, countedOf, filterMisses, groupMisses, sentenceOf, summarize, HIST_BINS } from './stats';
@@ -55,6 +56,11 @@ describe('near-miss rows', () => {
       { time: 3, event: 'nearmiss', who: 'A', other: 'B', missDistance: 1 },
     ]);
     expect(readNearMisses(d).misses.map((m) => m.wallsUnchecked)).toEqual([true, false, false]);
+  });
+
+  it('are loaded whenever the file has them, a converter list or not (automap)', () => {
+    expect(nearMissColumns([...NEARMISS_COLUMNS, 'x'])).toEqual([...NEARMISS_COLUMNS]);
+    expect(nearMissColumns(['missKind', 'x'])).toEqual([]);
   });
 
   it('a dataset without them has none', () => {
