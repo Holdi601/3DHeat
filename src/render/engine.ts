@@ -7576,6 +7576,12 @@ export class Engine {
     return { width: w, height: h };
   }
 
+  /** Whether a person is shown by the legend and the filters now: what the page writes over the view goes by it too. */
+  shownPersons(): (person: number) => boolean {
+    const s = useStore.getState();
+    return this.personVisibility(s.teamVisibility, drawnFilters(s.filters));
+  }
+
   private personVisibility(
     visibility: Record<number, boolean>,
     filters: FilterSpec[],

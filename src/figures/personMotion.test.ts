@@ -302,3 +302,21 @@ describe('a value over time', () => {
     expect([stanceCode(c, 0), stanceCode(c, 1), stanceCode(c, 2)]).toEqual([3, 2, 0]);
   });
 });
+
+describe('the rows of a person in one match of several', () => {
+  it('are found once, not looked through again for every person of every frame', () => {
+    // Two matches at once under one name: every other row is the other match's.
+    const rows: Row[] = Array.from({ length: 400 }, (_, i) => ({ t: i / 10, x: i, z: 0 }));
+    let reads = 0;
+    const ids = Uint32Array.from(rows, (_, i) => (i < 50 || i > 300 ? 1 : i % 2));
+    const d = { ...table(rows), sessionLabels: ['a', 'b'], sessionId: new Proxy(ids, { get: (o, k) => (typeof k === 'string' && /^\d+$/.test(k) && reads++, Reflect.get(o, k, o)) }) } as unknown as Dataset;
+    const m = personMotions(d, 0)!;
+    let first = m.everyRowOf(0);
+    for (let i = 0; i < 100 && !first; i++) first = m.everyRowOf(0);
+    expect(Array.from(first!.rows).slice(first!.from, first!.to).every((r) => ids[r] === 0)).toBe(true);
+    expect(first!.to - first!.from).toBe(ids.filter((x) => x === 0).length);
+    const once = reads;
+    for (let i = 0; i < 60; i++) expect(m.everyRowOf(0)).toBe(first);
+    expect(reads).toBe(once);
+  });
+});

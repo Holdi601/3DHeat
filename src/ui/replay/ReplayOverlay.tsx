@@ -779,6 +779,7 @@ export function ReplayOverlay() {
     const kinds = eventKinds.current.kinds;
     if (ev && dataset.time && (!overlayed || r.overlayMarkers)) {
       const [lo, end] = eventsSince(ev.rows, dataset.time, now, 10);
+      const shownPerson = engine.shownPersons();
       // Every event of the last ten seconds in the picture: placed with every other kind of word, after them, the
       // nearest first; the others counted at the word they would lie over ("death +4"). No fixed number.
       for (let i = lo; i < end; i++) {
@@ -786,6 +787,8 @@ export function ReplayOverlay() {
         const age = now - dataset.time[row];
         if (session >= 0 && dataset.sessionId && dataset.sessionId[row] !== session) continue;
         if (!kinds.has(ev.labels.at(i))) continue;
+        // A side switched off, or filtered out: its events are neither written nor counted at another's.
+        if (dataset.personId && !shownPerson(dataset.personId[row])) continue;
         const words = eventText(ev, i);
         if (!engine.projectTo(dataset.px[row], dataset.py[row], dataset.pz[row], pt, view)) {
           if (wanted) said.push({ p: [dataset.px[row], dataset.py[row], dataset.pz[row]], t: words, g: 'replay-overlay', k: 'replay-event', tf: 'translate(-50%, -50%)', st: { opacity: String(1 - age / 10) } });

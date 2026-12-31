@@ -106,7 +106,7 @@ const HIT_AT = 20;
 function fight() {
   const rows = ['t,player,team,type,event,other,x,y,z'];
   const N = 4000;
-  const say = (t, i, event, other) => rows.push(`${t},u${i},${i % 80 < 40 ? 'red' : 'blue'},Tank,${event},${other},${(i % 80) * 12 - 474},0,${Math.floor(i / 80) * 12 - 294}`);
+  const say = (t, i, event, other) => rows.push(`${t},u${i},${i % 80 < 40 ? 'red' : 'blue'},Tank,${event},${other},${(i % 80) * 30 - 1185},0,${Math.floor(i / 80) * 30 - 735}`);
   for (let t = 0; t <= 40; t += 2) {
     for (let i = 0; i < N; i++) say(t, i, 'position', '');
     if (t === HIT_AT) for (let i = 0; i < N; i += 2) say(t, i, i % 4 ? 'hit' : 'death', `u${(i + 41) % N}`);
@@ -198,7 +198,8 @@ async function open() {
       () =>
         page.evaluate(async (secs) => {
           const e = globalThis.__3dheat_engine;
-          const dts = [], took = new Map();
+          const dts = [], took = new Map(), heat = [];
+          let said = 0;
           const t0 = performance.now();
           for (let last = t0; performance.now() - t0 < secs * 1000; ) {
             e.camera.setOrientationDegrees(e.camera.yawDegrees + 0.4, e.camera.pitchDegrees);
@@ -207,13 +208,18 @@ async function open() {
             const ms = performance.now() - last;
             dts.push(ms);
             took.set(ms, last);
+            // What the heat costs the card and how fine it is drawn, twice a second.
+            if (last - said > 500) {
+              said = last;
+              heat.push(`${(e.renderer.gpuPassMs?.heat ?? NaN).toFixed(0)}@${e.live.heatScale}`);
+            }
             last = performance.now();
           }
           dts.sort((a, b) => a - b);
-          return { n: dts.length, p50: dts[dts.length >> 1], p99: dts[Math.floor(dts.length * 0.99)], max: dts[dts.length - 1], start: took.get(dts[dts.length - 1]) };
+          return { n: dts.length, p50: dts[dts.length >> 1], p99: dts[Math.floor(dts.length * 0.99)], max: dts[dts.length - 1], start: took.get(dts[dts.length - 1]), heat: heat.join(' ') };
         }, secs),
       (r) => {
-        log(`${name}: ${r.n} frames, p50 ${r.p50.toFixed(1)} / p99 ${r.p99.toFixed(1)} / longest ${r.max.toFixed(1)} ms (PC ${(busy * 100).toFixed(0)} % busy)`);
+        log(`${name}: ${r.n} frames, p50 ${r.p50.toFixed(1)} / p99 ${r.p99.toFixed(1)} / longest ${r.max.toFixed(1)} ms (PC ${(busy * 100).toFixed(0)} % busy)${r.max > 50 ? `; heat, ms of the card @ scale: ${r.heat}` : ''}`);
         if (judge && MAX_MS && r.max > MAX_MS) fail(`${name}: a frame of ${r.max.toFixed(0)} ms (at most ${MAX_MS})`);
       },
     );
@@ -380,15 +386,16 @@ const parts = {
       s.setPlaying(false);
       s.setMode('team');
       s.patchTimeline({ mode: 'play' });
-      (await h.modules['state/replayStore']()).useReplayStore.setState({ labels: false });
+      (await h.modules['state/replayStore']()).useReplayStore.setState({ labels: false, eventKinds: [] });
       s.patchTeam({ trailSeconds: 0, effects: 'all', hitMarks: false, fires: false });
       s.seek(s.dataset.timeRange[0] + at - 6);
     }, HIT_AT);
     await placed();
     await page.evaluate(() => {
       const e = globalThis.__3dheat_engine;
-      e.camera.setOrientationDegrees(0, -89);
-      e.frameDataset(true, true);
+      e.camera.setOrientationDegrees(0, -50);
+      // The middle of them, near enough that an explosion is a dozen pixels wide.
+      e.camera.frame({ minX: -400, minY: 0, minZ: -250, maxX: 400, maxY: 10, maxZ: 250 }, 50, true);
     });
     await page.waitForTimeout(3000);
     const picture = async (name, at) => {
