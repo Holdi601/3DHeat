@@ -172,7 +172,7 @@
   "influence.state.hexed": "Hexed",
   "influence.now": "Affecting it now",
   "influence.onShotsAt": "On shots fired at it",
-  "influence.missing.triggered": "when a commander skill's triggered part was on",
+  "influence.missing.triggered": "when a commander skill's triggered part was on, for ships with several such skills or one that counts up",
   "influence.missing.instructions": "combat instructions",
   "influence.missing.turrets": "damaged turrets",
   "influence.missing.crewSkill": "crew skill and level",

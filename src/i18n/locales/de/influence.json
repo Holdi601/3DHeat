@@ -172,7 +172,7 @@
   "influence.what.handling": "Fahrverhalten",
   "influence.now": "Wirkt gerade",
   "influence.onShotsAt": "Bei Schüssen auf diese Einheit",
-  "influence.missing.triggered": "wann der ausgelöste Teil einer Kommandantenfähigkeit wirkte",
+  "influence.missing.triggered": "wann der ausgelöste Teil einer Kommandantenfähigkeit wirkte, bei Schiffen mit mehreren solchen Fähigkeiten oder einer, die hochzählt",
   "influence.missing.instructions": "Kampfanweisungen",
   "influence.missing.turrets": "beschädigte Türme",
   "influence.missing.crewSkill": "Können und Stufe der Besatzung",
