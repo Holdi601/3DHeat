@@ -12,6 +12,7 @@ import { GlobeStoryControls } from './GlobeStory';
 import { GlobeValueControls } from './GlobeValues';
 import { GlobeColumnControls, GlobeDataSource, GlobeSpotControls } from './GlobeData';
 import { GlobePlaces } from './GlobePlaces';
+import { GlobePinList } from './GlobePins';
 
 /**
  * The globe tab's side panel: go to a place, the rows of a file or of the
@@ -42,6 +43,7 @@ export function GlobePanel() {
         </Section>
       )}
       <GlobePlaces />
+      <GlobePinList />
       <Section title={t('globe.countries.title')} defaultOpen>
         <GlobeCountryControls />
       </Section>

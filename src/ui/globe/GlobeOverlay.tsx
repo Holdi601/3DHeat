@@ -12,6 +12,7 @@ import { GlobeBasePicker, PickedTags, useRegions } from './GlobeCountries';
 import { GlobePlay } from './GlobePlay';
 import { RecordingButton, RecordingPlay, UnitHoverBox } from './GlobeRecording';
 import { GlobeChartsButton } from './GlobeCharts';
+import { GlobePinAsk, GlobePinButton } from './GlobePins';
 import { StoryBar } from './GlobeStory';
 import { GlobeValueLegend, useValueText } from './GlobeValues';
 import { areaText } from './storyWords';
@@ -41,6 +42,7 @@ export function GlobeOverlay() {
       </div>
       <GlobeHoverBox />
       <UnitHoverBox />
+      <GlobePinAsk />
     </>
   );
 }
@@ -58,6 +60,7 @@ export function GlobeBar() {
         {t('globe.countries.button')}
       </button>
       <GlobeChartsButton />
+      <GlobePinButton />
       <GlobeBasePicker />
     </div>
   );

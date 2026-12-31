@@ -25,6 +25,7 @@ import type { PlanMission } from '../tactics/missionLink';
 import type { Plan, PlanArea, PlanArrow, PlanDrawing, PlanFigure, PlanLayer, PlanNote } from '../tactics/plan';
 import type { GoCode, PlanTask } from '../tactics/tasks';
 import type { TileHeatShare } from '../render/heatTiles/tileHeat';
+import type { GlobePin } from '../globe/pins';
 import type { Bookmark } from '../ui/replay/bookmarks';
 import type { Sign } from '../volumes/signs/sign';
 import type { Volume } from '../volumes/volume';
@@ -361,6 +362,8 @@ const BOOKMARK = rec<Bookmark>({
 export const DOCS: Record<string, Rule> = {
   tactics: { fields: PLAN },
   marks: { fields: { pins: { each: every<MarkPin>({ id: F, at: F, text: T, color: F, author: T, key: F, created: F, on: F, match: F, t: F }) }, strokes: { each: every<MarkStroke>({ id: F, points: F, color: F, width: F, author: T, key: F, created: F, shape: F, on: F, match: F, t: F }) } } },
+  // Places marked by hand on the World map.
+  globepins: { fields: { pins: { each: every<GlobePin>({ id: F, lat: F, lon: F, text: T, color: F, author: T, key: F, created: F }) } } },
   notes: { fields: { notes: { each: NOTE }, docs: { each: DOC } } },
   volumes: { fields: { volumes: { each: VOLUME } } },
   bookmarks: { fields: { bookmarks: { each: BOOKMARK } } },

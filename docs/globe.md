@@ -28,6 +28,7 @@ The **World map** tab (called Globe before December 2026) shows the whole earth 
 
    Longitude first (`151.21, -33.87`) is understood only when the first number cannot be a latitude. A comma as the decimal sign works when a semicolon separates the two (`48,85; 2,35`).
 5. The top left shows where the camera looks (degrees and MGRS) and how high it is; while map pieces load it says how many.
+6. **Mark a place** above the map, then click the map: a pin with a few words stands there. The panel lists the marked places: fly there, change the words, take a mark off. In a [session](multiplayer.md) everyone sees them; those who may draw add their own.
 
 ## How the ground looks
 

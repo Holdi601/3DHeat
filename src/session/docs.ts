@@ -24,6 +24,7 @@ import { namesOn } from './noteNames';
 import { useSessionStore } from './store';
 import { useVolumeStore, volumeGlides } from '../volumes/store';
 import { parseVolume, type Volume } from '../volumes/volume';
+import { NO_PINS, parsePins, useGlobePins, type GlobePinsDoc } from '../globe/pins';
 import { parseBookmarks, useBookmarkStore, type Bookmark } from '../ui/replay/bookmarks';
 
 let registered = false;
@@ -100,6 +101,14 @@ export function registerBuiltInDocs(): void {
     set: (state) => useMarks.setState({ doc: state as MarksState }),
     empty: emptyMarks,
     hasContent: (state) => MARK_COLLS.some((c) => ((state as unknown as Record<string, unknown[]>)[c]?.length ?? 0) > 0),
+  });
+  registerSharedDoc({
+    key: 'globepins',
+    colls: ['pins'],
+    get: () => useGlobePins.getState().doc,
+    set: (state) => useGlobePins.setState({ doc: parsePins(state) }),
+    empty: () => NO_PINS,
+    hasContent: (state) => ((state as GlobePinsDoc).pins?.length ?? 0) > 0,
   });
   // The notes book: its edits go through `commit` (a new book each), so the
   // sync reads them as differences like any other document; a state from the

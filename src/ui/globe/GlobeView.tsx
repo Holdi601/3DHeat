@@ -6,6 +6,7 @@ import { flyToPoints } from '../../globe/heatActions';
 import { storyAt, storySeconds, type StoryMoment } from '../../globe/story';
 import { FollowView, isRig } from '../../globe/followView';
 import { MapPointers } from '../../globe/mapPointers';
+import { useGlobePins, type GlobePin } from '../../globe/pins';
 import { globeView, type GlobePointer } from '../../globe/viewShare';
 import { useReplayStore, type FollowMode } from '../../state/replayStore';
 import { drawStory } from '../../globe/storyPicture';
@@ -173,6 +174,37 @@ function drawPointers(ctx: CanvasRenderingContext2D, f: CameraFrame, dpr: number
     ctx.strokeText(o.name, x + 9, y);
     ctx.fillStyle = o.colour;
     ctx.fillText(o.name, x + 9, y);
+  }
+}
+
+/** The places marked: a pin whose tip stands on the ground, and its words. */
+function drawPins(ctx: CanvasRenderingContext2D, f: CameraFrame, dpr: number, pins: GlobePin[], ground: (lat: number, lon: number) => number): void {
+  const p: Vec3d = [0, 0, 0];
+  for (const o of pins) {
+    geodeticToEcef(WGS84, o.lat, o.lon, ground(o.lat, o.lon), p);
+    const s = behindHorizon(WGS84, f.eye, p) ? null : project(f, p);
+    if (!s) continue;
+    const x = s.x / dpr;
+    const y = s.y / dpr;
+    if (x < -300 || y < -20 || x > f.width / dpr + 20 || y > f.height / dpr + 40) continue;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - 5, y - 11);
+    ctx.arc(x, y - 14, 6, Math.PI * 0.85, Math.PI * 0.15);
+    ctx.closePath();
+    ctx.fillStyle = `rgb(${o.color.map((c) => Math.round(c * 255)).join()})`;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(6,9,15,0.9)';
+    ctx.stroke();
+    if (!o.text) continue;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = labelFont(true);
+    ctx.lineWidth = 3;
+    ctx.strokeText(o.text, x + 10, y - 14);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(o.text, x + 10, y - 14);
   }
 }
 
@@ -550,6 +582,7 @@ export function GlobeView() {
         drawLabels(ctx, f, useGlobeLayers.getState().names ? draw : [], eyeGeo[2], dpr, units.length ? [...over, ...units.map((l) => l.box)] : over, layers.tops());
         drawUnitLabels(ctx, units);
       }
+      if (ctx) drawPins(ctx, f, dpr, useGlobePins.getState().doc.pins, (la, lo) => (look === 'terrain' ? (tiles.heightAt(la, lo) ?? 0) : 0));
       if (ctx && !filming) drawPointers(ctx, f, dpr, others);
       if (ctx && shown) {
         const s = useGlobeLayers.getState();
@@ -696,7 +729,7 @@ export function GlobeView() {
           pointed = true;
           const s = useGlobeLayers.getState();
           const g = s.lat ? groundAt(e.clientX, e.clientY) : null;
-          canvas.style.cursor = s.drawing ? 'crosshair' : g && layers.edgeAt(g, edgeReach()) >= 0 ? 'ns-resize' : '';
+          canvas.style.cursor = s.drawing || useGlobePins.getState().placing ? 'crosshair' : g && layers.edgeAt(g, edgeReach()) >= 0 ? 'ns-resize' : '';
         }
         return;
       }
@@ -748,7 +781,9 @@ export function GlobeView() {
         const r = canvas.getBoundingClientRect();
         const g = groundAt(e.clientX, e.clientY);
         const drawing = useGlobeLayers.getState().drawing !== null;
-        if (!drawing && lastFrame && layers.units.click(lastFrame, e.clientX - r.left, e.clientY - r.top, lastFrame.width / Math.max(1, r.width))) dirty = true;
+        if (!drawing && useGlobePins.getState().placing) {
+          if (g) useGlobePins.setState({ placing: false, ask: { lat: g.lat, lon: g.lon, x: e.clientX - r.left, y: e.clientY - r.top } });
+        } else if (!drawing && lastFrame && layers.units.click(lastFrame, e.clientX - r.left, e.clientY - r.top, lastFrame.width / Math.max(1, r.width))) dirty = true;
         else if (g) void layers.click(g, lastFrame && useBar.getState().open ? { eye: lastFrame.eye, dir: pixelRay(lastFrame, ((e.clientX - r.left) * lastFrame.width) / Math.max(1, r.width), ((e.clientY - r.top) * lastFrame.width) / Math.max(1, r.width)) } : null);
       }
       press = null;
@@ -785,6 +820,11 @@ export function GlobeView() {
         e.preventDefault();
         e.stopPropagation();
         return endDrawing(e.key === 'Enter');
+      }
+      if (e.key === 'Escape' && useGlobePins.getState().placing) {
+        e.preventDefault();
+        e.stopPropagation();
+        return useGlobePins.setState({ placing: false });
       }
       if (e.key === 'Escape' && useGlobeUnits.getState().picked !== null) {
         // One step back: first the camera stops going along, then the unit is let go.
@@ -859,6 +899,9 @@ export function GlobeView() {
     // Only now that the view is whole: it is moved at once, by functions made above.
     const { recording } = useGlobeUnits.getState();
     if (recording && firstLook() && !globeView.lead && !(lastCamera === START_CAMERA && useGlobeStore.getState().fly)) flyToBox(recording.box);
+    const unsubPins = useGlobePins.subscribe((s, p) => {
+      if (s.doc !== p.doc) dirty = true;
+    });
     const unsubUnits = useGlobeUnits.subscribe((s, p) => {
       // Another recording was opened while the globe is open.
       if (s.recording && s.recording !== p.recording && firstLook(s) && !globeView.lead) flyToBox(s.recording.box);
@@ -913,6 +956,8 @@ export function GlobeView() {
       cancelAnimationFrame(raf);
       unsub();
       unsubUnits();
+      unsubPins();
+      useGlobePins.setState({ placing: false, ask: null });
       ro.disconnect();
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointermove', onMove);
