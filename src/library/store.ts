@@ -58,7 +58,9 @@ export interface LibraryState extends Kept {
   generation: number;
   selected: Set<number>;
   focus: number | null;
+  /** Where a run selected with Shift begins: its place in the listing and what stood there, for the listing moves (a new replay, another order). */
   anchor: number | null;
+  anchorId: number | null;
   facets: FacetAnswer | null;
   collections: Collection[];
   roots: Root[];
@@ -90,7 +92,7 @@ export const useLibrary = create<LibraryState>((set, get) => {
     }
   };
   const refilter = (filter: Filter) => {
-    set((s) => ({ filter, pages: {}, generation: s.generation + 1, focus: null, anchor: null }));
+    set((s) => ({ filter, pages: {}, generation: s.generation + 1, focus: null, anchor: null, anchorId: null }));
     void reload();
   };
   return {
@@ -107,6 +109,7 @@ export const useLibrary = create<LibraryState>((set, get) => {
     selected: new Set(),
     focus: null,
     anchor: null,
+    anchorId: null,
     facets: null,
     collections: [],
     roots: [],

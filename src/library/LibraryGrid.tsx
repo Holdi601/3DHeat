@@ -11,33 +11,52 @@ import { thumbSrc, type Item } from './api';
 import { date, formatName, gameMark, gameName, kindName, length, size } from './games';
 import { openItems } from './open';
 import { anyFilter, pictureOf, secondWords, shownTitle } from './look';
-import { itemAt, loadPage, PAGE, useLibrary } from './store';
+import { allIds, itemAt, loadPage, PAGE, useLibrary } from './store';
 
 const GAP = 12;
 const WORDS = { game: gameName, kind: kindName };
 const LIST_ROW = 34;
+
+/**
+ * A run over pages never scrolled to, or from an item the listing has moved since: from the catalogue's own order. Only
+ * what was in memory was selected, and "Convert 900" left out the six hundred in the middle without a word.
+ */
+async function wholeRun(before: Iterable<number>, id: number, shown: Set<number>): Promise<void> {
+  const { anchorId } = useLibrary.getState();
+  const ids = await allIds().catch(() => null);
+  // Another click meanwhile has the selection.
+  if (!ids || useLibrary.getState().selected !== shown) return;
+  const from = ids.indexOf(anchorId ?? id);
+  const to = ids.indexOf(id);
+  const run = from < 0 || to < 0 ? [id] : ids.slice(Math.min(from, to), Math.max(from, to) + 1);
+  useLibrary.setState({ selected: new Set([...before, ...run]) });
+}
 
 /** Selects on click as a photo library does. */
 export function pick(e: MouseEvent | { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }, index: number, id: number): void {
   const s = useLibrary.getState();
   if (e.shiftKey && s.anchor !== null) {
     const [a, b] = s.anchor < index ? [s.anchor, index] : [index, s.anchor];
-    const next = new Set(e.ctrlKey || e.metaKey ? s.selected : []);
+    const before = e.ctrlKey || e.metaKey ? s.selected : [];
+    const next = new Set(before).add(id);
+    let whole = itemAt(s.anchor)?.id === s.anchorId;
     for (let i = a; i <= b; i++) {
       const it = itemAt(i);
       if (it) next.add(it.id);
+      else whole = false;
     }
     useLibrary.setState({ selected: next, focus: id });
+    if (!whole) void wholeRun(before, id, next);
     return;
   }
   if (e.ctrlKey || e.metaKey) {
     const next = new Set(s.selected);
     if (next.has(id)) next.delete(id);
     else next.add(id);
-    useLibrary.setState({ selected: next, focus: id, anchor: index });
+    useLibrary.setState({ selected: next, focus: id, anchor: index, anchorId: id });
     return;
   }
-  useLibrary.setState({ selected: new Set([id]), focus: id, anchor: index });
+  useLibrary.setState({ selected: new Set([id]), focus: id, anchor: index, anchorId: id });
 }
 
 function Badge({ game }: { game: string | null }) {
