@@ -535,6 +535,8 @@ export interface NativeDatasetInfo {
    * `pageStep`-th row and its first, so none loses every row); absent where page row `p` is the core's `p * pageStep`.
    */
   coreRow?: Uint32Array;
+  /** Recordings laid end to end for one search over them all (`insights/many`): each in its own time order. */
+  endToEnd?: boolean;
   /** Per page row: 1 for a row the copy always keeps, every `pageStep`-th of the rest being here (the events, `dataset.rs` `whole_labels`). */
   whole?: Uint8Array;
   /**

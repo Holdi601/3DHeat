@@ -26,6 +26,7 @@ import { LibraryGrid, pick } from './LibraryGrid';
 import { LibraryGroups } from './LibraryGroups';
 import { editTargets, LibraryInspector } from './LibraryInspector';
 import { LibraryDupes, LibraryMaps, LibrarySettings } from './LibraryMaps';
+import { FindButton, FindingsStatus, LibraryFindings } from './LibraryFindings';
 import { convertItems, LibraryQueue } from './LibraryQueue';
 import { statusParts } from './look';
 import { LibrarySide } from './LibrarySide';
@@ -249,6 +250,7 @@ function TopBar({ docked }: { docked: boolean }) {
           <button type="button" disabled={!n} title={n ? undefined : t('library.act.pickFirst')} onClick={() => void convertItems(targets())} data-usage="cmd:lib.convert">
             {t('library.act.convertN', { count: n })}
           </button>
+          <FindButton ids={targets} count={n} />
           <span className="lib-split">
             <button type="button" className="primary" disabled={!n} onClick={() => open(table ? 'heat' : 'view')} data-usage="cmd:lib.open">
               {t(table ? 'library.table.open' : 'library.act.openN', { count: n })}
@@ -363,6 +365,7 @@ function StatusLine() {
         </button>
       )}
       <ContentInbox />
+      <FindingsStatus />
       <span className="lib-spacer" />
       {error && <span className="lib-bad">{error}</span>}
     </footer>
@@ -518,6 +521,7 @@ export function LibraryView() {
           <LibrarySettings />
         )}
       </div>
+      <LibraryFindings />
       <LibraryQueue />
       <StatusLine />
     </>

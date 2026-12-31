@@ -475,5 +475,21 @@
   "library.download.map": "Die Karte {name}",
   "library.download.where": "Etwa {min} min mit einer 50-Mbit/s-Leitung. Braucht {disk} in {folder}.",
   "library.download.go": "{size} herunterladen",
-  "library.download.without": "Ohne öffnen"
+  "library.download.without": "Ohne öffnen",
+  "library.findings.run": "Auffälliges in {count, plural, one {# Match} other {# Matches}} finden",
+  "library.findings.runTitle": "Durchsucht die gewählten Matches nacheinander, ohne sie zu öffnen, und listet, was kein Zufall ist.",
+  "library.findings.appOnly": "Nur in der 3DHeat-App: Ein Browser hat keinen Platz für so viele Matches.",
+  "library.findings.title": "Was auffällt",
+  "library.findings.reading": "Match {done} von {count} wird gelesen",
+  "library.findings.ready": "Was auffällt: {count, plural, =0 {nichts in diesen Matches} one {# Fund} other {# Funde}}",
+  "library.findings.open": "{count, plural, one {Sein Match öffnen} other {Seine # Matches öffnen}}",
+  "library.findings.nothing": "Keines dieser Matches sagt, wer wann wo war. Es gibt also nichts zu durchsuchen.",
+  "library.findings.disk": "Auf der Festplatte ist kein Platz, um diese Matches während der Suche beiseitezulegen. Mach ein paar Gigabyte frei oder wähle weniger Matches.",
+  "library.findings.many": "Zu viele Spieler und Ereignisse für eine Suche. Wähle weniger Matches.",
+  "library.findings.failed": "Die Suche ist fehlgeschlagen: {error}",
+  "library.findings.left.notReady": "{count, plural, one {# ist noch nicht umgewandelt oder gerade nicht da.} other {# sind noch nicht umgewandelt oder gerade nicht da.}}",
+  "library.findings.left.same": "{count, plural, one {# zeigt ein Match, das schon dabei ist, und wurde einmal gezählt.} other {# zeigen Matches, die schon dabei sind, und wurden einmal gezählt.}}",
+  "library.findings.left.bare": "{count, plural, one {# sagt nichts über Ereignisse oder Zeiten.} other {# sagen nichts über Ereignisse oder Zeiten.}}",
+  "library.findings.left.unread": "{count, plural, one {# konnte nicht gelesen werden.} other {# konnten nicht gelesen werden.}}",
+  "library.findings.left.over": "{count, plural, one {Das letzte wurde} other {Die letzten # wurden}} ausgelassen: Mehr Spieler und Ereignisse nimmt eine Suche nicht."
 }

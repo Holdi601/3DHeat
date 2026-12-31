@@ -1268,6 +1268,23 @@ button.lib-chip {
   box-shadow: var(--shadow-2);
 }
 
+/* What stands out in the chosen matches: the Insights panel's list, over the Library's buttons. */
+.lib-findings {
+  max-height: 60vh;
+}
+
+.lib-findings .ins-list {
+  max-height: none;
+}
+
+.lib-findings .ins-head {
+  height: auto;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  white-space: normal;
+}
+
 .lib-queue header {
   display: flex;
   align-items: center;

@@ -446,5 +446,21 @@
   "library.act.originalsAsk": "Mettere i replay originali di {count, plural, one {# partita} other {# partite}} nel cestino? Un convertitore migliore in futuro non potrà leggerci più nulla. Ogni partita viene controllata prima; se manca qualcosa, l'originale resta.",
   "library.act.originalsDone.move": "{count, plural, one {# originale spostato} other {# originali spostati}}",
   "library.act.originalsDone.delete": "{count, plural, one {# originale} other {# originali}} nel cestino",
-  "library.act.originalsKept": "{count} restati: {reason}"
+  "library.act.originalsKept": "{count} restati: {reason}",
+  "library.findings.run": "Find what stands out in {count, plural, one {# match} other {# matches}}",
+  "library.findings.runTitle": "Searches the chosen matches one after the other without opening them, and lists what is no coincidence.",
+  "library.findings.appOnly": "Only in the 3DHeat app: a browser has no room for so many matches.",
+  "library.findings.title": "What stands out",
+  "library.findings.reading": "Reading match {done} of {count}",
+  "library.findings.ready": "What stands out: {count, plural, =0 {nothing in these matches} one {# finding} other {# findings}}",
+  "library.findings.open": "{count, plural, one {Open its match} other {Open its # matches}}",
+  "library.findings.nothing": "None of these matches says who was where and when, so there is nothing to search.",
+  "library.findings.disk": "There is no room on the disk to put these matches aside while they are searched. Free some gigabytes or choose fewer matches.",
+  "library.findings.many": "Too many players and events for one search. Choose fewer matches.",
+  "library.findings.failed": "The search failed: {error}",
+  "library.findings.left.notReady": "{count, plural, one {# is not converted yet or not there now.} other {# are not converted yet or not there now.}}",
+  "library.findings.left.same": "{count, plural, one {# shows a match that is among them already and was counted once.} other {# show matches that are among them already and were counted once.}}",
+  "library.findings.left.bare": "{count, plural, one {# says nothing about events or times.} other {# say nothing about events or times.}}",
+  "library.findings.left.unread": "{count, plural, one {# could not be read.} other {# could not be read.}}",
+  "library.findings.left.over": "{count, plural, one {The last one was} other {The last # were}} left out: one search takes no more players and events."
 }

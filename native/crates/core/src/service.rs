@@ -434,6 +434,8 @@ impl Core {
                 let columns = (0..s.columns.len()).map(|k| out.push(&s.gather(k, page))).collect();
                 Body::HitStoreRows(v1::HitStoreRows { total: idx.len() as u64, rows: page.len() as u64, index: Some(index), columns })
             }
+            // On this machine's disk only for its own window.
+            Body::Search(q) if q.step == "shelve" && !access.paths => bail!("not for a client from elsewhere"),
             Body::Search(q) if q.step == "shelve" => {
                 let (answer, handle) = self.searches.shelve(&*self.dataset(q.handle)?, &q.json, || self.next.fetch_add(1, Ordering::Relaxed), out)?;
                 self.hold_handle(access.page, handle);

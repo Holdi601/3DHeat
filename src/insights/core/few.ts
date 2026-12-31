@@ -21,6 +21,8 @@ export interface CoreSearch {
 
 /** More rows than this are not few: the page searches its own copy then. */
 export const MOST_KEPT = 60_000_000;
+/** Of many recordings put aside, whose search has a limit of its own whatever their number (`insights/many`). */
+export const MOST_KEPT_MANY = 4_000_000;
 
 /** Whether the core's rows are the ones on the screen, so that it can count them for the page. */
 export function coreCounts(ds: Dataset): boolean {
@@ -58,6 +60,8 @@ export class Few {
   private added = new Uint32Array(0);
   /** Columns read already, before and after the rows were added. */
   private readonly read = new Map<string, Values>();
+  /** Of recordings end to end: the rows by their time, as the search reads a load. */
+  private readonly order: Partial<Record<'all' | 'near', Uint32Array>> = {};
 
   private constructor(
     private readonly of: Dataset,
@@ -81,7 +85,7 @@ export class Few {
   static async pick(of: Dataset, core: CoreSearch, wanted: (name: string) => boolean, onProgress?: (fraction: number) => void): Promise<Few> {
     const plan = keepPlan(of);
     const few = new Few(of, core, new BagReader(await core.keep(plan, onProgress)), plan);
-    if (few.rows.length > MOST_KEPT) throw new Error(`${few.rows.length} rows are not few`);
+    if (few.rows.length > (of.native?.endToEnd ? MOST_KEPT_MANY : MOST_KEPT)) throw new Error(`${few.rows.length} rows are not few`);
     await few.make('all', of.attrs.filter((a) => wanted(a.name)).map((a) => a.name));
     return few;
   }
@@ -118,6 +122,10 @@ export class Few {
 
   private async make(which: 'all' | 'near', names: string[]): Promise<void> {
     const { of } = this;
+    if (of.native?.endToEnd) {
+      const time = (await this.values(which, ['@time'])).get('@time')!;
+      this.order[which] = Uint32Array.from(time, (_, i) => i).sort((a, b) => time[a] - time[b] || a - b);
+    }
     const roles = ROLES.filter(([k]) => of[k]);
     // All in one question.
     const got = await this.values(which, [...roles.map(([, n]) => n), ...names.filter((n) => n !== TEAM_RAW)]);
@@ -128,10 +136,11 @@ export class Few {
       const round = spec?.roundColumn ? (await this.values(which, [spec.roundColumn])).get(spec.roundColumn)! : null;
       role.teamId = linedUp(role.teamId, spec, role.sessionId ?? null, round);
     }
-    const rows = which === 'all' ? this.rows : this.merged(this.rows, this.added);
     // The heights as the core has them stay: the rows added later are moved by them too.
     role.py = role.py!.slice();
-    const lifted = lift(of, rows, role.py, role.personId!);
+    // (Where many recordings were put aside the page moved none.)
+    const lifted = of.native?.endToEnd ? null : lift(of, which === 'all' ? this.rows : this.merged(this.rows, this.added), role.py, role.personId!);
+    const weight = this.sorted(which, which === 'all' ? this.whole.weight : this.merged(this.whole.weight, new Uint32Array(this.added.length)));
     const ds: Dataset = {
       ...of,
       ...role,
@@ -140,7 +149,7 @@ export class Few {
       pyTrue: undefined,
       sessionRows: null,
       attrs: of.attrs.map(({ name, kind, min, max, categories }): AttributeColumn => ({ name, kind, min, max, ...(categories ? { categories } : {}), data: NONE })),
-      whole: { ...this.whole, ...(which === 'near' ? { weight: this.merged(this.whole.weight, new Uint32Array(this.added.length)) } : {}), ...(lifted ? { lifted } : {}) },
+      whole: { ...this.whole, weight, ...(lifted ? { lifted } : {}) },
     };
     this.made[which] = { ds, there: new Set() };
     await this.fill(which, names);
@@ -158,9 +167,17 @@ export class Few {
       return new Map(list.map((n) => [n, this.read.get(key(n))!]));
     };
     const kept = await ask(names, false);
-    if (which === 'all') return kept;
+    if (which === 'all') return new Map(names.map((n) => [n, this.sorted(which, kept.get(n)!)]));
     const more = await ask(names, true);
-    return new Map(names.map((n) => [n, this.merged(kept.get(n)!, more.get(n)!)]));
+    return new Map(names.map((n) => [n, this.sorted(which, this.merged(kept.get(n)!, more.get(n)!))]));
+  }
+
+  private sorted<T extends Values>(which: 'all' | 'near', v: T): T {
+    const order = this.order[which];
+    if (!order) return v;
+    const out = new (v.constructor as new (n: number) => T)(v.length);
+    for (let i = 0; i < order.length; i++) out[i] = v[order[i]];
+    return out;
   }
 
   /** Values at the kept rows and at the added ones, in the rows' order. */

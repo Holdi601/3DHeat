@@ -4,7 +4,7 @@
 use heat3d_core::build::Col;
 use heat3d_core::dataset::{Dataset, View};
 use heat3d_core::packed::kept_of;
-use heat3d_core::service::Core;
+use heat3d_core::service::{Access, Core};
 use heat3d_proto::v1::{self, envelope::Body};
 use heat3d_proto::{frame, unframe, PROTOCOL};
 use serde_json::{json, Value};
@@ -151,6 +151,10 @@ fn recordings_put_aside_answer_as_one_table() {
             assert!(shelf == 0 || shelf == num("handle") as u64);
             shelf = num("handle") as u64;
             assert_eq!(num("rows") as usize, w[1]);
+            // On this machine's disk only for its own window.
+            let more = search(part, "shelve", &json!({ "on": shelf, "columns": [] }));
+            let (no, _) = unframe(&core.handle_as(&frame(&v1::Envelope { protocol: PROTOCOL, id: 2, body: Some(more), ..Default::default() }, &[]), Access::REMOTE)).map(|(e, d)| (e, d.to_vec())).unwrap();
+            assert!(matches!(no.body, Some(Body::Error(_))));
             // The recording is not needed any more.
             ask(&core, Body::CloseDataset(v1::CloseDataset { handle: part }), &[]);
         }

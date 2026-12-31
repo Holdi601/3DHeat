@@ -14,6 +14,7 @@ import { date, formatName, gameName, kindName, length, size } from './games';
 import { groupFilter, openTogether } from './groups';
 import { shownTitle } from './look';
 import { ConvTag, Stars, Thumb } from './LibraryGrid';
+import { FindButton } from './LibraryFindings';
 import { convertItems, downloadAsk, installHint } from './LibraryQueue';
 import { openItems } from './open';
 import { refreshItems, targets, useLibrary } from './store';
@@ -153,6 +154,7 @@ export function LibraryInspector() {
           <button type="button" className="primary" onClick={() => void openItems([...selected])} data-usage="cmd:lib.open">
             {t('library.act.open')}
           </button>
+          <FindButton ids={() => [...selected]} count={selected.size} />
           <button type="button" onClick={() => void convertItems([...selected])} data-usage="cmd:lib.convert">
             {t('library.act.convert')}
           </button>

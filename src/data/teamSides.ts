@@ -187,6 +187,12 @@ function firstRowsOf(d: Dataset, parts: Int32Array | null, count: number): Int32
   return Int32Array.from(rows);
 }
 
+/** The rows the sides of `d` are told from: the first of each person in each match, and in each round where it has them. */
+export function startRowsOf(d: Dataset): Int32Array {
+  const parts = finish(segmentsSteps(d));
+  return parts.seg ? firstRowsOf(d, parts.seg, parts.count) : personFirstRows(d);
+}
+
 const firstRowsCache = new WeakMap<object, { px: Float32Array; count: number; rows: Int32Array }>();
 
 /**
@@ -345,7 +351,7 @@ export function sideSwaps(
 }
 
 /** Runs a sliced job (`lineUpSidesSliced`) to its end at once. */
-function finish<T>(g: Generator<void, T, void>): T {
+export function finish<T>(g: Generator<void, T, void>): T {
   for (;;) {
     const r = g.next();
     if (r.done) return r.value;

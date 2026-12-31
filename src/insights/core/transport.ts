@@ -3,13 +3,19 @@
  * done, with a look now and then at how far it is.
  */
 
-import { call, coreEndpoint, type CoreEndpoint } from '../../data/native/core';
+import { call, coreEndpoint, type CoreEndpoint, type Reply } from '../../data/native/core';
 import type { Dataset } from '../../state/types';
 import type { Bag, BagEntry } from './bag';
 import type { CoreSearch } from './few';
 
 /** Milliseconds between two looks at how far a step is. */
 const LOOK_MS = 250;
+
+/** An answer's tables in a buffer of their own: it goes on to the search's thread. */
+export function bagOf(r: Reply<'searchAnswer'>): Bag {
+  const at = r.payloadAt + Number(r.body.data?.offset ?? 0);
+  return { head: JSON.parse(r.body.head) as BagEntry[], bytes: r.frame.slice(at, at + Number(r.body.data?.length ?? 0)) };
+}
 
 /** A search over the rows of `ds.native`; `onWaiting` hears when it stands still for a game that runs, and when it goes on. */
 export async function openCore(ds: Dataset, onWaiting: (waiting: boolean) => void): Promise<CoreSearch> {
@@ -36,9 +42,7 @@ export function coreSearch(core: CoreEndpoint, handle: number, onWaiting: (waiti
     try {
       const r = await call(core, { case: 'search', value: { token, handle: BigInt(handle), step: name, json: JSON.stringify(json) } }, 'searchAnswer');
       if (over) throw new DOMException('aborted', 'AbortError');
-      // A buffer of its own: it goes on to the search's thread.
-      const at = r.payloadAt + Number(r.body.data?.offset ?? 0);
-      return { head: JSON.parse(r.body.head) as BagEntry[], bytes: r.frame.slice(at, at + Number(r.body.data?.length ?? 0)) };
+      return bagOf(r);
     } finally {
       clearInterval(timer);
       if (waited && !over) onWaiting((waited = false));
