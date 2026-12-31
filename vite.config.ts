@@ -1352,6 +1352,9 @@ export default defineConfig({
     // limits whenever the machine had other work, and the run takes hardly longer.
     maxWorkers: '50%',
     setupFiles: ['./tools/own-folders-setup.mjs'],
+    // Five seconds failed right tests whenever other builds ran beside them; a test that hangs still fails.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
   build: {
     target: 'esnext',
