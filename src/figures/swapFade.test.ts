@@ -89,4 +89,19 @@ describe("a model taking its stand-in's place", () => {
     for (let i = 1; i < seen.length; i++) expect(Math.abs(seen[i] - seen[i - 1])).toBeLessThan(0.1);
     expect(seen[seen.length - 1]).toBeCloseTo(1, 5);
   });
+
+  it('shows the stand-in where the model cannot be had, not nothing', async () => {
+    const name = 'tiger-i-e';
+    vi.stubGlobal('fetch', async () => new Response('', { status: 404 }));
+    installFigurePackIndex(CATALOG, { version: 1, figures: { [name]: 'a2' }, units: {} }, FIGURES, ALIASES);
+    await loadPackFigures([name]);
+    const f = new FigureReplay();
+    const d = oneTank(name);
+    const build = () => f.build(d, new Float32Array(CUBE_STRIDE), 1, new Int32Array(1), { scale: 1, unknown: 'box', time: 5 });
+    build();
+    // Drawn, it was asked for once more.
+    await loadPackFigures([name]);
+    build();
+    expect(drawn(f).some((x) => x.alpha > 0.99)).toBe(true);
+  });
 });

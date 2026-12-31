@@ -30,8 +30,8 @@ import { ring } from './parts';
 import { wingmanOffset } from './formation';
 import { planesAt } from '../data/squadrons';
 import { recordedAnimAt, recordedAnimsSoon, type RecordedAnims } from './recordedAnims';
-import { heldFigure, loadPackFigures, modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packFigureSource, packGameOf, packItemFigure } from './figurepack';
-import { builtFigure } from './packModels';
+import { heldFigure, loadPackFigures, modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureFailure, packFigureIndexed, packFigurePending, packFigureSource, packGameOf, packItemFigure } from './figurepack';
+import { builtFigure, packModelFailed } from './packModels';
 import { registerTemplateHolder } from './meshBudget';
 import { buildAt, detailLevelHeld, FINE_FROM_PX, fineFromFor, fineHeld, FULL_FROM_PX, ITEM_FULL_PX, type DetailLevel } from './detail';
 import { chooseModel, FIGURES_ONLY, modelChoiceOf, modelChoiceStamp } from './modelChoice';
@@ -704,6 +704,13 @@ export class FigureReplay {
 
   /** Per row, the row that says what its unit is (`data/saidRows.ts`); null: each its own; undefined: being worked out. */
   private said: Uint32Array | null | undefined = null;
+
+  /** Whether a kind's units wait unseen for what is on its way; not for a model that cannot be had: then its stand-in shows. */
+  private waits(kind: string): boolean {
+    if (!this.interim.has(kind)) return false;
+    const why = packFigureFailure(kind);
+    return !packModelFailed(kind) && (!why || why === 'retry');
+  }
 
   /** Whether a kind is drawn as itself at once: made, and its pack model here. */
   private ready(kind: string): boolean {
@@ -1690,7 +1697,7 @@ export class FigureReplay {
       const whole = (look ? look.figure : 1) * fade;
       // A game model still on its way is not drawn as its stand-in (a grey box figure nobody should see): the unit
       // shows when its figure is here, fading in (`swapNow`). One whose model never comes is drawn as built.
-      if (!this.cpuPlace && this.interim.has(kind!)) {
+      if (!this.cpuPlace && this.waits(kind!)) {
         this.placed.push({ box: i, row: given, kind: kind!, fr, scale, min: t.min, max: t.max, shown: false });
         continue;
       }
@@ -1782,7 +1789,7 @@ export class FigureReplay {
         this.batches.add(meshOf(buildAt(swap.was, level, 0)), relativeFrame(fr, o.origin), s, team, whole * swap.standIn * (swap.hidden ? 0 : 1), joints && Number.isFinite(aimNow.yaw) ? aimNow.yaw : 0, dead ? spinPitch(0) : pitch);
       }
       if (!dead && !this.cpuPlace && CATALOG[kind!]?.domain === 'person') this.notePerson(fr.o, scale, shown, whole);
-      this.placed.push({ box: i, row: given, kind: kind!, fr, scale, min: t.min, max: t.max, shown: !this.interim.has(kind!), limbs });
+      this.placed.push({ box: i, row: given, kind: kind!, fr, scale, min: t.min, max: t.max, shown: !this.waits(kind!), limbs });
     }
     // A close-quarters table's placed gadgets, each from its own rows until its round ends.
     if (this.tactical && o.time !== undefined && !this.cpuPlace) {

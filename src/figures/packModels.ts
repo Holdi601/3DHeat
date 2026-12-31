@@ -54,6 +54,11 @@ export function packModelsStamp(): number {
   return stateStamp;
 }
 
+/** Whether a figure's model was asked for and cannot be had: its units show as its stand-in. */
+export function packModelFailed(name: string): boolean {
+  return failed.has(name);
+}
+
 /** A game model the GPU tracks' model worker could not have (`render/gpuTracks/store.ts`): drawn as its stand-in. */
 export function noteStandIn(name: string, why: string): void {
   if (failed.has(name)) return;
