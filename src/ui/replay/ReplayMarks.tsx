@@ -143,11 +143,14 @@ export function ReplayMarks({ range, stops }: { range: readonly number[]; stops?
     const cols = markColumns(marks.other, width, x);
     let most = 1;
     for (const n of cols) if (n > most) most = n;
+    // One colour, the alpha as a number: a colour text a column was read anew two thousand times in one frame.
+    g.fillStyle = 'rgb(200, 205, 212)';
     for (let i = 0; i < cols.length; i++) {
       if (!cols[i]) continue;
-      g.fillStyle = `rgba(200, 205, 212, ${(0.35 + 0.6 * Math.sqrt(cols[i] / most)).toFixed(2)})`;
+      g.globalAlpha = 0.35 + 0.6 * Math.sqrt(cols[i] / most);
       g.fillRect(i, 0, 1, h - 3);
     }
+    g.globalAlpha = 1;
     // A campaign series: the cut gaps between its sessions as dark bands, each session's start a light tick.
     if (dataset?.series)
       for (const [k, ss] of dataset.series.sessions.entries()) {
