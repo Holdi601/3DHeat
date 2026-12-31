@@ -199,5 +199,7 @@
   "influence.missing.rested": "Auflegen der Waffe",
   "influence.missing.partDamage": "Schäden an einzelnen Waffen, Visieren oder Steuerung",
   "influence.missing.crewWounds": "Verwundungen der Besatzung",
-  "influence.nothingHeld": "Die Aufnahmen dieses Spiels enthalten nichts davon, was einen Schuss besser oder schlechter macht."
+  "influence.nothingHeld": "Die Aufnahmen dieses Spiels enthalten nichts davon, was einen Schuss besser oder schlechter macht.",
+  "influence.state.turret-out": "Hauptturm {n} außer Gefecht",
+  "influence.state.turret-destroyed": "Hauptturm {n} zerstört"
 }

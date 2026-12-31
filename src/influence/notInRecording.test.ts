@@ -16,8 +16,8 @@ describe('what a game does not record', () => {
   });
 
   it("says each game's own list, never another's", () => {
-    expect(notInRecording(ds('wows'))).toContain('influence.missing.turrets');
-    expect(notInRecording(ds('cs2'))).not.toContain('influence.missing.turrets');
+    expect(notInRecording(ds('wows'))).toContain('influence.missing.instructions');
+    expect(notInRecording(ds('cs2'))).not.toContain('influence.missing.instructions');
     expect(notInRecording(ds('warthunder'))).not.toContain('influence.missing.triggered');
     expect(notInRecording(ds('dota'))).not.toContain('influence.missing.recoilSway');
   });

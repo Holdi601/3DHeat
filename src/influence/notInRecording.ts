@@ -9,7 +9,7 @@ import { gameOf } from '../nearmiss/model';
 
 /** Per game id: the topics left out, keys under `influence.missing.`. */
 export const NOT_IN_RECORDING: Readonly<Record<string, readonly string[]>> = {
-  wows: ['triggered', 'instructions', 'turrets'],
+  wows: ['triggered', 'instructions'],
   warthunder: ['crewSkill', 'hurtSize', 'consumables'],
   cs2: ['hitSlow'],
   wot: ['whichCrew', 'gunDamage', 'stun', 'equipment', 'otherTanks'],

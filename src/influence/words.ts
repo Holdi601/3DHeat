@@ -7,6 +7,9 @@ const hasKey = has;
 
 /** The span's own name: a shared state id in the user's language, else the game's name. */
 export function influenceName(s: Pick<InfluenceSpan, 'id' | 'name'>): string {
+  // One of several alike, numbered ("turret-out:2": World of Warships' main turret 2 out of action).
+  const numbered = /^([a-z-]+):(\d+)$/.exec(s.id);
+  if (numbered && hasKey(`influence.state.${numbered[1]}`)) return t(`influence.state.${numbered[1]}`, { n: numbered[2] });
   const key = `influence.state.${s.id}`;
   return hasKey(key) ? t(key) : s.name || s.id;
 }

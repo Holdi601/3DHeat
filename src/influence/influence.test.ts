@@ -63,6 +63,8 @@ describe('influence rows', () => {
     expect(changeText({ what: 'noCast' })).toBe("Can't cast");
     expect(spanChanges({ changes: [], sizeSource: '' })).toBe('how much is not known');
     expect(influenceName({ id: 'crouched', name: '' })).toBe('Crouched');
+    expect(influenceName({ id: 'turret-out:2', name: 'Main turret 2 out of action' })).toBe('Main turret 2 out of action');
+    expect(influenceName({ id: 'turret-destroyed:1', name: '' })).toBe('Main turret 1 destroyed');
     // A level the recording gives, not "how much is not known".
     expect(spanChanges({ changes: [], sizeSource: '', level: 0.6, levelUnit: '' })).toBe('60 %');
     expect(spanChanges({ changes: [], sizeSource: '', level: 5.6, levelUnit: 'g' })).toBe('5.6 g');

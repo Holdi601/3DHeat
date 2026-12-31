@@ -199,5 +199,7 @@
   "influence.missing.rested": "resting the weapon",
   "influence.missing.partDamage": "damage to single guns, sights or controls",
   "influence.missing.crewWounds": "wounds of the crew",
-  "influence.nothingHeld": "This game's recordings hold nothing of what makes a shot better or worse."
+  "influence.nothingHeld": "This game's recordings hold nothing of what makes a shot better or worse.",
+  "influence.state.turret-out": "Main turret {n} out of action",
+  "influence.state.turret-destroyed": "Main turret {n} destroyed"
 }
