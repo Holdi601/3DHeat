@@ -71,7 +71,7 @@ Where a recording says more of its people, the match replay shows it for every g
 | Surrendered, cuffed, reported, cowering, dead | flags `surrendered`, `arrested` / `cuffed`, `reported`, `cowering`, `dead` (1 yes, 0 no, -1 not known) | or the words of `behaviour` (`cowering`, `cuffed`) and `healthStatus` (`HS_Dead`) |
 | Side | `kind` (also `side`, `faction`, `role`) | `officer` / `swat` / `player`, `suspect` / `enemy`, `civilian` / `hostage`; with an `ai` flag a player and an AI team mate are told apart |
 
-They are label values and card values (**Weapon held**, **State**, **Side**), and on the Display page under **People and stances** ticks that leave out people while they hold the weapon so, are in that state or on that side. Unticked is an ordinary filter: the filter bar shows it as a chip ("Side: without civilian") and the heat leaves the same moments out. A player cannot be told from an AI team mate where the file has no `ai` flag.
+They are label values and card values (**Weapon held**, **State**, **Side**), and on the Display page under **People and stances** ticks that leave out people while they hold the weapon so, are in that state or on that side. Unticked is an ordinary filter: the filter bar shows it as a chip ("Side: without civilian") and the heat leaves the same moments out. A player cannot be told from an AI team mate where the file has no `ai` flag; where it flags suspects and civilians too (Ready or Not), players and AI team mates are one tick.
 
 ## Which figures move
 

@@ -117,8 +117,26 @@ describe('people states, the same for every game', () => {
     expect(withStateFilters(f, c, { holds: [], states: [], sides: [] })).toEqual([other]);
   });
 
+  it('leaves suspects and civilians in when the team goes, and never takes them out with the AI team mates', () => {
+    // As Ready or Not writes it: suspects and civilians are run by the game too.
+    const d = recording();
+    const c = personStateColumns(d)!;
+    const drawn = (f: FilterSpec[]) => [0, 1, 2, 3].filter((r) => f.every((x) => {
+      const v = 'column' in x ? d.attrs.find((a) => a.name === x.column)!.data[r] : 0;
+      return x.kind === 'categories' ? x.allowed.includes(v) : x.kind !== 'range' || (v >= x.min && v <= x.max);
+    }));
+    for (const sides of [['aiTeam'], ['player'], ['player', 'aiTeam']] as const) {
+      const f = withStateFilters([], c, { holds: [], states: [], sides });
+      expect(drawn(f)).toEqual([2, 3]);
+      expect(stateFiltersHide(f, c).sides).toEqual(['player', 'aiTeam']);
+    }
+  });
+
   it('tells players from AI team mates by who runs the row', () => {
-    const c = personStateColumns(recording())!;
+    const d = recording();
+    // Only team mates carry the flag here.
+    d.attrs.find((a) => a.name === 'ai')!.data.set([0, 1, 0, 0]);
+    const c = personStateColumns(d)!;
     const noAi = withStateFilters([], c, {
       holds: [],
       states: [],

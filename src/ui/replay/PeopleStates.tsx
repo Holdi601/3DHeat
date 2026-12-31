@@ -14,6 +14,10 @@ export function PeopleStates({ d }: { d: Dataset }) {
   const offered = statesOffered(c);
   if (!c) return null;
   const hidden = stateFiltersHide(filters, c);
+  // Players and AI team mates go together where the recording cannot leave out one of them alone.
+  const together = c.aiOthers && offered.sides.includes('aiTeam');
+  const ticks = offered.sides.filter((s) => !together || s !== 'aiTeam');
+  const under = (s: PersonSide): PersonSide[] => (together && s === 'player' ? ['player', 'aiTeam'] : [s]);
   const set = (p: Partial<StatesHidden>) => {
     const s = useStore.getState();
     s.setFilters(
@@ -51,10 +55,15 @@ export function PeopleStates({ d }: { d: Dataset }) {
       {offered.sides.length > 0 && (
         <div className="ticks" role="group" aria-label={t('replay.field.side')} data-testid="people-sides">
           <span className="ticks-name">{t('replay.field.side')}</span>
-          {offered.sides.map((s: PersonSide) => (
+          {ticks.map((s: PersonSide) => (
             <label key={s} className="tick">
-              <input type="checkbox" checked={!hidden.sides.includes(s)} onChange={(e) => set({ sides: toggle(hidden.sides, s, e.target.checked) })} />
+              <input
+                type="checkbox"
+                checked={!under(s).some((x) => hidden.sides.includes(x))}
+                onChange={(e) => set({ sides: [...hidden.sides.filter((x) => !under(s).includes(x)), ...(e.target.checked ? [] : under(s))] })}
+              />
               {t(`docks.people.side.${s}`)}
+              {under(s).length > 1 && ` · ${t('docks.people.side.aiTeam')}`}
             </label>
           ))}
         </div>

@@ -7,7 +7,7 @@
 
 import { CUFFED_COLUMNS, SURRENDER_COLUMNS, WEAPON_STATE_COLUMNS } from '../data/postureColumns';
 import type { AttributeColumn, Dataset, FilterSpec } from '../state/types';
-import { cell } from '../data/packed';
+import { cell, rowReader } from '../data/packed';
 
 /** How the weapon is held, carried at the hip being `hip`. */
 export const WEAPON_HOLDS = ['ads', 'high', 'low', 'hip', 'holstered'] as const;
@@ -99,6 +99,8 @@ export interface PersonStateColumns {
   } | null;
   /** The flag that a row is run by the game. */
   ai: AttributeColumn | null;
+  /** The game runs suspects or civilians too and flags them: a filter on the flag would take them out with the AI team mates. */
+  aiOthers: boolean;
 }
 
 const found = new WeakMap<Dataset, PersonStateColumns | null>();
@@ -125,6 +127,12 @@ export function personStateColumns(d: Dataset): PersonStateColumns | null {
   const sides = sc ? (sc.categories ?? []).map(sideOfWord) : [];
   const side = sc && sides.filter((x) => x).length > 0 ? { col: sc, sides } : null;
   const ai = find(d, AI_COLUMNS, 'number');
+  let aiOthers = false;
+  if (side && ai) {
+    const [sideAt, aiAt] = [rowReader(side.col), rowReader(ai)];
+    const other = side.sides.map((x) => x === 'suspect' || x === 'civilian');
+    for (let i = 0, n = d.count ?? side.col.data.length; i < n && !aiOthers; i++) aiOthers = !!other[sideAt(i)] && aiAt(i) > 0;
+  }
   const out: PersonStateColumns | null =
     weapon?.holds.some((h) => h) || Object.keys(flags).length || words.length || side
       ? {
@@ -133,6 +141,7 @@ export function personStateColumns(d: Dataset): PersonStateColumns | null {
           words,
           side,
           ai,
+          aiOthers,
         }
       : null;
   found.set(d, out);
@@ -162,10 +171,10 @@ export function stateAt(c: PersonStateColumns | null, row: number): { hold: Weap
   const states: PersonState[] = [];
   for (const s of PERSON_STATES) {
     const f = c.flags[s];
-    if ((f && f.data[row] > 0) || c.words.some((w) => w.states[word(w.col, row)] === s)) states.push(s);
+    if ((f && cell(f, row) > 0) || c.words.some((w) => w.states[word(w.col, row)] === s)) states.push(s);
   }
   const team = c.side ? (c.side.sides[word(c.side.col, row)] ?? null) : null;
-  const side: PersonSide | null = team === 'team' ? (c.ai && c.ai.data[row] > 0 ? 'aiTeam' : 'player') : team;
+  const side: PersonSide | null = team === 'team' ? (c.ai && cell(c.ai, row) > 0 ? 'aiTeam' : 'player') : team;
   return { hold, states, side };
 }
 
@@ -192,7 +201,8 @@ const allowedOf = (n: number, out: (k: number) => boolean) => Array.from({ lengt
 /**
  * The store's filters with these switched off: a hold, a state word or a side word is left out of its column's
  * categories; a state flag keeps only rows that are not (0 or not known); AI team mates leave out the rows the game
- * runs on the team's side, players those it does not. Filters on other columns stay as they were.
+ * runs, players those it does not, where only team mates are flagged so; with suspects flagged too one filter a column
+ * cannot tell them apart, and the two go together, by their side word. Filters on other columns stay as they were.
  */
 export function withStateFilters(filters: readonly FilterSpec[], c: PersonStateColumns, hide: StatesHidden): FilterSpec[] {
   const mine = owned(c);
@@ -225,7 +235,8 @@ export function withStateFilters(filters: readonly FilterSpec[], c: PersonStateC
   }
   if (c.side) {
     const sides = c.side.sides;
-    const team = hide.sides.includes('player') && (!c.ai || hide.sides.includes('aiTeam'));
+    const [player, mate] = [hide.sides.includes('player'), hide.sides.includes('aiTeam')];
+    const team = c.aiOthers ? player || mate : player && (!c.ai || mate);
     const off = (k: number) => (sides[k] === 'team' ? team : !!sides[k] && hide.sides.includes(sides[k] as PersonSide));
     if (sides.some((_, k) => off(k)))
       out.push({
@@ -233,11 +244,10 @@ export function withStateFilters(filters: readonly FilterSpec[], c: PersonStateC
         column: c.side.col.name,
         allowed: allowedOf(c.side.col.categories?.length ?? 0, off),
       });
-    // One of the two on the team's side: by who runs the row. Suspects and civilians are run by the game too, so
-    // with AI team mates off this leaves every AI out, the honest limit of one filter a column.
-    if (c.ai && !team && hide.sides.includes('player') !== hide.sides.includes('aiTeam')) {
+    // One of the two on the team's side: by who runs the row.
+    if (c.ai && !team && player !== mate) {
       out.push(
-        hide.sides.includes('aiTeam')
+        mate
           ? {
               kind: 'range',
               column: c.ai.name,
