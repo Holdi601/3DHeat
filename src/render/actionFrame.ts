@@ -21,7 +21,7 @@
  * times over, strided, were 30-50 ms of that frame on ten million rows.
  */
 
-import { rowsIn } from '../data/packed';
+import { rowReader, rowsIn } from '../data/packed';
 import type { Bounds, Dataset } from '../state/types';
 
 /** The share of the rows (or fights) the box holds. */
@@ -113,7 +113,7 @@ export function* actionBoundsJob(d: Dataset): Generator<void, Bounds, void> {
   if (hit) return hit;
   const col = d.attrs.find((a) => a.name === EVENT_COLUMN && a.kind === 'category');
   const fights = col?.categories && rowsIn(col) >= d.count ? fightCodes(col.categories) : null;
-  const box = yield* actionBoundsSteps(d.px, d.py, d.pz, d.count, d.bounds, fights ? { codes: col!.data, fights } : null);
+  const box = yield* actionBoundsSteps(d.px, d.py, d.pz, d.count, d.bounds, fights ? { code: rowReader(col!), fights } : null);
   cache.set(d, box);
   return box;
 }
@@ -128,7 +128,7 @@ function fightCodes(categories: string[]): Set<number> | null {
 
 /**
  * The action box of positions `px/py/pz` (`count` rows, `bounds` their extent).
- * `events`, when given, marks the fighting rows: their category codes and the
+ * `events`, when given, marks the fighting rows: their category code and the
  * codes that are fights.
  */
 export function computeActionBounds(
@@ -137,7 +137,7 @@ export function computeActionBounds(
   pz: ArrayLike<number>,
   count: number,
   bounds: Bounds,
-  events: { codes: ArrayLike<number>; fights: Set<number> } | null = null,
+  events: { code: (row: number) => number; fights: Set<number> } | null = null,
 ): Bounds {
   const steps = actionBoundsSteps(px, py, pz, count, bounds, events);
   let r = steps.next();
@@ -155,7 +155,7 @@ export function* actionBoundsSteps(
   pz: ArrayLike<number>,
   count: number,
   bounds: Bounds,
-  events: { codes: ArrayLike<number>; fights: Set<number> } | null = null,
+  events: { code: (row: number) => number; fights: Set<number> } | null = null,
 ): Generator<void, Bounds, void> {
   const n = Math.min(count, px.length, py.length, pz.length);
   const spanX = bounds.maxX - bounds.minX;
@@ -175,7 +175,7 @@ export function* actionBoundsSteps(
   if (events) {
     for (let i = 0, k = 0; i < n; i += fightStride) {
       if (++k % STEP_ROWS === 0) yield;
-      if (!events.fights.has(events.codes[i])) continue;
+      if (!events.fights.has(events.code(i))) continue;
       const x = px[i];
       const y = py[i];
       const z = pz[i];

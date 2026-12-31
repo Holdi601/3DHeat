@@ -13,6 +13,9 @@ import { endsSoon } from './despawn';
 import { unitsSoon } from '../ui/replay/units';
 import { hitsOf } from '../vehicle/hits';
 import { aimOf } from '../figures/aim';
+import { deriveOutcomeSteps } from './outcome';
+import { lineUpSides } from './teamSides';
+import { actionBoundsJob } from '../render/actionFrame';
 import { deathsOf } from './deaths';
 import { firesOf } from './fires';
 import { damageLogOf } from '../damage/read';
@@ -133,14 +136,14 @@ describe('who holds a column for as long as the data is loaded', () => {
   let made: string[];
   const ROWS_HERE = 70_000;
   /** Columns of people, radars and flight the battles have not, each on a few rows in a hundred. */
-  const NUMBERS = ['Visible', 'Disabled', 'crouch', 'prone', 'downed', 'cuffed', 'surrendered', 'Altitude', 'IAS', 'AOA', 'RadarRange', 'RadarAzimuth', 'LockedTargetAzimuth', 'LockedTargetRange', 'round', 'ammo'];
-  const TEXTS: Record<string, string[]> = { item: ['', 'Rifle One', 'Pistol'], weaponState: ['', 'ads', 'low_ready'], stance: ['', 'crouch', 'prone'], RecordingInfo: ['', '{"Title":"made up"}'] };
+  const NUMBERS = ['Visible', 'Disabled', 'crouch', 'prone', 'downed', 'cuffed', 'surrendered', 'Altitude', 'IAS', 'AOA', 'RadarRange', 'RadarAzimuth', 'LockedTargetAzimuth', 'LockedTargetRange', 'round', 'won', 'ammo'];
+  const TEXTS: Record<string, string[]> = { 'Event type': ['', 'Shot', 'Kill'], item: ['', 'Rifle One', 'Pistol'], weaponState: ['', 'ads', 'low_ready'], stance: ['', 'crouch', 'prone'], RecordingInfo: ['', '{"Title":"made up"}'] };
 
   beforeAll(() => {
     const block = wideBattle(0, ROWS_HERE);
     NUMBERS.forEach((name, k) => {
       const data = new Float32Array(ROWS_HERE).fill(NaN);
-      for (let r = k; r < ROWS_HERE; r += 40) data[r] = 1 + (r % 3);
+      for (let r = k; r < ROWS_HERE; r += 40) data[r] = name === 'won' ? Math.floor(r / 40) % 2 : 1 + (r % 3);
       block.attrs.push({ name, kind: 'number', data });
     });
     for (const [name, categories] of Object.entries(TEXTS)) {
@@ -196,6 +199,9 @@ describe('who holds a column for as long as the data is loaded', () => {
       new RecordedRadars().at(d, 10);
       pointAt(d, 'lock', 0);
     });
+    nothing('the box of the fighting', () => void whole(actionBoundsJob(d)));
+    nothing('who won', () => void whole(deriveOutcomeSteps(d)));
+    nothing('sides over rounds', () => void lineUpSides(d));
     nothing('heat by value', () => expect(valueWeight(d, 'earn_sl')!.scale).toBeGreaterThan(0));
   });
 

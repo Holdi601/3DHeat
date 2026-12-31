@@ -42,7 +42,7 @@ describe('the action box', () => {
     for (let i = 0; i < 2_000; i++) codes[i] = 1;
     const positions = computeActionBounds(px, py, pz, px.length, b);
     expect(positions.minX).toBeGreaterThan(20_000);
-    const fights = computeActionBounds(px, py, pz, px.length, b, { codes, fights: new Set([1]) });
+    const fights = computeActionBounds(px, py, pz, px.length, b, { code: (r) => codes[r], fights: new Set([1]) });
     expect(fights.maxX).toBeLessThan(3_000);
   });
 

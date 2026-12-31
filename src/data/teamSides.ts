@@ -120,10 +120,10 @@ function* segmentsSteps(d: Dataset): Generator<void, Segments, void> {
   const roundKeyOf: number[] = [];
   let lastKey = NaN;
   let last = -1;
-  const data = col.data;
+  const at = rowReader(col);
   for (let r = 0; r < d.count; r++) {
     if (r && r % SEGMENT_ROWS === 0) yield;
-    const v = data[r];
+    const v = at(r);
     const round = Number.isFinite(v) ? Math.round(v) + 1 : 0;
     const s = sid ? sid[r] : 0;
     const key = s * 20_011 + round;
@@ -657,14 +657,15 @@ export function* regroupSteps(d: Dataset, column: string | null, parts: readonly
     byKey.set(p.session * 20_011 + p.round, p.teams);
     maps[p.session] ??= Int32Array.from(p.teams);
   }
-  const col = column === null ? null : d.attrs.find((a) => a.name === column)?.data;
+  const col = column === null ? null : d.attrs.find((a) => a.name === column);
+  const at = col && rowReader(col);
   const sid = d.sessionId;
   const team = new Uint16Array(d.count);
   let lastKey = NaN;
   let map = base;
   for (let r = 0; r < d.count; r++) {
     if (r && r % SEGMENT_ROWS === 0) yield;
-    const v = col ? col[r] : NaN;
+    const v = at ? at(r) : NaN;
     const key = (sid ? sid[r] : 0) * 20_011 + (Number.isFinite(v) ? Math.round(v) + 1 : 0);
     if (key !== lastKey) {
       lastKey = key;

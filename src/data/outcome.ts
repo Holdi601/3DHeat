@@ -17,7 +17,7 @@
  */
 
 import type { AttributeColumn, Dataset } from '../state/types';
-import { ownData } from './packed';
+import { ownData, rowReader } from './packed';
 import { inFrames, slicing, type SliceJob } from './slices';
 
 /** Rows a step of the outcome's passes goes over before it may pause (`deriveOutcomeSliced`). */
@@ -222,13 +222,13 @@ function* wonFromWinnerSteps(ds: Sides, winner: AttributeColumn): SliceJob<Float
   if (winner.kind === 'category' && winner.categories) {
     const by = Int32Array.from(winner.categories, resolve);
     named = by.some((v) => v !== -1);
-    const ids = winner.data as Uint32Array;
-    lookup = (r) => by[ids[r]] ?? -1;
+    const id = rowReader(winner);
+    lookup = (r) => by[id(r)] ?? -1;
   } else {
     const memo = new Map<number, number>();
-    const vals = winner.data as Float32Array;
+    const val = rowReader(winner);
     lookup = (r) => {
-      const v = vals[r];
+      const v = val(r);
       if (!Number.isFinite(v)) return -1;
       let w = memo.get(v);
       if (w === undefined) {
@@ -268,24 +268,26 @@ export function fillOutcomeGaps(ds: Pick<Dataset, 'count' | 'teamId' | 'sessionI
 function* fillOutcomeGapsSteps(ds: Pick<Dataset, 'count' | 'teamId' | 'sessionId' | 'attrs'>, col: AttributeColumn, byRound: boolean): SliceJob<number> {
   const team = ds.teamId;
   if (!team || col.kind === 'category') return 0;
-  let data = col.data as Float32Array;
+  const at = rowReader(col);
   const step = ROWS_A_STEP - 1;
   let gaps = 0;
   for (let r = 0; r < ds.count; r++) {
-    if (data[r] !== data[r]) gaps++;
+    const v = at(r);
+    if (v !== v) gaps++;
     if ((r & step) === step) yield;
   }
   if (gaps === 0 || gaps === ds.count) return 0;
-  const rd = byRound ? (roundNumberColumn(ds)?.data ?? null) : null;
+  const rd = byRound ? roundNumberColumn(ds) : null;
+  const roundAt = rd && rowReader(rd);
   const session = ds.sessionId;
-  const keyOf = (r: number) => ((session ? session[r] : 0) * 65537 + team[r]) * 10007 + (rd ? Math.min(10006, Math.max(0, Math.trunc(rd[r]) + 1)) : 0);
+  const keyOf = (r: number) => ((session ? session[r] : 0) * 65537 + team[r]) * 10007 + (roundAt ? Math.min(10006, Math.max(0, Math.trunc(roundAt(r)) + 1)) : 0);
   // What each side's known rows say: 0 lost, 1 won, 2 they disagree.
   const said = new Map<number, number>();
   let lastKey = NaN;
   let lastVal = NaN;
   for (let r = 0; r < ds.count; r++) {
     if ((r & step) === step) yield;
-    const v = data[r];
+    const v = at(r);
     if (v !== v) continue;
     const k = keyOf(r);
     if (k === lastKey && v === lastVal) continue;
@@ -295,12 +297,15 @@ function* fillOutcomeGapsSteps(ds: Pick<Dataset, 'count' | 'teamId' | 'sessionId
     said.set(k, was === undefined || was === v ? v : 2);
   }
   let filled = 0;
-  data = ownData(col) as Float32Array;
+  // Its own array to write in only once there is something to write: a packed column stays packed otherwise.
+  let data: Float32Array | null = null;
   for (let r = 0; r < ds.count; r++) {
     if ((r & step) === step) yield;
-    if (data[r] === data[r]) continue;
+    const has = data ? data[r] : at(r);
+    if (has === has) continue;
     const v = said.get(keyOf(r));
     if (v === 0 || v === 1) {
+      data ??= ownData(col) as Float32Array;
       data[r] = v;
       filled++;
     }
@@ -361,10 +366,10 @@ export function* deriveOutcomeSteps(ds: Dataset): SliceJob<string[]> {
     if (a.kind !== 'category' || !a.categories || !(ROUND_WON.test(a.name.trim()) || MATCH_WON.test(a.name.trim()))) continue;
     const words = a.categories.map(flagWord);
     if (!words.some((w) => w !== null)) continue;
-    const ids = a.data as Uint32Array;
+    const id = rowReader(a);
     const data = new Float32Array(ds.count);
     for (let r = 0; r < ds.count; r++) {
-      data[r] = words[ids[r]] ?? NaN;
+      data[r] = words[id(r)] ?? NaN;
       if ((r & (ROWS_A_STEP - 1)) === ROWS_A_STEP - 1) yield;
     }
     ds.attrs[i] = flagColumn(a.name, data);
