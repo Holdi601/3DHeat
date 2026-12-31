@@ -18,7 +18,7 @@ import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, 
 import { createServer } from 'node:https';
 import { basename, join, relative, resolve } from 'node:path';
 import { chromium } from './browser-guard.mjs';
-import { RELAY_OFF } from './own-app-env.mjs';
+import { ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
 import { holdFiles, loadInApp } from './release-app-page.mjs';
 
 if (process.env.GITHUB_ACTIONS !== 'true' || process.platform !== 'win32') throw new Error('Only on a Windows runner of GitHub: it changes the hosts file and the trusted certificates.');
@@ -30,6 +30,8 @@ const version = (f) => /_(\d+\.\d+\.\d+)_/.exec(basename(f))[1];
 const FROM = version(OLD), TO = version(NEW), PATHS = '/Holdi601/3DHeat/releases';
 const HOSTS = 'C:\\Windows\\System32\\drivers\\etc\\hosts', HOST_LINE = '127.0.0.1 github.com';
 const HOME = join(process.env.LOCALAPPDATA, '3DHeat'), CONFIG = join(process.env.APPDATA, 'io.github.holdi601.heat3d');
+/** The app's own folders for this check; a first start gets new ones (`fresh`). */
+let own = join(process.env.RUNNER_TEMP, 'app');
 mkdirSync(OUT, { recursive: true });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -42,11 +44,12 @@ const check = (name, ok, more = '') => {
 };
 const note = (name, more) => console.log(`note ${name} - ${more}`);
 async function until(what, ms, fn) {
+  let why = '';
   for (const end = Date.now() + ms; Date.now() < end; await sleep(500)) {
-    const r = await Promise.resolve().then(fn).catch(() => null);
+    const r = await Promise.resolve().then(fn).catch((e) => void (why = String(e.message).split('\n')[0]));
     if (r) return r;
   }
-  throw new Error(`waited ${ms / 1000} s for ${what}`);
+  throw new Error(`waited ${ms / 1000} s for ${what}${why ? ` (${why})` : ''}`);
 }
 
 // ---------------------------------------------------------------- the app, as installed
@@ -77,10 +80,13 @@ let cdp = 9500;
 async function start(exe, name) {
   cdp++;
   const log = [];
-  const p = spawn(exe, [], {
-    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${cdp} --enable-unsafe-swiftshader`, HEAT3D_NO_REPORTS: '1' },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  const env = { ...ownAppEnv(own), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${cdp} --enable-unsafe-swiftshader`, HEAT3D_NO_UPDATE: '' };
+  // The places the app chooses by itself, inside that folder: 0.2.0 does not know this variable everywhere.
+  delete env.HEAT3D_DATA_DIR;
+  if (name === 'fresh') rmSync(join(own, 'localappdata', '3DHeat'), { recursive: true, force: true });
+  // A runner works as administrator, and for one WebView2 takes its arguments from the machine's policies only.
+  execFileSync('reg', ['add', 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments', '/v', '3dheat-app.exe', '/t', 'REG_SZ', '/d', env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, '/f']);
+  const p = spawn(exe, [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const s of [p.stdout, p.stderr]) s.on('data', (d) => log.push(d));
   p.on('exit', () => writeFileSync(join(OUT, `${name}.log`), Buffer.concat(log)));
   const browser = await until(`${name}: the page's DevTools port`, 120_000, () => chromium.connectOverCDP(`http://127.0.0.1:${cdp}`, { guardPort: cdp }));
@@ -104,8 +110,7 @@ function kept() {
       } else if (!/\.(log|exe|dll|tmp|lock)$/i.test(e.name)) out[`${basename(root)}/${relative(root, f)}`] = statSync(f).size;
     }
   };
-  walk(HOME, HOME);
-  walk(CONFIG, CONFIG);
+  for (const root of [HOME, CONFIG, join(own, 'localappdata'), join(own, 'appdata')]) walk(root, root);
   return out;
 }
 
@@ -169,10 +174,12 @@ async function update() {
   hosts(true);
   try {
     // The person's things: a choice in the settings, an installed tool, the library.
-    for (const [f, text] of [['extractors/heat3d-made-up/keep.txt', 'a tool'], ['library/keep.txt', 'the library']]) {
-      mkdirSync(join(HOME, f, '..'), { recursive: true });
-      writeFileSync(join(HOME, f), text);
-    }
+    // Beside the installed program too: there they lie on a person's computer.
+    for (const root of [HOME, join(own, 'localappdata', '3DHeat')])
+      for (const [f, text] of [['extractors/heat3d-made-up/keep.txt', 'a tool'], ['library/keep.txt', 'the library']]) {
+        mkdirSync(join(root, f, '..'), { recursive: true });
+        writeFileSync(join(root, f), text);
+      }
     const a = await start(exe, 'old');
     await invoke(a.page, 'update_settings', { checkedRequirements: FROM }).catch((e) => note('update_settings', String(e)));
     await a.page.evaluate(() => localStorage.setItem('heat3d.updateCheck', 'kept'));
@@ -270,6 +277,7 @@ async function fresh(exe) {
   await until('the uninstall', 60_000, () => !existsSync(exe)).catch(() => {});
   check(`${TO} uninstalls`, gone.status === 0 && !existsSync(exe));
   for (const d of [HOME, CONFIG, join(process.env.LOCALAPPDATA, 'io.github.holdi601.heat3d')]) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  own += '-fresh';
   const a = await start(install(NEW), 'fresh');
   await sleep(6000);
   await a.shot('5-fresh');
