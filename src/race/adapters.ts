@@ -65,6 +65,13 @@ function column(values: unknown): Float32Array {
   return out;
 }
 
+/**
+ * Whether a lap's samples cover clearly less than the time the game gave it: a recording begun in the middle of the lap,
+ * which older recorders called whole. Compared as one, its end stood against the others' start. The bounds are the check
+ * every recorded lap is written with (`heat3d_check.py` `check_lap`).
+ */
+const cutShort = (time: Float32Array, seconds: number) => seconds - (time[time.length - 1] - time[0]) > Math.max(1, 0.02 * seconds);
+
 function fromHeat3dLap(doc: Record<string, unknown>, source: string): LapTrace {
   const raw = (doc.channels ?? {}) as Record<string, unknown>;
   const channels: Record<string, Float32Array> = {};
@@ -118,7 +125,7 @@ function fromHeat3dLap(doc: Record<string, unknown>, source: string): LapTrace {
     car: info,
     seconds,
     ...(typeof lap.number === 'number' ? { number: lap.number } : {}),
-    complete: lap.complete !== false,
+    complete: lap.complete !== false && !cutShort(channels.time, seconds),
     channels,
     count: channels.time.length,
     meta,

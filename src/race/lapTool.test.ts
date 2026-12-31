@@ -49,7 +49,7 @@ describe('the lap tool of this computer', () => {
   it('is offered for any game by a tool that needs only how the lap was driven, and gets the laps of that car and course', async () => {
     const any = { ...tool, id: 'any', games: ['another'], anyGame: true };
     const driven = { time: [0, 5, 10, 20], x: [0, 50, 100, 0], y: [0, 0, 0, 0], z: [0, 50, 0, 0], throttle: [1, 0, 1, 1], brake: [0, 1, 0, 0] };
-    const make = (seconds: number, over = {}) => lapOf({ lap: { seconds, complete: true, number: 7 }, channels: driven, ...over });
+    const make = (seconds: number, over = {}) => lapOf({ lap: { seconds, complete: true, number: 7 }, channels: { ...driven, time: driven.time.map((t) => (t * seconds) / 20) }, ...over });
     const mine = make(20);
     expect(toolFor(lapOf(), [any])).toBeUndefined(); // no pedals in it
     expect(toolFor(make(20, { lap: { seconds: 20, complete: false } }), [any])).toBeUndefined();

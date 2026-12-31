@@ -30,6 +30,12 @@ describe('lap files', () => {
     expect(lap.channels['tireTemp.FL'][2]).toBe(82);
   });
 
+  it('a lap recorded from its middle on is a part, whatever its file says of it', () => {
+    const lap = (from: number) => ({ format: 'heat3d-lap', version: 1, game: 'forza-horizon', lap: { number: 2, seconds: 52, complete: true }, channels: { time: [from, 40, 51.9], x: [0, 10, 20], z: [0, 0, 0] } });
+    expect(readLaps(JSON.stringify(lap(0)), 'whole.json')[0].complete).toBe(true);
+    expect(readLaps(JSON.stringify(lap(30)), 'part.json')[0].complete).toBe(false);
+  });
+
   it("reads FH Companion's lap files, byte-order mark and all", () => {
     const doc = {
       Class: 'A',
