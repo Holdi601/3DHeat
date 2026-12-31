@@ -13,6 +13,7 @@
 import { unitsPerMetreOf } from '../data/worldUnits';
 import type { Dataset } from '../state/types';
 import { personRowsSteps } from '../data/flight';
+import { byMatch } from '../data/matchRows';
 import { sliced, type SliceJob } from '../data/slices';
 import { rowReader } from '../data/packed';
 
@@ -116,7 +117,8 @@ function* gearRowsSteps(d: Dataset): SliceJob<Uint8Array | null> {
   const units = unitsPerMetreOf(d);
   let since = 0;
   for (let p = 0; p + 1 < pr.start.length; p++) {
-    const rows = pr.rows.subarray(pr.start[p], pr.start[p + 1]);
+    // The speed is from one row to the next: of the same match, where several are loaded.
+    for (const rows of byMatch(d, pr.rows.subarray(pr.start[p], pr.start[p + 1]))) {
     if (plane.length < rows.length) {
       plane = new Uint8Array(rows.length);
       heli = new Uint8Array(rows.length);
@@ -124,7 +126,8 @@ function* gearRowsSteps(d: Dataset): SliceJob<Uint8Array | null> {
     gearUpKeys(d, c, rows, units, false, plane, 0);
     gearUpKeys(d, c, rows, units, true, heli, 0);
     for (let k = 0; k < rows.length; k++) up[rows[k]] = (plane[k] ? GEAR_UP_PLANE : 0) | (heli[k] ? GEAR_UP_HELI : 0);
-    if ((since += rows.length) > 0x4000) {
+    }
+    if ((since += pr.start[p + 1] - pr.start[p]) > 0x4000) {
       since = 0;
       yield;
     }

@@ -3,6 +3,7 @@ import { abilityIcon, toggleIds } from '../../figures/clips';
 import { abilitiesNow, factsById } from '../../match/abilitiesNow';
 import { abilityName } from '../../match/abilityShown';
 import { placeOf } from '../../match/abilityUses';
+import { matchOfRow } from '../../data/matchRows';
 import { statusAt, statusSpansSoon, type Status } from '../../match/statusSigns';
 import { modifierNames, modifierSpansSoon, togglesAt, togglesOfNames } from '../../match/toggles';
 import { SCOPE_ALL, togetherKnown } from '../../match/together';
@@ -110,7 +111,7 @@ export function AbilityOverlay() {
       const toggleOf = togglesOf(dataset, toggles);
       for (const k of engine.liveTracks) {
         if (scope !== SCOPE_ALL && of?.[k.person] !== scope) continue;
-        const now1 = togglesAt(mods.get(k.person), toggleOf, now);
+        const now1 = togglesAt(mods.get(k.person), toggleOf, now, matchOfRow(dataset, k.row));
         if (!now1.length) continue;
         const over = texts.get(k.person) ?? { x: 0, y: 0, at: [k.x, k.y, k.z] as Vec3, words: [], colour: `rgb(${unitColor(dataset, k.person).map((c) => Math.round(255 * c)).join(' ')})`, off: true };
         for (const { ability, on } of now1) {
@@ -130,7 +131,7 @@ export function AbilityOverlay() {
     if (spans?.size && showSigns)
       for (const k of engine.liveTracks) {
         if (scope !== SCOPE_ALL && of?.[k.person] !== scope) continue;
-        const now1 = statusAt(spans.get(k.person), now);
+        const now1 = statusAt(spans.get(k.person), now, matchOfRow(dataset, k.row));
         if (now1.length) has.set(k.person, now1);
       }
     const signBlocks: (Written & { foot: number; at: Vec3; signs: Status[] })[] = [];

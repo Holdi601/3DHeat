@@ -34,6 +34,7 @@ import { useStore } from '../../state/store';
 import { figureSignsText, levelNow } from '../../influence/figureSigns';
 import { highGSpans } from '../../influence/stateColumns';
 import { unitCategory } from './objectType';
+import { matchOfSession } from '../../data/matchRows';
 
 /** Fields that are not flight parameters. */
 export const INFO_FIELDS = ['name', 'vehicle', 'influences', 'stance', 'weapon', 'state', 'side', 'team', 'kind', 'range', 'bearing', 'relBearing', 'aspect', 'closure', 'losRate', 'altDiff', 'bullseye', 'position', 'mgrs', 'magHeading'] as const;
@@ -218,7 +219,7 @@ export function fieldText(c: FieldContext, id: string, teamLabel: (team: number)
       return c.unit.name;
     case 'vehicle': {
       // A close-quarters soldier: the operator played then and their role's symbol (a new pick each round).
-      const op = operatorLabel(c.d, c.person, c.time);
+      const op = operatorLabel(c.d, c.person, c.time, matchOfSession(c.d, c.session));
       if (op) return op;
       // The vehicle of the life on show: a player who switched from a tank to an SPAA is named by the SPAA.
       const v = vehicleNow(c.d, c.unit, c.person, c.time);
@@ -234,19 +235,19 @@ export function fieldText(c: FieldContext, id: string, teamLabel: (team: number)
         for (const s of highGSpans(c.d, c.person, c.session) ?? []) if (s.from <= c.time && (s.to === null || c.time <= s.to)) on.push(s);
       }
       if (!on.length) return '';
-      const row = rowAtTime(c.d, c.person, c.time);
+      const row = rowAtTime(c.d, c.person, c.time, matchOfSession(c.d, c.session));
       return figureSignsText(on, (s) => levelNow(c.d, s, row));
     }
     case 'stance': {
       // As the figures hold themselves (figures/personMotion.ts); standing says nothing, so labels stay calm.
-      const sign = postureSign(posturesOf(c.d), rowAtTime(c.d, c.person, c.time));
+      const sign = postureSign(posturesOf(c.d), rowAtTime(c.d, c.person, c.time, matchOfSession(c.d, c.session)));
       return sign ? t(`docks.stance.${sign}`) : '';
     }
     case 'weapon':
     case 'state':
     case 'side': {
       // How the weapon is held, what became of them, whose side (person/personStates.ts): any game whose recording says.
-      const now = stateAt(personStateColumns(c.d), rowAtTime(c.d, c.person, c.time));
+      const now = stateAt(personStateColumns(c.d), rowAtTime(c.d, c.person, c.time, matchOfSession(c.d, c.session)));
       if (id === 'weapon') return now.hold ? t(`docks.people.hold.${now.hold}`) : '';
       if (id === 'state') return now.states.map((x) => t(`docks.people.state.${x}`)).join(' · ');
       return now.side ? t(`docks.people.side.${now.side}`) : '';
@@ -305,6 +306,7 @@ export function fieldText(c: FieldContext, id: string, teamLabel: (team: number)
         d: c.d,
         person: c.person,
         time: c.time,
+        match: matchOfSession(c.d, c.session),
         hull: () => paramValue(c, 'heading').v,
         heading: (v) => headingText(c, v),
         angle: (v) => (v > 0 ? '+' : '') + formatValue('angle', v, c.units),

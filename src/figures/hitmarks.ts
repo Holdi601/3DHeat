@@ -309,7 +309,7 @@ function* marksFromSteps(d: Dataset, set: HitSet, places: HitPlaces): Generator<
   yield;
   const aim = yield* aimSteps(d);
   // The struck units' aim worked out in steps first (`Aim` works each out when first asked, whole).
-  if (aim) yield* aim.personsSteps(new Set(keep.map((k) => k.person)));
+  if (aim) yield* aim.personsSteps(new Set(keep.filter((k) => k.row >= 0).map((k) => aim.whose(k.row))));
   const now: AimNow = { yaw: NaN, pitch: NaN };
   const out = empty(keep.length);
   const index = new Map<string, number>();
@@ -984,10 +984,11 @@ export class HitMarkLayer {
         if (!placed) continue;
         // On one of a ship's turrets drawn by its own rows (`addTurretParts`): that turret's yaw and its guns' elevation now.
         const part = m.part ? m.part[k] : 0;
-        const key = part > 0 && veh.keys && mounts && mounts.has(m.persons[i]) && veh.keys.some((x) => x >= 0) ? veh.keys[part - 1] : undefined;
+        const whose = part > 0 && mounts ? (m.row[k] >= 0 ? mounts.whose(m.row[k]) : m.persons[i]) : -1;
+        const key = part > 0 && veh.keys && mounts && mounts.has(whose) && veh.keys.some((x) => x >= 0) ? veh.keys[part - 1] : undefined;
         if (key !== undefined) {
           const rest = m.turret[k * 3 + 2];
-          const has = key >= 0 && mounts!.at(m.persons[i], key, v.t, this.gunNow);
+          const has = key >= 0 && mounts!.at(whose, key, v.t, this.gunNow);
           this.one(m, k, v, has && Number.isFinite(this.gunNow.yaw) ? rest + this.gunNow.yaw : rest, has ? this.gunNow.pitch : NaN);
         } else this.one(m, k, v, yawNow, pitchNow);
       }

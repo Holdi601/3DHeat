@@ -54,7 +54,7 @@ import { seatHeight, seatsOf } from './cabin';
 import { ridePlace } from './ridePlace';
 import { ACTION, climbArms, climbPhase, gaitWord, itemAway, movingFigure, packRigOf, poseWord, reachBits, SEAT, sitHeight, sitWord, speedQ, stanceWord, WEAPON, type SeatCode, type TeamTint } from './personRig';
 import { heldItemsFor, type HeldItems } from './heldItems';
-import { ZIPLINE_COLUMNS, CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
+import { CLIMB_COLUMNS, ZIPLINE_COLUMNS, CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
 import { climbColumn, CLIMB_S, flagColumn, heldArms, weaponArms, armCodes, armsBetween, armsWithNew, changeAt, shotFrom, ARMS_S, HANDS_UP_S } from './personActions';
 import { personMotions, personNow, stanceCode, postureColumns, type PersonMotions, type PersonTrack, type PostureColumns } from './personMotion';
 import type { Stance } from './infantry';
@@ -62,6 +62,7 @@ import { actionAt, actionsSoon, letGo, SLASHES, swingArms, THROWS, type PersonAc
 import { actionsAbout, clipActionsSoon, type ClipActions } from '../match/clipActions';
 import { anyClips, clipSource, clipsFor, personClipsFor, personClipsHere } from './clipSets';
 import { splitHeld } from './heldName';
+import { matchOfRow, matchOfSession, whoseColumn } from '../data/matchRows';
 import { saidRowsSoon } from '../data/saidRows';
 import { personState, type PersonPoser } from './peoplePose';
 import type { ClipLimbs, Limbs } from './limbMarks';
@@ -499,7 +500,8 @@ export class FigureReplay {
     this.surrenderCol = flag(SURRENDER_COLUMNS);
     this.cuffedCol = flag(CUFFED_COLUMNS);
     this.zipCol = flag(ZIPLINE_COLUMNS);
-    this.climbCol = climbColumn(d.attrs, d.personId, d.personLabels?.length ?? 1);
+    const whose = d.attrs.some((a) => (CLIMB_COLUMNS as readonly string[]).includes(a.name.trim().toLowerCase())) ? whoseColumn(d) : null;
+    this.climbCol = whose && climbColumn(d.attrs, whose.data, whose.count);
     this.weaponCol = armCodes(d.attrs);
     this.heldStamp = -1;
     this.held = null;
@@ -1049,7 +1051,8 @@ export class FigureReplay {
     const id = d.personId[row];
     const L = Math.max(0.05, Math.floor(-legWord(m)) / 1000);
     const deaths = this.frameDeaths;
-    const since = deaths && deaths.any ? deadSince(deaths, id, time) : NaN;
+    const match = matchOfRow(d, row);
+    const since = deaths && deaths.any ? deadSince(deaths, id, time, match) : NaN;
     const dead = Number.isFinite(since);
     let pitch = 0;
     if (aim) {
@@ -1062,7 +1065,7 @@ export class FigureReplay {
       act = ACTION.dead;
       prog = Math.min(1, Math.max(0, (time - since) / FALL_S));
       prog = prog * prog * (3 - 2 * prog);
-    } else [act, prog] = actionAt(this.frameActions, id, time);
+    } else [act, prog] = actionAt(this.frameActions, id, time, match);
     // Sitting: the hands are for the wheel, the gun or the lap, what they carry is put away where they can let go of it.
     if (this.sits >= 0 && !dead) return [gaitWord(0, 0), poseWord(tint, 0, 0, this.sitsFree ? ACTION.weapon : 0, this.sitsFree ? WEAPON.holstered / 63 : 0), sitWord(this.sits as SeatCode)];
     if (this.frameStill && !dead) return [gaitWord(0, 0), poseWord(tint, 0, pitch, 0, 0), stanceWord(0, false, 0, 0)];
@@ -1072,7 +1075,7 @@ export class FigureReplay {
     // A knife or a grenade in one hand: thrown or slashed with; without one there is nothing to swing.
     const single = !!items && (this.weaponCol?.[row] || WEAPON.ready) === WEAPON.ready && items.single(row);
     const swings = act === THROWS || act === SLASHES;
-    if (single && !dead) this.thrown = letGo(this.frameActions, id, time);
+    if (single && !dead) this.thrown = letGo(this.frameActions, id, time, match);
     if (swings) [act, prog] = single ? swingArms(act, prog) : [0, 0];
     else if (single && act === ACTION.fire) act = 0;
     // Hands bound or up while the row says so, where nothing is being done; up they go in half a second.
@@ -1129,7 +1132,8 @@ export class FigureReplay {
     const units = unitsPerMetreOf(d);
     // Figures larger than life go fewer of their own metres.
     const big = size / Math.max(1e-9, units);
-    const since = this.frameDeaths?.any ? deadSince(this.frameDeaths, id, time) : NaN;
+    const match = matchOfRow(d, row);
+    const since = this.frameDeaths?.any ? deadSince(this.frameDeaths, id, time, match) : NaN;
     const track = this.framePeople?.track(id, USUAL_LEG_M * big) ?? null;
     const at = Number.isFinite(since) ? Math.min(time, since) : time;
     const every = this.zipCol ? (this.framePeople?.everyRowOf(id) ?? null) : null;
@@ -1142,7 +1146,7 @@ export class FigureReplay {
       flat: track && !this.frameStill ? Math.max(0, this.now.level - 1) : 0,
       zip: zip ? (zip.now ? zip.share : zip.before ? 1 - zip.share : 0) : 0,
       dead: since,
-      actions: actionsAbout(this.frameClips?.get(id), time),
+      actions: actionsAbout(this.frameClips?.get(id), time, match),
       person: id,
     });
     return poses && ownMove(clips.mesh, clips.base, 0, poses, this.frameTint, clips.set.data);
@@ -1220,7 +1224,8 @@ export class FigureReplay {
     const x = far ? NaN : fr.o[0] / units;
     const z = far ? NaN : fr.o[2] / units;
     const yaw = Math.atan2(fr.f[0], -fr.f[2]);
-    const dead = this.frameDeaths?.any ? deadSince(this.frameDeaths, id, time) : NaN;
+    const match = matchOfRow(d, row);
+    const dead = this.frameDeaths?.any ? deadSince(this.frameDeaths, id, time, match) : NaN;
     const key = `${this.poserOf(own.poser)}|${t}|${far ? '' : `${x}|${z}|${yaw}|${row}`}|${dead}|${big}|${this.frameStill}`;
     if (slot.key !== key) {
       const s = this.person;
@@ -1236,7 +1241,7 @@ export class FigureReplay {
         aim.at(row, time, aimNow);
         if (Number.isFinite(aimNow.pitch)) s.pitch = aimNow.pitch;
       }
-      const [act, prog] = Number.isFinite(dead) ? [0, 0] : actionAt(this.frameActions, id, t);
+      const [act, prog] = Number.isFinite(dead) ? [0, 0] : actionAt(this.frameActions, id, t, match);
       s.kick = act === ACTION.fire ? 1 - prog : 0;
       // The game's own clip of the animation the row names (a revolver's reload, a magazine check, cuffing), where the
       // pack has it; else a reload as the generic one.
@@ -1561,7 +1566,7 @@ export class FigureReplay {
       // A person the data says nothing more of: the soldier with the gun they hold, where the table names it (Counter-Strike).
       if (!kind && o.unknown === 'soldier') kind = this.soldierKind(d, row);
       if (kind) kind = this.posedKind(row, this.sweptKind(d, row, kind));
-      const dead = !!deaths && deaths.any && row >= 0 && deadAt(deaths, d.personId![row], o.time!);
+      const dead = !!deaths && deaths.any && row >= 0 && deadAt(deaths, d.personId![row], o.time!, matchOfRow(d, row));
       // A pack's person posed with no joints walks (and falls) as the figure its pack names for that (`movingAs`).
       const walker = kind && row >= 0 && d.personId && o.time !== undefined ? movingFigure(kind) : undefined;
       if (walker && CATALOG[walker] && (dead || this.framePeople?.moving(d.personId![row], o.time!)) && this.templateSoon(walker)) kind = walker;
@@ -1743,14 +1748,14 @@ export class FigureReplay {
           const wm = meshOf(buildAt(was, level, fine ? Infinity : 0));
           this.batches.add(wm, words && wm.person ? rf : level0, scale, team, alpha * (1 - pose.blend), words && wm.person ? words[0] : 0, words && wm.person ? words[1] : roll);
         }
-      } else if (mounts && o.time !== undefined && row >= 0 && d.personId && mounts.has(d.personId[row]) && meshOf(drawn).parts && mountKeys(drawn).some((k) => k >= 0)) {
+      } else if (mounts && o.time !== undefined && row >= 0 && d.personId && mounts.has(mounts.whose(row)) && meshOf(drawn).parts && mountKeys(drawn).some((k) => k >= 0)) {
         // Each turret by its own rows (`mounts.ts`): the hull is part 0 of the mesh, turret k part k + 1, each drawn
         // with its own yaw (its rest plus its turn from there) and its guns' elevation; a turret without rows as built.
         // A figure whose turrets name no gun (a built one) turns them all with the first main gun below.
         const m = meshOf(drawn);
         const still = dead ? spinPitch(0) : NO_PITCH;
         const hull = this.gearUpAt(d, drawn, row, dom === Domain.Heli) ? gearUpPitch(still) : still;
-        addTurretParts(this.batches, m, drawn, mounts, d.personId[row], o.time, relativeFrame(fr, o.origin), scale, team, alpha, hull, this.lookOf(m.skin, row), this.flash);
+        addTurretParts(this.batches, m, drawn, mounts, mounts.whose(row), o.time, relativeFrame(fr, o.origin), scale, team, alpha, hull, this.lookOf(m.skin, row), this.flash);
       } else if (aim && o.time !== undefined && hasJoints(drawn)) {
         // Its turret turned and its gun raised as the data has them now.
         aim.at(row, o.time, aimNow);

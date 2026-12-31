@@ -8,9 +8,10 @@
  */
 
 import type { Dataset } from '../state/types';
-import { deathsOf, deathsSoon, type Deaths } from './deaths';
+import { deathsOf, deathsSoon, inMatch, type Deaths } from './deaths';
 import { personRows } from './flight';
 import { positionRows } from './positionRows';
+import { ANY_MATCH, matchIdsOf } from './matchRows';
 import { unitsPerMetreOf } from './worldUnits';
 
 /** Seconds a body lies in data without rounds: the longest falls of the games' own clips and a look at it. */
@@ -38,18 +39,26 @@ export function bodiesOf(d: Dataset): Bodies {
   const time = d.time;
   if (idx && time) {
     const { own, ids } = positionRows(d);
+    const matchAt = matchIdsOf(d).at;
     const rounds = d.attrs.some((a) => /^round$/i.test(a.name.trim()));
     const fast = ON_FOOT_MPS * unitsPerMetreOf(d);
     for (let p = 0; p + 1 < deaths.start.length; p++) {
       let k = idx.start[p];
+      let match = ANY_MATCH;
       for (let s = deaths.start[p]; s < deaths.start[p + 1]; s++) {
         const from = deaths.from[s];
+        // Another match's deaths: from its start again, by its own rows.
+        if (deaths.match && deaths.match[s] !== match) {
+          match = deaths.match[s];
+          k = idx.start[p];
+        }
         // The last two positions of their own at the death: how fast they were.
         while (k < idx.start[p + 1] && time[idx.rows[k]] <= from) k++;
         let b = -1;
         let a = -1;
         for (let i = k - 1; i >= idx.start[p] && a < 0; i--) {
           const r = idx.rows[i];
+          if (match !== ANY_MATCH && matchAt(r) !== match) continue;
           if (own && ids && own[ids(r)] !== 1) continue;
           if (b < 0) b = r;
           else if (time[r] < time[b] - 0.05) a = r;
@@ -70,11 +79,11 @@ export function bodiesSoon(d: Dataset): Bodies | null {
   return deathsSoon(d) ? bodiesOf(d) : null;
 }
 
-/** How much of person `p`'s body shows at `t`: 1 while it lies there, less while it fades, 0 for none. */
-export function bodyAt(b: Bodies, p: number, t: number): number {
+/** How much of person `p`'s body shows at `t` in `match`: 1 while it lies there, less while it fades, 0 for none. */
+export function bodyAt(b: Bodies, p: number, t: number, match = ANY_MATCH): number {
   const { start, from, to } = b.deaths;
   for (let s = start[p]; s < start[p + 1]; s++) {
-    if (t < from[s] || t >= to[s]) continue;
+    if (t < from[s] || t >= to[s] || !inMatch(b.deaths, s, match)) continue;
     const left = b.until[s] - t;
     // Alive again at that moment: there until then, with no fade.
     return left <= 0 ? 0 : b.until[s] === to[s] ? 1 : Math.min(1, left / BODY_FADE_S);

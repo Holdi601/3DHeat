@@ -9,6 +9,7 @@ import { rowsOf } from '../state/lineage';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { sliced, type SliceJob } from './slices';
 import { cell } from './packed';
+import { whoseRows } from './matchRows';
 
 const STEP = 1 << 16;
 const NONE = 0xffffffff;
@@ -18,16 +19,18 @@ const NONE = 0xffffffff;
  * row of the same person before it that is, else the first after it; itself where the person never has a name. Null
  * where every row has one. Rows in time order, as the loaders leave them.
  */
-export function* saidRowsSteps(d: Pick<Dataset, 'count' | 'personId' | 'personLabels'>, names: readonly AttributeColumn[]): SliceJob<Uint32Array | null> {
+export function* saidRowsSteps(d: Pick<Dataset, 'count' | 'personId' | 'personLabels'> & Partial<Dataset>, names: readonly AttributeColumn[]): SliceJob<Uint32Array | null> {
   const empty = names.map((a) => (a.categories ?? []).map((c) => !String(c ?? '').trim()));
   if (!d.personId || !names.length || !empty.every((e) => e.some(Boolean))) return null;
   const silent = (r: number) => names.every((a, i) => empty[i][cell(a, r)] !== false);
-  const last = new Uint32Array(Math.max(1, d.personLabels.length)).fill(NONE);
+  // Of the same match: a player of several loaded together has another vehicle in the next one.
+  const whose = whoseRows(d);
+  const last = new Uint32Array(whose.count).fill(NONE);
   const out = new Uint32Array(d.count);
   let any = false;
   for (let r = 0; r < d.count; r++) {
     if (r % STEP === STEP - 1) yield;
-    const p = d.personId[r];
+    const p = whose.at(r);
     if (!silent(r)) last[p] = r;
     else if (last[p] !== NONE) any = true;
     out[r] = last[p] === NONE ? r : last[p];
@@ -37,7 +40,7 @@ export function* saidRowsSteps(d: Pick<Dataset, 'count' | 'personId' | 'personLa
   last.fill(NONE);
   for (let r = d.count - 1; r >= 0; r--) {
     if (r % STEP === 0) yield;
-    const p = d.personId[r];
+    const p = whose.at(r);
     if (!silent(r)) last[p] = r;
     else if (out[r] === r && last[p] !== NONE) {
       out[r] = last[p];

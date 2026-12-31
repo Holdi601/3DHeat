@@ -26,6 +26,7 @@ import type { Rgb } from '../race/geometry';
 import type { Kitbag, Stance } from './infantry';
 import type { GadgetKind } from './gadgets';
 import { personRows } from '../data/flight';
+import { ANY_MATCH, matchOfRow } from '../data/matchRows';
 import { operatorFigureName, operatorOf, operatorSlug } from './operators';
 import { cell, rowReader } from '../data/packed';
 
@@ -379,7 +380,7 @@ const labelCache = new WeakMap<Dataset, Map<number, string>>();
  * a tactical one or the person has no operator then. Players pick a new
  * operator each round, so this is read at the time, not once.
  */
-export function operatorLabel(d: Dataset, person: number, time: number): string {
+export function operatorLabel(d: Dataset, person: number, time: number, match = ANY_MATCH): string {
   const c = tacticalColumns(d);
   if (!c || !d.time) return '';
   const idx = personRows(d);
@@ -395,7 +396,9 @@ export function operatorLabel(d: Dataset, person: number, time: number): string 
     if (d.time[idx.rows[mid]] <= time) lo = mid + 1;
     else hi = mid;
   }
-  const row = idx.rows[Math.max(a, lo - 1)];
+  let k = Math.max(a, lo - 1);
+  if (match !== ANY_MATCH) while (k > a && matchOfRow(d, idx.rows[k]) !== match) k--;
+  const row = idx.rows[k];
   const op = rowReader(c.operator);
   const roleId = c.role ? cell(c.role, row) : -1;
   const key = op(row) * 65536 + (roleId + 1);

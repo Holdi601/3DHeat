@@ -4,6 +4,7 @@
  */
 
 import { personRows } from '../../data/flight';
+import { ANY_MATCH, matchOfRow } from '../../data/matchRows';
 import { rowReader } from '../../data/packed';
 import { unitsPerMetreOf } from '../../data/worldUnits';
 import { rtsDomain } from '../../figures/rtsKinds';
@@ -135,9 +136,10 @@ function bySpeed(d: Dataset, person: number): Domain | null {
   return out;
 }
 
-/** A track's first row; -1 for none. */
-export function firstRow(d: Dataset, person: number): number {
+/** A track's first row in `match`; -1 for none. */
+export function firstRow(d: Dataset, person: number, match = ANY_MATCH): number {
   const idx = personRows(d);
-  if (!idx || person < 0 || person + 1 >= idx.start.length || idx.start[person] >= idx.start[person + 1]) return -1;
-  return idx.rows[idx.start[person]];
+  if (!idx || person < 0 || person + 1 >= idx.start.length) return -1;
+  for (let k = idx.start[person]; k < idx.start[person + 1]; k++) if (match === ANY_MATCH || matchOfRow(d, idx.rows[k]) === match) return idx.rows[k];
+  return -1;
 }

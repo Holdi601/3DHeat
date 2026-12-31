@@ -17,6 +17,7 @@ import { cell, rowReader } from '../data/packed';
 import { personRowsSteps } from '../data/flight';
 import { sliced, type SliceJob } from '../data/slices';
 import { rowsOf } from '../state/lineage';
+import { matchIdsOf } from '../data/matchRows';
 import { abilityColumnsHere } from './abilityColumns';
 import type { Dataset } from '../state/types';
 
@@ -29,9 +30,12 @@ export interface Begun {
   point: number;
   /** When it was broken off. */
   stopped?: number;
+  /** Which match it is of (`data/matchRows.ts`): loaded together they run on one clock. */
+  match: number;
 }
 
 export interface Swing {
+  match: number;
   time: number;
   /** When it lands or leaves; its start where the table does not say. */
   lands: number;
@@ -54,14 +58,14 @@ export interface AbilityObject {
 
 export interface Doings {
   begun: Map<number, Begun[]>;
-  channelEnds: Map<number, { time: number; ability: string }[]>;
+  channelEnds: Map<number, { time: number; ability: string; match: number }[]>;
   swings: Map<number, Swing[]>;
   /** In the order they began. */
   objects: AbilityObject[];
   /** The longest an object with an end stays, seconds: how far back to look. */
   longest: number;
   /** Person -> what their abilities hit, in time order. */
-  hits: Map<number, { time: number; ability: string; target: string }[]>;
+  hits: Map<number, { time: number; ability: string; target: string; match: number }[]>;
   /** Whether swings are recorded at all: then a hit is no second sign of one. */
   hasSwings: boolean;
 }
@@ -106,12 +110,13 @@ export function* doingsSteps(d: Dataset): SliceJob<Doings> {
   const tx = rowReader(text);
   const word = (a: typeof event | undefined, r: number) => (a?.categories?.[cell(a, r)] ?? '').trim();
   const number = (r: number) => (value?.kind === 'number' ? cell(value, r) : NaN);
+  const matchAt = matchIdsOf(d).at;
   let walked = 0;
   for (let p = 0; p + 1 < idx.start.length; p++) {
     const begun: Begun[] = [];
-    const ends: { time: number; ability: string }[] = [];
+    const ends: { time: number; ability: string; match: number }[] = [];
     const swings: Swing[] = [];
-    const hits: { time: number; ability: string; target: string }[] = [];
+    const hits: { time: number; ability: string; target: string; match: number }[] = [];
     const open = new Map<string, AbilityObject>();
     for (let k: number = idx.start[p]; k < idx.start[p + 1]; k++) {
       if (++walked % STEP_ROWS === 0) yield;
@@ -119,31 +124,35 @@ export function* doingsSteps(d: Dataset): SliceJob<Doings> {
       const what = does[ev(r)];
       if (!what) continue;
       const time = d.time[r];
+      const match = matchAt(r);
       const ability = (text.categories[tx(r)] ?? '').trim();
       switch (what) {
         case 'cast_start':
-          begun.push({ time, row: r, ability, point: number(r) });
+          begun.push({ time, row: r, ability, point: number(r), match });
           break;
         case 'cast_stop':
-          for (let i = begun.length - 1; i >= 0; i--) if (begun[i].ability === ability) {
+          for (let i = begun.length - 1; i >= 0; i--) if (begun[i].ability === ability && begun[i].match === match) {
             begun[i].stopped ??= time;
             break;
           }
           break;
         case 'channel_end':
-          ends.push({ time, ability });
+          ends.push({ time, ability, match });
           break;
         case 'attack':
-          swings.push({ time, lands: time + (number(r) > 0 ? number(r) : 0) });
+          swings.push({ time, lands: time + (number(r) > 0 ? number(r) : 0), match });
           break;
         case 'attack_stop':
-          if (swings.length) swings[swings.length - 1].stopped ??= time;
+          for (let i = swings.length - 1; i >= 0; i--) if (swings[i].match === match) {
+            swings[i].stopped ??= time;
+            break;
+          }
           break;
         case 'damage':
-          if (ability) hits.push({ time, ability, target: word(target, r) || word(other, r) });
+          if (ability) hits.push({ time, ability, target: word(target, r) || word(other, r), match });
           break;
         default: {
-          const key = `${ability}|${number(r)}`;
+          const key = `${match}|${ability}|${number(r)}`;
           let o = open.get(key);
           if (!o) {
             if (what === 'ability_object_end') break;

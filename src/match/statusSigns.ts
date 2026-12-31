@@ -9,6 +9,7 @@
 import { personRowsSteps } from '../data/flight';
 import { sliced, type SliceJob } from '../data/slices';
 import { rowsOf } from '../state/lineage';
+import { ANY_MATCH, matchIdsOf } from '../data/matchRows';
 import { abilityColumnsHere } from './abilityColumns';
 import type { Dataset } from '../state/types';
 import { rowReader } from '../data/packed';
@@ -39,6 +40,8 @@ export interface Span {
   from: number;
   to: number;
   row: number;
+  /** Which match it is of (`data/matchRows.ts`). */
+  match: number;
 }
 
 const cache = new WeakMap<object, Map<number, Span[]>>();
@@ -73,6 +76,7 @@ export function* statusSteps(d: Dataset): SliceJob<Map<number, Span[]>> {
   }
   const states = [text.categories.map(statusOf).map((s) => (s && ways[1][0] >= 0 && s !== 'slowed' && s !== 'shielded' ? null : s && said.has(s) ? null : s)), words, text.categories.map((): Status => 'transformed')];
   const idx = yield* personRowsSteps(d);
+  const matchAt = matchIdsOf(d).at;
   let walked = 0;
   for (let p = 0; idx && p + 1 < idx.start.length; p++) {
     const open = new Map<string, Span[]>();
@@ -83,8 +87,9 @@ export function* statusSteps(d: Dataset): SliceJob<Map<number, Span[]>> {
       const way = ways.findIndex(([a, b]) => ev(row) === a || ev(row) === b);
       const status = way < 0 ? null : states[way][tx(row)];
       if (!status) continue;
-      const key = `${way}|${tx(row)}`;
-      if (ev(row) === ways[way][0]) open.set(key, [...(open.get(key) ?? []), { status, from: d.time[row], to: NaN, row }]);
+      const match = matchAt(row);
+      const key = `${match}|${way}|${tx(row)}`;
+      if (ev(row) === ways[way][0]) open.set(key, [...(open.get(key) ?? []), { status, from: d.time[row], to: NaN, row, match }]);
       else {
         const s = open.get(key)?.shift();
         if (s) spans.push({ ...s, to: d.time[row] });
@@ -96,11 +101,12 @@ export function* statusSteps(d: Dataset): SliceJob<Map<number, Span[]>> {
   return out;
 }
 
-/** A person's states at `t`, each once. */
-export function statusAt(spans: readonly Span[] | undefined, t: number): Status[] {
+/** A person's states at `t` in `match`, each once. */
+export function statusAt(spans: readonly Span[] | undefined, t: number, match = ANY_MATCH): Status[] {
   const out: Status[] = [];
   for (const s of spans ?? []) {
     if (s.from > t) break;
+    if (match !== ANY_MATCH && s.match !== match) continue;
     if (t < s.to && !out.includes(s.status)) out.push(s.status);
   }
   return out;

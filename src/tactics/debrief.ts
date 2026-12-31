@@ -32,7 +32,8 @@
 
 import type { Dataset } from '../state/types';
 import { CANON, eventKindOf } from '../data/canonical';
-import { deathsOf } from '../data/deaths';
+import { deathsOf, inMatch } from '../data/deaths';
+import { matchOfSession } from '../data/matchRows';
 import { acmiKills } from './acmiKills';
 import { posesAt, playbackAt, routeOf, type Plan, type PlanFigure, type Vec3 } from './plan';
 import { arrivals, planTimings, stepStart, topSpeed, unitsPerMetre } from './timing';
@@ -136,6 +137,7 @@ export function replayUnits(d: Dataset, session = -1): ReplayUnit[] {
     } else if (k === 'fire' || k === 'launch') fired[p].push(time[i]);
   }
   const deaths = deathsOf(d);
+  const match = matchOfSession(d, session);
   const textOf = (cols: typeof cats, rs: number[]) => {
     for (const c of cols)
       for (const r of rs.length > 50 ? [rs[0], rs[rs.length >> 1], rs[rs.length - 1]] : rs) {
@@ -154,6 +156,7 @@ export function replayUnits(d: Dataset, session = -1): ReplayUnit[] {
     let death: number | null = null;
     if (deaths.any)
       for (let k = deaths.start[p]; k < deaths.start[p + 1]; k++) {
+        if (!inMatch(deaths, k, match)) continue;
         const f = deaths.from[k];
         if (f >= t0 - 1 && f <= t1 + 30) {
           death = f;

@@ -22,6 +22,7 @@ import { useShell } from '../shell/shellStore';
 import { NoteBadge } from '../notes/NoteBadge';
 import { postureColumns, postureSign, type PostureSign } from '../../figures/personMotion';
 import { rowAtTime } from './kindFields';
+import { matchOfSession } from '../../data/matchRows';
 import { UnitModelsNote } from '../panels/UnitModels';
 import { meGame, meIn, useMe } from '../../state/meStore';
 
@@ -140,7 +141,7 @@ export function UnitList() {
         target={target === u.key}
         me={me === u.name}
         vehicle={v && !u.name.startsWith(v) ? v : ''}
-        sign={docks && postures && there ? postureSign(postures, rowAtTime(dataset, personAt(u, now), now)) : null}
+        sign={docks && postures && there ? postureSign(postures, rowAtTime(dataset, personAt(u, now), now, matchOfSession(dataset, session))) : null}
         only={docks ? onlyShown(filters, u.persons) : null}
         language={language}
       />

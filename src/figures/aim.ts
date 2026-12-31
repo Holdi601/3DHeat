@@ -39,6 +39,7 @@
 
 import type { AttributeColumn, Dataset } from '../state/types';
 import { personRowsSteps } from '../data/flight';
+import { matchIdsOf, matchOfRow } from '../data/matchRows';
 import { columnsPending, columnsRead } from '../data/columnWant';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 import { rowReader } from '../data/packed';
@@ -98,7 +99,7 @@ export interface AimNow {
   pitch: number;
 }
 
-/** One person's rows with an aim, in order, and the aim there; whether its turret is taken from the view. */
+/** One person's rows with an aim (in one match, of several loaded), in order, and the aim there; whether its turret is taken from the view. */
 interface PersonAim {
   rows: Uint32Array;
   yaw: Float32Array | null;
@@ -133,13 +134,19 @@ interface AimSource {
  * A person's aim is worked out the first time it is asked for, from its own rows only (2026-12-22): worked out for
  * every row of the dataset at once, 43 battles' 18 million rows went through four passes and four copies of each
  * column on the page while the Match tab played, for the one match it showed.
+ *
+ * Matches loaded together run on one clock: a player of two of them has an aim in each (`whose`), or the turret swung
+ * to and fro between the two, and stood still in the one from their death in the other.
  */
 export class Aim {
   /** Where the player looks, the same way (relative to the hull); null where the data does not say. */
   view: Aim | null = null;
   /** The turret column was left out: it lies as far from the view as random angles (`turretOffView`). */
   turretDropped = false;
-  private readonly persons: (PersonAim | undefined)[];
+  /** By whose it is (`whose`). */
+  private readonly persons = new Map<number, PersonAim>();
+  /** How many persons there are. */
+  private readonly count: number;
   private held = 0;
   /** Persons whose aim is being worked out a slice at a time (`soon`, `personsSteps`): their jobs. */
   private readonly pending = new Map<number, Generator<void, PersonAim, void>>();
@@ -152,7 +159,12 @@ export class Aim {
     private readonly hasYaw: boolean,
     private readonly hasPitch: boolean,
   ) {
-    this.persons = new Array<PersonAim | undefined>(idx ? idx.start.length - 1 : 0);
+    this.count = idx ? idx.start.length - 1 : 0;
+  }
+
+  /** Whose aim a row's is, for `personsSteps`: its person's in its match; the person where the data is one match. */
+  whose(row: number): number {
+    return this.d.personId![row] + this.count * (matchOfRow(this.d, row) + 1);
   }
 
   /** The bytes it holds (the persons worked out so far), the view's with it. */
@@ -162,9 +174,7 @@ export class Aim {
 
   /** How many persons' aim is worked out. */
   get personsBuilt(): number {
-    let n = 0;
-    for (const a of this.persons) if (a) n++;
-    return n;
+    return this.persons.size;
   }
 
   /**
@@ -174,7 +184,7 @@ export class Aim {
   get derived(): Uint8Array | null {
     const out = new Uint8Array(Math.max(this.d.personLabels.length, 1));
     let any = false;
-    for (let p = 0; p < this.persons.length; p++)
+    for (let p = 0; p < this.count; p++)
       if (this.person(p).derived) {
         out[p] = 1;
         any = true;
@@ -183,22 +193,29 @@ export class Aim {
   }
 
   /**
-   * Whether person `p`'s turret is taken from the view. False until its aim is worked out where the frame's share of
+   * Whether the turret of person `p` (or of whose `whose` says) is taken from the view. False until its aim is worked out where the frame's share of
    * time is spent (`soon`).
    */
   derivedFor(p: number): boolean {
-    return p >= 0 && p < this.persons.length && !!this.soon(p)?.derived;
+    return p >= 0 && this.count > 0 && !!this.soon(p)?.derived;
   }
 
   /** Every person's aim worked out, in steps: for a caller about to ask for all of them (`aimKeys`). */
   *allSteps(): Generator<void, void, void> {
-    const all = Array.from(this.persons.keys());
+    let all: number[] | Set<number> = Array.from({ length: this.count }, (_, p) => p);
+    if (matchIdsOf(this.d).count && this.d.personId) {
+      all = new Set();
+      for (let r = 0; r < this.d.count; r++) {
+        if (r % STEP === STEP - 1) yield;
+        all.add(this.whose(r));
+      }
+    }
     yield* this.personsSteps(all);
     if (this.view) yield* this.view.personsSteps(all);
   }
 
   /**
-   * The aim of `persons` worked out, in steps of about `PERSON_STEP` rows (one person's split too): for a caller
+   * The aim of `persons` (by `whose`) worked out, in steps of about `PERSON_STEP` rows (one person's split too): for a caller
    * about to ask for many of them in one go (the hit marks). Not the view's (`view.personsSteps`): the marks do not
    * read it.
    */
@@ -206,17 +223,18 @@ export class Aim {
     if (!this.idx) return;
     let n = 0;
     for (const p of persons) {
-      if (p < 0 || p >= this.persons.length || this.persons[p]) continue;
+      if (p < 0 || !this.count || this.persons.has(p)) continue;
       const g = this.steps(p);
       let r = g.next();
       while (!r.done) {
         yield;
         // Worked out meanwhile by a drawing that asked (`at`): its job is done.
-        if (this.persons[p]) break;
+        if (this.persons.has(p)) break;
         r = g.next();
       }
       if (r.done) this.done(p, r.value);
-      n += this.idx.start[p + 1] - this.idx.start[p];
+      const q = p % this.count;
+      n += this.idx.start[q + 1] - this.idx.start[q];
       if (n >= PERSON_STEP) {
         n = 0;
         yield;
@@ -226,7 +244,7 @@ export class Aim {
 
   /** Person `p`'s aim, worked out whole now if it is not yet: for tests and tools, `derived`. */
   private person(p: number): PersonAim {
-    const a = this.persons[p];
+    const a = this.persons.get(p);
     if (a) return a;
     const g = this.steps(p);
     let r = g.next();
@@ -240,7 +258,7 @@ export class Aim {
    * them all in one frame (55 ms at 43 War Thunder battles).
    */
   private soon(p: number): PersonAim | null {
-    const a = this.persons[p];
+    const a = this.persons.get(p);
     if (a) return a;
     if (sliceLeft() <= 0) {
       markSlicePending();
@@ -263,9 +281,9 @@ export class Aim {
 
   private done(p: number, a: PersonAim): PersonAim {
     this.pending.delete(p);
-    const had = this.persons[p];
+    const had = this.persons.get(p);
     if (had) return had;
-    this.persons[p] = a;
+    this.persons.set(p, a);
     this.held += a.rows.byteLength + (a.yaw?.byteLength ?? 0) + (a.pitch?.byteLength ?? 0);
     return a;
   }
@@ -284,13 +302,24 @@ export class Aim {
     });
   }
 
-  private *buildRows(p: number, busy: () => boolean): Generator<void, PersonAim, void> {
+  private *buildRows(whose: number, busy: () => boolean): Generator<void, PersonAim, void> {
     const idx = this.idx!;
-    const from = idx.start[p];
-    const to = idx.start[p + 1];
+    const p = whose % this.count;
+    const match = Math.floor(whose / this.count) - 1;
+    let order = idx.rows;
+    let from = idx.start[p];
+    let to = idx.start[p + 1];
+    if (match >= 0) {
+      const at = matchIdsOf(this.d).at;
+      const own: number[] = [];
+      for (let k = from; k < to; k++) {
+        if (busy()) yield;
+        if (at(order[k]) === match) own.push(order[k]);
+      }
+      [order, from, to] = [Uint32Array.from(own), 0, own.length];
+    }
     if (to <= from) return NO_ROWS;
     const s = this.src;
-    const order = idx.rows;
     const n = to - from;
     const y = this.hasYaw ? new Float32Array(n) : null;
     const pt = this.hasPitch ? new Float32Array(n) : null;
@@ -367,9 +396,8 @@ export class Aim {
     const time = this.d.time;
     const pid = this.d.personId;
     if (row < 0 || row >= this.d.count || !time || !pid) return out;
-    const p = pid[row];
-    if (p >= this.persons.length) return out;
-    const a = this.soon(p);
+    if (pid[row] >= this.count) return out;
+    const a = this.soon(this.whose(row));
     if (!a) return out;
     const rows = a.rows;
     // The person's last row with an aim at or before `row`, rows being in time order.

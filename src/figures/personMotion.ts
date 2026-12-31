@@ -770,21 +770,16 @@ export class PersonMotions {
   /** Every row of person `p`, also those its path leaves out: what their columns say. Null while the index is worked out. */
   everyRowOf(p: number): PathRows | null {
     const by = this.indexed();
-    if (!by) return null;
-    let from = by.start[p];
-    let to = by.start[p + 1];
-    const sid = this.session >= 0 ? this.d.sessionId : null;
-    if (sid) {
-      while (from < to && sid[by.rows[from]] !== this.session) from++;
-      while (from < to && sid[by.rows[to - 1]] !== this.session) to--;
-      // Another match's rows among them (two that ran at once under one name).
-      if (by.rows.subarray(from, to).some((r) => sid[r] !== this.session)) {
-        const own = by.rows.subarray(from, to).filter((r) => sid[r] === this.session);
-        return { rows: own, from: 0, to: own.length };
-      }
+    if (!by || this.session < 0 || !this.d.sessionId) return by && { rows: by.rows, from: by.start[p], to: by.start[p + 1] };
+    let own = this.ofSession.get(p);
+    if (!own) {
+      const sid = this.d.sessionId;
+      const rows = by.rows.subarray(by.start[p], by.start[p + 1]).filter((r) => sid[r] === this.session);
+      this.ofSession.set(p, (own = { rows, from: 0, to: rows.length }));
     }
-    return { rows: by.rows, from, to };
+    return own;
   }
+  private readonly ofSession = new Map<number, PathRows>();
 
   private readonly fallen = new Map<number, Fall[]>();
   /**

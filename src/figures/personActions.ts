@@ -16,6 +16,7 @@ import { sliced, type SliceJob } from '../data/slices';
 import { ACTION, EMPTY_HANDS, firePart, SWING_LETS_GO, swingPart, WEAPON, WEAPON_WAYS, weaponWay } from './personRig';
 import { AIMING_COLUMNS, BEHAVIOUR_COLUMNS, CLIMB_COLUMNS, WEAPON_STATE_COLUMNS } from '../data/postureColumns';
 import { siegeUsesSteps } from '../match/siegeUses';
+import { ANY_MATCH, matchIdsOf } from '../data/matchRows';
 import { cell, keptReader, type RowRead, rowReader, rowsIn } from '../data/packed';
 
 const FIRE = /^(fire|fired|shot|shots|shoot|weapon_?fire|attack|gunshot)$/i;
@@ -51,6 +52,8 @@ export interface PersonActions {
   /** Seconds it lasts; NaN: as long as its code usually does. */
   span: Float32Array;
   any: boolean;
+  /** Of which match each is, where several are loaded (`data/matchRows.ts`): they run on one clock. */
+  match?: Int32Array;
 }
 
 const cache = new WeakMap<object, PersonActions>();
@@ -96,13 +99,15 @@ function* actionsSteps(d: Dataset): SliceJob<PersonActions> {
   const T: number[] = [];
   const C: number[] = [];
   const S: number[] = [];
+  const M: number[] = [];
+  const matches = matchIdsOf(d);
   /** Per person: what it puts up. */
-  const puts = new Map<number, [number, number][]>();
+  const puts = new Map<number, [number, number, number][]>();
   for (const u of siege) {
     const deploy = ev.categories![cell(ev, u.row)].trim() === 'gadget_deploy';
     if (!deploy && u.start === null) continue;
     const from = deploy ? u.time - DEPLOY_S / 2 : u.start!;
-    puts.set(u.person, [...(puts.get(u.person) ?? []), [from, deploy ? DEPLOY_S : u.time - from]]);
+    puts.set(u.person, [...(puts.get(u.person) ?? []), [from, deploy ? DEPLOY_S : u.time - from, matches.at(u.row)]]);
   }
   let done = 0;
   for (let p = 0; p < persons; p++) {
@@ -118,28 +123,30 @@ function* actionsSteps(d: Dataset): SliceJob<PersonActions> {
       const at = c === THROWS ? time[r] - THROW_LEAD : time[r];
       let i = T.length;
       while (i > start[p] && T[i - 1] > at) i--;
-      if (i === T.length) T.push(at), C.push(c), S.push(NaN);
-      else T.splice(i, 0, at), C.splice(i, 0, c), S.splice(i, 0, NaN);
+      const m = matches.at(r);
+      if (i === T.length) T.push(at), C.push(c), S.push(NaN), M.push(m);
+      else T.splice(i, 0, at), C.splice(i, 0, c), S.splice(i, 0, NaN), M.splice(i, 0, m);
     }
     const own = puts.get(p);
     if (own) {
-      const all = [...T.splice(start[p]).map((t, i) => [t, C[start[p] + i], S[start[p] + i]]), ...own.map(([t, s]) => [t, ACTION.use, s])].sort((a, b) => a[0] - b[0]);
-      C.length = S.length = start[p];
-      for (const [t, c, s] of all) {
+      const all = [...T.splice(start[p]).map((t, i) => [t, C[start[p] + i], S[start[p] + i], M[start[p] + i]]), ...own.map(([t, s, m]) => [t, ACTION.use, s, m])].sort((a, b) => a[0] - b[0]);
+      C.length = S.length = M.length = start[p];
+      for (const [t, c, s, m] of all) {
         T.push(t);
         C.push(c);
         S.push(s);
+        M.push(m);
       }
     }
     start[p + 1] = T.length;
   }
-  const out: PersonActions = { start, time: Float64Array.from(T), code: Uint8Array.from(C), span: Float32Array.from(S), any: T.length > 0 };
+  const out: PersonActions = { start, time: Float64Array.from(T), code: Uint8Array.from(C), span: Float32Array.from(S), any: T.length > 0, ...(matches.count ? { match: Int32Array.from(M) } : {}) };
   cache.set(rowsOf(d), out);
   return out;
 }
 
-/** Person `p`'s last event at or before `t`, -1 none. */
-function lastAt(a: PersonActions | null, p: number, t: number): number {
+/** Person `p`'s last event in `match` at or before `t`, -1 none. */
+function lastAt(a: PersonActions | null, p: number, t: number, match: number): number {
   if (!a || !a.any || p < 0 || p + 1 >= a.start.length) return -1;
   let lo = a.start[p];
   let hi = a.start[p + 1] - 1;
@@ -149,22 +156,23 @@ function lastAt(a: PersonActions | null, p: number, t: number): number {
     if (a.time[m] <= t) lo = m;
     else hi = m - 1;
   }
+  if (a.match && match !== ANY_MATCH) while (a.match[lo] !== match) if (--lo < a.start[p]) return -1;
   return lo;
 }
 
 /** Seconds after a throw in which rows may still name what was thrown. */
 const GONE_S = 1;
 /** Whether what person `p` threw has left the hand at `t`, and no later row is due to say so yet. */
-export function letGo(a: PersonActions | null, p: number, t: number): boolean {
-  const k = lastAt(a, p, t);
+export function letGo(a: PersonActions | null, p: number, t: number, match = ANY_MATCH): boolean {
+  const k = lastAt(a, p, t, match);
   if (k < 0 || a!.code[k] !== THROWS) return false;
   const dt = t - a!.time[k] - THROW_LEAD;
   return dt >= 0 && dt < GONE_S;
 }
 
-/** Person `p`'s action at `t` (`ACTION`, `THROWS`, `SLASHES`) and how far into it (0..1); none: [0, 0]. */
-export function actionAt(a: PersonActions | null, p: number, t: number): [number, number] {
-  const lo = lastAt(a, p, t);
+/** Person `p`'s action at `t` in `match` (`ACTION`, `THROWS`, `SLASHES`) and how far into it (0..1); none: [0, 0]. */
+export function actionAt(a: PersonActions | null, p: number, t: number, match = ANY_MATCH): [number, number] {
+  const lo = lastAt(a, p, t, match);
   if (lo < 0 || !a) return [0, 0];
   const c = a.code[lo];
   const dt = t - a.time[lo];

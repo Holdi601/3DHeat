@@ -17,6 +17,7 @@
 import { personRowsSteps } from '../data/flight';
 import { sliced, type SliceJob } from '../data/slices';
 import { rowsOf } from '../state/lineage';
+import { matchIdsOf } from '../data/matchRows';
 import type { Dataset } from '../state/types';
 import { abilityColumnsHere, readNow } from './abilityColumns';
 import { doingsSteps, firstFrom, type Begun } from './doings';
@@ -136,15 +137,22 @@ export function* abilityUsesSteps(d: Dataset): SliceJob<Use[]> {
     return v;
   };
   let walked = 0;
+  const matchAt = matchIdsOf(d).at;
   for (let p = 0; p + 1 < idx.start.length; p++) {
-    const orders: Order[] = [];
-    const casts: Use[] = [];
+    // Each match on its own: loaded together they run on one clock, and an order's number is that match's.
+    const played = new Map<number, { orders: Order[]; casts: Use[] }>();
+    const here = (row: number) => {
+      const m = matchAt(row);
+      let l = played.get(m);
+      if (!l) played.set(m, (l = { orders: [], casts: [] }));
+      return l;
+    };
     for (let k: number = idx.start[p]; k < idx.start[p + 1]; k++) {
       if (++walked % STEP_ROWS === 0) yield;
       const row = idx.rows[k];
       if (ev(row) === orderId) {
         const w = word(row);
-        if (w.startsWith('cast_')) orders.push({ time: d.time[row], row, number: number(row), point: w === 'cast_position' });
+        if (w.startsWith('cast_')) here(row).orders.push({ time: d.time[row], row, number: number(row), point: w === 'cast_position' });
       } else if (ev(row) === abilityId || (ev(row) === itemId && (text.categories[tx(row)] ?? '').startsWith('item_'))) {
         const w = word(row);
         const kind = ev(row) === itemId ? 'item' : KINDS.find((x) => x === w);
@@ -154,7 +162,7 @@ export function* abilityUsesSteps(d: Dataset): SliceJob<Use[]> {
         const to = three(toX, toY, toZ, row);
         const dir = three(dirX, dirY, dirZ, row);
         const ordered = orderTime?.kind === 'number' ? cell(orderTime, row) : NaN;
-        casts.push({
+        here(row).casts.push({
           person: p, row, time: d.time[row], start: ordered <= d.time[row] && d.time[row] - ordered <= CAST_S ? ordered : null, ability: text.categories[tx(row)] ?? '',
           kind: kind ?? 'ability', level: ev(row) !== itemId && (!kind || target) && level > 0 ? level : 0, target: hit || (kind ? '' : w), placeRow: -1,
           ...(to ? { at: onGround(toWorld(to, d.axes), d.py[row]) } : {}),
@@ -162,9 +170,11 @@ export function* abilityUsesSteps(d: Dataset): SliceJob<Use[]> {
         });
       }
     }
-    if (orders.length) pair(casts, orders);
-    begin(casts, doings.begun.get(p) ?? [], doings.channelEnds.get(p) ?? []);
-    for (const c of casts) out.push(c);
+    for (const [m, { casts, orders }] of played) {
+      if (orders.length) pair(casts, orders);
+      begin(casts, (doings.begun.get(p) ?? []).filter((b) => b.match === m), (doings.channelEnds.get(p) ?? []).filter((e) => e.match === m));
+      for (const c of casts) out.push(c);
+    }
   }
   out.sort((a, b) => a.time - b.time);
   return done();

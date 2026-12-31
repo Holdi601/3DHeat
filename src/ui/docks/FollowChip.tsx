@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react';
 import { inFrames, type SliceJob } from '../../data/slices';
 import { deadAt, deathsSoon } from '../../data/deaths';
+import { matchOfSession } from '../../data/matchRows';
 import { lang, num, t } from '../../i18n';
 import { rgbToCss, teamBaseColor } from '../../render/colors';
 import { rowsOf } from '../../state/lineage';
@@ -74,7 +75,7 @@ export async function stepPlayer(dir: 1 | -1, playhead: () => number): Promise<v
   const next = neighbour(list, r.followUnit, dir, (u) => {
     if (s.teamVisibility[u.team] === false || (shown && !u.persons.some((p) => shown.has(p))) || !live(u, now)) return false;
     const p = personAt(u, now);
-    return p >= 0 && !(deaths && deadAt(deaths, p, now));
+    return p >= 0 && !(deaths && deadAt(deaths, p, now, matchOfSession(d, s.team.session)));
   });
   if (!next) {
     toast(t('docks.follow.nobodyElse'), 'info', 1800, 'value');

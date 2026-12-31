@@ -22,7 +22,7 @@
 import type { AttributeColumn, Dataset } from '../state/types';
 import { personRowsSteps } from './flight';
 import { positionRows } from './positionRows';
-import { matchColumn } from './matchColumn';
+import { ANY_MATCH, matchIdsOf } from './matchRows';
 import { rowsOf } from '../state/lineage';
 import { sliced, type SliceJob } from './slices';
 import { rowReader } from './packed';
@@ -46,6 +46,8 @@ export interface Deaths {
   to: Float64Array;
   /** Whether anyone dies. */
   any: boolean;
+  /** Which match each span is of (`matchRows.ts`), a person's by match and in time order within one; absent where the data is one match. */
+  match?: Int32Array;
 }
 
 const cache = new WeakMap<Dataset, Deaths>();
@@ -103,8 +105,10 @@ function drain<T>(g: Generator<void, T, void>): T {
 export function* deathsSteps(d: Dataset): Generator<void, Deaths, void> {
   const hit = cache.get(rowsOf(d));
   if (hit) return hit;
-  const idx = d.personId && d.time ? yield* personRowsSteps(d) : null;
+  const people = d.personId && d.time ? yield* personRowsSteps(d) : null;
+  const idx = people && (yield* byMatchSteps(d, people));
   const out = yield* spansSteps(d, idx);
+  if (idx?.of) byPerson(out, idx.of);
   // Another asker may have worked it out meanwhile.
   const had = cache.get(rowsOf(d));
   if (had) return had;
@@ -112,10 +116,25 @@ export function* deathsSteps(d: Dataset): Generator<void, Deaths, void> {
   return out;
 }
 
-/** Each person's rows, one list a person. */
+/** Each person's rows, one list a person, or one a person in each match. */
 interface Lists {
   start: Uint32Array;
   rows: Uint32Array;
+  /** Where a person has a list a match: whose list `l` is (`person[l]`), of which match, and how many persons there are. */
+  of?: { person: number[]; match: number[]; persons: number };
+}
+
+/** Spans found a list each, as spans a person that say their match. */
+function byPerson(e: Deaths, of: NonNullable<Lists['of']>): void {
+  const start = new Int32Array(of.persons + 1);
+  const match = new Int32Array(e.from.length);
+  for (let l = 0; l < of.person.length; l++) {
+    start[of.person[l] + 1] += e.start[l + 1] - e.start[l];
+    match.fill(of.match[l], e.start[l], e.start[l + 1]);
+  }
+  for (let p = 0; p < of.persons; p++) start[p + 1] += start[p];
+  e.start = start;
+  e.match = match;
 }
 
 /** The dead spans of each list of rows (a person's, or one's in one match), in time order. */
@@ -206,12 +225,10 @@ function* spansSteps(d: Dataset, idx: Lists | null): Generator<void, Deaths, voi
  * The lists themselves where there is one match.
  */
 function* byMatchSteps(d: Dataset, idx: Lists): Generator<void, Lists, void> {
-  const column = matchColumn(d);
-  const a = column ? d.attrs.find((x) => x.name === column) : null;
-  const ids = a ? rowReader(a) : d.sessionId && (d.sessionLabels?.length ?? 0) > 1 ? rowReader({ data: d.sessionId }) : null;
-  const n = a ? a.categories!.length : (d.sessionLabels?.length ?? 0);
-  if (!ids || n < 2) return idx;
+  const { at: ids, count: n } = matchIdsOf(d);
+  if (!n) return idx;
   const start = [0];
+  const of = { person: [] as number[], match: [] as number[], persons: idx.start.length - 1 };
   const rows = new Uint32Array(idx.rows.length);
   const count = new Uint32Array(n);
   let done = 0;
@@ -233,6 +250,8 @@ function* byMatchSteps(d: Dataset, idx: Lists): Generator<void, Lists, void> {
       count[m] = at;
       at += c;
       start.push(at);
+      of.person.push(p);
+      of.match.push(m);
     }
     for (let k = from; k < to; k++) {
       if (++done > STEP_ROWS) {
@@ -243,21 +262,24 @@ function* byMatchSteps(d: Dataset, idx: Lists): Generator<void, Lists, void> {
     }
     for (const m of met) count[m] = 0;
   }
-  return { start: Uint32Array.from(start), rows };
+  return { start: Uint32Array.from(start), rows, of };
 }
 
-/** When person `p` died, if dead at `t` (the start of the dead span `t` is in); NaN alive. */
-export function deadSince(e: Deaths, p: number, t: number): number {
+/** When person `p` died, if dead at `t` in `match` (the start of the dead span `t` is in); NaN alive. Of several matches loaded the one drawn is to be said: they run on one clock. */
+export function deadSince(e: Deaths, p: number, t: number, match = ANY_MATCH): number {
   if (!e.any) return NaN;
-  for (let k = e.start[p]; k < e.start[p + 1]; k++) if (t >= e.from[k] && t < e.to[k]) return e.from[k];
+  for (let k = e.start[p]; k < e.start[p + 1]; k++) if (t >= e.from[k] && t < e.to[k] && inMatch(e, k, match)) return e.from[k];
   return NaN;
 }
 
-/** Whether person `p` is dead at `t`. */
-export function deadAt(e: Deaths, p: number, t: number): boolean {
-  if (!e.any) return false;
-  for (let k = e.start[p]; k < e.start[p + 1]; k++) if (t >= e.from[k] && t < e.to[k]) return true;
-  return false;
+/** Whether person `p` is dead at `t` in `match`. */
+export function deadAt(e: Deaths, p: number, t: number, match = ANY_MATCH): boolean {
+  return !Number.isNaN(deadSince(e, p, t, match));
+}
+
+/** Whether span `k` is of `match` (any: `ANY_MATCH`). */
+export function inMatch(e: Deaths, k: number, match: number): boolean {
+  return match === ANY_MATCH || !e.match || e.match[k] === match;
 }
 
 /**
@@ -287,7 +309,10 @@ export function deadInSpan(packed: number, frac: number): boolean {
 /** Person `p`'s last dead span: the one the GPU tracks carry ([from, to]); null for none. */
 export function lastDeadSpan(e: Deaths, p: number): [number, number] | null {
   const b = e.start[p + 1];
-  return b > e.start[p] ? [e.from[b - 1], e.to[b - 1]] : null;
+  let last = b - 1;
+  // Of several matches the spans are by match: the latest of them all.
+  if (e.match) for (let k = e.start[p]; k < b; k++) if (e.from[k] > e.from[last]) last = k;
+  return b > e.start[p] ? [e.from[last], e.to[last]] : null;
 }
 
 /**

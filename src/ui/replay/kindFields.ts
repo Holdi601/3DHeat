@@ -15,6 +15,7 @@ import type { Dataset } from '../../state/types';
 import { t } from '../../i18n';
 import { personRows } from '../../data/flight';
 import { rideAt, ridersSoon } from '../../data/riders';
+import { ANY_MATCH, matchOfRow } from '../../data/matchRows';
 import { aimSoon, type AimNow } from '../../figures/aim';
 import { catalogItem } from '../../figures/unitcatalog';
 import { hitsHeld, hitsOf, penetrated, type HitSet, type VehicleHit } from '../../vehicle/hits';
@@ -46,8 +47,8 @@ export function wrongForDomain(id: string, domain: Domain): boolean {
   return FLIGHT_ONLY.has(id) || (domain === 'person' && VEHICLE_ONLY.has(id));
 }
 
-/** A track's last row at or before `time`; -1 for none. */
-export function rowAtTime(d: Dataset, person: number, time: number): number {
+/** A track's last row at or before `time`, of `match` where one is said (matches loaded together run on one clock); -1 for none. */
+export function rowAtTime(d: Dataset, person: number, time: number, match = ANY_MATCH): number {
   const idx = personRows(d);
   if (!idx || !d.time || person < 0 || person + 1 >= idx.start.length) return -1;
   let lo = idx.start[person];
@@ -58,6 +59,7 @@ export function rowAtTime(d: Dataset, person: number, time: number): number {
     if (d.time[idx.rows[mid]] <= time) lo = mid;
     else hi = mid;
   }
+  if (match !== ANY_MATCH) while (matchOfRow(d, idx.rows[lo]) !== match) if (--lo < idx.start[person]) return -1;
   return idx.rows[lo];
 }
 
@@ -72,12 +74,13 @@ interface Events {
 
 const FIRED = /^(gun_shot|fire|fired|shot_fired|weapon_fire|launch)$/i;
 const RELOAD = /^reload$/i;
-const eventCache = new WeakMap<Dataset, Map<number, Events>>();
+const eventCache = new WeakMap<Dataset, Map<string, Events>>();
 
-function eventsOf(d: Dataset, person: number): Events {
+function eventsOf(d: Dataset, person: number, match: number): Events {
   let m = eventCache.get(d);
   if (!m) eventCache.set(d, (m = new Map()));
-  const had = m.get(person);
+  const key = `${person}|${match}`;
+  const had = m.get(key);
   if (had) return had;
   const out: Events = { shots: [], reloads: [], ammoTimes: [], ammo: [] };
   const idx = personRows(d);
@@ -86,6 +89,7 @@ function eventsOf(d: Dataset, person: number): Events {
   if (idx && d.time && person >= 0 && person + 1 < idx.start.length) {
     for (let k = idx.start[person]; k < idx.start[person + 1]; k++) {
       const r = idx.rows[k];
+      if (match !== ANY_MATCH && matchOfRow(d, r) !== match) continue;
       const ev = event ? event(r) : '';
       if (FIRED.test(ev)) out.shots.push(d.time[r]);
       else if (RELOAD.test(ev)) out.reloads.push(d.time[r]);
@@ -96,7 +100,7 @@ function eventsOf(d: Dataset, person: number): Events {
       }
     }
   }
-  m.set(person, out);
+  m.set(key, out);
   return out;
 }
 
@@ -140,8 +144,8 @@ function hitIndexOf(set: HitSet): HitIndex {
 }
 
 /** The key the hits name a track's unit by: its match and its player's (or its own) name. */
-function hitKeyOf(d: Dataset, person: number): string {
-  const row = firstRow(d, person);
+function hitKeyOf(d: Dataset, person: number, of: number): string {
+  const row = firstRow(d, person, of);
   if (row < 0) return '';
   const name = category(d, ['player', 'name'])?.(row) || d.personLabels[person] || '';
   const match = category(d, ['match'])?.(row) ?? (d.sessionId ? (d.sessionLabels[d.sessionId[row]] ?? '') : '');
@@ -183,6 +187,8 @@ export interface VehicleFieldContext {
   d: Dataset;
   person: number;
   time: number;
+  /** The match it is in (`data/matchRows.ts`), of several loaded; absent: the one there is. */
+  match?: number;
   /** The hull's heading now (degrees), NaN when not known. */
   hull: () => number;
   heading: (deg: number) => string;
@@ -191,10 +197,10 @@ export interface VehicleFieldContext {
 
 /** A vehicle field's text for a track now; '' when the data has nothing to say. */
 export function vehicleFieldText(c: VehicleFieldContext, id: string): string {
-  const { d, person, time } = c;
+  const { d, person, time, match = ANY_MATCH } = c;
   switch (id) {
     case 'vehicleInfo': {
-      const row = firstRow(d, person);
+      const row = firstRow(d, person, match);
       const vid = row >= 0 ? (category(d, ['Vehicle', 'vehicle'])?.(row) ?? '') : '';
       const item = vid ? catalogItem(vid) : undefined;
       if (!item) return '';
@@ -211,7 +217,7 @@ export function vehicleFieldText(c: VehicleFieldContext, id: string): string {
     case 'turretHeading':
     case 'gunElevation': {
       const aim = aimSoon(d);
-      const row = rowAtTime(d, person, time);
+      const row = rowAtTime(d, person, time, match);
       if (!aim || row < 0) return '';
       aim.at(row, time, aimNow);
       if (id === 'gunElevation') return Number.isFinite(aimNow.pitch) ? c.angle((aimNow.pitch * 180) / Math.PI) : '';
@@ -222,16 +228,16 @@ export function vehicleFieldText(c: VehicleFieldContext, id: string): string {
       return Number.isFinite(hull) ? `${c.heading((((hull + rel) % 360) + 360) % 360)} · ${side}` : side;
     }
     case 'ammo': {
-      const e = eventsOf(d, person);
+      const e = eventsOf(d, person, match);
       const n = countTo(e.ammoTimes, time);
       return n ? roundName(e.ammo[n - 1]) : '';
     }
     case 'shots': {
-      const e = eventsOf(d, person);
+      const e = eventsOf(d, person, match);
       return e.shots.length ? String(countTo(e.shots, time)) : '';
     }
     case 'reloads': {
-      const e = eventsOf(d, person);
+      const e = eventsOf(d, person, match);
       if (!e.reloads.length) return '';
       const n = countTo(e.reloads, time);
       return n ? t('replay.vehicle.reloads', { n, s: Math.max(0, Math.round(time - e.reloads[n - 1])) }) : '0';
@@ -247,7 +253,7 @@ export function vehicleFieldText(c: VehicleFieldContext, id: string): string {
       if (hitsHeld(d) < 0) return known ? String(known) : '';
       const set = hitsOf(d);
       const ix = hitIndexOf(set);
-      const key = hitKeyOf(d, person);
+      const key = hitKeyOf(d, person, match);
       // Still being read (a long match): no count yet is not "0".
       if (!log && id !== 'lastPlate' && !(id === 'hitsTaken' ? ix.taken : ix.dealt).get(key)) return '';
       if (id === 'hitsDealt') return hitCount(upTo(ix.dealt.get(key), time), known);

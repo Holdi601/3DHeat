@@ -20,6 +20,7 @@ import type { Joint, Template } from './kit';
 import { NO_PITCH, NO_PITCH_BELOW, type FigureMesh, type InstanceBatches } from './instances';
 import type { SkinRef } from './skinLayout';
 import { columnsPending, columnsRead } from '../data/columnWant';
+import { matchIdsOf, matchOfRow } from '../data/matchRows';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 import { rowReader } from '../data/packed';
 
@@ -147,7 +148,17 @@ export class Mounts {
     private readonly fired: (Map<number, Int32Array> | undefined)[],
     private readonly yaw: (row: number) => number,
     private readonly pitch: ((row: number) => number) | null,
+    /** How many persons there are. */
+    private readonly persons: number,
   ) {}
+
+  /**
+   * Whose guns a row's are, for what asks by person: the person in the row's match, where several are loaded (they run
+   * on one clock); the person alone asks for the rows of them all.
+   */
+  whose(row: number): number {
+    return (this.d.personId ? this.d.personId[row] : 0) + this.persons * (matchOfRow(this.d, row) + 1);
+  }
 
   /** The rows' times (`Dataset.time`). */
   get time(): Dataset['time'] {
@@ -288,8 +299,17 @@ export function* mountsSteps(d: Dataset): Generator<void, Mounts | null, void> {
   const g = rowReader(gid);
   const yaw = yawCol ? rowReader(yawCol) : null;
   const persons = Math.max(1, d.personLabels.length);
-  const lists: (Map<number, number[]> | undefined)[] = new Array(persons);
-  const fires: (Map<number, number[]> | undefined)[] = new Array(persons);
+  // Each person's, and where several matches are loaded each person's in each of them too (`Mounts.whose`).
+  const matches = matchIdsOf(d);
+  const whose = persons * (matches.count + 1);
+  const lists: (Map<number, number[]> | undefined)[] = new Array(whose);
+  const fires: (Map<number, number[]> | undefined)[] = new Array(whose);
+  const put = (to: typeof lists, p: number, key: number, r: number) => {
+    const m = (to[p] ??= new Map());
+    const l = m.get(key);
+    if (l) l.push(r);
+    else m.set(key, [r]);
+  };
   let any = false;
   for (let r = 0; r < d.count; r++) {
     if ((r & (STEP - 1)) === STEP - 1) yield;
@@ -304,18 +324,10 @@ export function* mountsSteps(d: Dataset): Generator<void, Mounts | null, void> {
     const p = pid ? pid[r] : 0;
     if (isTurret) {
       if (!yaw || !Number.isFinite(yaw(r))) continue;
-      const m = (lists[p] ??= new Map());
-      let l = m.get(key);
-      if (!l) m.set(key, (l = []));
-      l.push(r);
-      any = true;
-    } else {
-      const m = (fires[p] ??= new Map());
-      let l = m.get(key);
-      if (!l) m.set(key, (l = []));
-      l.push(r);
-      any = true;
     }
+    put(isTurret ? lists : fires, p, key, r);
+    if (matches.count) put(isTurret ? lists : fires, p + persons * (matches.at(r) + 1), key, r);
+    any = true;
   }
   if (!any) {
     cache.set(d, { m: null, full });
@@ -333,16 +345,17 @@ export function* mountsSteps(d: Dataset): Generator<void, Mounts | null, void> {
     }
     return a;
   };
-  const turrets: (Map<number, GunTrack> | undefined)[] = new Array(persons);
-  const fired: (Map<number, Int32Array> | undefined)[] = new Array(persons);
-  for (let p = 0; p < persons; p++) {
+  const turrets: (Map<number, GunTrack> | undefined)[] = new Array(whose);
+  const fired: (Map<number, Int32Array> | undefined)[] = new Array(whose);
+  for (let p = 0; p < whose; p++) {
+    if (!lists[p] && !fires[p]) continue;
     const l = lists[p];
     if (l) turrets[p] = new Map([...l].map(([k, rows]) => [k, { rows: byTime(rows) }]));
     const f = fires[p];
     if (f) fired[p] = new Map([...f].map(([k, rows]) => [k, byTime(rows)]));
     yield;
   }
-  const out = new Mounts(d, turrets, fired, yaw ?? (() => NaN), pitchCol ? rowReader(pitchCol) : null);
+  const out = new Mounts(d, turrets, fired, yaw ?? (() => NaN), pitchCol ? rowReader(pitchCol) : null, persons);
   const again = cache.get(d);
   if (again !== undefined && (again.full || !full)) return again.m;
   cache.set(d, { m: out, full });

@@ -7,6 +7,7 @@
 
 import type { ChartData, ChartEntity } from '../../charts/types';
 import { deadAt, type Deaths } from '../../data/deaths';
+import { matchOfSession } from '../../data/matchRows';
 import type { Dataset } from '../../state/types';
 import type { Unit } from '../replay/units';
 
@@ -35,7 +36,9 @@ export function aliveChart(ds: Dataset, units: readonly Unit[], deaths: Deaths, 
   const step = (to - from) / STEPS;
   const at = Array.from({ length: STEPS }, (_, k) => from + (k + 0.5) * step);
   const teams = [...sides.keys()].sort((a, b) => a - b);
-  const alive = (u: Unit, t: number) => u.persons.some((p, k) => u.spans[k][0] <= t && t <= u.spans[k][1] && !deadAt(deaths, p, t));
+  // Loaded together, matches run on one clock: a player of two of them is out in one while they play the other.
+  const match = matchOfSession(ds, session);
+  const alive = (u: Unit, t: number) => u.persons.some((p, k) => u.spans[k][0] <= t && t <= u.spans[k][1] && !deadAt(deaths, p, t, match));
   return {
     kind: 'line',
     series: teams.map((team): ChartEntity => ({ key: `t${team}`, label: ds.teamLabels[team] ?? String(team), team, filter: { kind: 'team', index: team } })),

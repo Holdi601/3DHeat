@@ -31,6 +31,7 @@ import { nearFaded } from './lineFade';
 import { PERSON_CLIP_M } from './personEye';
 import { domainOf } from '../ui/replay/kindFields';
 import { deadAt, deathsSoon } from '../data/deaths';
+import { matchOfRow } from '../data/matchRows';
 import { pointAt, recordedColumns, slotsAt, withSlots } from '../ranges/recorded';
 import { detectRangeGame, type GameCatalogue } from '../ranges/catalog';
 import { gameSensors, sensorsFor, type SensorSpec } from '../ranges/sensors';
@@ -589,7 +590,7 @@ export class TacticalLayer {
     const deg = (v: number) => ((Number.isFinite(v) ? v : 0) * 180) / Math.PI;
     if (turret) {
       const dir = bodyDirection(a, deg(ty), deg(tp));
-      this.line(o, [o[0] + dir[0] * len, o[1] + dir[1] * len, o[2] + dir[2] * len], colour, aim.derivedFor(tr.person) ? 0.4 : 0.95);
+      this.line(o, [o[0] + dir[0] * len, o[1] + dir[1] * len, o[2] + dir[2] * len], colour, aim.derivedFor(aim.whose(tr.row)) ? 0.4 : 0.95);
     }
     if (view) {
       const dir = bodyDirection(a, deg(vy), deg(vp));
@@ -699,7 +700,7 @@ export class TacticalLayer {
 
     for (let i = 0; i < tracks.length; i++) {
       const tr = tracks[i];
-      const dead = !!deaths && deadAt(deaths, tr.person, t);
+      const dead = !!deaths && deadAt(deaths, tr.person, t, matchOfRow(d, tr.row));
       const p: Vec3 = [tr.x, tr.y, tr.z];
       const color = colorOf(i);
       const bright = [

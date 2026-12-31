@@ -152,6 +152,7 @@ import { appendCross, buildOverlay, screenToPlane, type MeasureState } from './m
 import { bodiesSoon } from '../data/bodies';
 import { endsSoon } from '../data/despawn';
 import { deadAt, deathsSoon, type Deaths } from '../data/deaths';
+import { matchOfRow, matchOfSession } from '../data/matchRows';
 import { nextRoundAt } from '../data/rounds';
 import { SPARSE_ROWS, WORLD_FADE_MS, worldBudget, worldHeatKind, WorldHeatFrames, type WorldGrid, type WorldHeatDraw, type WorldHeatKind } from './worldHeat';
 import { BudgetController, candidateRange, everyRowBudget, HEAT_LEVEL_MAX_TEXELS, HEAT_LEVEL_NEAR_TEXELS, HEAT_LEVEL_TEXELS, HeatLevel, planFrame } from './sampling';
@@ -3579,7 +3580,7 @@ export class Engine {
       ...at.view,
       // The dead and those of a round that is over are not out of sight (Siege: rings of the last round's attackers over
       // the rooms while the next one was prepared).
-      over: (p, seen, session) => (deaths ? deadAt(deaths, p, this.playhead) : false) || nextRoundAt(d, session, seen) <= this.playhead,
+      over: (p, seen, session) => (deaths ? deadAt(deaths, p, this.playhead, matchOfSession(d, session)) : false) || nextRoundAt(d, session, seen) <= this.playhead,
       onFoot: (_, row) => row >= 0 && ((this.figureReplay.wordOf(d, row, this.figureReplay.kindOf(d, row)) >>> 16) & 15) === Domain.Person,
     };
     this.lastKnownAt = { m, view, base: this.ontoTris((out) => this.lastKnown.build(d, m, view, out)) };
@@ -4048,7 +4049,7 @@ export class Engine {
       if (seen.has(p) || (d.personShared && d.personShared[p])) continue;
       seen.add(p);
       // A wreck leaves no trail.
-      if (deaths?.any && deadAt(deaths, p, t)) continue;
+      if (deaths?.any && deadAt(deaths, p, t, matchOfRow(d, tr.row))) continue;
       // Chaff, shells and debris leave no trail; a flare a short one of smoke (`symbolClass.ts`).
       const dom = this.domainOfRow(tr.row);
       if (dom === Domain.Chaff || dom === Domain.Shell || dom === Domain.Misc) continue;

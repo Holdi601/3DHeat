@@ -11,7 +11,8 @@
  */
 
 import { CANON } from '../../data/canonical';
-import { deadAt, deathsOf, deathsSteps, SETTLE, type Deaths } from '../../data/deaths';
+import { deadAt, deathsOf, deathsSteps, inMatch as spanIn, SETTLE, type Deaths } from '../../data/deaths';
+import { ANY_MATCH, matchOfRow } from '../../data/matchRows';
 import { otherColumn } from '../../render/direction';
 import type { Dataset, FilterSpec } from '../../state/types';
 import { matchesOf, pickedMatches, type MatchEntry } from '../../match/matches';
@@ -30,6 +31,8 @@ export interface CastSource {
   span: Map<number, [number, number]>;
   /** When each person (track) is dead: a wreck's rows go on after its death, into the player's next life. */
   deaths?: Deaths;
+  /** Which of the matches loaded it is, as the deaths name them (`data/matchRows.ts`). */
+  matchId?: number;
   /** Every death in the match, one a destruction, before kills shared by one shot were merged (`victimTrack` set). */
   losses?: CastKill[];
 }
@@ -208,6 +211,7 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
   const kills: number[] = [];
   const deaths: number[] = [];
   const caps: number[] = [];
+  let matchId = ANY_MATCH;
   const total = own ? own.length : d.count;
   // Hundreds of rows follow each other with the same round, and a person's say the same side for most of a match: what
   // the row before said is not looked up again. A person's place among those met, when they were
@@ -225,6 +229,7 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
     if (i && i % STEP_ROWS === 0) yield;
     const r = own ? own[i] : i;
     if (!own && !has(r)) continue;
+    if (matchId === ANY_MATCH) matchId = matchOfRow(d, r);
     const t = d.time[r];
     const p: number = pid[r];
     let q: number = seat[p];
@@ -384,7 +389,7 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
   // Whether the data names its victims: then a kill credit with nobody seen dying is not a kill on screen.
   const named = out.filter((x) => x.killer >= 0 && x.victim >= 0).length;
   const victimsNamed = named > 0 && named >= 0.5 * kills.length;
-  return { match: m, input: { kills: out, captures, rounds: sortedRounds, victimsNamed }, units, players, span, deaths: deathsOf(d), losses };
+  return { match: m, input: { kills: out, captures, rounds: sortedRounds, victimsNamed }, units, players, span, deaths: deathsOf(d), matchId, losses };
 }
 
 /**
@@ -402,10 +407,11 @@ export function oneRowADeath(d: Dataset, rows: number[], named: (row: number) =>
   for (const r of rows) {
     const p = pid[r];
     const t = time[r];
+    const match = matchOfRow(d, r);
     let span = -1;
     if (spans.any && p + 1 < spans.start.length) {
       for (let k = spans.start[p]; k < spans.start[p + 1]; k++) {
-        if (t >= spans.from[k] - SETTLE && t < spans.to[k]) {
+        if (t >= spans.from[k] - SETTLE && t < spans.to[k] && spanIn(spans, k, match)) {
           span = k;
           break;
         }
@@ -443,7 +449,7 @@ export function trackAt(src: CastSource, player: number, time: number): { unit: 
       const s = src.span.get(p);
       if (!s) continue;
       const g = time < s[0] ? s[0] - time : time > s[1] ? time - s[1] : 0;
-      const dd = !!src.deaths && deadAt(src.deaths, p, time);
+      const dd = !!src.deaths && deadAt(src.deaths, p, time, src.matchId);
       if (g < gap || (g === gap && ((dead && !dd) || (dead === dd && s[0] > start)))) [gap, dead, start, best] = [g, dd, s[0], { unit: u, track: p }];
     }
   }

@@ -9,6 +9,7 @@ import { personRowsSteps } from '../data/flight';
 import { sliced, type SliceJob } from '../data/slices';
 import type { ClipAction } from '../figures/clipWords';
 import { rowsOf } from '../state/lineage';
+import { ANY_MATCH, matchIdsOf } from '../data/matchRows';
 import type { Dataset } from '../state/types';
 import { atLevel, type AbilityFacts } from './abilityShown';
 import { abilityUsesSteps } from './abilityUses';
@@ -37,11 +38,13 @@ export function* clipActionsSteps(d: Dataset, facts: (ability: string) => Abilit
   const hit = cache.get(rowsOf(d));
   if (hit) return hit;
   const out: ClipActions = new Map();
-  const add = (person: number, a: ClipAction) => {
+  const add = (person: number, { match, ...x }: ClipAction) => {
+    const a = match === ANY_MATCH ? x : { ...x, match };
     const l = out.get(person);
     if (l) l.push(a);
     else out.set(person, [a]);
   };
+  const matchAt = matchIdsOf(d).at;
   const doings = yield* doingsSteps(d);
   for (const u of yield* abilityUsesSteps(d)) {
     if (u.kind !== 'ability' && u.kind !== 'item') continue;
@@ -49,13 +52,13 @@ export function* clipActionsSteps(d: Dataset, facts: (ability: string) => Abilit
     // Held as long as recorded; the game's own length only where no end is.
     const until = u.until ?? (((n) => (n === null ? undefined : u.time + n))(atLevel(f?.channelTime, u.level)));
     const lasts = atLevel(f?.duration, u.level);
-    const of = { time: u.time, ability: u.ability, ...(u.begun && u.start !== null ? { from: u.start } : {}), ...(lasts !== null ? { active: u.time + lasts } : {}) };
+    const of = { match: matchAt(u.row), time: u.time, ability: u.ability, ...(u.begun && u.start !== null ? { from: u.start } : {}), ...(lasts !== null ? { active: u.time + lasts } : {}) };
     add(u.person, until === undefined ? { kind: 'cast', ...of } : { kind: 'channel', ...of, until });
   }
   // A cast broken off is seen as far as it came.
-  for (const [person, begun] of doings.begun) for (const b of begun) if (b.stopped !== undefined && b.stopped > b.time) add(person, { kind: 'cast', time: b.time + (b.point > 0 ? b.point : Math.max(0.3, b.stopped - b.time)), from: b.time, stopped: b.stopped, ability: b.ability });
-  for (const [person, swings] of doings.swings) for (const w of swings) add(person, { kind: 'attack', time: w.lands, ...(w.lands > w.time ? { from: w.time } : {}), ...(w.stopped !== undefined ? { stopped: w.stopped } : {}) });
-  for (const [person, spans] of yield* statusSteps(d)) for (const s of spans) if (s.status === 'stunned' && s.to > s.from) add(person, { kind: 'stun', time: s.from, until: s.to });
+  for (const [person, begun] of doings.begun) for (const b of begun) if (b.stopped !== undefined && b.stopped > b.time) add(person, { match: b.match, kind: 'cast', time: b.time + (b.point > 0 ? b.point : Math.max(0.3, b.stopped - b.time)), from: b.time, stopped: b.stopped, ability: b.ability });
+  for (const [person, swings] of doings.swings) for (const w of swings) add(person, { match: w.match, kind: 'attack', time: w.lands, ...(w.lands > w.time ? { from: w.time } : {}), ...(w.stopped !== undefined ? { stopped: w.stopped } : {}) });
+  for (const [person, spans] of yield* statusSteps(d)) for (const s of spans) if (s.status === 'stunned' && s.to > s.from) add(person, { match: s.match, kind: 'stun', time: s.from, until: s.to });
   // Every swing is recorded, also one that missed: then a hit is no second one.
   yield* strikes(d, add, doings.hasSwings);
   for (const l of out.values()) l.sort((a, b) => a.time - b.time);
@@ -77,23 +80,36 @@ function* strikes(d: Dataset, add: (person: number, a: ClipAction) => void, swin
   const idx = yield* personRowsSteps(d);
   if (!idx) return;
   const ev = rowReader(event);
+  const matchAt = matchIdsOf(d).at;
   let walked = 0;
   for (let p = 0; p + 1 < idx.start.length; p++) {
-    let last = -Infinity;
+    const last = new Map<number, number>();
     for (let k: number = idx.start[p]; k < idx.start[p + 1]; k++) {
       if (++walked % STEP_ROWS === 0) yield;
       const r = idx.rows[k];
       if (!shot[ev(r)] && !(plain && damage[ev(r)] && !(plain.categories![cell(plain, r)] ?? '').trim())) continue;
-      if (d.time[r] - last < ONE_STRIKE_S) continue;
-      last = d.time[r];
-      add(p, { kind: 'attack', time: last });
+      const match = matchAt(r);
+      if (d.time[r] - (last.get(match) ?? -Infinity) < ONE_STRIKE_S) continue;
+      last.set(match, d.time[r]);
+      add(p, { match, kind: 'attack', time: d.time[r] });
     }
   }
 }
 
-/** What of a person's actions may show at `t`; one still held from longer ago (a long stun) is found too. */
-export function actionsAbout(list: readonly ClipAction[] | undefined, t: number): readonly ClipAction[] {
-  if (!list?.length) return NONE;
+const parts = new WeakMap<readonly ClipAction[], Map<number, ClipAction[]>>();
+/** The actions of one match out of a person's, kept: asked for every frame. */
+function inMatch(all: readonly ClipAction[], match: number): readonly ClipAction[] {
+  let m = parts.get(all);
+  if (!m) parts.set(all, (m = new Map()));
+  let l = m.get(match);
+  if (!l) m.set(match, (l = all.filter((a) => a.match === match)));
+  return l;
+}
+
+/** What of a person's actions in `match` may show at `t`; one still held from longer ago (a long stun) is found too. */
+export function actionsAbout(all: readonly ClipAction[] | undefined, t: number, match = ANY_MATCH): readonly ClipAction[] {
+  if (!all?.length) return NONE;
+  const list = match === ANY_MATCH ? all : inMatch(all, match);
   let lo = 0;
   let hi = list.length;
   while (lo < hi) {

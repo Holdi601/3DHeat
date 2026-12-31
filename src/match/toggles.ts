@@ -7,6 +7,7 @@
 import { personRowsSteps } from '../data/flight';
 import { sliced, type SliceJob } from '../data/slices';
 import { rowsOf } from '../state/lineage';
+import { ANY_MATCH, matchIdsOf } from '../data/matchRows';
 import { abilityColumnsHere } from './abilityColumns';
 import type { Dataset } from '../state/types';
 import { rowReader } from '../data/packed';
@@ -16,6 +17,8 @@ export interface ModSpan {
   text: number;
   from: number;
   to: number;
+  /** Which match it is of (`data/matchRows.ts`). */
+  match: number;
 }
 
 /** How long a toggle turned off is still shown, greyed, seconds. */
@@ -48,21 +51,24 @@ export function* modifierSteps(d: Dataset): SliceJob<Map<number, ModSpan[]>> {
   const idx = yield* personRowsSteps(d);
   const ev = rowReader(event);
   const tx = rowReader(text);
+  const matchAt = matchIdsOf(d).at;
   let walked = 0;
   for (let p = 0; idx && p + 1 < idx.start.length; p++) {
-    const open = new Map<number, ModSpan[]>();
+    const open = new Map<string, ModSpan[]>();
     const spans: ModSpan[] = [];
     for (let k = idx.start[p]; k < idx.start[p + 1]; k++) {
       if (++walked % STEP_ROWS === 0) yield;
       const row = idx.rows[k];
+      const match = matchAt(row);
+      const key = `${match}|${tx(row)}`;
       if (ev(row) === on) {
-        const s = { text: tx(row), from: d.time[row], to: Infinity };
+        const s = { text: tx(row), from: d.time[row], to: Infinity, match };
         spans.push(s);
-        const list = open.get(tx(row));
+        const list = open.get(key);
         if (list) list.push(s);
-        else open.set(tx(row), [s]);
+        else open.set(key, [s]);
       } else if (ev(row) === off) {
-        const s = open.get(tx(row))?.shift();
+        const s = open.get(key)?.shift();
         if (s) s.to = d.time[row];
       }
     }
@@ -82,11 +88,12 @@ export function togglesOfNames(names: readonly string[], toggles: readonly strin
   });
 }
 
-/** A person's toggles at `t`: those on, and those turned off at most `OFF_SHOWN_S` before (`on` false), each once. */
-export function togglesAt(spans: readonly ModSpan[] | undefined, toggleOf: readonly string[], t: number): { ability: string; on: boolean }[] {
+/** A person's toggles at `t` in `match`: those on, and those turned off at most `OFF_SHOWN_S` before (`on` false), each once. */
+export function togglesAt(spans: readonly ModSpan[] | undefined, toggleOf: readonly string[], t: number, match = ANY_MATCH): { ability: string; on: boolean }[] {
   const out = new Map<string, boolean>();
   for (const s of spans ?? []) {
     if (s.from > t) break;
+    if (match !== ANY_MATCH && s.match !== match) continue;
     const id = toggleOf[s.text];
     if (!id) continue;
     if (t < s.to) out.set(id, true);

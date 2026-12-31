@@ -12,6 +12,8 @@ import type { BakedClip, PoseSet } from './clipFigure';
 
 /** An action a figure has a clip for, going off at `time`; `until`: it lasts to there (a state, a channel). */
 export interface ClipAction {
+  /** Which match it is of, where several are loaded (`data/matchRows.ts`). */
+  match?: number;
   kind: 'stun' | 'attack' | 'cast' | 'channel';
   time: number;
   until?: number;

@@ -9,6 +9,7 @@
 import { unitsPerMetreOf } from '../../data/worldUnits';
 import { EVENT_KINDS } from '../../data/canonical';
 import { deathsOf } from '../../data/deaths';
+import { matchOfSessions } from '../../data/matchRows';
 import { isUnassignedLabel } from '../../render/colors';
 import { copyRows } from '../../data/packed';
 import type { AttributeColumn, Dataset } from '../../state/types';
@@ -48,7 +49,7 @@ export function maneuverOptions(ds: Dataset): { opt: ManeuverOptions; shooter: R
       upm: unitsPerMetreOf(ds),
       events: { kill: ev('kill'), death: ev('death'), destroyed: ev('destroyed'), crash: ev('crash'), fire: ev('fire'), launch: ev('launch'), hit: ev('hit'), capture: ev('capture') },
       shooterMap: shooter?.map,
-      ...(d.any ? { dead: { start: d.start, from: d.from, to: d.to } } : {}),
+      ...(d.any ? { dead: { start: d.start, from: d.from, to: d.to, match: d.match, bySession: matchOfSessions(ds) ?? undefined } } : {}),
       sideless: ds.teamLabels.flatMap((l, i) => (isUnassignedLabel(String(l)) ? [i] : [])),
     },
     shooter,

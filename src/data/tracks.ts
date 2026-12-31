@@ -3,6 +3,7 @@ import { keptReader, type RowRead } from './packed';
 import type { Dataset } from '../state/types';
 import { lowerBound, upperBound } from '../render/sampling';
 import { bodyAt, type Bodies } from './bodies';
+import { matchOfRow } from './matchRows';
 import { holdLimit, type Ends } from './despawn';
 import { sessionRowsNow } from './sessionIndex';
 
@@ -415,7 +416,7 @@ export class TrackCursor {
       } else {
         // Past its data: held a few of its own sample intervals where asked (`despawn.ts`), never longer than the lifetime.
         // Somebody who died lies where they fell a while longer (`bodies.ts`).
-        if (t - ta > (ends ? holdLimit(ends, p, staleSeconds) : staleSeconds) && !(bodies && bodyAt(bodies, p, t) > 0)) continue;
+        if (t - ta > (ends ? holdLimit(ends, p, staleSeconds) : staleSeconds) && !(bodies && bodyAt(bodies, p, t, matchOfRow(this.dataset, a)) > 0)) continue;
         x = px[a];
         y = py[a];
         z = pz[a];

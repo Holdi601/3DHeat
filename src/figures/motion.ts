@@ -48,6 +48,7 @@ import { rowReader } from '../data/packed';
 import { HELD_S, heldRows, positionRows, type RowValue } from '../data/positionRows';
 
 export { heldRows, positionRows };
+import { matchOfRow } from '../data/matchRows';
 
 /** Event labels that end a thing: after one it is gone, not out of sight. */
 const END_EVENT = /^(death|dead|died|destroyed|sunk|sinking|crash(ed)?|killed|removed?|despawn(ed)?|deleted?|left|leave|left_?area|disconnect(ed)?|gone|end_of_life|eol|wreck(ed)?|unit_end)$/i;
@@ -673,7 +674,7 @@ export class MotionModel {
     const before = k > this.start[p] && !this.end[k - 1] ? this.times[k] - this.times[k - 1] : NaN;
     // Nothing more of them because they died: the body lies there a while (`data/bodies.ts`).
     this.bodies ??= bodiesSoon(this.d);
-    return Math.max(gapFade(t - this.times[k], before), this.bodies ? bodyAt(this.bodies, p, t) : 0);
+    return Math.max(gapFade(t - this.times[k], before), this.bodies ? bodyAt(this.bodies, p, t, matchOfRow(this.d, this.knots[k])) : 0);
   }
 
   /**

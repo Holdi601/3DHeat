@@ -16,6 +16,7 @@
  */
 
 import { HELD_ITEM_COLUMNS } from '../data/postureColumns';
+import { whoseColumn } from '../data/matchRows';
 import { rowReader, rowsIn } from '../data/packed';
 import type { Dataset } from '../state/types';
 import { modelPackIndexStamp, packItems, type PackItem } from './figurepack';
@@ -113,6 +114,8 @@ interface ItemTable {
   personId: ArrayLike<number> | null;
   /** How many persons (`personLabels`). */
   persons: number;
+  /** Whose each row is, for what goes on from row to row: each person's in each match (`data/matchRows.ts`); absent: the person's. */
+  whose?: () => { data: ArrayLike<number> | null; count: number };
 }
 
 /** A table's item column (`HELD_ITEM_COLUMNS`, the first there is), a category column. */
@@ -147,13 +150,16 @@ export function heldItems(d: ItemTable, items: readonly PackItem[]): HeldItems |
   // Per row its unit: an empty cell goes on with the person's last one.
   const persons = Math.max(1, d.persons);
   const unsaid = cats.map((c) => !String(c ?? '').trim());
-  const carry = new Int32Array(persons).fill(-1);
+  const rowsOf = d.whose?.();
+  const whose = rowsOf?.data ?? d.personId;
+  const all = rowsOf?.count ?? persons;
+  const carry = new Int32Array(all).fill(-1);
   const unit = new Int16Array(rows);
   for (let r = 0; r < rows; r++) {
-    const p = d.personId[r];
+    const p = whose[r];
     const c = read(r);
-    if (!unsaid[c] && p < persons) carry[p] = unitOf[c] ?? -1;
-    unit[r] = p < persons ? carry[p] : (unitOf[c] ?? -1);
+    if (!unsaid[c] && p < all) carry[p] = unitOf[c] ?? -1;
+    unit[r] = p < all ? carry[p] : (unitOf[c] ?? -1);
   }
   // The rows each person holds each item in the hands (not put away).
   const nu = Math.max(1, units.length);
@@ -205,7 +211,7 @@ export function heldItemsFor(d: Dataset, game: string | null): HeldItems | null 
   const key = `${modelPackIndexStamp()}:${game}`;
   const hit = cache.get(d);
   if (hit && hit.key === key) return hit.value;
-  const value = heldItems({ attrs: d.attrs, personId: d.personId, persons: d.personLabels.length }, packItems(game));
+  const value = heldItems({ attrs: d.attrs, personId: d.personId, persons: d.personLabels.length, whose: () => whoseColumn(d) }, packItems(game));
   cache.set(d, { key, value });
   return value;
 }

@@ -7,6 +7,7 @@
 import { create } from 'zustand';
 import type { SliceJob } from '../../data/slices';
 import { deathsSteps, deadAt } from '../../data/deaths';
+import { matchOfRow } from '../../data/matchRows';
 import { personRowsSteps } from '../../data/flight';
 import type { RoundInfo } from '../../match/roundInfo';
 import { rowsOf } from '../../state/lineage';
@@ -70,7 +71,7 @@ export function* ghostSteps(d: Dataset, r: Pick<RoundInfo, 'start' | 'end' | 'se
       const row = idx.rows[k];
       if (time[row] > r.end) break;
       if (r.session >= 0 && d.sessionId && d.sessionId[row] !== r.session) continue;
-      if (deadAt(deaths, p, time[row])) {
+      if (deadAt(deaths, p, time[row], matchOfRow(d, row))) {
         // The place of the knock-out is still theirs, what follows is not.
         if (t.length) break;
         continue;

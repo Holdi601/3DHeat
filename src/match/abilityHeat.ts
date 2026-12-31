@@ -11,6 +11,7 @@ import { columnsPending } from '../data/columnWant';
 import { sliceBudget } from '../data/slices';
 import { dataToWorld } from '../render/pose';
 import { deriveFrom } from '../state/lineage';
+import { matchIdsOf } from '../data/matchRows';
 import type { Dataset } from '../state/types';
 import { ABILITY_COLUMNS } from './abilityColumns';
 import { SHOWN_KINDS } from './abilityShown';
@@ -48,7 +49,8 @@ export function castsOf(d: Dataset): Cast[] {
     const a = col(name);
     return a?.categories ? (r: number) => (a.categories![cell(a, r)] ?? '').trim() : null;
   };
-  // Damage by hero and ability, in the rows' own order: by time.
+  // Damage by hero, ability and match (loaded together they run on one clock), in the rows' own order: by time.
+  const matchAt = matchIdsOf(d).at;
   const damage = new Map<string, { time: number; hero: boolean }[]>();
   const event = col('event');
   const damageId = event?.categories?.indexOf('damage') ?? -1;
@@ -58,7 +60,7 @@ export function castsOf(d: Dataset): Cast[] {
     const ev = rowReader(event!);
     for (let r = 0; r < d.count; r++) {
       if (ev(r) !== damageId) continue;
-      const key = `${d.personId[r]}|${text(r)}`;
+      const key = `${matchAt(r)}|${d.personId[r]}|${text(r)}`;
       const list = damage.get(key);
       const hit = { time: d.time[r], hero: other(r).startsWith('hero_') };
       if (list) list.push(hit);
@@ -69,7 +71,7 @@ export function castsOf(d: Dataset): Cast[] {
   const out = uses.map((u): Cast => {
     let hit: Hit = u.target ? (u.target.startsWith('hero_') ? 'hero' : 'unit') : 'none';
     if (hit !== 'hero')
-      for (const x of damage.get(`${u.person}|${u.ability}`) ?? []) {
+      for (const x of damage.get(`${matchAt(u.row)}|${u.person}|${u.ability}`) ?? []) {
         if (x.time < u.time - SLACK_S) continue;
         if (x.time > u.time + HIT_S) break;
         if (x.hero) {
