@@ -84,6 +84,20 @@ function detectVram(): { bytes: number | null; source: string } {
   return vramCache;
 }
 
+/**
+ * React's development build compares the props of every component of a render for the browser's performance tab. A
+ * data set in the props has each packed column's whole array made for it (566 MB and a frame of half a second at
+ * 4.5 million rows), which no user's build does. Off therefore on the development server, where frame times and memory are
+ * measured too; `HEAT3D_REACT_TRACKS=1` keeps it. React looks for `console.timeStamp` once, as it loads.
+ */
+function noReactTracks(): Plugin {
+  return {
+    name: 'heat3d-no-react-tracks',
+    apply: () => !process.env.HEAT3D_REACT_TRACKS,
+    transformIndexHtml: { order: 'pre', handler: (_html, ctx) => (ctx.server ? [{ tag: 'script', children: 'console.timeStamp = undefined;', injectTo: 'head-prepend' }] : []) },
+  };
+}
+
 /** Where the page asks how much memory the machine actually has. */
 export const HOST_MEMORY_ROUTE = '/__host/memory';
 
@@ -1284,7 +1298,7 @@ function buildVersion(): string {
 
 export default defineConfig({
   define: { __HEAT3D_VERSION__: JSON.stringify(buildVersion()) },
-  plugins: [react(), commandIndex(), usageStats(), hostMemory(), selfUpdate(), figurePack(), modelPack(), unitCatalogs(), catalogFacts(), localRanges(), levelLayouts(), catalogFolder(), campaignFiles()],
+  plugins: [react(), noReactTracks(), commandIndex(), usageStats(), hostMemory(), selfUpdate(), figurePack(), modelPack(), unitCatalogs(), catalogFacts(), localRanges(), levelLayouts(), catalogFolder(), campaignFiles()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
