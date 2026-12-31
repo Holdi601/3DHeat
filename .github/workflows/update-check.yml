@@ -1,0 +1,69 @@
+# The update from a published 3DHeat to the one in the draft release, on a fresh Windows (tools/check-app-update.mjs).
+# Nothing is published for it: github.com is played on the runner itself.
+#   signed = false: a key made for the run signs the new installer (before the draft is signed)
+#   signed = true:  the draft's own latest.json and signatures, the last check before publishing
+# `run` takes the installer from a run of the release workflow instead of the draft.
+name: update-check
+
+on:
+  workflow_dispatch:
+    inputs:
+      from: { description: 'Published version to update from', default: '0.2.0' }
+      to: { description: 'Draft version to update to', default: '0.3.0' }
+      signed: { description: 'Use the draft''s real signatures', type: boolean, default: false }
+      run: { description: 'Release workflow run to take the installer from (empty: the draft)', default: '' }
+  push:
+    branches: ['release-check/**']
+
+permissions:
+  contents: write # a draft release is only visible with it; nothing is written
+  actions: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FROM: ${{ inputs.from || '0.2.0' }}
+      TO: ${{ inputs.to || '0.3.0' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - working-directory: native
+        run: npm ci
+      - name: Made-up matches and levels, by the old version's tools and by the new ones
+        run: |
+          git worktree add -q old-tree "v$FROM"
+          node old-tree/tools/demo-data.mjs data/old
+          node tools/demo-data.mjs data/new
+          node tools/make-town-level.mjs --out=data/new/town.glb
+      - name: The installers
+        run: |
+          mkdir -p files
+          gh release download "v$FROM" -D files -p "*_${FROM}_x64-setup.exe"
+          if [ -n "${{ inputs.run }}" ]; then
+            gh run download "${{ inputs.run }}" -n release-windows -D files/new && mv files/new/*_"$TO"_x64-setup.exe files/
+          else
+            gh release download "v$TO" -D files -p "*_${TO}_x64-setup.exe" -p latest.json || gh release download "v$TO" -D files -p "*_${TO}_x64-setup.exe"
+          fi
+          ls -l files
+      - name: The update, then the new version on its own
+        run: |
+          signed=""
+          if [ "${{ inputs.signed }}" = true ]; then signed="--latest files/latest.json"; fi
+          node tools/check-app-update.mjs --old "files/3DHeat_${FROM}_x64-setup.exe" --new "files/3DHeat_${TO}_x64-setup.exe" --data data --out result --notes ".github/release-notes/$TO.md" $signed
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: update-check
+          path: result

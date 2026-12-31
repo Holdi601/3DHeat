@@ -23,7 +23,7 @@
  *     look, once tilted at street level with 3D buildings at High detail.
  * Screenshots go to outDir (default H:/temp/globe) for a human look.
  *
- * Hold E:/projects/3DHeat-Data/work/gpu-bench.lock while it runs (agent rules).
+ * Nothing else should use the graphics card while it runs.
  */
 import { chromium } from './browser-guard.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';

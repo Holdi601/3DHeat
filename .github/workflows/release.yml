@@ -29,9 +29,12 @@ concurrency:
 jobs:
   version:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write # a draft is only visible with it; nothing is written here
     outputs:
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
+      build: ${{ steps.public.outputs.build }}
     steps:
       - uses: actions/checkout@v7
       - id: v
@@ -46,9 +49,22 @@ jobs:
           [ "$v" = "$cargo" ] || { echo "::error::release $v but native/Cargo.toml says $cargo"; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "tag=v$v" >> "$GITHUB_OUTPUT"
+      # Publishing the draft makes its tag, and the tag starts this workflow: there is nothing left to build then.
+      - id: public
+        name: Is it public already?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh release view "${{ steps.v.outputs.tag }}" --json isDraft -q .isDraft 2>/dev/null)" = false ]; then
+            echo "::notice::${{ steps.v.outputs.tag }} is public already; nothing is built"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
 
   windows:
     needs: version
+    if: needs.version.outputs.build == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -102,6 +118,7 @@ jobs:
 
   linux:
     needs: version
+    if: needs.version.outputs.build == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
@@ -148,6 +165,7 @@ jobs:
 
   server-arm64:
     needs: version
+    if: needs.version.outputs.build == 'true'
     runs-on: ubuntu-22.04-arm
     steps:
       - uses: actions/checkout@v7
@@ -175,6 +193,7 @@ jobs:
 
   docker:
     needs: version
+    if: needs.version.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -231,12 +250,11 @@ jobs:
       - name: Notes
         run: |
           v=${{ needs.version.outputs.version }}
+          # The first four lines are what the app shows in its update notice (src/appHost.ts, notesExcerpt).
           {
-            echo "3DHeat $v: the native app and the headless server."
+            if [ -f ".github/release-notes/$v.md" ]; then cat ".github/release-notes/$v.md"; else awk -v v="$v" '/^## /{p = index($0, v) > 0; next} p' CHANGELOG.md; fi
             echo
-            awk -v v="$v" '/^## /{p = index($0, v) > 0; next} p' CHANGELOG.md | head -60
-            echo
-            echo "Unsigned build of commit ${GITHUB_SHA}. The updater signatures and latest.json are added by the maintainer before release; the container images (amd64, arm64) are workflow artifacts of run ${GITHUB_RUN_ID}, not in any registry."
+            echo "The app and the headless server for Windows and Linux, built from commit ${GITHUB_SHA} (run ${GITHUB_RUN_ID}, which also holds the container images). SHA256SUMS lists every file."
           } > notes.md
           cat notes.md
       - name: Draft release (never published here)

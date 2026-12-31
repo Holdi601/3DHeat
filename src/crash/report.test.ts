@@ -31,7 +31,7 @@ describe('crash reports: scrubbing', () => {
       ['file:///C:/x/y.json', '<path>'],
       ['fetch https://play.example.org:8443/v1/join?token=abc failed', 'fetch <origin>/v1/join failed'],
       ['at f (http://127.0.0.1:5280/assets/index-AbC.js:1:2)', 'at f (<origin>/assets/index-AbC.js:1:2)'],
-      ['peer 192.168.2.14:7443 gone', 'peer <ip> gone'],
+      ['peer 192.168.0.14:7443 gone', 'peer <ip> gone'],
       ['mail jane.doe@example.com', 'mail <email>'],
       ['token=abcdef123456', 'token=<redacted>'],
       ['Bearer abcdefghijklmnopqrstuvwxyz', 'Bearer <redacted>'],
