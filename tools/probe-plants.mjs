@@ -11,6 +11,11 @@
  *                               [--max-p99=20] [--max-frame=50] [--out=DIR] [real.glb ...]
  *
  * Frames are unpaced (no vsync), so a gap is what a frame costs, not the display's 16.7 ms.
+ * --real: the given levels alone, no made ones. After the flights two pictures from fixed places (1.3 and 3 km over the lowest ground,
+ * looking to the horizon), the same in every build: a before/after of the far woods.
+ *
+ * --software: WebGL2 drawn by the processor, the graphics card left alone: for the pictures only.
+ *
  * Hold the GPU lock (agent-rules) while it runs.
  */
 import { chromium, GUARD_ARGS, guardedEnv } from './browser-guard.mjs';
@@ -31,10 +36,10 @@ const MAX_FRAME = Number(opt('max-frame', 50));
 const OUT = resolve(opt('out', 'tools/.shots/plants'));
 mkdirSync(OUT, { recursive: true });
 
-const made = [
+const made = (argv.includes('--real') ? [] : [
   [`plants-${TREES}.glb`, TREES],
   ['plants-none.glb', 0],
-].map(([name, n]) => {
+]).map(([name, n]) => {
   const f = join(OUT, name);
   writeFileSync(f, plantsLevel(n));
   return f;
@@ -78,7 +83,7 @@ if (server) await new Promise((res, rej) => {
 const browser = await chromium.launch({
   headless: true,
   channel: 'msedge',
-  args: ['--enable-unsafe-webgpu', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit', ...GUARD_ARGS],
+  args: ['--enable-unsafe-webgpu', ...(argv.includes('--software') ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist']), '--disable-gpu-vsync', '--disable-frame-rate-limit', ...GUARD_ARGS],
   guardGb: Number(opt('browser-limit-gb', 10)),
 });
 
@@ -160,7 +165,7 @@ try {
                 s.shift();
                 s.sort((x, y) => x - y);
                 const plan = e.renderer?.plants?.planner;
-                done({ frames: s.length, median: +s[s.length >> 1].toFixed(2), p99: +s[Math.floor(s.length * 0.99)].toFixed(2), max: +s[s.length - 1].toFixed(2), drawnTrees: plan?.trees ?? 0, draws: plan?.draws ?? 0 });
+                done({ frames: s.length, median: +s[s.length >> 1].toFixed(2), p99: +s[Math.floor(s.length * 0.99)].toFixed(2), max: +s[s.length - 1].toFixed(2), drawnTrees: plan?.trees ?? 0, triangles: plan?.triangles ?? 0, draws: plan?.draws ?? 0 });
               }
             };
             requestAnimationFrame(tick);
@@ -169,13 +174,23 @@ try {
       );
       await page.screenshot({ path: join(OUT, `${name.replace(/\.glb$/i, '')}-${BACKEND}-${flight}.png`) }).catch(() => {});
     }
+    for (const up of [1300, 3000]) {
+      await page.evaluate(async (h) => {
+        const b = globalThis.__3dheat.useStore.getState().level.bounds;
+        const w = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
+        const [x, y, z] = [(b.minX + b.maxX) / 2 + w * 0.1, b.minY + h, (b.minZ + b.maxZ) / 2 + w * 0.1];
+        globalThis.__3dheat_engine.placeCamera({ x, y, z }, { x: x - 2000, y: y - h * 0.4, z: z - 2000 });
+        await new Promise((res) => setTimeout(res, 1500));
+      }, up);
+      await page.screenshot({ path: join(OUT, `${name.replace(/\.glb$/i, '')}-${BACKEND}-up${up}.png`) }).catch(() => {});
+    }
     const r = { name, ...load, ...flights, errors: [...new Set(errors)].slice(0, 5) };
     results.push(r);
     console.log(`${name} (${load.backend}): ${load.trees.toLocaleString()} trees, ${load.kinds} kinds, loaded in ${load.ms} ms (longest frame meanwhile ${load.loadFrameMax} ms)`);
     for (const [f, x] of Object.entries(flights)) {
       const bad = x.p99 > MAX_P99 || x.max > MAX_FRAME;
       if (bad) failed = true;
-      console.log(`  ${f.padEnd(5)}: median ${x.median} ms, p99 ${x.p99} ms, max ${x.max} ms over ${x.frames} frames; drew ${x.drawnTrees.toLocaleString()} trees in ${x.draws} draws${bad ? '  FAIL' : ''}`);
+      console.log(`  ${f.padEnd(5)}: median ${x.median} ms, p99 ${x.p99} ms, max ${x.max} ms over ${x.frames} frames; drew ${x.drawnTrees.toLocaleString()} trees, ${x.triangles.toLocaleString()} triangles, in ${x.draws} draws${bad ? '  FAIL' : ''}`);
     }
     if (load.trees > 0 && !flights.low.drawnTrees && !flights.orbit.drawnTrees) {
       failed = true;

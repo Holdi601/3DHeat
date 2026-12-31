@@ -33,6 +33,8 @@
  * the plants' then the structures' (`PlantPlan.split`).
  */
 
+import { thinKind } from './plantThin';
+
 /**
  * Floats per tree in the instance buffer: its placement as three rows of an affine matrix, (a00 a01 a02 x),
  * (a10 a11 a12 y), (a20 a21 a22 z): a shape's corner p lands at (row0.xyz . p + x, ...). A tree is turned about +y
@@ -135,6 +137,11 @@ export interface PlantKind {
    * Full draws the finest shape everywhere, so Full stays the level as baked, triangle for triangle.
    */
   madeLods?: boolean;
+  /**
+   * Its last this-many shapes are its last own one thinned out for far away, made by the viewer (`plantThin.ts`);
+   * their distances follow the file's in `lodDistances`.
+   */
+  thinned?: number;
 }
 
 /** The name (`extras.levels`) of a last shape that is the extractor's stand-in, not one of the game's. */
@@ -245,7 +252,18 @@ function placeOrder(trees: Float32Array, count: number, minX: number, minZ: numb
  * kind, `partOfTree` its breakable object (`LevelPlants.treePart`). A counting sort by (kind, patch), then the entries and their boxes: linear in the trees, done once in the
  * model worker.
  */
-export function buildPlants(given: PlantKind[], trees: Float32Array, givenKindOf: Uint16Array, partOfTree?: Uint32Array | null): LevelPlants {
+export function buildPlants(fromFile: PlantKind[], trees: Float32Array, givenKindOf: Uint16Array, partOfTree?: Uint32Array | null): LevelPlants {
+  // A wood's last shape thinned out for far away (`plantThin.ts`), by the size its first trees are placed at.
+  const size = new Float64Array(fromFile.length);
+  const sized = new Uint32Array(fromFile.length);
+  for (let i = 0; i < givenKindOf.length; i++) {
+    const k = givenKindOf[i];
+    if (sized[k] >= 64) continue;
+    const o = i * PLANT_FLOATS;
+    sized[k]++;
+    size[k] += Math.hypot(trees[o], trees[o + 4], trees[o + 8]);
+  }
+  const given = fromFile.map((k, i) => (sized[i] ? thinKind(k, size[i] / sized[i]) : k));
   // The plants' kinds first, then the structures', each in file order: a frame's draws come out in that order.
   const order = given.map((_, i) => i).sort((a, b) => Number(!!given[a].structure) - Number(!!given[b].structure) || a - b);
   const kinds = order.map((i) => given[i]);
@@ -471,11 +489,18 @@ export function plantPixels(proj: ArrayLike<number>, height: number, perspective
  * first whose distance it is within, else the last. `was` is the shape it had: a change needs `LOD_HYSTERESIS` more.
  */
 export function pickShape(k: PlantKind, seen: number, px: number, was: number): number {
-  const last = k.lods.length - 1;
-  if (last <= 0) return 0;
+  const all = k.lods.length - 1;
+  if (all <= 0) return 0;
+  // Its last own shape; the thinned ones behind it go by the distance alone.
+  const last = all - (k.thinned ?? 0);
   const pick = (d: number, p: number): number => {
     const ds = k.lodDistances;
     if (ds && ds.length) {
+      if (last < all && d >= ds[last]) {
+        let i = last + 1;
+        while (i < all && d >= ds[i]) i++;
+        return i;
+      }
       for (let i = 0; i < last && i < ds.length; i++) if (d < ds[i]) return i;
       // Past the game's last distance the game draws its own picture of the thing (a tree's impostor); the
       // extractor's stand-in for it only once the thing is small on screen, its last real shape till then.
@@ -484,7 +509,7 @@ export function pickShape(k: PlantKind, seen: number, px: number, was: number): 
     return p >= PLANT_NEAR_PX ? 0 : 1;
   };
   const now = pick(seen, px);
-  if (was < 0 || was > last || now === was) return now;
+  if (was < 0 || was > all || now === was) return now;
   // Finer than it was: only once well inside; coarser: only once well outside.
   const h = now < was ? 1 + LOD_HYSTERESIS : 1 / (1 + LOD_HYSTERESIS);
   const again = pick(seen * h, px / h);
@@ -642,7 +667,8 @@ export class PlantPlan {
     // Full (Infinity): the game's own distances where the kind has them, as the game draws it; its finest
     // shape where it has none, or where its coarser shapes are the extractor's simplifications.
     if (bias === Infinity) return kind.lodDistances?.length && !kind.madeLods ? pickShape(kind, seen, px, was) : 0;
-    return bias <= 0 ? kind.lods.length - 1 : pickShape(kind, seen / bias, px * bias, was);
+    if (bias <= 0) return Math.max(kind.lods.length - 1 - (kind.thinned ?? 0), pickShape(kind, seen, px, was));
+    return pickShape(kind, seen / bias, px * bias, was);
   }
 
   /**
