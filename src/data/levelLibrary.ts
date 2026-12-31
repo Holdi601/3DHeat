@@ -179,7 +179,14 @@ export async function copyPlants(p: LevelPlants, textured: boolean, buffers: Arr
   };
 }
 
+/**
+ * How long the store's worker stays with nothing to do. It has the last level written still in its memory, and
+ * nothing it does afterwards would make it let go: ended, it holds nothing.
+ */
+const STORE_IDLE_MS = 2000;
+
 let storeWorker: Worker | null = null;
+let storeIdle: ReturnType<typeof setTimeout> | undefined;
 let storeNext = 1;
 const storeWaiting = new Map<number, { resolve: (metas?: unknown[]) => void; reject: (e: Error) => void }>();
 
@@ -191,10 +198,21 @@ function store(): Worker | null {
   } catch {
     return null;
   }
+  const end = () => {
+    storeWorker?.terminate();
+    storeWorker = null;
+  };
+  storeWorker.onerror = (ev) => {
+    end();
+    const lost = [...storeWaiting.values()];
+    storeWaiting.clear();
+    for (const w of lost) w.reject(new Error(ev.message || t('data.levelLibrary.requestFailed')));
+  };
   storeWorker.onmessage = (ev: MessageEvent<{ id: number; error?: string; metas?: unknown[] }>) => {
     const w = storeWaiting.get(ev.data.id);
     if (!w) return;
     storeWaiting.delete(ev.data.id);
+    if (!storeWaiting.size) storeIdle = setTimeout(end, STORE_IDLE_MS);
     if (ev.data.error) w.reject(new Error(ev.data.error));
     else w.resolve(ev.data.metas);
   };
@@ -203,6 +221,7 @@ function store(): Worker | null {
 
 function ask(message: { op: 'put'; record: unknown } | { op: 'list' }, transfer: ArrayBuffer[] = []): Promise<unknown[] | undefined> {
   const w = store()!;
+  clearTimeout(storeIdle);
   const id = storeNext++;
   return new Promise((resolve, reject) => {
     storeWaiting.set(id, { resolve, reject });
@@ -216,9 +235,13 @@ function ask(message: { op: 'put'; record: unknown } | { op: 'list' }, transfer:
  * write run on its thread), else here.
  */
 async function putRecord(record: unknown, transfer: ArrayBuffer[]): Promise<void> {
-  if (!store()) return putLevelRecord(record);
-  await ask({ op: 'put', record }, transfer);
+  if (!store()) await putLevelRecord(record);
+  else await ask({ op: 'put', record }, transfer);
+  listing = null;
 }
+
+/** The list being read, shared by everything on the page that asks for it meanwhile; a level written since begins another. */
+let listing: Promise<StoredLevelMeta[]> | null = null;
 
 function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return openDb().then(
@@ -235,10 +258,17 @@ function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBReque
 
 /** Everything in the library, newest first, without loading any payloads. */
 export async function listLevels(): Promise<StoredLevelMeta[]> {
-  // Read in the worker where there is one: reading the store clones every
-  // level's geometry, which on this thread stalls a frame per large level.
-  const metas = ((store() ? await ask({ op: 'list' }) : await listLevelMetas()) ?? []) as StoredLevelMeta[];
-  return metas.sort((a, b) => b.createdAt - a.createdAt);
+  // Read in the worker where there is one: a level the list does not know yet
+  // is read whole, which on this thread stalls a frame per large level.
+  if (!listing) {
+    const mine = (store() ? ask({ op: 'list' }) : listLevelMetas()).then((metas) => (metas ?? []) as StoredLevelMeta[]);
+    const over = () => {
+      if (listing === mine) listing = null;
+    };
+    mine.then(over, over);
+    listing = mine;
+  }
+  return [...(await listing)].sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export async function saveImageLevel(
@@ -262,6 +292,7 @@ export async function saveImageLevel(
       blob,
     } satisfies StoredLevel),
   );
+  listing = null;
   return id;
 }
 
@@ -456,6 +487,7 @@ export function storedNeedsTurn(m: Pick<StoredLevelMeta, 'name' | 'game' | 'fram
 
 export async function deleteLevel(id: string): Promise<void> {
   await tx('readwrite', (s) => s.delete(id) as unknown as IDBRequest<undefined>);
+  listing = null;
 }
 
 /** Rough storage usage, when the browser will report it. */

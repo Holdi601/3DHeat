@@ -5,7 +5,7 @@
  * A model level is tens to hundreds of megabytes of typed arrays. On the main
  * thread, IndexedDB's structured clone of such a record takes a whole frame or
  * more - writing one (a 6M-triangle map: a 139 ms frame right after loading)
- * and reading the whole store back to list it. Here the buffers to write arrive
+ * and reading one to put it on the list. Here the buffers to write arrive
  * transferred (no copy on the way), and a listing sends back only the small
  * descriptions, never the geometry.
  */
