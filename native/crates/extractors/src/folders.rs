@@ -116,7 +116,7 @@ fn games_of(v: &Value) -> BTreeMap<String, String> {
 }
 
 fn read_games(file: &Path) -> BTreeMap<String, String> {
-    std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).map(|v| games_of(&v)).unwrap_or_default()
+    std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(t.trim_start_matches('\u{feff}')).ok()).map(|v| games_of(&v)).unwrap_or_default()
 }
 
 fn text(p: &Path) -> String {
@@ -309,6 +309,7 @@ mod tests {
         assert_eq!(v, json!({ "levels": "D:/l", "games": { "a": "D:/a", "b": "D:/b" } }));
         // Saved by an editor with a mark at its start: read all the same.
         std::fs::write(&file, "\u{feff}{\"levels\":\"D:/l\",\"games\":{\"b\":\"D:/b\"}}").unwrap();
+        assert_eq!(read_games(&file), BTreeMap::from([("b".to_string(), "D:/b".to_string())]));
         write_games(&file, &set("a", Some("D:/a"))).unwrap();
         assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).unwrap(), v);
         write_games(&file, &set("a", None)).unwrap();
