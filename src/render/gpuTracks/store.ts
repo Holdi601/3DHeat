@@ -74,8 +74,9 @@ import { DROP_KEYS, dropPaths, dropTrack, EVENT_COLUMNS, storeEvents, wingmenOf,
 import { eventsOnPage, hasEvents, type TrackEvents } from './events';
 import { gunWords } from './guns';
 import { packPerson } from './people';
-import { KEY_ABOARD } from './personWord';
-import { ridersSteps, ridesNow } from '../../data/riders';
+import { ridersSteps } from '../../data/riders';
+import { ridesSteps, seatRides, type StoreRides } from './rides';
+import { shapeOf, type Shape } from '../../figures/cabin';
 import { legWord } from '../../figures/meshVertices';
 import { personNow, POSTURE_COLUMNS, postureColumns, trackSteps } from '../../figures/personMotion';
 import { keyAct, LEAN_LEG } from './personWord';
@@ -201,6 +202,8 @@ export interface GpuTrackStore {
    * tracks, in the same buffer; the tracks it is for carry `FLAG_AIM`, a person's (`people.ts`) `FLAG_PERSON`.
    */
   readonly keysAim?: Uint32Array | null;
+  /** Who sits in what (`rides.ts`), behind the tracks and their chunks in `trackData`; absent: nobody. */
+  readonly rides?: StoreRides | null;
   /** The row standing for each track, where keys have no rows of their own (the lean overlay). */
   readonly trackRow?: Int32Array;
   /** Deaths to mark, where the data has them. */
@@ -264,6 +267,10 @@ interface KindModels {
   farPx: number;
   /** Its turrets that name a gun. */
   guns: GunTable | null;
+  /** Where people sit in it (`figures/cabin.ts`); null for a person. */
+  shape: Shape | null;
+  /** A person whose weapon is built into the hands. */
+  armed: boolean;
 }
 
 /** Ids for the meshes the worker built: far above the ones `meshOf` counts up from, so the two never meet. */
@@ -505,7 +512,7 @@ function take(e: MessageEvent<ModelAnswer>): void {
       own.push(mesh);
       return mesh;
     };
-    job.value = m ? { full: adopt(m.full)!, coarse: adopt(m.coarse), far: adopt(m.far), longest: m.longest, air: m.air, farPx: m.farPx ?? 0, guns: m.guns ?? null } : null;
+    job.value = m ? { full: adopt(m.full)!, coarse: adopt(m.coarse), far: adopt(m.far), longest: m.longest, air: m.air, farPx: m.farPx ?? 0, guns: m.guns ?? null, shape: m.shape ?? null, armed: m.armed === true } : null;
     // On their way to the GPU while the tracks are still being built, a slice a frame (`figures/residency.ts`).
     if (job.value) {
       const meshes = [job.value.full, job.value.coarse, job.value.far].filter((x, i, all): x is FigureMesh => !!x && all.indexOf(x) === i);
@@ -703,7 +710,7 @@ export class TrackFigures {
   /** Per mesh, the tracks that may draw with it (the rings' room is the people's, `gpuLayout.ts` `trackRuns`). */
   readonly meshTracks = new Uint32Array(0x10000);
   private readonly meshIndex = new Map<FigureMesh, number>(this.meshes.map((m, i) => [m, i]));
-  private readonly kindMeshes = new Map<string, { full: number; coarse: number; far: number; longest: number; air: boolean; farPx: number; guns: GunTable | null } | null>();
+  private readonly kindMeshes = new Map<string, { full: number; coarse: number; far: number; longest: number; air: boolean; farPx: number; guns: GunTable | null; shape: Shape | null; armed: boolean } | null>();
   private readonly fr = new FigureReplay();
   private readonly knows: boolean;
   /** Kinds given up waiting for (`patienceMs`): their tracks are symbols until the store is built again with them. */
@@ -783,7 +790,7 @@ export class TrackFigures {
         else {
           const full = this.meshFor(v.full);
           const coarse = v.coarse ? this.meshFor(v.coarse) : full;
-          this.kindMeshes.set(kind, { full, coarse, far: v.far ? this.meshFor(v.far) : coarse, longest: v.longest, air: v.air, farPx: v.farPx, guns: v.guns });
+          this.kindMeshes.set(kind, { full, coarse, far: v.far ? this.meshFor(v.far) : coarse, longest: v.longest, air: v.air, farPx: v.farPx, guns: v.guns, shape: v.shape, armed: v.armed });
         }
         return;
       }
@@ -804,7 +811,7 @@ export class TrackFigures {
     const fa = t.far?.();
     yield FRESH;
     const far = fa ? this.meshFor(meshOf(fa)) : coarse;
-    this.kindMeshes.set(kind, { full, coarse, far, longest: Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2], 0.1), air: t.anchor === 'centre', farPx: t.farFromPx ?? 0, guns: gunTable(t) });
+    this.kindMeshes.set(kind, { full, coarse, far, longest: Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2], 0.1), air: t.anchor === 'centre', farPx: t.farFromPx ?? 0, guns: gunTable(t), shape: t.rig ? null : shapeOf(t), armed: t.rig?.armed === true });
   }
 
   /** A kind given up waiting for before, its models here now: `prepare` takes them, `place` draws with them. */
@@ -817,6 +824,17 @@ export class TrackFigures {
     const full = trackData[o8 + 3];
     if (full) for (const m of new Set([full & 0xffff, full >>> 16, trackData[o8 + 6] & 0xffff])) this.meshTracks[m]--;
     this.meshTracks[dartIndex((trackData[o8 + 15] >>> 16) & 15)]--;
+  }
+
+  /** Where people sit in a kind placed or prepared before, null for a person and while it is not here. */
+  shapeOf(kind: string | null): { shape: Shape; cls: string } | null {
+    const shape = kind ? this.kindMeshes.get(kind)?.shape : null;
+    return shape ? { shape, cls: `${CATALOG[kind!]?.cls ?? ''} ${kind}` } : null;
+  }
+
+  /** Whether a person's figure can let go of its weapon. */
+  letsGo(kind: string | null): boolean {
+    return !!kind && this.kindMeshes.get(kind)?.armed !== true;
   }
 
   /** The guns of a kind placed or prepared before (`GunTable`), null where its turrets name none. */
@@ -839,7 +857,7 @@ export class TrackFigures {
         const coarse = c ? this.meshFor(meshOf(c)) : full;
         const fa = t.far?.();
         const far = fa ? this.meshFor(meshOf(fa)) : coarse;
-        km = { full, coarse, far, longest: Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2], 0.1), air: t.anchor === 'centre', farPx: t.farFromPx ?? 0, guns: gunTable(t) };
+        km = { full, coarse, far, longest: Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2], 0.1), air: t.anchor === 'centre', farPx: t.farFromPx ?? 0, guns: gunTable(t), shape: t.rig ? null : shapeOf(t), armed: t.rig?.armed === true };
       } else km = null;
       this.kindMeshes.set(kind, km);
     }
@@ -1032,7 +1050,10 @@ function* fillSteps(d: Dataset, was: GpuTrackStore): SliceJob<GpuTrackStore | nu
   }
   const n = figures.meshes.length;
   if (!l.kinds.size && !l.rebuild) lateKinds.delete(d);
-  return { ...was, trackData: table, meshes: figures.meshes.slice(0, n), meshTracks: figures.meshTracks.slice(0, n), figures };
+  const filled = { ...was, trackData: table, meshes: figures.meshes.slice(0, n), meshTracks: figures.meshTracks.slice(0, n), figures };
+  // The vehicles that came have seats now.
+  yield* seatsOfRides(filled, figures);
+  return filled;
 }
 
 /** Changes when a unit may be drawn as another figure: the packs' index came, or another model was chosen. */
@@ -1468,7 +1489,7 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
   const guns = mounts ? yield* gunWords(mounts, trackOf, tracks) : null;
   const gunsOf = (i: number) => figures.gunsOf(figures.kindAt(keyRow[table[i * TRACK_U32]]));
   if (guns) for (let i = 0; i < extraFrom; i++) if (guns[1 + i] && gunsOf(i)) table[i * TRACK_U32 + 5] |= FLAG_GUNS;
-  const store: GpuTrackStore = {
+  const alone: GpuTrackStore = {
     dataset: d,
     tracks,
     trackData: table,
@@ -1491,11 +1512,28 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
     ...(tracks > extraFrom ? { extraFrom, extraGroup: extraGroup.subarray(0, tracks - extraFrom) } : {}),
     guns,
   };
+  // Who sits in what: where, and in their keys (`rides.ts`).
+  const riding = alone.keysAim ? yield* ridesSteps(d, alone, yield* ridersSteps(d)) : null;
+  let store = alone;
+  if (riding) {
+    const all = new Uint32Array(table.length + riding.words.length);
+    all.set(table);
+    all.set(riding.words, table.length);
+    store = { ...alone, trackData: all, rides: riding.rides, bytes: alone.bytes + riding.words.byteLength };
+    yield* seatsOfRides(store, figures);
+  }
   if (figures.late.size) lateKinds.set(d, { kinds: new Set(figures.late), at: performance.now(), figures, extraKinds, rebuild: false });
   else lateKinds.delete(d);
   const events = whole ? yield* storeEvents(store, drops, mounts, gunsOf, (row) => figures.kindAt(row), placeAt) : null;
   columnsRead(wanted);
   return { ...store, events, bytes: store.bytes + (events?.data.byteLength ?? 0), buildMs: performance.now() - t0 };
+}
+
+/** Where everybody in a vehicle sits, by the figures that are here (`rides.ts`). */
+function* seatsOfRides(s: GpuTrackStore, figures: TrackFigures): SliceJob<void> {
+  if (!s.rides) return;
+  const kind = (i: number) => figures.kindAt(s.keyRow![s.trackData[i * TRACK_U32]]);
+  yield* seatRides(s.trackData, s.rides, (i) => figures.shapeOf(kind(i)), (i) => figures.letsGo(kind(i)));
 }
 
 /** Whether `b` is `a` with other models or colours: everything but the tracks' table and the mesh list is the same arrays. */
@@ -1587,7 +1625,6 @@ function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks
     const weapon = held ?? armCodes(d.attrs);
     const acts = cuffed || surrender || weapon;
     const time = d.time;
-    const riders = yield* ridersSteps(d);
     let since = 0;
     for (const i of people) {
       const o = i * TRACK_U32;
@@ -1604,7 +1641,6 @@ function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks
         tr.at(time[r], NaN, NaN, n);
         const pitch = aim ? (aim.at(r, time[r], now), now.pitch) : NaN;
         out[first + k] = packPerson(n, k > 0 && tr.strides[k] < tr.strides[k - 1], pitch, acts ? keyAct(cuffed, surrender, weapon, r) : 0);
-        if (riders?.byRider.size && ridesNow(riders, d.personId![r], time[r], d.sessionId ? d.sessionId[r] : -1)) out[first + k] = (out[first + k] | KEY_ABOARD) >>> 0;
       }
       trackData[o + 5] = ((trackData[o + 5] | FLAG_PERSON) & ~FLAG_AIM) >>> 0;
     }

@@ -332,12 +332,26 @@ export function seatIn(r: Riders, ride: Ride, t: number): { carrier: number; nth
   return { carrier, nth: placeNo(r, ride) };
 }
 
-/** Whether a person is in a vehicle that has places of its own to be drawn at: its track, or that of the one who drives it. */
-export function ridesNow(r: Riders, person: number, t: number, session = -1): boolean {
-  const ride = rideAt(r, person, t, session);
-  if (!ride?.key) return false;
-  const { carrier } = seatIn(r, ride, t);
-  return carrier >= 0 && carrier !== person;
+/** A ride in stretches by whose rows the vehicle goes (`seatIn`'s carrier: another takes the wheel), in time order; those nobody's rows say the vehicle's places of are left out. */
+export function rideStretches(r: Riders, ride: Ride): { t0: number; t1: number; carrier: number; nth: number }[] {
+  const out: { t0: number; t1: number; carrier: number; nth: number }[] = [];
+  if (!ride.key) return out;
+  const cuts = [ride.t0, ride.t1];
+  if (ride.vehicle < 0)
+    for (const x of r.byKey.get(ride.key) ?? []) {
+      if (x.t0 > ride.t1) break;
+      if (x.moves && x.rider !== ride.rider) for (const t of [x.t0, x.t1]) if (t > ride.t0 && t < ride.t1) cuts.push(t);
+    }
+  cuts.sort((a, b) => a - b);
+  for (let i = 1; i < cuts.length; i++) {
+    if (cuts[i] === cuts[i - 1] && cuts.length > 2) continue;
+    const { carrier, nth } = seatIn(r, ride, (cuts[i - 1] + cuts[i]) / 2);
+    const last = out[out.length - 1];
+    if (carrier < 0 || carrier === ride.rider) continue;
+    if (last && last.carrier === carrier && last.t1 === cuts[i - 1]) last.t1 = cuts[i];
+    else out.push({ t0: cuts[i - 1], t1: cuts[i], carrier, nth });
+  }
+  return out;
 }
 
 /** The key of a vehicle's own track (one a match); '' for one nobody ever rode in, and where a name stands for several vehicles. */

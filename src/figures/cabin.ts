@@ -22,18 +22,24 @@ const CELLS = 80;
 const CELL = 0.1;
 const LONGEST = 40;
 
-const cache = new WeakMap<Template, Tops | null>();
+/** What a figure's seats are found by: its box and its `Tops` (or its triangles, from which they are worked out). */
+export type Shape = Pick<Template, 'min' | 'max' | 'tops'> & Partial<Pick<Template, 'rig' | 'bare' | 'team' | 'fixed'>>;
+
+/** A figure's `Shape` without its triangles, to be kept or sent on. */
+export const shapeOf = (t: Template): Shape => ({ min: [...t.min], max: [...t.max], tops: topsOf(t) });
+
+const cache = new WeakMap<Shape, Tops | null>();
 
 /** A figure's `Tops`; null for a person, a ship, and one whose triangles are not here. */
-export function topsOf(t: Template): Tops | null {
+export function topsOf(t: Shape): Tops | null {
   if (t.tops !== undefined) return t.tops;
-  if (t.rig || t.bare) return null;
+  if (t.rig || t.bare || !t.team || !t.fixed) return null;
   let m = cache.get(t);
-  if (m === undefined) cache.set(t, (m = makeTops(t)));
+  if (m === undefined) cache.set(t, (m = makeTops({ min: t.min, max: t.max, team: t.team, fixed: t.fixed })));
   return m;
 }
 
-function makeTops(t: Template): Tops | null {
+function makeTops(t: Pick<Template, 'min' | 'max' | 'team' | 'fixed'>): Tops | null {
   const long = t.max[0] - t.min[0];
   const wide = t.max[2] - t.min[2];
   if (!(long > 0.3 && wide > 0.1) || Math.max(long, wide) > LONGEST) return null;
@@ -116,7 +122,7 @@ const SEATED = 0.1;
 const HATCH = 0.42;
 
 /** Whether there is a seat at a place: low enough to be no roof, and enclosed: both sides higher, or before and behind it. */
-function openAt(m: Tops, t: Template, s: number, ahead: number, right: number): boolean {
+function openAt(m: Tops, t: Shape, s: number, ahead: number, right: number): boolean {
   if (!(s <= t.min[1] + ROOF * (t.max[1] - t.min[1]))) return false;
   const higher = (dx: number, dz: number) => {
     for (let d = 0.2; d <= REACH; d += m.cell) if (topAt(m, ahead + dx * d, right + dz * d) >= s + SIDE) return true;
@@ -126,13 +132,13 @@ function openAt(m: Tops, t: Template, s: number, ahead: number, right: number): 
 }
 
 /** Nobody is to be seen in one of these, whatever its shape. */
-const closed = (t: Template, cls: string) => ARMOURED.test(cls) || t.max[0] - t.min[0] > DECKED;
+const closed = (t: Shape, cls: string) => ARMOURED.test(cls) || t.max[0] - t.min[0] > DECKED;
 
 /**
  * How high the feet of somebody sitting at `ahead`, `right` of the vehicle's frame are, whose hips are `hip` over
  * them; null: they are inside, not to be seen. `out`: the recording says they look out of the hatch.
  */
-export function seatHeight(t: Template, cls: string, ahead: number, right: number, hip: number, out: boolean): number | null {
+export function seatHeight(t: Shape, cls: string, ahead: number, right: number, hip: number, out: boolean): number | null {
   const m = topsOf(t);
   if (!m) return null;
   const s = topAt(m, ahead, right, 0.12);
@@ -171,7 +177,7 @@ const NO_SEATS: Seats = { cab: 0, open: [] };
 const seats = new WeakMap<Tops, Seats>();
 
 /** A figure's `Seats`: the outer ones first, from the front to the back, then those between them. None open: nobody is to be seen. */
-export function seatsOf(t: Template, cls: string): Seats {
+export function seatsOf(t: Shape, cls: string): Seats {
   if (closed(t, cls)) return NO_SEATS;
   const m = topsOf(t);
   if (!m) return NO_SEATS;
@@ -180,7 +186,7 @@ export function seatsOf(t: Template, cls: string): Seats {
   return l;
 }
 
-function findSeats(t: Template, m: Tops): Seats {
+function findSeats(t: Shape, m: Tops): Seats {
   const mid = (t.max[0] + t.min[0]) / 2;
   if (t.max[2] - t.min[2] < NARROW) return { cab: 0, open: [[mid - 0.1, (t.max[2] + t.min[2]) / 2], [mid - 0.6, (t.max[2] + t.min[2]) / 2]] };
   const side = (t.max[2] + t.min[2]) / 2;

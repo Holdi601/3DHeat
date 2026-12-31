@@ -14,6 +14,7 @@ import { TemplateCache } from './kit';
 import { meshOf, type FigureMesh } from './instances';
 import { gunTable, type GunTable } from './mounts';
 import { sentMesh, type ModelMesh } from './modelMesh';
+import { shapeOf, type Shape } from './cabin';
 
 export interface ModelAsk {
   kind: string;
@@ -27,7 +28,7 @@ export interface ModelRoom {
 export interface ModelAnswer {
   kind: string;
   /** null: the catalogue has no figure for the kind. */
-  models: { full: ModelMesh; coarse: ModelMesh | null; far: ModelMesh | null; longest: number; air: boolean; farPx?: number; guns?: GunTable } | null;
+  models: { full: ModelMesh; coarse: ModelMesh | null; far: ModelMesh | null; longest: number; air: boolean; farPx?: number; guns?: GunTable; shape?: Shape; armed?: boolean } | null;
   /** The kind is a game model that could not be had (after `RETRY_S`), and why: `models` are its stand-in figure's. */
   standIn?: string;
   error?: string;
@@ -106,6 +107,8 @@ self.onmessage = async (e: MessageEvent<ModelAsk | PackInstall | ModelRoom>) => 
         air: t.anchor === 'centre',
         ...(t.farFromPx ? { farPx: t.farFromPx } : {}),
         ...(guns ? { guns } : {}),
+        // Where people sit in it (`cabin.ts`); of a person, whether their weapon is built into the hands.
+        ...(t.rig ? { armed: t.rig.armed } : { shape: shapeOf(t) }),
       },
     });
   } catch (err) {

@@ -27,7 +27,7 @@ import { wreckColour } from '../../figures/wreck';
 import { isGreyed, isShown, visWords } from './visibility';
 import type { SliceJob } from '../../data/slices';
 import { personInstance } from './people';
-import { isAboard } from './personWord';
+import { sitWords, UNSEEN } from './rideWords';
 import { ringLevel, teamTintLevel } from '../../ui/teamTint';
 import { peopleMove } from '../../ui/peopleMove';
 
@@ -228,9 +228,11 @@ export function nearFigures(s: GpuTrackStore, f: NearFrame, limit = 20000): Figu
     if (!isShown(f.visible, i)) continue;
     const flags = s.trackData[i * TRACK_U32 + 5];
     if (f.noWeapons && flags & 4) continue;
-    if (!evaluateTrack(s, i, f.t, f.stale, pose)) continue;
-    if (flags & FLAG_PERSON && s.keysAim && isAboard(s.keysAim[pose.key])) continue;
-    if (f.cut && i !== f.keep && !insideCut(f.cut, pose.x, pose.y, pose.z)) continue;
+    if (!evaluateTrack(s, i, f.t, f.stale, pose, undefined, true, false, f.scale)) continue;
+    // In a vehicle: not to be seen (nor where it is hidden itself), or sitting in it (`rides.ts`).
+    const ride = pose.ride;
+    if (ride && (pose.inside || ride === UNSEEN || !isShown(f.visible, s.trackData[ride] & 0xffffff))) continue;
+    if (f.cut && i !== f.keep && !(ride && (s.trackData[ride] & 0xffffff) === f.keep) && !insideCut(f.cut, pose.x, pose.y, pose.z)) continue;
     const pxSize = persp ? Math.hypot(pose.x - cx, pose.y - cy, pose.z - cz) / f.focalPx : f.orthoPx;
     const trueLen = (L * f.scale) / pxSize;
     if (trueLen < least) continue;
@@ -246,7 +248,8 @@ export function nearFigures(s: GpuTrackStore, f: NearFrame, limit = 20000): Figu
     if (Math.abs(nx) > 1.3 || Math.abs(ny) > 1.3) continue;
     const meshes = s.trackData[i * TRACK_U32 + 3];
     // The model by its size as drawn, after the smallest-figure growth (as the place shader has it).
-    const scale = look.trueSize ? f.scale : Math.max(f.scale, (f.minPixels * pxSize) / f32[i * TRACK_U32 + 4]);
+    if (ride && f.minPixels * pxSize > f32[(s.trackData[ride] & 0xffffff) * TRACK_U32 + 4] * f.scale) continue;
+    const scale = look.trueSize || ride ? f.scale : Math.max(f.scale, (f.minPixels * pxSize) / f32[i * TRACK_U32 + 4]);
     const drawnLen = (L * scale) / pxSize;
     let mesh = meshes & 0xffff;
     if (drawnLen < f.fullPx) mesh = meshes >>> 16;
@@ -289,12 +292,13 @@ export function nearFigures(s: GpuTrackStore, f: NearFrame, limit = 20000): Figu
     if (flags & FLAG_PERSON && s.keysAim) {
       const dA = flags >>> 16;
       const since = out[12] < 0 && dA ? f.t - t0 - ((dA - 1) / 65534) * (b.span[i * 2 + 1] - t0) : NaN;
-      personInstance(s, i, f.t, pose, teamTintLevel(), since, personOut, f.scale / s.units, !peopleMove());
+      if (ride && !(since >= 0)) sitWords(s.trackData[ride], teamTintLevel(), personOut);
+      else personInstance(s, i, f.t, pose, teamTintLevel(), since, personOut, f.scale / s.units, !peopleMove());
       out[11] = personOut[0];
       out[15] = personOut[1];
       out[8] = personOut[2];
       // A living person's ring on the ground in their team's colour, as the place pass and the CPU draw it.
-      if (out[12] >= 0 && s.meshes.length > RING_MESH + 1) {
+      if (!ride && out[12] >= 0 && s.meshes.length > RING_MESH + 1) {
         const ring = runs.add(RING_MESH + ringLevel(teamTintLevel()) - 1);
         ring.set(out);
         ring[8] = pose.u[0];

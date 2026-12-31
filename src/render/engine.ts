@@ -61,6 +61,7 @@ import { InkPointers } from '../marks/ink';
 import { marksTakeUndo, plainLeft, toolTakesPress } from '../marks/press';
 import { poseHeld } from '../marks/hold';
 import { AllTracks } from './gpuTracks/allTracks';
+import { ridersInsideAt } from './gpuTracks/rides';
 import { isOverlay } from '../match/overlay';
 import { effectScopeOf, SCOPE_ALL, SCOPE_NONE, togetherSoon, type Together } from '../match/together';
 import { GPU_TRACKS_FROM, GPU_TRACKS_FROM_OVERLAY, gpuTracksForced } from './gpuTracks/forced';
@@ -3377,10 +3378,17 @@ export class Engine {
     scan.next = i;
   }
 
-  /** The people inside vehicles this frame (`FigureReplay.inside`): by whose box the vehicle is, and the other way; null where the GPU places the units. */
+  /** The people inside vehicles this frame (`FigureReplay.inside`): by whose box the vehicle is, and the other way; null: nobody. */
   ridersInside(): { inside: ReadonlyMap<number, readonly number[]>; insideOf: ReadonlyMap<number, number> } | null {
-    return this.gpuTracksParams || !this.figureReplay.inside.size ? null : this.figureReplay;
+    const g = this.gpuTracksParams;
+    if (!g) return this.figureReplay.inside.size ? this.figureReplay : null;
+    if (!g.store.rides) return null;
+    // Placed by the GPU: from the store's own rides, once a moment.
+    const was = this.gpuInside;
+    if (was?.store !== g.store || was.t !== g.t) this.gpuInside = { store: g.store, t: g.t, ...ridersInsideAt(g.store, g.t) };
+    return this.gpuInside!.inside.size ? this.gpuInside : null;
   }
+  private gpuInside: ({ store: GpuTrackStore; t: number } & ReturnType<typeof ridersInsideAt>) | null = null;
 
   /** Every unit's place on the CPU on the GPU path (`askAllTracks`): until when asked for, and the places. */
   private allTracksUntil = 0;

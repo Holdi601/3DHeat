@@ -376,6 +376,8 @@ export const SIT: readonly (readonly [number, number, number, number, number, nu
   [0.5, 0.52, 0, 1, 0.75, 0.25],
   [0.5, 0.52, 0.04, 0.95, 0.3, 0.12],
 ];
+/** A grown person's leg, metres. */
+export const USUAL_LEG_M = 0.9;
 /** How high the hips are over the feet in a seat, metres of a person `L` long in the leg. */
 export const sitHeight = (seat: SeatCode, L: number): number => SIT[seat][1] * L;
 

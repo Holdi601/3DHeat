@@ -10,8 +10,9 @@
  * velocity (fully above 40 m/s, not below 25), its up axis kept square to it.
  */
 
-import { decodeKey, keyTime, trackFloats, FLAG_AIR, FLAG_ATTITUDE, FLAG_GAPS, FLAG_NOSE, GAP_BIT, TRACK_U32, type GpuTrackStore } from './store';
+import { decodeKey, keyTime, trackFloats, FLAG_AIR, FLAG_ATTITUDE, FLAG_GAPS, FLAG_NOSE, FLAG_PERSON, GAP_BIT, TRACK_U32, type GpuTrackStore } from './store';
 import { gapFade } from '../../data/gaps';
+import { ON_FOOT, RIDE_OPEN, RIDE_TRACKS, rideAtKey, UNSEEN } from './rideWords';
 
 export interface TrackPose {
   x: number;
@@ -29,10 +30,14 @@ export interface TrackPose {
   alpha: number;
   /** Held at a key (its last, or before a gap in its samples): it stands there, whatever `vx`..`vz` say. */
   held: boolean;
+  /** In a vehicle (`rideWords.ts`): where the ride is in `trackData`, `UNSEEN` for one without a place; 0 on foot. The place and the attitude are the vehicle's, at their seat. */
+  ride: number;
+  /** In a vehicle and not to be seen from outside. */
+  inside: boolean;
 }
 
 export function emptyPose(): TrackPose {
-  return { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, f: [1, 0, 0], u: [0, 1, 0], key: -1, alpha: 1, held: false };
+  return { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, f: [1, 0, 0], u: [0, 1, 0], key: -1, alpha: 1, held: false, ride: 0, inside: false };
 }
 
 const s8 = (v: number) => ((v & 0xff) << 24) >> 24;
@@ -125,9 +130,44 @@ function keyAtOrBefore(s: GpuTrackStore, b: number, first: number, last: number,
  * `hint`: a key per track, the one found last time (read first, written back): a playhead moving on finds its key
  * in a step or two instead of a search over the track's keys (`AllTracks`, every unit a frame). `attitude` false:
  * the place and velocity only, `out.f` and `out.u` left as they were. `fogOff`: a unit in a gap is held where last
- * seen, whole (`TeamSettings.fogMode` 'off'), as the shaders do with the fog bit.
+ * seen, whole (`TeamSettings.fogMode` 'off'), as the shaders do with the fog bit. Somebody in a vehicle is where their
+ * seat in it is, one inside a closed one at its middle; `scale`: the figures' (data units a metre at true size).
  */
-export function evaluateTrack(s: GpuTrackStore, i: number, t: number, stale: number, out: TrackPose, hint?: Int32Array, attitude = true, fogOff = false): boolean {
+export function evaluateTrack(s: GpuTrackStore, i: number, t: number, stale: number, out: TrackPose, hint?: Int32Array, attitude = true, fogOff = false, scale = s.units): boolean {
+  out.ride = 0;
+  out.inside = false;
+  const T = s.trackData;
+  const b = i * TRACK_U32;
+  if (s.rides && s.keysAim && T[b + 5] & FLAG_PERSON && T[b + 1] && keyTime(s, b, T[b]) <= t) {
+    const f32 = trackFloats(T);
+    const last = T[b] + T[b + 1] - 1;
+    const k = keyAtOrBefore(s, b, T[b], last, t, hint ? hint[i] : -1);
+    if (hint) hint[i] = k;
+    const g = rideAtKey(T, f32, s.keysAim, k, t);
+    if (g !== ON_FOOT) {
+      out.ride = g;
+      out.inside = g === UNSEEN || !(T[g] & RIDE_OPEN);
+      // The vehicle's own place; where it is not there now, the person's.
+      if (g !== UNSEEN && ownTrack(s, T[g] % RIDE_TRACKS, t, stale, out, hint, true, fogOff)) {
+        out.key = k;
+        if (out.inside) return true;
+        const ahead = f32[g + 1] * scale;
+        const up = f32[g + 2] * scale;
+        const right = f32[g + 3] * scale;
+        const { f, u } = out;
+        out.x += f[0] * ahead + u[0] * up + (f[1] * u[2] - f[2] * u[1]) * right;
+        out.y += f[1] * ahead + u[1] * up + (f[2] * u[0] - f[0] * u[2]) * right;
+        out.z += f[2] * ahead + u[2] * up + (f[0] * u[1] - f[1] * u[0]) * right;
+        return true;
+      }
+      out.inside = true;
+    }
+  }
+  return ownTrack(s, i, t, stale, out, hint, attitude, fogOff);
+}
+
+/** `evaluateTrack` by the track's own keys alone, whoever sits in what. */
+export function ownTrack(s: GpuTrackStore, i: number, t: number, stale: number, out: TrackPose, hint?: Int32Array, attitude = true, fogOff = false): boolean {
   const T = s.trackData;
   const b = i * TRACK_U32;
   const first = T[b];

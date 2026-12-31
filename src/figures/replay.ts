@@ -52,7 +52,7 @@ import { deadAt, deadSince, deathsSoon, type Deaths } from '../data/deaths';
 import { looksOut, rideAt, ridersSoon, seatIn, type Riders } from '../data/riders';
 import { seatHeight, seatsOf } from './cabin';
 import { ridePlace } from './ridePlace';
-import { ACTION, climbArms, climbPhase, gaitWord, itemAway, movingFigure, packRigOf, poseWord, reachBits, SEAT, sitHeight, sitWord, speedQ, stanceWord, WEAPON, type SeatCode, type TeamTint } from './personRig';
+import { ACTION, climbArms, climbPhase, gaitWord, itemAway, movingFigure, packRigOf, poseWord, reachBits, SEAT, sitHeight, sitWord, speedQ, stanceWord, USUAL_LEG_M, WEAPON, type SeatCode, type TeamTint } from './personRig';
 import { heldItemsFor, type HeldItems } from './heldItems';
 import { CLIMB_COLUMNS, ZIPLINE_COLUMNS, CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
 import { climbColumn, CLIMB_S, flagColumn, heldArms, weaponArms, armCodes, armsBetween, armsWithNew, changeAt, shotFrom, ARMS_S, HANDS_UP_S } from './personActions';
@@ -122,8 +122,6 @@ function itemNumber(model: string): number {
   return n;
 }
 const FEET = { feet: 0, turning: 0 };
-/** The leg a person's path is worked out for where only the metres gone are read (`ownClips`). */
-const USUAL_LEG_M = 0.9;
 /** One finished pose: nothing mixed in. */
 const STILL_POSES = { a: 0, b: 0, c: 0, wb: 0, wc: 0 };
 const abilityFacts = (id: string) => factsOf(catalogItem(id));

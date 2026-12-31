@@ -12,7 +12,7 @@ import { showTeamsOf } from './sessionTeams';
 import { positionRows } from './positionRows';
 import { parseOcap } from './ocap';
 import { sliceFrame } from './slices';
-import { aboardAt, looksOut, rideAt, ridersOf, ridersSoon, ridesNow, saysRiders, seatIn, seatOf, vehicleKey, type Ride } from './riders';
+import { aboardAt, looksOut, rideAt, ridersOf, ridersSoon, rideStretches, saysRiders, seatIn, seatOf, vehicleKey, type Ride, type Riders } from './riders';
 
 beforeAll(() => setLanguage('en'));
 
@@ -165,6 +165,8 @@ describe('who sits in what', () => {
 });
 
 describe('for the figures', () => {
+  /** Whether a vehicle with places of its own has them at `t` (of the match `session`). */
+  const ridesNow = (r: Riders, p: number, t: number, session = 0) => (r.byRider.get(p) ?? []).some((x) => x.session === session && rideStretches(r, x).some((y) => y.t0 <= t && t <= y.t1));
   const truck = (rows: Row[]) => made([...rows, ...[0, 1, 2, 3, 4, 5, 6].map((time) => ({ time, who: 'Truck #1', RidingUnit: '', Riding: '' }))].sort((a, b) => a.time - b.time));
   const rides = (who: string, from: number, to: number): Row[] => [0, 1, 2, 3, 4, 5, 6].map((time) => ({ time, who, RidingUnit: time >= from && time <= to ? 'Truck #1' : '', Riding: time >= from && time <= to ? 'Truck' : '' }));
 
@@ -192,6 +194,15 @@ describe('for the figures', () => {
     const d = Object.assign(made(both), { sessionId: Uint32Array.from(both, (_, i) => (i % 3 === 2 ? 1 : 0)), sessionLabels: ['one', 'two'] });
     const r = ridersOf(d)!;
     expect([ridesNow(r, person(d, 'Ann'), 3, 0), ridesNow(r, person(d, 'Ann'), 3, 1)]).toEqual([true, false]);
+  });
+
+  it('goes by who drives, one after the other, and by nobody between them', () => {
+    const at = (time: number, who: string, event: string, entity: number): Row => ({ time, who, event, type: event === 'position' ? 'Soldier' : 'Vehicle', vehicle: event === 'position' ? '' : 'BP_Truck', entity, seat: '' });
+    const r = ridersOf(made([at(0, 'Pat', 'seat', 70), at(1, 'Ann', 'vehicle', 70), at(4, 'Ann', 'position', 10), at(6, 'Bo', 'vehicle', 70), at(9, 'Bo', 'position', 11), at(10, 'Pat', 'position', 12)]))!;
+    const pat = r.byRider.get(0)![0];
+    expect(rideStretches(r, pat)).toEqual([{ t0: 1, t1: 4, carrier: 1, nth: 0 }, { t0: 6, t1: 9, carrier: 2, nth: 0 }]);
+    // Who drives is carried by nobody.
+    expect(rideStretches(r, r.byRider.get(1)![0])).toEqual([]);
   });
 
   it('looks out of the hatch only where the row says so', () => {

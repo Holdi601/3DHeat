@@ -61,6 +61,35 @@ fn gapFade(since : f32, before : f32) -> f32 {
 }
 
 
+fn aboard(w : u32) -> bool { return (w & 130048u) == 130048u; }
+fn aboardPlace(w : u32) -> u32 { return (w & 0x3ffu) | ((w >> 17u) << 10u); }
+fn ownWord(k : u32) -> u32 {
+  let w = tracks[u.x.y + k];
+  if (!aboard(w)) { return w; }
+  let h = aboardPlace(w);
+  if (h == 0u) { return 0u; }
+  return tracks[h];
+}
+// 0 on foot, 1 in a vehicle nobody knows the place of, else where the ride is in tracks.
+fn rideAtKey(k : u32) -> u32 {
+  let w = tracks[u.x.y + k];
+  if (!aboard(w)) { return 0u; }
+  let h = aboardPlace(w);
+  if (h == 0u) { return 1u; }
+  var g = tracks[h + 1u];
+  for (var n = 0u; n < 64u; n = n + 1u) {
+    if ((bitcast<f32>(tracks[g + 4u]) - u.cam.w) - tLo > 0.0) { return 0u; }
+    if ((bitcast<f32>(tracks[g + 5u]) - u.cam.w) - tLo >= 0.0) { return g; }
+    if ((tracks[g] & 2147483648u) == 0u) { return 0u; }
+    g = g + 6u;
+  }
+  return 0u;
+}
+fn sitWords(ride : u32, tint : u32) -> vec3<f32> {
+  let arms = select(0u, 770048u, (ride & 134217728u) != 0u);
+  return vec3<f32>(4096.0, f32(8388608u + tint + 8124u + arms), f32(8517887u + 262144u * ((ride >> 24u) & 7u)));
+}
+
 fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, P : vec3<f32>, V : vec3<f32>, fw : vec3<f32>, longest : f32, units : f32, tint : u32, dead : f32, big : f32, walk : f32) -> vec3<f32> {
   let leg = min(2.0, longest) * 0.52;
   let back = ((wb >> 18u) & 1u) == 1u;
@@ -79,7 +108,7 @@ fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, 
     }
   }
   let la = f32((wa >> 10u) & 127u) / 63.0;
-  let lb = select(f32((wb >> 10u) & 127u) / 63.0, la, (wb & 130048u) == 130048u);
+  let lb = f32((wb >> 10u) & 127u) / 63.0;
   let alive = dead < 0.0;
   var speed = select(walk, walk * (walk - 0.1) / 0.19999999999999998, walk < 0.3);
   speed = select(0.0, speed, alive && walk > 0.1);
@@ -379,6 +408,18 @@ fn writeTrail(tc : vec3<f32>, alpha : f32, W : f32) {
   trailParts = 0u;
 }
 
+// The last key at or before the playhead, of the keys `first` to `last` of the track the spans are set to.
+fn keyBefore(first : u32, last : u32) -> u32 {
+  var lo = first;
+  var hi = last + 1u;
+  loop {
+    if (hi - lo <= 1u) { break; }
+    let mid = (lo + hi) >> 1u;
+    if (timeAt(mid) <= 0.0) { lo = mid; } else { hi = mid; }
+  }
+  return lo;
+}
+
 @compute @workgroup_size(64)
 fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nwg : vec3<u32>) {
   // More than 65535 groups of 64 go in rows of them.
@@ -388,6 +429,8 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   let first = tracks[b];
   let count = tracks[b + 1u];
   let flags = tracks[b + 5u];
+  let meshes = tracks[b + 3u];
+  var placedBy = b;
   // Times are from the playhead.
   let t = 0.0;
   if (count == 0u) { return; }
@@ -401,50 +444,61 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   tLo = bitcast<f32>(u.x.x);
   if (timeAt(first) > t) { return; }
   let last = first + count - 1u;
-  var lo = first;
-  var hi = last + 1u;
-  loop {
-    if (hi - lo <= 1u) { break; }
-    let mid = (lo + hi) >> 1u;
-    if (timeAt(mid) <= t) { lo = mid; } else { hi = mid; }
+  let k = keyBefore(first, last);
+  // Somebody in a vehicle (`rideWords.ts`): placed by the vehicle's keys, at their seat. Not to be seen in a closed one,
+  // nor where the vehicle is hidden.
+  var ride = 0u;
+  if ((flags & 128u) != 0u && u.x.y + k < arrayLength(&tracks)) { ride = rideAtKey(k); }
+  if (ride != 0u) {
+    if (ride == 1u || (tracks[ride] & 1073741824u) == 0u || meshes == 0u) { return; }
+    let v = tracks[ride] & 0xffffffu;
+    if (u.m.y == 0u && ((vis[v >> 5u] >> (v & 31u)) & 1u) == 0u) { return; }
+    placedBy = v * TRACK_U32;
+    spanTrack = placedBy;
+    spanFirst = tracks[placedBy];
+    spanChunks = tracks[placedBy + 7u];
+    if (tracks[placedBy + 1u] == 0u || timeAt(spanFirst) > t) { return; }
   }
-  let k = lo;
-  let A0 = keyAt(k);
+  // The track the place comes from: its own, or the vehicle's.
+  let pFlags = tracks[placedBy + 5u];
+  let pFirst = spanFirst;
+  let pLast = pFirst + tracks[placedBy + 1u] - 1u;
+  var pk = k;
+  if (ride != 0u) { pk = keyBefore(pFirst, pLast); }
+  let A0 = keyAt(pk);
   var P : vec3<f32>;
   var V : vec3<f32>;
   var sP = 0.0;
-  var kb = k;
+  var pkb = pk;
   var K1 = A0;
   // A gap in its samples after this key (`data/gaps.ts`): held there, faded out once its next update is late, then hidden.
-  let gaps = (flags & 16u) != 0u;
-  let inGap = gaps && k < last && gapAfter(k);
+  let gaps = (pFlags & 16u) != 0u;
+  let inGap = gaps && pk < pLast && gapAfter(pk);
   var gapA = 1.0;
   // The fog off (`TeamSettings.fogMode`, bit 1 of u.m.z): held where last seen, whole, until seen again.
   if (inGap && (u.m.z & 2u) == 0u) {
     var before = -1.0;
-    if (k > first && !gapAfter(k - 1u)) { before = A0.w - timeAt(k - 1u); }
+    if (pk > pFirst && !gapAfter(pk - 1u)) { before = A0.w - timeAt(pk - 1u); }
     gapA = gapFade(t - A0.w, before);
     if (gapA <= 0.0) { return; }
   }
-  // Inside a vehicle on show (`personWord.ts` KEY_ABOARD).
-  if ((flags & 128u) != 0u && u.x.y + k < arrayLength(&tracks) && (tracks[u.x.y + k] & 130048u) == 130048u) { return; }
   if (inGap) {
     P = A0.xyz;
-    V = vel(k, first, last, true);
-  } else if (k == last) {
-    let hold = bitcast<f32>(tracks[b + 14u]);
+    V = vel(pk, pFirst, pLast, true);
+  } else if (pk == pLast) {
+    let hold = bitcast<f32>(tracks[placedBy + 14u]);
     if (hold < 1e8 && t - A0.w > select(u.px.w, min(u.px.w, hold - 1.0), hold > 0.5)) { return; }
     P = A0.xyz;
-    V = vel(k, first, last, gaps);
+    V = vel(pk, pFirst, pLast, gaps);
   } else {
-    kb = k + 1u;
-    let A1 = keyAt(k + 1u);
+    pkb = pk + 1u;
+    let A1 = keyAt(pk + 1u);
     K1 = A1;
     let h = A1.w - A0.w;
     let s = clamp((t - A0.w) / h, 0.0, 1.0);
     sP = s;
-    let va = vel(k, first, last, gaps);
-    let vb = vel(k + 1u, first, last, gaps);
+    let va = vel(pk, pFirst, pLast, gaps);
+    let vb = vel(pk + 1u, pFirst, pLast, gaps);
     let C = A1.xyz - A0.xyz;
     let cap = 1.5 * length(C);
     var m0 = length(va) * h;
@@ -471,15 +525,15 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   if (abs(ndc.x) > 1.3 || abs(ndc.y) > 1.3) { return; }
 
   // Outside the cut the unit is not drawn; the part of its trail inside is (`TRAIL_WGSL`).
-  let away = u.ev.w != i + 1u && cutAway(P);
+  let away = u.ev.w != i + 1u && (ride == 0u || u.ev.w != placedBy / TRACK_U32 + 1u) && cutAway(P);
 
   // Forward and up.
   let speed = length(V);
   var f = vec3<f32>(1.0, 0.0, 0.0);
   var up = vec3<f32>(0.0, 1.0, 0.0);
-  if ((flags & 2u) != 0u) {
-    let qa = unpackQ(keysB[k]);
-    var qb = unpackQ(keysB[kb]);
+  if ((pFlags & 2u) != 0u) {
+    let qa = unpackQ(keysB[pk]);
+    var qb = unpackQ(keysB[pkb]);
     var d = dot(qa, qb);
     if (d < 0.0) { qb = -qb; d = -d; }
     var k0 = 1.0 - sP;
@@ -493,7 +547,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     let q = normalize(qa * k0 + qb * k1);
     f = rot(q, vec3<f32>(1.0, 0.0, 0.0));
     up = rot(q, vec3<f32>(0.0, 1.0, 0.0));
-    let w = select(0.0, noseWeight(speed / u.lod.x), (flags & 32u) != 0u);
+    let w = select(0.0, noseWeight(speed / u.lod.x), (pFlags & 32u) != 0u);
     if (w > 0.0) {
       f = turnTowards(f, V / speed, w);
       up = square(f, up);
@@ -502,17 +556,28 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     f = V / speed;
     up = square(f, vec3<f32>(0.0, 1.0, 0.0));
   }
-  if ((flags & 1u) == 0u) {
+  if ((pFlags & 1u) == 0u) {
     let l = length(f.xz);
     if (l > 1e-6) { f = vec3<f32>(f.x / l, 0.0, f.z / l); } else { f = vec3<f32>(1.0, 0.0, 0.0); }
     up = vec3<f32>(0.0, 1.0, 0.0);
   }
 
+  // At their seat in the vehicle's frame; not in one drawn larger than it is to be seen at all.
+  if (ride != 0u) {
+    var vPx = u.px.y;
+    if (u.px.x > 0.0) { vPx = distance(P, u.cam.xyz) / u.px.x; }
+    if (u.px.z * vPx > bitcast<f32>(tracks[placedBy + 4u]) * u.lod.y) { return; }
+    P = P + (f * bitcast<f32>(tracks[ride + 1u]) + up * bitcast<f32>(tracks[ride + 2u]) + cross(f, up) * bitcast<f32>(tracks[ride + 3u])) * u.lod.y;
+    spanTrack = b;
+    spanFirst = first;
+    spanChunks = tracks[b + 7u];
+  }
+  let kb = select(pkb, k, ride != 0u);
+
   // How big on screen at true size, and so how it is drawn (`symbols/lod.ts`): its model, its domain's dart, its glyph or symbol.
   var pxSize = u.px.y;
   if (u.px.x > 0.0) { pxSize = distance(P, u.cam.xyz) / u.px.x; }
   let longest = bitcast<f32>(tracks[b + 4u]);
-  let meshes = tracks[b + 3u];
   let trueLen = longest * u.lod.y / pxSize;
   var word = tracks[b + 15u];
   if (word == 0u) { word = select(393216u, 65537u, (flags & 1u) != 0u); }
@@ -548,7 +613,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   if (look.x > 0.0 && !away) {
     // Full when big as drawn (after the smallest-figure growth), coarse down to a third of that (or the figure's own far threshold), far below (`figures/detail.ts`).
     var scale = u.lod.y;
-    if (look.w < 0.5) { scale = max(u.lod.y, u.px.z * pxSize / longest); }
+    if (look.w < 0.5 && ride == 0u) { scale = max(u.lod.y, u.px.z * pxSize / longest); }
     let drawnLen = longest * scale / pxSize;
     var mesh = meshes & 0xffffu;
     let coarseMesh = meshes >> 16u;
@@ -571,7 +636,12 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
       if (person) {
         // A person: the gait, pose and stance words from the keys either side (`people.ts`).
         let held = select(V, vec3<f32>(0.0), kb == k);
-        let w = personInstance(tracks[u.x.y + k], tracks[u.x.y + kb], A0, K1, sP, P, held, f, longest, u.lod.x, u.m.z >> 2u, deadFor, u.lod.y / u.lod.x, select(pathSpeed(k, first, last, gaps), 0.0, kb == k));
+        // Getting in or out before the next key: as the one key that says it, until then.
+        let own = ownWord(kb);
+        var wa = ownWord(k);
+        if (wa == 0u) { wa = select(own, 2129657856u, own == 0u); }
+        var w = personInstance(wa, select(own, wa, own == 0u), A0, K1, sP, P, held, f, longest, u.lod.x, u.m.z >> 2u, deadFor, u.lod.y / u.lod.x, select(pathSpeed(k, first, last, gaps), 0.0, kb == k));
+        if (ride != 0u && deadFor < 0.0) { w = sitWords(tracks[ride], (u.m.z >> 2u) & 3u); }
         tYaw = w.x;
         gPitch = w.y;
         upx = vec3<f32>(w.z, 1.0, 0.0);
@@ -611,7 +681,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
       inst[o + 3u] = vec4<f32>(team * tsign, gPitch);
       // A living person's ring on the ground in their team's colour, as the CPU draws it (`figures/replay.ts`
       // teamRingMesh): wide with the strong team colour, thin otherwise (`ui/teamTint.ts` ringLevel).
-      if (person && deadFor < 0.0 && 8u < u.n.y) {
+      if (person && ride == 0u && deadFor < 0.0 && 8u < u.n.y) {
         let rm = 7u + select(0u, 1u, ((u.m.z >> 2u) & 3u) == 2u);
         let rs = atomicAdd(&counts[rm], 1u);
         if (rs < runs[rm].y) {
@@ -629,6 +699,8 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
       dart = true;
     }
   }
+  // Who sits in a vehicle is drawn as a figure or not at all, and has no trail of their own.
+  if (ride != 0u) { return; }
   if (dart && !away) {
     // Its domain's dart, from that dart's own run (`symbols/darts.ts`).
     let dm = dartIndex(dom);
