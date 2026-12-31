@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Number teams by map side",
   "heat.teamsList.sidesTitle": "Gives each match's teams the same numbers by the side of the map they start on, so team 1 is the same side in every match of a map: side 1 is the spawn further south (or west, where the spawns lie east and west) along the line the map's spawns lie on. Files that already say each row's side (the mapSide column) are numbered by it. The team the data gave each row stays in the teamRaw column.",
-  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped."
+  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped.",
+  "heat.teamsList.sidesUnknown": "Coinníonn {matches} {count, plural, one {cluiche} other {cluichí}} na foirne mar a uimhriúil iad sna sonraí: níl ach cuid de na rónna lódáilte, gan na cinn ina thosaigh gach foireann, mar sin ní féidir a rá cé ar an taobh cé acu den léarscáil. Lódáil gach ró chun iad a chur in ord.",
+  "heat.teamsList.sidesUnknownTiles": "I {matches} {count, plural, one {cluiche} other {cluichí}} fanann na foirne mar a uimhriúil iad sna sonraí: teastaíonn gach ró chun an taobh ar thosaigh gach foireann air a fháil amach, agus tá rómhór cuimhne saor ar an ríomhaire seo le haghaidh sin."
 }

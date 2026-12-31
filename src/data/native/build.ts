@@ -18,6 +18,7 @@ import { keptColumn, type Form, type Values } from '../packed';
 import { MAX_VALUES } from '../values';
 import { MAX_GROUPS } from '../../render/types';
 import { onDemandOf } from '../columnSource';
+import { cutsStarts } from '../startRows';
 import { deriveHold, derivePlan, derives, deriveSets, type DeriveCat, type DeriveMeta } from '../derivePlan';
 import { detectFormat } from '../sourcePreview';
 import { geoOfHints, parseHints } from '../automap';
@@ -708,6 +709,7 @@ async function datasetOfBuilt(o: Omit<NativeBuildOptions, 'refs'> & { refs: Nati
   if (filtered.files > 0) {
     notes.push(msg('data.ingestFiles.prefiltered', { kept: { int: filtered.kept }, rows: { int: filtered.rows }, groups: { int: filtered.groups }, skipped: { int: filtered.groupsSkipped } }));
   }
+  if (cutsStarts(mapping, stride) || (step > 1 && !built.startsKept)) dataset.startsCut = true;
   if (stride > 1) notes.push(msg('data.ingestFiles.stride', { stride: { int: stride }, ord: { ordinal: stride } }));
   if (failures.length > 0) {
     notes.push(msg('data.ingestFiles.skipped', { count: failures.length }));

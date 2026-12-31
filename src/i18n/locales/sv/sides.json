@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Numrera lag efter kartans sida",
   "heat.teamsList.sidesTitle": "Ger varje matches lag samma nummer beroende på vilken sida av kartan de börjar på, så att lag 1 är samma sida i varje match på en karta: sida 1 är startpunkten längst söderut (eller västerut, om startpunkterna ligger öster och väster) längs linjen där kartans startpunkter finns. Filer som redan säger vilken sida varje rad har (kolumnen mapSide) numreras efter det. Laget som datan gav varje rad finns kvar i kolumnen teamRaw.",
-  "heat.teamsList.sidesDone": "Ordade {sessions} matcher efter kartans sida, {swapped} av dem med bytta lag."
+  "heat.teamsList.sidesDone": "Ordade {sessions} matcher efter kartans sida, {swapped} av dem med bytta lag.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {match keeps} other {matches keep}} the teams as the data numbers them: the rows loaded are only a part, without those where each team started, so its side of the map cannot be told. Load every row to line them up.",
+  "heat.teamsList.sidesUnknownTiles": "In {matches} {count, plural, one {match} other {matches}} the teams stay as the data numbers them: finding the side each team started on needs every row, and this computer has too little free memory for that."
 }

@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Numera le squadre per lato della mappa",
   "heat.teamsList.sidesTitle": "Dà a ogni squadra di una partita lo stesso numero in base al lato della mappa da cui parte, così la squadra 1 è sempre sullo stesso lato in ogni partita di una mappa: il lato 1 è il punto di spawn più a sud (o a ovest, se gli spawn sono a est e ovest) lungo la linea degli spawn. I file che indicano già il lato di ogni riga (colonna mapSide) vengono numerati usando quel dato. La squadra assegnata ai dati originali resta nella colonna teamRaw.",
-  "heat.teamsList.sidesDone": "Allineate {sessions} partite per lato della mappa, {swapped} con le squadre scambiate."
+  "heat.teamsList.sidesDone": "Allineate {sessions} partite per lato della mappa, {swapped} con le squadre scambiate.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {partita mantiene} other {partite mantengono}} le squadre come sono numerate nei dati: le righe caricate sono solo una parte, senza quelle dove ogni squadra è partita, quindi non si può sapere da quale lato della mappa. Carica tutte le righe per sistemarle.",
+  "heat.teamsList.sidesUnknownTiles": "In {matches} {count, plural, one {partita} other {partite}} le squadre restano come sono numerate nei dati: per trovare il lato di partenza di ogni squadra servono tutte le righe, ma questo computer ha troppa poca memoria libera."
 }

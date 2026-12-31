@@ -252,8 +252,11 @@ export function TeamsList() {
       {dataset.teamLabels.length >= 2 && dataset.personId && (
         <Check label={t('heat.teamsList.sides')} checked={sides} onChange={lineUp} title={t('heat.teamsList.sidesTitle')} />
       )}
-      {sides && sideCheck && (
+      {sides && !!sideCheck?.sessions && (
         <div className="hint">{t('heat.teamsList.sidesDone', { swapped: int(sideCheck.swapped), sessions: int(sideCheck.sessions) })}</div>
+      )}
+      {sides && !!sideCheck?.unknown && (
+        <div className="hint" data-testid="sides-unknown">{t('heat.teamsList.sidesUnknown', { count: sideCheck.unknown, matches: int(sideCheck.unknown) })}</div>
       )}
       {indices.length > 1 && <SortControl sort={sort} />}
       <LongList count={order.length} row={(k) => {

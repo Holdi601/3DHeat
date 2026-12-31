@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Numeruj drużyny według strony mapy",
   "heat.teamsList.sidesTitle": "Nadaje każdej drużynie w meczu ten sam numer według strony mapy, na której zaczyna. Dzięki temu drużyna 1 to zawsze ta sama strona w każdym meczu na danej mapie: strona 1 to punkt startowy bardziej na południe (lub zachód, jeśli punkty leżą na osi wschód-zachód) wzdłuż linii punktów startowych. Pliki, które już mają stronę dla każdego wiersza (kolumna mapSide), są numerowane według niej. Drużyna przypisana do wiersza przez dane pozostaje w kolumnie teamRaw.",
-  "heat.teamsList.sidesDone": "Ułożono {sessions} meczów według strony mapy, zamieniono drużyny w {swapped} z nich."
+  "heat.teamsList.sidesDone": "Ułożono {sessions} meczów według strony mapy, zamieniono drużyny w {swapped} z nich.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {mecz zachowuje} few {mecze zachowują} many {meczów zachowuje} other {mecze zachowują}} drużyny tak, jak są ponumerowane w danych: wczytane wiersze to tylko część, bez tych, gdzie każda drużyna zaczynała, więc nie da się powiedzieć, po której stronie mapy była. Wczytaj wszystkie wiersze, aby je dopasować.",
+  "heat.teamsList.sidesUnknownTiles": "W {matches} {count, plural, one {meczu} few {meczach} many {meczach} other {meczach}} drużyny pozostają tak, jak są ponumerowane w danych: znalezienie strony, od której zaczynała każda drużyna, wymaga wszystkich wierszy, a ten komputer ma za mało wolnej pamięci."
 }

@@ -496,6 +496,12 @@ export interface Dataset {
    * left in the files are read there. Absent for every dataset the page built.
    */
   native?: NativeDatasetInfo;
+  /**
+   * These rows may lack those people started from (`data/startRows.ts`): every k-th row was loaded, a filter picked rows
+   * within the matches, or the page's thinned copy had no room for them. Where a team started is then not told from
+   * them (`data/teamSides.ts`), only from what the converter wrote.
+   */
+  startsCut?: boolean;
   /** Where these are a few rows picked out of many (`insights/core`): what is weighed by rows weighs the same. */
   whole?: WholeRows;
 }

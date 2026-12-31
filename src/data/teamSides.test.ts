@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
 import fixture from './fixtures/mapSides.json';
-import { applySideTable, axisOf, personFirstRows, lineUpSides, lineUpSidesSliced, mapKeyOf, shownTeamIndex, sideCheckOf, sideSwaps, sideTableOf, TEAM_RAW, teamMapOf, withTeamSides, type TeamMapSpec } from './teamSides';
+import { applySideTable, axisOf, personFirstRows, lineUpSides, lineUpSidesSliced, mapKeyOf, shownTeamIndex, sideCheckOf, sideSwaps, sideTableOf, sideTableWithCheck, TEAM_RAW, teamMapOf, withTeamSides, type TeamMapSpec } from './teamSides';
 import { replayTeamIndex, teamsBySpawns } from './teamSpawns';
 
 /**
@@ -317,5 +317,151 @@ describe('personFirstRows in time order', () => {
       } as unknown as Dataset;
       expect([...personFirstRows(ds)], `${persons} ${sessions} ${sorted} ${missing}`).toEqual(brute(ds));
     }
+  });
+});
+
+/**
+ * Made-up matches as a big load has them: the same ten players in every match, four rounds each, the teams changing ends
+ * by match and round. Everybody runs across the middle to the other end within a round, so any row but the first ones
+ * may lie on the other side.
+ */
+function runningMatches(count: number, steps = 40): Dataset {
+  const px: number[] = [], pz: number[] = [], team: number[] = [], person: number[] = [], session: number[] = [], round: number[] = [], time: number[] = [];
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let s = 0; s < count; s++) {
+    for (let r = 0; r < 4; r++) {
+      const west = rnd() < 0.5 ? 0 : 1;
+      const pace = Array.from({ length: 10 }, () => 0.6 + rnd());
+      for (let k = 0; k < steps; k++) {
+        for (let p = 0; p < 10; p++) {
+          const from = p % 2 === west ? -1000 : 1000;
+          px.push(from - Math.sign(from) * Math.min(1, (pace[p] * k) / 20) * 2000);
+          pz.push(20 * p);
+          team.push(p % 2);
+          person.push(p);
+          session.push(s);
+          round.push(r + 1);
+          time.push(s * 1000 + r * 100 + k);
+        }
+      }
+    }
+  }
+  const n = px.length;
+  return {
+    count: n,
+    px: Float32Array.from(px),
+    py: new Float32Array(n),
+    pz: Float32Array.from(pz),
+    time: Float32Array.from(time),
+    timeSorted: true,
+    teamId: Uint16Array.from(team),
+    teamLabels: ['alpha', 'beta'],
+    personId: Uint32Array.from(person),
+    personLabels: Array.from({ length: 10 }, (_, p) => `player ${p}`),
+    personTeam: null,
+    personSlot: null,
+    teamSizes: null,
+    sessionId: Uint32Array.from(session),
+    sessionLabels: Array.from({ length: count }, (_, s) => `test_level_2026-01-01_match${s}`),
+    attrs: [{ name: 'round', kind: 'number', data: Float32Array.from(round), min: 1, max: 4 }],
+  } as unknown as Dataset;
+}
+
+/** Some rows of `d`. */
+function rowsOf(d: Dataset, rows: number[]): Dataset {
+  const of = <T extends { [i: number]: number }>(a: T): T => (a as unknown as Float32Array).constructor === Float32Array ? (Float32Array.from(rows, (r) => a[r]) as unknown as T) : a instanceof Uint16Array ? (Uint16Array.from(rows, (r) => a[r]) as unknown as T) : (Uint32Array.from(rows, (r) => a[r]) as unknown as T);
+  return {
+    ...d,
+    count: rows.length,
+    px: of(d.px),
+    py: of(d.py),
+    pz: of(d.pz),
+    time: of(d.time!),
+    teamId: of(d.teamId!),
+    personId: of(d.personId!),
+    sessionId: of(d.sessionId!),
+    attrs: d.attrs.map((a) => ({ ...a, data: of(a.data as Uint32Array) }) as AttributeColumn),
+  };
+}
+
+/** The page's thinned copy as the core makes it (`per_person_rows`): each person's every `step`-th row, and with `starts` the first of each match and round. */
+function thinned(d: Dataset, step: number, starts: boolean): Dataset {
+  const met = new Set<string>();
+  const seen = new Map<number, number>();
+  const rows: number[] = [];
+  for (let r = 0; r < d.count; r++) {
+    const p = d.personId![r];
+    const key = `${p} ${d.sessionId![r]} ${(d.attrs[0].data as Float32Array)[r]}`;
+    if (starts && !met.has(key)) {
+      met.add(key);
+      rows.push(r);
+      continue;
+    }
+    const n = seen.get(p) ?? 0;
+    if (n % step === 0) rows.push(r);
+    seen.set(p, n + 1);
+  }
+  return rowsOf(d, rows);
+}
+
+describe('team sides where the page holds a share of the rows', () => {
+  const d = runningMatches(30);
+  const all = sideSwaps(d, d.teamId!);
+  const differ = (share: Dataset) => sideSwaps(share, share.teamId!).swaps.filter((s, i) => s?.a !== all.swaps[i]!.a).length;
+
+  it('come out the wrong way round from other rows than the first, which is why the core keeps those', () => {
+    expect(all.swaps.every(Boolean)).toBe(true);
+    expect(all.check.rounds).toBe(120);
+    // Every 27th row of each player: a third of the rounds and more would be numbered by the wrong end.
+    expect(differ(thinned(d, 27, false))).toBeGreaterThan(30);
+    for (const step of [2, 7, 27, 91]) expect(differ(thinned(d, step, true))).toBe(0);
+  });
+
+  it('are not told from rows that may lack the first ones: the data’s teams stay, and the matches are counted', () => {
+    const cut = { ...thinned(d, 27, false), startsCut: true };
+    const r = withTeamSides(cut, true)!;
+    expect(r.dataset).toBe(cut);
+    expect(r.check).toMatchObject({ sessions: 0, swapped: 0, unknown: 30 });
+    expect(sideTableWithCheck(cut)).toEqual({ table: null, unknown: 30 });
+    // What the panel reads, the dataset unchanged.
+    expect(lineUpSides(cut)).toBe(cut);
+    expect(sideCheckOf(cut)?.unknown).toBe(30);
+    // Whole rows have nothing unknown to say.
+    expect(all.check.unknown).toBeUndefined();
+    // Teams that name their side need no line-up, so nothing is missing.
+    expect(withTeamSides({ ...cut, teamLabels: ['CT', 'T'] }, true)).toBeNull();
+  });
+
+  it('come from the converter’s columns in such rows, match by match', () => {
+    const share = thinned(d, 27, false);
+    const side = new Float32Array(share.count);
+    const from = new Uint32Array(share.count);
+    const sides = new Map(all.swaps.map((s, i) => [`${all.parts.session[i]} ${all.parts.round![i]}`, s!.a] as const));
+    // The first twenty matches have the converter's sides, the last ten are of an older one.
+    for (let r = 0; r < share.count; r++) {
+      if (share.sessionId![r] >= 20) continue;
+      const a = sides.get(`${share.sessionId![r]} ${(share.attrs[0].data as Float32Array)[r]}`);
+      side[r] = share.teamId![r] === a ? 1 : 2;
+      from[r] = 1;
+    }
+    const cut: Dataset = {
+      ...share,
+      startsCut: true,
+      attrs: [
+        ...share.attrs,
+        { name: 'mapSide', kind: 'number', data: side, min: 0, max: 2 } as unknown as AttributeColumn,
+        { name: 'mapSideFrom', kind: 'category', data: from, categories: ['unknown', 'spawn'], min: 0, max: 1 } as unknown as AttributeColumn,
+      ],
+    };
+    const got = sideSwaps(cut, cut.teamId!);
+    expect(got.check).toMatchObject({ sessions: 20, unknown: 10 });
+    got.swaps.forEach((s, i) => expect(s?.a).toBe(got.parts.session[i] < 20 ? all.swaps[i]!.a : undefined));
+  });
+
+  it('nor a level’s spawn markers', () => {
+    const points = [{ team: 1, x: -1000, z: 100 }, { team: 2, x: 1000, z: 100 }];
+    expect(teamsBySpawns(d, points, 0)).not.toBeNull();
+    expect(teamsBySpawns({ ...d, startsCut: true }, points, 0)).toBeNull();
   });
 });

@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Number teams by map side",
   "heat.teamsList.sidesTitle": "Gives each match's teams the same numbers by the side of the map they start on, so team 1 is the same side in every match of a map: side 1 is the spawn further south (or west, where the spawns lie east and west) along the line the map's spawns lie on. Files that already say each row's side (the mapSide column) are numbered by it. The team the data gave each row stays in the teamRaw column.",
-  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped."
+  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {meci păstrează} other {meciuri păstrează}} echipele așa cum le numerotează datele: rândurile încărcate sunt doar o parte, fără cele în care a început fiecare echipă, deci nu se poate spune pe ce parte a hărții au fost. Încarcă toate rândurile pentru a le alinia.",
+  "heat.teamsList.sidesUnknownTiles": "În {matches} {count, plural, one {meci} other {meciuri}} echipele rămân așa cum le numerotează datele: aflarea părții de pe care a început fiecare echipă necesită toate rândurile, iar acest calculator are prea puțină memorie liberă pentru asta."
 }

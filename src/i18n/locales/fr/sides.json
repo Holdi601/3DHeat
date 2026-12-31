@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Numéroter les équipes par côté de carte",
   "heat.teamsList.sidesTitle": "Donne à chaque équipe d'un match le même numéro selon le côté de la carte où elle commence, donc l'équipe 1 est toujours du même côté dans tous les matchs d'une carte : le côté 1 est le point d'apparition le plus au sud (ou à l'ouest, si les points sont à l'est et à l'ouest) sur la ligne des points d'apparition. Les fichiers qui indiquent déjà le côté de chaque ligne (colonne mapSide) sont numérotés selon cela. L'équipe donnée par les données pour chaque ligne reste dans la colonne teamRaw.",
-  "heat.teamsList.sidesDone": "{sessions} matchs alignés par côté de carte, {swapped} avec leurs équipes inversées."
+  "heat.teamsList.sidesDone": "{sessions} matchs alignés par côté de carte, {swapped} avec leurs équipes inversées.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {match garde} other {matchs gardent}} les équipes comme dans les données : les lignes chargées ne sont qu’une partie, sans celles où chaque équipe a commencé, donc on ne peut pas dire de quel côté de la carte elle est. Chargez toutes les lignes pour les aligner.",
+  "heat.teamsList.sidesUnknownTiles": "Dans {matches} {count, plural, one {match} other {matchs}}, les équipes restent comme dans les données : trouver le côté où chaque équipe a commencé demande toutes les lignes, et cet ordinateur n’a pas assez de mémoire libre pour ça."
 }

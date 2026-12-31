@@ -7,7 +7,7 @@
  * Writes made-up matches with effects planted in them (src/insights/standout.synth.ts) as a CSV, and searches them in
  * the app three times: built by the page (`heat3d.nativeBuild` off), by the core with the page holding every row, and
  * by the core with the page holding a tenth (`heat3d.nativePageRows`). Exits 1 unless the three say the same, the core
- * was asked in the last two only, and a search stopped on its way ends at once. The window is hidden, the app's data
+ * was asked to count in the last only, and a search stopped on its way ends at once. The window is hidden, the app's data
  * is in --out. Windows only (WebView2's DevTools port).
  */
 import { spawn } from 'node:child_process';
@@ -36,9 +36,8 @@ const csv = join(out, 'matches.csv');
   const [weapon, vehicle] = [col('weapon') ?? col('Weapon'), col('vehicle') ?? col('Vehicle')];
   const said = (a, i) => (a ? a.categories[a.data[i]] : '');
   const event = ds.attrs.find((a) => a.categories?.some((c) => /kill/i.test(c)));
-  // The sides are written: worked out from where each match starts, a share of made-up rows says other ones than all.
-  const lines = ['match,time,player,team,x,y,z,event,weapon,vehicle,mapSide,mapSideFrom'];
-  for (let i = 0; i < ds.count; i++) lines.push([`m${ds.sessionId[i]}`, (ds.time[i] % 2000).toFixed(3), `p${ds.personId[i]}`, `t${ds.teamId[i]}`, ds.px[i].toFixed(3), 0, ds.pz[i].toFixed(3), said(event, i), said(weapon, i), said(vehicle, i), ds.teamId[i] + 1, 'declared'].join(','));
+  const lines = ['match,time,player,team,x,y,z,event,weapon,vehicle'];
+  for (let i = 0; i < ds.count; i++) lines.push([`m${ds.sessionId[i]}`, (ds.time[i] % 2000).toFixed(3), `p${ds.personId[i]}`, `t${ds.teamId[i]}`, ds.px[i].toFixed(3), 0, ds.pz[i].toFixed(3), said(event, i), said(weapon, i), said(vehicle, i)].join(','));
   writeFileSync(csv, lines.join('\n'));
 }
 
@@ -87,14 +86,14 @@ try {
   const byPage = await search('off', 0);
   check(byPage.coreSteps === 0 && byPage.report.list.length > 3, `by the page: ${say(byPage)}`);
   const whole = await search('on', 0);
-  check(whole.coreSteps >= 3, `by the core: ${say(whole)}`);
+  check(whole.coreSteps === 0, `built by the core, every row in the page, which counts them itself: ${say(whole)}`);
   const share = await search('on', Math.ceil(ds.count / 10));
   check(share.coreSteps >= 3 && share.pageRows < ds.count / 2 && share.report.rows === ds.count, `by the core, a share in the page: ${say(share)}`);
   const text = (r) => JSON.stringify([r.report.list, r.report.base]);
-  check(text(whole) === text(byPage), 'the core finds what the page finds');
-  check(text(share) === text(byPage), 'and so it does where the page holds a share');
+  check(text(whole) === text(byPage), 'the same findings of the rows the core built');
+  check(text(share) === text(byPage), 'the core finds what the page finds, where the page holds a share');
   if (failed) writeFileSync(join(out, 'reports.json'), JSON.stringify({ byPage, whole, share }, null, 1));
-  const stopped = await search('on', 0, 30);
+  const stopped = await search('on', Math.ceil(ds.count / 10), 30);
   check(stopped.report === 'AbortError' && stopped.ms < 2000, `stopped on its way: ${JSON.stringify(stopped.report).slice(0, 40)} after ${stopped.ms.toFixed(0)} ms`);
 } catch (e) {
   check(false, String(e));

@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Number teams by map side",
   "heat.teamsList.sidesTitle": "Gives each match's teams the same numbers by the side of the map they start on, so team 1 is the same side in every match of a map: side 1 is the spawn further south (or west, where the spawns lie east and west) along the line the map's spawns lie on. Files that already say each row's side (the mapSide column) are numbered by it. The team the data gave each row stays in the teamRaw column.",
-  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped."
+  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {Match hält} other {Matcher halen}} d'Equipen sou wéi d'Donnéeën se nummeréieren: déi geliesene Zeilen sinn nëmmen en Deel, ouni déi wou all Equipe ugefaangen huet, dofir kann hir Säit op der Kaart net gesot ginn. Lued all Zeil fir se unzepassen.",
+  "heat.teamsList.sidesUnknownTiles": "An {matches} {count, plural, one {Match} other {Matcher}} bleiwen d'Equipen sou wéi d'Donnéeën se nummeréieren: fir d'Säit ze fannen wou all Equipe ugefaangen huet, brauch een all Zeilen, an dëse Computer huet ze wéineg fräie Speicher dofir."
 }

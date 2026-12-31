@@ -633,6 +633,9 @@ message DatasetBuilt {
   // Where the viewer's copy was chosen by the keys (`FinishBuild.page_by_keys`): the tolerance its
   // units follow every row within, metres; -1 otherwise.
   double page_tolerance = 31;
+  // A thinned copy (`page_step` over 1) that has the first row of each person in each match and
+  // round: where the teams started is then told from every row (`src/data/teamSides.ts`).
+  bool starts_kept = 32;
 }
 
 // Columns of a built dataset: the viewer's copy of them, or one chunk's rows of

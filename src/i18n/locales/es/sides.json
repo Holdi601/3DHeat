@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Numerar equipos por lado del mapa",
   "heat.teamsList.sidesTitle": "Da a los equipos de cada partida el mismo número según el lado del mapa donde empiezan, así que el equipo 1 es siempre el mismo bando en todas las partidas de un mapa: el lado 1 es el punto de aparición más al sur (o al oeste, si los puntos están al este y oeste) siguiendo la línea de los puntos de aparición. Los archivos que ya dicen el lado de cada fila (columna mapSide) se numeran por eso. El equipo que los datos daban a cada fila se queda en la columna teamRaw.",
-  "heat.teamsList.sidesDone": "Alineadas {sessions} partidas por lado del mapa, {swapped} con sus equipos cambiados."
+  "heat.teamsList.sidesDone": "Alineadas {sessions} partidas por lado del mapa, {swapped} con sus equipos cambiados.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {partida mantiene} other {partidas mantienen}} los equipos como los numera el dato: las filas cargadas son solo una parte, sin aquellas donde cada equipo empezó, así que no se sabe en qué lado del mapa estaban. Carga todas las filas para ordenarlos.",
+  "heat.teamsList.sidesUnknownTiles": "En {matches} {count, plural, one {partida} other {partidas}} los equipos se quedan como los numera el dato: saber en qué lado empezó cada equipo necesita todas las filas, y este ordenador tiene poca memoria libre para eso."
 }

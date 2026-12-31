@@ -273,6 +273,7 @@ export function finishOverlay(out: Dataset, d: Dataset): Dataset {
   out.entitySize = d.entitySize;
   out.metresPerUnit = d.metresPerUnit;
   out.geo = d.geo;
+  if (d.startsCut) out.startsCut = true;
   out.roleColumns = { ...d.roleColumns, session: undefined };
   overlays.add(out);
   // Made from the loaded data: switching to it keeps the camera (render/engine.ts).

@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Number teams by map side",
   "heat.teamsList.sidesTitle": "Gives each match's teams the same numbers by the side of the map they start on, so team 1 is the same side in every match of a map: side 1 is the spawn further south (or west, where the spawns lie east and west) along the line the map's spawns lie on. Files that already say each row's side (the mapSide column) are numbered by it. The team the data gave each row stays in the teamRaw column.",
-  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped."
+  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {матч трымае} few {матчы трымаюць} many {матчаў трымаюць} other {матчаў трымаюць}} каманды так, як іх нумаруюць даныя: загружаны толькі частка радкоў, без тых, дзе кожная каманда пачынала, таму не зразумела, на якім баку карты яны стаялі. Загрузі ўсе радкі, каб усё выраўнаваць.",
+  "heat.teamsList.sidesUnknownTiles": "У {matches} {count, plural, one {матчы} few {матчах} many {матчах} other {матчах}} каманды застаюцца так, як іх нумаруюць даныя: каб знайсці бок, з якога пачала кожная каманда, трэба ўсе радкі, а на гэтым камп'ютары занадта мала свабоднай памяці."
 }

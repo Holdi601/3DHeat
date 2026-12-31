@@ -10,7 +10,7 @@ import { insightsSync } from '../run';
 import { ALL_PLANTS, synthMatches } from '../standout.synth';
 import { SEARCH_WORKERS, withThreads } from '../threads.testkit';
 import type { InsightReport } from '../types';
-import { coreCounts } from './few';
+import { coreCounts, pageHoldsAll } from './few';
 import { messy, type Messy } from './messy.synth';
 import { asNative, serve, SERVE, written } from './serve.testkit';
 
@@ -100,5 +100,17 @@ describe.skipIf(!SERVE)('the search over rows the core holds', () => {
     const vertices = Float32Array.from({ length: 6 * 3000 }, (_, i) => (i % 6 === 1 ? (i * 7) % 5 : i % 6 < 3 ? ((i * 7919) % 90) - 45 : 0));
     const level = { kind: 'model', vertices } as unknown as Level;
     for (const scope of scopes) expect(said((await counted(ds, scope, level)).r)).toEqual(said(insightsSync(ds, scope, level, PICK)));
+  });
+});
+
+describe('who counts a load the core holds', () => {
+  const of = (native: object) => pageHoldsAll({ count: 4, attrs: [], native: { handle: 1, rows: 4, pageStep: 1, chunks: [], shared: false, onDemand: [], ...native } } as unknown as Dataset);
+
+  it('the page where it has every row and column in memory, the core for a share or columns left in the files', () => {
+    expect(pageHoldsAll({ count: 4, attrs: [] } as unknown as Dataset)).toBe(true);
+    expect(of({})).toBe(true);
+    expect(of({ pageStep: 3 })).toBe(false);
+    expect(of({ coreRow: Uint32Array.of(0, 2) })).toBe(false);
+    expect(of({ onDemand: [{ name: 'gear', kind: 'category' }] })).toBe(false);
   });
 });

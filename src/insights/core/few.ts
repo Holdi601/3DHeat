@@ -31,6 +31,12 @@ export function coreCounts(ds: Dataset): boolean {
   return !ds.attrs.some((a) => a.name === TEAM_RAW) || !!teamMapOf(ds);
 }
 
+/** Whether the page has every row the core has, and every column in its memory: none left in the files. */
+export function pageHoldsAll(ds: Dataset): boolean {
+  const n = ds.native;
+  return !n || (n.pageStep <= 1 && !n.coreRow && n.onDemand.length === 0);
+}
+
 const NONE = new Uint8Array(0);
 const ROLES = [
   ['px', '@px'],

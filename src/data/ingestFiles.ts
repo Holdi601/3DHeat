@@ -12,6 +12,7 @@ import { errorMsg, msg, MsgError, say, sayDataset, type Msg } from './msg';
 import { asyncBufferFromFile } from './parquet';
 import { detectFormat } from './sourcePreview';
 import { onDemandOf } from './columnSource';
+import { cutsStarts } from './startRows';
 import { deriveOutcome } from './outcome';
 import type { ColumnMapping, Dataset, GeoReference } from '../state/types';
 
@@ -368,6 +369,7 @@ function finishIngest(
       }),
     );
   }
+  if (cutsStarts(mapping, stride)) dataset.startsCut = true;
   if (stride > 1) said.notes.push(msg('data.ingestFiles.stride', { stride: { int: stride }, ord: { ordinal: stride } }));
   if (failures.length > 0) {
     said.notes.push(msg('data.ingestFiles.skipped', { count: failures.length }));

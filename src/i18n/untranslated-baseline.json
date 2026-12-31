@@ -5805,6 +5805,8 @@
     "heat.teamsList.sides": "be bg bs ca cs el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr tr zh zh-Hant",
     "heat.teamsList.sidesTitle": "be bg bs ca cs el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr tr zh zh-Hant",
     "heat.teamsList.sidesDone": "be bg bs ca cs el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr tr zh zh-Hant",
+    "heat.teamsList.sidesUnknown": "ru sk sl sq sr sv tr uk zh zh-Hant",
+    "heat.teamsList.sidesUnknownTiles": "ru sk sl sq sr sv tr uk zh zh-Hant",
     "spawns.team": "lb",
     "spawns.any": "lb",
     "analysis.ins.kinds.explosion": "ca",

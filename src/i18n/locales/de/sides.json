@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Teams nach Kartenseite nummerieren",
   "heat.teamsList.sidesTitle": "Gibt den Teams jedes Matches dieselben Nummern je nach der Seite der Karte, auf der sie starten, sodass Team 1 in jedem Match einer Karte dieselbe Seite ist: Seite 1 ist der Spawn weiter südlich (oder westlich, wo die Spawns östlich und westlich liegen) entlang der Linie, auf der die Spawns der Karte liegen. Dateien, die bereits die Seite jeder Zeile angeben (die mapSide-Spalte), werden danach nummeriert. Das Team, das die Daten jeder Zeile gegeben haben, bleibt in der teamRaw-Spalte.",
-  "heat.teamsList.sidesDone": "{sessions} Matches nach Kartenseite sortiert, {swapped} davon mit getauschten Teams."
+  "heat.teamsList.sidesDone": "{sessions} Matches nach Kartenseite sortiert, {swapped} davon mit getauschten Teams.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {Match behält} other {Matches behalten}} die Teams so, wie die Daten sie nummerieren: Geladen ist nur ein Teil der Zeilen, ohne die, in denen die Teams starten. Deshalb lässt sich ihre Seite der Karte nicht bestimmen. Mit allen Zeilen geladen werden sie geordnet.",
+  "heat.teamsList.sidesUnknownTiles": "In {matches} {count, plural, one {Match} other {Matches}} bleiben die Teams so, wie die Daten sie nummerieren: Um die Startseite jedes Teams zu finden, braucht es alle Zeilen, und dafür hat dieser Computer zu wenig freien Speicher."
 }

@@ -34,7 +34,7 @@ import { formatCount } from '../../data/synth';
 import { useStore } from '../../state/store';
 import { TIME_UNIT_LABELS, type ColumnMapping, type TimeUnit } from '../../state/types';
 import { Check, Rich, Section, Select } from '../controls';
-import { list, num, t } from '../../i18n';
+import { int, list, num, t } from '../../i18n';
 import { prepareUnits } from '../replay/units';
 import { lineUpSidesSliced } from '../../data/teamSides';
 import { deriveOutcomeSliced } from '../../data/outcome';
@@ -154,6 +154,7 @@ export function SourcePanel() {
   /** The pick is drawn from tiles (too many rows to load, or asked for): the load card stands down. */
   const [tiledPick, setTiledPick] = useState(false);
   const tileHeatOn = useTileHeat((s) => s.on && s.from === 'files');
+  const tileSidesUnknown = useTileHeat((s) => s.sidesUnknown);
   /** Tiles were started for this pick once: not again by themselves after Stop. */
   const autoTiled = useRef(false);
 
@@ -985,6 +986,7 @@ export function SourcePanel() {
           </div>
         )}
         {tiledPick && <div className="hint">{t('heat.sourcePanel.tilesOn')}</div>}
+        {tiledPick && tileSidesUnknown > 0 && <div className="hint">{t('heat.teamsList.sidesUnknownTiles', { count: tileSidesUnknown, matches: int(tileSidesUnknown) })}</div>}
         {mapping && preview && (
           <button className="primary" disabled={!canLoad} onClick={doLoad}>
             {fit?.verdict === 'too-big'

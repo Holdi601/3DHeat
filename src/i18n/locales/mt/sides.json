@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Number teams by map side",
   "heat.teamsList.sidesTitle": "Gives each match's teams the same numbers by the side of the map they start on, so team 1 is the same side in every match of a map: side 1 is the spawn further south (or west, where the spawns lie east and west) along the line the map's spawns lie on. Files that already say each row's side (the mapSide column) are numbered by it. The team the data gave each row stays in the teamRaw column.",
-  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped."
+  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {logħba żżomm} other {logħob iżommu}} it-timijiet kif inqabdu fid-dejta: ir-ringieli mogħbija huma biss parti, mingħajr dawk fejn kull tim beda, allura ma jistgħux jiġu magħrufa n-naħat tagħhom fuq il-mappa. Għabbi kull ringiela biex taqblhom.",
+  "heat.teamsList.sidesUnknownTiles": "F'{matches} {count, plural, one {logħba} other {logħob}} it-timijiet jibqgħu kif inqabdu fid-dejta: biex issib in-naħa li kull tim beda fuqha hemm bżonn kull ringiela, u dan il-kompjuter m'għandux biżżejjed memorja ħielsa għal hekk."
 }

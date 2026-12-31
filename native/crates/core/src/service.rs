@@ -786,6 +786,7 @@ impl Core {
         reply.page_step = ds.page_step as u32;
         reply.page_max_lifetime_gap = page_gap;
         reply.page_tolerance = ds.page_tolerance.unwrap_or(-1.0);
+        reply.starts_kept = ds.starts_kept;
         reply.columns = names;
         reply.timing = Some(v1::Timing {
             read_ms: timing.read_ms,

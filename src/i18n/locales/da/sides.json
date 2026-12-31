@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Nummerér hold efter kortside",
   "heat.teamsList.sidesTitle": "Giver hvert holds hold i en kamp samme nummer ud fra, hvilken side af kortet de starter på. Det betyder, at hold 1 altid er på samme side i alle kampe på et bestemt kort: Side 1 er det spawn-punkt, der ligger længst mod syd (eller vest, hvis spawn-punkterne ligger øst og vest) langs den linje, hvor spawn-punkterne er. Filer, der allerede angiver hver rækkes side (kolonnen mapSide), nummereres efter det. Det hold, som dataene oprindeligt gav til hver række, bliver i kolonnen teamRaw.",
-  "heat.teamsList.sidesDone": "Har sat {sessions} kampe op efter kortside, hvoraf {swapped} har byttet om på holdene."
+  "heat.teamsList.sidesDone": "Har sat {sessions} kampe op efter kortside, hvoraf {swapped} har byttet om på holdene.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {kamp holder} other {kampe holder}} holdene som data nummererer dem: De læste rækker er kun en del uden de rækker hvor hvert hold startede så man ikke kan se hvilken side af kortet de var på. Indlæs alle rækker for at få det til at passe.",
+  "heat.teamsList.sidesUnknownTiles": "I {matches} {count, plural, one {kamp} other {kampe}} bliver holdene som data nummererer dem: For at finde ud af hvilken side hvert hold startede på skal man bruge alle rækker og denne computer har for lidt ledig hukommelse til det."
 }

@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Нумеровать команды по стороне карты",
   "heat.teamsList.sidesTitle": "Присваивает командам каждого матча одинаковые номера в зависимости от стороны карты, на которой они начинают. Так команда 1 всегда будет на одной и той же стороне во всех матчах этой карты: сторона 1 — это спавн южнее (или западнее, если спавны расположены с востока на запад) вдоль линии спавнов. Если в файле уже указана сторона для каждой строки (столбец mapSide), нумерация идёт по ней. Исходная команда из данных сохраняется в столбце teamRaw.",
-  "heat.teamsList.sidesDone": "Выровнены {sessions} матчи по стороне карты, в {swapped} из них команды переставлены."
+  "heat.teamsList.sidesDone": "Выровнены {sessions} матчи по стороне карты, в {swapped} из них команды переставлены.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {match keeps} other {matches keep}} the teams as the data numbers them: the rows loaded are only a part, without those where each team started, so its side of the map cannot be told. Load every row to line them up.",
+  "heat.teamsList.sidesUnknownTiles": "In {matches} {count, plural, one {match} other {matches}} the teams stay as the data numbers them: finding the side each team started on needs every row, and this computer has too little free memory for that."
 }

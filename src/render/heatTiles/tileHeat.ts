@@ -15,6 +15,8 @@
 
 import { create } from 'zustand';
 import { SIDE_LABELS, type SideTable } from '../../data/teamSides';
+import { probeHostMemory } from '../../data/hostMemory';
+import type { ParseBudget } from '../../data/loader';
 import { noteOrigin } from '../../state/dataOrigin';
 import type { ColumnMapping, SplitRule } from '../../state/types';
 import { orderedRange } from './channels';
@@ -56,6 +58,8 @@ export interface TileHeatState {
   groupColumn: string;
   /** The column the drawn pyramid's channels split ('' none). */
   splitColumn: string;
+  /** Matches split by the data's own teams although sides are lined up: their sides could not be told (`pickSides`). */
+  sidesUnknown: number;
 }
 
 /** A column of a pick drawn from tiles, as the split panel offers it. */
@@ -104,6 +108,7 @@ const OFF: TileHeatState = {
   columns: [],
   groupColumn: '',
   splitColumn: '',
+  sidesUnknown: 0,
 };
 
 /** A time window that moves asks the core again at most this often (of where it is by then). */
@@ -254,6 +259,7 @@ function publish(src: HeatTileSource, from: 'files' | 'session'): void {
     columns: was.columns,
     groupColumn: was.groupColumn,
     splitColumn: src.info?.splitColumn ?? '',
+    sidesUnknown: was.sidesUnknown,
   };
   if ((Object.keys(next) as (keyof TileHeatState)[]).some((k) => next[k] !== was[k])) useTileHeat.setState(next);
 }
@@ -488,7 +494,7 @@ export async function startPickTileHeat(
   };
   const spec = split === undefined ? specNow(null) : split;
   // Split by group with the sides lined up (on by default): the line-up from a sample of the rows first.
-  const sides = spec?.group ? await pickSides(files, mapping, preview) : null;
+  const { table: sides, unknown: sidesUnknown } = spec?.group ? await pickSides(files, mapping, preview) : NO_SIDES;
   const q = await pickQuery(files, mapping, preview, share, spec, sides);
   if (!q) return false;
   const { coreEndpoint } = await import('../../data/native/core');
@@ -500,7 +506,7 @@ export async function startPickTileHeat(
   const pick: Pick = { files, mapping, preview, share, split: spec };
   current.pick = pick;
   const axesNow = tilePlacement(mapping, preview);
-  useTileHeat.setState({ columns: axesNow ? tileColumns(preview, axesNow.x, axesNow.y) : [], groupColumn: mapping.teamId ?? '' });
+  useTileHeat.setState({ columns: axesNow ? tileColumns(preview, axesNow.x, axesNow.y) : [], groupColumn: mapping.teamId ?? '', sidesUnknown });
   // A height column: the cloud from the core's octree of every row too, built once the heat is shown as a cloud.
   if (q.query.z && q.sv !== undefined && 'setHeatBricks' in engine) {
     const [{ startBrickCloud }, { heatBrickTransport }] = await Promise.all([import('../heatBricks/cloud'), import('../heatBricks/source')]);
@@ -566,33 +572,48 @@ export async function startPickTileHeat(
 /** A change of split rests this long before the core is asked for the pyramid it needs. */
 export const SPLIT_REASK_MS = 400;
 
-/** Rows of a pick read to line its sides up (`pickSides`): the spawns need each person's first rows, not all. */
+/** Rows of a pick read first to line its sides up (`pickSides`); the page keeps twice as many when every row is. */
 export const SIDES_SAMPLE_ROWS = 2e6;
+
+/** Bytes a row of the line-up's few columns takes in the core while it is built and sorted. */
+const SIDES_ROW_BYTES = 90;
+
+const NO_SIDES: { table: SideTable | null; unknown: number } = { table: null, unknown: 0 };
 
 /**
  * The pick's line-up (`data/teamSides.ts`), when this viewer lines sides up and the pick has persons and teams: from
- * every k-th row (about `SIDES_SAMPLE_ROWS`), the columns the spawns need, the round column and a converter's map
- * side columns (`mapSide`, `mapSideFrom`). Null otherwise, or
- * where nothing lines up.
+ * the columns the spawns need, the round column and a converter's map side columns (`mapSide`, `mapSideFrom`). Every
+ * k-th row first (about `SIDES_SAMPLE_ROWS`), which is enough where the converter wrote the sides. Where it did not,
+ * the first rows of everybody are needed: every row is read then, held by the core, if this computer has the memory.
+ * `unknown`: the matches left with the data's own teams because it has not.
  */
-async function pickSides(files: File[], mapping: ColumnMapping, preview: SourcePreview | null): Promise<SideTable | null> {
-  const { teamSidesSaved, sideTableOf, lineUpColumns } = await import('../../data/teamSides');
-  if (!teamSidesSaved() || !mapping.personId || !mapping.teamId || !preview) return null;
+export async function pickSides(files: File[], mapping: ColumnMapping, preview: SourcePreview | null): Promise<{ table: SideTable | null; unknown: number }> {
+  const { teamSidesSaved, sideTableWithCheck, lineUpColumns } = await import('../../data/teamSides');
+  if (!teamSidesSaved() || !mapping.personId || !mapping.teamId || !preview) return NO_SIDES;
   const total = Math.max(1, preview.rowCount) * files.length;
   const stride = Math.max(1, Math.ceil(total / SIDES_SAMPLE_ROWS));
   // The round column and a converter's map side columns: the rows' line-up reads them, so the pyramid's must too.
   const m: ColumnMapping = { ...mapping, ...lineUpColumns(preview.columns, mapping.extraNumeric), onDemand: [], byHand: [] };
-  try {
-    const { loader } = await import('../../data/loader');
-    const ds = await loader.ingest(files, m, preview.columns, 'sides', stride, Math.ceil(total / stride));
+  const [{ loader }, { useStore }] = await Promise.all([import('../../data/loader'), import('../../state/store')]);
+  const read = async (every: number, budget?: ParseBudget) => {
+    const ds = await loader.ingest(files, m, preview.columns, 'sides', every, total, undefined, budget);
     try {
-      return sideTableOf(ds);
+      return sideTableWithCheck(ds);
     } finally {
-      // A sample read for the line-up only: the core's copy goes back now, not with the app.
+      // Read for the line-up only: the core's copy goes back now, not with the app.
       loader.discard?.(ds);
     }
+  };
+  let sampled = NO_SIDES;
+  try {
+    sampled = await read(stride);
+    if (stride === 1 || !sampled.unknown || !(await loader.buildsInCore?.(files, m))) return sampled;
+    const free = (await probeHostMemory(true))?.freeBytes ?? 0;
+    if (total * SIDES_ROW_BYTES > free / 2) return sampled;
+    const { cpu, ram } = useStore.getState().budgets;
+    return await read(1, { threads: cpu, ram, pageRows: 2 * SIDES_SAMPLE_ROWS });
   } catch {
-    return null;
+    return sampled;
   }
 }
 

@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Teams nummeren per kant van de kaart",
   "heat.teamsList.sidesTitle": "Geeft de teams van elke wedstrijd dezelfde nummers op basis van de kant van de kaart waar ze starten, zodat team 1 in elke wedstrijd van een kaart dezelfde kant is: kant 1 is het startpunt dat verder naar het zuiden (of westen, als de startpunten oost en west liggen) ligt langs de lijn van de startpunten. Bestanden die al per rij aangeven aan welke kant ze zitten (de mapSide kolom) worden daarnaar genummerd. Het team dat de data voor elke rij gaf, blijft in de teamRaw kolom staan.",
-  "heat.teamsList.sidesDone": "{sessions} wedstrijden uitgelijnd per kant van de kaart, {swapped} daarvan met verwisselde teams."
+  "heat.teamsList.sidesDone": "{sessions} wedstrijden uitgelijnd per kant van de kaart, {swapped} daarvan met verwisselde teams.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {wedstrijd houdt} other {wedstrijden houden}} de teams zoals in de data staan: er zijn maar een paar rijen geladen, niet die waar elk team begon. Daardoor is niet te zien aan welke kant van de kaart ze zaten. Laad alle rijen om het goed te zetten.",
+  "heat.teamsList.sidesUnknownTiles": "In {matches} {count, plural, one {wedstrijd} other {wedstrijden}} blijven de teams zoals in de data staan: om te zien aan welke kant elk team begon, heb je alle rijen nodig. Deze computer heeft daarvoor niet genoeg geheugen."
 }

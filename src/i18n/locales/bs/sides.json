@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Number teams by map side",
   "heat.teamsList.sidesTitle": "Gives each match's teams the same numbers by the side of the map they start on, so team 1 is the same side in every match of a map: side 1 is the spawn further south (or west, where the spawns lie east and west) along the line the map's spawns lie on. Files that already say each row's side (the mapSide column) are numbered by it. The team the data gave each row stays in the teamRaw column.",
-  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped."
+  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {meč zadržava} few {meča zadržavaju} other {mečeva zadržava}} timove onako kako ih broje podaci: učitani redovi su samo dio, bez onih gdje je svaki tim počeo, pa se ne može reći na kojoj strani mape je bio. Učitaj sve redove da se poravnaju.",
+  "heat.teamsList.sidesUnknownTiles": "U {matches} {count, plural, one {meču} few {meča} other {mečeva}} timovi ostaju onako kako ih broje podaci: pronalaženje strane na kojoj je svaki tim počeo zahtijeva sve redove, a ovaj računar ima premalo slobodne memorije za to."
 }

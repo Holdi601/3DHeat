@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Нумерувати команди за стороною карти",
   "heat.teamsList.sidesTitle": "Дає командам в кожному матчі однакові номери залежно від сторони карти, з якої вони починають. Так команда 1 завжди на тій самій стороні в усіх матчах цієї карти: сторона 1 — це точка спавну далі на південь (або на захід, якщо точки спавну розташовані схід-захід) вздовж лінії, де лежать точки спавну карти. Файли, які вже вказують сторону для кожного рядка (стовпець mapSide), нумеруються за нею. Команда, яку дані дали кожному рядку, залишається у стовпці teamRaw.",
-  "heat.teamsList.sidesDone": "Вирівняно {sessions} матчів за стороною карти, у {swapped} з них команди поміняні місцями."
+  "heat.teamsList.sidesDone": "Вирівняно {sessions} матчів за стороною карти, у {swapped} з них команди поміняні місцями.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {match keeps} other {matches keep}} the teams as the data numbers them: the rows loaded are only a part, without those where each team started, so its side of the map cannot be told. Load every row to line them up.",
+  "heat.teamsList.sidesUnknownTiles": "In {matches} {count, plural, one {match} other {matches}} the teams stay as the data numbers them: finding the side each team started on needs every row, and this computer has too little free memory for that."
 }

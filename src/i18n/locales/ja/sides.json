@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Number teams by map side",
   "heat.teamsList.sidesTitle": "Gives each match's teams the same numbers by the side of the map they start on, so team 1 is the same side in every match of a map: side 1 is the spawn further south (or west, where the spawns lie east and west) along the line the map's spawns lie on. Files that already say each row's side (the mapSide column) are numbered by it. The team the data gave each row stays in the teamRaw column.",
-  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped."
+  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped.",
+  "heat.teamsList.sidesUnknown": "{matches} の {count, plural, one {試合} other {試合}} で、チームはデータにある番号のまま表示されています。読み込んだ行は一部だけで、各チームがどこから始まったかわからないため、地図のどちら側にいるか判断できません。すべての行を読み込むと、正しく並びます。",
+  "heat.teamsList.sidesUnknownTiles": "{matches} の {count, plural, one {試合} other {試合}} で、チームはデータにある番号のまま表示されています。各チームがどの側から始まったか調べるにはすべての行が必要ですが、このパソコンの空きメモリが足りません。"
 }

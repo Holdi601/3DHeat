@@ -33,6 +33,13 @@
  * modes) are lined up separately; without a date, all sessions are one map.
  * Only matches (or rounds) with exactly two teams (groups named 0, none or
  * unknown left aside) are lined up.
+ *
+ * Where the rows here are a share of the data, the sides are still those of
+ * every row: the core keeps each person's first row in each match and round in
+ * the page's thinned copy (`start_rows`, `native/crates/core/src/dataset.rs`).
+ * Rows that may lack them (`Dataset.startsCut`: every k-th row loaded, a filter
+ * within the matches) are lined up by the converter's columns alone; matches
+ * without those keep the data's teams and are counted (`SideCheck.unknown`).
  */
 
 import type { AttributeColumn, Dataset } from '../state/types';
@@ -70,6 +77,11 @@ export interface SideCheck {
   skipped: number;
   /** Rounds lined up one by one (0 where the data has no rounds). */
   rounds: number;
+  /**
+   * Matches with teams whose side cannot be told, in a round at least: the rows here may lack those people started from
+   * (`Dataset.startsCut`), and the converter wrote no side. They keep the data's teams. Absent where there are none.
+   */
+  unknown?: number;
 }
 
 interface SegmentSpawns {
@@ -346,6 +358,7 @@ function* sideSwapsSteps(d: Dataset, team: Uint16Array, labels: readonly string[
   yield;
   const sp = d.personId ? spawns(d, team, labels, parts) : [];
   yield;
+  const cut = !!d.startsCut;
   const byMap = new Map<string, SegmentSpawns[]>();
   for (const s of sp) {
     if (!s || !Number.isFinite(s.ca[0] + s.ca[1] + s.cb[0] + s.cb[1])) continue;
@@ -358,6 +371,7 @@ function* sideSwapsSteps(d: Dataset, team: Uint16Array, labels: readonly string[
   const swaps = sp.map((s, i): PartSides | null => {
     // The converter's sides where it wrote them for this part.
     if (written?.[i]) return written[i];
+    if (cut) return null;
     const axis = s ? axes.get(s.map) : undefined;
     if (!s || !axis) return null;
     const along = (c: [number, number]) => c[0] * axis[0] + c[1] * axis[1];
@@ -368,7 +382,9 @@ function* sideSwapsSteps(d: Dataset, team: Uint16Array, labels: readonly string[
   const sessions = Math.max(1, d.sessionLabels.length);
   const lined = new Uint8Array(sessions);
   const swapped = new Uint8Array(sessions);
+  const unknown = new Uint8Array(sessions);
   swaps.forEach((s, i) => {
+    if (!s && cut && sp[i]) unknown[parts.session[i]] = 1;
     if (!s) return;
     lined[parts.session[i]] = 1;
     if (s.swap) swapped[parts.session[i]] = 1;
@@ -380,6 +396,8 @@ function* sideSwapsSteps(d: Dataset, team: Uint16Array, labels: readonly string[
     skipped: sessions - n,
     rounds: parts.seg ? swaps.filter(Boolean).length : 0,
   };
+  const left = unknown.reduce((a, v) => a + v, 0);
+  if (left) check.unknown = left;
   return { swaps, parts, check };
 }
 
@@ -436,7 +454,8 @@ export function teamMapOf(d: Dataset): TeamMapSpec | undefined {
 /**
  * `d` with each match's (or round's) teams numbered by their side of the map (see the top), the data's own team
  * kept in `teamRaw`: a new dataset (the arrays it changes are new), or null where it has no teams to line up. With
- * `on` false, the dataset with the data's own teams back (null where it has no `teamRaw`).
+ * `on` false, the dataset with the data's own teams back (null where it has no `teamRaw`). Where no side could be told
+ * from the rows here (`SideCheck.unknown`), `d` itself.
  */
 export function withTeamSides(d: Dataset, on: boolean): { dataset: Dataset; check: SideCheck } | null {
   return finish(withTeamSidesSteps(d, on));
@@ -458,7 +477,8 @@ function* withTeamSidesSteps(d: Dataset, on: boolean): Generator<void, { dataset
     };
   }
   const { swaps, parts, check } = yield* sideSwapsSteps(d, raw.team, raw.labels);
-  if (!check.sessions) return null;
+  // Nothing lined up: the dataset as it is, where there is that to say of it.
+  if (!check.sessions) return check.unknown ? { dataset: d, check } : null;
   // The new teams: the two sides, then every team some row keeps (a part not lined up, a third team, nobody's).
   const labels: string[] = [...SIDE_LABELS];
   const kept = new Int32Array(raw.labels.length).fill(-1);
@@ -515,11 +535,16 @@ export interface SideTable {
 }
 
 export function sideTableOf(d: Dataset): SideTable | null {
-  if (!d.teamId || !d.personId) return null;
-  const raw = rawTeams(d);
-  if (!raw) return null;
+  return sideTableWithCheck(d).table;
+}
+
+/** `sideTableOf`, with the matches whose sides these rows cannot tell (`SideCheck.unknown`). */
+export function sideTableWithCheck(d: Dataset): { table: SideTable | null; unknown: number } {
+  const raw = d.teamId && d.personId ? rawTeams(d) : null;
+  if (!raw) return { table: null, unknown: 0 };
   const { swaps, parts, check } = sideSwaps(d, raw.team, raw.labels);
-  if (!check.sessions) return null;
+  const unknown = check.unknown ?? 0;
+  if (!check.sessions) return { table: null, unknown };
   const sides: SideTable['sides'] = [];
   swaps.forEach((s, i) => {
     if (!s) return;
@@ -527,7 +552,7 @@ export function sideTableOf(d: Dataset): SideTable | null {
     const round = parts.round?.[i] ?? '';
     sides.push({ session, round, team: raw.labels[s.a], side: SIDE_LABELS[0] }, { session, round, team: raw.labels[s.b], side: SIDE_LABELS[1] });
   });
-  return { round: parts.column?.name ?? '', roundNumeric: parts.column?.numeric ?? true, sides };
+  return { table: { round: parts.column?.name ?? '', roundNumeric: parts.column?.numeric ?? true, sides }, unknown };
 }
 
 /**
@@ -692,7 +717,7 @@ export function sideCheckOf(d: Dataset | null): SideCheck | undefined {
 /** Datasets `lineUpSidesSliced` lined up ahead of `lineUpSides`. */
 const linedUp = new WeakMap<Dataset, Dataset>();
 
-/** `withTeamSides` on, remembered for `sideCheckOf`; the dataset unchanged where there is nothing to line up. */
+/** `withTeamSides` on, its check kept for `sideCheckOf`; the dataset unchanged where there is nothing to line up. */
 export function lineUpSides(d: Dataset): Dataset {
   const ready = linedUp.get(d);
   if (ready) return ready;

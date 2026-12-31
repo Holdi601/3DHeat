@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Number teams by map side",
   "heat.teamsList.sidesTitle": "Gives each match's teams the same numbers by the side of the map they start on, so team 1 is the same side in every match of a map: side 1 is the spawn further south (or west, where the spawns lie east and west) along the line the map's spawns lie on. Files that already say each row's side (the mapSide column) are numbered by it. The team the data gave each row stays in the teamRaw column.",
-  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped."
+  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {αγώνας κρατάει} other {αγώνες κρατάνε}} τις ομάδες όπως τις αριθμούν τα δεδομένα: οι εγγραφές που φορτώθηκαν είναι μόνο μέρος, χωρίς αυτές όπου ξεκίνησε κάθε ομάδα, οπότε δεν μπορεί να ειπωθεί σε ποια πλευρά του χάρτη βρίσκονται. Φόρτωσε όλες τις εγγραφές για να τακτοποιηθούν.",
+  "heat.teamsList.sidesUnknownTiles": "Σε {matches} {count, plural, one {αγώνα} other {αγώνες}} οι ομάδες μένουν όπως τις αριθμούν τα δεδομένα: η εύρεση της πλευράς όπου ξεκίνησε κάθε ομάδα χρειάζεται όλες τις εγγραφές, αλλά αυτός ο υπολογιστής έχει πολύ little free memory for that."
 }

@@ -343,6 +343,8 @@ pub struct Dataset {
     /// Where the viewer's copy was chosen by the keys (`new_with`): the tolerance its units follow
     /// every row within, metres.
     pub page_tolerance: Option<f64>,
+    /// The viewer's thinned copy has the first row of each person in each match and round (`start_rows`).
+    pub starts_kept: bool,
     columns: RwLock<HashMap<String, Stored>>,
     opened: Arc<Mutex<Opened>>,
     /// What a load reads its later columns from: the files, the spec, where each
@@ -395,18 +397,21 @@ fn per_row(name: &str) -> bool {
 pub const CORE_ROW: &str = "@coreRow";
 
 /// Which rows of the viewer's thinned copy it always keeps (u8, one a page row, 1 where so): the rest are every
-/// `page_step`-th. Absent where it keeps none so (`build::whole_labels`).
+/// `page_step`-th. Absent where it keeps none so (`build::whole_labels`, `start_rows`).
 pub const PAGE_WHOLE: &str = "@pageWhole";
 
 /// Every `step`-th row of each person (its first always), in row order: a thinned copy in which no
 /// unit loses every row, however its rows fall among the others'. And every row `whole` says, which
 /// no count takes part in.
-fn per_person_rows(person: &[u32], persons: usize, step: usize, whole: &impl Fn(usize) -> bool) -> Vec<u32> {
+fn per_person_rows(person: &[u32], persons: usize, step: usize, whole: &impl Fn(usize) -> bool, start: &impl Fn(usize) -> bool) -> (Vec<u32>, Vec<u8>) {
     let mut seen = vec![0u32; persons.max(1)];
     let mut out = Vec::with_capacity(person.len() / step + persons);
+    let mut kept = Vec::with_capacity(out.capacity());
     for (r, &p) in person.iter().enumerate() {
-        if whole(r) {
+        // A start the step keeps anyway is one of its rows; another is kept beside them.
+        if whole(r) || (start(r) && seen.get(p as usize).is_none_or(|&c| c as usize % step != 0)) {
             out.push(r as u32);
+            kept.push(1);
             continue;
         }
         let c = match seen.get_mut(p as usize) {
@@ -415,16 +420,78 @@ fn per_person_rows(person: &[u32], persons: usize, step: usize, whole: &impl Fn(
                 // A row of no known person: every step-th of those.
                 if r % step == 0 {
                     out.push(r as u32);
+                    kept.push(0);
                 }
                 continue;
             }
         };
         if *c as usize % step == 0 {
             out.push(r as u32);
+            kept.push(0);
         }
         *c += 1;
     }
-    out
+    (out, kept)
+}
+
+/// A round number column (`ROUND_COLUMN` in src/data/teamSides.ts: `round`, `roundNumber`, `round_index`, `round-no`...).
+fn is_round_column(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    let Some(rest) = n.strip_prefix("round") else { return false };
+    let said = |s: &str| matches!(s, "num" | "number" | "index" | "no");
+    let mut c = rest.chars();
+    c.next();
+    rest.is_empty() || said(rest) || said(c.as_str())
+}
+
+/// Pairs of a part and a person marked in bits up to this many of them (256 MB), else in a set.
+const PAIR_BITS: u128 = 1 << 31;
+
+/// Where everybody started: the first row of each person in each match, and in each of its rounds where the data has
+/// them (the viewer lines teams up by side from these rows, `spawns` in src/data/teamSides.ts). The viewer's thinned
+/// copy keeps them, so its sides are those of every row. Rows are in time order. Without teams there are no sides; None.
+pub fn start_rows(b: &Built) -> Option<Vec<u32>> {
+    let (Some(person), Some(_)) = (&b.person, &b.team) else { return None };
+    let round = b.attrs.iter().find(|a| is_round_column(&a.name) && a.categories.as_ref().map_or(a.max < 10_000.0, |c| c.len() < 10_000));
+    // The round keys there can be: 0 for a row of no round, else the round and one more (`segmentsSteps`).
+    let (lo, hi) = round.map_or((0, 0), |a| match &a.categories {
+        Some(c) => (0, c.len() as i64),
+        None => (a.min.clamp(-1e15, 0.0).floor() as i64, a.max.max(0.0).ceil() as i64 + 1),
+    });
+    let round_at = |r: usize| -> i64 {
+        let Some(a) = round else { return 0 };
+        let v = view_of(&a.data).f32_at(r) as f64;
+        if v.is_finite() { ((v + 0.5).floor() as i64 + 1).clamp(lo, hi) } else { 0 }
+    };
+    let persons = person.iter().max().map_or(1, |&p| p as usize + 1);
+    // The part each person was in last: the next rows of theirs are mostly of the same one.
+    let mut last: Vec<Option<(u32, i64)>> = vec![None; persons];
+    let sessions = b.session.as_ref().map_or(1, |s| s.iter().max().map_or(1, |&m| m as usize + 1));
+    let rounds = (hi - lo + 1) as u128;
+    let pairs = sessions as u128 * rounds * persons as u128;
+    let mut bits = vec![0u64; if pairs <= PAIR_BITS { (pairs as usize).div_ceil(64) } else { 0 }];
+    let mut set: std::collections::HashSet<(u32, i64, u32)> = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for (r, &p) in person.iter().enumerate() {
+        let part = (b.session.as_ref().map_or(0, |s| s[r]), round_at(r));
+        let was = &mut last[p as usize];
+        if *was == Some(part) {
+            continue;
+        }
+        *was = Some(part);
+        let first = if bits.is_empty() {
+            set.insert((part.0, part.1, p))
+        } else {
+            let i = ((part.0 as u128 * rounds + (part.1 - lo) as u128) * persons as u128 + p as u128) as usize;
+            let had = bits[i / 64] >> (i % 64) & 1;
+            bits[i / 64] |= 1 << (i % 64);
+            had == 0
+        };
+        if first {
+            out.push(r as u32);
+        }
+    }
+    Some(out)
 }
 
 /// How the viewer's copy is chosen by the keys (`Dataset::new_with`): the data units a metre, and the
@@ -485,9 +552,23 @@ impl Dataset {
         // step widened until the copy fits; else every step-th row of all.
         let mut page_index: Option<Vec<u32>> = None;
         let mut page_tolerance: Option<f64> = None;
+        // Where everybody started stays in the copy, for an eighth of its room at most.
+        let starts = if page_step > 1 { start_rows(&b).filter(|s| s.len() <= page_rows / 8) } else { None };
+        let starts_kept = starts.is_some();
+        let mut start_at = vec![0u64; if starts_kept { n.div_ceil(64) } else { 0 }];
+        for &r in starts.iter().flatten() {
+            start_at[r as usize / 64] |= 1 << (r % 64);
+        }
+        let start_count = starts.map_or(0, |s| s.len());
+        let is_start = |r: usize| start_at.get(r / 64).is_some_and(|w| w >> (r % 64) & 1 == 1);
         if page_step > 1 {
             if let (Some(k), Some(p), Some(t)) = (by_keys, &b.person, &b.time) {
-                if let Some((idx, tol)) = key_rows_of(&b, k, p, t, page_rows) {
+                if let Some((mut idx, tol)) = key_rows_of(&b, k, p, t, page_rows - start_count) {
+                    if starts_kept {
+                        let mut keep = start_at.clone();
+                        idx.iter().for_each(|&r| keep[r as usize / 64] |= 1 << (r % 64));
+                        idx = (0..n as u32).filter(|&r| keep[r as usize / 64] >> (r % 64) & 1 == 1).collect();
+                    }
                     page_step = n.div_ceil(idx.len().max(1)).max(2);
                     page_index = Some(idx);
                     page_tolerance = Some(tol);
@@ -499,15 +580,16 @@ impl Dataset {
             if let Some(p) = &b.person {
                 // The events whole, the samples of the units thinned to the room beside them.
                 let whole = build::whole_labels(&b.attrs, page_rows);
-                if let Some((_, _, k)) = &whole {
-                    page_step = (n - k).div_ceil((page_rows - k).max(1)).max(2);
+                let k = whole.as_ref().map_or(0, |w| w.2) + start_count;
+                if k > 0 {
+                    page_step = n.saturating_sub(k).div_ceil(page_rows.saturating_sub(k).max(1)).max(2);
                 }
                 let is_whole = |r: usize| whole.as_ref().is_some_and(|(ids, keep, _)| keep.get(ids[r] as usize).copied().unwrap_or(false));
                 loop {
-                    let idx = per_person_rows(p, b.person_labels.len(), page_step, &is_whole);
+                    let (idx, kept) = per_person_rows(p, b.person_labels.len(), page_step, &is_whole, &is_start);
                     if idx.len() <= page_rows || page_step >= n {
-                        if whole.is_some() {
-                            page_whole = Some(idx.iter().map(|&r| is_whole(r as usize) as u8).collect());
+                        if whole.is_some() || starts_kept {
+                            page_whole = Some(kept);
                         }
                         page_index = Some(idx);
                         break;
@@ -594,6 +676,7 @@ impl Dataset {
             max_lifetime_gap: b.max_lifetime_gap,
             page_step,
             page_tolerance,
+            starts_kept,
             columns: RwLock::new(cols),
             files,
             spec,
@@ -1029,6 +1112,16 @@ impl Dataset {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_of_a_round_column() {
+        for n in ["round", "Round", "roundNumber", "round_num", "round-index", "roundNo", "round no"] {
+            assert!(is_round_column(n), "{n}");
+        }
+        for n in ["rounds", "roundEndReason", "ground", "round_", "round__num", "roundEnd"] {
+            assert!(!is_round_column(n), "{n}");
+        }
+    }
 
     #[test]
     fn thins_every_kth_row() {

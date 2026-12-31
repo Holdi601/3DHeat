@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Number teams by map side",
   "heat.teamsList.sidesTitle": "Gives each match's teams the same numbers by the side of the map they start on, so team 1 is the same side in every match of a map: side 1 is the spawn further south (or west, where the spawns lie east and west) along the line the map's spawns lie on. Files that already say each row's side (the mapSide column) are numbered by it. The team the data gave each row stays in the teamRaw column.",
-  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped."
+  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {mačā komandas paliek} other {mačos komandas paliek}} tādas, kā tās numurē dati: ielādētās rindas ir tikai daļa, bez tām, kur katras komandas sākums, tāpēc nevar pateikt, kurā kartes pusē tā bija. Ielādē visas rindas, lai tās sakārtotu.",
+  "heat.teamsList.sidesUnknownTiles": "{matches} {count, plural, one {mačā} other {mačos}} komandas paliek tādas, kā tās numurē dati: lai atrastu pusi, no kuras katras komandas sākums, vajag visas rindas, bet šim datoram ir par maz brīvās atmiņas."
 }

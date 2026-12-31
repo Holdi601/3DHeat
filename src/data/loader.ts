@@ -23,6 +23,8 @@ export interface ParseBudget {
   threads: number;
   /** Bytes. */
   ram: number;
+  /** Rows the page keeps of a load the core builds, where fewer do than there is room for. */
+  pageRows?: number;
 }
 
 export interface LoaderProgress {
@@ -333,8 +335,8 @@ export class NativeDataSource extends Loader {
         // A load too large for the page leaves the columns no view reads in the files, before any row is left out.
         const kept = leaveInFiles(mapping, expectedRows / Math.max(1, stride), files.length);
         const { ram } = useStore.getState().budgets;
-        const pageRows = nativePageRows(corePageRows(kept, expectedRows, files.length, ram));
-        const ds = await nativeBuild({ core, files, refs: refs as NativeFileRef[], mapping: kept, name, stride, expectedRows, onProgress, pageRows, pageRoom: nativePageRoom(ram) });
+        const pageRows = budget?.pageRows ?? nativePageRows(corePageRows(kept, expectedRows, files.length, ram));
+        const ds = await nativeBuild({ core, files, refs: refs as NativeFileRef[], mapping: kept, name, stride, expectedRows, onProgress, pageRows, pageRoom: budget?.pageRows ? 0 : nativePageRoom(ram) });
         this.hold(ds, core);
         return ds;
       } catch (err) {
@@ -371,8 +373,8 @@ export class NativeDataSource extends Loader {
         { kind: 'stream', files, mapping, columns, name, stride, expectedRows, threads, ramBudget: ram, native: { core, refs, build: { token, shared: sharedAvailable() } } },
         onProgress,
       );
-      const pageRows = nativePageRows(corePageRows(mapping, expectedRows, files.length, ram));
-      const ds = await finishBlockBuild({ core, files, load, mapping, name, stride, expectedRows, onProgress, pageRows, pageRoom: nativePageRoom(ram) });
+      const pageRows = budget?.pageRows ?? nativePageRows(corePageRows(mapping, expectedRows, files.length, ram));
+      const ds = await finishBlockBuild({ core, files, load, mapping, name, stride, expectedRows, onProgress, pageRows, pageRoom: budget?.pageRows ? 0 : nativePageRoom(ram) });
       this.hold(ds, core);
       return ds;
     } catch (err) {

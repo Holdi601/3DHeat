@@ -35,10 +35,11 @@ const cache = new WeakMap<Dataset, WeakMap<readonly TeamPoint[], Map<number, Map
 /**
  * Spawn team number -> the data's team (an index into `teamLabels`) for the
  * people of `session` (every session for null), from where they first appear;
- * null where the votes say nothing clear.
+ * null where the votes say nothing clear, or the rows may lack those people started from (`Dataset.startsCut`).
  */
 export function teamsBySpawns(d: Dataset, points: readonly TeamPoint[], session: number | null): Map<number, number> | null {
-  if (!d.teamId || !d.personId || !points.length) return null;
+  // Rows without those people started from say nothing of where they spawned.
+  if (!d.teamId || !d.personId || !points.length || d.startsCut) return null;
   let bySet = cache.get(d);
   if (!bySet) cache.set(d, (bySet = new WeakMap()));
   let bySession = bySet.get(points);

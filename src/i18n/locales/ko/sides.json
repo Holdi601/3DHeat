@@ -1,5 +1,7 @@
 {
   "heat.teamsList.sides": "Number teams by map side",
   "heat.teamsList.sidesTitle": "Gives each match's teams the same numbers by the side of the map they start on, so team 1 is the same side in every match of a map: side 1 is the spawn further south (or west, where the spawns lie east and west) along the line the map's spawns lie on. Files that already say each row's side (the mapSide column) are numbered by it. The team the data gave each row stays in the teamRaw column.",
-  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped."
+  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped.",
+  "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {경기에서} other {경기에서}} 팀은 데이터에 적힌 번호 그대로 표시됩니다: 불러온 행은 일부뿐이라, 각 팀이 어디서 시작했는지 알 수 없어서 지도의 어느 쪽인지 구별할 수 없습니다. 모든 행을 불러와서 맞춰 보세요.",
+  "heat.teamsList.sidesUnknownTiles": "{matches} {count, plural, one {경기에서} other {경기에서}} 팀은 데이터에 적힌 번호 그대로 표시됩니다: 각 팀이 어디서 시작했는지 알려면 모든 행이 필요하지만, 이 컴퓨터의 빈 메모리가 부족합니다."
 }
