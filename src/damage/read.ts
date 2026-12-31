@@ -42,7 +42,6 @@ import type { AttributeColumn, Dataset } from '../state/types';
 import { columnsPending, columnsRead } from '../data/columnWant';
 import { sliceBudget, WAIT, type SliceJob } from '../data/slices';
 import {
-  EMPTY_LOG,
   isOverTime,
   kindOfAcmiType,
   kindOfWeapon,
@@ -58,6 +57,7 @@ import {
   type ModuleState,
   type Vec3,
 } from './model';
+import { DamageEvents } from './events';
 import { rowReader } from '../data/packed';
 import { wargamingGameOf } from '../data/worldUnits';
 
@@ -189,9 +189,8 @@ export function damageLogReady(d: Dataset): DamageLog | null {
 export function hitsUpTo(log: DamageLog, person: number, time: number, side: 'taken' | 'dealt'): number {
   let n = 0;
   for (const i of (side === 'taken' ? log.byVictim : log.byAttacker).get(person) ?? []) {
-    const e = log.events[i];
-    if (e.time > time) break;
-    if (!isOverTime(e.kind)) n++;
+    if (log.events.timeAt(i) > time) break;
+    if (!isOverTime(log.events.kindAt(i))) n++;
   }
   return n;
 }
@@ -202,10 +201,11 @@ export function healthAfterLast(log: DamageLog, person: number, time: number): n
   for (const i of log.notesBy.get(person) ?? []) if (log.notes[i].what === 'death' && log.notes[i].time < time) died = Math.max(died, log.notes[i].time);
   let v = NaN;
   for (const i of log.byVictim.get(person) ?? []) {
-    const e = log.events[i];
-    if (e.time > time) break;
+    const at = log.events.timeAt(i);
+    if (at > time) break;
+    const left = log.events.healthAt(i);
     // The death of this very moment is part of the life; one longer ago ended it.
-    if (e.healthAfter !== null && (e.time >= died - 0.5 || time - died < 0)) v = Math.max(0, e.healthAfter);
+    if (!Number.isNaN(left) && (at >= died - 0.5 || time - died < 0)) v = Math.max(0, left);
   }
   return v;
 }
@@ -256,6 +256,22 @@ function joinTankHits(evs: Raw[]): void {
 function ronSaid(detail: string, key: string): string {
   return new RegExp(`"${key}": "?([^",}]+)`).exec(detail)?.[1] ?? '';
 }
+
+const EMPTY_LOG: DamageLog = {
+  events: new DamageEvents([]),
+  notes: [],
+  byVictim: new Map(),
+  byAttacker: new Map(),
+  notesBy: new Map(),
+  byRow: new Map(),
+  moduleRows: [],
+  moduleRowsBy: new Map(),
+  game: '',
+  has: { amount: false, part: false, attacker: false, weapon: false, modules: false, overTime: false, health: false, point: false },
+  followed: new Set(),
+  partStates: false,
+};
+
 
 export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   if (!d.count || !find(d, ['event', 'events', 'Event'])) return EMPTY_LOG;
@@ -952,8 +968,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   const events: DamageEvent[] = [];
   for (const e of raws) {
     if (e.dropped) continue;
-    const { side: _s, victimLife: _v, attackerLabel: _a, dropped: _d, tick: _t, joined: _j, amountSaid: _m, ...out } = e;
-    events.push(out);
+    events.push(e);
   }
   events.sort((a, b) => a.time - b.time || a.row - b.row);
   const byVictim = new Map<number, number[]>();
@@ -990,5 +1005,5 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   // No row at all: nothing was hit, or this game version's replays do not say. The file does not tell which.
   if (wot && moduleRows.length) for (const p of recorder) followed.add(p);
   followed.delete(-1);
-  return { events, notes: keptNotes, byVictim, byAttacker, notesBy, byRow, moduleRows, moduleRowsBy, game, has, followed, partStates };
+  return { events: new DamageEvents(events), notes: keptNotes, byVictim, byAttacker, notesBy, byRow, moduleRows, moduleRowsBy, game, has, followed, partStates };
 }

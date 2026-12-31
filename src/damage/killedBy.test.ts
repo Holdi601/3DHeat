@@ -85,7 +85,7 @@ describe('what killed a unit, in one sentence', () => {
       { time: 6, event: 'hit', who: 'X', player: 'Suspect 1', target: 'Officer', detail: 'Multicast_TakeDamage {"Damage": 960.0, "DamageCauser": {"guid": 1}}' },
       { time: 6, event: 'killed', who: 'X', player: 'Suspect 1', target: '', detail: 'Multicast_OnKilled {"LastBoneHit": "Head"}' },
     ]);
-    const e = damageLogOf(d).events[0];
+    const e = damageLogOf(d).events.at(0);
     expect([e.attacker, e.amount, e.weapon]).toEqual(['Officer', 960, '']);
     expect(say(d, 'X', 7)).toBe('What killed you: Head hit by Officer, from 18 m');
   });
@@ -117,8 +117,8 @@ describe('World of Tanks: the own tank', () => {
   const log = damageLogOf(d);
 
   it('counts a shell once, with the parts it broke', () => {
-    expect(log.events).toHaveLength(1);
-    expect(log.events[0]).toMatchObject({ amount: 390, healthAfter: 1000, knockedOut: ['track_l', 'crew_3'], damaged: ['module_25'] });
+    expect(log.events.length).toBe(1);
+    expect(log.events.at(0)).toMatchObject({ amount: 390, healthAfter: 1000, knockedOut: ['track_l', 'crew_3'], damaged: ['module_25'] });
   });
 
   it('without any row of a part it is not said that nothing was hit', () => {
@@ -155,7 +155,7 @@ describe('fires and floods', () => {
       { time: 41, event: 'death', battleTime: 41, ...S, other: 'Tango' },
     ]);
     const log = damageLogOf(d);
-    expect(burnsOf(log.events, log.notes).map((b) => [b.kind, partLabel(b.part), b.t0, b.t1, b.died, b.by, b.amount])).toEqual([
+    expect(burnsOf([...log.events], log.notes).map((b) => [b.kind, partLabel(b.part), b.t0, b.t1, b.died, b.by, b.amount])).toEqual([
       ['fire', 'Bow', 10, 30, false, '', 420],
       ['fire', 'Stern', 11, 20, false, 'Tango', 50],
       ['flooding', 'Rear half', 12, 41, true, 'Tango', 800],

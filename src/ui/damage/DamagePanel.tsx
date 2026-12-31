@@ -167,24 +167,25 @@ export function viewOf(log: DamageLog, unit: Pick<Unit, 'persons' | 'spans'>, si
   // The unit's vehicle as its rows name it, for "every unit of this type".
   const vehicles = new Map<string, number>();
   const count = (v: string) => vehicles.set(v, (vehicles.get(v) ?? 0) + 1);
-  for (const p of unit.persons) for (const i of log.byVictim.get(p) ?? []) count(log.events[i].victimVehicle);
-  for (const p of unit.persons) for (const i of log.byAttacker.get(p) ?? []) count(log.events[i].attackerVehicle);
+  for (const p of unit.persons) for (const i of log.byVictim.get(p) ?? []) count(log.events.textAt('victimVehicle', i));
+  for (const p of unit.persons) for (const i of log.byAttacker.get(p) ?? []) count(log.events.textAt('attackerVehicle', i));
   vehicles.delete('');
   const type = [...vehicles.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
   const sameType = new Set<number>();
   if (type) {
-    for (const e of log.events) {
-      if (e.victimVehicle === type && e.victimPerson >= 0) sameType.add(e.victimPerson);
-      if (e.attackerVehicle === type && e.attackerPerson >= 0) sameType.add(e.attackerPerson);
+    const ev = log.events;
+    for (let i = 0; i < ev.length; i++) {
+      if (ev.textAt('victimVehicle', i) === type && ev.personAt('victimPerson', i) >= 0) sameType.add(ev.personAt('victimPerson', i));
+      if (ev.textAt('attackerVehicle', i) === type && ev.personAt('attackerPerson', i) >= 0) sameType.add(ev.personAt('attackerPerson', i));
     }
   }
-  const typeTrack = unit.persons.find((p) => (log.byVictim.get(p) ?? []).some((i) => log.events[i].victimVehicle === type) || (log.byAttacker.get(p) ?? []).some((i) => log.events[i].attackerVehicle === type)) ?? -1;
+  const typeTrack = unit.persons.find((p) => (log.byVictim.get(p) ?? []).some((i) => log.events.textAt('victimVehicle', i) === type) || (log.byAttacker.get(p) ?? []).some((i) => log.events.textAt('attackerVehicle', i) === type)) ?? -1;
   const persons = scope === 'type' && type ? [...sameType] : [...own];
   const map = side === 'taken' ? log.byVictim : log.byAttacker;
   const idx: number[] = [];
   for (const p of persons) for (const i of map.get(p) ?? []) idx.push(i);
   idx.sort((a, b) => a - b);
-  const events = idx.map((i) => log.events[i]);
+  const events = log.events.of(idx);
   const notes: DamageNote[] = [];
   if (side === 'taken') for (const p of persons) for (const i of log.notesBy.get(p) ?? []) notes.push(log.notes[i]);
   notes.sort((a, b) => a.time - b.time);
@@ -418,9 +419,9 @@ function Bars({ rows }: { rows: { key: string; label: string; kinds: DamageKind[
 export function lifeEvents(log: DamageLog, person: number, now: number): number[] {
   const ev = log.byVictim.get(person) ?? [];
   let life: string | null = null;
-  for (const i of ev) if (log.events[i].time <= now) life = log.events[i].life;
-  if (life === null && ev.length) life = log.events[ev[0]].life;
-  return ev.filter((i) => log.events[i].life === life);
+  for (const i of ev) if (log.events.timeAt(i) <= now) life = log.events.textAt('life', i);
+  if (life === null && ev.length) life = log.events.textAt('life', ev[0]);
+  return ev.filter((i) => log.events.textAt('life', i) === life);
 }
 
 /** Modules of one name in one state as one chip: a ship's six anti-air guns, not the same words six times. */
@@ -440,7 +441,7 @@ function Modules({ log, unit, now }: { log: DamageLog; unit: Unit; now: number }
   const person = personAt(unit, now);
   const idx = useMemo(() => lifeEvents(log, person, now), [log, person, now]);
   // The unit's whole module list from its model, where a local model pack has one (asked once, arrives later).
-  const vehicle = idx.length ? log.events[idx[0]].victimVehicle : '';
+  const vehicle = idx.length ? log.events.textAt('victimVehicle', idx[0]) : '';
   const pv = platesVersion();
   const known = useMemo(() => {
     if (!vehicle) return [];
@@ -450,7 +451,7 @@ function Modules({ log, unit, now }: { log: DamageLog; unit: Unit; now: number }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vehicle, pv]);
   // The module rows of the same life (World of Warships writes each change of state).
-  const life = idx.length ? log.events[idx[idx.length - 1]].life : null;
+  const life = idx.length ? log.events.textAt('life', idx[idx.length - 1]) : null;
   const rows = useMemo(() => (log.moduleRowsBy.get(person) ?? []).map((i) => log.moduleRows[i]).filter((m) => life === null || m.life === life), [log, person, life]);
   const tracks: ModuleTrack[] = useMemo(() => moduleTracks(log, idx, known, rows).filter((m) => !isPlate(m.id)), [log, idx, known, rows]);
   if (!tracks.length) return null;

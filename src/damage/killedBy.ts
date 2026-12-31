@@ -62,7 +62,7 @@ export function killedBy(log: DamageLog, d: Dataset, person: number, now: number
 }
 
 function work(log: DamageLog, d: Dataset, person: number, death: DamageNote, before: number): KilledBy | null {
-  const taken = (log.byVictim.get(person) ?? []).map((i) => log.events[i]).filter((e) => (e.life && death.life ? e.life === death.life : e.time > before + SAME) && e.time <= death.time + 0.2);
+  const taken = log.events.of(log.byVictim.get(person)).filter((e) => (e.life && death.life ? e.life === death.life : e.time > before + SAME) && e.time <= death.time + 0.2);
   // The killing hit: the killer's at that moment; without a killer named, only the one that took the last hit points or
   // came in the very instant.
   let hit: DamageEvent | null = null;
@@ -110,7 +110,11 @@ function work(log: DamageLog, d: Dataset, person: number, death: DamageNote, bef
 
 /** Who a name is: the attacker of another of the unit's events under that name. */
 function personNamed(log: DamageLog, person: number, name: string): number {
-  for (const i of log.byVictim.get(person) ?? []) if (log.events[i].attacker === name && log.events[i].attackerPerson >= 0) return log.events[i].attackerPerson;
+  for (const i of log.byVictim.get(person) ?? []) {
+    if (log.events.textAt('attacker', i) !== name) continue;
+    const by = log.events.personAt('attackerPerson', i);
+    if (by >= 0) return by;
+  }
   return -1;
 }
 

@@ -24,7 +24,7 @@ describe('War Thunder: shots, fires, criticals, deaths', () => {
   const log = damageLogOf(d);
   const b = person(d, 'B');
   const a = person(d, 'A');
-  const taken = (log.byVictim.get(b) ?? []).map((i) => log.events[i]);
+  const taken = log.events.of(log.byVictim.get(b));
 
   it('reads every hit, the fire as a span, and ties them to the unit hit and the shooter', () => {
     expect(log.game).toBe('warthunder');
@@ -83,7 +83,7 @@ describe('War Thunder: shots, fires, criticals, deaths', () => {
     expect(s.byAttacker[0].weapons.map((w) => w.key)).toEqual(expect.arrayContaining(['75mm_apcbc', '75mm_he']));
     expect(s.modulesDamaged).toBe(2);
     expect(s.modulesDestroyed).toBe(1);
-    const dealt = summarise((log.byAttacker.get(a) ?? []).map((i) => log.events[i]), 'dealt');
+    const dealt = summarise(log.events.of(log.byAttacker.get(a)), 'dealt');
     expect(dealt.byAttacker[0].key).toBe('Bravo');
   });
 });
@@ -104,7 +104,7 @@ describe('DCS (Tacview): damage rows with shooter and weapon type, crash, eject'
   const log = damageLogOf(d);
   it('reads the damaged unit\'s rows, kinds from the weapon type, the killing hit', () => {
     expect(log.game).toBe('tacview');
-    const truck = (log.byVictim.get(person(d, 'Truck (M978) #b202')) ?? []).map((i) => log.events[i]);
+    const truck = log.events.of(log.byVictim.get(person(d, 'Truck (M978) #b202')));
     expect(truck.map((e) => [e.kind, e.weapon])).toEqual([
       ['explosion', 'GBU_12'],
       ['impact', 'M61_20_HE'],
@@ -112,7 +112,7 @@ describe('DCS (Tacview): damage rows with shooter and weapon type, crash, eject'
     expect(truck[0].attackerPerson).toBe(person(d, 'Viper (F-16C_50) #4304'));
     expect(truck[0].attackerVehicle).toBe('F-16C_50');
     expect(truck[1].result).toBe('kill');
-    const viper = (log.byVictim.get(person(d, 'Viper (F-16C_50) #4304')) ?? []).map((i) => log.events[i]);
+    const viper = log.events.of(log.byVictim.get(person(d, 'Viper (F-16C_50) #4304')));
     expect(viper.map((e) => e.kind)).toEqual(['crash']);
     expect((log.notesBy.get(person(d, 'Viper (F-16C_50) #4304')) ?? []).map((i) => log.notes[i].what)).toEqual(['eject']);
     expect(log.has.amount).toBe(false);
@@ -144,8 +144,8 @@ describe('World of Warships: hurt rows, impacts, fire ticks, dealt damage', () =
   ];
   const d = dataset(rows);
   const log = damageLogOf(d);
-  const foe = (log.byVictim.get(person(d, 'S2')) ?? []).map((i) => log.events[i]);
-  const me = (log.byVictim.get(person(d, 'S1')) ?? []).map((i) => log.events[i]);
+  const foe = log.events.of(log.byVictim.get(person(d, 'S2')));
+  const me = log.events.of(log.byVictim.get(person(d, 'S1')));
   it('joins the hurt into the impacts: counts the shells, the damage once', () => {
     expect(log.game).toBe('wows');
     const direct = foe.filter((e) => e.kind !== 'fire');
@@ -186,14 +186,14 @@ describe('shooters and MOBAs: hurt rows with body parts, fire grenades, abilitie
     ];
     const d = dataset(rows);
     const log = damageLogOf(d);
-    expect(log.events.map((e) => [e.victim, e.attacker, e.attackerVehicle, e.amount])).toEqual([
+    expect([...log.events].map((e) => [e.victim, e.attacker, e.attackerVehicle, e.amount])).toEqual([
       ['bob', 'ann', 'Silver', 40],
       ['bob', '', '', 5],
     ]);
-    expect(log.events[0].attackerPerson).toBe(person(d, 'A'));
+    expect(log.events.at(0).attackerPerson).toBe(person(d, 'A'));
     // The player's name is the tracks' own column, not an attribute, in a file loaded by the guess.
     const bare = damageLogOf(dataset(rows.map(({ player: _player, ...r }) => r as Row)));
-    expect([bare.events[0].attacker, bare.events[0].attackerVehicle]).toEqual(['A', 'Silver']);
+    expect([bare.events.at(0).attacker, bare.events.at(0).attackerVehicle]).toEqual(['A', 'Silver']);
   });
 
   it('CS2: body parts, a molotov\'s ticks as one fire, the fatal hurt', () => {
@@ -207,7 +207,7 @@ describe('shooters and MOBAs: hurt rows with body parts, fire grenades, abilitie
     ];
     const d = dataset(rows);
     const log = damageLogOf(d);
-    const ev = (log.byVictim.get(person(d, 'V')) ?? []).map((i) => log.events[i]);
+    const ev = log.events.of(log.byVictim.get(person(d, 'V')));
     expect(ev.map((e) => e.kind)).toEqual(['impact', 'fire', 'explosion']);
     expect(ev[0].part).toBe('head');
     expect(ev[1].amount).toBe(16);
@@ -218,8 +218,8 @@ describe('shooters and MOBAs: hurt rows with body parts, fire grenades, abilitie
   it('Dota 2: abilities as their own kind', () => {
     const rows: Row[] = [{ time: 1, event: 'hurt', who: 'H', player: 'P1', hero: 'npc_dota_hero_axe', other: 'P2', inflictor: 'lina_laguna_blade', value: 600, health: 100 }];
     const log = damageLogOf(dataset(rows));
-    expect(log.events[0].kind).toBe('ability');
-    expect(log.events[0].weapon).toBe('lina_laguna_blade');
+    expect(log.events.at(0).kind).toBe('ability');
+    expect(log.events.at(0).weapon).toBe('lina_laguna_blade');
   });
 });
 
@@ -274,7 +274,7 @@ describe('World of Warships contract (heat3d-wows 0.11): per-shell damage, share
   ];
   const d = dataset(rows);
   const log = damageLogOf(d);
-  const foe = (log.byVictim.get(person(d, 'S2')) ?? []).map((i) => log.events[i]);
+  const foe = log.events.of(log.byVictim.get(person(d, 'S2')));
   it('the exact shell keeps its own damage, the hurt of the same booking is not counted again', () => {
     const cit = foe.find((e) => e.part === 'citadel')!;
     expect(cit.amount).toBe(4000);

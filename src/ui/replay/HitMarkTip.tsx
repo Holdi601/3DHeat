@@ -79,7 +79,7 @@ export function HitMarkTip() {
     // kind and part where the row has none, the damage booked on the unit's own row of the moment, modules and crew.
     const log = soon(damageLogSteps, rowsOf(d));
     const ei = log instanceof Promise ? undefined : log.value.byRow.get(h.row);
-    const de = ei === undefined || log instanceof Promise ? null : log.value.events[ei];
+    const de = ei === undefined || log instanceof Promise ? null : log.value.events.at(ei);
     const said = (key: string) => detail.some(([k]) => k === t(key));
     if (de && !said('vehicle.card.hitType')) rows.push([t('vehicle.card.hitType'), t(`damage.kind.${de.kind}`)]);
     if (de && de.part && !said('vehicle.card.partStruck')) rows.push([t('vehicle.card.partStruck'), partWords(de.part)]);

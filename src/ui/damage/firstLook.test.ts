@@ -9,6 +9,7 @@ import { alike } from './DamagePanel';
 import { weaponWords } from '../replay/killedText';
 import { partLabel } from '../../damage/partName';
 import { burnsOf } from '../../damage/repairs';
+import { DamageEvents } from '../../damage/events';
 
 beforeAll(() => setLanguage('en'));
 
@@ -40,7 +41,7 @@ describe('the damage window at first sight', () => {
   it('ten turrets in the order of their numbers, equal parts in equal state counted', () => {
     const rows = [1, 10, 2].map((n) => ({ id: `secondary_turret ${n}`, time: 5, state: 'damaged' as const, health: null, by: '', row: -1, person: 0, life: '' }));
     const guns = ['aa_mount 1', 'aa_mount 2', 'aa_mount 3'].map((id, i) => ({ id, time: 5, state: i ? ('damaged' as const) : ('destroyed' as const), health: null, by: '', row: -1, person: 0, life: '' }));
-    const tracks = moduleTracks({ events: [] }, [], [], [...rows, ...guns]);
+    const tracks = moduleTracks({ events: new DamageEvents([]) }, [], [], [...rows, ...guns]);
     expect(alike(tracks, 6).map((m) => `${m.label} ${m.state} ${m.ids.length}`)).toEqual([
       'Anti-air gun destroyed 1', 'Anti-air gun damaged 2', 'Secondary turret 1 damaged 1', 'Secondary turret 2 damaged 1', 'Secondary turret 10 damaged 1',
     ]);
@@ -109,7 +110,7 @@ describe('Squad: every loss told twice', () => {
       { time: 14.5, event: 'damaged', ...tank, health: 600 } as unknown as Row, { time: 14.5, event: 'hit', ...tank, detail: 'BP_Kinetic_DamageType' } as unknown as Row,
     );
     const log = damageLogOf(dataset(rows.sort((a, b) => a.time - b.time)));
-    expect(log.events.map((e) => [e.kind, e.life, e.amount])).toEqual([['fire', '70', 18], ['impact', '71', null], ['impact', '71', 800]]);
-    expect(weaponWords(log.events[2].weapon)).toBe('armour-piercing round');
+    expect([...log.events].map((e) => [e.kind, e.life, e.amount])).toEqual([['fire', '70', 18], ['impact', '71', null], ['impact', '71', 800]]);
+    expect(weaponWords(log.events.at(2).weapon)).toBe('armour-piercing round');
   });
 });

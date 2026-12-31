@@ -68,7 +68,7 @@ describe('who sits in what', () => {
     const d = reforger();
     const log = damageLogOf(d);
     const btr = person(d, 'BTR70 3');
-    expect(log.events.filter((e) => e.victimPerson === btr).map((e) => [e.attacker, e.part, e.kind, e.amount])).toEqual([
+    expect([...log.events].filter((e) => e.victimPerson === btr).map((e) => [e.attacker, e.part, e.kind, e.amount])).toEqual([
       ['Enemy 4', 'Engine', 'explosion', 300],
       ['Enemy 4', 'Hull', 'explosion', 900],
     ]);

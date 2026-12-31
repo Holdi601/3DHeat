@@ -14,6 +14,8 @@
  * striped and in its own colour everywhere, never as an impact.
  */
 
+import type { DamageEvents } from './events';
+
 /** How the damage came. `OVER_TIME` kinds are spans, the rest moments. */
 export type DamageKind =
   | 'impact'
@@ -187,7 +189,7 @@ export interface Coverage {
 export const COVERAGE_KEYS: readonly (keyof Coverage)[] = ['amount', 'health', 'part', 'modules', 'attacker', 'weapon', 'overTime', 'point'];
 
 export interface DamageLog {
-  events: DamageEvent[];
+  events: DamageEvents;
   notes: DamageNote[];
   /** person -> indices into `events` of damage it took / dealt, in time order. */
   byVictim: Map<number, number[]>;
@@ -206,21 +208,6 @@ export interface DamageLog {
   /** The file has the column that says a part's state (`moduleState`): older War Thunder tables do not. */
   partStates: boolean;
 }
-
-export const EMPTY_LOG: DamageLog = {
-  events: [],
-  notes: [],
-  byVictim: new Map(),
-  byAttacker: new Map(),
-  notesBy: new Map(),
-  byRow: new Map(),
-  moduleRows: [],
-  moduleRowsBy: new Map(),
-  game: '',
-  has: { amount: false, part: false, attacker: false, weapon: false, modules: false, overTime: false, health: false, point: false },
-  followed: new Set(),
-  partStates: false,
-};
 
 /* ---------------- colours: panel, legend, marks agree ---------------- */
 
@@ -373,7 +360,7 @@ export function partWords(id: string): string {
  * again when it is out), flooding likewise. `known` adds the unit's modules
  * from its model (none damaged yet) so the list shows the whole unit.
  */
-export function moduleTracks(log: Pick<DamageLog, 'events'>, eventIdx: readonly number[], known: readonly string[] = [], rows: readonly ModuleRow[] = []): ModuleTrack[] {
+export function moduleTracks(log: { events: Pick<DamageEvents, 'at'> }, eventIdx: readonly number[], known: readonly string[] = [], rows: readonly ModuleRow[] = []): ModuleTrack[] {
   const tracks = new Map<string, ModuleTrack>();
   const track = (id: string): ModuleTrack => {
     let t = tracks.get(id);
@@ -382,7 +369,7 @@ export function moduleTracks(log: Pick<DamageLog, 'events'>, eventIdx: readonly 
   };
   for (const id of known) track(id);
   for (const i of eventIdx) {
-    const e = log.events[i];
+    const e = log.events.at(i);
     for (const id of e.damaged) track(id).changes.push({ time: e.time, state: 'damaged', event: i });
     for (const id of e.knockedOut) track(id).changes.push({ time: e.time, state: 'out', event: i });
     for (const id of e.destroyed) track(id).changes.push({ time: e.time, state: 'destroyed', event: i });
