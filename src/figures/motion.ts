@@ -42,6 +42,7 @@ import { heightsSettling } from '../state/lineage';
 import { sessionIndexSteps } from '../data/sessionIndex';
 import { bodiesSoon, bodyAt, type Bodies } from '../data/bodies';
 import { GAP_MIN_S, gapFade, markGaps } from '../data/gaps';
+import { length2, length3, length4 } from '../data/length';
 import { retime } from '../data/retime';
 import { rowReader } from '../data/packed';
 import { HELD_S, heldRows, positionRows, type RowValue } from '../data/positionRows';
@@ -313,7 +314,7 @@ export class MotionModel {
           const ex = px[r] - px[r1] - sx * k1;
           const ey = py[r] - py[r1] - sy * k1;
           const ez = pz[r] - pz[r1] - sz * k1;
-          const straight = even && Math.hypot(ex, ey, ez) < eps && Math.hypot(sx, sy, sz) > moving * h0;
+          const straight = even && length3(ex, ey, ez) < eps && length3(sx, sy, sz) > moving * h0;
           const same = !session || (session[r] === session[r1] && session[r1] === session[raw[prev2]]);
           if (straight && same) {
             if (!inRun) {
@@ -411,7 +412,7 @@ export class MotionModel {
         const ha = t[r1] - t[r0];
         const hb = t[r4] - t[r3];
         if (!(h > 0 && ha > 0 && hb > 0) || h > 3) continue;
-        const chord = Math.hypot(px[r3] - px[r1], py[r3] - py[r1], pz[r3] - pz[r1]);
+        const chord = length3(px[r3] - px[r1], py[r3] - py[r1], pz[r3] - pz[r1]);
         if (chord / h < fastMover) continue;
         // The curve from r1 to r3 with the tangents of the steps outside them, at r's time.
         const s = (t[r] - t[r1]) / h;
@@ -422,7 +423,7 @@ export class MotionModel {
         const h01 = -2 * s3 + 3 * s2;
         const h11 = s3 - s2;
         const pred = (a: Float32Array) => h00 * a[r1] + h10 * ((a[r1] - a[r0]) / ha) * h + h01 * a[r3] + h11 * ((a[r4] - a[r3]) / hb) * h;
-        const dev = Math.hypot(px[r] - pred(px), py[r] - pred(py), pz[r] - pred(pz));
+        const dev = length3(px[r] - pred(px), py[r] - pred(py), pz[r] - pred(pz));
         devs[j] = dev / Math.max(lim, 0.25 * chord);
       }
       // The worst of neighbours that all look off: one bad sample bends the prediction for those beside it.
@@ -723,7 +724,7 @@ export class MotionModel {
     const cx = px[r1] - px[r0];
     const cy = py[r1] - py[r0];
     const cz = pz[r1] - pz[r0];
-    const chord = Math.hypot(cx, cy, cz);
+    const chord = length3(cx, cy, cz);
     // Tangents, in units of the step, held to 1.5 chords.
     this.velocity(k + 1, vel, 3);
     let m0x = vel[0] * h;
@@ -732,8 +733,8 @@ export class MotionModel {
     let m1x = vel[3] * h;
     let m1y = vel[4] * h;
     let m1z = vel[5] * h;
-    const l0 = Math.hypot(m0x, m0y, m0z);
-    const l1 = Math.hypot(m1x, m1y, m1z);
+    const l0 = length3(m0x, m0y, m0z);
+    const l1 = length3(m1x, m1y, m1z);
     const cap = 1.5 * chord;
     if (l0 > cap) {
       const f = cap / l0;
@@ -823,7 +824,7 @@ export class MotionModel {
     const cx = px[r1] - px[r0];
     const cy = py[r1] - py[r0];
     const cz = pz[r1] - pz[r0];
-    const chord = Math.hypot(cx, cy, cz);
+    const chord = length3(cx, cy, cz);
     const tol = TRAIL_TOLERANCE_M * this.units;
     // The tangents are held to 1.5 chords (`evaluate`): the curve cannot leave it further than this.
     if (chord * 2.5 <= tol) return 1;
@@ -835,7 +836,7 @@ export class MotionModel {
       const x = vel[o] * h;
       const y = vel[o + 1] * h;
       const z = vel[o + 2] * h;
-      const l = Math.hypot(x, y, z);
+      const l = length3(x, y, z);
       const f = l > 1.5 * chord ? (1.5 * chord) / l : 1;
       const along = ((x * cx + y * cy + z * cz) * f) / chord;
       const side = Math.sqrt(Math.max(0, l * f * l * f - along * along));
@@ -878,7 +879,7 @@ function* rollSignOf(m: MotionModel, roll: RowValue): Generator<void, number, vo
     m.velocity(k, v);
     const vx = v[0];
     const vz = v[2];
-    const sp = Math.hypot(vx, vz);
+    const sp = length2(vx, vz);
     if (sp < fast) continue;
     // Turn rate from the velocities either side: + is clockwise seen from above, the right-hand turn in this world.
     m.velocity(k - 1, v, 3);
@@ -977,7 +978,7 @@ function slerp(q: ArrayLike<number>, a: number, b: number, s: number, out: [numb
   const y = ay * k0 + by * k1;
   const z = az * k0 + bz * k1;
   const w = aw * k0 + bw * k1;
-  const l = Math.hypot(x, y, z, w) || 1;
+  const l = length4(x, y, z, w) || 1;
   out[0] = x / l;
   out[1] = y / l;
   out[2] = z / l;
@@ -996,7 +997,7 @@ export function alignNose(q: [number, number, number, number], dir: Vec3, weight
   let ax = f[1] * dir[2] - f[2] * dir[1];
   let ay = f[2] * dir[0] - f[0] * dir[2];
   let az = f[0] * dir[1] - f[1] * dir[0];
-  const sn = Math.hypot(ax, ay, az);
+  const sn = length3(ax, ay, az);
   if (sn < 1e-6) return;
   ax /= sn;
   ay /= sn;
@@ -1100,7 +1101,7 @@ export class MotionRefiner {
       this.exact[i * 3] = s.x;
       this.exact[i * 3 + 1] = s.y;
       this.exact[i * 3 + 2] = s.z;
-      const speed = Math.hypot(s.vx, s.vy, s.vz);
+      const speed = length3(s.vx, s.vy, s.vz);
       if (s.hasAttitude) {
         const w = !nose || nose(row) ? noseWeight(speed, m.units) : 0;
         if (w > 0) alignNose(s.q, [s.vx / speed, s.vy / speed, s.vz / speed], w);

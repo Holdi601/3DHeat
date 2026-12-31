@@ -371,7 +371,7 @@ describe('trails without a most', () => {
     const c = circling(4, 400);
     const some = new OwnTrails(3000);
     let l = own(some, c, 390, 4, 300, eyeAt(12));
-    const chunks = () => [...some.lines.units.values()].reduce((n, u) => n + u.length, 0);
+    const chunks = () => [...some.lines.units.values()].reduce((n, u) => n + u.chunks.length, 0);
     for (let i = 0; i < 40; i++) l = own(some, c, 390, 4, 300, eyeAt(12));
     // 7,500 points a unit: 235 chunks of 32.
     expect(chunks()).toBeLessThan(4 * 50);

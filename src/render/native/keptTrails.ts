@@ -106,18 +106,17 @@ interface Unit {
   stillA: number;
   stillB: number;
   box: Float64Array;
+  /** The last frames that asked for it, and that drew it. */
   seen: number;
+  listed: number;
 }
 
-/** A unit drawn this frame: its colour and fading, and the knots its trail covers. */
+/** A unit drawn this frame: its colour and fading, and the knots its trail covers. The same objects frame after frame. */
 interface Listed {
   person: number;
   unit: Unit;
-  r: number;
-  g: number;
-  b: number;
-  scale: number;
-  secs: number;
+  /** Red, green, blue, the newest point's alpha, seconds. */
+  look: Float32Array;
   lo: number;
   hi: number;
   other: ((k: number) => boolean) | null;
@@ -139,6 +138,9 @@ function addTo(b: Float64Array, s: MotionSample): void {
   if (s.z > b[5]) b[5] = s.z;
 }
 
+/** Whether the box is `still` or more across. */
+const wide = (b: Float64Array, still: number) => b[1] - b[0] >= still || b[3] - b[2] >= still || b[5] - b[4] >= still;
+
 export class KeptTrails {
   private units = new Map<number, Unit>();
   private curve: TrailCurve | null = null;
@@ -148,9 +150,13 @@ export class KeptTrails {
   private step = 1;
   private eye: TrailEye = ALL_POINTS;
   private frame = 0;
-  private listed: Listed[] = [];
-  /** What the last `write` put in the packet, made the viewport's by `sent`. */
-  private pending: { unit: Unit; lo: number; hi: number }[] = [];
+  /** The units of the frame: the first `drawn` of the list. */
+  private readonly listed: Listed[] = [];
+  /** Units drawn this frame. */
+  drawn = 0;
+  /** The oldest knot each listed unit has with the last `write`, made the viewport's by `sent` (a curve may number them past 32 bits). */
+  private pendingLo = new Float64Array(0);
+  private written = 0;
   private pendingDropped: Unit[] = [];
   private short = false;
   private readonly s = sample();
@@ -167,8 +173,8 @@ export class KeptTrails {
   release(): void {
     this.units.clear();
     this.curve = null;
-    this.listed = [];
-    this.pending = [];
+    this.listed.length = 0;
+    this.drawn = this.written = 0;
     this.pendingDropped = [];
     this.short = false;
   }
@@ -194,7 +200,8 @@ export class KeptTrails {
     this.step = step;
     this.eye = eye;
     this.frame++;
-    this.listed = [];
+    this.drawn = 0;
+    this.written = 0;
   }
 
   /**
@@ -213,18 +220,26 @@ export class KeptTrails {
     if (lo > hi) return false;
     let u = this.units.get(p);
     if (!u) {
-      u = { lo: -1, hi: -1, movedA: -1, movedB: -1, stillA: -1, stillB: -1, box: new Float64Array(6), seen: 0 };
+      u = { lo: -1, hi: -1, movedA: -1, movedB: -1, stillA: -1, stillB: -1, box: new Float64Array(6), seen: 0, listed: 0 };
       this.units.set(p, u);
     }
     u.seen = this.frame;
     if (!this.moved(u, lo, hi, still)) return false;
-    this.listed.push({ person: p, unit: u, r, g, b, scale, secs, lo, hi, other: otherSession });
+    u.listed = this.frame;
+    let l = this.listed[this.drawn];
+    if (!l) this.listed.push((l = { person: p, unit: u, look: new Float32Array(5), lo, hi, other: otherSession }));
+    this.drawn++;
+    l.person = p;
+    l.unit = u;
+    l.look[0] = r;
+    l.look[1] = g;
+    l.look[2] = b;
+    l.look[3] = scale;
+    l.look[4] = secs;
+    l.lo = lo;
+    l.hi = hi;
+    l.other = otherSession;
     return true;
-  }
-
-  /** Units drawn this frame. */
-  get drawn(): number {
-    return this.listed.length;
   }
 
   /**
@@ -236,27 +251,26 @@ export class KeptTrails {
     const c = this.curve!;
     const s = this.s;
     const b = this.boxNow;
-    const far = () => b[1] - b[0] >= still || b[3] - b[2] >= still || b[5] - b[4] >= still;
     const known = u.stillA >= 0 && u.stillA <= lo && u.stillB <= hi && u.stillB >= lo;
     if (known) {
       b.set(u.box);
-      for (let k = u.stillB + 1; k <= hi && !far(); k++) {
+      for (let k = u.stillB + 1; k <= hi && !wide(b, still); k++) {
         c.evaluate(k, c.timeOf(k), s);
         addTo(b, s);
       }
-      if (!far()) {
+      if (!wide(b, still)) {
         u.stillB = hi;
         u.box.set(b);
       }
     }
-    if (!known || far()) {
+    if (!known || wide(b, still)) {
       // From the newest back, it stops at the first knot far enough off.
       emptyBox(b);
       let k = hi;
       for (; k >= lo; k--) {
         c.evaluate(k, c.timeOf(k), s);
         addTo(b, s);
-        if (far()) break;
+        if (wide(b, still)) break;
       }
       if (k >= lo) {
         u.movedA = k;
@@ -270,7 +284,7 @@ export class KeptTrails {
     // Setting off just now: past its last knot, not at the next one yet.
     c.evaluate(hi, this.t, s);
     addTo(b, s);
-    return far();
+    return wide(b, still);
   }
 
   /** Points of knot `k` and the curve up to the next knot. */
@@ -320,7 +334,7 @@ export class KeptTrails {
   /** The points worked out since `n` was 0 into the packet, their number before them. */
   private flush(w: PacketWriter): void {
     w.word(this.n);
-    w.reserveFloats(this.n * TRAIL_POINT_FLOATS).set(this.pts.subarray(0, this.n * TRAIL_POINT_FLOATS));
+    w.floats(this.pts, this.n * TRAIL_POINT_FLOATS);
     this.n = 0;
   }
 
@@ -332,9 +346,8 @@ export class KeptTrails {
    */
   write(w: PacketWriter): void {
     const c = this.curve;
-    this.pending = [];
     this.short = false;
-    w.word(this.listed.length);
+    w.word(this.drawn);
     w.float(this.t - this.base);
     w.float(this.eye.x);
     w.float(this.eye.y);
@@ -342,8 +355,11 @@ export class KeptTrails {
     w.float(this.eye.perUnit);
     w.float(this.eye.flat);
     let room = FILL_POINTS;
-    let left = this.listed.length;
-    for (const l of this.listed) {
+    let left = this.drawn;
+    this.written = this.drawn;
+    if (this.pendingLo.length < this.drawn) this.pendingLo = new Float64Array(this.drawn * 2);
+    for (let i = 0; i < this.drawn; i++) {
+      const l = this.listed[i];
       const u = l.unit;
       const again = u.lo < 0 || l.hi < u.lo || l.lo > u.hi || l.hi - u.hi > GO_ON_KNOTS;
       let front = 0;
@@ -354,11 +370,7 @@ export class KeptTrails {
       }
       w.word(l.person);
       w.word(again ? 1 : 0);
-      w.float(l.r);
-      w.float(l.g);
-      w.float(l.b);
-      w.float(l.scale);
-      w.float(l.secs);
+      w.floats(l.look, 5);
       w.word(front);
       w.word(back);
       // The older points: as many knots back as this unit's share of the frame fills, one at least.
@@ -389,16 +401,15 @@ export class KeptTrails {
         const tk = c!.timeOf(l.hi);
         const n = this.pieces(l.hi, this.t - tk);
         const join = !(l.other && l.other(l.hi));
-        if (this.t > tk) for (let i = 1; i <= n; i++) this.put(l.hi, tk + ((this.t - tk) * i) / n, join);
+        if (this.t > tk) for (let j = 1; j <= n; j++) this.put(l.hi, tk + ((this.t - tk) * j) / n, join);
       }
       this.flush(w);
-      this.pending.push({ unit: u, lo, hi: l.hi });
+      this.pendingLo[i] = lo;
     }
     // The units the viewport lets go with this packet: drawn before, not now.
-    const named = new Set(this.listed.map((l) => l.unit));
-    this.pendingDropped = [];
+    this.pendingDropped.length = 0;
     for (const [p, u] of this.units) {
-      if (!named.has(u)) {
+      if (u.listed !== this.frame) {
         if (u.lo >= 0) this.pendingDropped.push(u);
         if (this.frame - u.seen > FORGET_FRAMES) this.units.delete(p);
       }
@@ -407,12 +418,13 @@ export class KeptTrails {
 
   /** The packet `write` filled went to the viewport: what it holds now. */
   sent(): void {
-    for (const s of this.pending) {
-      s.unit.lo = s.lo;
-      s.unit.hi = s.hi;
+    for (let i = 0; i < this.written; i++) {
+      const l = this.listed[i];
+      l.unit.lo = this.pendingLo[i];
+      l.unit.hi = l.hi;
     }
     for (const u of this.pendingDropped) u.lo = -1;
-    this.pending = [];
-    this.pendingDropped = [];
+    this.written = 0;
+    this.pendingDropped.length = 0;
   }
 }
