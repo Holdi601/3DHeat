@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { catalogItem, catalogName } from '../../figures/unitcatalog';
 import { abilityIcon, toggleIds } from '../../figures/clips';
-import { factsOf, shownAt, wordsOfId } from '../../match/abilityShown';
+import { abilityName, factsOf, shownAt } from '../../match/abilityShown';
 import { abilityUsesSoon, placeOf } from '../../match/abilityUses';
 import { doingsSoon, firstFrom, objectsAt } from '../../match/doings';
 import { unitsPerMetreOf } from '../../data/worldUnits';
@@ -190,7 +190,7 @@ export function AbilityOverlay() {
         if (!now1.length) continue;
         const over = texts.get(k.person) ?? { x: 0, y: 0, at: [k.x, k.y, k.z] as Vec3, words: [], colour: `rgb(${unitColor(dataset, k.person).map((c) => Math.round(255 * c)).join(' ')})`, off: true };
         for (const { ability, on } of now1) {
-          const name = facts(ability)?.name || wordsOfId(ability);
+          const name = abilityName(ability, facts);
           if (!over.words.includes(name)) over.words.push(name);
           if (on) over.off = false;
           over.icon = abilityIcon(ability) ?? over.icon;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atLevel, READ_S, shownAt, useTimes, wordsOfId, type AbilityFacts } from './abilityShown';
+import { atLevel, READ_S, shownAt, useTimes, wordsOfId, abilityName, type AbilityFacts } from './abilityShown';
 import type { Use } from './abilityUses';
 
 const use = (u: Partial<Use>): Use => ({ person: 0, row: 0, time: 10, start: null, ability: 'ember_ring', kind: 'ability', level: 2, target: '', placeRow: -1, ...u });
@@ -34,6 +34,10 @@ describe('abilities on show', () => {
   });
   it('reads an id no catalogue names', () => {
     expect(['ability_capture', 'citadel_ability_melee', 'item_blink', 'Reinforce Wall', 'ability'].map(wordsOfId)).toEqual(['Capture', 'Melee', 'Blink', 'Reinforce Wall', 'Ability']);
+  });
+  it("names the second part of an ability as the ability, and no id for a name", () => {
+    const words: Record<string, AbilityFacts> = { citadel_ability_vine: { name: 'Vine Bond' }, citadel_ability_vine_trigger: { name: 'Citadel Ability Vine Trigger' }, citadel_ability_dash: { name: 'Citadel Ability Dash' } };
+    expect(['citadel_ability_vine_trigger', 'citadel_ability_dash', 'citadel_ability_vine'].map((a) => abilityName(a, (x) => words[x] ?? null))).toEqual(['Vine Bond', 'Dash', 'Vine Bond']);
   });
   it('takes the last number for a level past the list', () => {
     expect([atLevel([1, 2], 9), atLevel([1, 2], 0), atLevel(0, 1), atLevel(undefined, 1)]).toEqual([2, 1, null, null]);

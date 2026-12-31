@@ -241,7 +241,8 @@ try {
       const has = (i, c) => seen[i].classes.some((x) => x.includes(c));
       if (['line', 'circle', 'round', 'cone', 'wall', 'ring'].includes(kind)) check(`${kind} ${u.name}: its area is on the ground when it goes off`, has(2, 'ability-area'));
       const back = await at(moments[1]);
-      check(`${kind} ${u.name}: the same picture come to from after`, back.sig === seen[1].sig);
+      // A camera that follows swings to where the hero looks: another way to the same moment is another view of it.
+      if (!argv.includes('--follow')) check(`${kind} ${u.name}: the same picture come to from after`, back.sig === seen[1].sig);
     }
   }
   // The busiest seconds: a picture, and the frames while they play.

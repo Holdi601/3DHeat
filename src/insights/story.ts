@@ -14,6 +14,7 @@
  */
 
 import { matchesOf, pickedMatches, type MatchEntry } from '../match/matches';
+import { ofPeople } from '../data/people';
 import { UNIT_KIND_COLUMN } from '../data/unitTracks';
 import { domainOf } from '../ui/replay/kindFields';
 import { prettyVehicle } from '../ui/replay/units';
@@ -295,12 +296,6 @@ const STEP_ROWS = 1 << 16;
 function wide(stories: readonly MatchStory[], at: (k: CastKill) => number): number {
   const v = stories.flatMap((s) => s.kills.map(at)).filter(Number.isFinite).sort((a, b) => a - b);
   return v.length ? v[Math.floor(0.95 * (v.length - 1))] - v[Math.floor(0.05 * (v.length - 1))] : 0;
-}
-
-/** Rows that speak of people (an agent, a headshot) and of no vehicle: what is lost is a life, not a vehicle. */
-export function ofPeople(ds: Dataset): boolean {
-  const has = (re: RegExp) => ds.attrs.some((a) => re.test(a.name.trim()) && (!a.categories || a.categories.filter((c) => c.trim()).length >= 2));
-  return has(/^(agent|operator|headshot|hitgroup|armor)$/i) && !has(/^(vehicle.?(short.?)?name|vehicle|ship|aircraft|tank)$/i);
 }
 
 /** Tracks that are something a unit sent out (`data/unitTracks.ts`), marked 1; null where the data knows none. */

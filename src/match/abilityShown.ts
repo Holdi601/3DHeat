@@ -72,6 +72,17 @@ export function wordsOfId(id: string): string {
   return bare.replace(/_+/g, ' ').trim().replace(/(^|\s)\p{Ll}/gu, (c) => c.toUpperCase());
 }
 
+/**
+ * What an ability is called. A catalogue without a word for one says its id again (`Citadel Ability Dash`): that is
+ * read as an id; the second part of an ability (`..._trigger`) goes by the name of the ability.
+ */
+export function abilityName(id: string, facts: (ability: string) => AbilityFacts | null): string {
+  const said = facts(id)?.name;
+  if (said && said.toLowerCase().replace(/ /g, '_') !== id.toLowerCase()) return said;
+  const whole = id.replace(/_trigger$/i, '');
+  return whole === id ? wordsOfId(id) : abilityName(whole, facts);
+}
+
 /** The uses on show at `t`, oldest first. `uses` in time order. */
 export function shownAt(uses: readonly Use[], t: number, facts: (ability: string) => AbilityFacts | null, kinds: ReadonlySet<UseKind> = SHOWN_KINDS): Shown[] {
   let lo = 0;
@@ -87,7 +98,7 @@ export function shownAt(uses: readonly Use[], t: number, facts: (ability: string
     const use = uses[i];
     if (!kinds.has(use.kind)) continue;
     const f = facts(use.ability);
-    const at = { use, name: (f?.name || wordsOfId(use.ability)) + (use.unsure ? ' ?' : ''), radius: use.at || use.placeRow >= 0 ? (f?.area ? radiusAt(f.area, use.level, t - use.time) : atLevel(f?.radius, use.level)) : null, area: f?.area ?? null, range: atLevel(f?.castRange, use.level), since: t - use.time };
+    const at = { use, name: abilityName(use.ability, facts) + (use.unsure ? ' ?' : ''), radius: use.at || use.placeRow >= 0 ? (f?.area ? radiusAt(f.area, use.level, t - use.time) : atLevel(f?.radius, use.level)) : null, area: f?.area ?? null, range: atLevel(f?.castRange, use.level), since: t - use.time };
     if (t < use.time) {
       if (use.start === null || t < use.start) continue;
       out.push({ ...at, phase: 'start', progress: (t - use.start) / (use.time - use.start), lengthKnown: true });

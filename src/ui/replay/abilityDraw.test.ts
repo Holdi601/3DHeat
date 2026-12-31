@@ -31,8 +31,18 @@ describe('ability layer', () => {
     expect(got[1]).toMatchObject({ q: expect.any(Array), st: { stroke: colour, width: '2' } });
     expect(got[17].st).toEqual({ stroke: colour, width: '2', dash: '3 4' });
   });
-  it('draws none that reaches behind the camera', () => {
-    expect(linePath((x, y, z) => (z > 0 ? null : { x, y }), circle([0, 0, 0], 5, 48))).toBe('');
+  it('cuts a line where it goes behind the camera, and leaves out what is all behind it', () => {
+    const eye = (x: number, _y: number, z: number) => (z > 0 ? null : { x, y: z });
+    // A hero's own area with the camera inside it: the half in view, as one piece from edge to edge.
+    const d = linePath(eye, circle([0, 0, 0], 5, 48));
+    const at = d.slice(1).split(/[ML]/).map((w) => w.split(' ').map(Number));
+    expect(d.match(/M/g)).toHaveLength(1);
+    expect(at.length).toBeGreaterThan(20);
+    expect([Math.min(at[0][0], at.at(-1)![0]), Math.max(at[0][0], at.at(-1)![0])].map(Math.round)).toEqual([-5, 5]);
+    expect(Math.min(...at.map((p) => p[1]))).toBeCloseTo(-5, 1);
+    // An open one goes on where it comes back.
+    expect(linePath(eye, [[0, 0, -1], [1, 0, 1], [2, 0, -1]]).match(/M/g)).toHaveLength(2);
+    expect(linePath(eye, [[0, 0, 1], [1, 0, 2]])).toBe('');
   });
   it('takes only numbers the catalogue has', () => {
     expect(factsOf({ name: 'Ember Ring', numbers: { radius: [200, 300] } })).toEqual({ name: 'Ember Ring', radius: [200, 300], area: { shape: 'circle', at: 'point', radius: [200, 300] } });

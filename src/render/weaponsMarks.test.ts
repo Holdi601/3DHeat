@@ -112,6 +112,11 @@ describe('a death', () => {
     expect(person).toBeTruthy();
     expect(drawnAs(death(), 6, person)).toBe(0);
   });
+  it("of an agent nobody has a figure name for is none either (VALORANT: a fireball over everyone shot)", () => {
+    const d = death();
+    d.attrs.push({ name: 'agent', kind: 'category', data: Uint32Array.from([0, 1, 1, 0, 1]), min: 0, max: 1, categories: ['Lampwright', 'Heron'] } as AttributeColumn);
+    expect(drawnAs(d, 6, null)).toBe(0);
+  });
   it("of a vehicle is one", () => {
     expect(drawnAs(death(), 6, vehicle)).toBeGreaterThan(0);
   });

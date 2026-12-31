@@ -11,15 +11,55 @@ export type Project = (x: number, y: number, z: number) => { x: number; y: numbe
 
 type Vec3 = readonly [number, number, number];
 
-/** A line through points as an SVG path; '' where a part of it is behind the camera. */
+/**
+ * A line through points as an SVG path, cut where it goes behind the camera ('' where all of it is): a camera close
+ * behind a hero stands inside the larger areas round it. A closed line stays one piece, so its ground is filled.
+ */
 export function linePath(project: Project, points: readonly Vec3[]): string {
-  let d = '';
-  for (const [i, w] of points.entries()) {
-    const p = project(w[0], w[1], w[2]);
-    if (!p) return '';
-    d += `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+  let line = points;
+  let on = line.map((w) => project(w[0], w[1], w[2]));
+  if (!on.some(Boolean)) return '';
+  const path = (run: readonly { x: number; y: number }[]) => run.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('');
+  if (on.every(Boolean)) return path(on as { x: number; y: number }[]);
+  const n = points.length - 1;
+  const closed = n > 1 && points[0].every((v, i) => Math.abs(v - points[n][i]) < 1e-6 * (1 + Math.abs(v)));
+  if (closed) {
+    // Round from a corner that is out of view, so no piece in view is parted at the line's own start.
+    const from = on.findIndex((p) => !p);
+    line = Array.from({ length: n + 1 }, (_, i) => points[(from + i) % n]);
+    on = line.map((w) => project(w[0], w[1], w[2]));
   }
-  return d;
+  const runs: { x: number; y: number }[][] = [];
+  let run: { x: number; y: number }[] | null = null;
+  for (const [i, p] of on.entries()) {
+    if (p) {
+      if (!run) runs.push((run = []));
+      const edge = i && !on[i - 1] ? lastSeen(project, line[i], line[i - 1]) : null;
+      if (edge) run.push(edge);
+      run.push(p);
+    } else if (run) {
+      const edge = lastSeen(project, line[i - 1], line[i]);
+      if (edge) run.push(edge);
+      run = null;
+    }
+  }
+  return closed ? path(runs.flat()) : runs.map(path).join('');
+}
+
+/** Where the way from a point in view to one behind the camera leaves the view, on the picture. */
+function lastSeen(project: Project, seen: Vec3, hidden: Vec3): { x: number; y: number } | null {
+  let lo = 0;
+  let hi = 1;
+  let at: { x: number; y: number } | null = null;
+  for (let i = 0; i < 8; i++) {
+    const f = (lo + hi) / 2;
+    const p = project(seen[0] + f * (hidden[0] - seen[0]), seen[1] + f * (hidden[1] - seen[1]), seen[2] + f * (hidden[2] - seen[2]));
+    if (p) {
+      at = p;
+      lo = f;
+    } else hi = f;
+  }
+  return at;
 }
 
 /** The same line as pairs of ends in the world, as the native viewport takes lines (`labels/layer.ts` `segments`). */

@@ -35,6 +35,7 @@ import { unitsPerMetreOf } from '../data/worldUnits';
 import type { Frame3, VertexBuffer, Vec3 } from '../race/geometry';
 import type { Dataset } from '../state/types';
 import { CATALOG } from '../figures/catalog';
+import { ofPeople } from '../data/people';
 import { tacticalColumns } from '../figures/tactical';
 import { expand, INSTANCE_STRIDE, MESH_STRIDE, newMesh, NO_PITCH, type FigureBatch, type FigureMesh, type InstanceBatches } from '../figures/instances';
 import { dropsOf, unitOwners, type Drop } from '../data/drops';
@@ -428,14 +429,15 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
   const markKind = category(d, /^mark.?kind$/i);
   const markEmpty = markKind ? markKind.labels.map((l) => !l.trim()) : null;
   const names = other ? yield* namesOf(d) : null;
-  // Whether a person is on foot: by its figure where the rows name one, else by a close-quarters table (R6).
-  const tactical = !!tacticalColumns(d);
+  // Whether a person is on foot: by its figure where the rows name one, else by a table of people (R6's operators,
+  // VALORANT's agents: a life lost there is no vehicle on fire).
+  const people = !!tacticalColumns(d) || ofPeople(d);
   const footOf = new Int8Array(persons).fill(-1);
   const onFoot = (p: number): boolean => {
     if (footOf[p] < 0) {
       const kind = firstRow[p] >= 0 ? kindOfRow(firstRow[p]) : null;
       const dom = kind ? CATALOG[kind]?.domain : undefined;
-      footOf[p] = (dom ? dom === 'person' : tactical) ? 1 : 0;
+      footOf[p] = (dom ? dom === 'person' : people) ? 1 : 0;
     }
     return footOf[p] === 1;
   };

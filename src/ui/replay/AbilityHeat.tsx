@@ -1,12 +1,12 @@
 /** Abilities: whether the replay shows them (`AbilityShowControl`), and a heat map of them (`AbilityHeat`). */
 
 import { useEffect, useMemo } from 'react';
-import { catalogItem, catalogName } from '../../figures/unitcatalog';
+import { catalogItem } from '../../figures/unitcatalog';
 import { int, t, useLang } from '../../i18n';
 import { abilitiesUsed, castsOf, chosen, type CastChoice, type Place } from '../../match/abilityHeat';
 import { hasSiegeUses } from '../../match/siegeUses';
 import { abilityUsesSoon, abilityUsesSteps } from '../../match/abilityUses';
-import { factsOf, SHOWN_KINDS, wordsOfId } from '../../match/abilityShown';
+import { abilityName, factsOf, SHOWN_KINDS } from '../../match/abilityShown';
 import { doingsSoon } from '../../match/doings';
 import { statusSpansSoon } from '../../match/statusSigns';
 import { ANY, keepAbilityHeat, useAbilityHeat } from '../../state/abilityHeatStore';
@@ -73,7 +73,7 @@ export function AbilityShowControl() {
   return <Check label={t('effects.abilities.show')} title={t('effects.abilities.showTitle')} checked={on} onChange={(abilities) => patchTeam({ abilities })} />;
 }
 
-const readable = (id: string) => catalogName(id) || wordsOfId(id);
+const readable = (id: string) => abilityName(id, (a) => factsOf(catalogItem(a)));
 
 export function AbilityHeat() {
   useLang();
