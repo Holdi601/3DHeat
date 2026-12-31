@@ -13,10 +13,10 @@ import type { RunOptions } from '../run';
 import type { InsightReport } from '../types';
 import { teamMapOf } from '../../data/teamSides';
 import { Few, type CoreSearch } from '../core/few';
-import { sidesOf } from '../core/plan';
+import { keepPlan, sidesOf } from '../core/plan';
 import { Sender } from './parcel';
 import { rowsAlone, tellingRows } from './quick';
-import type { FromSearch, ToSearch } from './worker';
+import type { CoreAsk, FromSearch, ToSearch } from './worker';
 
 /**
  * Columns the search is known to read, sent before it starts; any other goes over when it is asked for. A name that
@@ -28,9 +28,13 @@ const READ =
 const learnt = new Set<string>();
 const CANONICAL = new Set<string>(Object.values(CANON));
 
+const ask = (core: CoreSearch, a: CoreAsk, onProgress: (fraction: number) => void) =>
+  a.step === 'keep' ? core.keep(a.plan, onProgress) : a.step === 'count' ? core.count(a.plan, onProgress) : a.step === 'gather' ? core.gather(a.names, a.added) : core.duels(a.plan);
+
 /**
  * `core`: the app's core holds every row (`core/few.ts`). The thread then gets the few rows the findings are judged
- * from and the core's counts over all of them, and the page's own copy, thinned or not, is not read.
+ * from and the core's counts over all of them, and the page's own copy, thinned or not, is not read. Where that is many
+ * recordings (`many/run.ts`) the thread asks the core itself, and the page holds none of those rows.
  */
 export async function searchAway(ds: Dataset, scope: CompareScope, level: Level | null, opts: RunOptions, core?: CoreSearch): Promise<InsightReport> {
   const { signal } = opts;
@@ -60,7 +64,13 @@ export async function searchAway(ds: Dataset, scope: CompareScope, level: Level 
         else if (m.type === 'partial') opts.onPartial?.(m.report);
         else if (m.type === 'done') resolve(m.report);
         else if (m.type === 'failed') reject(new Error(m.message));
-        else if (m.type === 'count') {
+        else if (m.type === 'learnt') learnt.add(m.column);
+        else if (m.type === 'ask') {
+          ask(core!, m.ask, (fraction) => over || post({ type: 'counting', fraction })).then(
+            (bag) => over || post({ type: 'answer', id: m.id, bag }, [bag.bytes]),
+            (e) => over || post({ type: 'answer', id: m.id, why: String((e as Error)?.message ?? e) }),
+          );
+        } else if (m.type === 'count') {
           const map = teamMapOf(ds);
           if (map) m.plan.columns.sides = sidesOf(map);
           core!.count(m.plan, (fraction) => over || post({ type: 'counting', fraction })).then((bag) => over || post({ type: 'counted', bag }, [bag.bytes]), reject);
@@ -85,6 +95,15 @@ export async function searchAway(ds: Dataset, scope: CompareScope, level: Level 
         yield* sender.dataset('all', all, send);
         const id = model ? yield* sender.array(model.vertices) : -1;
         if (!over) post({ type: 'search', of: 'all', scope, pick: opts.pick, level: id, counted: !!core });
+      }
+      if (core && ds.native?.endToEnd) {
+        const about = { plan: keepPlan(ds), rows: ds.native.rows, teams: teamMapOf(ds), names: ds.attrs.filter((a) => wanted(a.name)).map((a) => a.name) };
+        // The lists; of the rows only that there are such.
+        const none = new Float32Array(0);
+        const ids = new Uint32Array(0);
+        const lists: Dataset = { ...ds, count: 0, px: none, py: none, pz: none, time: none, lifetime: ds.lifetime && none, yaw: ds.yaw && none, personId: ids, teamId: ds.teamId && new Uint16Array(0), sessionId: ds.sessionId && ids, whole: undefined };
+        send(sender.dataset('few', lists, () => false)).then(() => over || post({ type: 'many', scope, pick: opts.pick, about }), reject);
+        return;
       }
       if (core) {
         Few.pick(ds, core, wanted, (v) => over || opts.onProgress?.({ part: 'read', fraction: v, all: 0.2 * v }))

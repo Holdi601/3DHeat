@@ -4,16 +4,23 @@
  */
 
 import type { ModelLevel } from '../../render/level';
+import type { Dataset } from '../../state/types';
 import type { CompareScope } from '../../volumes/compare';
 import { searchSteps, storySteps, type Counted, type SearchPlace, type SearchProgress, type StoryPick } from '../run';
 import type { Bag } from '../core/bag';
-import type { CountPlan, DuelPlan } from '../core/plan';
+import type { CoreSearch } from '../core/few';
+import { sidesOf, type CountPlan, type DuelPlan } from '../core/plan';
+import { FewOfMany, type ManyRows } from '../many/few';
 import type { InsightReport } from '../types';
 import { toldFromFew } from './quick';
 import { Missing, Receiver, type ParcelPart, type Which } from './parcel';
 
-export type ToSearch = ParcelPart | { type: 'search'; of: Which; scope: CompareScope; pick?: StoryPick; level: number; counted?: boolean } | { type: 'here'; of: Which; column: string } | { type: 'counting'; fraction: number } | { type: 'counted'; bag: Bag } | { type: 'near' };
+export type ToSearch = ParcelPart | { type: 'search'; of: Which; scope: CompareScope; pick?: StoryPick; level: number; counted?: boolean } | { type: 'here'; of: Which; column: string } | { type: 'counting'; fraction: number } | { type: 'counted'; bag: Bag } | { type: 'near' } | { type: 'many'; scope: CompareScope; pick?: StoryPick; about: ManyRows } | { type: 'answer'; id: number; bag?: Bag; why?: string };
+/** A step asked of the app's core by the thread itself. */
+export type CoreAsk = { step: 'keep'; plan: Parameters<CoreSearch['keep']>[0] } | { step: 'gather'; names: string[]; added: boolean } | { step: 'count'; plan: CountPlan } | { step: 'duels'; plan: DuelPlan };
 export type FromSearch =
+  | { type: 'ask'; id: number; ask: CoreAsk }
+  | { type: 'learnt'; column: string }
   | { type: 'need'; of: Which; column: string }
   | { type: 'count'; plan: CountPlan }
   | { type: 'around'; plan: DuelPlan }
@@ -37,12 +44,20 @@ const turn = () =>
     turns.port2.postMessage(0);
   });
 
-const need = (of: Which, column: string) =>
-  new Promise<void>((r) => {
+/** The few rows of many recordings, which this thread asks for itself. */
+let many: FewOfMany | null = null;
+
+const need = async (of: Which, column: string): Promise<void> => {
+  if (many) {
+    post({ type: 'learnt', column });
+    return many.fill(of as 'all' | 'near', [column]);
+  }
+  return new Promise<void>((r) => {
     const key = `${of} ${column}`;
     waiting.set(key, [...(waiting.get(key) ?? []), r]);
     post({ type: 'need', of, column });
   });
+};
 
 const HERE: SearchPlace = {
   async run(make) {
@@ -101,12 +116,44 @@ const CORE: Counted = {
     }),
 };
 
-async function search(m: Extract<ToSearch, { type: 'search' }>): Promise<void> {
-  const vertices = m.level >= 0 ? (box.array(m.level) as Float32Array) : null;
+/** The core, asked from here. */
+const answers = new Map<number, { ok: (b: Bag) => void; no: (e: Error) => void; onProgress?: (fraction: number) => void }>();
+let asks = 0;
+const askCore = (ask: CoreAsk, onProgress?: (fraction: number) => void) =>
+  new Promise<Bag>((ok, no) => {
+    answers.set(++asks, { ok, no, onProgress });
+    post({ type: 'ask', id: asks, ask });
+  });
+const AWAY: CoreSearch = {
+  keep: (plan, onProgress) => askCore({ step: 'keep', plan }, onProgress),
+  gather: (names, added) => askCore({ step: 'gather', names, added }),
+  count: (plan, onProgress) => askCore({ step: 'count', plan }, onProgress),
+  duels: (plan) => askCore({ step: 'duels', plan }),
+  close: () => {},
+};
+
+/** Many recordings laid end to end in the core: their few rows are put together here. */
+async function searchMany(m: Extract<ToSearch, { type: 'many' }>): Promise<void> {
+  try {
+    many = new FewOfMany(box.sets.few!, AWAY, m.about);
+    const rows = await many.pick((v) => post({ type: 'progress', progress: { part: 'read', fraction: v, all: 0.2 * v } }));
+    await search(m, rows, null, {
+      count(plan, onProgress) {
+        if (m.about.teams) plan.columns.sides = sidesOf(m.about.teams);
+        return AWAY.count(plan, onProgress);
+      },
+      near: (plan) => many!.around(plan),
+    });
+  } catch (e) {
+    post({ type: 'failed', message: String((e as Error)?.message ?? e) });
+  }
+}
+
+async function search(m: { scope: CompareScope; pick?: StoryPick }, rows: Dataset, vertices: Float32Array | null, counted?: Counted): Promise<void> {
   const level = vertices ? ({ kind: 'model', vertices } as unknown as ModelLevel) : null;
   try {
     const report = await searchSteps(
-      box.sets.all!,
+      rows,
       m.scope,
       level,
       {
@@ -117,7 +164,7 @@ async function search(m: Extract<ToSearch, { type: 'search' }>): Promise<void> {
           post({ type: 'partial', report: r });
         },
         early: () => early?.insights ?? [],
-        counted: m.counted ? CORE : undefined,
+        counted,
       },
       HERE,
     );
@@ -129,13 +176,23 @@ async function search(m: Extract<ToSearch, { type: 'search' }>): Promise<void> {
 
 self.onmessage = (e: MessageEvent<ToSearch>) => {
   const m = e.data;
-  if (m.type === 'search') void (m.of === 'few' ? quick(m) : search(m));
+  if (m.type === 'search') void (m.of === 'few' ? quick(m) : search(m, box.sets.all!, m.level >= 0 ? (box.array(m.level) as Float32Array) : null, m.counted ? CORE : undefined));
+  else if (m.type === 'many') void searchMany(m);
   else if (m.type === 'here') {
     const key = `${m.of} ${m.column}`;
     const list = waiting.get(key) ?? [];
     waiting.delete(key);
     for (const go of list) go();
-  } else if (m.type === 'counting') asked.counting?.(m.fraction);
+  } else if (m.type === 'answer') {
+    const a = answers.get(m.id)!;
+    answers.delete(m.id);
+    if (m.bag) a.ok(m.bag);
+    else a.no(new Error(m.why));
+  } else if (m.type === 'counting') {
+    // One step of many recordings at a time, or the count of a load.
+    for (const a of answers.values()) a.onProgress?.(m.fraction);
+    asked.counting?.(m.fraction);
+  }
   else if (m.type === 'counted') asked.counted?.(m.bag);
   else if (m.type === 'near') asked.near?.();
   else box.take(m);

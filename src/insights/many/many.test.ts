@@ -156,7 +156,7 @@ describe('the shared lists of many recordings', () => {
     expect(ds.native).toMatchObject({ handle: 5, rows: m.rows, endToEnd: true });
     expect(ds.count).toBe(32);
     expect([...ds.native!.coreRow!]).toEqual([...ds.native!.coreRow!].sort((a, b) => a - b));
-    expect(m.recordingOf('other')).toBe(1);
+    expect(m.places.get('other')).toBe(1);
   });
 
   it('leaves the same match out, and keeps two matches of one name apart', () => {

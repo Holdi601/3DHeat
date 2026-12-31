@@ -21,8 +21,6 @@ export interface CoreSearch {
 
 /** More rows than this are not few: the page searches its own copy then. */
 export const MOST_KEPT = 60_000_000;
-/** Of many recordings put aside, whose search has a limit of its own whatever their number (`insights/many`). */
-export const MOST_KEPT_MANY = 4_000_000;
 
 /** Whether the core's rows are the ones on the screen, so that it can count them for the page. */
 export function coreCounts(ds: Dataset): boolean {
@@ -40,7 +38,8 @@ export function pageHoldsAll(ds: Dataset): boolean {
 }
 
 const NONE = new Uint8Array(0);
-const ROLES = [
+/** The datasets' own fields, by their names in the core. */
+export const ROLES = [
   ['px', '@px'],
   ['py', '@py'],
   ['pz', '@pz'],
@@ -60,8 +59,6 @@ export class Few {
   private added = new Uint32Array(0);
   /** Columns read already, before and after the rows were added. */
   private readonly read = new Map<string, Values>();
-  /** Of recordings end to end: the rows by their time, as the search reads a load. */
-  private readonly order: Partial<Record<'all' | 'near', Uint32Array>> = {};
 
   private constructor(
     private readonly of: Dataset,
@@ -85,7 +82,7 @@ export class Few {
   static async pick(of: Dataset, core: CoreSearch, wanted: (name: string) => boolean, onProgress?: (fraction: number) => void): Promise<Few> {
     const plan = keepPlan(of);
     const few = new Few(of, core, new BagReader(await core.keep(plan, onProgress)), plan);
-    if (few.rows.length > (of.native?.endToEnd ? MOST_KEPT_MANY : MOST_KEPT)) throw new Error(`${few.rows.length} rows are not few`);
+    if (few.rows.length > MOST_KEPT) throw new Error(`${few.rows.length} rows are not few`);
     await few.make('all', of.attrs.filter((a) => wanted(a.name)).map((a) => a.name));
     return few;
   }
@@ -122,10 +119,6 @@ export class Few {
 
   private async make(which: 'all' | 'near', names: string[]): Promise<void> {
     const { of } = this;
-    if (of.native?.endToEnd) {
-      const time = (await this.values(which, ['@time'])).get('@time')!;
-      this.order[which] = Uint32Array.from(time, (_, i) => i).sort((a, b) => time[a] - time[b] || a - b);
-    }
     const roles = ROLES.filter(([k]) => of[k]);
     // All in one question.
     const got = await this.values(which, [...roles.map(([, n]) => n), ...names.filter((n) => n !== TEAM_RAW)]);
@@ -138,9 +131,8 @@ export class Few {
     }
     // The heights as the core has them stay: the rows added later are moved by them too.
     role.py = role.py!.slice();
-    // (Where many recordings were put aside the page moved none.)
-    const lifted = of.native?.endToEnd ? null : lift(of, which === 'all' ? this.rows : this.merged(this.rows, this.added), role.py, role.personId!);
-    const weight = this.sorted(which, which === 'all' ? this.whole.weight : this.merged(this.whole.weight, new Uint32Array(this.added.length)));
+    const lifted = lift(of, which === 'all' ? this.rows : this.merged(this.rows, this.added), role.py, role.personId!);
+    const weight = which === 'all' ? this.whole.weight : this.merged(this.whole.weight, new Uint32Array(this.added.length));
     const ds: Dataset = {
       ...of,
       ...role,
@@ -167,17 +159,9 @@ export class Few {
       return new Map(list.map((n) => [n, this.read.get(key(n))!]));
     };
     const kept = await ask(names, false);
-    if (which === 'all') return new Map(names.map((n) => [n, this.sorted(which, kept.get(n)!)]));
+    if (which === 'all') return kept;
     const more = await ask(names, true);
-    return new Map(names.map((n) => [n, this.sorted(which, this.merged(kept.get(n)!, more.get(n)!))]));
-  }
-
-  private sorted<T extends Values>(which: 'all' | 'near', v: T): T {
-    const order = this.order[which];
-    if (!order) return v;
-    const out = new (v.constructor as new (n: number) => T)(v.length);
-    for (let i = 0; i < order.length; i++) out[i] = v[order[i]];
-    return out;
+    return new Map(names.map((n) => [n, this.merged(kept.get(n)!, more.get(n)!)]));
   }
 
   /** Values at the kept rows and at the added ones, in the rows' order. */
@@ -214,7 +198,7 @@ export function lift(of: Dataset, rows: Uint32Array, py: Float32Array, person: A
 }
 
 /** The teams as the page numbers them (`data/teamSides.ts` `withTeamSides`). */
-function linedUp(raw: ArrayLike<number>, spec: TeamMapSpec | undefined, session: ArrayLike<number> | null, round: ArrayLike<number> | null): Uint16Array {
+export function linedUp(raw: ArrayLike<number>, spec: TeamMapSpec | undefined, session: ArrayLike<number> | null, round: ArrayLike<number> | null): Uint16Array {
   const out = Uint16Array.from(raw);
   if (!spec) return out;
   const parts = new Map(spec.parts.map((p) => [p.session * 65536 + p.round, p.teams]));

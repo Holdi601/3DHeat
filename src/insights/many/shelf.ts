@@ -85,7 +85,7 @@ export class ManyRecordings {
   /** Who was in each match, to know it again. */
   private readonly who = new Map<string, Uint32Array>();
   /** The recording each match, session and file is of. */
-  private readonly of = new Map<string, number>();
+  readonly places = new Map<string, number>();
   private readonly shared = new Set<number>();
   private readonly span: [number, number][] = [];
   private first: Dataset | null = null;
@@ -162,14 +162,9 @@ export class ManyRecordings {
     }
 
     this.keepStarts(ds, people, teamMap, sessionMap, maps);
-    for (const l of [file, ...matchNames, ...sessions]) if (!this.of.has(l)) this.of.set(l, this.recordings);
+    for (const l of [file, ...matchNames, ...sessions]) if (!this.places.has(l)) this.places.set(l, this.recordings);
     this.sum(ds, people, matchNames, sessionMap);
     return out;
-  }
-
-  /** Which of the recordings added a match is of, by the name findings give it. */
-  recordingOf(match: string): number | undefined {
-    return this.of.get(match);
   }
 
   /** What tells a recording's matches apart by name: its match column's labels, else its sessions'. */

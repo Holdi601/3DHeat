@@ -12,14 +12,15 @@ import type { Dataset } from '../../state/types';
 import { FULL_SCOPE } from '../../volumes/stats';
 import { searchAway } from '../away/run';
 import { BagReader } from '../core/bag';
-import { MOST_KEPT_MANY, type CoreSearch } from '../core/few';
+import type { CoreSearch } from '../core/few';
 import { countable, keepPlan } from '../core/plan';
 import type { SearchProgress } from '../run';
 import type { InsightReport } from '../types';
+import { MOST_KEPT_MANY } from './few';
 import { ManyRecordings, type ShelfColumn } from './shelf';
 
 /** People, each counted once a match, of one search (`MOST_UNITS` in shelf.rs, which counts them again). */
-export const MOST_PEOPLE = 1_900_000;
+export const MOST_PEOPLE = 2_900_000;
 /** Of the rows judged from, what the recordings may bring: some come with the search. */
 const MOST_ROWS = 0.9 * MOST_KEPT_MANY;
 /** The recordings' share of the way. */
@@ -141,11 +142,14 @@ async function go(count: number, host: ManyHost, { name, signal, onProgress }: M
       { signal, onProgress: (search) => tell({ search, all: Math.max(told.all, READING + (1 - READING) * search.all) }) },
       host.search(shelf, onWaiting),
     );
-    return { report, searched: at.length, ...left, recordingOf: (m) => { const r = many.recordingOf(m); return r === undefined ? undefined : at[r]; } };
+    return { report, searched: at.length, ...left, recordingOf: placesOf(many.places, at) };
   } finally {
     if (shelf) host.close(shelf);
   }
 }
+
+/** Holds on to nothing else of the search. */
+const placesOf = (places: ReadonlyMap<string, number>, at: number[]) => (match: string): number | undefined => at[places.get(match) ?? -1];
 
 /** The rows of a recording the findings would be judged from. */
 async function keptOf(host: ManyHost, ds: Dataset, onWaiting: (waiting: boolean) => void, signal?: AbortSignal): Promise<number> {

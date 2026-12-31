@@ -63,6 +63,17 @@ export class Missing extends Error {
   }
 }
 
+/** A column that says `Missing` when read, until it is given its rows (`putKept`). */
+export function comingColumn(base: Omit<AttributeColumn, 'data'>, of: Which): AttributeColumn {
+  return Object.defineProperty({ ...base }, 'data', {
+    enumerable: true,
+    configurable: true,
+    get(): never {
+      throw new Missing(of, base.name);
+    },
+  }) as AttributeColumn;
+}
+
 /** Sends datasets' parts over `post`, once each. */
 export class Sender {
   private next = 0;
@@ -200,17 +211,7 @@ export class Receiver {
     const out: Record<string, unknown> = { ...s.plain, warnings: [] };
     for (const [k, id] of Object.entries(s.arrays)) out[k] = this.arrays.get(id);
     for (const [k, id] of Object.entries(s.lists)) out[k] = this.lists.get(id);
-    out.attrs = s.attrs.map(({ base, categories }) => {
-      const a = { ...base, ...(categories === undefined ? {} : { categories: this.lists.get(categories) }) };
-      Object.defineProperty(a, 'data', {
-        enumerable: true,
-        configurable: true,
-        get(): never {
-          throw new Missing(of, base.name);
-        },
-      });
-      return a;
-    });
+    out.attrs = s.attrs.map(({ base, categories }) => comingColumn({ ...base, ...(categories === undefined ? {} : { categories: this.lists.get(categories) }) }, of));
     const ds = out as unknown as Dataset;
     if (s.overlay) markOverlay(ds);
     if (s.catalog.length) installUnitCatalogs({ version: 1, games: [{ game: '', items: s.catalog }] });
