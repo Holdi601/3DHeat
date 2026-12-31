@@ -249,7 +249,13 @@ export class LegSink {
     this.read += read;
     this.bad += read - rows.length;
     if (!rows.length) return;
-    this.base ??= Math.floor(rows[0].time / 86_400) * 86_400;
+    const day = Math.floor(rows[0].time / 86_400) * 86_400;
+    if (this.base !== null && day < this.base) {
+      // Set out before the first one taken: the times so far count from this one's day.
+      for (let i = 0; i < this.n; i++) this.time[i] += (this.base - day) * 10;
+      this.base = day;
+    }
+    this.base ??= day;
     const me = this.crafts.push(craft) - 1;
     let from = 0;
     let call = rows[0].callsign;

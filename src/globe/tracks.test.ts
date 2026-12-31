@@ -161,6 +161,16 @@ describe('paths', () => {
     expect([...gap.gap]).toEqual([0, 0, 1200, 0]);
   });
 
+  it('keeps every moment of rows whose first mover is not the earliest', () => {
+    // As a table of ships or animals over days: the first name in it set out two days after the second.
+    const late = flight(200).map((r) => ({ ...r, time: r.time + 2 * 86_400 }));
+    const s = setOf([{ id: 'late', rows: late }, { id: 'early', rows: flight(400, 10, 10) }]);
+    const hours = s.cells(6, EVERY_TRACK, 1800, 'x', { km: 'km', hours: 'h' }, null).columns[1].data.reduce((a, b) => a + b, 0);
+    expect(hours).toBeCloseTo((199 + 399) / 3600, 3);
+    expect(s.info(1800).from).toBeCloseTo(flight(400, 10, 10)[0].time, 0);
+    expect(s.info(1800).to).toBeCloseTo(late[199].time, 0);
+  });
+
   it('gives every cell the path that lies in it: the sum is the whole length, at any size', () => {
     const s = setOf([{ id: 'a', type: 'A320', rows: flight(4000) }, { id: 'b', type: 'B738', rows: flight(2000, -30, 100) }]);
     let whole = 0;
