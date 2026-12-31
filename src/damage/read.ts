@@ -365,6 +365,12 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
   const heroOfP = new Map<number, string>();
   /** Each track's last time per life (`person\0life`). */
   const lastTime = new Map<string, number>();
+  const livedTo = (p: number, lf: string, t: number) => {
+    const k = `${p}\u0000${lf}`;
+    lastTime.set(k, Math.max(lastTime.get(k) ?? t, t));
+  };
+  /** Per track, what its last row said it is, and the latest time of its life so far. */
+  const who: ({ t: number; match: string | null; life: string; name: string; hero: string; vehicle: string } | undefined)[] = [];
   const nameOf = new Map<number, string>();
   const vehicleOfP = new Map<number, string>();
   const labels = new Map<string, number>();
@@ -434,10 +440,20 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
     const p = personOf(r);
     const t = tOf(r);
     const m = match(r);
-    if (p >= 0) {
+    const w = p >= 0 ? (who[p] ??= { t: -Infinity, match: null, life: '', name: '', hero: '', vehicle: '' }) : null;
+    // A unit's samples say who it is over and over: its names are gone through when one changes, not on every row (five
+    // texts put together a row were gigabytes of them over an evening's battles, and the collections those bring).
+    if (w && (w.match !== m || w.life !== life(r) || w.name !== player(r) || (heroCol && w.hero !== heroCol(r)) || w.vehicle !== vehicle(r))) {
       const lf = life(r);
-      const lk = `${p}\u0000${lf}`;
-      lastTime.set(lk, Math.max(lastTime.get(lk) ?? t, t));
+      if (w.match === null || w.life !== lf) {
+        if (w.match !== null) livedTo(p, w.life, w.t);
+        w.t = -Infinity;
+      }
+      w.match = m;
+      w.life = lf;
+      w.name = player(r);
+      w.hero = heroCol?.(r) ?? '';
+      w.vehicle = vehicle(r);
       if (lf && !byLife.has(`${m}\u0000${lf}`)) byLife.set(`${m}\u0000${lf}`, p);
       const nm = player(r);
       if (nm && !nameOf.has(p)) nameOf.set(p, nm);
@@ -449,6 +465,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       if (v && !vehicleOfP.has(p)) vehicleOfP.set(p, v);
       if (v && !byVehicle.has(`${m}\u0000${v}`)) byVehicle.set(`${m}\u0000${v}`, p);
     }
+    if (w && t > w.t) w.t = t;
     const ev = event(r);
     if (wot && p >= 0 && ownCol(r) === 1) recorder.add(p);
     if (!ev || ev === 'position') continue;
@@ -674,6 +691,7 @@ export function* damageSteps(d: Dataset): SliceJob<DamageLog> {
       raws.push(e);
     }
   }
+  who.forEach((w, p) => w && livedTo(p, w.life, w.t));
   yield;
 
   // Each event's victim and attacker tracks, where the rows only named them.
