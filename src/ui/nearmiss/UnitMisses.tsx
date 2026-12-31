@@ -62,7 +62,7 @@ export function UnitMissRange({ dataset, vehicle, figure }: { dataset: Dataset |
     <Section title={t('nearmiss.unitRange')} defaultOpen>
       <RangeSlider
         name="nearmiss.unitRange"
-        label={t('nearmiss.unitRange')}
+        label={t('nearmiss.unitRangeLabel')}
         title={t('nearmiss.unitRangeTitle')}
         unit="m"
         digits={span.hi < 10 ? 2 : 0}
@@ -99,7 +99,8 @@ export function PassBySection({ dataset, vehicle, figure }: { dataset: Dataset |
           { value: 'vehicle', label: t('nearmiss.passBy.vehicle') },
         ]}
       />
-      {groups.slice(0, 12).map((g) => (
+      {/* One group that is everything would only say the same again under the sentence above. */}
+      {(groups.length > 1 || groups[0]?.summary.shots !== all.shots) && groups.slice(0, 12).map((g) => (
         <div key={g.key} style={{ marginTop: 6 }}>
           <div className="hint">{g.label}</div>
           <PassBy s={g.summary} upTo={r?.[1]} band={nm.groupBy === 'band' ? g.label : ''} />
@@ -137,19 +138,26 @@ export function MissLegend({ dataset, vehicle, figure }: { dataset: Dataset | nu
   const u = useUnitMisses(dataset, vehicle, figure);
   const counts = useMemo(() => (u ? missKindCounts(u.own, nm.unitRange) : null), [u, nm.unitRange]);
   if (!u || !counts || nm.unitShow === 'hits') return null;
+  return <MissLegendBody counts={counts} both={nm.unitShow === 'both'} />;
+}
+
+/** The legend's lines, from the counts alone (so its order is tested without a match). */
+export function MissLegendBody({ counts, both }: { counts: Record<MissKind, number>; both: boolean }) {
   const kinds = MISS_KINDS.filter((k) => counts[k] > 0);
   if (!kinds.length) return null;
   return (
     <div className="vehicle-legend miss-legend" data-nearmiss="unit-legend">
-      <div className="vehicle-hud-sub">{t('nearmiss.legend.title')}</div>
-      {nm.unitShow === 'both' && (
-        <div>
+      {/* The hit's own mark first, apart from the misses: it is no kind of miss and has no count here (the hits are
+          counted in the legend above). Under the title it read as a kind of miss whose number was missing. */}
+      {both && (
+        <div data-nearmiss="legend-hit">
           <svg className="miss-icon" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
             <circle cx="6" cy="6" r="4.6" fill="rgb(235, 235, 235)" stroke="rgb(20, 20, 26)" strokeWidth="1.6" />
           </svg>
           {t('nearmiss.legend.hit')}
         </div>
       )}
+      <div className="vehicle-hud-sub">{t('nearmiss.legend.title')}</div>
       {kinds.map((k) => (
         <div key={k}>
           <MissIcon kind={k} />

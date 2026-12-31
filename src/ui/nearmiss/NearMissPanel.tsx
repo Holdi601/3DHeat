@@ -114,11 +114,20 @@ export function PassBy({ s, upTo = s.far, band = '' }: { s: MissSummary; upTo?: 
 
 export function Histogram({ s }: { s: MissSummary }) {
   const most = Math.max(1, ...s.hist);
+  // The axis in words under the bars: from 0 on the left to the farthest counted on the right, and what a bar's
+  // height is. Without them the chart was eleven bars with nothing to read them by.
   return (
-    <div className="nearmiss-hist" title={t('nearmiss.passBy.histTitle', { far: metres(s.far) })} style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 32, margin: '4px 0' }}>
-      {s.hist.map((c, i) => (
-        <div key={i} title={`${metres((s.far * i) / s.hist.length)}–${metres((s.far * (i + 1)) / s.hist.length)}: ${int(c)}`} style={{ flex: 1, height: `${Math.max(c ? 6 : 1, (c / most) * 100)}%`, background: 'var(--accent, #e85)', opacity: c ? 0.85 : 0.2 }} />
-      ))}
+    <div className="nearmiss-chart">
+      <div className="nearmiss-hist" title={t('nearmiss.passBy.histTitle', { far: metres(s.far) })} style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 32, margin: '4px 0' }}>
+        {s.hist.map((c, i) => (
+          <div key={i} title={`${metres((s.far * i) / s.hist.length)}–${metres((s.far * (i + 1)) / s.hist.length)}: ${int(c)}`} style={{ flex: 1, height: `${Math.max(c ? 6 : 1, (c / most) * 100)}%`, background: 'var(--accent, #e85)', opacity: c ? 0.85 : 0.2 }} />
+        ))}
+      </div>
+      <div className="nearmiss-axis hint" style={{ display: 'flex', justifyContent: 'space-between', gap: 6, fontSize: 10, lineHeight: 1.2 }}>
+        <span>{metres(0)}</span>
+        <span style={{ textAlign: 'center' }}>{t('nearmiss.passBy.axis')}</span>
+        <span>{metres(s.far)}</span>
+      </div>
     </div>
   );
 }
