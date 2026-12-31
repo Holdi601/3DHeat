@@ -10,7 +10,7 @@
  *   same people, rows and times, each file sent once. The host shows them apart: the members are offered that, and no
  *   file is sent again.
  *
- *   node tools/smoke-same-match.mjs [port] [--shots DIR]
+ *   node tools/smoke-same-match.mjs [port] [--hw] [--shots DIR]
  * Starts its own dev server (default port 5433) and session server (HEAT3D_SERVE_BIN, else built: serve-bin.mjs).
  * Headless, no window opens. Exits 1 when a check fails.
  */
@@ -27,6 +27,8 @@ import { docOf, makeWorld, tableOf, viewRows } from '../src/samematch/twoPlayers
 const REPO = resolve(import.meta.dirname, '..');
 const VITE = Number(/^\d+$/.test(process.argv[2] ?? '') ? process.argv[2] : 5433);
 const APP = `http://127.0.0.1:${VITE}/`;
+/** On the graphics card: SwiftShader's process grows by about 100 MB a second while it draws. */
+const HW = process.argv.includes('--hw');
 const shotsAt = process.argv.indexOf('--shots');
 const SHOTS = shotsAt > 0 ? process.argv[shotsAt + 1] : '';
 const work = mkdtempSync(join(process.env.SMOKE_TMP ?? tmpdir(), 'heat3d-same-match-'));
@@ -81,7 +83,7 @@ const errors = [];
 const sent = [];
 async function open(label, sessionUrl) {
   const browser = await chromium.launch({
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'],
+    args: [...(HW ? ['--use-angle=d3d11'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'],
   });
   browsers.push(browser);
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 820 } })).newPage();
@@ -142,7 +144,7 @@ try {
   check('the session server answers', await answers(`http://127.0.0.1:${PORT}/session.json`));
 
   // ---------------------------------------------- one browser
-  const a = await open('host', `http://127.0.0.1:${PORT}`);
+  let a = await open('host', `http://127.0.0.1:${PORT}`);
   await drop(a, known);
   check('two recordings with the game’s number: said to be the same match', await see(a, 'same-match-offer'));
   await shot(a, '01-offer');
@@ -187,12 +189,20 @@ try {
   await load(a);
   await isLoaded(a, 1);
 
-  // ---------------------------------------------- a session over a bad line
+  // ---------------------------------------------- a session over a bad line (a browser of its own, see HW)
+  await a.page.context().browser().close();
+  a = await open('host', `http://127.0.0.1:${PORT}`);
+  await drop(a, known);
+  await see(a, 'same-match-offer');
+  await click(a, 'same-match-join');
+  await see(a, 'same-match-shown');
+  await load(a);
+  await isLoaded(a, 1);
   await S(a, () => window.__heat3dSession.store.getState().setPanel(true));
   await a.page.fill('.session-join input[autocomplete="nickname"]', 'Host');
   await a.page.fill('.session-join input[type="password"]', PASSWORD);
   await a.page.locator('.session-join button[type="submit"]').click();
-  check('the host is in', await until(a, () => window.__heat3dSession.store.getState().state === 'joined'));
+  check('the host is in', await until(a, () => window.__heat3dSession.store.getState().state === 'joined'), JSON.stringify(await S(a, () => { const s = window.__heat3dSession.store.getState(); return { state: s.state, error: s.error }; })));
   const members = [];
   for (const name of ['Member 1', 'Member 2']) {
     const v = await open(name, `http://127.0.0.1:${line.port}`);
