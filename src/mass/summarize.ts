@@ -159,6 +159,8 @@ interface Unit {
   said: unknown;
   /** The same unit on another side (`sideUnit`): counted once in the match's units. */
   again: boolean;
+  /** Rows with a result, and those won, over every side the unit played: one object for all of them. */
+  whole: { sum: number; n: number };
   /** 0 unknown, 1 player, 2 AI. */
   actor: number;
   player: string;
@@ -578,6 +580,7 @@ export class SummaryBuilder {
     if (on === undefined) {
       on = this.newUnit(key, slot, r, c);
       this.units[on].again = true;
+      this.units[on].whole = u.whole;
       this.sideUnits.set(`${key}\0${slot}`, on);
     } else this.unitOf.set(key, on);
     this.units[on].said = said;
@@ -591,6 +594,7 @@ export class SummaryBuilder {
       team,
       said: undefined,
       again: false,
+      whole: { sum: 0, n: 0 },
       actor: this.actorAt(r, c),
       player: '',
       pname: '',
@@ -807,6 +811,8 @@ export class SummaryBuilder {
         if (Number.isFinite(w)) {
           u.wonSum += w > 0 ? 1 : 0;
           u.wonN++;
+          u.whole.sum += w > 0 ? 1 : 0;
+          u.whole.n++;
           ur!.wonSum += w > 0 ? 1 : 0;
           ur!.wonN++;
           if (u.team < MAX_TEAMS) {
@@ -1243,7 +1249,8 @@ export class SummaryBuilder {
       p.deaths += deaths(u.ev);
       p.hits += u.ev[KIND_OF.get('hit')!];
       p.launches += u.ev[KIND_OF.get('launch')!];
-      const w = won(u);
+      // Of the rows of both sides: the better side's share alone would call nearly everyone a winner.
+      const w = u.whole.n ? u.whole.sum / u.whole.n : null;
       if (w !== null) p.won = p.won === null ? w : Math.max(p.won, w);
       if (u.veh >= 0) p._veh.set(this.vehKey[u.veh], (p._veh.get(this.vehKey[u.veh]) ?? 0) + u.presence + 1);
       addRw(p, ui);

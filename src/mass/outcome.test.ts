@@ -124,6 +124,12 @@ describe('the summary of a match whose teams change ends', () => {
     expect(swapped.playerStats.map((p) => [p.name, p.units, swapped.teams[p.team]?.name ?? '']).sort()).toEqual([['c1', 1, ''], ['c2', 1, ''], ['t1', 1, ''], ['t2', 1, '']]);
   });
 
+  it('gives a player the share of all their rounds, not that of their better side', () => {
+    // Two rounds on one side, one on the other: 1 of 3 won here, 2 of 3 there.
+    const s = roundsMatch([false, false, true], false);
+    expect(s.playerStats.map((p) => [p.name, Math.round(p.won! * 30)]).sort()).toEqual([['c1', 20], ['c2', 20], ['t1', 10], ['t2', 10]]);
+  });
+
   it('is worked out again where an older version had mixed them', () => {
     expect(readableSummary({ ...swapped, version: 3 })).toBe(false);
     // A match of one round, or without a result, keeps its summary: nobody changed ends in it.
