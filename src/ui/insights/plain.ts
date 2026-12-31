@@ -27,7 +27,7 @@ import { unitPrefs } from '../../state/unitsStore';
 import { formatDistance, formatIn } from '../../units/format';
 import type { Insight, InsightReport } from '../../insights/types';
 import { presenceShare, sampleSize } from '../../insights/curate';
-import { formatParam, insightText, pctText, secs } from './say';
+import { formatParam, insightText, pctText, secs, sideName } from './say';
 
 export interface PlainInsight {
   /** What happened, one sentence. */
@@ -67,9 +67,6 @@ function values(ins: Insight, report: InsightReport | null, samples: boolean): R
   // An event kind said as what it counts: "deaths", not "Death".
   const kind = ins.sentence.params.kind;
   if (typeof kind === 'string' && has(`analysis.ins.kinds.${kind}`)) out.kind = t(`analysis.ins.kinds.${kind}`);
-  // A side the data names only by a number: "side 2".
-  if (/^\d+$/.test(out.team ?? '')) out.team = t('analysis.ins.sideNo', { n: out.team });
-  if (/^\d+$/.test(out.other ?? '')) out.other = t('analysis.ins.sideNo', { n: out.other });
   const e = ins.evidence;
   const upm = report?.dataset.upm ?? 1;
   const total = report?.baseline.presence ?? 0;
@@ -147,9 +144,7 @@ function part(ins: Insight, which: 'what' | 'compare' | 'why' | 'do', v: Record<
 function sideLine(ins: Insight): string {
   const s = ins.side;
   if (!s) return '';
-  // A side the data names only by a number is said as "side 2", not "2".
-  const team = /^\d+$/.test(s.team) ? t('analysis.ins.sideNo', { n: s.team }) : s.team;
-  return t(`analysis.ins.side.${s.of}`, { team, share: pctText(s.share) });
+  return t(`analysis.ins.side.${s.of}`, { team: sideName(s.team), share: pctText(s.share) });
 }
 
 /** In how many matches (or rounds) it holds, where there are several. */

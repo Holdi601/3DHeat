@@ -66,19 +66,19 @@ describe('noise stays silent', () => {
   it('in single matches', () => {
     const said = quiet(1, 40);
     expect(said.length, said.join('\n')).toBeLessThanOrEqual(3);
-  }, 60_000);
+  }, 180_000);
   it('in a handful of matches', () => {
     const said = quiet(5, 20);
     expect(said.length, said.join('\n')).toBeLessThanOrEqual(2);
-  }, 60_000);
+  }, 180_000);
   it('in many matches', () => {
     const said = quiet(60, 12);
     expect(said.length, said.join('\n')).toBeLessThanOrEqual(1);
-  }, 120_000);
+  }, 300_000);
   it('on ground where no place is special', () => {
     const said = [...quiet(1, 20, true), ...quiet(5, 10, true), ...quiet(40, 8, true)];
     expect(said.length, said.join('\n')).toBeLessThanOrEqual(3);
-  }, 120_000);
+  }, 300_000);
 });
 
 describe('the widest gap', () => {

@@ -27,7 +27,6 @@
   "app.tab.matchTitle": "各款游戏的对局：选择一场、多场或全部，查看记分板、事件和模型回放",
   "app.tab.match": "对局",
   "app.hint.noTime": "此数据中没有时间列——时间轴已禁用，所有数据点同时显示。",
-  "app.hint.flat": "在 {axes} 方向上是平的——在 3D 场景中绘制为平面。",
   "app.fatal": "无法初始化渲染器。",
   "app.empty.race.title": "未加载任何圈",
   "app.empty.race.hint": "将两个或更多圈文件拖放到这里，或从侧边栏加载演示圈。",

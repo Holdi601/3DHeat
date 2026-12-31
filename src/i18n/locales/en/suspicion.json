@@ -81,7 +81,7 @@
   "suspicion.why.trigger": "{target} appeared right where the crosshair already was, and {player} shot {ms} ms later. A person first has to see them; other players shot after {median} ms. Only {odds} of their shots came this quickly.",
   "suspicion.why.smooth": "The turn onto {target} closed the gap by the same share at every step, the way an aim helper smooths its movement. Only {odds} of other players' turns were this even.",
   "suspicion.why.lock": "The crosshair stayed on {target} while they moved ({value} head-widths off). Only {odds} of other players' follows were this steady.",
-  "suspicion.why.next": "Right after a kill, the crosshair was on the next enemy's head after {ms} ms. Other players took {median} ms. Only {odds} were this fast.",
+  "suspicion.why.next": "Right after a knock-out, the crosshair was on the next enemy's head after {ms} ms. Other players took {median} ms. Only {odds} were this fast.",
   "suspicion.why.attention": "{player} kept looking at {target} through a wall for {secs} s, though nothing told them {target} was there. Players standing here look that way only {share} % of the time.",
   "suspicion.why.follow": "For {secs} s {target} moved behind a wall, unseen and unheard, and {player}'s view turned with them (it followed {value} % of their movement). Holding an angle is normal; turning with someone nobody can see is not.",
   "suspicion.why.prefire": "{player} shot at the spot where {target} was hiding before {target} showed up, though nothing told them {target} was there. Players standing here look that way only {share} % of the time.",

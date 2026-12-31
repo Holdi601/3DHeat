@@ -60,7 +60,6 @@
   "app.tab.matchTitle": "Every game's matches: pick one, several or all, the scoreboard, the events, and the figure replay",
   "app.tab.match": "Match",
   "app.hint.noTime": "No time column in this data — the timeline is disabled and every datapoint is shown at once.",
-  "app.hint.flat": "Flat on {axes} — drawn as a plane in the 3D scene.",
   "app.fatal": "Cannot initialise the renderer.",
   "app.empty.start.title": "Open your data",
   "app.empty.start.hint": "Drop files or a folder anywhere on this view, or pick them:",

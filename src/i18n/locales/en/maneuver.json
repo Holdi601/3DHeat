@@ -18,7 +18,7 @@
   "maneuver.col.side": "Side",
   "maneuver.col.made": "Made",
   "maneuver.col.perMatch": "Per match",
-  "maneuver.col.kd": "Kills per loss",
+  "maneuver.col.kd": "Knock-outs per loss",
   "maneuver.massHint": "{with} of {matches} matches have a movement analysis in their summary; older summaries get one with the summary tool's --force.",
   "maneuver.byMap": "By map and mode",
   "maneuver.kind.formation": "Formation",

@@ -3,7 +3,7 @@ import { DATA, fakeHost } from '../commands/fakeHost';
 import { Runner } from '../commands/runner';
 import type { DataInfo } from '../commands/types';
 import type { AiConfig } from '../insights/ai/provider';
-import { spokenOf, summary, Talk, TOOLS, type Offer } from './ask';
+import { spokenOf, summary, Talk, TOOLS, toolsFor, type Offer } from './ask';
 import { Labels, plainLabel } from './labels';
 import { cite, Counted, numbersIn, parts, unbacked, withoutUnbacked } from './numbers';
 
@@ -104,6 +104,33 @@ describe.each([
     if (cfg.kind === 'anthropic') expect(sent[1]).toContain('SIG');
     await x.runner.undoAll();
     expect(x.state()).toBe(was);
+  });
+
+  it('answers about laps where laps alone are loaded, with only the tools for them and no name of who drove', async () => {
+    const f = fakeHost(null);
+    f.host.laps = () => ({ laps: [{ name: 'Mia Vogel · Red car', seconds: 91.2 }, { name: 'Tom Lark · Red car', seconds: 90.1 }], shown: 'Mia Vogel · Red car', reference: 'Tom Lark · Red car' });
+    f.host.corners = () => [{ label: 'T1', corner: 1, against: 'Tom Lark · Red car', lost: 0.41, brakesLater: -12, slowest: 88, otherSlowest: 92, why: 'Mia Vogel · Red car braked 12 m earlier than Tom Lark · Red car', advice: '' }];
+    const sent = model(O, [{ text: 'You lose 0.41 s in T1: braked 12 m too early.', calls: [['show_corner', { corner: 1 }]] }]);
+    const talk = new Talk(O, f.host, new Runner(f.host), { language: 'English', names: false });
+    const steps: string[] = [];
+    const a = await talk.ask('Where do I lose the most time?', { step: (s) => steps.push(s.name) });
+    expect(steps).toEqual(['race_corners', 'show_corner']);
+    expect(f.s.corner).toBe(1);
+    expect(a.text).toContain('0.41 s in T1');
+    expect(a.parts.find((p) => p.text === '0.41')?.cite?.from[0]).toMatchObject({ label: 'T1', key: 'lost' });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).not.toMatch(/Mia|Lark/);
+    expect((JSON.parse(sent[0]) as { tools: { function: { name: string } }[] }).tools.map((t) => t.function.name)).toEqual(['race_corners', 'show_corner']);
+    // Asked for again, the same corners are not worked out and listed twice.
+    const again = model(O, [{ calls: [['race_corners', {}]] }, { text: 'You lose 0.41 s in T1.' }]);
+    steps.length = 0;
+    await new Talk(O, f.host, new Runner(f.host), { language: 'English', names: false }).ask('Where do I lose the most time?', { step: (x) => steps.push(x.name) });
+    expect(steps).toEqual(['race_corners']);
+    expect(again[1]).toContain('0.41');
+    // Rows alone: none of the commands for laps.
+    const rows = fakeHost();
+    rows.host.laps = () => null;
+    expect(toolsFor(rows.host).map((t) => t.name)).not.toContain('race_corners');
   });
 
   it('sends no names, no rows and not the key', async () => {
@@ -356,6 +383,9 @@ describe('numbers in an answer', () => {
     ]);
     for (const say of ['The bow has a K/D of 1.125.', 'The bow won 0.583 of its rounds.', 'Der Bogen: K/D 1,125.']) expect([say, unbacked(say, known)]).toEqual([say, []]);
     expect(unbacked('The bow has a K/D of 2.125.', known)).toEqual(['2.125']);
+    // A corner's number is not the seconds lost there.
+    known.result([{ label: 'total', lost: 1.98 }], 2);
+    expect(parts('Corner 2 costs 1.98 s.', known).filter((p) => p.cite).map((p) => p.text)).toEqual(['1.98']);
     expect(parts('The bow has a K/D of 1.125.', known).find((p) => p.cite)?.cite?.from[0]).toMatchObject({ n: 1.125, label: 'bow' });
   });
   it('are not backed by two that have nothing to do with each other', () => {

@@ -114,7 +114,7 @@ export function linesOf(v: unknown): Record<string, unknown>[] {
 }
 
 /** Measures of a place, not of how much: a ratio of two of them says nothing. */
-const PLACE = new Set(['x', 'z', 'radius', 'number', 'kd']);
+const PLACE = new Set(['x', 'z', 'radius', 'number', 'kd', 'hit_share', 'slowest', 'slowest_diff', 'brakes_later']);
 
 const near = (a: number, want: number, digits: number) => Math.abs(a - want) <= 0.5 * 10 ** -digits + 1e-9 || (digits === 0 && want >= 1000 && Math.abs(a - want) / want < 0.005);
 /** Counting words ("the 2 sides", "3 steps") say nothing about the data. */
@@ -130,7 +130,8 @@ export function cite(value: number, digits: number, sentence: string, known: Cou
   // The line the sentence is about first, then the later step.
   const rank = (s: Source) => (s.label && says(sentence, s.label) ? 2 : s.label ? 0 : 1);
   const best = (list: Source[][]) => list.map((from) => ({ from, r: Math.min(...from.map(rank)) * 1e6 + Math.max(...from.map((x) => x.step)) })).sort((a, b) => b.r - a.r)[0]?.from;
-  const said = known.sources.filter((s) => near(s.n, value, digits));
+  // "Corner 2" is not the 1.98 s lost.
+  const said = known.sources.filter((s) => (word(value, digits) ? s.n === value : near(s.n, value, digits)));
   const direct = best(said.map((s) => [s]));
   const given = !said.length && [...known.all].some((k) => near(k, value, digits) || near(k * 100, value, digits));
   if (direct && rank(direct[0]) > 0) return { from: direct };

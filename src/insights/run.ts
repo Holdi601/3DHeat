@@ -11,22 +11,23 @@ import { ACTORS, CANON, EVENT_KINDS, VEHICLE_CLASSES } from '../data/canonical';
 import type { ModelLevel, Level } from '../render/level';
 import { copyRows } from '../data/packed';
 import type { AttributeColumn, Dataset } from '../state/types';
-import { ghostRowsSteps } from '../data/deaths';
+import { deathsSteps, ghostRowsSteps } from '../data/deaths';
 import { inFrames } from '../data/slices';
 import type { CompareScope } from '../volumes/compare';
 import { chunkAt, COMPARE_CHUNK, prepareCompare } from '../volumes/compareRun';
 import { rowShown } from '../volumes/compare';
 import type { FilterSpec } from '../state/types';
-import { matchesOf } from '../match/matches';
+import { matchesOf, pickedMatches, type MatchEntry } from '../match/matches';
 import { storySteps, type StoryResult } from './story';
-import { validateSteps } from './validate';
+import { conditionSteps } from './conditions';
+import { rowMatch, validateSteps } from './validate';
 import { fightSteps, type FightTable } from './fights';
 import type { InsightNames } from './detectors';
-import { finishInsights, judgedOn, type ReportInfo } from './engine';
+import { FDR, finishInsights, judgedOn, type ReportInfo } from './engine';
 import { createInsightJob, gridFor, stepInsight, stepLevel, type InsightChunk, type InsightMeta } from './pass';
 import { createLensJob, safeFinishLens, stepLens, stepLensLevel, type LensOptions } from './lensMetrics';
 import type { Insight, InsightReport } from './types';
-import { insightView, teamsView, type InsightView } from './view';
+import { insightView, sideNames, teamsView, type InsightView } from './view';
 import { cqbSync, runCqb } from './cqb/run';
 import { mergeOutcome } from './outcomeInsights';
 import { behaviourColumns, createBehaviourJob, finishBehaviour, stepBehaviour, type BehaviourColumns } from './behaviour/feed';
@@ -272,7 +273,10 @@ const TESTED_FIRST = 6;
  */
 function* finishStory(rep: InsightReport, p: Prep, pick: StoryPick, withStory: boolean, onMatch?: (done: number, of: number) => void): Generator<void, InsightReport, void> {
   const t0 = performance.now();
-  let story: StoryResult = { insights: [], matches: [] };
+  let story: StoryResult = { insights: [], matches: [], duels: [] };
+  let conditions: Insight[] = [];
+  let matches: MatchEntry[] = [];
+  const runs = [...rep.detectors];
   // One match is told by its teams, whichever side they are on; several share only the sides.
   const told = withStory && rep.dataset.matches > 0 && matchesOf(p.from).entries.length <= 1 ? yield* teamsView(p.from) : p.ds;
   if (withStory) {
@@ -281,6 +285,20 @@ function* finishStory(rep: InsightReport, p: Prep, pick: StoryPick, withStory: b
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw e;
       console.warn('insights: the match story failed', e);
+    }
+    // The matches told, then those shown in which nobody was knocked out: they have rounds, shots and objectives too.
+    const picked = pickedMatches(matchesOf(told), pick.filters, p.scope.session);
+    matches = [...story.matches, ...matchesOf(told).entries.filter((e) => !(picked && !picked.includes(e.index)) && !story.matches.some((m) => m.index === e.index))];
+    try {
+      const c = yield* conditionSteps({
+        ds: told, upm: unitsPerMetreOf(told), duels: story.duels, matchOf: rowMatch(told, matches), spans: matches.map((m) => [m.start, m.end]),
+        shown: p.shown, deaths: told.time && told.personId ? yield* deathsSteps(told) : null, fdr: FDR,
+      });
+      conditions = c.insights;
+      runs.splice(runs.findIndex((r) => r.id === 'contrast') + 1, 0, c.run);
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') throw e;
+      console.warn('insights: how the fights were won failed', e);
     }
     // A place is of one map, and so is a side's better start.
     if (p.view.manyMaps) story.insights = story.insights.filter((i) => !i.place && i.kind !== 'story.sides');
@@ -291,7 +309,7 @@ function* finishStory(rep: InsightReport, p: Prep, pick: StoryPick, withStory: b
   // data's bounds (aircraft fly far beyond a tank battle).
   const fight = fightExtent(p.fights);
   const tooWide = (i: Insight) => !!i.place && fight > 0 && 2 * i.place.radius > WHOLE_FIGHT * fight;
-  const out: InsightReport = { ...rep, dropped: [...(rep.dropped ?? [])] };
+  const out: InsightReport = { ...rep, detectors: runs, dropped: [...(rep.dropped ?? [])] };
   for (const i of rep.insights) if (tooWide(i)) out.dropped!.push({ id: i.id, kind: i.kind, reason: 'wholeMap' });
   const grid = rep.insights
     .filter((i) => !tooWide(i))
@@ -300,8 +318,8 @@ function* finishStory(rep: InsightReport, p: Prep, pick: StoryPick, withStory: b
   let kept: Insight[] = [];
   let rejected: { id: string; kind: string; why: string }[] = [];
   try {
-    const check = (ds: Dataset, list: Insight[]) => validateSteps({ ds, report: rep, matches: story.matches, shown: p.shown }, list);
-    const a = yield* check(told, story.insights);
+    const check = (ds: Dataset, list: Insight[]) => validateSteps({ ds, report: rep, matches, shown: p.shown }, list);
+    const a = yield* check(told, [...story.insights, ...conditions]);
     const b = yield* check(p.ds, grid);
     kept = [...a.kept, ...b.kept];
     rejected = [...a.rejected, ...b.rejected];
@@ -316,9 +334,17 @@ function* finishStory(rep: InsightReport, p: Prep, pick: StoryPick, withStory: b
   const st = kept.filter((i) => i.detector === 'story').sort((a, b) => b.strength - a.strength);
   const rest = kept.filter((i) => i.detector !== 'story').slice(0, GRID_KEPT);
   // One match is told as a story. Over many, what was tested against chance and the rest of the data comes first.
-  const tested = rep.dataset.matches >= TESTED_FIRST ? rest.filter((i) => i.detector === 'contrast') : [];
+  const tested = rep.dataset.matches >= TESTED_FIRST ? rest.filter((i) => i.detector === 'contrast' || i.detector === 'conditions') : [];
   out.insights = [...tested, ...st, ...rest.filter((i) => !tested.includes(i))];
   out.rejected = rejected;
+  // Said last: the filters and the check know a side by the data's own word for it.
+  const names = yield* sideNames(p.ds);
+  if (names.size)
+    out.insights = out.insights.map((i) => {
+      const params = { ...i.sentence.params };
+      for (const k of ['team', 'other']) if (typeof params[k] === 'string') params[k] = names.get(params[k]) ?? params[k];
+      return { ...i, sentence: { ...i.sentence, params }, ...(i.side ? { side: { ...i.side, team: names.get(i.side.team) ?? i.side.team } } : {}) };
+    });
   return out;
 }
 

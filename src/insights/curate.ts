@@ -146,7 +146,7 @@ export function sampleSize(ins: Insight): number {
   if (ins.kind.startsWith('spawn.')) return n('spawns') || Number(ins.sentence.params.spawns) || 0;
   if (ins.kind.startsWith('players.')) return n('kills') + n('deaths');
   if (ins.kind.startsWith('cover.')) return n('deathsOpen') + n('deathsMid') + n('deathsDense') + n('deathsSlow') + n('deathsFast');
-  if (ins.kind.startsWith('contrast.')) return n('events');
+  if (ins.kind.startsWith('contrast.') || ins.kind.startsWith('conditions.')) return n('events');
   if (ins.kind.startsWith('outcome.')) return n('roundsWith') + n('roundsWithout') || n('rounds');
   return 0;
 }

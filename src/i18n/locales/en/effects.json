@@ -1,6 +1,6 @@
 {
   "effects.label": "Explosions and shots",
-  "effects.labelTitle": "Weapons in flight with smoke, tracers, impacts, hits and kills. Tracers inferred from a hit are dashed.",
+  "effects.labelTitle": "Weapons in flight with smoke, tracers, impacts, hits and knock-outs. Tracers inferred from a hit are dashed.",
   "effects.one": "This match",
   "effects.oneTitle": "Only those of the match the followed or selected unit plays in.",
   "effects.all": "All",

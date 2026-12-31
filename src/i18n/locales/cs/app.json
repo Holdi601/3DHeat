@@ -27,7 +27,6 @@
   "app.tab.matchTitle": "Zápasy všech her: vyberte jeden, několik nebo všechny – tabulka skóre, události a přehrávání figur",
   "app.tab.match": "Zápas",
   "app.hint.noTime": "Tato data nemají sloupec času – časová osa je vypnutá a všechny datové body se zobrazují najednou.",
-  "app.hint.flat": "Data leží v rovině {axes} – ve 3D scéně se kreslí jako rovina.",
   "app.fatal": "Renderer nelze inicializovat.",
   "app.empty.race.title": "Nejsou načtena žádná kola",
   "app.empty.race.hint": "Přetáhněte sem dva nebo více souborů kol, nebo načtěte ukázková kola z postranního panelu.",

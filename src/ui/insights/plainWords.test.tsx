@@ -5,6 +5,7 @@ import { sureOf } from '../../insights/sure';
 import { useAi } from '../../insights/ai/settings';
 import { AiSettingsDialog } from './AiSettings';
 import { apart } from './FindingOverlay';
+import { clockText, formatParam, sideName } from './say';
 import { SureCell, useExpert } from './Sure';
 
 afterEach(() => useExpert.setState({ open: false }));
@@ -50,5 +51,14 @@ describe('connecting an assistant (RA-24)', () => {
     expect(first).not.toMatch(/type="(url|password)"|<select/);
     expect(first).toContain('Never: single rows');
     expect(advanced).toMatch(/type="url"/);
+  });
+});
+
+describe('sides and things by a reader’s words', () => {
+  it('a colour in their language, a bare number with "side", the rest as the data has it', () => {
+    expect(['red', 'Blue', '2', 'Dire', 'Redoubt'].map(sideName)).toEqual(['Red', 'Blue', 'side 2', 'Dire', 'Redoubt']);
+    expect(formatParam('team', 'red', false)).toBe('Red');
+    expect([267, 5400, 141235].map(clockText)).toEqual(['4:27', '90:00', '39:13:55']);
+    expect(formatParam('used', 'smoke_screen__mk2', false)).toBe('smoke screen mk2');
   });
 });

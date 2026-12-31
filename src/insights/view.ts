@@ -63,6 +63,37 @@ function* withTeams(ds: Dataset, col: AttributeColumn): Generator<void, Dataset,
   return { ...ds, teamId, teamLabels: col.categories!.slice(), personTeam, teamSizes: null, personSlot: null };
 }
 
+/**
+ * What a reader calls the sides the data only numbers, by the column that names them on the same rows: Ready or
+ * Not's 2 is its `team_name`'s TT_SUSPECT, "Suspect". Two names under one number are said by what they share.
+ * Empty where the teams have names already, or one number is another team in every match.
+ */
+export function* sideNames(ds: Dataset): Generator<void, Map<string, string>, void> {
+  const out = new Map<string, string>();
+  if (!ds.teamId || !named(ds.teamLabels).length || !named(ds.teamLabels).every((l) => /^-?\d+$/.test(l.trim()))) return out;
+  const col = ds.attrs.find((a) => a.categories && /^(team|side|faction).?name$/i.test(a.name.trim()) && named(a.categories).length >= 2);
+  if (!col) return out;
+  const read = rowReader(col);
+  const seen = ds.teamLabels.map(() => new Set<string>());
+  for (let r = 0; r < ds.count; r++) {
+    if (r && r % STEP === 0) yield;
+    const c = col.categories![read(r)]?.trim();
+    if (c) seen[ds.teamId[r]]?.add(c);
+  }
+  // A mark every name starts with ("TT_") says nothing.
+  const all = named(col.categories!).map((l) => l.trim());
+  const shared = (l: string[]) => l.reduce((a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return a.slice(0, i); });
+  const head = /^.*[_ ]/.exec(shared(all))?.[0] ?? '';
+  seen.forEach((names, t) => {
+    if (!names.size) return;
+    const list = [...names];
+    const raw = (list.length === 1 ? list[0] : (/^.*[_ ]/.exec(shared(list))?.[0] ?? '')).slice(head.length).replace(/[_\s]+/g, ' ').trim();
+    // Four capitals are an abbreviation (SERT, SWAT).
+    if (raw.length >= 3) out.set(ds.teamLabels[t], raw.length > 4 && raw === raw.toUpperCase() ? raw.charAt(0) + raw.slice(1).toLowerCase() : raw);
+  });
+  return new Set(out.values()).size === out.size ? out : new Map();
+}
+
 /** The matches' own teams, where the team column is the side of the round (Counter-Strike's T and CT change over at half time). */
 export function* teamsView(ds: Dataset): Generator<void, Dataset, void> {
   if (!ds.teamId || !areSides(ds.teamLabels)) return ds;
@@ -124,13 +155,15 @@ export function* insightView(from: Dataset, free: boolean): Generator<void, Insi
         }
         sessionId[r] = last;
       }
-      if (labels.length > 1) {
-        if (round) unit = 'round';
+      // One match named by its column is one session too, whatever the load cut its tracks by (a hero's lives).
+      if (labels.length > 1 || ids) {
+        if (round && labels.length > 1) unit = 'round';
         ds = { ...ds, sessionId, sessionLabels: labels, sessionRows: null, sessionStart: null, sessionEnd: null, personSession: null, personManySessions: null };
       }
     }
   }
-  if (ds.teamId && named(ds.teamLabels).length > MAX_SIDES) {
+  // Names of many teams are no sides, and nor are bare numbers that change over at half time.
+  if (ds.teamId && (named(ds.teamLabels).length > MAX_SIDES || named(ds.teamLabels).every((l) => /^-?\d+$/.test(l.trim())))) {
     const col = ds.attrs.find((a) => a.categories && SIDE_COLUMN.test(a.name.trim()) && named(a.categories).length === 2);
     if (col) {
       ds = yield* withTeams(ds, col);

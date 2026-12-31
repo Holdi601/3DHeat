@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { synthMatches } from './standout.synth';
-import { insightView, teamsView, type InsightView } from './view';
+import { insightView, sideNames, teamsView, type InsightView } from './view';
 
 const names = (name: string, of: string[]): AttributeColumn => {
   const categories = [...new Set(of)];
@@ -91,5 +91,18 @@ describe('the data as the findings need it', () => {
     };
     expect(end(teamsView(sided)).teamLabels.slice().sort()).toEqual(['Foxes', 'Owls']);
     expect(end(teamsView(d))).toBe(d);
+  });
+  it('takes one match named by its column as one, though its sessions are lives', () => {
+    const d = shooter((rows) => [names('match', rows.map(() => 'one'))]);
+    const v = view({ ...d, attrs: d.attrs.filter((a) => !(a.name === 'match' && a.categories!.length > 1) && a.name !== 'round') });
+    expect(v.ds.sessionLabels).toEqual(['one']);
+  });
+  it('has attack and defence for sides where the teams are bare numbers, and calls numbered sides by their names', () => {
+    const d = shooter();
+    const numbered = { ...d, teamId: Uint16Array.from({ length: d.count }, (_, r) => r % 2), teamLabels: ['0', '1'] };
+    expect(view(numbered).ds.teamLabels.filter(Boolean).sort()).toEqual(['attacking', 'defending']);
+    const marked = { ...numbered, attrs: [names('team_name', Array.from({ length: d.count }, (_, r) => (r % 2 ? 'TT_GUARD' : r % 4 ? 'TT_ROOK_RED' : 'TT_ROOK_BLUE')))] };
+    expect([...end(sideNames(marked))]).toEqual([['0', 'ROOK'], ['1', 'Guard']]);
+    expect(end(sideNames(d)).size).toBe(0);
   });
 });

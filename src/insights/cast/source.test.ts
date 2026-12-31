@@ -121,6 +121,19 @@ function replay(): Dataset {
   ]);
 }
 
+describe('sessions that are lives of one player', () => {
+  it('are no rounds: a kill and its death are of two lives', () => {
+    const d = dataset([...life('Ash #1', 0, 60), ...life('Cedar #2', 0, 60, 20, 300), { t: 20, track: 'Ash #1', event: 'kill', other: 'Cedar' }, { t: 20, track: 'Cedar #2', event: 'death', other: 'Ash' }]);
+    const lives = (session: string) => ({ ...d, id: session, attrs: [...d.attrs, { name: 'match', kind: 'category', data: new Uint32Array(d.count), min: 0, max: 0, categories: ['one'] }], sessionId: Uint32Array.from(d.personId!), sessionLabels: ['Ash 1', 'Cedar 1'], roleColumns: { session } }) as unknown as Dataset;
+    const kills = (x: Dataset) => {
+      const s = castSource(x, castMatch(x, [], -1)!)!;
+      return s.input.kills.map((k) => [k.killer >= 0 && s.players[k.killer].name, k.victim >= 0 && s.players[k.victim].name]);
+    };
+    expect(kills(lives('life'))).toEqual([['Ash', 'Cedar']]);
+    expect(kills(lives('round'))).not.toEqual([['Ash', 'Cedar']]);
+  });
+});
+
 describe('the caster reads War Thunder-shaped kills', () => {
   it('counts one death a destruction, however many rows the wreck writes, and one kill a shot', () => {
     const d = replay();

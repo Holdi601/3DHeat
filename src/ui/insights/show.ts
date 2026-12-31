@@ -12,14 +12,15 @@ import type { Insight } from '../../insights/types';
 import { useStore } from '../../state/store';
 
 /** The kinds the chips over the list pick by, and which findings are of each. */
-export const FINDING_GROUPS = ['places', 'spawns', 'players', 'arms', 'times', 'rounds'] as const;
+export const FINDING_GROUPS = ['places', 'spawns', 'players', 'arms', 'fights', 'times', 'rounds'] as const;
 export type FindingGroup = (typeof FINDING_GROUPS)[number];
 
 export function groupOf(i: Insight): FindingGroup {
   const k = i.kind;
   if (k.startsWith('spawn.')) return 'spawns';
   if (k.startsWith('players.') || k.startsWith('story.player') || k.startsWith('outcome.player') || k.startsWith('suspicion.')) return 'players';
-  if (/^(contrast\.(weaponPlace|vehiclePlace|vehicle)|classPlace\.|story\.vehicle)/.test(k)) return 'arms';
+  if (/^(contrast\.(weaponPlace|vehiclePlace|vehicle)|classPlace\.|story\.vehicle|conditions\.(range|use|pick|weapon))/.test(k)) return 'arms';
+  if (k.startsWith('conditions.')) return 'fights';
   if (/^(contrast\.(sideTime|placeTime|pace)|story\.turn)/.test(k)) return 'times';
   if (k.startsWith('outcome.') || /^story\.(result|score|sides)$/.test(k)) return 'rounds';
   return 'places';

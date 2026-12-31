@@ -220,6 +220,8 @@ function InsightsBody() {
             </div>
           )}
           {r.insights.length > 1 && <SortControl sort={sort} />}
+          {!st.running && r.insights.length > 0 && r.insights.every((i) => i.detector === 'story' || isPersonal(i)) && <p className="hint ins-sure-all">{t('insights.restChance')}</p>}
+          {shown.some((i) => i.detector !== 'story' && i.confidence.level === 'high') && <p className="hint ins-sure-all">{t('insights.sureAll')}</p>}
           <ol className="ins-list">
             {shown.map((ins) => (
               <InsightRow key={ins.id} no={no.get(ins.id) ?? 0} ins={ins} report={r} samples={r.dataset.exposure === 'samples'} open={st.selected === ins.id} onPick={() => pick(ins)} />
@@ -287,8 +289,9 @@ function InsightRow({ no, ins, report, samples, open, onPick }: { no: number; in
           <span className="ins-text">{text}</span>
         </span>
         <span className="ins-tags">
-          {ins.detector !== 'story' && !isPersonal(ins) && <Sure level={ins.confidence.level} />}
-          <span>{t(`insights.det.${ins.detector}`)}</span>
+          {/* What is very likely no coincidence is said once, over the list. */}
+          {ins.detector !== 'story' && !isPersonal(ins) && ins.confidence.level !== 'high' && <Sure level={ins.confidence.level} />}
+          {ins.detector !== 'contrast' && ins.detector !== 'conditions' ? <span>{t(`insights.det.${ins.detector}`)}</span> : !open && plain.compare && <span className="ins-else">{plain.compare}</span>}
           {ins.subject.vehicleClass && <span>{labelOf(CANON.vehicleClass, ins.subject.vehicleClass)}</span>}
         </span>
       </button>

@@ -94,5 +94,15 @@
   "analysis.ins.story.people.trap.what": "{team} murió {losses} {losses, plural, one {vez} other {veces}} en este punto de unos {sizeMetres} de ancho e hizo {kills} {kills, plural, one {baja} other {bajas}} desde él.",
   "analysis.ins.story.people.trapMany.what": "En {matches} de {allMatches} partidas, {team} murió en este punto de unos {sizeMetres} de ancho: {losses} muertes, {kills} {kills, plural, one {baja} other {bajas}} desde él.",
   "insights.moment.killed": "{clock} {killer} mató a {victim}",
-  "insights.moment.died": "{clock} {victim} murió"
+  "insights.moment.died": "{clock} {victim} murió",
+  "analysis.ins.story.objectives.same.what": "{team} took {hits} of {total} objectives, {other} {otherHits}. {team} also took the first, at {firstClock}.",
+  "analysis.ins.story.objectives.other.what": "{team} took {hits} of {total} objectives, {other} {otherHits}. The first went to {other}, at {firstClock}.",
+  "analysis.ins.story.objectives.why": "Objectives decide the match, not the knock-outs alone.",
+  "analysis.ins.story.objectives.do": "Look at what happened in the half minute before each of them.",
+  "analysis.ins.story.lead.what": "From {fromClock} on {team}'s players together were ahead in “{column}” and stayed there; at the end it was {mine} to {theirs}.",
+  "analysis.ins.story.lead.why": "Whoever has more of it usually wins the next fight too.",
+  "analysis.ins.story.lead.do": "Go to that moment and see what gave them the lead.",
+  "analysis.ins.story.alive.what": "{team}: {hits} of {total} taken alive, {deaths} died.{gaveUp, plural, =0 {} one { One of the dead had already surrendered.} other { {gaveUp} of the dead had already surrendered.}}",
+  "analysis.ins.story.alive.why": "Whoever has given up or is unarmed no longer shoots: the rest is a matter of seconds and of nerves.",
+  "analysis.ins.story.alive.do": "Go through the arrests and shots in the replay: where was there time to call out first?"
 }

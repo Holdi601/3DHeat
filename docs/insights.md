@@ -21,7 +21,7 @@ The section **What stands out** is in the sidebar of the Heatmap and Match tabs.
    - What is found so far is listed while it is still looking.
    - **Cancel** stops it and puts the list from before back.
    - Changing the filters while it looks starts it again for the new filters.
-2. Read the list. Every finding has a number, a bar for how much it is worth, what is different in one plain sentence with its count and size, and dots for how sure it is (three: *Very likely no coincidence*, two: *Likely no coincidence*, one: *May be chance*, a lead to check, not a fact). The first ten are shown; **Show more** lists the rest, **Show fewer** folds them again. The chips over the list pick one kind: places, spawns, players, weapons and vehicles, times, wins. **Numbers on the map** puts each finding's number at its place in the view, a little beside it where two would lie on each other; click one to open it. **More about this search** holds the totals of the [value columns](value-weighting.md), what was left out and why, and **Copy JSON**, which copies the whole report.
+2. Read the list. Every finding has a number, a bar for how much it is worth, what is different in one plain sentence with its count and size, and dots for how sure it is (two: *Likely no coincidence*, one: *May be chance*, a lead to check, not a fact). What is *very likely no coincidence* is said once, over the list, not on each line. The first ten are shown; **Show more** lists the rest, **Show fewer** folds them again. The chips over the list pick one kind: places, spawns, players, weapons and vehicles, times, wins. **Numbers on the map** puts each finding's number at its place in the view, a little beside it where two would lie on each other; click one to open it. **More about this search** holds the totals of the [value columns](value-weighting.md), what was left out and why, and **Copy JSON**, which copies the whole report.
 3. **Click a finding**: the viewer applies its filters, jumps to the time and fits the place to the finding's own events (below). The place is outlined in the view - a ring at its floor and at its ceiling, joined at four corners, with a mast - a pulse runs out from its centre three times, each event it is about gets a small cross, and the camera frames it. The details open:
    - the comparison: how unusual it is and against what (*Players spent 0.2% of their time here, so about 0.7 would be expected...*), and which side makes most of it where one does (*Red makes 81% of the kills here.*);
    - **Why it matters** and **What to do**;
@@ -68,12 +68,31 @@ The lines at the top of the list (for example the money totals) summarise the wh
 | **Spawns** | Strong spawns, spawn traps, safe spawns, time to first contact | time and persons |
 | **Class by place** | A vehicle class, or players against AI, doing much better or worse in an area | kills plus a vehicle class or player/AI column |
 | **Side by side** | One thing set against all the others: a weapon that makes far more of the kills from one place than from the rest of the map, a side or a vehicle that wins its fights at a place, a vehicle that wins them everywhere, a side that makes most of the kills in one stretch of the match, a place fought over at one time only, a stretch of the match with far more deaths than the rest | kills and deaths, and a weapon, team, vehicle or time column |
+| **How fights were won** | What the winner of a fight had that the loser had not (higher, faster, a teammate near, a higher level or more money); weapons that hit more or less often than the others, and from how near; what a skill or a gadget brings; whether objectives fall right after a won fight; which side wins more rounds at which site, and with which hero or operator ([below](#how-fights-were-won)) | kills with both sides' tracks; hits and misses; objectives; won rounds |
 | **Players** | Players killing or dying far more or less than others in the same class (AI units only when they kill far more) | persons and kills |
 | **Chokes** | Narrow ways that kill: far more crossings than the ground around, and at least twice the map's deaths a crossing (8 deaths or more). Where the data has no deaths, the busiest narrow ways | persons |
 | **Value** | *Costly ground* and *Earning ground*, in the game's own currencies (not a converter's real-world price estimate), at most two and ranked below the tactical findings | [value columns](value-weighting.md) |
 | **What decided the rounds** | What separated won from lost rounds, and the players who added or cost the most win probability (see [Who won](#who-won-what-decided-the-rounds)) | rounds, kills and deaths, and the [outcome columns](data-formats.md#outcome-columns) (`won`) |
 
 Detectors that cannot run on the data are listed at the bottom with the reason.
+
+### How fights were won
+
+These questions go by the kind of data, not by the game, so each game gets those its recordings can answer:
+
+| Question | Asked where | Example of the answer |
+|---|---|---|
+| Did the higher one win, or the faster one? | both sides of a kill have positions just before it, and are of one kind: a plane against a gun on the ground is not compared | *Whoever was at least 200 m higher won 70% of the fights (35 of 50).* |
+| Did the one with a teammate near win? | teams | *Where only one of the two had a teammate within 20 m, that one won 75% of the fights (30 of 40).* |
+| Did the one further ahead win? | a level, souls, net worth or the value of the kit | *Whoever was ahead in "level" by 2 or more won 80% of the fights (48 of 60).* |
+| Does a weapon hit more often than the others, and from how near? | hits and misses | *This missile hit with 50% of its shots (40 of 80). The other weapons hit with 25%.* |
+| What did a skill, a gadget or an item bring? | its use is recorded with its name | *When it was used close to a fight, its user made a knock-out within 8 s in 40% of cases (36 of 90).* |
+| Do objectives fall right after a won fight? | towers, points, bosses with the side that took them | *18 of 22 objectives were taken right after a won fight.* |
+| Which side wins more at which site? Which hero, agent or operator wins more rounds? | won rounds, with the site or the pick | *Attackers won 65% of the 60 rounds at one site (39). At the other sites it was 45%.* |
+
+The examples are made up. Each question is tested like all the others, needs 20 fights, 30 shots or 12 rounds, and says nothing where the difference can be chance. In one match the story also says who took the objectives, since when a side was ahead for good, and in a mission how many suspects were arrested alive.
+
+What is not among these questions: racing laps have their [own analysis](race-analysis.md), corner by corner, and rooms, reaction times and spacing indoors have [theirs](close-quarters.md), which needs the level's walls.
 
 ### Players worth a look
 

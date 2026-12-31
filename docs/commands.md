@@ -23,6 +23,8 @@ nav_order: 5
 | `busiest_places` | finds the places with most rows, kills or deaths of what is shown, and moves the camera to the first | `of`, `where`, `most` |
 | `find_standouts` | runs [Find what stands out](insights.md#findings) | |
 | `show_finding` | shows one finding with its filters, place and time | `number` |
+| `race_corners` | the laps of [Race analysis](race-analysis.md) against each other: time lost or won, braking point and slowest speed at each corner; for one corner also what to do. Only with laps loaded | `corner` |
+| `show_corner` | shows one corner in Race analysis | `corner` |
 | `load_map` | loads a map kept on this computer; the assistant can only propose it | `map` |
 
 ## What every command keeps to

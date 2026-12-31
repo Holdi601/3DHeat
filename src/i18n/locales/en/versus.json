@@ -130,7 +130,7 @@
   "versus.metric.kills": "Knock-outs made",
   "versus.metric.deaths": "Knocked out",
   "versus.metric.kd": "Made per out",
-  "versus.metric.kpm": "Kills a minute",
+  "versus.metric.kpm": "Knock-outs a minute",
   "versus.metric.winRate": "Win rate",
   "versus.metric.presencePerPlayer": "Time per player",
   "versus.metric.distance": "Distance travelled",

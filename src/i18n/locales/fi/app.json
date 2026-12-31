@@ -27,7 +27,6 @@
   "app.tab.matchTitle": "Kaikkien pelien ottelut: valitse yksi, useampi tai kaikki – tulostaulu, tapahtumat ja hahmotoisto",
   "app.tab.match": "Ottelu",
   "app.hint.noTime": "Datassa ei ole aikasaraketta — aikajana on poissa käytöstä ja kaikki datapisteet näytetään kerralla.",
-  "app.hint.flat": "Litteä akseleilla {axes} — piirretään tasona 3D-näkymään.",
   "app.fatal": "Renderöijää ei voi alustaa.",
   "app.empty.race.title": "Kierroksia ei ole ladattu",
   "app.empty.race.hint": "Pudota tähän kaksi tai useampia kierrostiedostoja tai lataa esimerkkikierrokset sivupalkista.",

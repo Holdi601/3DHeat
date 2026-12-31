@@ -54,7 +54,6 @@
   "app.tab.matchTitle": "Le partite di ogni gioco: scegline una, più o tutte, il tabellone, gli eventi e il replay a figure",
   "app.tab.match": "Partita",
   "app.hint.noTime": "Questi dati non hanno una colonna di tempo — la timeline è disattivata e tutti i punti dati vengono mostrati insieme.",
-  "app.hint.flat": "Piatto su {axes} — disegnato come un piano nella scena 3D.",
   "app.fatal": "Impossibile inizializzare il renderer.",
   "app.empty.start.title": "Apri i tuoi dati",
   "app.empty.start.hint": "Trascina file o una cartella ovunque in questa vista, oppure sceglieli:",

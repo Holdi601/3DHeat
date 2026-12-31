@@ -262,6 +262,26 @@ describe('analysis', () => {
     expect(losses(result, 'lap').some((f) => f.kind === 'incident' && /crashed head-on/.test(f.title))).toBe(true);
   });
 
+  it('keeps the corners apart when one lap crawls between two of them, and says nothing of a corner a lap was not driven through', () => {
+    const ref = syntheticLap(GRIP, {}, 'ref');
+    const clean = [syntheticLap(GRIP, { offset: 0.5 }, 'a'), syntheticLap(GRIP, { offset: -0.5 }, 'b')];
+    const apart = analyse([ref, ...clean], 'ref').segments.map((s) => s.label);
+    // Off the throttle all the way from the first corner to the second, as after a spin.
+    const spun = syntheticLap(GRIP, { offset: 0.2 }, 'spun');
+    const [one, two] = demoTrack().corners;
+    const { distance, throttle } = spun.channels;
+    for (let i = 0; i < spun.count; i++) if (distance[i] > one.end && distance[i] < two.start) throttle[i] = 0.3;
+    // Ends half way into the second corner.
+    const cut = syntheticLap(GRIP, { offset: 0.2 }, 'cut');
+    const n = cut.channels.distance.findIndex((d) => d > two.start + 5);
+    for (const k of Object.keys(cut.channels)) cut.channels[k] = cut.channels[k].slice(0, n);
+    cut.count = n;
+    cut.complete = false;
+    const r = analyse([ref, ...clean, spun, cut], 'ref');
+    expect(r.segments.map((s) => s.label)).toEqual(apart);
+    expect(r.findings.filter((f) => f.lapId === 'cut' && f.corner >= r.segments[1].corner)).toEqual([]);
+  });
+
   it('says which shape of line suits the car in each corner', () => {
     const { result } = versus({ brakeEarly: { corner: 2, metres: 40 } });
     const f = losses(result, 'lap')[0];

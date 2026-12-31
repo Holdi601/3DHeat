@@ -27,7 +27,6 @@
   "app.tab.matchTitle": "各款遊戲的對戰：選擇一場、多場或全部，查看計分板、事件與模型重播",
   "app.tab.match": "對戰",
   "app.hint.noTime": "此資料沒有時間欄位——時間軸已停用，所有資料點會同時顯示。",
-  "app.hint.flat": "在 {axes} 上是平的——在 3D 場景中以平面繪製。",
   "app.fatal": "無法初始化渲染器。",
   "app.empty.race.title": "尚未載入任何圈",
   "app.empty.race.hint": "將兩個以上的單圈檔案拖放到這裡，或從側邊欄載入示範圈。",

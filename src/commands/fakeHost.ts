@@ -23,6 +23,7 @@ export function fakeHost(data: DataInfo | null = DATA) {
     filters: new Map<string, FilterValue>(),
     compare: null as CompareSide[] | null,
     finding: 0,
+    corner: 0,
     map: 'old' as string | null,
     areas: [] as { id: string; name: string; x: number; z: number; radius: number }[],
     charts: [] as string[],
@@ -81,7 +82,13 @@ export function fakeHost(data: DataInfo | null = DATA) {
     findStandouts: () => Promise.resolve([{ number: 1, text: 'a', kind: 'k', confidence: 'high' }]),
     findings: () => [{ number: 1, text: 'a', kind: 'k', confidence: 'high' }],
     showFinding: (n) => n === 1 && ((s.finding = n), true),
+    laps: () => ({ laps: [{ name: 'Red car #1', seconds: 91.2 }, { name: 'Red car #2', seconds: 90.1 }], shown: 'Red car #1', reference: 'Red car #2' }),
+    corners: () => [
+      { label: 'T1', corner: 1, against: 'Red car #2', lost: 0.413, brakesLater: -12.4, slowest: 88.6, otherSlowest: 92.1, why: 'braked 12 m earlier', advice: 'Brake later.' },
+      { label: 'T2-T3', corner: 2, against: 'Red car #2', lost: -0.1, brakesLater: null, slowest: 140, otherSlowest: 138, why: '', advice: '' },
+    ],
+    showCorner: (n) => (s.calls++, Promise.resolve(n <= 3 && ((s.corner = n), true))),
   };
-  const state = () => JSON.stringify([s.time, s.match, s.mode, s.camera, [...s.filters].sort(), s.compare, s.finding, s.map, s.areas, s.charts]);
+  const state = () => JSON.stringify([s.time, s.match, s.mode, s.camera, [...s.filters].sort(), s.compare, s.finding, s.corner, s.map, s.areas, s.charts]);
   return { host, s, state };
 }

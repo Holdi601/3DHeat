@@ -97,6 +97,7 @@ export function* matchRows(d: Dataset, entries: readonly MatchEntry[]): Generato
   return { start, rows };
 }
 
+const LIFE = /^(life|lives|life.?(no|id|number|index)|respawns?)$/i;
 const KILL = new Set(['kill']);
 /** Seconds within which one killer's kills are the same shot. */
 const SAME_SHOT = 0.25;
@@ -173,7 +174,8 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
   const k = 1 / unitsPerMetre(d);
   const has = inMatch(d, m);
 
-  const sid = d.sessionId;
+  // A session that is a life of one player (Dota, Deadlock) is no round: a kill and its death are of two lives.
+  const sid = LIFE.test(d.roleColumns?.session?.trim() ?? '') ? null : d.sessionId;
   // Rounds: a round column where the data has one (CS2's `round`), else the match's sessions.
   const roundCol = d.attrs.find((a) => /^round(_?id)?$/i.test(a.name.trim()));
   const roundKey = roundCol

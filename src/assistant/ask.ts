@@ -33,14 +33,21 @@ const MOST_STEPS = 24;
 /** Values of a column the model is told; more are counted by it when it needs them. */
 const VALUES_TOLD = 16;
 const COLUMNS_TOLD = 40;
+const LAPS_TOLD = 40;
 /** Columns counted before the first turn because the question names them. */
 const COUNTED_FIRST = 2;
 
 /** What the model is told of the data before a question. */
 export function summary(host: Host, l: Labels): Json {
   const d = host.data();
-  if (!d) return { data: null };
+  const race = host.laps?.() ?? null;
+  const name = (x: string | null) => (x === null ? null : l.out(x));
+  const laps: Record<string, Json> = race
+    ? { laps: race.laps.slice(0, LAPS_TOLD).map((x) => ({ name: l.out(x.name), seconds: x.seconds })), lap_shown: name(race.shown), compared_with: name(race.reference) }
+    : {};
+  if (!d) return race ? laps : { data: null };
   return {
+    ...laps,
     matches: d.matches.length || 1,
     one_match_shown: host.oneMatch(),
     longest_match_seconds: d.seconds === null ? null : Math.round(d.seconds),
@@ -69,7 +76,7 @@ export function summary(host: Host, l: Labels): Json {
 
 export function systemPrompt(language: string): string {
   return [
-    'You are the assistant inside 3DHeat, a program that shows game telemetry as heat maps and replays. You answer a question by using the program through the tools, so that the user sees the answer in the view, and say in two or three short sentences what the view now shows.',
+    'You are the assistant inside 3DHeat, a program that shows game telemetry as heat maps and replays. You answer a question by using the program through the tools, so that the user sees the answer in the view, and say in two or three short sentences: first the answer to what was asked, with its number (how many, how much time lost), then what the view now shows.',
     'Be quick: every turn of yours makes the user wait. Call all the tools you already know you need in one turn, in order. When you have the counts, write the answer and call the tools that show it (mostly one filter) in that same turn: that ends it. Write no text in a turn that is not the answer.',
     'One count with "by" gives rows, kills and deaths of every value at once, without a filter. "where" counts, and finds places, for some values only, without a filter; kills and deaths need none either. What stands under "Counted already" need not be counted again. Take no step that changes nothing: "The view now" says what is shown. A filter left from an earlier question goes when the new one does not need it.',
     'Every number you say has to come from a tool result of this conversation, or be a share or ratio of two of them. If you have not counted it, do not say it. If the counts are small or do not show a difference, say that plainly.',
@@ -88,6 +95,13 @@ function slim(p: object): object {
       .map(([k, v]) => [k, v && typeof v === 'object' && !Array.isArray(v) ? slim(v as object) : (v as unknown)]),
   );
 }
+
+/** The commands there is something loaded for: rows, laps, or both. */
+export const toolsFor = (host: Host): readonly ChatTool[] => {
+  const race = !!host.laps?.();
+  const rows = !!host.data() || !race;
+  return TOOLS.filter((t) => (command(t.name)!.laps ? race : rows));
+};
 
 export const TOOLS: readonly ChatTool[] = COMMANDS.map((c) => ({ name: c.name, description: c.about, parameters: { ...slim(c.params), additionalProperties: false } }));
 
@@ -149,6 +163,8 @@ export class Talk {
   private readonly known = new Counted();
   private data: DataInfo | null;
   private started = false;
+  /** What this question has counted since the view last changed: asked for again, the same lines are the answer. */
+  private readonly had = new Map<string, Json>();
 
   constructor(cfg: AiConfig, host: Host, runner: Runner, opt: { language: string; names: boolean }) {
     this.host = host;
@@ -159,7 +175,7 @@ export class Talk {
       opt.names,
       host.areas().map((a) => a.name),
     );
-    this.chat = new Chat(cfg, systemPrompt(opt.language), TOOLS);
+    this.chat = new Chat(cfg, systemPrompt(opt.language), toolsFor(host));
   }
 
   /** What a question would send besides the instructions: shown to the user before the first one goes. */
@@ -184,11 +200,17 @@ export class Talk {
       this.labels.data(now);
     }
     this.labels.areas(this.host.areas().map((a) => a.name));
+    this.labels.laps(this.host.laps?.()?.laps.map((x) => x.name) ?? []);
   }
 
   /** What the question names, counted: the first step stands there at once, and the model need not ask for it. */
   private async first(question: string, on: AskEvents, signal?: AbortSignal): Promise<string> {
     let out = '';
+    // Laps alone are loaded: whatever is asked is about them.
+    if (!this.data && this.host.laps?.()) {
+      const { sent } = await this.one('race_corners', {}, on, signal);
+      if ((sent as { ok?: boolean }).ok) out += `\n\nCounted already, race_corners of the lap shown: ${JSON.stringify((sent as { result?: Json }).result)}`;
+    }
     for (const by of this.data ? spokenOf(question, this.data, this.labels.private) : []) {
       const { sent } = await this.one('count', { by }, on, signal);
       if ((sent as { ok?: boolean }).ok) out += `\n\nCounted already, count by ${JSON.stringify(this.labels.out(by))}: ${JSON.stringify((sent as { result?: Json }).result)}`;
@@ -218,6 +240,7 @@ export class Talk {
   async ask(question: string, on: AskEvents = {}, signal?: AbortSignal): Promise<Answer> {
     const message = this.message(question);
     this.known.add(message);
+    this.had.clear();
     const text = message + (await this.first(question, on, signal));
     if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
     this.chat.say(text);
@@ -291,6 +314,9 @@ export class Talk {
 
   /** Runs one command; `sent` is what the model gets of it, `read` whether there is something in it to read. */
   private async one(name: string, raw: unknown, on: AskEvents, signal?: AbortSignal): Promise<{ sent: Json; ok: boolean; read: boolean }> {
+    const same = `${name} ${JSON.stringify(raw)}`.toLowerCase();
+    const before = this.had.get(same);
+    if (before !== undefined) return { sent: before, ok: true, read: true };
     const { r, step } = await this.run(name, raw, on, signal);
     this.screen();
     const sent = this.labels.outJson(r);
@@ -298,7 +324,10 @@ export class Talk {
     this.known.result(result ?? sent, step);
     // Where it went and what it filtered to may be said too.
     if (ok && name !== 'count') this.known.add(raw);
-    return { sent, ok, read: linesOf(result).length > 0 };
+    const read = linesOf(result).length > 0;
+    if (ok && read) this.had.set(same, sent);
+    else if (ok) this.had.clear();
+    return { sent, ok, read };
   }
 
   private async run(name: string, raw: unknown, on: AskEvents, signal?: AbortSignal): Promise<{ r: Json; step?: number }> {

@@ -5,22 +5,29 @@
  *   ASK_OUT=out.log npx vitest run src/assistant/realModel.test.ts
  *
  * with the server in `local_llm_url`, `local_llm_model`, `local_llm_auth_token`.
- * `ASK_ONLY=1,3` asks only those questions.
+ * `ASK_ONLY=1,3` asks only those questions. `ASK_DATA=shooter`, `heroes`, `flight`, `mission` or `laps` asks the
+ * questions Ask itself offers for data of that kind instead.
  */
 import { appendFileSync } from 'node:fs';
 import { it, vi } from 'vitest';
 import { viewerHost } from '../commands/host';
 import { Runner } from '../commands/runner';
+import { CANON } from '../data/canonical';
+import { t } from '../i18n';
 import { ALL_PLANTS, synthMatches } from '../insights/standout.synth';
+import { DEMO_CARS, syntheticLap } from '../race/synthetic';
+import { useRaceStore } from '../state/raceStore';
 import { useStore } from '../state/store';
+import type { Dataset } from '../state/types';
 import { Talk } from './ask';
+import { ideasOf, RACE_IDEAS } from './ideas';
 
 vi.mock('../versus/run', async (orig) => {
   const m = await orig<typeof import('../versus/run')>();
   return { ...m, runVersus: async (d: never, p: never) => m.versusSync(d, p) };
 });
 
-const { ASK_OUT: OUT, ASK_ONLY: ONLY, local_llm_url: URL_, local_llm_model: MODEL, local_llm_auth_token: KEY } = process.env;
+const { ASK_OUT: OUT, ASK_ONLY: ONLY, ASK_DATA: DATA, local_llm_url: URL_, local_llm_model: MODEL, local_llm_auth_token: KEY } = process.env;
 const QUESTIONS: [string, string][] = [
   ['English', 'Which weapon has the most kills, and how many?'],
   ['English', 'Show me where the Red team dies most.'],
@@ -28,6 +35,28 @@ const QUESTIONS: [string, string][] = [
   ['English', 'Compare the falcon with the other vehicles in the first five minutes.'],
   ['English', 'What is the capital of France?'],
 ];
+
+/** The made-up matches with rows of another kind of game: some plain rows become shots, towers or arrests. */
+function kindOfGame(d: Dataset, kind: string): Dataset {
+  const events: Record<string, string[]> = { heroes: ['tower_kill'], flight: ['hit', 'miss', 'miss'], mission: ['arrested'] };
+  const names = events[kind];
+  if (!names) return d;
+  const attrs = d.attrs.map((a) => ({ ...a, categories: a.categories?.slice(), data: a.data.slice() })) as Dataset['attrs'];
+  const canon = attrs.find((a) => a.name === CANON.event)!;
+  const raw = attrs.find((a) => a.name === 'event');
+  const weapon = attrs.find((a) => a.name === 'weapon');
+  const plain = canon.categories!.indexOf('position');
+  const at = (a: Dataset['attrs'][number], name: string) => (a.categories!.includes(name) ? a.categories!.indexOf(name) : a.categories!.push(name) - 1);
+  let n = 0;
+  for (let i = 0; i < d.count; i += 97) {
+    if (canon.data[i] !== plain) continue;
+    const name = names[n++ % names.length];
+    canon.data[i] = at(canon, name);
+    if (raw) raw.data[i] = at(raw, name);
+    if (weapon && kind === 'flight') weapon.data[i] = 1 + (n % (weapon.categories!.length - 1));
+  }
+  return { ...d, attrs };
+}
 
 it.runIf(OUT && URL_ && MODEL)(
   'answers with a real model',
@@ -58,10 +87,13 @@ it.runIf(OUT && URL_ && MODEL)(
       })();
       return new Response(a, { status: res.status });
     });
-    useStore.getState().setDataset(synthMatches({ matches: 20, seed: 11, plant: ALL_PLANTS, samples: 30 }));
+    const made = kindOfGame(synthMatches({ matches: 20, seed: 11, plant: ALL_PLANTS, samples: 30 }), DATA ?? '');
+    if (DATA === 'laps') useRaceStore.getState().addLaps([syntheticLap(DEMO_CARS[0], {}, 'one'), syntheticLap(DEMO_CARS[0], { brakeEarly: { corner: 2, metres: 40 }, overslow: { corner: 4, factor: 0.88 } }, 'two')]);
+    else useStore.getState().setDataset(made);
+    const own = (DATA === 'laps' ? RACE_IDEAS : ideasOf(made)).map(({ key, column }): [string, string] => ['English', t(`assistant.idea.${key}`, column ? { column } : undefined)]);
     const host = viewerHost(() => null);
     const base = `${URL_!.replace(/\/+$/, '').replace(/\/v1$/, '')}/v1`;
-    for (const [i, [language, q]] of QUESTIONS.entries()) {
+    for (const [i, [language, q]] of (DATA ? own : QUESTIONS).entries()) {
       if (ONLY && !ONLY.split(',').includes(String(i + 1))) continue;
       const talk = new Talk({ kind: 'openai', baseUrl: base, model: MODEL!, key: KEY ?? '' }, host, new Runner(host), { language, names: false });
       host.clearFilters(null);

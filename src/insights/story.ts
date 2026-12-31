@@ -14,7 +14,7 @@
  */
 
 import { matchesOf, pickedMatches, type MatchEntry } from '../match/matches';
-import { ofPeople } from '../data/people';
+import { aboutPeople } from '../data/people';
 import { UNIT_KIND_COLUMN } from '../data/unitTracks';
 import { domainOf } from '../ui/replay/kindFields';
 import { prettyVehicle } from '../ui/replay/units';
@@ -22,6 +22,9 @@ import { PLAYER_MATCHES } from './curate';
 import type { Dataset, FilterSpec } from '../state/types';
 import { castSteps, matchRows, type CastSource } from './cast/source';
 import { fisher, rng } from './cqb/model';
+import { matchFacts } from './matchFacts';
+import { rowMatch } from './validate';
+import type { Duel } from './conditions';
 import { binomUpper } from './stats';
 import type { CastKill } from './cast/moments';
 import { poissonLower, poissonUpper } from './storyStats';
@@ -80,6 +83,8 @@ export interface StoryResult {
   insights: Insight[];
   /** The matches told, in the order claims name them (`InsightClaim.match`). */
   matches: MatchEntry[];
+  /** The kills whose two sides are both tracks of the data, for `conditions.ts`. */
+  duels: Duel[];
 }
 
 const metres = (v: number, upm: number) => v / (upm > 0 ? upm : 1);
@@ -321,32 +326,53 @@ export function storyOf(inp: StoryInput): StoryResult {
   }
 }
 
+/** The teams with players in a match. */
+const present = (src: CastSource) => [...new Set(src.input.rounds.flatMap((r) => [...r.roster.keys()]))].sort((a, b) => a - b);
+
 /** `storyOf` in steps, for work spread over the frames; `onMatch` hears how many of the matches are read. */
 export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number) => void): Generator<void, StoryResult, void> {
   const { ds, upm } = inp;
-  const onFoot = ofPeople(ds);
+  const onFoot = aboutPeople(ds);
   const set = matchesOf(ds);
   const picked = pickedMatches(set, inp.filters, inp.session);
   const entries = picked ? set.entries.filter((e) => picked.includes(e.index)) : set.entries;
   const stories: MatchStory[] = [];
+  /** The one match shown, where nobody was knocked out in it. */
+  let quiet: CastSource | null = null;
   const own = entries.length > 1 ? yield* matchRows(ds, entries) : null;
   for (const [i, entry] of entries.entries()) {
     const src = yield* castSteps(ds, entry, own ? own.rows.subarray(own.start[i], own.start[i + 1]) : null);
     onMatch?.(i + 1, entries.length);
     yield;
-    if (!src || !src.input.kills.length) continue;
+    if (!src) continue;
+    if (!src.input.kills.length) {
+      if (entries.length === 1) quiet = src;
+      continue;
+    }
     const rounds = src.input.rounds;
     // The match's winner: its one round's, or the side that won most rounds.
     const won = new Map<number, number>();
     for (const r of rounds) if (r.winner !== undefined) won.set(r.winner, (won.get(r.winner) ?? 0) + 1);
     const ranked = [...won].sort((a, b) => b[1] - a[1]);
     const winner = ranked.length && (ranked.length === 1 || ranked[0][1] > ranked[1][1]) ? ranked[0][0] : -1;
-    const teams = [...new Set(src.input.kills.flatMap((k) => [k.killerTeam, k.victimTeam]).filter((t) => t >= 0))].sort((a, b) => a - b);
+    const fought = [...new Set(src.input.kills.flatMap((k) => [k.killerTeam, k.victimTeam]).filter((t) => t >= 0))].sort((a, b) => a - b);
+    // Where only one side lost anybody and nobody is named for it, the two that were there.
+    const there = fought.length < 2 ? present(src) : fought;
+    const teams = there.length === 2 ? there : fought;
     stories.push({ entry, m: stories.length, src, kills: src.input.kills, losses: src.losses ?? src.input.kills, winner, teams, drives: yield* vehiclesIn(ds, own ? own.rows.subarray(own.start[i], own.start[i + 1]) : null) });
   }
   const insights: Insight[] = [];
   const matches = stories.map((s) => s.entry);
-  if (!stories.length) return { insights, matches };
+  const whoIs = new Map<string, number>();
+  const duels: Duel[] = stories.flatMap((s) =>
+    s.kills
+      .filter((k) => (k.killerTrack ?? -1) >= 0 && (k.victimTrack ?? -1) >= 0 && (k.killerTeam < 0 || k.killerTeam !== k.victimTeam))
+      .map((k) => {
+        const name = k.killer >= 0 ? s.src.players[k.killer].name : `#${k.killerTrack}`;
+        const who = whoIs.get(name) ?? whoIs.set(name, whoIs.size).size - 1;
+        return { t: k.time, match: s.m, killer: k.killerTrack!, victim: k.victimTrack!, who, killerTeam: k.killerTeam, victimTeam: k.victimTeam };
+      }),
+  );
   const teamName = (t: number) => ds.teamLabels[t] ?? String(t);
   const multi = stories.length > 1;
 
@@ -411,6 +437,25 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
     ...(onFoot ? { people: true } : {}),
   });
 
+  /** What one match's rows say beside its knock-outs. */
+  function* facts(entry: MatchEntry, sides: number[]): Generator<void, void, void> {
+    if (sides.length !== 2) return;
+    const has = rowMatch(ds, [entry]);
+    for (const fact of yield* matchFacts(ds, [entry.start, entry.end], sides as [number, number], (r) => has(r) === 0)) {
+      const ins = base(fact.kind, `${fact.kind}:0`, { team: teamName(fact.team), ...(fact.other >= 0 ? { other: teamName(fact.other) } : {}), ...fact.params }, fact.strength);
+      ins.evidence = fact.evidence;
+      ins.claims = fact.claims;
+      ins.subject = { team: teamName(fact.team) };
+      if (fact.params.firstBy) ins.variant = String(fact.params.firstBy);
+      insights.push(ins);
+    }
+  }
+  if (!stories.length) {
+    if (!quiet) return { insights, matches, duels };
+    yield* facts(entries[0], present(quiet));
+    return { insights, matches: [entries[0]], duels };
+  }
+
   // ---- One match: the result and where it turned.
   if (!multi) {
     const s = stories[0];
@@ -457,6 +502,8 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
       }
     }
   }
+
+  if (!multi) yield* facts(stories[0].entry, stories[0].teams);
 
   // How big a spot is: a stretch of the ground they fight on.
   const ground = Math.max(wide(stories, (k) => k.x), wide(stories, (k) => k.z));
@@ -704,7 +751,7 @@ export function* storySteps(inp: StoryInput, onMatch?: (done: number, of: number
     found.sort((a, b) => Number(b.evidence.lives) - Number(a.evidence.lives));
     insights.push(...found.slice(0, 4));
   }
-  return { insights, matches };
+  return { insights, matches, duels };
 }
 
 /** The numbers a claim says, for a test: `claims` of each finding. */

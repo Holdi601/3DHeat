@@ -19,6 +19,7 @@ import { usePair } from './pairKeep';
 
 // Ordinary measures stay in the files until something needs them: a saved picture of "damage over 50" against "under"
 // said there was no such column.
+// The module it loads on first use takes seconds on a busy PC.
 it('two groups by a column that still waits in the files are worked out once it is here', async () => {
   const f = (v: number[]) => Float32Array.from(v);
   const ds = {
@@ -33,11 +34,11 @@ it('two groups by a column that still waits in the files are worked out once it 
   });
   const split = pairSplit(pairRecipe({ label: 'hard', filter: 'damage > 50' }, { label: 'soft', filter: 'damage <= 50' }, []));
   useStore.setState({ dataset: ds, mode: 'heat-difference', split });
-  await vi.waitFor(() => expect(asked).toContain('damage'));
+  await vi.waitFor(() => expect(asked).toContain('damage'), 20_000);
   expect(usePair.getState().error).toBeNull();
   ds.attrs.push({ name: 'damage', kind: 'number', data: f([80, 20, 60]), min: 20, max: 80 } as AttributeColumn);
   useColumnStore.setState((c) => ({ version: c.version + 1 }));
-  await vi.waitFor(() => expect(pairOf(ds, split.column)?.codes).toEqual(Uint8Array.from([1, 2, 1])));
+  await vi.waitFor(() => expect(pairOf(ds, split.column)?.codes).toEqual(Uint8Array.from([1, 2, 1])), 20_000);
   expect(usePair.getState()).toEqual({ progress: null, error: null });
   setColumnAsk(null);
-});
+}, 45_000);

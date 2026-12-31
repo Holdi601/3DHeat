@@ -34,5 +34,5 @@
   "suspicion.why.dota.order": "{player} aimed a spell or an attack right where {target} stood while {target} was hidden in the fog of war.",
   "suspicion.why.val.head": "{player} hit {target} in the head. Over all their hits, they hit heads more often than the other players here.",
   "suspicion.why.val.wall": "{player} hit {target} through a wall. Over all their hits, they hit through walls more often than the other players here.",
-  "suspicion.why.r6.head": "{player} killed {target} with a headshot. Over all their kills, more were headshots than other players' here."
+  "suspicion.why.r6.head": "{player} killed {target} with a headshot. Over all their knock-outs, more were headshots than other players' here."
 }

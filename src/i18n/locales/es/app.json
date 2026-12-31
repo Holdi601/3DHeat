@@ -55,7 +55,6 @@
   "app.tab.matchTitle": "Las partidas de cada juego: elige una, varias o todas, el marcador, los eventos y la repetición con figuras",
   "app.tab.match": "Partida",
   "app.hint.noTime": "Estos datos no tienen columna de tiempo: la línea de tiempo está desactivada y se muestran todos los puntos de datos a la vez.",
-  "app.hint.flat": "Plano en {axes}: se dibuja como un plano en la escena 3D.",
   "app.fatal": "No se puede inicializar el renderizador.",
   "app.empty.start.title": "Abre tus datos",
   "app.empty.start.hint": "Suelta archivos o una carpeta en cualquier parte de esta vista, o elígelos:",

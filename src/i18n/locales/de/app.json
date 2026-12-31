@@ -60,7 +60,6 @@
   "app.tab.matchTitle": "Die Matches jedes Spiels: eins, mehrere oder alle wählen, das Scoreboard, die Ereignisse und das Figuren-Replay",
   "app.tab.match": "Match",
   "app.hint.noTime": "Diese Daten haben keine Zeitspalte – die Zeitleiste ist deaktiviert und alle Datenpunkte werden gleichzeitig gezeigt.",
-  "app.hint.flat": "Flach auf {axes} – als Ebene in der 3D-Szene gezeichnet.",
   "app.fatal": "Der Renderer kann nicht initialisiert werden.",
   "app.empty.race.title": "Keine Runden geladen",
   "app.empty.race.hint": "Zieh zwei oder mehr Rundendateien hierher oder lade die Demo-Runden aus der Seitenleiste.",

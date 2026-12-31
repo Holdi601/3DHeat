@@ -55,7 +55,6 @@
   "app.tab.matchTitle": "Mecze ze wszystkich gier: wybierz jeden, kilka lub wszystkie – tabela wyników, zdarzenia i powtórka z figurami",
   "app.tab.match": "Mecz",
   "app.hint.noTime": "Te dane nie mają kolumny czasu – oś czasu jest wyłączona, a wszystkie punkty danych są pokazane naraz.",
-  "app.hint.flat": "Dane leżą w płaszczyźnie {axes} – rysowane jako płaszczyzna w scenie 3D.",
   "app.fatal": "Nie można zainicjować renderera.",
   "app.empty.start.title": "Otwórz swoje dane",
   "app.empty.start.hint": "Upuść pliki lub folder w dowolnym miejscu tego widoku albo wybierz je:",

@@ -4,7 +4,7 @@
  * there: a command never makes up a filter that matches nothing.
  */
 
-import { CommandError, type Args, type ColumnInfo, type CommandSpec, type CompareSide, type DataInfo, type Done, type Host, type Json } from './types';
+import { CommandError, type Args, type ColumnInfo, type CommandSpec, type CompareSide, type DataInfo, type Done, type Host, type Json, type LapsInfo } from './types';
 
 /** Values named in a refusal. */
 const HINTS = 12;
@@ -102,6 +102,14 @@ function whereOf(d: DataInfo, w: Json | undefined): { column: string; values: st
   const c = category(d, name as string);
   return { column: c.name, values: valuesOf(c, values as string[]) };
 }
+
+function laps(host: Host): LapsInfo {
+  const l = host.laps?.() ?? null;
+  if (!l?.laps.length) throw new CommandError('noLaps', {}, 'no laps are loaded');
+  return l;
+}
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export const COMMANDS: readonly CommandSpec[] = [
   {
@@ -318,7 +326,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   {
     name: 'count',
     about:
-      'Counts rows, kills, deaths and players in what the view shows now (its filters, match and time apply), optionally in one area, only for some values, or split by a column. The only source of numbers for an answer.',
+      'Counts rows, kills, deaths and players, and hits, shots and the share that hit (hit_share, 0 to 1) where the data has misses, in what the view shows now (its filters, match and time apply), optionally in one area, only for some values, or split by a column. The only source of numbers for an answer.',
     params: {
       type: 'object',
       properties: {
@@ -386,6 +394,52 @@ export const COMMANDS: readonly CommandSpec[] = [
       const n = a.number as number;
       if (!host.showFinding(n)) throw new CommandError('finding', { n, of: host.findings().length }, `there is no finding ${n}; there are ${host.findings().length}`);
       return { key: 'finding', values: { n } };
+    },
+  },
+  {
+    name: 'race_corners',
+    about:
+      'For laps of a race: one lap corner by corner (from the braking for a corner to the braking for the next) against the lap it is compared with: seconds lost (below 0: won), metres it braked later (below 0: earlier), its slowest speed in km/h and how much more that is than the other lap\'s (below 0: less), and what the program found there. With "corner" only that one, with the advice for it. The only source for a question about laps, corners, braking or lines.',
+    params: { type: 'object', properties: { lap: text('Name of the lap; without it the one shown'), corner: { type: 'integer', description: 'Number of one corner', minimum: 1, maximum: 200 } } },
+    touches: [],
+    laps: true,
+    run(a, host): Done {
+      const l = laps(host);
+      const all = l.laps.map((x) => x.name);
+      const want = (a.lap as string | undefined) ?? l.shown ?? all[0];
+      const name = pickName(want, all);
+      if (name === null) throw new CommandError('lap', { name: want, have: listed(all) }, `there is no lap "${want}"; there are: ${listed(all)}`);
+      const list = host.corners?.(all.indexOf(name)) ?? [];
+      if (!list.length) throw new CommandError('oneLap', {}, 'there is no other lap to compare it with');
+      const one = a.corner === undefined ? list : list.filter((c, i) => c.corner <= (a.corner as number) && (list[i + 1]?.corner ?? Infinity) > (a.corner as number));
+      if (!one.length) throw new CommandError('corner', { n: a.corner as number, have: list.map((c) => c.label).join(', ') }, `there is no corner ${a.corner}; there are: ${list.map((c) => c.label).join(', ')}`);
+      return {
+        key: a.corner === undefined ? 'corners' : 'corner',
+        values: { name, corner: one[0].label },
+        result: [...one.map((c) => ({
+          label: c.label,
+          lost: r2(c.lost),
+          ...(c.brakesLater === null ? {} : { brakes_later: Math.round(c.brakesLater) }),
+          slowest: Math.round(c.slowest),
+          slowest_diff: Math.round(c.slowest) - Math.round(c.otherSlowest),
+          text: a.corner === undefined ? c.why : `${c.why} ${c.advice}`.trim(),
+          ...(a.corner === undefined ? {} : { against: c.against }),
+        })), ...(a.corner === undefined ? [{ label: 'total', lost: r2(list.reduce((s, c) => s + c.lost, 0)) }] : [])] as Json,
+      };
+    },
+  },
+  {
+    name: 'show_corner',
+    about: 'For laps of a race: lines the cars up before a corner, shows it and plays it.',
+    params: { type: 'object', properties: { corner: { type: 'integer', minimum: 1, maximum: 200 } }, required: ['corner'] },
+    touches: ['corner', 'camera'],
+    laps: true,
+    goesOn: true,
+    async run(a, host): Promise<Done> {
+      laps(host);
+      const n = a.corner as number;
+      if (!(await host.showCorner?.(n))) throw new CommandError('corner', { n, have: '' }, `there is no corner ${n}`);
+      return { key: 'showCorner', values: { n } };
     },
   },
 ];

@@ -27,6 +27,8 @@ const GOOD: Record<string, unknown> = {
   count: { by: 'weapon', where: { column: 'team', values: ['Red'] } },
   find_standouts: {},
   show_finding: { number: 1 },
+  race_corners: { lap: 'red car #1' },
+  show_corner: { corner: 2 },
 };
 
 describe('the command layer', () => {
@@ -143,9 +145,28 @@ describe('the command layer', () => {
     expect(r.steps).toEqual([]);
   });
 
-  it('needs data for all but loading a map', async () => {
+  it('needs data for all but loading a map, and laps for what is about laps', async () => {
+    const f = fakeHost(null);
+    const r = new Runner(f.host);
+    for (const c of COMMANDS) expect((await r.run(c.name, GOOD[c.name])).ok, c.name).toBe(c.name === 'load_map' || !!c.laps);
+    f.host.laps = () => null;
+    for (const c of COMMANDS.filter((x) => x.laps)) expect(await r.run(c.name, GOOD[c.name])).toMatchObject({ ok: false, error: { key: 'noLaps' } });
+  });
+
+  it('tells a lap corner by corner, and one corner with its advice', async () => {
     const r = new Runner(fakeHost(null).host);
-    for (const c of COMMANDS) expect((await r.run(c.name, GOOD[c.name])).ok, c.name).toBe(c.name === 'load_map');
+    const all = await r.run('race_corners', {});
+    expect(all).toMatchObject({ ok: true, step: { done: { key: 'corners', values: { name: 'Red car #1' } } } });
+    expect((all as { step: { done: { result: unknown[] } } }).step.done.result).toEqual([
+      { label: 'T1', lost: 0.41, brakes_later: -12, slowest: 89, slowest_diff: -3, text: 'braked 12 m earlier' },
+      { label: 'T2-T3', lost: -0.1, slowest: 140, slowest_diff: 2, text: '' },
+      { label: 'total', lost: 0.31 },
+    ]);
+    // The third bend is driven as one with the second.
+    expect(await r.run('race_corners', { corner: 3 })).toMatchObject({ ok: true, step: { done: { key: 'corner', values: { corner: 'T2-T3' } } } });
+    expect(await r.run('race_corners', { corner: 1 })).toMatchObject({ step: { done: { result: [{ text: 'braked 12 m earlier Brake later.', against: 'Red car #2' }] } } });
+    expect(await r.run('race_corners', { lap: 'blue' })).toMatchObject({ ok: false, error: { key: 'lap' } });
+    expect(await r.run('show_corner', { corner: 9 })).toMatchObject({ ok: false, error: { key: 'corner' } });
   });
 
   it('puts back what a command that fails half way had changed', async () => {

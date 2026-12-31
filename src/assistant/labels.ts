@@ -70,6 +70,11 @@ export class Labels {
     for (const c of d.columns) if (!plainLabel(c.name)) this.add(c.name, 'C');
   }
 
+  /** Laps loaded since: who drove may stand in their names. */
+  laps(names: readonly string[]): void {
+    for (const n of names) if (!this.names || !plainLabel(n)) this.add(n, 'M');
+  }
+
   /** Areas drawn since: their names are screened like everything else. */
   areas(names: readonly string[]): void {
     for (const a of names) if (!plainLabel(a)) this.add(a, 'A');

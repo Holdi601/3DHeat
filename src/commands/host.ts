@@ -8,6 +8,7 @@
 import { levelsOf } from './maps';
 import { MODES } from './registry';
 import { placesSteps } from './places';
+import { CANON } from '../data/canonical';
 import { inFrames } from '../data/slices';
 import type { Engine } from '../render/engine';
 import { toFilterSpec } from '../insights/apply';
@@ -18,6 +19,7 @@ import { matchesOf, pickedMatches, pickMatches } from '../match/matches';
 import { requestLevel, useLevelRequest } from '../session/levelRequest';
 import { useSessionStore } from '../session/store';
 import { unloadLevel } from '../session/unload';
+import { useRaceStore } from '../state/raceStore';
 import { useStore } from '../state/store';
 import type { Dataset, FilterSpec, ViewMode } from '../state/types';
 import { filtersLocked } from '../ui/panels/FilterPanel';
@@ -30,7 +32,8 @@ import { useSignStore } from '../volumes/signs/store';
 import { currentScope } from '../volumes/scope';
 import { useVolumeStore } from '../volumes/store';
 import { shapeAnchor, volumeBounds, type Volume } from '../volumes/volume';
-import type { ColumnInfo, CompareSide, CountRow, DataInfo, FilterValue, Host, Json, Shot, Slot } from './types';
+import { NO_VALUE } from './types';
+import type { ColumnInfo, CompareSide, CornerInfo, CountRow, DataInfo, FilterValue, Host, Json, Shot, Slot } from './types';
 
 /** The names the commands use for what is not a column of the file. */
 export const TEAM = 'team';
@@ -78,7 +81,8 @@ export function filterText(column: string, values: readonly string[]): string {
 
 /** Matches that begin within this many seconds of each other begin together. */
 const ONE_CLOCK_S = 2;
-const COUNTED = ['rows', 'kills', 'deaths', 'kd', 'players'] as const;
+const COUNTED = ['rows', 'kills', 'deaths', 'players'] as const;
+const round3 = (v: number) => Math.round(v * 1000) / 1000;
 
 function where(v: Volume): { id: string; name: string; x: number; z: number; radius: number } {
   const b = volumeBounds(v);
@@ -163,6 +167,9 @@ export function viewerHost(getEngine: () => Engine | null): Host {
         } else if (s === 'finding') {
           const { report, key, selected, before, beforeView } = useInsights.getState();
           out.finding = { report, key, selected, before, beforeView };
+        } else if (s === 'corner') {
+          const { selected, replay } = useRaceStore.getState();
+          out.corner = { selected, playing: replay.playing };
         } else if (s === 'map') out.map = st.level?.name ?? null;
       }
       return out;
@@ -186,6 +193,11 @@ export function viewerHost(getEngine: () => Engine | null): Host {
         const { playhead, ...tl } = shot.time as Record<string, never> & { playhead: number };
         useStore.getState().patchTimeline(tl);
         useStore.getState().seek(playhead);
+      }
+      if ('corner' in shot && shot.corner) {
+        const { selected, playing } = shot.corner as { selected: number | null; playing: boolean };
+        useRaceStore.getState().select(selected);
+        useRaceStore.getState().patchReplay({ playing });
       }
       if ('compare' in shot) useVersus.getState().set(shot.compare as Record<string, never>);
       if ('camera' in shot && shot.camera && engine) {
@@ -299,7 +311,10 @@ export function viewerHost(getEngine: () => Engine | null): Host {
       const d = data();
       const st = useStore.getState();
       const area = q.area === undefined ? undefined : useVolumeStore.getState().volumes.find((v) => v.name === q.area);
-      const metrics = builtinMetrics(d).filter((m) => (COUNTED as readonly string[]).includes(m.id));
+      // Hits and shots where the data writes the misses too: of hits alone nobody knows out of how many.
+      const kinds = d.attrs.find((a) => a.name === CANON.event)?.categories;
+      const shots = !!kinds?.includes('hit') && kinds.includes('miss');
+      const metrics = builtinMetrics(d).filter((m) => (COUNTED as readonly string[]).includes(m.id) || (shots && (m.id === 'ev:hit' || m.id === 'ev:miss')));
       const p = prepare(
         d,
         {
@@ -321,10 +336,25 @@ export function viewerHost(getEngine: () => Engine | null): Host {
         const values: Record<string, number | null> = {};
         p.metrics.forEach((m, k) => {
           const v = r.metrics[k].values[i];
-          values[m.id] = Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null;
+          values[m.id] = Number.isFinite(v) ? round3(v) : null;
         });
-        out.push({ label: row.s === -1 ? 'total' : row.s === -2 ? 'other' : row.split || '(none)', values });
+        // As anybody would work them out from the two counts beside them.
+        if (values.kills !== undefined && values.deaths !== undefined) values.kd = values.deaths ? round3((values.kills ?? 0) / values.deaths) : null;
+        if (shots) {
+          const [hit, miss] = [values['ev:hit'] ?? 0, values['ev:miss'] ?? 0];
+          delete values['ev:hit'];
+          delete values['ev:miss'];
+          Object.assign(values, { hits: hit, shots: hit + miss, hit_share: hit + miss ? round3(hit / (hit + miss)) : null });
+        }
+        out.push({ label: row.s === -1 ? 'total' : row.s === -2 ? 'other' : row.split || '', values });
       });
+      // Rows with nothing written in the column are said as that, and never lead the list.
+      const bare = out.findIndex((x) => x.label === '');
+      if (bare >= 0) {
+        const [row] = out.splice(bare, 1);
+        const end = out.findIndex((x) => x.label === 'total' || x.label === 'other');
+        out.splice(end > 0 ? end : out.length, 0, { ...row, label: `${NO_VALUE}${q.by ?? ''}` });
+      }
       return out;
     },
     async findStandouts(signal) {
@@ -346,6 +376,47 @@ export function viewerHost(getEngine: () => Engine | null): Host {
       const i = useInsights.getState().report?.insights[n - 1];
       if (i) pickInsight(i, getEngine());
       return !!i;
+    },
+    laps() {
+      const { laps, analysis, focusId } = useRaceStore.getState();
+      if (!laps.length) return null;
+      const name = (id: string | null | undefined) => (id ? (analysis?.names.get(id) ?? null) : null);
+      return {
+        laps: laps.map((l) => ({ name: name(l.id) ?? l.label, seconds: Math.round(l.seconds * 1000) / 1000 })),
+        shown: name(focusId),
+        reference: name(analysis?.alignment.reference.id),
+      };
+    },
+    corners(lap) {
+      const { laps, analysis: a } = useRaceStore.getState();
+      const id = laps[lap]?.id;
+      if (!a || !id) return [];
+      const step = a.alignment.grid[1] - a.alignment.grid[0];
+      return (a.results.get(id) ?? []).flatMap((r, k): CornerInfo[] => {
+        const mine = a.metrics.get(id)?.[k];
+        const other = a.metrics.get(r.againstId)?.[k];
+        const seg = a.segments[k];
+        const f = a.findings.find((x) => x.lapId === id && x.corner === seg.corner);
+        if (!mine || !other || !Number.isFinite(r.net) || !Number.isFinite(mine.minSpeed) || !Number.isFinite(other.minSpeed)) return [];
+        return [
+          {
+            label: seg.label, corner: seg.corner, against: a.names.get(r.againstId) ?? '', lost: r.net,
+            brakesLater: mine.brakeOn >= 0 && other.brakeOn >= 0 ? (mine.brakeOn - other.brakeOn) * step : null,
+            slowest: mine.minSpeed * 3.6, otherSlowest: other.minSpeed * 3.6,
+            why: f?.what ?? f?.title ?? '', advice: f?.tip ?? '',
+          },
+        ];
+      });
+    },
+    async showCorner(n) {
+      const { analysis: a, focusId } = useRaceStore.getState();
+      const seg = a?.segments.filter((x) => x.corner <= n).pop();
+      if (!a || !seg || !a.corners.some((c) => c.number === n)) return false;
+      const { showCorner, showFinding } = await import('../ui/race/actions');
+      const i = a.findings.findIndex((f) => f.lapId === focusId && f.corner === seg.corner);
+      if (i >= 0) showFinding(i, getEngine());
+      else showCorner(n, getEngine());
+      return true;
     },
   };
   return host;

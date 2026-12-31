@@ -7,7 +7,7 @@
  * a service shows what it sends and waits for a yes.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import {
   agreeAndSend,
@@ -27,18 +27,21 @@ import {
   useAssistant,
   type Exchange,
 } from '../../assistant/store';
+import { ideasOf, NO_IDEAS, RACE_IDEAS } from '../../assistant/ideas';
 import { linesOf, type Cite } from '../../assistant/numbers';
 import { didChange, type Step } from '../../commands/runner';
-import { int, num, t, useLang } from '../../i18n';
+import { int, t, useLang } from '../../i18n';
 import { aiReady, useAi } from '../../insights/ai/settings';
+import { useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
 import { useEngine } from '../EngineContext';
 import { AiSettingsDialog } from '../insights/AiSettings';
+import { columnLabel } from '../panels/FilterPanel';
 import { Icon } from '../shell/Icon';
 import { hit } from '../shell/shortcuts';
 import { CloseX } from '../shell/wayBack';
 import { isTextEntry } from '../viewKeys';
-import { askErrorText, countedText, measureText, offerText, refusalText, STEP_ICON, stepText } from './stepText';
+import { askErrorText, countedText, countText, lineText, measureText, offerText, refusalText, shownKeys, STEP_ICON, stepText } from './stepText';
 import './assistant.css';
 import { showAsk } from '../docks/askPlace';
 import { useShell } from '../shell/shellStore';
@@ -83,7 +86,8 @@ export function AskBody() {
   const model = useAi((s) => s.model);
   const baseUrl = useAi((s) => s.baseUrl);
   const names = useAi((s) => s.names);
-  const data = useStore((s) => !!s.dataset);
+  const rows = useStore((s) => !!s.dataset);
+  const data = useRaceStore((s) => s.laps.length > 0) || rows;
   const { list, busy, waiting } = useAssistant();
   useAssistant((s) => s.rev);
   const root = useRef<HTMLDivElement>(null);
@@ -195,13 +199,19 @@ export function AskBody() {
 
 /** What it can answer, as questions that ask themselves. */
 function Ideas({ onPick }: { onPick: (q: string) => void }) {
+  const ds = useStore((s) => s.dataset);
+  const race = useRaceStore((s) => s.laps.length > 1 && (s.tab === 'race' || !ds));
+  const list = useMemo(() => (race ? RACE_IDEAS : ds ? ideasOf(ds) : NO_IDEAS), [ds, race]);
   return (
     <div className="ask-ideas">
-      {['where', 'sides', 'standouts'].map((k) => (
-        <button key={k} type="button" onClick={() => onPick(t(`assistant.idea.${k}`))}>
-          {t(`assistant.idea.${k}`)}
-        </button>
-      ))}
+      {list.map(({ key, column }) => {
+        const q = t(`assistant.idea.${key}`, column ? { column: columnLabel(column) } : undefined);
+        return (
+          <button key={key} type="button" onClick={() => onPick(q)}>
+            {q}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -321,8 +331,8 @@ function Waiting({ since, working }: { since: number | null; working: boolean })
 function FromStep({ text, cite }: { text: string; cite: Cite }) {
   const step = cite.from[0].step;
   const go = () => {
-    const rows = cite.from.filter((s) => s.step === step).map((s) => s.row);
-    openStep(step, rows);
+    const from = cite.from.filter((s) => s.step === step);
+    openStep(step, from.map((s) => s.row), from.map((s) => s.key));
     requestAnimationFrame(() => document.querySelector(`[data-ask-step="${step}"]`)?.scrollIntoView({ block: 'nearest' }));
   };
   return (
@@ -333,9 +343,12 @@ function FromStep({ text, cite }: { text: string; cite: Cite }) {
 }
 
 /** What a step counted, line by line; the lines a number of the answer is from are marked. */
-function CountedLines({ s, rows }: { s: Step; rows: number[] }) {
+function CountedLines({ s, rows, cited }: { s: Step; rows: number[]; cited: string[] }) {
   const lines = linesOf(s.done.result);
-  const keys = [...new Set(lines.flatMap((l) => Object.keys(l)))];
+  const all = shownKeys(lines, s.done.values?.column, cited);
+  // What a line says in words beside its figures has a row of its own: as a column it leaves them no room.
+  const words = all.length > 3 && all.includes('text');
+  const keys = words ? all.filter((k) => k !== 'text') : all;
   return (
     <div className="ask-counted">
       <table>
@@ -348,11 +361,18 @@ function CountedLines({ s, rows }: { s: Step; rows: number[] }) {
         </thead>
         <tbody>
           {lines.map((l, i) => (
-            <tr key={i} className={rows.includes(i) ? 'on' : undefined}>
-              {keys.map((k) => (
-                <td key={k}>{l[k] === 'total' && k === 'label' ? t('versus.total') : typeof l[k] === 'number' ? num(l[k], Number.isInteger(l[k]) ? 0 : 2) : String(l[k] ?? '')}</td>
-              ))}
-            </tr>
+            <Fragment key={i}>
+              <tr className={rows.includes(i) ? 'on' : undefined}>
+                {keys.map((k) => (
+                  <td key={k}>{k === 'label' && typeof l[k] === 'string' ? lineText(l[k], s.done.values?.column) : typeof l[k] === 'number' ? countText(k, l[k]) : String(l[k] ?? '')}</td>
+                ))}
+              </tr>
+              {words && !!l.text && (
+                <tr className="ask-counted-words">
+                  <td colSpan={keys.length}>{String(l.text)}</td>
+                </tr>
+              )}
+            </Fragment>
           ))}
         </tbody>
       </table>
@@ -388,7 +408,7 @@ function StepLine({ s }: { s: Step }) {
           </button>
         )
       )}
-      {opened && counted && <CountedLines s={s} rows={opened.rows} />}
+      {opened && counted && <CountedLines s={s} rows={opened.rows} cited={opened.keys} />}
     </li>
   );
 }

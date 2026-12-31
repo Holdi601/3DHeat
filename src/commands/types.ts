@@ -20,7 +20,7 @@ export type Json = null | boolean | number | string | Json[] | { [k: string]: Js
 export type Args = Record<string, Json>;
 
 /** The parts of the view a command can touch. Each is one or several entries of a `Shot`. */
-export type Slot = 'time' | 'match' | 'mode' | 'camera' | 'filters' | 'compare' | 'finding' | 'map';
+export type Slot = 'time' | 'match' | 'mode' | 'camera' | 'filters' | 'compare' | 'finding' | 'map' | 'corner';
 
 /** How the touched parts are: one entry a part, one a filtered column (`filter:<column>`). A missing entry is "not there". */
 export type Shot = Record<string, unknown>;
@@ -52,7 +52,7 @@ export interface DataInfo {
 
 export interface CountRow {
   label: string;
-  /** By measure id: `rows`, `kills`, `deaths`, `players`, `kd`; null where there is none. */
+  /** By measure id: `rows`, `kills`, `deaths`, `players`, `kd`, and `hits`, `shots`, `hit_share` where misses are written too; null where there is none. */
   values: Record<string, number | null>;
 }
 
@@ -77,6 +77,31 @@ export interface CompareSide {
   label: string;
   column?: string;
   values?: string[];
+}
+
+/** The laps on the race page: which one the page is about, and the one the others are compared with. */
+export interface LapsInfo {
+  laps: { name: string; seconds: number }[];
+  shown: string | null;
+  reference: string | null;
+}
+
+/** One corner of a lap - from the braking for it to the braking for the next - against the lap it is compared with. */
+export interface CornerInfo {
+  /** "T7", or "T5-T6" for bends driven as one; its first corner's number. */
+  label: string;
+  corner: number;
+  against: string;
+  /** Seconds lost there; below 0 won. */
+  lost: number;
+  /** Metres later on the brakes than the other; below 0 earlier. Null where one of the two did not brake. */
+  brakesLater: number | null;
+  /** Slowest speed of the two there, km/h. */
+  slowest: number;
+  otherSlowest: number;
+  /** What the program found there, and what to do, in the user's language. */
+  why: string;
+  advice: string;
 }
 
 export type FilterValue = { values: string[] } | { min: number; max: number };
@@ -122,7 +147,17 @@ export interface Host {
   findStandouts(signal?: AbortSignal): Promise<FindingInfo[] | null>;
   findings(): FindingInfo[];
   showFinding(number: number): boolean;
+
+  /** The laps loaded on the race page; null or missing: none. */
+  laps?(): LapsInfo | null;
+  /** Corner by corner, in the order driven: the lap by its index into `LapsInfo.laps`. */
+  corners?(lap: number): CornerInfo[];
+  /** Lines the cars up before a corner and shows it. */
+  showCorner?(corner: number): Promise<boolean>;
 }
+
+/** How a counted line starts whose rows have nothing in the column: "without weapon". */
+export const NO_VALUE = 'without ';
 
 /** A refusal in words a person (and a model) can act on. */
 export class CommandError extends Error {
@@ -146,6 +181,8 @@ export interface CommandSpec {
   touches: readonly Slot[];
   /** Reads the matches or the network of maps: never done by the assistant itself, only offered to the user as a button. */
   ask?: boolean;
+  /** It is about the laps of the race page, not the loaded rows. */
+  laps?: boolean;
   /** What it does goes on for a moment after it says it is done: every part it touches is noted, changed yet or not. */
   goesOn?: boolean;
   /** Checks the values against the loaded data, and does it. Throws a `CommandError` before anything changed. */

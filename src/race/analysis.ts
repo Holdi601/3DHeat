@@ -320,6 +320,10 @@ const EVEN = 0.03;
 const TRADE = 0.04;
 /** A draw is still worth showing when the two laps got there this differently. */
 const SHOW_EVEN = 0.1;
+/** A segment starts at most this many metres before most laps brake for it. */
+const EARLIEST = 100;
+/** Laps of the same circuit begin and end this many metres apart at most. */
+const LINE = 30;
 const METRES = 5; // an event must be this much earlier or later to count
 const KMH = 3.6;
 
@@ -2383,6 +2387,12 @@ function startFinding(
   };
 }
 
+/** Whether a lap was driven through a whole segment, give or take a few metres at the line. */
+function covers(lap: AlignedLap, seg: Segment, step: number): boolean {
+  const slack = Math.round(LINE / step);
+  return lap.first <= seg.start + slack && lap.last >= seg.end - slack;
+}
+
 /**
  * The segments: each corner from the first braking for it by any lap, to the
  * first braking for the next. Corners own the road half-way to the apexes
@@ -2414,11 +2424,11 @@ function buildSegments(
   const mins = new Map(alignment.laps.map((lap) => [lap.lap.id, corners.map((_, k) => slowAt(lap, k))]));
   const starts: number[] = [];
   corners.forEach((c, k) => {
-    let s = c.apex;
-    for (const lap of alignment.laps) {
-      const m = mins.get(lap.lap.id)!;
-      s = Math.min(s, entryOf(lap, m[k], k ? m[k - 1] : lap.first));
-    }
+    const entries = alignment.laps.map((lap) => entryOf(lap, mins.get(lap.lap.id)![k], k ? mins.get(lap.lap.id)![k - 1] : lap.first)).sort((x, y) => x - y);
+    // The earliest braking of any lap, but no lap that crawled here after a
+    // spin, or began or ended half way round, moves the start for all of them.
+    const usual = entries[Math.floor(entries.length / 2)];
+    let s = Math.min(c.apex, Math.max(entries[0], usual - Math.round(EARLIEST / step)));
     s = Math.max(k ? starts[k - 1] + 1 : ref.first, s - 2);
     starts.push(Math.min(s, c.apex));
   });
@@ -2427,7 +2437,8 @@ function buildSegments(
   const throttle = ref.channels.throttle;
   const refMin = mins.get(ref.lap.id)!;
   const flatBetween = (k: number) => {
-    const end = k < nC - 1 ? starts[k + 1] : ref.last;
+    // Its own first braking: another lap that slowed earlier does not make two corners one.
+    const end = k < nC - 1 ? Math.max(refMin[k], entryOf(ref, refMin[k + 1], refMin[k])) : ref.last;
     if (!throttle) return (end - refMin[k]) * step;
     let i = refMin[k];
     while (i < end && !(throttle[i] >= 0.95)) i++;
@@ -2565,7 +2576,8 @@ export function analyse(laps: LapTrace[], referenceId?: string): Analysis {
         if (lap !== own) return own;
         let best = others[0];
         let time = Number.POSITIVE_INFINITY;
-        for (const o of others) {
+        const whole = others.filter((o) => covers(o, seg, step));
+        for (const o of whole.length ? whole : others) {
           const rel = relative(lap, o);
           const t = -(rel.span(Math.max(rel.first, seg.start), Math.min(rel.last, seg.end)));
           if (t < time) {
@@ -2680,8 +2692,9 @@ export function analyse(laps: LapTrace[], referenceId?: string): Analysis {
         const q = pairOf(other, lap, k, faultsIn(theirs, k));
         return cornerFinding(q, compareCorner(q), names, nextLabel);
       };
+      // A lap that begins or ends in here was not driven through it: only that it came to grief is worth saying.
       const f = cornerFinding(p, r, names, nextLabel, mirror);
-      if (f) findings.push(f);
+      if (f && (f.kind === 'incident' || (covers(lap, segments[k], step) && covers(other, segments[k], step)))) findings.push(f);
     });
     results.set(lap.lap.id, list);
     // Before the first corner: the last corner's straight on a flying lap,

@@ -101,19 +101,20 @@ export class Question {
   constructor(
     events: ArrayLike<number>,
     private readonly hit: (e: number) => boolean,
-    private readonly match: Int32Array,
+    match: Int32Array | ((e: number) => number),
     private readonly unit: (e: number) => number,
     matches: number,
     byMatch: boolean,
   ) {
+    this.matchAt = typeof match === 'function' ? match : (e) => match[e];
     const kM = new Float64Array(matches);
     this.nM = new Float64Array(matches);
     let K = 0;
     for (let i = 0; i < events.length; i++) {
       const e = events[i];
-      this.nM[match[e]]++;
+      this.nM[this.matchAt(e)]++;
       if (hit(e)) {
-        kM[match[e]]++;
+        kM[this.matchAt(e)]++;
         K++;
       }
     }
@@ -125,12 +126,13 @@ export class Question {
     if (this.rest)
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
-        const c = unit(e) * matches + match[e];
-        this.rest.set(c, (this.rest.get(c) ?? 0) + (hit(e) ? 1 : 0) - this.pM[match[e]]);
+        const c = unit(e) * matches + this.matchAt(e);
+        this.rest.set(c, (this.rest.get(c) ?? 0) + (hit(e) ? 1 : 0) - this.pM[this.matchAt(e)]);
       }
     this.matches = matches;
   }
   private readonly matches: number;
+  private readonly matchAt: (e: number) => number;
 
   ask(group: ArrayLike<number>, only: 'more' | 'both' = 'both'): Contrast | null {
     const n = group.length;
@@ -142,7 +144,7 @@ export class Question {
     const unitK = new Map<number, number>();
     for (let i = 0; i < n; i++) {
       const e = group[i];
-      const m = this.match[e];
+      const m = this.matchAt(e);
       const h = this.hit(e) ? 1 : 0;
       const u = this.unit(e);
       k += h;

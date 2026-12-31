@@ -145,7 +145,8 @@ export const MAX_TEAMS = 8;
 const MAX_DUELS = 400_000;
 
 export class Slot {
-  alive = false;
+  private up = false;
+  private side: number;
   seen = false;
   deaths = 0;
   lastDeathT = -1e9;
@@ -165,10 +166,32 @@ export class Slot {
   watchPlant = -1;
   /** Dataset row of the player's last row so far (-1 none). */
   lastRow = -1;
+  /** `counts`: how many of each team stand in the round, kept as each falls and gets up: every row asks for it. */
   constructor(
     readonly person: number,
-    public team: number,
-  ) {}
+    team: number,
+    private readonly counts: number[],
+  ) {
+    this.side = team;
+  }
+
+  get alive(): boolean {
+    return this.up;
+  }
+  set alive(v: boolean) {
+    if (v === this.up) return;
+    this.up = v;
+    if (this.side >= 0 && this.side < this.counts.length) this.counts[this.side] += v ? 1 : -1;
+  }
+  get team(): number {
+    return this.side;
+  }
+  set team(v: number) {
+    const was = this.up;
+    this.alive = false;
+    this.side = v;
+    this.alive = was;
+  }
 
   push(t: number, x: number, y: number, z: number, yaw: number): void {
     const h = this.head;
@@ -227,6 +250,8 @@ export interface Round {
   start: number;
   lastT: number;
   slots: Slot[];
+  /** Players alive now, by team. */
+  standing: number[];
   by: Map<number, Slot>;
   plantT: number;
   plantTeam: number;
@@ -420,6 +445,7 @@ function roundOf(w: CqbWalk, s: number, t: number): Round {
       start: t,
       lastT: t,
       slots: [],
+      standing: new Array<number>(MAX_TEAMS).fill(0),
       by: new Map(),
       plantT: NaN,
       plantTeam: -1,
@@ -449,7 +475,7 @@ function roundOf(w: CqbWalk, s: number, t: number): Round {
 function slotOf(r: Round, person: number, team: number): Slot {
   let s = r.by.get(person);
   if (!s) {
-    s = new Slot(person, team);
+    s = new Slot(person, team, r.standing);
     r.by.set(person, s);
     r.slots.push(s);
   } else if (team >= 0 && s.team < 0) s.team = team;
@@ -458,7 +484,7 @@ function slotOf(r: Round, person: number, team: number): Slot {
 
 function alive(r: Round, out: number[]): number[] {
   out.fill(0);
-  for (const s of r.slots) if (s.alive && s.team >= 0 && s.team < MAX_TEAMS) out[s.team]++;
+  for (let k = 0; k < r.standing.length; k++) out[k] = r.standing[k];
   return out;
 }
 

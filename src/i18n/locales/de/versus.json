@@ -265,7 +265,7 @@
   "versus.useTitle": "Als Gruppe nutzen: hier zählen",
   "versus.use": "Als Gruppe vergleichen",
   "versus.expert.falseNone": "Hier gilt keiner von {count} Unterschieden als klar.",
-  "versus.kdNote": "Beruht K/D auf wenigen Kills, wird es zum Durchschnitt gezogen: 6 zu 0 zählt nicht als unendlich.",
+  "versus.kdNote": "Beruht K/D auf wenigen Abschüssen, wird es zum Durchschnitt gezogen: 6 zu 0 zählt nicht als unendlich.",
   "versus.copyTable": "Als Tabelle kopieren",
   "versus.copied": "Kopiert",
   "versus.picture": "Bild",

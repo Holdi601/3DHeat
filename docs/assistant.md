@@ -6,14 +6,14 @@ nav_order: 4
 
 # Ask: a question in your own words
 
-**Ask** answers a question about the loaded data by using 3DHeat: it counts, sets filters, moves the camera and the time, draws an area, puts up a chart. You see each step as it happens and can take each one back. Then it says in two or three sentences what the view now shows.
+**Ask** answers a question about the loaded data by using 3DHeat: it counts, sets filters, moves the camera and the time, draws an area, puts up a chart. You see each step as it happens and can take each one back. Then it says the answer in two or three sentences, with its number, and what the view now shows.
 
 It works once you have **connected an assistant**: an AI model on your computer or in your home network, or a service with your own key. Until then nothing is sent. The button **Find what stands out** on the same data needs no AI at all ([Insights](insights.md)).
 
 ## Connect an assistant
 
 1. Open **Ask**: **Ask** on the rail at the right, below **Views** (it takes the page's place; a page's button brings the page back), or `Ctrl+K`, type *ask the assistant*, `Enter`. In the classic layout Ask opens in a window of its own.
-2. It starts with questions it can answer. Click one, or **Connect an assistant**, and pick where it runs. What goes there, and what never does, stands above the button.
+2. It starts with three questions the loaded data can answer: weapons that hit and places that kill in a shooter or a flight, heroes and objectives in a hero game, arrests in a mission, and with laps loaded in [Race analysis](race-analysis.md) where you lose time, who brakes later and what to practise first. Click one, or **Connect an assistant**, and pick where it runs. What goes there, and what never does, stands above the button.
    - **On this computer**: 3DHeat looks for Ollama, LM Studio and llama.cpp and takes the first that answers. In the app, a server set up for the whole computer (the environment variables `local_llm_url`, `local_llm_model` and `local_llm_auth_token`) is used instead.
    - **Claude** or **ChatGPT**: type your own key. In the app it goes into the system's key store (Windows Credential Manager, the desktop keyring on Linux), and the page cannot read it back.
    - **Advanced**: any other service or server with its address, model and key, and **Send player names**.

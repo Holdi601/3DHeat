@@ -54,7 +54,6 @@
   "app.tab.matchTitle": "De matches van elke game: kies er een, meerdere of alle, met scorebord, gebeurtenissen en figurenreplay",
   "app.tab.match": "Wedstrijd",
   "app.hint.noTime": "Geen tijdkolom in deze data – de tijdlijn is uitgeschakeld en alle datapunten worden tegelijk getoond.",
-  "app.hint.flat": "Vlak op {axes} – als vlak in de 3D-scène getekend.",
   "app.fatal": "Kan de renderer niet initialiseren.",
   "app.empty.start.title": "Open je data",
   "app.empty.start.hint": "Sleep bestanden of een map ergens op deze weergave, of kies ze:",

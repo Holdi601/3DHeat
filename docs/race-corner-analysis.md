@@ -152,14 +152,21 @@ Each corner owns the road half-way to the apexes either side. In it:
   no throttle channel, or that never had its foot down since the corner
   before, starts at its fastest point in between.
 - **The segment starts** at the first of all the laps to begin slowing for
-  it (4 m earlier), and runs to the start of the next one, so every lap's
+  it (4 m earlier), but not more than **100 m** before the middle one of the
+  laps: one lap that crawled there after a spin, or began or ended half way
+  round, does not merge corners for all of them. It runs to the start of the next one, so every lap's
   braking is inside it and the segments tile the lap.
 
 **Complexes.** Consecutive corners the reference never drives flat out
-between - less than **40 m** of full throttle - are one segment, "T11-T12",
+between - less than **40 m** of full throttle before its own braking for the
+next - are one segment, "T11-T12",
 driven as one; a complex holds at most **three** bends (a twisty section
 driven without ever being flat starts a new one). A complex that turns both
 ways is *mixed*: no single line shape is measured for it.
+
+**A lap that was not driven through a segment** (it begins or ends in it, more
+than **30 m** from its edge) is not judged there and is nobody's opponent;
+only an incident in it is told.
 
 **On a circuit** (the reference ends within 50 m of where it started), the
 last segment's straight runs on across the line to the first braking point:

@@ -679,11 +679,6 @@ export function App() {
                 {t('app.hint.noTime')}
               </div>
             )}
-            {dataset && capabilities.flatAxes.length > 0 && (
-              <div className="hint" style={{ marginTop: 6 }}>
-                {t('app.hint.flat', { axes: capabilities.flatAxes.map((a) => a.toUpperCase()).join('/') })}
-              </div>
-            )}
           </div>
 
           <TaskBar tab="heat" />

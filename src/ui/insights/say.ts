@@ -9,11 +9,21 @@ import { CANON } from '../../data/canonical';
 import { int, list, num, t } from '../../i18n';
 import type { Insight } from '../../insights/types';
 import { unitPrefs } from '../../state/unitsStore';
-import { formatDistance } from '../../units/format';
-import { valueLabel } from '../panels/FilterPanel';
+import { formatDistance, formatIn } from '../../units/format';
+import { columnLabel, valueLabel } from '../panels/FilterPanel';
 
 export function labelOf(column: string, value: string): string {
   return valueLabel(column, value);
+}
+
+const COLOURS = /^(blue|red|green|yellow)$/i;
+
+/** A side as a reader names it: "Red" in their language for a bare colour, "side 2" for a bare number, else the data's own name. */
+export function sideName(label: string): string {
+  const s = label.trim();
+  const colour = COLOURS.exec(s);
+  if (colour) return t(`replay.teamColour.${colour[1].toLowerCase()}`);
+  return /^\d+$/.test(s) ? t('analysis.ins.sideNo', { n: s }) : label;
 }
 
 export function secs(s: number): string {
@@ -48,12 +58,17 @@ export function formatParam(name: string, v: number | string, samples: boolean):
     if (name === 'class') return labelOf(CANON.vehicleClass, v);
     if (name === 'actor') return labelOf(CANON.actor, v);
     if (name === 'reasons') return list(v.split(',').filter(Boolean).map((s) => t(`suspicion.signal.${s}`)));
+    if (name === 'team' || name === 'other') return sideName(v);
+    if (name === 'column') return columnLabel(v);
+    // An ability or item by the game's own id: its words.
+    if (name === 'used') return v.replace(/_+/g, ' ').trim();
     return v;
   }
   if (name === 'ratio') return ratioText(v);
   // A time into the match as a clock (4:27), a distance in metres in the viewer's unit, to two figures.
   if (name.endsWith('Clock')) return clockText(v);
   if (name.endsWith('Metres')) return metresText(v);
+  if (name.endsWith('Speed')) return formatIn('speed', v, unitPrefs(), v < 10 ? 1 : 0);
   // Points of win probability and their interval: whole points from ten up.
   if (name === 'diff' || name === 'lo' || name === 'hi' || name === 'perRound') return num(v, Math.abs(v) >= 10 ? 0 : 1);
   if (name.endsWith('Pct')) return pctText(v);
@@ -65,7 +80,9 @@ export function formatParam(name: string, v: number | string, samples: boolean):
 export function clockText(s: number): string {
   if (!Number.isFinite(s)) return '—';
   const v = Math.max(0, Math.round(s));
-  return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
+  const two = (n: number) => String(n).padStart(2, '0');
+  // Minutes as the games count them; a server's day in hours.
+  return v < 7200 ? `${Math.floor(v / 60)}:${two(v % 60)}` : `${Math.floor(v / 3600)}:${two(Math.floor(v / 60) % 60)}:${two(v % 60)}`;
 }
 
 /** Metres to two significant figures in the viewer's unit: "about 250 m", never 252.01 m. */

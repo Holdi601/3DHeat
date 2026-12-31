@@ -54,7 +54,6 @@
   "app.tab.matchTitle": "Hvert spils kampe: vælg én, flere eller alle, resultattavlen, hændelserne og figur-replay",
   "app.tab.match": "Kamp",
   "app.hint.noTime": "Ingen tidskolonne i disse data — tidslinjen er slået fra, og alle datapunkter vises på én gang.",
-  "app.hint.flat": "Flad på {axes} — tegnet som et plan i 3D-scenen.",
   "app.fatal": "Kan ikke initialisere rendereren.",
   "app.empty.start.title": "Åbn dine data",
   "app.empty.start.hint": "Slip filer eller en mappe hvor som helst i denne visning, eller vælg dem:",

@@ -84,7 +84,7 @@
   "tactics.task.sweep": "Durchkämmen / Suchen und Vernichten",
   "tactics.taskHint.sweep": "Ein Gebiet absuchen: Bahnen, ein wachsendes Quadrat oder eine Sektor-Suche mit der Geschwindigkeit der Einheit.",
   "tactics.task.ambush": "Hinterhalt",
-  "tactics.taskHint.ambush": "Aus Deckung in eine Kill-Zone angreifen: ihre Umrandung und die Hinterhalt-Linie.",
+  "tactics.taskHint.ambush": "Aus Deckung in eine Falle angreifen: ihre Umrandung und die Hinterhalt-Linie.",
   "tactics.task.defend": "Verteidigen / Halten",
   "tactics.taskHint.defend": "Eine Stellung halten, die zu einem Sektor zeigt.",
   "tactics.task.block": "Blockieren",

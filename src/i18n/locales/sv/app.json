@@ -55,7 +55,6 @@
   "app.tab.matchTitle": "Varje spels matcher: välj en, flera eller alla, resultattavlan, händelserna och figurreprisen",
   "app.tab.match": "Match",
   "app.hint.noTime": "Ingen tidskolumn i dessa data — tidslinjen är avstängd och alla datapunkter visas på en gång.",
-  "app.hint.flat": "Platt i {axes} — ritas som ett plan i 3D-scenen.",
   "app.fatal": "Det går inte att initiera renderaren.",
   "app.empty.start.title": "Öppna dina data",
   "app.empty.start.hint": "Släpp filer eller en mapp var som helst i den här vyn, eller välj dem:",

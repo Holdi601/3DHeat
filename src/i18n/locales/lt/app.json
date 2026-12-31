@@ -27,7 +27,6 @@
   "app.tab.matchTitle": "Visų žaidimų rungtynės: pasirinkite vienas, kelias ar visas – rezultatų lentelė, įvykiai ir figūrų pakartojimas",
   "app.tab.match": "Rungtynės",
   "app.hint.noTime": "Šiuose duomenyse nėra laiko stulpelio — laiko juosta išjungta, visi duomenų taškai rodomi vienu metu.",
-  "app.hint.flat": "Plokšti duomenys ({axes}) — braižomi kaip plokštuma 3D scenoje.",
   "app.fatal": "Nepavyko inicijuoti atvaizdavimo variklio.",
   "app.empty.race.title": "Neįkelta jokių ratų",
   "app.empty.race.hint": "Nutempkite čia du ar daugiau ratų failų arba įkelkite demonstracinius ratus šoninėje juostoje.",

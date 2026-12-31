@@ -1,6 +1,6 @@
 {
   "outcome.tab": "Ergebnis",
-  "outcome.intro": "Was zum Sieg auf jeder Karte passt: Orte, die eine Seite in jedem Teil der Runde hält, Wege, die sie öffnet, erster Kill, zusammenbleiben, vorrücken, zurückfallen, Ziele und was sie einsetzt. Gewinnrate pro Muster mit und ohne es, pro Karte und Seite, angepasst an Spielerstärke und Punktestand. Korrelation, kein Beweis.",
+  "outcome.intro": "Was zum Sieg auf jeder Karte passt: Orte, die eine Seite in jedem Teil der Runde hält, Wege, die sie öffnet, erster Abschuss, zusammenbleiben, vorrücken, zurückfallen, Ziele und was sie einsetzt. Gewinnrate pro Muster mit und ohne es, pro Karte und Seite, angepasst an Spielerstärke und Punktestand. Korrelation, kein Beweis.",
   "outcome.run": "Finde heraus, was gewinnt",
   "outcome.rerun": "Erneut ausführen",
   "outcome.cancel": "Abbrechen",
@@ -34,8 +34,8 @@
   "outcome.unit": "{rounds, select, yes {Runden} other {Matches}}",
   "outcome.what.hold": "hält {zone} bei {window}",
   "outcome.what.route": "öffnet entlang der {flank, select, yes {Flanken-Route} other {Route}} Richtung {zone}",
-  "outcome.what.firstKill": "holt den ersten Kill",
-  "outcome.what.firstKillAt": "holt den ersten Kill {zone}",
+  "outcome.what.firstKill": "holt den ersten Abschuss",
+  "outcome.what.firstKillAt": "holt den ersten Abschuss {zone}",
   "outcome.what.earlyContact": "trifft den Gegner früher als üblich (der erste Verlust der Runde)",
   "outcome.what.fight": "gewinnt den Kampf {zone} bei {window}",
   "outcome.what.grouped": "bleibt zusammen bei {window}",

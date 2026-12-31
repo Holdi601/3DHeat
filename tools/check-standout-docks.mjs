@@ -3,7 +3,9 @@
  * the list on Analyse, a finding shown with its bar over the view, the progress, nothing found, Ask off, its set-up and
  * an answer whose number opens the count it comes from. Everything has to be inside the window, with no old sidebar.
  *
- *   node tools/check-standout-docks.mjs [url] [--gpu] [--lang de] [--width 1366] [--shots DIR]
+ *   node tools/check-standout-docks.mjs [url] [--gpu] [--lang de] [--width 1366] [--shots DIR] [--only Ask]
+ *
+ * --only runs the steps whose name has these words: a second look at one part on a busy machine.
  */
 import { chromium } from './browser-guard.mjs';
 import { mkdirSync } from 'node:fs';
@@ -17,6 +19,7 @@ const url = process.argv.find((a) => a.startsWith('http')) ?? 'http://127.0.0.1:
 const lang = arg('lang', 'en');
 const width = Number(arg('width', 1366));
 const dir = arg('shots', null);
+const only = arg('only', '');
 if (dir) mkdirSync(dir, { recursive: true });
 
 const service = createServer(async (req, res) => {
@@ -24,12 +27,18 @@ const service = createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return res.writeHead(204, head).end();
   let text = '';
   for await (const c of req) text += c;
-  const tool = JSON.parse(text).messages.find((m) => m.role === 'tool');
+  const body = JSON.parse(text);
+  const tool = body.messages.find((m) => m.role === 'tool');
+  const laps = body.tools?.some((x) => x.function.name === 'race_corners');
   const call = (index, name, args) => ({ index, id: `c${index}`, type: 'function', function: { name, arguments: JSON.stringify(args) } });
-  let delta = { tool_calls: [call(0, 'count', { by: 'weapon' }), call(1, 'set_filter', { column: 'weapon', values: ['crossbow'] })] };
+  let delta = { tool_calls: laps ? [call(0, 'race_corners', {})] : [call(0, 'count', { by: 'weapon' }), call(1, 'set_filter', { column: 'weapon', values: ['crossbow'] })] };
   if (tool) {
-    const n = JSON.parse(tool.content).result.find((r) => r.label === 'crossbow').kills;
-    delta = { content: lang === 'de' ? `Die Armbrust (crossbow) hat die meisten Kills: ${n}.` : `The crossbow has the most kills: ${n}.` };
+    const lines = JSON.parse(tool.content).result;
+    const bow = lines.find((r) => r.label === 'crossbow');
+    // Laps: the corner that costs the most.
+    const worst = lines.filter((r) => r.label !== 'total' && r.lost > 0).sort((a, b) => b.lost - a.lost)[0];
+    if (bow) delta = { content: lang === 'de' ? `Die Armbrust (crossbow) hat die meisten Abschüsse: ${bow.kills}.` : `The crossbow has the most knock-outs: ${bow.kills}.` };
+    else delta = { content: lang === 'de' ? `Am meisten Zeit geht in ${worst.label} verloren: ${String(worst.lost).replace('.', ',')} s.` : `Most time is lost in ${worst.label}: ${worst.lost} s.` };
   }
   res.writeHead(200, { ...head, 'content-type': 'text/event-stream' });
   res.end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: tool ? 'stop' : 'tool_calls' }] })}\n\ndata: [DONE]\n\n`);
@@ -58,6 +67,7 @@ const shot = async (name) => {
   if (dir) await page.screenshot({ path: `${dir}/standout-${name}-${width}-new${lang === 'en' ? '' : `-${lang}`}.png` }).catch(() => console.log(`     no picture of ${name}`));
 };
 async function step(name, fn) {
+  if (only && !name.includes(only)) return;
   try {
     const r = await fn();
     console.log(`ok   ${name}${r ? `: ${r}` : ''}`);
@@ -168,7 +178,7 @@ try {
     await ask.locator('.ins-ai-dialog input[list]').fill('my-model');
     await ask.locator('.ins-ai-dialog input[type=url]').fill(`http://127.0.0.1:${service.address().port}/v1`);
     await ask.getByTestId('ai-use').click();
-    await ask.locator('textarea').fill(lang === 'de' ? 'Welche Waffe hat die meisten Kills?' : 'Which weapon has the most kills?');
+    await ask.locator('textarea').fill(lang === 'de' ? 'Welche Waffe hat die meisten Abschüsse?' : 'Which weapon has the most knock-outs?');
     await ask.locator('textarea').press('Enter');
     await ask.locator('.ask-waiting').scrollIntoViewIfNeeded();
     await shot('ask-first');
@@ -176,9 +186,36 @@ try {
     await ask.locator('.ask-number').first().click();
     await ask.locator('.ask-counted tr.on').waitFor();
     await inside(ask.locator('.ask-counted'), 'the counted table');
+    await inside(ask.locator('.ask-counted th').last(), 'its last column');
     await page.waitForTimeout(800);
     await shot('ask-answer');
     return (await ask.locator('.ask-text').innerText()).trim();
+  });
+  await step('Ask about laps: its three questions, and the corner that costs the most', async () => {
+    await page.evaluate(async () => {
+      const { DEMO_CARS, syntheticLap } = await import('/src/race/synthetic.ts');
+      const { useStore } = globalThis.__3dheat;
+      const { useRaceStore } = await globalThis.__3dheat.modules['state/raceStore']();
+      useStore.getState().setDataset(null);
+      useRaceStore.getState().addLaps([syntheticLap(DEMO_CARS[0], {}, 'one'), syntheticLap(DEMO_CARS[0], { brakeEarly: { corner: 2, metres: 40 }, overslow: { corner: 4, factor: 0.88 } }, 'two')]);
+    });
+    await page.waitForTimeout(1500);
+    if (!(await ask.isVisible().catch(() => false))) await page.getByTestId('page-ask').click();
+    // The talk about the matches stays until a new one is begun.
+    await ask.getByRole('button', { name: lang === 'de' ? 'Neues Gespräch' : 'New talk' }).click();
+    const ideas = ask.locator('.ask-ideas button');
+    await ideas.first().waitFor();
+    expect((await ideas.count()) === 3, `${await ideas.count()} questions`);
+    await shot('ask-laps-first');
+    await ideas.first().click();
+    const go = ask.locator('.ask-waiting button.primary');
+    await Promise.race([go.waitFor().then(() => go.click()), ask.locator('.ask-number').last().waitFor()]);
+    await ask.locator('.ask-number').last().click();
+    await ask.locator('.ask-counted tr.on').last().waitFor();
+    await inside(ask.locator('.ask-counted th').last(), 'its last column');
+    await page.waitForTimeout(800);
+    await shot('ask-laps');
+    return (await ask.locator('.ask-text').last().innerText()).trim();
   });
   await step('no page errors', async () => expect(!errors.length, errors.slice(0, 3).join(' | ')));
 } finally {

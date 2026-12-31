@@ -12,7 +12,7 @@
 
 import type { LensMetrics } from './lensMetrics';
 
-export const DETECTORS = ['power', 'zones', 'cover', 'spawn', 'classPlace', 'players', 'flow', 'value', 'contrast', 'outcome', 'story', 'suspicion'] as const;
+export const DETECTORS = ['power', 'zones', 'cover', 'spawn', 'classPlace', 'players', 'flow', 'value', 'contrast', 'conditions', 'outcome', 'story', 'suspicion'] as const;
 export type DetectorId = (typeof DETECTORS)[number];
 
 /** What the effect measures. All are ratios: 1 is "like the rest of the map". */
@@ -106,7 +106,28 @@ export type InsightClaim =
       label?: string;
       cells?: number[];
       clock?: [number, number];
-    };
+    }
+  /**
+   * Fights (`conditions.ts`) in which one side had the edge, and those that side won: each pair the killer's and
+   * the victim's track, the time and the match.
+   */
+  | { what: 'duels'; edge: string; value: number; of: number; least: number; less: boolean; column?: string; near: number; pairs: [number, number, number, number][] }
+  /** Shots that hit, of all with a known end, from up to `cut` and from beyond it. */
+  | { what: 'shots'; near: [number, number]; far: [number, number]; cut: number; distance: string; column?: string; label?: string }
+  /** Uses of one thing after which the user made a knock-out within `secs`. */
+  | { what: 'uses'; value: number; of: number; events: string[]; eventColumn: string; column: string; label: string; secs: number; near: number }
+  /** Rounds at a site a side won, or picks of a hero (`team` absent) whose side won the round. */
+  | { what: 'rounds'; column: string; label: string; team?: number; value: number; of: number }
+  /** Rows of an event column's own names for a side: objectives it took. */
+  | { what: 'taken'; events: string[]; eventColumn: string; team: number; value: number }
+  /** Of a side's people (`of`), how many were arrested and stayed alive, and how many died. */
+  | { what: 'alive'; team: number; eventColumn: string; events: string[]; value: number; of: number; dead: number }
+  /** Shots with a weapon that hit, and those of all the others. */
+  | { what: 'aimed'; column: string; label: string; value: number; of: number; others: [number, number] }
+  /** What a side's players had of a column at the end, together. */
+  | { what: 'gathered'; column: string; team: number; value: number }
+  /** Objectives taken by a side ahead in the knock-outs of the `secs` before. */
+  | { what: 'objectives'; value: number; of: number; events: string[]; eventColumn: string; secs: number };
 
 /** A kill or death a finding rests on: where and when, to watch it in the replay. */
 export interface InsightMoment {

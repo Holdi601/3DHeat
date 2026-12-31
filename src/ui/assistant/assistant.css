@@ -103,7 +103,9 @@
 
 .ask-counted {
   flex: 1 0 100%;
-  max-height: 200px;
+  min-width: 0;
+  max-width: 100%;
+  max-height: 260px;
   overflow: auto;
   margin: 2px 0 6px;
 }
@@ -116,7 +118,7 @@
 
 .ask-counted th,
 .ask-counted td {
-  padding: 2px 6px;
+  padding: 2px 4px;
   border-bottom: 1px solid var(--line-soft);
   text-align: right;
 }
@@ -124,6 +126,26 @@
 .ask-counted th:first-child,
 .ask-counted td:first-child {
   text-align: left;
+}
+
+/* Narrow as the page is, every column is in sight: a heading breaks between syllables, a long name anywhere, figures never. */
+.ask-counted th {
+  hyphens: auto;
+  vertical-align: bottom;
+}
+
+.ask-counted td:first-child {
+  overflow-wrap: anywhere;
+  vertical-align: bottom;
+}
+
+.ask-counted tr:has(+ .ask-counted-words) td {
+  border-bottom: 0;
+}
+
+.ask-counted .ask-counted-words td {
+  text-align: left;
+  color: var(--text-dim);
 }
 
 .ask-counted tr.on td {

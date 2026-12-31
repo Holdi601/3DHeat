@@ -54,17 +54,17 @@ interface AskState {
   waiting: { question: string; text: string } | null;
   /** Counts up when a step was undone: the steps are the runner's own objects. */
   rev: number;
-  /** The step whose counts are open, and the lines of them that a number was clicked for. */
-  opened: { step: number; rows: number[] } | null;
+  /** The step whose counts are open, and the lines and columns of them that a number was clicked for. */
+  opened: { step: number; rows: number[]; keys: string[] } | null;
 }
 
 export const useAssistant = create<AskState>(() => ({ list: [], busy: null, waiting: null, rev: 0, opened: null }));
 
 /** Opens what a step counted, at the lines given; the same again closes it. */
-export function openStep(step: number, rows: number[] = []): void {
+export function openStep(step: number, rows: number[] = [], keys: string[] = []): void {
   const o = useAssistant.getState().opened;
-  const same = o?.step === step && String(o.rows) === String(rows);
-  useAssistant.setState({ opened: same ? null : { step, rows } });
+  const same = o?.step === step && String(o.rows) === String(rows) && String(o.keys) === String(keys);
+  useAssistant.setState({ opened: same ? null : { step, rows, keys } });
 }
 
 let engine: Engine | null = null;
@@ -105,7 +105,7 @@ let next = 1;
 /** The talk that fits the settings and the data now; another service or other data starts a new one. */
 function talkNow(): Talk {
   const s = useAi.getState();
-  const about = JSON.stringify([serviceOf(s), s.model, lang()]);
+  const about = JSON.stringify([serviceOf(s), s.model, lang(), !!host.data(), !!host.laps?.()]);
   if (talk?.about !== about || !talk.talk.goesOn()) {
     const language = new Intl.DisplayNames(['en'], { type: 'language' }).of(lang()) ?? 'English';
     talk = { talk: new Talk(aiConfig(), host, runner, { language, names: s.names }), about };
@@ -208,8 +208,8 @@ export async function take(exchange: number, offer: number): Promise<void> {
   set(r.ok ? { busy: false, done: r.step } : { busy: false, error: r.error });
 }
 
-/** The steps of one exchange that can still be taken back, in order. */
-export const stepsOf = (x: Exchange): Step[] => [...x.steps, ...x.offers.flatMap((o) => (o.done ? [o.done] : []))].filter((s) => !s.undone);
+/** The steps of one exchange that changed something and can still be taken back, in order. */
+export const stepsOf = (x: Exchange): Step[] => [...x.steps, ...x.offers.flatMap((o) => (o.done ? [o.done] : []))].filter((s) => !s.undone && didChange(s));
 
 /** A click on a step: to what it made or where it went. Changes nothing but where the user looks. */
 export async function goToStep(s: Step): Promise<void> {

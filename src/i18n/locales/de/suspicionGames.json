@@ -34,5 +34,5 @@
   "suspicion.why.dota.order": "{player} richtete einen Zauber oder Angriff genau dorthin, wo {target} stand, während {target} im Nebel des Krieges versteckt war.",
   "suspicion.why.val.head": "{player} traf {target} am Kopf. Über alle Treffer gesehen trafen sie öfter den Kopf als die anderen Spieler hier.",
   "suspicion.why.val.wall": "{player} traf {target} durch eine Wand. Über alle Treffer gesehen trafen sie öfter durch Wände als die anderen Spieler hier.",
-  "suspicion.why.r6.head": "{player} tötete {target} mit einem Kopfschuss. Über alle Kills gesehen waren mehr davon Kopfschüsse als bei den anderen Spielern hier."
+  "suspicion.why.r6.head": "{player} tötete {target} mit einem Kopfschuss. Über alle Abschüsse gesehen waren mehr davon Kopfschüsse als bei den anderen Spielern hier."
 }
