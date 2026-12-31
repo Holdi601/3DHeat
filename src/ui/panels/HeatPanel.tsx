@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { estimateSaturation } from '../../data/calibrate';
-import { isUnassignedLabel, rgbToCss, teamHeatColor, teamNeutralColor, teamPaletteColor, TEAM_PALETTE_PREFS, TEAM_PALETTES, type TeamPalettePref } from '../../render/colors';
+import { rgbToCss, teamFieldColor, teamPaletteColor, TEAM_PALETTE_PREFS, TEAM_PALETTES, type TeamPalettePref } from '../../render/colors';
 import { heatModeFor } from '../../data/lines';
 import { useStore } from '../../state/store';
 import { isEachSplit } from '../../versus/pair';
@@ -58,9 +58,7 @@ export function HeatPanel() {
     return labels.slice(0, 12).map((label, index) => ({
       index,
       label,
-      css: rgbToCss(
-        isUnassignedLabel(String(label)) ? teamNeutralColor() : teamHeatColor(index, labels.length),
-      ),
+      css: rgbToCss(teamFieldColor(index, labels)),
     }));
     // The palette too: the swatches are its colours.
   }, [dataset, heat.teamPaletteActive]);

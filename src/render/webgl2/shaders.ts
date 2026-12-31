@@ -389,7 +389,18 @@ void main() {
   // each takes its own colour, lightness and all, in z.
   vTeamAB = vec3(0.0, 0.0, ${TEAM_LIGHTNESS});
   int palette = clamp(int(uTeamPalette), 0, TEAM_PAL_COUNT - 1);
-  if (uTeamColors == 1 && float(hueId) != uTeamNeutral && int(max(1.0, uTeamCount)) <= TEAM_PAL_LEN[palette]) {
+  // A team's own place in the palette, plus one (render/colors.ts teamSlots): -1 is neutral, 0 by its place in the list.
+  int slot = 0;
+  if (uTeamColors == 1 && uSplitMode == 0 && int(hueId) < uSignWidth) {
+    int at = uSignWidth + int(hueId);
+    slot = int(texelFetch(uTeamSignTex, ivec2(at & ${FILTER_MASK_WIDTH - 1}, at >> ${Math.log2(FILTER_MASK_WIDTH)}), 0).r);
+  }
+  if (slot != 0) {
+    if (slot > 0) {
+      vec3 c = TEAM_PAL[TEAM_PAL_START[palette] + min(slot, TEAM_PAL_LEN[palette]) - 1];
+      vTeamAB = vec3(c.y, c.z, c.x);
+    }
+  } else if (uTeamColors == 1 && float(hueId) != uTeamNeutral && int(max(1.0, uTeamCount)) <= TEAM_PAL_LEN[palette]) {
     vec3 c = TEAM_PAL[TEAM_PAL_START[palette] + int(hueId % uint(max(1.0, uTeamCount)))];
     vTeamAB = vec3(c.y, c.z, c.x);
   } else if (uTeamColors == 1 && float(hueId) != uTeamNeutral) {

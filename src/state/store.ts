@@ -1,8 +1,9 @@
 import { UNIT_GROUPS } from '../data/unitGroups';
 import type { ModelDetail } from '../figures/detail';
 import type { BoxCut, SideCut } from '../cut/side';
-import { resolveTeamPalette, saveTeamPalettePref, savedTeamPalettePref, setTeamPaletteId, teamPaletteId, type TeamPaletteId, type TeamPalettePref } from '../render/colors';
+import { resolveTeamPalette, saveTeamPalettePref, savedTeamPalettePref, setActiveTeams, setTeamPaletteId, teamPaletteId, type TeamPaletteId, type TeamPalettePref } from '../render/colors';
 import { deriveOutcome } from '../data/outcome';
+import { noteSides } from '../data/sideColours';
 import { addRoundNumbers } from '../match/roundNumbers';
 import { firstRound } from '../match/rounds';
 import { isUnassignedTeam, lineUpSides, teamSidesSaved } from '../data/teamSides';
@@ -1293,6 +1294,14 @@ export const useStore = Object.assign(<T,>(selector: (s: AppState) => T): T => {
   useContext(SettleContext);
   return store(selector);
 }, store);
+
+// Teams wear their sides' colours, whichever way the data came (a load, a line-up, a filtered copy): before anything is
+// drawn or listed from it.
+useStore.subscribe((s, prev) => {
+  if (s.dataset === prev.dataset) return;
+  if (s.dataset?.teamLabels) noteSides(s.dataset);
+  setActiveTeams(s.dataset?.teamLabels ?? null);
+});
 
 // The persons' sides are those of the session shown (CS2's rounds after half-time, another battle of several):
 // before anything drawn or listed from the new state.

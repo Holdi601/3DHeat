@@ -7,7 +7,7 @@ import { nearMissColumns } from '../data/automap';
 import { closestMisses, dirOf, gameOf, hasNearMisses, isNearMissLabel, kindOf, limitsOf, nearMissRows, readNearMisses, situationsOf, type NearMiss } from './model';
 import { hitSpotsSoon } from './hitSpots';
 import { bandIndex, countedOf, filterMisses, groupMisses, sentenceOf, summarize, HIST_BINS } from './stats';
-import { eachPlace, heatBox, heatView, missWeights, placedPositions, WEIGHT_COLUMN, type MissCount } from './place';
+import { eachPlace, heatBox, heatView, missWeights, WEIGHT_COLUMN, type MissCount } from './place';
 import { nearMissHeat } from './engineHeat';
 import { useNearMiss } from '../state/nearMissStore';
 import { heightSteps, type HeightCounts } from '../cut/heights';
@@ -17,6 +17,8 @@ import { missesAt, NearMissLayer } from '../render/nearMissLines';
 import { kindsOfEvent } from '../ui/docks/jump';
 import { summarisePlace } from '../ui/heatInspect/placeSummary';
 import { unitMisses } from './unit';
+import { rowShare, sourceRow } from '../data/rowPart';
+import { filterColumnData, PERSON_FILTER_COLUMN } from '../render/filterTables';
 
 describe('near-miss rows', () => {
   it('say the same range in metres at any scale of the load', () => {
@@ -182,23 +184,23 @@ describe('how far shots pass by', () => {
 describe('heat placements', () => {
   const d = datasetOf(tankRows(9));
   const set = readNearMisses(d);
+  const at = (place: 'target' | 'shooter' | 'impact') => heatView(d, set, { show: 'misses', count: 'shots', place, bystanders: true });
   it('target leaves the rows where they are', () => {
-    expect(placedPositions(d, set, 'target')).toBeNull();
+    const { view, unplaced } = at('target');
+    expect([...view.pz]).toEqual(set.misses.map((m) => d.pz[m.row]));
+    expect(unplaced).toBe(0);
   });
-  it('shooter moves only near-miss rows to the shooter', () => {
-    const p = placedPositions(d, set, 'shooter')!;
-    expect(p.px[0]).toBe(0);
-    const r = set.misses[0].row;
-    expect(p.pz[r]).toBe(set.misses[0].from![2]);
-    expect(p.moved).toBe(9);
+  it('shooter puts each at its shooter', () => {
+    const { view } = at('shooter');
+    expect([...view.pz]).toEqual(set.misses.map((m) => m.from![2]));
+    expect(view.count).toBe(9);
   });
   it('impact keeps rows without an impact out of the heat', () => {
-    const p = placedPositions(d, set, 'impact')!;
-    for (const m of set.misses) {
-      if (m.impact) expect(p.pz[m.row]).toBe(m.impact[2]);
-      else expect(Number.isNaN(p.px[m.row])).toBe(true);
-    }
-    expect(p.px[0]).toBe(0);
+    const { view, unplaced } = at('impact');
+    const landed = set.misses.filter((m) => m.impact);
+    expect(landed.length).toBeGreaterThan(0);
+    expect([...view.pz]).toEqual(landed.map((m) => m.impact![2]));
+    expect(unplaced).toBe(set.misses.length - landed.length);
   });
 });
 
@@ -228,41 +230,72 @@ describe('the near-miss heat', () => {
   it('counts a situation once, every shot when asked', () => {
     const d = datasetOf(tankRows(9));
     const set = readNearMisses(d);
-    const sit = missWeights(d, set, { show: 'misses', count: 'situations', place: 'target', bystanders: true });
-    const shots = missWeights(d, set, { show: 'misses', count: 'shots', place: 'target', bystanders: true });
+    const sit = missWeights(set, { show: 'misses', count: 'situations', place: 'target', bystanders: true });
+    const shots = missWeights(set, { show: 'misses', count: 'shots', place: 'target', bystanders: true });
     const sum = (a: Float32Array) => a.reduce((x, y) => x + y, 0);
     expect(sum(shots.weight)).toBe(9);
     expect(sum(sit.weight)).toBeCloseTo(set.situations);
-    expect(sit.weight[0]).toBe(0);
-    expect(Number.isNaN(sit.distance[0])).toBe(true);
+    // Only the rows that add to it, in the load's order.
+    expect([...shots.rows]).toEqual(set.misses.map((m) => m.row));
+    expect(sit.rows.length).toBe(set.situations);
+    expect(sit.rows.includes(0)).toBe(false);
   });
   it('adds the hits under fire and takes them off in the share', () => {
     const d = withHits();
     const set = readNearMisses(d);
-    const under = missWeights(d, set, { show: 'underFire', count: 'shots', place: 'target', bystanders: true }, hitSpotsSoon(d));
-    const share = missWeights(d, set, { show: 'share', count: 'shots', place: 'target', bystanders: true }, hitSpotsSoon(d));
-    const hitRow = d.count - 1;
+    const under = missWeights(set, { show: 'underFire', count: 'shots', place: 'target', bystanders: true }, hitSpotsSoon(d));
+    const share = missWeights(set, { show: 'share', count: 'shots', place: 'target', bystanders: true }, hitSpotsSoon(d));
+    const hitRow = under.rows.indexOf(d.count - 1);
+    expect(hitRow).toBe(under.rows.length - 1);
     expect(under.hits).toBe(1);
     expect(under.weight[hitRow]).toBe(1);
     expect(share.weight[hitRow]).toBe(-1);
     expect(under.distance[hitRow]).toBe(0);
   });
-  it('the renderer copy moves rows without touching the dataset, and keeps its places when only the weights change', () => {
+  it('the renderer is given the rows that count, at their places, and the dataset stays as it is', () => {
     const d = withHits();
     const set = readNearMisses(d);
     const before = d.px.slice();
-    const a = heatView(d, set, { show: 'underFire', count: 'shots', place: 'shooter', bystanders: true }, null, hitSpotsSoon(d));
+    const a = heatView(d, set, { show: 'underFire', count: 'shots', place: 'shooter', bystanders: true }, hitSpotsSoon(d));
     expect([...d.px]).toEqual([...before]);
     expect(d.attrs.some((c) => c.name.startsWith(WEIGHT_COLUMN))).toBe(false);
     // The hit stands at its shooter too.
-    expect(a.view.pz[d.count - 1]).toBe(600);
-    const b = heatView(d, set, { show: 'underFire', count: 'situations', place: 'shooter', bystanders: true }, a, hitSpotsSoon(d));
-    expect(b.view).toBe(a.view);
+    expect(a.view.count).toBe(set.misses.length + 1);
+    expect(a.view.pz[a.view.count - 1]).toBe(600);
+    expect(sourceRow(a.view, a.view.count - 1)).toBe(d.count - 1);
+    expect(sourceRow(d, 3)).toBe(3);
+    const b = heatView(d, set, { show: 'underFire', count: 'situations', place: 'target', bystanders: true }, hitSpotsSoon(d));
     expect(b.weightColumn).not.toBe(a.weightColumn);
     expect(b.view.attrs.filter((c) => c.name.startsWith(WEIGHT_COLUMN)).length).toBe(1);
-    const c = heatView(d, set, { show: 'underFire', count: 'situations', place: 'target', bystanders: true }, b, hitSpotsSoon(d));
-    expect(c.view).not.toBe(b.view);
-    expect(c.view.px).toBe(d.px);
+    // At the target nothing is moved; who, when and every column are the row's own.
+    const rows = Array.from({ length: b.view.count }, (_, i) => sourceRow(b.view, i));
+    expect([...b.view.px]).toEqual(rows.map((r) => d.px[r]));
+    expect([...b.view.time!]).toEqual(rows.map((r) => d.time![r]));
+    expect([...b.view.personId!]).toEqual(rows.map((r) => d.personId![r]));
+    for (const name of ['event', 'missDistance']) {
+      const of = d.attrs.find((c) => c.name === name)!, part = b.view.attrs.find((c) => c.name === name)!;
+      expect([...part.data], name).toEqual(rows.map((r) => of.data[r]));
+      expect(part.categories).toBe(of.categories);
+    }
+  });
+
+  it('is drawn the same of a load the core holds: nothing of the core\'s is taken for these rows', () => {
+    const d = withHits();
+    const held = { ...d, native: { handle: 7, rows: d.count * 4, pageStep: 4, chunks: [], shared: false, onDemand: [], whole: Uint8Array.from({ length: d.count }, (_, r) => (r ? 1 : 0)) } } as typeof d;
+    const o = { show: 'underFire', count: 'shots', place: 'shooter', bystanders: true } as const;
+    const [a, b] = [d, held].map((x) => heatView(x, readNearMisses(x), o, hitSpotsSoon(x)));
+    expect(b.view.native).toBeUndefined();
+    expect(b.view.count).toBe(a.view.count);
+    for (const k of ['px', 'py', 'pz', 'time', 'personId', 'teamId'] as const) expect([...(b.view[k] ?? [])], k).toEqual([...(a.view[k] ?? [])]);
+    // Every one of them is there, so each counts one; of the rest every fourth is.
+    expect(rowShare(b.view)!(0)).toBe(1);
+    expect(rowShare(held)!(0)).toBe(4);
+    expect(rowShare(a.view)).toBeNull();
+    // A filter's column, the persons and one worked out on the load since.
+    expect(Array.from(filterColumnData(b.view, PERSON_FILTER_COLUMN)!)).toEqual([...b.view.personId!]);
+    held.attrs.push({ name: 'late', kind: 'number', data: Float32Array.from({ length: d.count }, (_, r) => r), min: 0, max: d.count - 1 });
+    expect(Array.from(filterColumnData(b.view, 'late')!)).toEqual(Array.from({ length: b.view.count }, (_, i) => sourceRow(b.view, i)));
+    expect(filterColumnData(b.view, 'never')).toBeNull();
   });
 });
 
@@ -361,21 +394,22 @@ describe('what is drawn, counted and clicked', () => {
   it('are the same rows: the ones that add to the heat, at the places it draws them', () => {
     const d = datasetOf(tankRows(9));
     const set = readNearMisses(d);
-    const drawnOf = (filters: ActiveFilter[]): DrawnRows => ({ rowLo: 0, rowHi: d.count, filters, teamSign: null, useSign: false, splitMode: 0, splitColumn: null, splitSign: null, splitPositive: [0, 0], splitNegative: [0, 0], lifetime: null, cull: null, clip: null, groundY: null });
+    const drawnOf = (filters: ActiveFilter[], rowHi: number): DrawnRows => ({ rowLo: 0, rowHi, filters, teamSign: null, useSign: false, splitMode: 0, splitColumn: null, splitSign: null, splitPositive: [0, 0], splitNegative: [0, 0], lifetime: null, cull: null, clip: null, groundY: null });
     const heat = (count: MissCount) => nearMissHeat(d, { ...useNearMiss.getState(), on: true, count, place: 'shooter', closer: set.limits.far })!;
     nearMissesOf(d);
     const counted = (count: MissCount) => {
       const h = heat(count);
       let last: HeightCounts | undefined;
-      const steps = heightSteps({ ...h.view, bounds: { minX: 0, maxX: 1, minY: 0, maxY: 10, minZ: 0, maxZ: 1 } }, drawnOf([h.filter]), 1);
+      const steps = heightSteps({ ...h.view, bounds: { minX: 0, maxX: 1, minY: 0, maxY: 10, minZ: 0, maxZ: 1 } }, drawnOf([h.filter], h.view.count), 1);
       for (let s = steps.next(); ; s = steps.next()) if (s.done) { last = s.value; break; }
-      return { n: last.total, key: h.filter.key, places: h.view.pz };
+      return { n: last.total, key: h.filter.key, places: h.view.pz, rows: h.view.count };
     };
     const shots = counted('shots'), situations = counted('situations');
     expect(shots.n).toBe(9);
     expect(situations.n).toBe(set.situations);
     expect(situations.key).not.toBe(shots.key);
-    expect(shots.places[set.misses[0].row]).toBe(set.misses[0].from![2]);
+    expect(shots.rows).toBe(9);
+    expect(shots.places[0]).toBe(set.misses[0].from![2]);
   });
 });
 
@@ -383,7 +417,7 @@ describe('framing the near-miss heat', () => {
   it('goes round the places it draws and no others', () => {
     // Far from the rest of the match: a load's camera shows none of them.
     const d = datasetOf([{ time: 0, event: '', who: 'V', x: 0 }, ...[5000, 5200].map((x, i) => ({ time: 10 + 20 * i, event: 'nearmiss', who: 'V', x, y: 3, other: 'S', missKind: 'beside', missDistance: 0.4, fromX: 1, fromY: 1, fromZ: 1 })), { time: 90, event: 'nearmiss', who: 'V', x: 9000, y: 3, other: 'S', missKind: 'beside', missDistance: 4, fromX: 1, fromY: 1, fromZ: 1 }]);
-    const h = heatView(d, readNearMisses(d), { show: 'misses', count: 'situations', place: 'target', bystanders: true }, null);
+    const h = heatView(d, readNearMisses(d), { show: 'misses', count: 'situations', place: 'target', bystanders: true });
     let n = 0;
     eachPlace(h, 1, () => n++);
     expect(n).toBe(2);
@@ -395,12 +429,12 @@ describe('framing the near-miss heat', () => {
 
 describe('what is counted', () => {
   const count = (d: ReturnType<typeof datasetOf>, o: Partial<Parameters<typeof heatView>[2]>, closer = Infinity) => {
-    const hv = heatView(d, readNearMisses(d), { show: 'misses', count: 'situations', place: 'target', bystanders: true, ...o }, null, hitSpotsSoon(d));
+    const hv = heatView(d, readNearMisses(d), { show: 'misses', count: 'situations', place: 'target', bystanders: true, ...o }, hitSpotsSoon(d));
     const w = hv.view.attrs.find((a) => a.name === hv.weightColumn)!.data;
     const at = hv.view.attrs.find((a) => a.name === hv.distanceColumn)!.data;
     // As the renderer: the rows within the distance filter, each at its place.
     const out = new Map<number, number>();
-    for (let r = 0; r < d.count; r++) if (at[r] <= closer && w[r]) out.set(hv.view.px[r], (out.get(hv.view.px[r]) ?? 0) + w[r]);
+    for (let r = 0; r < hv.view.count; r++) if (at[r] <= closer && w[r]) out.set(hv.view.px[r], (out.get(hv.view.px[r]) ?? 0) + w[r]);
     return Object.fromEntries(out);
   };
   // A burst of five of which one passed close, the four others far out.

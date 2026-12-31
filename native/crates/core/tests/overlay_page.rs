@@ -44,7 +44,11 @@ fn rows() -> Rows {
 
 /// Builds the rows with `page_rows` for the page, by the keys or not: the answer and the page's core rows.
 fn build(core: &Core, token: &str, page_rows: u64, by_keys: bool) -> (v1::DatasetBuilt, Vec<u32>) {
-    let r = rows();
+    build_rows(core, token, page_rows, by_keys, rows(), &["position", "kill"])
+}
+
+/// The same with the rows given, their events by these names.
+fn build_rows(core: &Core, token: &str, page_rows: u64, by_keys: bool, r: Rows, events: &[&str]) -> (v1::DatasetBuilt, Vec<u32>) {
     let n = r.x.len();
     let mut payload: Vec<u8> = vec![];
     let mut put = |bytes: Vec<u8>| -> Option<v1::Buffer> {
@@ -72,7 +76,7 @@ fn build(core: &Core, token: &str, page_rows: u64, by_keys: bool) -> (v1::Datase
         z,
         time,
         person: Some(v1::BlockIds { ids: person, labels: vec!["a".into(), "b".into()] }),
-        attrs: vec![v1::BlockAttr { name: "event".into(), numeric: false, values: event, categories: vec!["position".into(), "kill".into()] }],
+        attrs: vec![v1::BlockAttr { name: "event".into(), numeric: false, values: event, categories: events.iter().map(|e| e.to_string()).collect() }],
         ..Default::default()
     });
     ask(core, Body::BeginBuild(v1::BeginBuild { token: token.into(), expected_rows: 0, by_hand: Vec::new() }), &[]);
@@ -131,6 +135,47 @@ fn without_the_keys_the_page_keeps_every_kth_row_of_each_unit() {
     let (b, idx) = build(&core, "stride", 200, false);
     assert!(b.page_step >= 10);
     assert!(b.page_tolerance < 0.0, "not by the keys: {}", b.page_tolerance);
+    assert!(idx.len() <= 200);
+}
+
+/// Which rows of the page's copy it always keeps (`@pageWhole`), beside the core's row of each.
+fn whole(core: &Core, b: &v1::DatasetBuilt) -> Vec<u8> {
+    if !b.columns.iter().any(|c| c == "@pageWhole") {
+        return vec![];
+    }
+    let (c, data) = ask(core, Body::ReadDatasetColumns(v1::ReadDatasetColumns { handle: b.handle, names: vec!["@pageWhole".into()], ..Default::default() }), &[]);
+    let Body::DatasetColumns(c) = c else { panic!("{c:?}") };
+    let v = c.columns[0].values.clone().unwrap();
+    data[v.offset as usize..(v.offset + v.length) as usize].to_vec()
+}
+
+#[test]
+fn every_event_is_in_the_pages_copy_and_marked_so() {
+    let core = Core::new();
+    let (b, idx) = build(&core, "events", 200, false);
+    let w = whole(&core, &b);
+    assert_eq!(w.len(), idx.len());
+    // The weaving unit's row at k is 2k + 1: its kills at k = 25, 75 ...
+    let kept: Vec<u32> = idx.iter().zip(&w).filter(|(_, &w)| w == 1).map(|(&r, _)| r).collect();
+    assert_eq!(kept, (0..20).map(|i| (25 + 50 * i) * 2 + 1).collect::<Vec<u32>>());
+    // The samples are every `page_step`-th of each unit still, the whole copy within its room.
+    let straight: Vec<u32> = idx.iter().copied().filter(|r| r % 2 == 0).collect();
+    assert!(straight.windows(2).all(|w| w[1] - w[0] == 2 * b.page_step));
+    assert!(idx.len() <= 200);
+}
+
+#[test]
+fn near_misses_are_in_the_copy_where_the_events_do_not_all_fit() {
+    let core = Core::new();
+    let mut r = rows();
+    // Every other row a shot, one in a hundred a near miss.
+    for (i, e) in r.event.iter_mut().enumerate() {
+        *e = if i % 100 == 7 { 2 } else { (i % 4 < 2) as u32 };
+    }
+    let (b, idx) = build_rows(&core, "misses", 200, false, r, &["position", "shot", "nearmiss"]);
+    let w = whole(&core, &b);
+    let kept: Vec<u32> = idx.iter().zip(&w).filter(|(_, &w)| w == 1).map(|(&r, _)| r).collect();
+    assert_eq!(kept, (0..20).map(|i| i * 100 + 7).collect::<Vec<u32>>());
     assert!(idx.len() <= 200);
 }
 

@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react';
 import {
   isNeutralTeam,
-  isUnassignedLabel,
   rgbToCss,
   teamBaseColor,
-  teamHeatColor,
+  teamFieldColor,
   teamNeutralColor,
 } from '../../render/colors';
 import { heatModeFor } from '../../data/lines';
@@ -199,8 +198,7 @@ export function TeamsList() {
     if (isNeutralTeam(dataset.teamLabels, i)) return teamNeutralColor();
     if (!teams) return teamBaseColor(i);
     // A group that abstains from the hue is shown abstaining, not given one.
-    if (isUnassignedLabel(String(dataset.teamLabels[i]))) return teamNeutralColor();
-    return teamHeatColor(i, dataset.teamLabels.length);
+    return teamFieldColor(i, dataset.teamLabels);
   };
 
   const plus = new Set(positive);

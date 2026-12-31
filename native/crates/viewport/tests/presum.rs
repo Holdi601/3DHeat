@@ -359,6 +359,33 @@ fn summed_heat_is_the_rows_heat() {
         assert!(peak <= TOL_PEAK && mean <= TOL_MEAN, "{what}: {peak:.4} / {mean:.4}");
     }
 
+    // Teams named after sides: each takes the colour of its place in the second sign table, plus one, whatever its place
+    // in the list (`teamSlots` in src/render/colors.ts); -1 is the neutral grey. From the rows and from the sums.
+    let mut hue = |r: &mut Renderer, slots: Option<[f32; 2]>| -> [f64; 3] {
+        let mut p = packet(plan(0, total), true, false);
+        p.frame.as_mut().unwrap()[F_PALETTE] = 1.0;
+        let w = FILTER_MASK_WIDTH as usize;
+        let mut s = vec![1f32; w * 2];
+        s[w..].fill(0.0);
+        if let Some(v) = slots {
+            s[w..w + 2].copy_from_slice(&v);
+        }
+        p.signs = Some(s);
+        let (a, b) = both(r, &view, &p, "team slots");
+        let (peak, mean) = compare(&a, &b);
+        assert!(peak <= TOL_PEAK && mean <= TOL_MEAN, "team slots {slots:?}: {peak:.4} / {mean:.4}");
+        let sum = |k: usize| a.iter().skip(k).step_by(4).map(|v| *v as f64).sum::<f64>();
+        [sum(1) / sum(0), sum(2) / sum(0), sum(3) / sum(0)]
+    };
+    let near = |a: [f64; 3], b: [f64; 3]| (0..3).all(|k| (a[k] - b[k]).abs() < 2e-3);
+    let (by_place, same, swapped) = (hue(&mut r, None), hue(&mut r, Some([1.0, 2.0])), hue(&mut r, Some([2.0, 1.0])));
+    let (first, second, grey) = (hue(&mut r, Some([1.0, 1.0])), hue(&mut r, Some([2.0, 2.0])), hue(&mut r, Some([-1.0, -1.0])));
+    eprintln!("team slots: by place {by_place:?}, swapped {swapped:?}, all first {first:?}, all second {second:?}, neutral {grey:?}");
+    assert!(near(by_place, same), "the first two places are the first two colours");
+    assert!(!near(first, second), "two colours");
+    assert!(near([0, 1, 2].map(|k| by_place[k] + swapped[k]), [0, 1, 2].map(|k| first[k] + second[k])), "swapped places swap the colours");
+    assert!(grey[0].abs() < 1e-4 && grey[1].abs() < 1e-4, "neutral has no hue: {grey:?}");
+
     // Wider sprites draw from coarser levels; the error as the cells grow against the sprite (the
     // default an eighth of its radius, asserted; a quarter and a half shown for the docs).
     for radius in [0.06f32, 0.15] {

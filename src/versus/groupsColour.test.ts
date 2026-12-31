@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CANON } from '../data/canonical';
 import { modeBlockedReason } from '../data/validate';
-import { buildSplitTable, frameSignTables, splitSideCounts } from '../render/filterTables';
+import { buildSplitTable, frameSignTables, secondTable, splitSideCounts } from '../render/filterTables';
 import { groupCss, groupPaletteId, setTeamPaletteId, teamHueCount, teamPaletteId, TEAM_PALETTES } from '../render/colors';
 import { rowSign } from '../render/pick';
 import { HEAT_WGSL } from '../render/webgpu/shaders';
@@ -161,10 +161,14 @@ describe('groups each in their colour: what the renderers are told', () => {
       const w = readFileSync(new URL(`../../native/crates/viewport/wgsl/${f}.wgsl`, import.meta.url), 'utf8');
       expect(w, f).toMatch(/splitMode == 3u/);
     }
-    // Each renderer sends the groups' table in mode 3 as in mode 1.
+    // Each renderer sends the groups' table in mode 3 as in mode 1 (`secondTable`: the teams' slots in mode 0).
     for (const f of ['webgpu/renderer.ts', 'webgl2/renderer.ts', 'native/nativeRenderer.ts']) {
-      expect(readFileSync(new URL(`../render/${f}`, import.meta.url), 'utf8'), f).toMatch(/splitMode === 1 \|\| (params|p)\.splitMode === 3/);
+      expect(readFileSync(new URL(`../render/${f}`, import.meta.url), 'utf8'), f).toMatch(/secondTable\((params|p)\)/);
     }
+    const table = Int8Array.of(0, 1);
+    const sent = (splitMode: number, teamColors = false) => secondTable({ splitMode, splitSign: table, heat: { teamColors } });
+    expect([sent(1), sent(3), sent(0, true)]).toEqual([table, table, table]);
+    expect([sent(0), sent(2), sent(2, true)]).toEqual([null, null, null]);
   });
 
   it('the engine draws them in the groups\' palette, from the rows, none of them "unassigned"', () => {

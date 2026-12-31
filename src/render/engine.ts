@@ -115,7 +115,7 @@ import { moveMapKey, useMoveMap } from '../tactics/movemap/store';
 import { gamePreset } from '../tactics/games';
 import type { Bounds, Dataset, FilterSpec } from '../state/types';
 import { CURVE_LUT_SIZE, bakeCurveLut, curveSignature } from '../state/curve';
-import { buildColorLut, groupPaletteId, isUnassignedLabel, teamHueCount, teamMemberColor, teamPaletteIndex, unitColor } from './colors';
+import { buildColorLut, groupPaletteId, activeTeamSlots, isUnassignedLabel, teamHueCount, teamMemberColor, teamPaletteIndex, unitColor } from './colors';
 import { levelIdOfLevel, levelLayoutSource } from './levelLayoutSource';
 import { SpawnMarkLayer, type SpawnMarkDraw } from './spawnMarks';
 import { MarkMerge, NotePinLayer } from '../notes/pins';
@@ -196,6 +196,7 @@ import { frameEnd } from './frameEnd';
 import { nativeLabels } from './native/labels/layer';
 import { heightsOnly, sameData } from '../state/lineage';
 import { nearMissHeat, releaseNearMissHeat } from '../nearmiss/engineHeat';
+import { partOf } from '../data/rowPart';
 import { eachPlace, heatBox } from '../nearmiss/place';
 import { liveSwap } from '../live/liveData';
 
@@ -816,17 +817,19 @@ export class Engine {
     const d = this.drawn;
     return d && { ...d };
   }
-  /** The rows as the heat draws them: the dataset, or the near-miss heat's copy of it (its own places, two more columns). */
+  /** The rows as the heat draws them: the dataset, or the near-miss heat's part of it (its own places, two more columns). */
   rowsDrawnOf(): Dataset | null {
     return this.heatRows ?? this.dataset;
   }
   /** The same as long as the same rows are drawn, wherever the cut is. */
   rowsKey(): string {
-    return this.drawn && this.dataset ? rowsSignature(this.dataset, snapshot().mode, this.drawn) : '';
+    const d = this.rowsDrawnOf();
+    return this.drawn && d ? rowsSignature(d, snapshot().mode, this.drawn) : '';
   }
   /** Directional heat: the rows' bearings, the wedge and field settings, a clicked spot's directions. */
   private readonly directions = new DirectionController({
     dataset: () => this.dataset,
+    rows: () => this.rowsDrawnOf(),
     drawn: () => this.drawn,
     heat: () => useStore.getState().heat,
     invalidate: () => this.invalidate(1),
@@ -1033,6 +1036,10 @@ export class Engine {
   private fullRaisedForVertices = false;
   /** The rows the renderer was given: the dataset, or the near-miss heat's copy of it (`nearmiss/engineHeat.ts`). */
   private heatRows: Dataset | null = null;
+  /** The routes line heat draws; none while the near misses are drawn alone, which are places and no routes. */
+  private get routes(): LineData | null {
+    return partOf(this.heatRows) ? null : this.lines;
+  }
   /** Frame interval, ms, smoothed: what steers the GPU tracks' level of detail. */
   private frameMsAvg = 16;
   /** The level's automatic detail (`levelDetail.ts`). */
@@ -1830,7 +1837,7 @@ export class Engine {
     this.live.residentRows = renderer.residentRows;
     this.live.droppedRows = renderer.droppedRows;
     if (this.level && this.damage.drawn(s.level) === this.level) renderer.setLevel(this.level);
-    if (this.lines && s.dataset === this.dataset) renderer.setLines(this.lines, s.lines);
+    if (this.routes && s.dataset === this.dataset) renderer.setLines(this.routes, s.lines);
     this.live.gpuBytes = renderer.gpuBytesUsed;
     // The world tiles and the bearings go again by the renderer's identity (`tilesRenderer`, `DirectionController.update`).
     this.filterCache = new WeakMap();
@@ -2459,7 +2466,7 @@ export class Engine {
     };
     const near = nearMissHeat(this.dataset);
     const vw = near ? near.weight : valueWeight(this.dataset, h.weightBy);
-    const col = vw ? (near?.view ?? this.dataset).attrs.find((a) => a.name === vw.column) : null;
+    const col = vw ? (near && this.heatRows === near.view ? near.view : this.dataset).attrs.find((a) => a.name === vw.column) : null;
     return { kernel, weight: vw && col ? { data: col.data, scale: vw.scale } : null };
   }
 
@@ -2614,8 +2621,9 @@ export class Engine {
     // buffer would still hold values written at the old gain while the composite
     // divided by the new one, and the two errors cancel the change exactly. The
     // slider would appear to do nothing.
+    const held = this.heatRows ?? this.dataset;
     const peak = estimateSaturation(
-      (renderer as { fullNative?: boolean }).fullNative && this.dataset.native ? this.dataset.native.rows : this.dataset.count,
+      (renderer as { fullNative?: boolean }).fullNative && held.native ? held.native.rows : held.count,
       h.radius,
       h.centerIntensity,
       this.dataset.bounds,
@@ -2850,7 +2858,7 @@ export class Engine {
     teamSign: Int8Array | null,
     split: SplitTable,
   ): [number, number] {
-    const ds = this.dataset;
+    const ds = this.rowsDrawnOf();
     if (!ds || !difference) return [1, 1];
     const key = [
       ds.id,
@@ -4085,7 +4093,7 @@ export class Engine {
         const m = spawnTeams ? spawnTeams.get(team) : undefined;
         if (m !== undefined) return teamMemberColor(m, 0, 1);
         const i = (d?.teamLabels ?? []).indexOf(String(team));
-        return i >= 0 ? teamMemberColor(i, 0, 1) : teamMemberColor(Math.max(0, team - 1), 0, 1);
+        return i >= 0 ? teamMemberColor(i, 0, 1) : teamMemberColor(Math.max(0, team - 1), 0, 1, []);
       },
       timeline,
       t: this.playhead + offset,
@@ -4151,7 +4159,7 @@ export class Engine {
           const one = sources.length === 1 ? sources[0] : null;
           const i = d ? replayTeamIndex(d, team, one ? (one.world ? played : sessionOfMatch(d, one.id ?? one.match)) : null, one?.ownerLabels?.[team]) : -1;
           // A level's layout on data without its team numbers: the first two team colours.
-          if (i < 0 && one?.world && team > 0) return teamMemberColor(team - 1, 0, 1);
+          if (i < 0 && one?.world && team > 0) return teamMemberColor(team - 1, 0, 1, []);
           return i >= 0 ? teamMemberColor(i, 0, 1) : [0.86, 0.86, 0.82];
         },
         // A spawn's or base's own team: the mission's side, which the game may have given either team; by where they spawned.
@@ -4682,15 +4690,16 @@ export class Engine {
     }
     this.stepFraming(s);
 
-    // Near misses on the map heat (nearmiss/engineHeat.ts): the renderer draws its own copy of the rows, the near
+    // Near misses on the map heat (nearmiss/engineHeat.ts): the renderer holds those rows alone, the near
     // misses placed at the target, the shooter or the impact with their weights; everything else keeps the dataset.
-    const nmHeat = nearMissHeat(this.dataset);
+    // Not in the match view, whose units are drawn from the load's own rows, nor over heat tiles, which hold every row.
+    const nmHeat = s.mode === 'team' || this.heatTileSource ? null : nearMissHeat(this.dataset);
     const heatRows = nmHeat?.view ?? this.dataset;
     if (heatRows !== this.heatRows) {
       this.heatRows = heatRows;
       renderer.setDataset(heatRows);
       // The renderer dropped the routes with the old buffers: the same routes again.
-      if (this.lines) renderer.setLines(this.lines, s.lines);
+      if (this.routes) renderer.setLines(this.routes, s.lines);
       this.live.residentRows = renderer.residentRows;
       this.accumFrames = 0;
       this.invalidate(2);
@@ -4761,7 +4770,7 @@ export class Engine {
       while (!r.done && performance.now() < until) r = job.steps.next();
       if (r.done) {
         this.lines = r.value;
-        renderer.setLines(this.lines, s.lines);
+        renderer.setLines(this.routes, s.lines);
         this.live.gpuBytes = renderer.gpuBytesUsed;
         this.live.lines = { routes: this.lines.routes, ended: this.lines.ended, segments: this.lines.segments, jumps: this.lines.jumps };
         this.geometrySig = '';
@@ -5089,13 +5098,13 @@ export class Engine {
     // far in a cumulative window. The rows it needs reach past the playhead by
     // the longest segment, for the segments people are in the middle of.
     const lineTrail =
-      !raceTab && !showAll && s.mode === 'heat-lines' && this.lines !== null
+      !raceTab && !showAll && s.mode === 'heat-lines' && this.routes !== null
         ? { now: timeHi, tail: tl.window === 'cumulative' ? 1e30 : Math.max(1e-3, tl.window === 'fixed' ? fixed.seconds : tl.windowSeconds) }
         : null;
     if (lineTrail) {
       timeLo = tl.window === 'cumulative' ? range[0] : Math.max(range[0], timeHi - lineTrail.tail);
     }
-    const rowsHi = lineTrail ? timeHi + this.lines!.maxSeconds : timeHi;
+    const rowsHi = lineTrail ? timeHi + this.routes!.maxSeconds : timeHi;
     const useLifetime =
       !lineTrail && !showAll && tl.window === 'lifetime' && !!this.dataset?.lifetime;
     const lifetimeParams = useLifetime
@@ -5127,6 +5136,8 @@ export class Engine {
     // Each group of the Compare window in its colour (R3-7): the "By group" heat, coloured by the groups' column. Drawn
     // from the rows alone: a tile pyramid knows the teams, not the groups.
     const byGroup = heatMode === 'heat-teams' && split.mode === 3 && s.split.kind === 'categories' && !!s.split.pair?.each;
+    // Each team's place in the palette, where teams are named after sides; the shaders read it in the second table.
+    const teamSlots = heatMode === 'heat-teams' && split.mode === 0 ? activeTeamSlots() : null;
     const groupCount = byGroup && s.split.kind === 'categories' ? (s.split.pair?.groups.length ?? 1) : 0;
     // The person filter is one of these: a slot over the person ids, so the heat
     // shows the selected people as the box replay does.
@@ -5440,6 +5451,7 @@ export class Engine {
       height,
       effectiveHeatScale,
       signKey(teamSign),
+      signKey(teamSlots),
       // The split decides which rows contribute and with what sign, so a change
       // invalidates accumulated heat outright.
       `${split.mode}:${split.column ?? ''}:${signKey(split.sign)}:${split.positiveRange.join(',')}:${split.negativeRange.join(',')}`,
@@ -5537,8 +5549,8 @@ export class Engine {
     // Everything else — a sliding window, a seek backwards, a camera move — makes
     // the buffer's contents wrong and forces a fresh estimate.
     const rowRange =
-      this.dataset && s.mode !== 'team'
-        ? gpuRange(this.dataset, candidateRange(this.dataset, timeLo, rowsHi), renderer)
+      heatRows && s.mode !== 'team'
+        ? gpuRange(heatRows, candidateRange(heatRows, timeLo, rowsHi), renderer)
         : ([0, 0] as [number, number]);
     // Not with a moving head: a segment drawn part-way last frame is drawn
     // further this one, so adding to what is there would count it twice.
@@ -5554,7 +5566,7 @@ export class Engine {
     }
     this.worldWasOn = worldAsked !== null;
     const direction = raceTab || s.mode === 'team' ? null : this.directions.frame(window.devicePixelRatio || 1, now);
-    const worldLines = !raceTab && s.mode === 'heat-lines' && this.lines !== null;
+    const worldLines = !raceTab && s.mode === 'heat-lines' && this.routes !== null;
     const worldStamp = worldLines || (!!direction && direction.half < Math.PI) || (worldAsked !== null && rateMap) || (!!this.dataset && rowRange[1] - rowRange[0] <= SPARSE_ROWS);
     // Its pipelines compile off the frame; until they are there the sprites go on being drawn.
     let worldKind = worldAsked;
@@ -6227,7 +6239,7 @@ export class Engine {
     // What a click on a data point is answered against: the rows this frame
     // draws, by the rules the shader applies to them.
     if (this.dataset && !raceTab && s.mode !== 'team') {
-      const [rowLo, rowHi] = candidateRange(this.dataset, timeLo, timeHi);
+      const [rowLo, rowHi] = candidateRange(heatRows ?? this.dataset, timeLo, timeHi);
       this.drawn = {
         rowLo,
         rowHi,
@@ -6385,7 +6397,7 @@ export class Engine {
             drawnFilterKey,
             volumeDraw ? volumeDraw.key : '',
             this.directions.sig(),
-            teamColors ? `team:${this.teamPalette.neutral}:${this.teamPalette.slices}` : '',
+            teamColors ? `team:${this.teamPalette.neutral}:${this.teamPalette.slices}:${signKey(teamSlots)}` : '',
             rateMap ? 'rate' : '',
           ].join('|'),
           windowKey: `${windowSig}|${lifetimeParams ? lifetimeParams.now : ''}|${lineTrail ? lineTrail.now : ''}`,
@@ -6520,7 +6532,7 @@ export class Engine {
       heatScale: effectiveHeatScale,
       // The race tab draws no heat: box-replay mode is the one that skips it.
       mode: raceTab ? 'team' : heatMode,
-      lineHeat: !raceTab && s.mode === 'heat-lines' && this.lines !== null,
+      lineHeat: !raceTab && s.mode === 'heat-lines' && this.routes !== null,
       lineTrail,
       heat: {
         radius: h.radius,
@@ -6592,7 +6604,7 @@ export class Engine {
       useTeamSign: teamSign !== null || split.mode !== 0,
       splitMode: split.mode,
       splitColumn: split.column,
-      splitSign: split.sign,
+      splitSign: teamSlots ?? split.sign,
       splitPositive: split.positiveRange,
       splitNegative: split.negativeRange,
       splitScale,

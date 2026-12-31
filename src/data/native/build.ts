@@ -643,6 +643,7 @@ async function datasetOfBuilt(o: Omit<NativeBuildOptions, 'refs'> & { refs: Nati
       pageStep: step,
       ...(step > 1 && built.pageTolerance >= 0 && o.pageByKeys ? { pageTolerance: built.pageTolerance } : {}),
       ...(col<Uint32Array>('@coreRow') ? { coreRow: col<Uint32Array>('@coreRow')! } : {}),
+      ...(col<Uint8Array>('@pageWhole') ? { whole: col<Uint8Array>('@pageWhole')! } : {}),
       chunks,
       shared: built.shared && sharedAvailable(),
       onDemand: built.onDemand.map((c) => ({ name: c, kind: extraNumeric(c) ? ('number' as const) : ('category' as const) })),

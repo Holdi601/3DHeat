@@ -48,10 +48,15 @@ describe('heat tile channels', () => {
   });
 
   it('team colours carry the group colour as the splat does', () => {
-    const w = tileChannelWeights(rules({ teamColors: true, mode: 'heat-teams' }))!;
+    const w = tileChannelWeights(rules({ names: ['a', 'b'], teamColors: true, mode: 'heat-teams' }))!;
     expect(w.components).toBe(4);
     const [L, a, b] = teamHeatLab(1, 2);
     expect(Array.from(w.w.slice(4))).toEqual(Array.from(new Float32Array([1, a, b, L])));
+    // Channels named after sides take the sides' colours, in any order (data/sideColours.ts).
+    const of = (names: string[]) => tileChannelWeights(rules({ names, teamColors: true, mode: 'heat-teams' }))!.w;
+    const [red, blue] = [of(['red', 'blue']), of(['blue', 'red'])];
+    expect(Array.from(red.slice(4))).toEqual(Array.from(blue.slice(0, 4)));
+    expect(Array.from(red.slice(0, 4))).toEqual(Array.from(blue.slice(4)));
   });
 
   it('the other channel: on no side of the difference, neutral in team colours, never a group', () => {
@@ -59,7 +64,7 @@ describe('heat tile channels', () => {
     // Tiles alone, no side lists: the named channels split as the store's default (first half +).
     const d = tileChannelWeights(rules({ names, other: true, mode: 'heat-difference' }))!;
     expect(Array.from(d.w)).toEqual([1, -1, 0]);
-    const t = tileChannelWeights(rules({ names, other: true, mode: 'heat-teams', teamColors: true }))!;
+    const t = tileChannelWeights(rules({ names: ['a', 'b', ''], other: true, mode: 'heat-teams', teamColors: true }))!;
     // Two groups' colours, as with two named channels; the other one without hue.
     expect(Array.from(t.w.slice(4, 8))).toEqual(Array.from(new Float32Array([1, teamHeatLab(1, 2)[1], teamHeatLab(1, 2)[2], teamHeatLab(1, 2)[0]])));
     expect(Array.from(t.w.slice(8))).toEqual(Array.from(new Float32Array([1, 0, 0, 0.7])));

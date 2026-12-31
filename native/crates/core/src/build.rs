@@ -1871,11 +1871,7 @@ pub fn is_position_label(label: &str) -> bool {
 /// The event column (`canonical.ts` `EVENT_COLUMN`, the page's `Event type` first) and its position labels,
 /// when it has any.
 pub fn position_events(attrs: &[Attr]) -> Option<(&[u32], Vec<bool>)> {
-    let named = |a: &&Attr| {
-        let n = a.name.trim().to_ascii_lowercase();
-        n == "event type" || n == "event" || n == "events" || n == "eventtype" || n == "event_type" || n == "event_name" || n == "eventname" || n == "event name"
-    };
-    let a = attrs.iter().filter(|a| a.categories.is_some()).find(|a| a.name == "Event type").or_else(|| attrs.iter().filter(|a| a.categories.is_some()).find(named))?;
+    let a = event_attr(attrs)?;
     let flags: Vec<bool> = a.categories.as_ref()?.iter().map(|l| is_position_label(l)).collect();
     if !flags.iter().any(|&f| f) {
         return None;
@@ -1884,6 +1880,45 @@ pub fn position_events(attrs: &[Attr]) -> Option<(&[u32], Vec<bool>)> {
         Col::U32(v) => Some((&v[..], flags)),
         _ => None,
     }
+}
+
+/// The event column of a load, its raw names or their groups (`Event type`).
+fn event_attr(attrs: &[Attr]) -> Option<&Attr> {
+    let named = |a: &&Attr| {
+        let n = a.name.trim().to_ascii_lowercase();
+        n == "event type" || n == "event" || n == "events" || n == "eventtype" || n == "event_type" || n == "event_name" || n == "eventname" || n == "event name"
+    };
+    attrs.iter().filter(|a| a.categories.is_some()).find(|a| a.name == "Event type").or_else(|| attrs.iter().filter(|a| a.categories.is_some()).find(named))
+}
+
+/// Whether an event label is a near miss (`isNearMissLabel` in `src/nearmiss/model.ts`).
+pub fn is_near_miss_label(label: &str) -> bool {
+    matches!(label.trim().to_ascii_lowercase().as_str(), "nearmiss" | "near_miss")
+}
+
+/// The rows a thinned viewer's copy of `page_rows` keeps whole, by the event column's ids and which of its labels: every
+/// event row, a sample of a moving unit being the only kind a neighbour can stand for. Kills, hits and near misses are
+/// so counted, listed and drawn as they are, whatever the load's size. Where the events alone would leave the samples
+/// less than half of the copy, the near misses; None where those fill three quarters of it, or without an event column.
+pub fn whole_labels(attrs: &[Attr], page_rows: usize) -> Option<(&[u32], Vec<bool>, usize)> {
+    let a = event_attr(attrs)?;
+    let Col::U32(ids) = &a.data else { return None };
+    let labels = a.categories.as_ref()?;
+    let mut rows = vec![0usize; labels.len()];
+    for &c in ids {
+        if let Some(n) = rows.get_mut(c as usize) {
+            *n += 1;
+        }
+    }
+    let count = |keep: &[bool]| keep.iter().zip(&rows).filter(|(k, _)| **k).map(|(_, n)| n).sum::<usize>();
+    let events: Vec<bool> = labels.iter().map(|l| !is_position_label(l)).collect();
+    let n = count(&events);
+    if n > 0 && n <= page_rows / 2 && events.contains(&false) {
+        return Some((&ids[..], events, n));
+    }
+    let near: Vec<bool> = labels.iter().map(|l| is_near_miss_label(l)).collect();
+    let n = count(&near);
+    (n > 0 && n <= page_rows - page_rows / 4).then_some((&ids[..], near, n))
 }
 
 pub struct Lifetimes {

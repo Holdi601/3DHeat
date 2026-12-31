@@ -47,7 +47,7 @@ import {
   type MemberCamera,
 } from '../types';
 import { TEAM_LIGHTNESS, teamPaletteIndex } from '../colors';
-import { filterColumnData, packFilterTable, packSignTables, signTableWidth } from '../filterTables';
+import { filterColumnData, packFilterTable, packSignTables, secondTable, signTableWidth } from '../filterTables';
 import { UNDER_COLUMN } from '../../cut/under';
 import { isPairColumn, PAIR_CORE } from '../../versus/pair';
 import { CURVE_LUT_SIZE } from '../../state/curve';
@@ -1448,7 +1448,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
       w.floats(p.curveLut);
       w.close();
     }
-    const splitSign = p.splitMode === 1 || p.splitMode === 3 ? p.splitSign : null;
+    const splitSign = secondTable(p);
     if (all || p.teamSign !== this.signsSent?.[0] || splitSign !== this.signsSent[1]) {
       this.signsSent = [p.teamSign, splitSign];
       w.open(SECTION.signs);

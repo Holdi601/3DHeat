@@ -1,4 +1,5 @@
 import { useInspectStore, type PickedSurface } from '../state/inspectStore';
+import { partOf, sourceRow } from '../data/rowPart';
 import type { Dataset } from '../state/types';
 import { mapQuadFromAnchors, type Level, type ModelLevel } from './level';
 import { buildLevelIndex, IDLE_SLICE_ROWS, prebuiltIndex, raycastLevel, type LevelIndex } from './levelIndex';
@@ -247,7 +248,7 @@ export class Inspector {
         stale,
       );
       if (stale()) return;
-      if (r) found = { row: r.row, point: r.point };
+      if (r) found = { row: sourceRow(ctx.rows ?? ds, r.row), point: r.point };
     }
     if (found && ds) {
       const look = ds.yaw ? rowLookDirection(ds.yaw[found.row], ds.pitch ? ds.pitch[found.row] : 0) : null;
@@ -339,6 +340,8 @@ export class Inspector {
       },
     );
     if (stale() || !stack) return;
+    // By the load's own rows, where the heat draws a part of them.
+    if (partOf(ds)) stack.rows.forEach((r, i) => (stack.rows[i] = sourceRow(ds, r)));
     useInspectStore.getState().setStack({ pickId: id, progress: 1, stack });
   }
 

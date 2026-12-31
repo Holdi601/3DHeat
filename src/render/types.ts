@@ -458,6 +458,9 @@ export interface FrameParams {
    *     row's first group + 1 (0 in none), `splitSign` 1 for a group shown and 0 hidden, and the group, not the
    *     team, picks the hue (`teamCount` is then the number of groups).
    *
+   * In mode 0 with `teamColors` on, `splitSign` is each team's place in the palette (`teamSlots` in colors.ts), null
+   * where every team takes the colour of its place in the list.
+   *
    * Modes 1 and 2 need the column's per-row values on the GPU, which reuses the
    * same lazily-uploaded per-row buffers the column filters use. In both, a row
    * whose group `teamSign` hides is rejected as well.

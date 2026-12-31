@@ -60,6 +60,16 @@ describe('autoMap — session column', () => {
   });
 });
 
+describe('autoMap — near misses', () => {
+  it('keeps what they are read from, though the first rows are all positions', () => {
+    const near = ['missKind', 'missDistance', 'fromX', 'burst'];
+    const rows = Array.from({ length: 200 }, (_, i) => ['1', '2', '3', 'position', '', '', '', '', `w${i % 5}`]);
+    const m = autoMap(input([...XYZ, 'event', ...near, 'weapon'], rows, [...xyzNumeric, false, false, false, false, false, false]));
+    expect(m.extra).toEqual(expect.arrayContaining(['event', ...near, 'weapon']));
+    expect(near.map((c) => m.extraNumeric[c])).toEqual([false, true, true, false]);
+  });
+});
+
 describe('autoMap — group column', () => {
   it('maps a low-cardinality column named like a group as the group', () => {
     const m = autoMap(

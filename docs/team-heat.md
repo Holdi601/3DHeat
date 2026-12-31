@@ -35,6 +35,24 @@ In the **Heat colours** section:
 
 A group whose label means "no group" (`0`, empty, `none`, `unknown`, `null` or `-1`) is drawn grey.
 
+### Sides have their usual colour
+
+A team named after a side gets the colour that side is known by, whatever its place in the list and whatever the game:
+
+| Colour | Sides |
+|---|---|
+| Blue | Blue, BLUFOR, West, Allies, US, CT, defenders, police and SWAT, Order, Sapphire |
+| Red | Red, OPFOR, East, Axis, USSR, attackers, suspects, Chaos, Dire |
+| Green | Green, Independent, Resistance, FIA, Radiant |
+| Gold | T (terrorists), Yellow, Amber |
+| Violet | Civilians, Violet |
+| Grey | Neutral |
+
+- What the recording says comes first for names that mean either side: in a DCS recording that calls the red coalition *Allies*, Allies are red.
+- Teams numbered by map side (`1` and `2`) keep the colour of the side they had in the data, where that was one side in every match.
+- Any other name (a number, a player's team name) has the colour of its place in the list. The palette you pick and the colours of the Compare window's groups stay as you set them.
+- With **Strong, alt.** the blue side is its blue and the red side its crimson.
+
 All the other heat controls - shape, saturation, response, minimum heat, depth, culling - work as in [Heat](heat.md).
 
 The [Teams list](teams-list.md) shows each group's team-heat colour as its swatch in this mode. Hiding a group leaves every other group's colour where it was: hues come from the total group count, not from what is switched on, so two pictures stay comparable.
@@ -43,7 +61,7 @@ The [Teams list](teams-list.md) shows each group's team-heat colour as its swatc
 
 ### The palette
 
-**Team colours** (under the swatches, and in the [Teams list](teams-list.md)) picks the palette, and it applies everywhere a team has a colour: team heat, figures, labels, range shells, legends and the Versus charts. It is remembered.
+**Team colours** (under the swatches, and in the [Teams list](teams-list.md)) picks the palette, and it applies everywhere a team has a colour, with the [sides' own colours](#sides-have-their-usual-colour): team heat, figures, labels, range shells, legends and the Versus charts. It is remembered.
 
 | Choice | What it is |
 |---|---|
@@ -59,6 +77,7 @@ The soft palette:
 From [`colors.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/colors.ts):
 
 - Colours live on the **Oklab** colour plane at a fixed lightness (0.7) and chroma (0.115), so every group is equally bright and a red group does not read as hotter than a blue one.
+- Teams named after a side take the side's hue instead of the circle's: [`sideColours.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/sideColours.ts) says which name is which side (one rule for page and core, tested on the names the converters write), `SIDE_SLOTS` in `colors.ts` which colour a side has. The other teams of the list then take the hues that are left.
 - With *n* groups, the hue circle is divided into *n* equal parts and group *i* takes the **centre** of its part, `(i + 0.5) / n` of a turn. Any two groups are as far apart as the count allows, and opposites stay opposite whatever the count.
 - At most **16** distinct hues are used. With more groups, ids are placed by repeated halving (bit-reversed ids: 0, ½, ¼, ¾, ⅛, …) so neighbouring ids do not share a hue; groups past 16 necessarily share.
 - A group whose label means "no group" - `0`, empty, `none`, `unknown`, `null` or `-1`, ignoring case - is drawn **neutral grey** instead of taking a slice of the circle. Only the first such label in the group list is treated this way.

@@ -509,6 +509,8 @@ export interface NativeDatasetInfo {
    * `pageStep`-th row and its first, so none loses every row); absent where page row `p` is the core's `p * pageStep`.
    */
   coreRow?: Uint32Array;
+  /** Per page row: 1 for a row the copy always keeps, every `pageStep`-th of the rest being here (the events, `dataset.rs` `whole_labels`). */
+  whole?: Uint8Array;
   /**
    * Where the copy was chosen by the keys (the figure overlay's, `PageByKeys`): each unit's rows kept as its GPU
    * keys are, so it follows every row within this many metres, and every event row kept.

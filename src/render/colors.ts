@@ -88,6 +88,9 @@ export function stopToCss(stop: ColorStop): string {
  *
  * Which one is used: the viewer's pick (`TeamPalettePref`), or by default
  * (`auto`) soft for up to two teams and strong from three on.
+ *
+ * Team `i` takes the `i`-th colour only where its name says nothing: a team named after a side takes the colour that
+ * side is known by (`SIDE_SLOTS`), whatever its place in the list.
  */
 export const TEAM_PALETTES: Record<'soft' | 'strong' | 'strongAlt', readonly string[]> = {
   soft: [],
@@ -145,9 +148,115 @@ export function setTeamPaletteId(id: TeamPaletteId): void {
   if (id in TEAM_PALETTES) activePalette = id;
 }
 
-/** The index of a palette, as the heat shaders are told it. */
-export function teamPaletteIndex(id: TeamPaletteId = activePalette): number {
-  return Math.max(0, TEAM_PALETTE_IDS.indexOf(id));
+/**
+ * The index of a palette, as the heat shaders are told it. Without `id` the one the teams are drawn in now: soft has
+ * no list, so teams named after sides (`teamSlots`) take the list behind the others, the figures' hues as the heat
+ * wears them.
+ */
+export function teamPaletteIndex(id?: TeamPaletteId): number {
+  if (id === undefined && activePalette === 'soft' && activeTeamSlots()) return TEAM_PALETTE_IDS.length;
+  return Math.max(0, TEAM_PALETTE_IDS.indexOf(id ?? activePalette));
+}
+
+/** The colours sides are known by; `data/sideColours.ts` says which side has which. */
+export type SideColour = 'blue' | 'red' | 'green' | 'gold' | 'violet' | 'orange' | 'grey';
+
+/** Each side colour's place in each palette. Grey is the neutral, in none. */
+const SIDE_SLOTS: Record<TeamPaletteId, Record<Exclude<SideColour, 'grey'>, number>> = {
+  soft: { blue: 0, red: 1, green: 2, gold: 3, violet: 4, orange: 8 },
+  strong: { blue: 0, red: 1, green: 2, gold: 7, violet: 3, orange: 5 },
+  strongAlt: { blue: 1, red: 2, green: 3, gold: 0, violet: 4, orange: 0 },
+};
+
+/** A team's side, as far as its colour goes: `Side` in data/sideColours.ts. */
+export interface TeamSide {
+  colour: SideColour;
+  /** What its spellings share: two teams of one name share a colour. */
+  name: string;
+}
+
+/**
+ * Each team's place in a palette, plus one: a side's own colour (`SIDE_SLOTS`), and for every other team the colour of
+ * its place in the list, or the next one free where a side has that. -1 is the neutral grey (a neutral side, a label
+ * that names no group), 0 a team past the palette's end, which is drawn by its place alone. Null where no team is named
+ * after a side: every team by its place, as always.
+ */
+export function teamSlots(labels: readonly unknown[], sides: readonly (TeamSide | null)[], id: TeamPaletteId): Int8Array | null {
+  const n = labels.length;
+  if (!sides.some((s) => s) || !labels.some((l, t) => sides[t]?.colour !== 'grey' && !isUnassignedLabel(String(l)))) return null;
+  const size = TEAM_PALETTES[id].length || TEAM_HUES.length;
+  const slots = new Int8Array(n);
+  const taken = new Uint8Array(size);
+  const byName = new Map<string, number>();
+  const later: number[] = [];
+  for (let t = 0; t < n; t++) {
+    const s = sides[t];
+    if (!s) {
+      if (isUnassignedLabel(String(labels[t]))) slots[t] = -1;
+      else later.push(t);
+    } else if (s.colour === 'grey') slots[t] = -1;
+    else if (byName.has(s.name)) slots[t] = byName.get(s.name)!;
+    else {
+      const k = SIDE_SLOTS[id][s.colour];
+      if (taken[k]) {
+        later.push(t);
+        continue;
+      }
+      taken[k] = 1;
+      byName.set(s.name, (slots[t] = k + 1));
+    }
+  }
+  for (const t of later) {
+    const own = byName.get(sides[t]?.name ?? '');
+    const k = own ? own - 1 : t < size && !taken[t] ? t : taken.indexOf(0);
+    if (k < 0) continue;
+    taken[k] = 1;
+    slots[t] = k + 1;
+    if (sides[t]) byName.set(sides[t]!.name, k + 1);
+  }
+  return slots;
+}
+
+interface SidedTeams {
+  labels: readonly unknown[];
+  sides: readonly (TeamSide | null)[];
+  slots: Partial<Record<TeamPaletteId, Int8Array | null>>;
+}
+
+/** The sides of each list of team labels met so far, by the list itself: datasets made from one another share it. */
+const sided = new WeakMap<readonly unknown[], SidedTeams>();
+let activeTeams: SidedTeams | null = null;
+
+/** Whether the sides of these teams are known already (`noteTeamSides`). */
+export function hasTeamSides(labels: readonly unknown[]): boolean {
+  return sided.get(labels)?.sides.length === labels.length;
+}
+
+/** The sides of a list of teams, for whatever draws them by it (`unitColor`). */
+export function noteTeamSides(labels: readonly unknown[], sides: readonly (TeamSide | null)[]): void {
+  sided.set(labels, { labels, sides, slots: {} });
+}
+
+/** The teams colours are asked for from here on (the store does, with the data shown); null for none. */
+export function setActiveTeams(labels: readonly unknown[] | null): void {
+  activeTeams = (labels && sided.get(labels)) ?? null;
+}
+
+function slotsOf(teams: SidedTeams | null | undefined): Int8Array | null {
+  if (!teams) return null;
+  const had = teams.slots[activePalette];
+  return had !== undefined ? had : (teams.slots[activePalette] = teamSlots(teams.labels, teams.sides, activePalette));
+}
+
+/** `teamSlots` of the teams shown, in the palette in use: one array until either changes. */
+export function activeTeamSlots(): Int8Array | null {
+  return slotsOf(activeTeams);
+}
+
+/** Where team `i`'s colour is in the palette, or -1 for the neutral grey. */
+function placeOf(i: number, teams: SidedTeams | null): number {
+  const s = slotsOf(teams)?.[i] ?? 0;
+  return s === 0 ? i : s < 0 ? -1 : s - 1;
 }
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -167,6 +276,13 @@ export function teamPaletteColor(teamIndex: number, id: TeamPaletteId = activePa
   return hexToRgb(p[((Math.floor(teamIndex) % p.length) + p.length) % p.length]);
 }
 
+/** The soft palette's hue `i` as the heat wears it: `TEAM_LIGHTNESS` and `TEAM_CHROMA` of every group. */
+function softHeatLab(i: number): [number, number, number] {
+  const [, a, b] = srgbToOklab(hslToRgb(softHue(i) / 360, 0.82, 0.55));
+  const c = TEAM_CHROMA / Math.hypot(a, b);
+  return [TEAM_LIGHTNESS, a * c, b * c];
+}
+
 /** Every palette's colours in Oklab (L, a, b), end to end, with where each starts and how long it is: what the heat shaders index. */
 export function teamPaletteLab(): { lab: [number, number, number][]; starts: number[]; lengths: number[] } {
   const lab: [number, number, number][] = [];
@@ -177,6 +293,10 @@ export function teamPaletteLab(): { lab: [number, number, number][]; starts: num
     lengths.push(TEAM_PALETTES[id].length);
     for (const h of TEAM_PALETTES[id]) lab.push(srgbToOklab(hexToRgb(h)));
   }
+  // Soft's hues where teams are named after sides (`teamPaletteIndex`): at the heat's one lightness, as its circle is.
+  starts.push(lab.length);
+  lengths.push(TEAM_HUES.length);
+  for (let i = 0; i < TEAM_HUES.length; i++) lab.push(softHeatLab(i));
   return { lab, starts, lengths };
 }
 
@@ -205,15 +325,23 @@ export function teamMemberColor(
   teamIndex: number,
   memberIndex: number,
   memberCount: number,
+  /** The teams it is one of, where they are not the ones shown (yet). */
+  labels?: readonly unknown[],
 ): [number, number, number] {
+  return memberColor(placeOf(teamIndex, labels ? (sided.get(labels) ?? null) : activeTeams), memberIndex, memberCount);
+}
+
+/** `teamMemberColor` for a place in the palette (`placeOf`). */
+function memberColor(place: number, memberIndex: number, memberCount: number): [number, number, number] {
   const n = Math.max(1, memberCount);
+  if (place < 0) return neutralShade(memberIndex, n);
   if (TEAM_PALETTES[activePalette].length === 0) {
     // Spread members across lightness and a little saturation; keep everything
     // bright enough to read against the dark default background.
     const f = n === 1 ? 0.5 : memberIndex / (n - 1);
-    return hslToRgb(softHue(teamIndex) / 360, 0.9 - 0.25 * f, 0.42 + 0.34 * f);
+    return hslToRgb(softHue(place) / 360, 0.9 - 0.25 * f, 0.42 + 0.34 * f);
   }
-  const base = teamPaletteColor(teamIndex);
+  const base = teamPaletteColor(place);
   if (n === 1) return base;
   const f = memberIndex / (n - 1) - 0.5;
   const [L, a, b] = srgbToOklab(base);
@@ -230,7 +358,8 @@ export function teamMemberColor(
 
 /** A team's colour in the palette, for cubes, legends, labels and charts. */
 export function teamBaseColor(teamIndex: number): [number, number, number] {
-  return teamPaletteColor(teamIndex);
+  const place = placeOf(teamIndex, activeTeams);
+  return place < 0 ? teamNeutralColor() : teamPaletteColor(place);
 }
 
 /**
@@ -249,7 +378,7 @@ export function groupCss(i: number, n: number): string {
 
 /** A team's colour as CSS. */
 export function teamCss(teamIndex: number): string {
-  return rgbToCss(teamPaletteColor(teamIndex));
+  return rgbToCss(teamBaseColor(teamIndex));
 }
 
 /**
@@ -385,7 +514,11 @@ export function teamNeutralColor(): [number, number, number] {
  * team at all, every unit keeps the palette (one unlabelled group is no "neutral").
  */
 export function isNeutralTeam(teamLabels: readonly unknown[] | undefined, team: number): boolean {
-  if (!teamLabels || team < 0 || team >= teamLabels.length || !isUnassignedLabel(String(teamLabels[team]))) return false;
+  if (!teamLabels || team < 0 || team >= teamLabels.length) return false;
+  // A side of its own that is neutral by name.
+  const slots = slotsOf(sided.get(teamLabels));
+  if (slots) return slots[team] < 0;
+  if (!isUnassignedLabel(String(teamLabels[team]))) return false;
   return teamLabels.some((l) => !isUnassignedLabel(String(l)));
 }
 
@@ -397,11 +530,14 @@ export function unitColor(d: { teamLabels?: readonly unknown[]; personTeam?: Arr
   const team = d.personTeam ? d.personTeam[p] : 0;
   const slot = d.personSlot ? d.personSlot[p] : p;
   const size = d.teamSizes ? d.teamSizes[team] : total;
-  if (isNeutralTeam(d.teamLabels, team)) {
-    const f = size > 1 ? slot / (size - 1) - 0.5 : 0;
-    return oklabToRgb(Math.min(0.8, Math.max(0.5, TEAM_LIGHTNESS + 0.12 * f)), 0, 0);
-  }
-  return teamMemberColor(team, slot, size);
+  if (isNeutralTeam(d.teamLabels, team)) return neutralShade(slot, size);
+  return memberColor(placeOf(team, (d.teamLabels && sided.get(d.teamLabels)) ?? null), slot, size);
+}
+
+/** The neutral grey, a shade a member. */
+function neutralShade(slot: number, size: number): [number, number, number] {
+  const f = size > 1 ? slot / (size - 1) - 0.5 : 0;
+  return oklabToRgb(Math.min(0.8, Math.max(0.5, TEAM_LIGHTNESS + 0.12 * f)), 0, 0);
 }
 
 export function reverse16(x: number): number {
@@ -449,6 +585,24 @@ export function teamHeatLab(teamIndex: number, teamCount: number, id: TeamPalett
   if (n <= TEAM_PALETTES[id].length) return srgbToOklab(teamPaletteColor(((Math.floor(teamIndex) % n) + n) % n, id));
   const h = ((teamSlice(teamIndex, n) + 0.5) / teamHueCount(n)) * Math.PI * 2;
   return [TEAM_LIGHTNESS, Math.cos(h) * TEAM_CHROMA, Math.sin(h) * TEAM_CHROMA];
+}
+
+/**
+ * `teamHeatLab` for a team of `labels` rather than a group: a side's own colour (`teamSlots`), as the heat shaders
+ * place it from the table the engine sends them. `count`: the teams among them, where the last label is none.
+ */
+export function teamFieldLab(teamIndex: number, labels: readonly unknown[], count = labels.length): [number, number, number] {
+  const slot = slotsOf(sided.get(labels))?.[teamIndex] ?? 0;
+  if (slot < 0) return [TEAM_LIGHTNESS, 0, 0];
+  if (slot === 0) return teamHeatLab(teamIndex, count);
+  return activePalette === 'soft' ? softHeatLab(slot - 1) : srgbToOklab(teamPaletteColor(slot - 1));
+}
+
+/** The colour the heat gives team `i` of `labels`, for its legend: neutral grey for a label that names no group. */
+export function teamFieldColor(teamIndex: number, labels: readonly unknown[]): [number, number, number] {
+  if (isUnassignedLabel(String(labels[teamIndex]))) return teamNeutralColor();
+  const [L, a, b] = teamFieldLab(teamIndex, labels);
+  return oklabToRgb(L, a, b);
 }
 
 /**

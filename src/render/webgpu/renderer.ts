@@ -43,7 +43,7 @@ import { SceneGroups } from './sceneGroups';
 import { GpuBoxes, type BoxCell } from './boxes';
 import { GpuPlants, type PlantAtlas, type PlantIndices } from './plants';
 import type { PlantPlan } from '../plants';
-import { filterColumnData, packFilterTable, packSignTables, PERSON_FILTER_COLUMN, signTableWidth } from '../filterTables';
+import { filterColumnData, packFilterTable, packSignTables, PERSON_FILTER_COLUMN, secondTable, signTableWidth } from '../filterTables';
 import { UNDER_COLUMN } from '../../cut/under';
 import { isPairColumn } from '../../versus/pair';
 import { FilterStaging, type StageOps } from '../filterStaging';
@@ -3299,7 +3299,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     // default to visible for groups and to rejected for categories: an unlisted
     // category belongs to neither side, and counting it as positive would add a
     // population nobody selected.
-    this.updateSigns(params.teamSign, params.splitMode === 1 || params.splitMode === 3 ? params.splitSign : null);
+    this.updateSigns(params.teamSign, secondTable(params));
 
     // Uniform slots are handed out fresh each frame, which keeps the bind-group
     // cache keys stable rather than growing without bound.

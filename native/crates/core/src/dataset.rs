@@ -388,18 +388,27 @@ pub const ROLE_COLUMNS: [&str; 19] = [
 
 /// Columns of the viewer's copy, rather than one value a row.
 fn per_row(name: &str) -> bool {
-    !matches!(name, "@sessionRows" | "@sessionStart" | "@sessionEnd" | "@personTeam" | "@personSlot" | "@teamSizes" | "@personShared" | "@personSession" | "@personManySessions" | CORE_ROW)
+    !matches!(name, "@sessionRows" | "@sessionStart" | "@sessionEnd" | "@personTeam" | "@personSlot" | "@teamSizes" | "@personShared" | "@personSession" | "@personManySessions" | CORE_ROW | PAGE_WHOLE)
 }
 
 /// The viewer's copy of a thinned load: the core's row each of its rows is (u32, one a page row).
 pub const CORE_ROW: &str = "@coreRow";
 
+/// Which rows of the viewer's thinned copy it always keeps (u8, one a page row, 1 where so): the rest are every
+/// `page_step`-th. Absent where it keeps none so (`build::whole_labels`).
+pub const PAGE_WHOLE: &str = "@pageWhole";
+
 /// Every `step`-th row of each person (its first always), in row order: a thinned copy in which no
-/// unit loses every row, however its rows fall among the others'.
-fn per_person_rows(person: &[u32], persons: usize, step: usize) -> Vec<u32> {
+/// unit loses every row, however its rows fall among the others'. And every row `whole` says, which
+/// no count takes part in.
+fn per_person_rows(person: &[u32], persons: usize, step: usize, whole: &impl Fn(usize) -> bool) -> Vec<u32> {
     let mut seen = vec![0u32; persons.max(1)];
     let mut out = Vec::with_capacity(person.len() / step + persons);
     for (r, &p) in person.iter().enumerate() {
+        if whole(r) {
+            out.push(r as u32);
+            continue;
+        }
         let c = match seen.get_mut(p as usize) {
             Some(c) => c,
             None => {
@@ -485,11 +494,21 @@ impl Dataset {
                 }
             }
         }
+        let mut page_whole: Option<Vec<u8>> = None;
         if page_step > 1 && page_index.is_none() {
             if let Some(p) = &b.person {
+                // The events whole, the samples of the units thinned to the room beside them.
+                let whole = build::whole_labels(&b.attrs, page_rows);
+                if let Some((_, _, k)) = &whole {
+                    page_step = (n - k).div_ceil((page_rows - k).max(1)).max(2);
+                }
+                let is_whole = |r: usize| whole.as_ref().is_some_and(|(ids, keep, _)| keep.get(ids[r] as usize).copied().unwrap_or(false));
                 loop {
-                    let idx = per_person_rows(p, b.person_labels.len(), page_step);
+                    let idx = per_person_rows(p, b.person_labels.len(), page_step, &is_whole);
                     if idx.len() <= page_rows || page_step >= n {
+                        if whole.is_some() {
+                            page_whole = Some(idx.iter().map(|&r| is_whole(r as usize) as u8).collect());
+                        }
                         page_index = Some(idx);
                         break;
                     }
@@ -530,6 +549,8 @@ impl Dataset {
         }
         let thinned_by_person = page_index.is_some();
         put(CORE_ROW, page_index.map(Col::U32));
+        let marks_whole = page_whole.is_some();
+        put(PAGE_WHOLE, page_whole.map(Col::U8));
         put("@px", Some(Col::F32(std::mem::take(&mut b.x))));
         put("@py", Some(Col::F32(std::mem::take(&mut b.y))));
         put("@pz", Some(Col::F32(std::mem::take(&mut b.z))));
@@ -553,6 +574,9 @@ impl Dataset {
         let mut names: Vec<String> = ROLE_COLUMNS.iter().filter(|c| cols.contains_key(**c)).map(|c| c.to_string()).collect();
         if thinned_by_person {
             names.push(CORE_ROW.to_owned());
+        }
+        if marks_whole {
+            names.push(PAGE_WHOLE.to_owned());
         }
         // Category ids in 16 bits (FB12-D1: half the bytes a row of every category column), before the
         // added columns are worked out too: `derive.rs` reads ids of any width.

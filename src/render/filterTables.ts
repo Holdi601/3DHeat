@@ -1,6 +1,7 @@
 import type { Dataset, FilterSpec, SplitRule, ViewMode } from '../state/types';
 import { UNDER_COLUMN, underOf } from '../cut/under';
 import { isPairColumn, PAIR_CODES, pairOf } from '../versus/pair';
+import { partOf } from '../data/rowPart';
 import { ROUND_NUMBER } from '../data/outcome';
 import { FILTER_MASK_WIDTH, type ActiveFilter, type SplitMode } from './types';
 
@@ -24,9 +25,28 @@ export const PERSON_FILTER_COLUMN = '\u0000person';
 /** Per-row values for a filter or the split: a retained column, or the person ids. */
 export function filterColumnData(ds: Dataset, column: string): ArrayLike<number> | null {
   if (column === PERSON_FILTER_COLUMN) return ds.personId;
+  const part = partOf(ds);
+  if (part) return ds.attrs.find((a) => a.name === column)?.data ?? partColumn(ds, part.from, part.rows, column);
   if (column === UNDER_COLUMN) return underOf(ds)?.flags ?? null;
   if (isPairColumn(column)) return pairOf(ds, column)?.codes ?? null;
   return ds.attrs.find((a) => a.name === column)?.data ?? null;
+}
+
+const partColumns = new WeakMap<Dataset, Map<string, { of: ArrayLike<number>; values: ArrayLike<number> }>>();
+
+/** A column some rows of a load (`data/rowPart.ts`) have not brought: worked out on the load, or read from its files since. */
+function partColumn(ds: Dataset, from: Dataset, rows: Uint32Array, column: string): ArrayLike<number> | null {
+  const of = filterColumnData(from, column);
+  if (!of) return null;
+  let kept = partColumns.get(ds);
+  if (!kept) partColumns.set(ds, (kept = new Map()));
+  const had = kept.get(column);
+  if (had?.of === of) return had.values;
+  // Under the ground where the row is drawn, not where the load has it.
+  const under = column === UNDER_COLUMN ? underOf(from) : null;
+  const values = under ? Uint8Array.from(rows, (_, i) => (under.at(ds.px[i], ds.py[i], ds.pz[i]) ? 1 : 0)) : Float32Array.from(rows, (r) => of[r]);
+  kept.set(column, { of, values });
+  return values;
 }
 
 /**
@@ -502,6 +522,14 @@ export function packSignTables(
     packed[width + i] = categories && i < categories.length ? categories[i] : 0;
   }
   return packed;
+}
+
+/**
+ * The second table a frame takes: the split's category signs, the Compare window's groups shown, or in the team colours
+ * each team's place in the palette (`teamSlots` in colors.ts), which the shaders read instead of its place in the list.
+ */
+export function secondTable(p: { splitMode: number; splitSign: Int8Array | null; heat: { teamColors: boolean } }): Int8Array | null {
+  return p.splitMode === 1 || p.splitMode === 3 || (p.splitMode === 0 && p.heat.teamColors) ? p.splitSign : null;
 }
 
 /** Rows on each side of the difference; see `splitSideCounts`. */

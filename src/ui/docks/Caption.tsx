@@ -148,7 +148,7 @@ function Counting({ d }: { d: Dataset }) {
   const counts = now ? now.map((c, i) => t(i ? `docks.counted.${c}Also` : `docks.counted.${c}`)).join(', ') : t('docks.counted.some');
   // The near-miss heat (docs/near-misses.md) draws near misses alone, or with the hits: "Where players were" would be untrue.
   const near = useNearMiss((s) => (s.on ? s.show : null));
-  const what = near && d.px.length === d.count && hasNearMisses(d) ? t(near === 'misses' ? 'nearmiss.title' : `nearmiss.show.${near}`) : counts;
+  const what = near && hasNearMisses(d) ? t(near === 'misses' ? 'nearmiss.title' : `nearmiss.show.${near}`) : counts;
   const matches = matchesHeld(d);
   const of = session >= 0 && d.sessionLabels[session] ? d.sessionLabels[session] : matches > 1 ? t('docks.counted.matches', { count: matches }) : d.name;
   // Who the picture leaves out is said: only these players, only that team.
@@ -207,18 +207,17 @@ function Moments({ d, short }: { d: Dataset; short: boolean }) {
   const drawn = useCut((s) => s.drawn);
   const slice = useStore((s) => s.slice);
   const when = useStore((s) => whenWords(s.timeline));
-  const share = d.native?.pageStep ?? 1;
   const all = d.native?.rows ?? d.count;
   if (short) return <span className="caption-count">{`${t('docks.counted.matches', { count: matchesHeld(d) })} · ${t('docks.counted.moments', { count: all })}`}</span>;
   if (!drawn) return null;
   const band = slice.clipHeat ? bandOf(slice) : null;
   const n = slice.clipHeat && slice.under && drawn.under !== undefined ? drawn.under : band ? countBetween(drawn, band.lo, band.hi) : drawn.total;
   // Of a load too big for the page only every so many-th moment is here to count: said as about.
-  const about = share > 1 ? '≈ ' : '';
+  const about = drawn.about ? '≈ ' : '';
   return (
     <span className="caption-count" data-testid="caption-count">
-      {n * share < FEW && <em title={t('docks.counted.fewTitle')}>{t('docks.counted.few')}</em>}
-      <b>{`${about}${int(n * share)}`}</b> {when && `${when} · `}
+      {n < FEW && <em title={t('docks.counted.fewTitle')}>{t('docks.counted.few')}</em>}
+      <b>{`${about}${int(n)}`}</b> {when && `${when} · `}
       {t('docks.counted.of', { count: all })}
     </span>
   );

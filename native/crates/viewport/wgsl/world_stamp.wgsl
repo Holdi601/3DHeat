@@ -91,10 +91,10 @@ fn cutAway(p : vec3<f32>) -> bool {
   return s < u.cutSlab.z || s > u.cutSlab.w;
 }
 
-const TEAM_PAL_COUNT : u32 = 3u;
-var<private> TEAM_PAL : array<vec3<f32>, 16> = array<vec3<f32>, 16>(vec3<f32>(0.633081, -0.050381, -0.157431), vec3<f32>(0.628962, 0.173425, 0.106689), vec3<f32>(0.665982, -0.127789, 0.022112), vec3<f32>(0.500276, 0.159695, -0.092602), vec3<f32>(0.500039, 0.031769, -0.181990), vec3<f32>(0.499600, 0.082919, 0.099391), vec3<f32>(0.666403, 0.174624, -0.062976), vec3<f32>(0.666125, 0.023723, 0.132763), vec3<f32>(0.534435, -0.090149, 0.107512), vec3<f32>(0.659281, 0.068486, 0.129925), vec3<f32>(0.599090, -0.055567, -0.119931), vec3<f32>(0.532905, 0.184104, 0.000348), vec3<f32>(0.665982, -0.127789, 0.022112), vec3<f32>(0.499599, 0.093327, -0.159699), vec3<f32>(0.500542, -0.083401, 0.099817), vec3<f32>(0.666728, 0.092297, -0.160173));
-var<private> TEAM_PAL_START : array<u32, 3> = array<u32, 3>(0u, 0u, 9u);
-var<private> TEAM_PAL_LEN : array<u32, 3> = array<u32, 3>(0u, 9u, 7u);
+const TEAM_PAL_COUNT : u32 = 4u;
+var<private> TEAM_PAL : array<vec3<f32>, 26> = array<vec3<f32>, 26>(vec3<f32>(0.633081, -0.050381, -0.157431), vec3<f32>(0.628962, 0.173425, 0.106689), vec3<f32>(0.665982, -0.127789, 0.022112), vec3<f32>(0.500276, 0.159695, -0.092602), vec3<f32>(0.500039, 0.031769, -0.181990), vec3<f32>(0.499600, 0.082919, 0.099391), vec3<f32>(0.666403, 0.174624, -0.062976), vec3<f32>(0.666125, 0.023723, 0.132763), vec3<f32>(0.534435, -0.090149, 0.107512), vec3<f32>(0.659281, 0.068486, 0.129925), vec3<f32>(0.599090, -0.055567, -0.119931), vec3<f32>(0.532905, 0.184104, 0.000348), vec3<f32>(0.665982, -0.127789, 0.022112), vec3<f32>(0.499599, 0.093327, -0.159699), vec3<f32>(0.500542, -0.083401, 0.099817), vec3<f32>(0.666728, 0.092297, -0.160173), vec3<f32>(0.700000, -0.035060, -0.109525), vec3<f32>(0.700000, 0.097934, 0.060283), vec3<f32>(0.700000, -0.094102, 0.066105), vec3<f32>(0.700000, 0.002621, 0.114970), vec3<f32>(0.700000, 0.074993, -0.087184), vec3<f32>(0.700000, -0.093873, -0.066430), vec3<f32>(0.700000, 0.114771, -0.007251), vec3<f32>(0.700000, -0.082631, 0.079982), vec3<f32>(0.700000, 0.082591, 0.080023), vec3<f32>(0.700000, -0.000258, -0.115000));
+var<private> TEAM_PAL_START : array<u32, 4> = array<u32, 4>(0u, 0u, 9u, 16u);
+var<private> TEAM_PAL_LEN : array<u32, 4> = array<u32, 4>(0u, 9u, 7u, 10u);
 // One bearing byte a row, four to a word; 255 is "no direction".
 @group(0) @binding(16) var<storage, read> dirs : array<u32>;
 // The user's volumes, as a filter: see volumes/gpu.ts. A uniform block of its
@@ -606,7 +606,18 @@ fn csWorld(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgrou
   // which one in dirCfg2.w) each takes its own colour, lightness and all, in z.
   var teamAB = vec3<f32>(0.0, 0.0, 0.7);
   let palette = min(u32(max(0.0, u.dirCfg2.w)), TEAM_PAL_COUNT - 1u);
-  if ((flags & 128u) != 0u && f32(hueId) != u.teamCfg.x && max(1u, u32(u.aabbSize.w)) <= TEAM_PAL_LEN[palette]) {
+  // A team's own place in the palette, plus one (render/colors.ts teamSlots): -1 is neutral, 0 by its place in the list.
+  var slot = 0.0;
+  if ((flags & 128u) != 0u && (u.filterCfg.w & 0xffu) == 0u) {
+    let slotsAt = arrayLength(&teamSign) / 2u;
+    if (hueId < slotsAt) { slot = teamSign[slotsAt + hueId]; }
+  }
+  if (slot != 0.0) {
+    if (slot > 0.0) {
+      let c = TEAM_PAL[TEAM_PAL_START[palette] + min(u32(slot), TEAM_PAL_LEN[palette]) - 1u];
+      teamAB = vec3<f32>(c.y, c.z, c.x);
+    }
+  } else if ((flags & 128u) != 0u && f32(hueId) != u.teamCfg.x && max(1u, u32(u.aabbSize.w)) <= TEAM_PAL_LEN[palette]) {
     let c = TEAM_PAL[TEAM_PAL_START[palette] + hueId % max(1u, u32(u.aabbSize.w))];
     teamAB = vec3<f32>(c.y, c.z, c.x);
   } else if ((flags & 128u) != 0u && f32(hueId) != u.teamCfg.x) {

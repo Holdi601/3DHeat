@@ -681,7 +681,18 @@ fn vsHeat(@builtin(vertex_index) vid : u32) -> VsOut {
   // which one in dirCfg2.w) each takes its own colour, lightness and all, in z.
   var teamAB = vec3<f32>(0.0, 0.0, ${TEAM_LIGHTNESS});
   let palette = min(u32(max(0.0, u.dirCfg2.w)), TEAM_PAL_COUNT - 1u);
-  if ((flags & ${FLAG_TEAM_COLORS}u) != 0u && f32(hueId) != u.teamCfg.x && max(1u, u32(u.aabbSize.w)) <= TEAM_PAL_LEN[palette]) {
+  // A team's own place in the palette, plus one (render/colors.ts teamSlots): -1 is neutral, 0 by its place in the list.
+  var slot = 0.0;
+  if ((flags & ${FLAG_TEAM_COLORS}u) != 0u && (u.filterCfg.w & 0xffu) == 0u) {
+    let slotsAt = arrayLength(&teamSign) / 2u;
+    if (hueId < slotsAt) { slot = teamSign[slotsAt + hueId]; }
+  }
+  if (slot != 0.0) {
+    if (slot > 0.0) {
+      let c = TEAM_PAL[TEAM_PAL_START[palette] + min(u32(slot), TEAM_PAL_LEN[palette]) - 1u];
+      teamAB = vec3<f32>(c.y, c.z, c.x);
+    }
+  } else if ((flags & ${FLAG_TEAM_COLORS}u) != 0u && f32(hueId) != u.teamCfg.x && max(1u, u32(u.aabbSize.w)) <= TEAM_PAL_LEN[palette]) {
     let c = TEAM_PAL[TEAM_PAL_START[palette] + hueId % max(1u, u32(u.aabbSize.w))];
     teamAB = vec3<f32>(c.y, c.z, c.x);
   } else if ((flags & ${FLAG_TEAM_COLORS}u) != 0u && f32(hueId) != u.teamCfg.x) {

@@ -205,6 +205,9 @@ export function nearMissColumns(columns: readonly string[]): string[] {
   return columns.filter((c) => want.has(c));
 }
 
+/** Those of them that hold numbers, whatever a sample of rows without a near miss makes of its empty cells. */
+const NEAR_NUMBERS = /^(miss(Distance|Right|Up|Fwd|PassUp|Near)|(from|impact|close)[XYZ]|calibre)$/;
+
 /**
  * The influence rows' columns (`influence/rows.ts` INFLUENCE_COLUMNS), loaded whenever the file has them (it has `inflId`):
  * a converter's list may predate them, and nothing would ask for them otherwise.
@@ -744,6 +747,14 @@ export function autoMap(input: AutoMapInput): ColumnMapping {
     if (used.has(c) || mapping.extra.includes(c)) continue;
     mapping.extra.push(c);
     mapping.extraNumeric[c] = !!numeric[columns.indexOf(c)];
+  }
+  // What a near miss is read from (`docs/near-misses.md`), with the event column where the first rows are all positions:
+  // without its distance none is shown, however few the columns kept.
+  const near = nearMissColumns(columns);
+  for (const c of near.length ? [...near, ...columns.filter((n) => /^event$/i.test(n))] : near) {
+    if (used.has(c) || mapping.extra.includes(c)) continue;
+    mapping.extra.push(c);
+    mapping.extraNumeric[c] = NEAR_NUMBERS.test(c) || !!numeric[columns.indexOf(c)];
   }
   // What the figures' stance is read from (`docs/stances.md`), past the handful: a CS2 player who never crouches otherwise.
   for (const c of postureColumnsOf(columns)) {

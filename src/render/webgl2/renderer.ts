@@ -18,7 +18,7 @@ import { CURVE_LUT_SIZE } from '../../state/curve';
 import type { Bounds, Dataset } from '../../state/types';
 import { LUT_HEIGHT, LUT_WIDTH, teamPaletteIndex } from '../colors';
 import { GROUND_LINES } from '../quietGround';
-import { filterColumnData, packSignTables, signTableWidth } from '../filterTables';
+import { filterColumnData, packSignTables, secondTable, signTableWidth } from '../filterTables';
 import { FilterStaging, type StageOps } from '../filterStaging';
 import { halfToFloat } from '../half';
 import {
@@ -2417,7 +2417,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     // The group table and a category split's table, uploaded together: the
     // shader reads the groups in every split mode.
     if (this.teamSignTex) {
-      this.updateTeamSign(params.teamSign, params.splitMode === 1 || params.splitMode === 3 ? params.splitSign : null);
+      this.updateTeamSign(params.teamSign, secondTable(params));
     }
 
     // An idle frame recomposites the buffers it already has. They are our own

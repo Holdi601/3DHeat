@@ -236,7 +236,8 @@ try {
     return { resident: e.live.residentRows, heatRows: e.heatRows?.count ?? null, place: e.heatRows?.px?.[0] };
   });
   const tgt = await drawn();
-  report('map at target', tgt.resident === rows, `${tgt.resident} rows on the GPU of ${rows}`);
+  // Only the rows that add to the heat are drawn (`heatView`): the near misses.
+  report('map at target', tgt.heatRows === 120 && tgt.resident === tgt.heatRows, `${tgt.resident} rows on the GPU, ${tgt.heatRows} in the heat, ${rows} in the data`);
   const centre = async () => page.evaluate(() => {
     const e = globalThis.__3dheat_engine;
     const v = e.heatRows;

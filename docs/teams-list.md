@@ -23,7 +23,7 @@ A *group* is a team or side, for example Blue and Red ([Groups](sessions-persons
 | Part | Meaning |
 |---|---|
 | Checkbox (*Visible*) | Show or hide the group. |
-| Swatch | The group's colour: its [team heat](team-heat.md) colour in Team heat mode, its base colour in the other modes. |
+| Swatch | The group's colour: its [team heat](team-heat.md) colour in Team heat mode, its base colour in the other modes. Blue, red and other named sides have [their usual colour](team-heat.md#sides-have-their-usual-colour). |
 | Name | The group label (full label on hover). |
 | **+** / **-** (Difference mode) | Put the group on the positive or negative side of the [difference](difference.md); click the active button again to put it on neither side. |
 | `Np` (other modes) | The number of persons whose first row is in this group. |
@@ -56,7 +56,7 @@ The hint under it says how many matches were lined up and how many had their tea
 - In **Heat**, **Team heat** and **Lines**, the group's rows contribute nothing.
 - In **Difference**, a hidden group contributes nothing whichever side it is on, also with a split by another column (see [Difference](difference.md#for-developers)).
 - In the **figure overlay**, persons whose first row is in that group are not drawn.
-- In **Team heat**, the other groups keep their colours: hues are assigned from the total group count, not from what is visible, so two pictures stay comparable.
+- In **Team heat**, the other groups keep their colours: colours come from the whole list of teams, not from what is visible, so two pictures stay comparable.
 
 Changing visibility restarts the accumulation. On every new dataset, every group is visible again.
 

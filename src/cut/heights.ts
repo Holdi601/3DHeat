@@ -6,6 +6,7 @@
 
 import type { Dataset } from '../state/types';
 import { filterColumnData } from '../render/filterTables';
+import { rowShare } from '../data/rowPart';
 import { insideCut } from './draw';
 import { UNDER_COLUMN } from './under';
 import { rowDrawn, type DrawnRows } from '../render/pick';
@@ -23,6 +24,8 @@ export interface HeightCounts {
   counts: Float64Array;
   /** Rows counted. */
   total: number;
+  /** Some stand for others that are not on the page (`rowShare`): the counts are estimates. */
+  about?: boolean;
   /** Of them under the ground, where that was asked. */
   under?: number;
   /** Running sums: `sums[k]` is how many lie in the bins before `k`. */
@@ -87,13 +90,16 @@ export function* heightSteps(ds: Dataset, drawn: DrawnRows, unitsPerMetre: numbe
   let below = 0;
   const resolved = d.filters.map((f) => ({ f, data: filterColumnData(ds, f.column) }));
   const split = d.splitColumn ? filterColumnData(ds, d.splitColumn) : null;
+  const share = rowShare(ds);
   for (let i = d.rowLo; i < d.rowHi; i++) {
-    if (!rowDrawn(ds, i, d, resolved, split)) {
-      // Nothing.
-    } else if (!insideCut(within, ds.px[i], ds.py[i], ds.pz[i])) h.total++;
-    else {
-      addHeight(h, ds.py[i]);
-      if (under?.(ds.px[i], ds.py[i], ds.pz[i])) below++;
+    if (rowDrawn(ds, i, d, resolved, split)) {
+      const n = share ? share(i) : 1;
+      if (n > 1) h.about = true;
+      if (!insideCut(within, ds.px[i], ds.py[i], ds.pz[i])) h.total += n;
+      else {
+        addHeight(h, ds.py[i], n);
+        if (under?.(ds.px[i], ds.py[i], ds.pz[i])) below += n;
+      }
     }
     if ((i - d.rowLo) % STEP === STEP - 1) yield (i - d.rowLo) / Math.max(1, d.rowHi - d.rowLo);
   }

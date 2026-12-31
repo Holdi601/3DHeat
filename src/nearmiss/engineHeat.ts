@@ -1,6 +1,6 @@
 /**
- * What the engine draws for the near-miss heat (docs/near-misses.md), asked once a frame: the renderer's copy of
- * the rows (`place.ts` `heatView`), the weight column and the distance filter. Made again only when the dataset or
+ * What the engine draws for the near-miss heat (docs/near-misses.md), asked once a frame: the rows that add to it
+ * at their places, as a load of their own (`place.ts` `heatView`), the weight column and the distance filter. Made again only when the dataset or
  * a setting that changes the rows' places or weights changes; the distance slider is a filter (a uniform), so
  * dragging it costs no upload. Null while off, for data without near misses, or while they are being read.
  */
@@ -31,15 +31,13 @@ export function closerOf(s: Pick<NearMissState, 'closer'>, set: NearMissSet): nu
 
 export function nearMissHeat(d: Dataset | null, s: NearMissState = useNearMiss.getState()): NearMissHeat | null {
   if (!s.on || !d) return null;
-  // The rows must be the page's own (a load the app's core holds keeps them there).
-  if (d.px.length !== d.count) return null;
   const set = nearMissesSoon(d);
   if (!set || !set.misses.length) return null;
   // The hits beside them are worked out over the next frames: the misses alone until then.
   const spots = s.show !== 'misses' && s.place !== 'impact' ? hitSpotsSoon(d) : null;
   const o = { show: spots ? s.show : ('misses' as const), count: s.count, place: s.place, bystanders: s.bystanders };
   const key = `${o.show}|${o.count}|${o.place}|${o.bystanders}`;
-  if (!last || last.d !== d || last.key !== key || last.set !== set) last = { d, key, hv: heatView(d, set, o, last && last.d === d ? last.hv : null, spots), set };
+  if (!last || last.d !== d || last.key !== key || last.set !== set) last = { d, key, hv: heatView(d, set, o, spots), set };
   const hv = last.hv;
   const closer = closerOf(s, set);
   return {

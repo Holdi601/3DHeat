@@ -16,6 +16,7 @@ import { FLAG_PERSON, registerGpuTrackStore, TRACK_U32, TrackFigures, wholeHere,
 import { WAIT, type SliceJob } from '../../data/slices';
 import { matchIndexSteps } from '../../figures/match';
 import { teamHeatColor, teamMemberColor } from '../../render/colors';
+import { noteSides } from '../../data/sideColours';
 import { restoreTrackStringsSteps, type LeanBuilt } from './assemble';
 import { cameraTracksSteps } from '../../render/lookAids';
 import type { BigKey, LoadProgress, LoadRequest, LoadResponse, PieceAck } from './loadWorker';
@@ -148,6 +149,7 @@ function* leanStoreSteps(b: LeanBuilt, colour: LeanColour, figures = new TrackFi
   const trackData = b.trackData;
   const f32 = new Float32Array(trackData.buffer, trackData.byteOffset, trackData.length);
   figures.unplace();
+  noteSides(d);
   // The catalogue's name index, which naming the first kind would otherwise build at once.
   yield* matchIndexSteps();
   const kinds = d.attrs.filter((a) => a.kind === 'category' && /^(kind|type|class|category)$/i.test(a.name.trim()));
@@ -178,7 +180,7 @@ function* leanStoreSteps(b: LeanBuilt, colour: LeanColour, figures = new TrackFi
   for (let i = 0; i < M; i++) {
     if ((i & 4095) === 4095) yield;
     const team = b.markers.team[i];
-    const [r, g, bl] = team === 0xffff ? [1, 1, 1] : colour === 'group' ? teamHeatColor(b.markers.group[i], G) : teamMemberColor(team, 0, 1);
+    const [r, g, bl] = team === 0xffff ? [1, 1, 1] : colour === 'group' ? teamHeatColor(b.markers.group[i], G) : teamMemberColor(team, 0, 1, b.dataset.teamLabels);
     const c = (x: number) => Math.round(Math.max(0, Math.min(1, x)) * 255);
     mc[i] = (c(r) | (c(g) << 8) | (c(bl) << 16) | (255 << 24)) >>> 0;
   }

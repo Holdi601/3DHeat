@@ -1,3 +1,4 @@
+import { gather, partOf } from '../data/rowPart';
 import type { Dataset } from '../state/types';
 import type { HeatSettings } from '../state/store';
 import { useInspectStore } from '../state/inspectStore';
@@ -27,6 +28,8 @@ const YIELD_ROWS = 1 << 16;
 /** What the controller needs from the engine. */
 export interface DirectionHost {
   dataset(): Dataset | null;
+  /** The rows the renderer holds: the dataset, or a part of it (`data/rowPart.ts`), each with its own row's bearing. */
+  rows(): Dataset | null;
   /** The rows the heat drew last frame, by the shaders' rules. */
   drawn(): DrawnRows | null;
   heat(): HeatSettings;
@@ -48,7 +51,7 @@ export class DirectionController {
   generation = 0;
   private key = '';
   private job = 0;
-  private applied: { renderer: Renderer; data: DirectionData | null } | null = null;
+  private applied: { renderer: Renderer; data: DirectionData | null; rows: Dataset | null } | null = null;
   private wedgeKey = '';
   private wedge = { half: Math.PI, soft: 0, norm: 1, centroid: 0 };
   private scan = 0;
@@ -86,11 +89,23 @@ export class DirectionController {
       const job = ++this.job;
       if (want) void this.compute(ds!, h.dirSource, h.dirSourceBy, job);
     }
-    if (!this.applied || this.applied.renderer !== renderer || this.applied.data !== this.data) {
+    const rows = this.host.rows();
+    if (!this.applied || this.applied.renderer !== renderer || this.applied.data !== this.data || this.applied.rows !== rows) {
+      const data = this.held();
       // What they were made from, so a native core load can make them over every row.
-      renderer.setDirections?.(this.data ? this.data.angles : null, this.data ? { source: this.data.source, by: this.dataBy } : undefined);
-      this.applied = { renderer, data: this.data };
+      renderer.setDirections?.(data ? data.angles : null, data ? { source: data.source, by: this.dataBy } : undefined);
+      this.applied = { renderer, data: this.data, rows };
     }
+  }
+
+  private part: { rows: Dataset; of: DirectionData; data: DirectionData } | null = null;
+  /** The bearings of the rows the renderer holds; who else a row names is said of whole loads only. */
+  private held(): DirectionData | null {
+    const rows = this.host.rows();
+    const p = partOf(rows);
+    if (!this.data || !p) return this.data;
+    if (this.part?.rows !== rows || this.part!.of !== this.data) this.part = { rows: rows!, of: this.data, data: { ...this.data, angles: gather(this.data.angles, p.rows), links: null } };
+    return this.part!.data;
   }
 
   private async compute(ds: Dataset, source: DirSource, by: Record<string, DirSource>, job: number): Promise<void> {
@@ -179,7 +194,7 @@ export class DirectionController {
       if (!pick) this.clearSpot();
       return;
     }
-    const ds = this.host.dataset();
+    const ds = this.host.rows();
     const drawn = this.host.drawn();
     if (!ds || !this.data || !drawn || !this.host.heat().dirOnClick) return;
     const h = this.host.heat();
@@ -197,7 +212,7 @@ export class DirectionController {
   }
 
   private async volume(id: string): Promise<void> {
-    const ds = this.host.dataset();
+    const ds = this.host.rows();
     const drawn = this.host.drawn();
     if (!ds || !this.data || !drawn) return;
     const vols = useVolumeStore.getState().volumes;
@@ -213,7 +228,7 @@ export class DirectionController {
     inside: (i: number) => boolean,
     where: { id: number; point: { x: number; y: number; z: number } | null; radius: number; volume?: string },
   ): Promise<void> {
-    const data = this.data!;
+    const data = this.held()!;
     const scan = ++this.scan;
     const resolved = drawn.filters.map((f) => ({ f, data: filterColumnData(ds, f.column) }));
     const split = drawn.splitColumn ? filterColumnData(ds, drawn.splitColumn) : null;

@@ -4,7 +4,7 @@
  * group, and the rows' rules apply to each channel as to each row of that
  * group - hidden groups weigh 0, the difference signs them (+1 / -1, times
  * each side's scale), team colours carry the group's Oklab a, b and L as the
- * splat does (render/colors.ts `teamHeatLab`).
+ * splat does (render/colors.ts `teamFieldLab`).
  *
  * A channel's group is the dataset's group of the same label; with tiles alone
  * (no rows loaded) the channel's place in the list is its group id.
@@ -16,7 +16,8 @@
  */
 
 import type { SplitRule } from '../../state/types';
-import { TEAM_LIGHTNESS, teamHeatLab } from '../colors';
+import { TEAM_LIGHTNESS, teamFieldLab } from '../colors';
+import { noteSideNames } from '../../data/sideColours';
 import type { ChannelWeights } from './tileFormat';
 
 export interface ChannelRules {
@@ -137,6 +138,9 @@ export function tileChannelWeights(r: ChannelRules): ChannelWeights | null {
   const components = r.teamColors ? 4 : 1;
   const named = r.other ? n - 1 : n;
   const count = r.groups ? r.groups.length : named;
+  // Tiles alone: the channels are the teams, but for the last one of a pyramid with an other channel.
+  const groups = r.groups ?? r.names;
+  if (r.teamColors && !r.groups) noteSideNames(r.names);
   const w = new Float32Array(n * components);
   let plain = !r.teamColors;
   for (let c = 0; c < n; c++) {
@@ -155,7 +159,7 @@ export function tileChannelWeights(r: ChannelRules): ChannelWeights | null {
       w[c] = sign;
       continue;
     }
-    const [L, a, b] = id < 0 ? OTHER_LAB : teamHeatLab(id, count);
+    const [L, a, b] = id < 0 ? OTHER_LAB : teamFieldLab(id, groups, count);
     w.set([sign, sign * a, sign * b, sign * L], c * 4);
   }
   if (plain) return null;

@@ -36,7 +36,9 @@ counts once too, however many rows the game writes for it. It stands where the t
 the place written on the hit (`attackerX..`, `fromX..`), else the shooter's nearest sample within 5 seconds. A hit
 whose place is not known is left out.
 
-Only the heat's copy of the rows moves when you pick a place: the replay, the tracks and every analysis keep theirs. A load the desktop app's core holds (too big for the page) shows no near-miss heat yet.
+Only the heat's copy of the rows moves when you pick a place: the replay, the tracks and every analysis keep theirs. It works for every load,
+also one the desktop app's core holds because it is too big for the page: the same near misses, counts and picture as a small one.
+It is drawn as Heat, Team heat or Difference, not as line heat, not in the Match tab and not over ready-made heat tiles.
 
 ## On the unit heat map
 
