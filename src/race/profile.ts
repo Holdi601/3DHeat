@@ -382,9 +382,10 @@ export function compareProfiles(a: CarProfile, b: CarProfile, na: string, nb: st
       text: t('race.cars.push', { pushes: names[w], other: names[1 - w] }),
     });
   }
-  // How to drive each, from where its strength is.
-  const gripWin = finite(a.grip) && finite(b.grip) ? (a.grip > b.grip ? 0 : 1) : -1;
-  const pullWin = pulls.length ? (a.pull[pulls[0]] > b.pull[pulls[0]] ? 0 : 1) : -1;
+  // How to drive each, from where its strength is - a difference as clear as the ones said above, not a hair's breadth.
+  const ahead = (x: number, y: number, clear: number) => (finite(x) && finite(y) && Math.abs(x / y - 1) >= clear ? better(x, y) : -1);
+  const gripWin = ahead(a.grip, b.grip, 0.04);
+  const pullWin = pulls.length ? ahead(a.pull[pulls[0]], b.pull[pulls[0]], 0.05) : -1;
   if (gripWin >= 0 && pullWin >= 0 && gripWin !== pullWin) {
     driving.unshift(t('race.cars.driveLines', { grippy: names[gripWin], strong: names[pullWin] }));
   }
