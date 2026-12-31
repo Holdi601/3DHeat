@@ -303,7 +303,7 @@ const NOTE = on((picture, o, c) => {
 });
 
 const FILTER = whole<FilterDef>({ id: F, field: 'data', op: F, values: 'names', lo: F, hi: F, text: 'data', n: F, unit: F, expr: EXPR, slicer: F });
-const MEASURE = whole<MeasureDef>({ id: F, name: T, agg: F, field: 'data', p: F, where: EXPR, num: F, den: F, expr: EXPR, format: F, ci: F });
+const MEASURE = whole<MeasureDef>({ id: F, name: T, agg: F, field: 'data', p: F, where: EXPR, of: EXPR, num: F, den: F, expr: EXPR, format: F, ci: F });
 const VALUE = { by: (v, c, at) => ('m' in (v as object) ? outBy({ fields: { m: F } }, v, c, at) : outBy(whole<Record<'agg' | 'field' | 'p' | 'where' | 'name' | 'ci', unknown>>({ agg: F, field: 'data', p: F, where: EXPR, name: T, ci: F }), v, c, at)) } satisfies Rule;
 const DASHBOARD = rec<Dashboard>({
   id: F, private: F, name: T, theme: F, link: F, source: 'data', workspace: F, at: F,

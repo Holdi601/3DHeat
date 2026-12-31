@@ -4,13 +4,14 @@ import type { Dataset } from '../state/types';
 import { storeOf } from './columns';
 import { catalogOf, type Catalog } from './fields';
 import { finishTile, type TileData } from './finish';
-import { makeDashboard, makeTile, parseBundle, reid, type Dashboard, type FilterDef, type Tile, type TileKind } from './model';
+import { makeDashboard, makeTile, parseBundle, parseMeasure, reid, type Dashboard, type FilterDef, type Tile, type TileKind } from './model';
 import { drillDown, drillFilters, drillTargets, drillUp, expandDown, planTile, throughFilters, tileClauses, toggleSelection, type Interaction, type Selection, NO_LINK } from './plan';
 import { Engine, mergePartials, popcount, runAll, type Merged, type QuerySpec } from './query';
 import { queryColumns } from './columns';
 import { bindRow } from '../versus/expr';
 import { wilson } from './ci';
 import { csvRows } from './export';
+import { threats } from '../vehicle/mass/dashSource';
 
 /** Synthetic rows: 4 teams of 3, three matches, an event, a weapon, a speed, a won flag. */
 function data(rows = 24_000): Dataset {
@@ -486,6 +487,26 @@ describe('rate intervals on tiles', () => {
     const four = kpi(finishTile(r.cat, t, plan, results, 4));
     expect(four.ci!.n).toBe(one.ci!.n / 4);
     expect(four.ci!.hi - four.ci!.lo).toBeGreaterThan(one.ci!.hi - one.ci!.lo);
+  });
+  it('the starters\' rates count over the rows whose file says it: an unknown result is not a no', () => {
+    const none = generateSynthetic({ ...DEFAULT_SYNTH, rows: 1000, teams: 2, playersPerTeam: 2, seed: 5 });
+    // Of ten hits: four with no result, two that went through, four that did not.
+    const through = Float32Array.from({ length: none.count }, (_, i) => (i % 10 < 4 ? NaN : i % 10 < 6 ? 1 : 0));
+    none.attrs.push({ name: 'penetrated', kind: 'number', data: through, min: 0, max: 1 });
+    const pen = threats().dashboard.measures!.find((m) => m.id === 'vh-pen')!;
+    const q = rig({ measures: [pen] }, none);
+    const card = () => kpi(run(q, tile(q, 'kpi', { values: [{ m: 'vh-pen' }], opts: { compare: 'none', spark: false } })).data);
+    const known = through.filter((v) => !Number.isNaN(v)).length;
+    expect(card().value).toBeCloseTo(through.filter((v) => v === 1).length / known, 9);
+    expect(card().ci!.n).toBe(known);
+    // Recordings that hold no result at all have no rate.
+    through.fill(NaN);
+    const empty = rig({ measures: [pen] }, { ...none, id: 'none' });
+    expect(kpi(run(empty, tile(empty, 'kpi', { values: [{ m: 'vh-pen' }], opts: { compare: 'none', spark: false } })).data).value).toBeNaN();
+    // A dashboard made from the starter before: its rate takes the condition on, another one's does not.
+    expect(parseMeasure({ ...pen, of: undefined })!.of).toBe('penetrated >= 0');
+    expect(parseMeasure({ ...pen, of: undefined, where: 'penetrated == 0' })!.of).toBeUndefined();
+    expect(parseMeasure({ ...pen, id: 'm1' })!.of).toBe('penetrated >= 0');
   });
   it('the interval is kept in the file, clamped', () => {
     const b = makeDashboard('CI');

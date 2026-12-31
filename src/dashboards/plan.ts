@@ -357,8 +357,11 @@ export function compileMeasure(cat: Catalog, dash: Dashboard, m: MeasureDef, set
     }
     case 'rate': {
       if (!own) return fail('dash.err.rateWhere');
-      const i = set.add({ k: 'count', where });
-      const all = set.add(outer ? { k: 'count', where: outer } : { k: 'count' });
+      const among = m.of?.trim() ? bindExpr(cat, m.of) : null;
+      if (m.of?.trim() && !among) return fail('dash.err.where');
+      const over = and(outer, among);
+      const i = set.add({ k: 'count', where: and(over, own) });
+      const all = set.add(over ? { k: 'count', where: over } : { k: 'count' });
       const out: MeasureOut = { name, format: m.format ?? 'pct', additive: false, value: (r, c) => (r.accs[all][c] > 0 ? r.accs[i][c] / r.accs[all][c] : NaN) };
       if (m.ci) {
         const method = m.ci.method;

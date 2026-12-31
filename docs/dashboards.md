@@ -88,7 +88,7 @@ Each chosen by the data's job, drawn by the shared chart module and the same rul
 | **Median**, **Percentile** | Of a numeric field, read from fine bins over its range: exact to a bin's width. |
 | **Share** | The mark's rows over all the tile's rows. |
 | **Per minute** | Rows a minute of the time shown: of the matches and the stretch of time the filters leave. A mark that is a match, or a stretch along a time axis, is counted over its own minutes. |
-| **Rate** | Rows where a condition holds (**Only rows where**) over all rows: a kill rate, a hit share. |
+| **Rate** | Rows where a condition holds (**Only rows where**) over all rows: a kill rate, a hit share. The starters' rates over hits stand over the hits whose file says the answer; changing the condition makes it a rate over all rows. |
 | **Ratio** | One saved measure over another. |
 | **Calculated** | An expression in the [Compare language](compare-groups.md): arithmetic over the dashboard's measures by name in backquotes (`` `Kills` / `Deaths` ``) and Compare aggregates - `count()`, `countIf(event == "kill")`, `sum(x)`, `avg(x)`, `median(x)`, `percentile(x, 90)`, `min(x)`, `max(x)`, `distinct(x)`, `players()`, `matches()`, `kills()`, `deaths()`, `winRate()`, `perMinute(v)`, `ofAll(v)` - with `where` for a condition over all of them. |
 

@@ -592,7 +592,7 @@ function MeasuresEditor({ dash, cat }: { dash: Dashboard; cat: Catalog | null })
             {m.agg === 'calc' ? (
               <input type="text" aria-label={t('dash.m.expr')} title={t('dash.m.exprTip')} placeholder="kills() / max(deaths(), 1)" value={m.expr ?? ''} onChange={(e) => put({ ...m, expr: e.target.value })} />
             ) : (
-              m.agg !== 'ratio' && <input type="text" aria-label={t('dash.slot.where')} title={t('dash.slot.whereTip')} placeholder={t('dash.slot.wherePh')} value={m.where ?? ''} onChange={(e) => put({ ...m, where: e.target.value || undefined })} />
+              m.agg !== 'ratio' && <input type="text" aria-label={t('dash.slot.where')} title={t('dash.slot.whereTip')} placeholder={t('dash.slot.wherePh')} value={m.where ?? ''} onChange={(e) => put({ ...m, where: e.target.value || undefined, of: undefined })} />
             )}
             {m.agg === 'rate' && <CiEditor ci={m.ci} onChange={(ci) => put({ ...m, ci })} />}
           </div>
