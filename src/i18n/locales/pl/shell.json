@@ -300,7 +300,7 @@
   "shell.key.followZoom": "Bliżej lub dalej od śledzonej jednostki",
   "shell.when.following": "(gdy śledzisz jednostkę)",
   "shell.hint.map": "<kbd>Ctrl</kbd><kbd>K</kbd> komendy · <kbd>?</kbd> klawisze · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> lub przeciągnij, aby przesunąć mapę, prawy przycisk myszy, aby obrócić, kółko myszy, aby przybliżyć, <kbd>Ctrl</kbd>+kółko myszy, aby odciąć przednią część",
-  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> komendy · <kbd>F1</kbd> klawisze · <kbd>Shift</kbd><kbd>F1</kbd> pomoc · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> lot, przeciągnij, aby rozglądać się, kółko myszy, aby przybliżyć, <kbd>Shift</kbd>+kółko myszy dla prędkości",
+  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> komendy · <kbd>F1</kbd> klawisze · <kbd>Shift</kbd><kbd>F1</kbd> pomoc · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> lot, przeciągnij, aby rozglądać się, kółko myszy, aby przybliżyć, <kbd>Ctrl</kbd>+kółko myszy dla prędkości",
   "shell.scope.marks": "Rysowanie i oznaczanie",
   "shell.key.markDrawShapes": "Rysuj; ponownie: zakreślacz, koło, linia, strzałka",
   "shell.key.markPinTool": "Przypnij z notatką",

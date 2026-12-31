@@ -300,7 +300,7 @@
   "shell.key.followZoom": "Наблизитися або віддалитися від одиниці стеження",
   "shell.when.following": "(під час стеження за одиницею)",
   "shell.hint.map": "<kbd>Ctrl</kbd><kbd>K</kbd> команди · <kbd>?</kbd> клавіші · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> або перетягування для руху карти, правий клік для повороту, колесо для масштабу, <kbd>Ctrl</kbd>+колесо для обрізання переднього плану",
-  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> команди · <kbd>F1</kbd> клавіші · <kbd>Shift</kbd><kbd>F1</kbd> довідка · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> політ, перетягування для огляду, колесо для масштабу, <kbd>Shift</kbd>+колесо для швидкості",
+  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> команди · <kbd>F1</kbd> клавіші · <kbd>Shift</kbd><kbd>F1</kbd> довідка · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> політ, перетягування для огляду, колесо для масштабу, <kbd>Ctrl</kbd>+колесо для швидкості",
   "shell.scope.marks": "Малювання та позначки",
   "shell.key.markDrawShapes": "Малювати; ще раз: маркер, коло, лінія, стрілка",
   "shell.key.markPinTool": "Прикріпити нотатку",

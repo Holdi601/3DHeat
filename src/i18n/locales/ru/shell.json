@@ -300,7 +300,7 @@
   "shell.key.followZoom": "Приблизить или отдалить камеру к отслеживаемой единице",
   "shell.when.following": "(при отслеживании единицы)",
   "shell.hint.map": "<kbd>Ctrl</kbd><kbd>K</kbd> команды · <kbd>?</kbd> клавиши · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> или перетаскивание для движения карты, правая кнопка мыши для поворота, колесо для масштаба, <kbd>Ctrl</kbd>+колесо чтобы убрать передний план",
-  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> команды · <kbd>F1</kbd> клавиши · <kbd>Shift</kbd><kbd>F1</kbd> справка · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> полёт, перетаскивание для обзора, колесо для масштаба, <kbd>Shift</kbd>+колесо для скорости",
+  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> команды · <kbd>F1</kbd> клавиши · <kbd>Shift</kbd><kbd>F1</kbd> справка · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> полёт, перетаскивание для обзора, колесо для масштаба, <kbd>Ctrl</kbd>+колесо для скорости",
   "shell.scope.marks": "Рисование и пометки",
   "shell.key.markDrawShapes": "Рисовать; ещё раз: маркер, круг, линия, стрелка",
   "shell.key.markPinTool": "Закрепить с заметкой",

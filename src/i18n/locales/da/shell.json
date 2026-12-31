@@ -300,7 +300,7 @@
   "shell.key.followZoom": "Tættere på eller længere fra den enhed, du følger",
   "shell.when.following": "(mens du følger en enhed)",
   "shell.hint.map": "<kbd>Ctrl</kbd><kbd>K</kbd> kommandoer · <kbd>?</kbd> taster · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> eller træk for at flytte kortet, højre-træk for at dreje, hjul for at zoome, <kbd>Ctrl</kbd>+hjul for at skære fronten væk",
-  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> kommandoer · <kbd>F1</kbd> taster · <kbd>Shift</kbd><kbd>F1</kbd> hjælp · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> flyv, træk for at kigge, hjul for at zoome, <kbd>Shift</kbd>+hjul for fart",
+  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> kommandoer · <kbd>F1</kbd> taster · <kbd>Shift</kbd><kbd>F1</kbd> hjælp · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> flyv, træk for at kigge, hjul for at zoome, <kbd>Ctrl</kbd>+hjul for fart",
   "shell.scope.marks": "Drawing and marking",
   "shell.key.markDrawShapes": "Draw; again: highlighter, circle, line, arrow",
   "shell.key.markPinTool": "Pin with a note",

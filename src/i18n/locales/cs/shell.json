@@ -300,7 +300,7 @@
   "shell.key.followZoom": "Blíž nebo dál od sledované jednotky",
   "shell.when.following": "(při sledování jednotky)",
   "shell.hint.map": "<kbd>Ctrl</kbd><kbd>K</kbd> příkazy · <kbd>?</kbd> klávesy · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> nebo tažením posunout mapu, pravé tlačítko pro otáčení, kolečko pro přiblížení, <kbd>Ctrl</kbd>+kolečko pro oříznutí popředí",
-  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> příkazy · <kbd>F1</kbd> klávesy · <kbd>Shift</kbd><kbd>F1</kbd> nápověda · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> let, tažením rozhlížení, kolečko pro přiblížení, <kbd>Shift</kbd>+kolečko pro rychlost",
+  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> příkazy · <kbd>F1</kbd> klávesy · <kbd>Shift</kbd><kbd>F1</kbd> nápověda · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> let, tažením rozhlížení, kolečko pro přiblížení, <kbd>Ctrl</kbd>+kolečko pro rychlost",
   "shell.scope.marks": "Kreslení a značky",
   "shell.key.markDrawShapes": "Kreslit; znovu: zvýrazňovač, kruh, čára, šipka",
   "shell.key.markPinTool": "Připnout poznámku",

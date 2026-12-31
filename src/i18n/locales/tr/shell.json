@@ -300,7 +300,7 @@
   "shell.key.followZoom": "Takip ettiğin birime yaklaş veya uzaklaş",
   "shell.when.following": "(birimi takip ederken)",
   "shell.hint.map": "<kbd>Ctrl</kbd><kbd>K</kbd> komutlar · <kbd>?</kbd> tuşlar · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> veya sürükleyerek haritayı hareket ettir, sağ tıkla sürükleyerek döndür, tekerlekle yakınlaş, <kbd>Ctrl</kbd>+tekerlek ön tarafı kes",
-  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> komutlar · <kbd>F1</kbd> tuşlar · <kbd>Shift</kbd><kbd>F1</kbd> yardım · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> uç, sürükleyerek bak, tekerlekle yakınlaş, hız için <kbd>Shift</kbd>+tekerlek",
+  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> komutlar · <kbd>F1</kbd> tuşlar · <kbd>Shift</kbd><kbd>F1</kbd> yardım · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> uç, sürükleyerek bak, tekerlekle yakınlaş, hız için <kbd>Ctrl</kbd>+tekerlek",
   "shell.scope.marks": "Çizim ve işaretleme",
   "shell.key.markDrawShapes": "Çiz; tekrar: işaretçi, daire, çizgi, ok",
   "shell.key.markPinTool": "Notla sabitle",

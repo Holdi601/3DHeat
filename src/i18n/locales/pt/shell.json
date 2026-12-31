@@ -300,7 +300,7 @@
   "shell.key.followZoom": "Mais perto ou mais longe da unidade que segues",
   "shell.when.following": "(enquanto segues uma unidade)",
   "shell.hint.map": "<kbd>Ctrl</kbd><kbd>K</kbd> comandos · <kbd>?</kbd> teclas · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou arrasta para mover o mapa, arrasta com o botão direito para girar, roda do rato para zoom, <kbd>Ctrl</kbd>+roda para cortar a frente",
-  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> comandos · <kbd>F1</kbd> teclas · <kbd>Shift</kbd><kbd>F1</kbd> ajuda · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> voar, arrasta para olhar, roda do rato para zoom, <kbd>Shift</kbd>+roda para velocidade",
+  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> comandos · <kbd>F1</kbd> teclas · <kbd>Shift</kbd><kbd>F1</kbd> ajuda · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> voar, arrasta para olhar, roda do rato para zoom, <kbd>Ctrl</kbd>+roda para velocidade",
   "shell.scope.marks": "Desenhar e marcar",
   "shell.key.markDrawShapes": "Desenhar; de novo: marcador, círculo, linha, seta",
   "shell.key.markPinTool": "Fixar com uma nota",

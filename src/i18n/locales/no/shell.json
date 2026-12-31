@@ -341,7 +341,7 @@
   "shell.key.followZoom": "Closer to or further from the unit you follow",
   "shell.when.following": "(while following a unit)",
   "shell.hint.map": "<kbd>Ctrl</kbd><kbd>K</kbd> commands · <kbd>?</kbd> keys · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or drag to move the map, right-drag to turn, wheel to zoom, <kbd>Ctrl</kbd>+wheel to cut away the front",
-  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> commands · <kbd>F1</kbd> keys · <kbd>Shift</kbd><kbd>F1</kbd> help · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly, drag to look, wheel to zoom, <kbd>Shift</kbd>+wheel for speed",
+  "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> commands · <kbd>F1</kbd> keys · <kbd>Shift</kbd><kbd>F1</kbd> help · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly, drag to look, wheel to zoom, <kbd>Ctrl</kbd>+wheel for speed",
   "shell.when.docksFigures": "in the figure replay, new layout",
   "shell.when.docksNoText": "new layout, with no text marked",
   "shell.when.docks": "(in the new layout)",
