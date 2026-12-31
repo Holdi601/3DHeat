@@ -610,5 +610,7 @@
   "replay.aboard.seat.pilot": "pilot",
   "replay.aboard.seat.gunner": "gunner",
   "replay.aboard.seat.commander": "commander",
-  "replay.aboard.seat.passenger": "passenger"
+  "replay.aboard.seat.passenger": "passenger",
+  "replay.field.influences": "What acts on it",
+  "replay.short.influences": "Now"
 }

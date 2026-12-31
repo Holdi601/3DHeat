@@ -554,10 +554,13 @@ export function ReplayOverlay() {
       const ctx = ctxOf(unit, tr.person, tr);
       const head: string[] = [];
       const nums: string[] = [];
+      let signs = '';
       for (const f of ruleFields(dataset, base, r.labelFields, unitCategory(dataset, unit))) {
         const v = fieldText(ctx, f, team);
         if (!v) continue;
-        if (isNumeric(f)) nums.push(`${fieldShort(f)} ${v}`);
+        // What acts on the unit now: a line of its own under the rest.
+        if (f === 'influences') signs = v;
+        else if (isNumeric(f)) nums.push(`${fieldShort(f)} ${v}`);
         else head.push(v);
       }
       if (!head.length) head.push(unit.name);
@@ -566,6 +569,7 @@ export function ReplayOverlay() {
       if (planes !== null) head.push(t('replay.planes', { n: planes }));
       const lines = [head.join(' · ')];
       if (nums.length) lines.push(nums.join(' · '));
+      if (signs) lines.push(signs);
       // Sized from the text rather than measured: a layout read per label per frame costs more than it buys.
       let longest = 0;
       for (const l of lines) longest = Math.max(longest, l.length);
@@ -910,7 +914,7 @@ export function labelClass(
 
 /** Every character a unit label may show: the units' names, the numbers and their units, the separators. */
 export function labelChars(units: readonly { name: string }[]): string {
-  let s = '0123456789 .,:;-+−·/%°\'"()[]#';
+  let s = '0123456789 .,:;-+−·/%°\'"()[]#▲▼◆●';
   for (let c = 0x41; c <= 0x5a; c++) s += String.fromCharCode(c, c + 32);
   const seen = new Set(s);
   for (const u of units) for (const ch of u.name) if (!seen.has(ch)) {

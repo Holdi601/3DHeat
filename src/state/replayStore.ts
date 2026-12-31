@@ -18,11 +18,13 @@ import type { UnitPrefs } from '../units/units';
  * chooses: height and airspeed where things fly, ground speed for what drives,
  * ground speed and heading for ships.
  */
-export const DEFAULT_LABEL_FIELDS = ['name', 'vehicle', 'alt', 'tas'];
+export const DEFAULT_LABEL_FIELDS = ['name', 'vehicle', 'alt', 'tas', 'influences'];
 /** Data in a map's own units (a shooter's players): no real speed or height to show. */
-export const DEFAULT_LABEL_FIELDS_GROUND = ['name', 'vehicle'];
-export const DEFAULT_LABEL_FIELDS_LAND = ['name', 'vehicle', 'gs'];
-export const DEFAULT_LABEL_FIELDS_SEA = ['name', 'vehicle', 'gs', 'heading'];
+export const DEFAULT_LABEL_FIELDS_GROUND = ['name', 'vehicle', 'influences'];
+export const DEFAULT_LABEL_FIELDS_LAND = ['name', 'vehicle', 'gs', 'influences'];
+export const DEFAULT_LABEL_FIELDS_SEA = ['name', 'vehicle', 'gs', 'heading', 'influences'];
+/** The shared default before the influences' signs joined it (2026-12-31): a list saved equal to it was never a choice either. */
+const OLD_LABEL_FIELDS = ['name', 'vehicle', 'alt', 'tas'];
 /** What the selected unit's card shows. */
 export const DEFAULT_CARD_FIELDS = ['vehicle', 'team', 'range', 'bearing', 'aspect', 'alt', 'agl', 'tas', 'ias', 'mach', 'gs', 'vs', 'heading', 'pitch', 'roll', 'aoa', 'g', 'turnRate', 'energy', 'throttle', 'rpm', 'fuel', 'health'];
 /** A ground unit's card as it opens (`ui/replay/kindFields.ts`): who, how it moves, where its turret and gun point, what it fired and what struck it. */
@@ -305,7 +307,8 @@ const scopeOf = (v: unknown, d: Scope): Scope => (SCOPES.includes(v as Scope) ? 
 
 /** The one default every kind of object used to share; a saved list equal to it was never a choice, so the kind's own default replaces it. */
 function isOldDefault(a: string[]): boolean {
-  return a.length === DEFAULT_LABEL_FIELDS.length && a.every((x, i) => x === DEFAULT_LABEL_FIELDS[i]);
+  const same = (b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+  return same(DEFAULT_LABEL_FIELDS) || same(OLD_LABEL_FIELDS);
 }
 
 /** Saved label rules, each checked; what is missing or wrong is the default. */

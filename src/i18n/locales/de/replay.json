@@ -624,5 +624,7 @@
   "replay.aboard.seat.pilot": "Pilot",
   "replay.aboard.seat.gunner": "Schütze",
   "replay.aboard.seat.commander": "Kommandant",
-  "replay.aboard.seat.passenger": "Mitfahrer"
+  "replay.aboard.seat.passenger": "Mitfahrer",
+  "replay.field.influences": "Was gerade wirkt",
+  "replay.short.influences": "Jetzt"
 }

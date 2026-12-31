@@ -8,6 +8,8 @@ import '../../influence/rows';
 import { influenceStatus } from '../../influence/sideFile';
 import '../../influence/cs2States';
 import '../../influence/stateColumns';
+import { withLevelNow } from '../../influence/figureSigns';
+import { rowAtTime } from '../replay/kindFields';
 import './influence.css';
 
 /** Seconds between two asks once every adapter has answered: a catalogue arriving later still shows. */
@@ -127,7 +129,8 @@ export function UnitInfluences({ dataset, person, session, now }: { dataset: Dat
   useLang();
   const set = useInfluences(dataset);
   if (!set.spans.length || person < 0) return null;
-  const on = unitInfluencesAt(set, person, session, now);
+  // A strength that changes from moment to moment (`levelColumn`): its value on the unit's row now.
+  const on = dataset ? withLevelNow(dataset, unitInfluencesAt(set, person, session, now), rowAtTime(dataset, person, now)) : [];
   if (!on.length) return null;
   const own = on.filter((s) => s.on === 'own');
   const incoming = on.filter((s) => s.on === 'incoming');
