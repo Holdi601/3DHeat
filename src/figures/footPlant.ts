@@ -223,6 +223,60 @@ export function planted(own: Clip, way: number, step = 1): Clip | null {
   return slides(out, way) > HOPELESS ? null : out;
 }
 
+/** Keys of a stride halfway between two. */
+const HALF_KEYS = 33;
+
+/**
+ * The cycle halfway between two of the same set, for one who goes a way or a speed between theirs. Mixed as they are
+ * played, one foot is still down where the other's has left, and slides: so the mixture is a cycle of its own, and
+ * `planted` puts its feet on the ground like any other's. `ways`: the two ways, radians. Null: they do not go together.
+ */
+export function halfway(a: Clip, b: Clip, ways: readonly [number, number]): Clip | null {
+  const [va, vb] = [a.facts?.speed, b.facts?.speed];
+  if (!va || !vb || a.keys < 3 || b.keys < 3) return null;
+  const from = a.joints.map((x) => b.joints.indexOf(x));
+  const width = a.joints.length * KEY_FLOATS;
+  const data = new Float32Array(HALF_KEYS * width);
+  const [A, B] = [new Float64Array(KEY_FLOATS), new Float64Array(KEY_FLOATS)];
+  for (let k = 0; k < HALF_KEYS; k++) {
+    // The last key is the first again.
+    const at = (k % (HALF_KEYS - 1)) / (HALF_KEYS - 1);
+    for (let j = 0; j < from.length; j++) {
+      const to = k * width + j * KEY_FLOATS;
+      keyAt(a, j, at, A);
+      if (from[j] < 0) B.set(A);
+      else keyAt(b, from[j], at, B);
+      const s = A[0] * B[0] + A[1] * B[1] + A[2] * B[2] + A[3] * B[3] < 0 ? -1 : 1;
+      let l = 0;
+      for (let m = 0; m < 4; m++) l += (data[to + m] = A[m] + s * B[m]) ** 2;
+      l = Math.sqrt(l) || 1;
+      for (let m = 0; m < 4; m++) data[to + m] /= l;
+      for (let m = 4; m < KEY_FLOATS; m++) data[to + m] = (A[m] + B[m]) / 2;
+    }
+  }
+  const seconds = (a.seconds + b.seconds) / 2;
+  const [la, lb] = [va * a.seconds, vb * b.seconds];
+  const step = Math.hypot(la * Math.cos(ways[0]) + lb * Math.cos(ways[1]), la * Math.sin(ways[0]) + lb * Math.sin(ways[1])) / 2;
+  return { ...a, name: `${a.name}+${b.name}`, seconds, keys: HALF_KEYS, data, facts: { ...a.facts!, speed: step / seconds } };
+}
+
+/** A joint's key at a share of the clip, into `out`. */
+function keyAt(c: Clip, j: number, at: number, out: Float64Array): void {
+  const x = at * (c.keys - 1);
+  const i = Math.min(c.keys - 2, Math.floor(x));
+  const f = x - i;
+  const row = c.joints.length * KEY_FLOATS;
+  const p = i * row + j * KEY_FLOATS;
+  const q = p + row;
+  const D = c.data;
+  const s = D[p] * D[q] + D[p + 1] * D[q + 1] + D[p + 2] * D[q + 2] + D[p + 3] * D[q + 3] < 0 ? -f : f;
+  let l = 0;
+  for (let m = 0; m < 4; m++) l += (out[m] = D[p + m] * (1 - f) + D[q + m] * s) ** 2;
+  l = Math.sqrt(l) || 1;
+  for (let m = 0; m < 4; m++) out[m] /= l;
+  for (let m = 4; m < KEY_FLOATS; m++) out[m] = D[p + m] * (1 - f) + D[q + m] * f;
+}
+
 /** How far the feet of a cycle slide while they are down, a share of the way the body goes meanwhile: the worse foot's. */
 export function slides(c: Clip, way: number): number {
   const low = c.joints.map((x) => x.toLowerCase());

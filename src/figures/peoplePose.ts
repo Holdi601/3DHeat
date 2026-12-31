@@ -13,7 +13,7 @@
  */
 
 import { KEY_FLOATS, type Clip } from './clips';
-import { planted } from './footPlant';
+import { halfway, planted } from './footPlant';
 import { POSE_WORDS } from './clipFigure';
 import { halfBits } from './modelSkin';
 
@@ -129,11 +129,24 @@ const CREEP = 0.15;
 /** The cycles by speed; a slow walk's steps are shorter, not only fewer. */
 const GOES = [['walk', 0.4], ['walk', 1], ['run', 1], ['sprint', 1]] as const;
 const CREEPS = [['crouchWalk', 0.4], ['crouchWalk', 1], ['crouchRun', 1]] as const;
+/** The shorter steps go no faster than this, m/s: a set that only runs has slow people too. */
+const SHORT = 0.6;
+/** A set whose own walk is this much slower than its stand-in's walks as that one does before it runs. */
+const LIMPS = 1.6;
 
 interface Part {
   clip: Clip;
   w: number;
 }
+
+/** A cycle and the way it goes, radians from ahead, right positive. */
+interface Cycle {
+  clip: Clip;
+  way: number;
+}
+
+/** The way a clip's own name says it goes, radians. */
+const wayOf = (c: Clip) => (Math.max(0, WAYS.indexOf(c.name.slice(c.name.lastIndexOf(':') + 1) as (typeof WAYS)[number])) * Math.PI) / 4;
 
 /** A pack's clips, looked up by set, move and way. */
 export class PeopleClips {
@@ -160,11 +173,25 @@ export class PeopleClips {
     let c = this.feet.get(key);
     if (c === undefined) {
       const own = this.get(name);
+      if (own && !this.make()) return null;
+      if (step < 1 && own?.facts?.speed) step = Math.min(step, SHORT / own.facts.speed);
       this.feet.set(key, (c = own && planted(own, (way * Math.PI) / 4, step)));
     }
     return c;
   }
   private readonly feet = new Map<string, Clip | null>();
+
+  /** How many cycles may still be made; a job in slices sets it before it asks, and asks again where it was `short`. */
+  may = Infinity;
+  short = false;
+  private make(): boolean {
+    if (this.may > 0) {
+      this.may--;
+      return true;
+    }
+    this.short = true;
+    return false;
+  }
 
   /** The clip of a set's move the way it goes: the set's own, a stand-in's, else the nearest way there is. */
   find(set: string, move: string, way = -1, step = 1): Clip | null {
@@ -180,20 +207,70 @@ export class PeopleClips {
     for (const s of [set, ...(STAND_INS[set] ?? [])]) {
       if (way < 0) hit = this.get(`${s}/${move}`);
       else for (const o of [0, 1, -1]) hit ??= this.cycle(`${s}/${move}:${WAYS[(way + o + 8) % 8]}`, (way + o + 8) % 8, step);
-      if (hit) break;
+      if (hit || this.short) break;
     }
+    if (this.short) return hit;
     l[at] = hit;
     return hit;
   }
 
+  /** A cycle by the sixteenths of a turn: a way of its own, or the cycle halfway between the two beside it. */
+  private toward(set: string, move: string, half: number, step: number): Cycle | null {
+    let of = this.halves.get(set);
+    if (!of) this.halves.set(set, (of = new Map()));
+    let l = of.get(move);
+    if (!l) of.set(move, (l = []));
+    const at = half + (step === 1 ? 0 : 16);
+    let hit = l[at];
+    if (hit !== undefined) return hit;
+    const w = half >> 1;
+    const a = this.find(set, move, w, step);
+    const wayA = a ? wayOf(a) : 0;
+    hit = a && { clip: a, way: wayA };
+    if (half & 1) {
+      const b = this.find(set, move, (w + 1) % 8, step);
+      const wayB = b ? wayOf(b) : 0;
+      hit = a && b && a !== b ? (this.between({ clip: a, way: wayA }, { clip: b, way: wayB }) ?? hit) : (hit ?? (b && { clip: b, way: wayB }));
+    }
+    if (this.short) return hit;
+    l[at] = hit;
+    return hit;
+  }
+  private readonly halves = new Map<string, Map<string, (Cycle | null | undefined)[]>>();
+
+  /** The cycle halfway between two, its feet on the ground; null: they do not go together. */
+  private between(a: Cycle, b: Cycle): Cycle | null {
+    let of = this.mids.get(a.clip);
+    if (!of) this.mids.set(a.clip, (of = new Map()));
+    let hit = of.get(b.clip);
+    if (hit !== undefined) return hit;
+    if (!this.make()) return null;
+    const [la, lb] = [a.clip.facts!.speed! * a.clip.seconds, b.clip.facts!.speed! * b.clip.seconds];
+    const way = Math.atan2(la * Math.sin(a.way) + lb * Math.sin(b.way), la * Math.cos(a.way) + lb * Math.cos(b.way));
+    const half = halfway(a.clip, b.clip, [a.way, b.way]);
+    const clip = half && planted(half, way);
+    of.set(b.clip, (hit = clip && { clip, way }));
+    return hit;
+  }
+  private readonly mids = new Map<Clip, Map<Clip, Cycle | null>>();
+
+  /** One of the four steps from a cycle (0) to another (4); the nearer of the two where they do not go together. */
+  private rung(a: Cycle, b: Cycle, i: number): Cycle {
+    if (i <= 0) return a;
+    if (i >= 4) return b;
+    const half = this.between(a, b);
+    if (!half) return i < 2 ? a : b;
+    return i === 2 ? half : i < 2 ? (this.between(a, half) ?? half) : (this.between(half, b) ?? half);
+  }
+
   /**
-   * The cycles a person's legs are mixed from, and the metres of a stride. `still`: the share of standing. The two
-   * ways next to theirs mix only in the middle between them: a mixture's feet slide a little, one clip's do not.
+   * The cycles a person's legs are mixed from, and the metres of a stride. `still`: the share of standing. The
+   * sixteen ways mix only in the middle between two: a mixture's feet slide a little, one cycle's do not.
    * `off`: how far right of the way the clips go the person does, radians; the hips turn by it.
    */
   legs(set: string, crouched: boolean, speed: number, way: number, out: Part[]): { stride: number; still: number; off: number } {
     out.length = 0;
-    const e = ((way / (Math.PI / 4)) % 8 + 8) % 8;
+    const e = ((way / (Math.PI / 8)) % 16 + 16) % 16;
     const lo = Math.floor(e);
     const mid = smooth((e - lo - 0.44) / 0.12);
     // The step the mixture takes, along and across.
@@ -201,40 +278,53 @@ export class PeopleClips {
     let across = 0;
     let slow = 0;
     const moves = crouched ? CREEPS : GOES;
-    for (const [w8, share] of [
-      [lo, 1 - mid],
-      [(lo + 1) % 8, mid],
-    ] as const) {
+    const put = (c: Cycle, w: number) => {
+      if (w <= 0) return;
+      out.push({ clip: c.clip, w });
+      const m = w * c.clip.facts!.speed! * c.clip.seconds;
+      along += m * Math.cos(c.way);
+      across += m * Math.sin(c.way);
+    };
+    for (let side = 0; side < 2; side++) {
+      const share = side ? mid : 1 - mid;
+      const w16 = (lo + side) % 16;
       if (share <= 0) continue;
-      let under: Clip | null = null;
-      let over: Clip | null = null;
-      for (const [m, step] of moves) {
+      let under: Cycle | null = null;
+      let over: Cycle | null = null;
+      let own = 0;
+      for (let i = 0; i < moves.length; i++) {
+        const [m, step] = moves[i];
         // Nobody sprints sideways: past the run's speed the run goes faster.
-        if (m === 'sprint' && w8 !== 0 && w8 !== 1 && w8 !== 7) continue;
-        const c = this.find(set, m, w8, step);
-        const v = c?.facts?.speed;
+        if (m === 'sprint' && w16 > 2 && w16 < 14) continue;
+        const c = this.toward(set, m, w16, step);
+        const v = c?.clip.facts?.speed;
         if (!c || !v) continue;
+        if (m === 'walk' && step === 1) own = v;
         if (v <= speed || !under) {
-          if (!under || v > under.facts!.speed!) under = c;
-        } else if (!over || v < over.facts!.speed!) over = c;
+          if (!under || v > under.clip.facts!.speed!) under = c;
+        } else if (!over || v < over.clip.facts!.speed!) over = c;
+      }
+      const other = own ? STAND_INS[set]?.[0] : undefined;
+      if (under && other) {
+        const c = this.toward(other, 'walk', w16, 1);
+        const v = c?.clip.facts?.speed ?? 0;
+        if (c && v > LIMPS * own) {
+          if (v > speed) over = over && over.clip.facts!.speed! < v ? over : c;
+          else if (v > under.clip.facts!.speed!) under = c;
+        }
       }
       if (!under) continue;
-      const vu = under.facts!.speed!;
-      // One cycle, faster or slower, up to the middle between two (by their ratio), then the next one: mixed, the feet
-      // of a walk and a run are down at different times and slide.
-      const f = over && speed > vu ? smooth((Math.log(speed / vu) / Math.log(over.facts!.speed! / vu) - 0.5) / CHANGE + 0.5) : 0;
-      if (f < 1) out.push({ clip: under, w: share * (1 - f) });
-      if (over && f > 0) out.push({ clip: over, w: share * f });
-      for (const [c, k] of [
-        [under, 1 - f],
-        [over, f],
-      ] as const) {
-        if (!c || k <= 0) continue;
-        const m = share * k * c.facts!.speed! * c.seconds;
-        const a = (Math.max(0, WAYS.indexOf(c.name.slice(c.name.lastIndexOf(':') + 1) as (typeof WAYS)[number])) * Math.PI) / 4;
-        along += m * Math.cos(a);
-        across += m * Math.sin(a);
-      }
+      const vu = under.clip.facts!.speed!;
+      // One cycle, faster or slower, up to near the middle between two (by their ratio), then in four steps over to
+      // the next: mixed, the feet of a walk and a run are down at different times and slide.
+      const r = over && speed > vu ? Math.log(speed / vu) / Math.log(over.clip.facts!.speed! / vu) : 0;
+      const x = 4 * Math.max(0, Math.min(1, (r - 0.5) / (2 * CHANGE) + 0.5));
+      const at = Math.min(3, Math.floor(x));
+      const f = smooth((x - at - 0.3) / 0.4);
+      const a = over && at > 0 ? this.rung(under, over, at) : under;
+      const b = over && f > 0 ? this.rung(under, over, at + 1) : null;
+      put(a, share * (b ? 1 - f : 1));
+      if (b) put(b, share * f);
       slow += share * vu;
     }
     if (!out.length) return { stride: 0, still: 1, off: 0 };

@@ -263,6 +263,8 @@ export class PeopleTrack {
 const NOW = change();
 
 const WORK = 1 << 11;
+/** Cycles made in one go, half a millisecond each. */
+const CYCLES = 4;
 
 /** Works one person out (`every`: all their rows, also those their path leaves out), a few thousand rows at a time. */
 export function* peopleTrackSteps(d: Dataset, path: PersonTrack, r: PathRows, c: StyleColumns, clips: PeopleClips, every: PathRows = r, speaks: ArrayLike<number> | null = null): SliceJob<PeopleTrack> {
@@ -309,7 +311,19 @@ export function* peopleTrackSteps(d: Dataset, path: PersonTrack, r: PathRows, c:
       const v = legSpeed(path.speedAt(m));
       out.style.at(m, setAt);
       const way = yaw ? wrap(path.headingAt(m) - yaw[row(i)]) : 0;
-      const S = v > 0 ? clips.stride(c.sets[setAt.now] ?? 'swat', Math.min(1, path.level.at(m)), v, way) : 0;
+      let S = 0;
+      if (v > 0) {
+        // The cycles played here are made now, a few at a time, so none has to be in a frame.
+        for (;;) {
+          clips.may = CYCLES;
+          clips.short = false;
+          S = clips.stride(c.sets[setAt.now] ?? 'swat', Math.min(1, path.level.at(m)), v, way);
+          clips.may = Infinity;
+          if (!clips.short) break;
+          clips.short = false;
+          yield;
+        }
+      }
       if (S > 0) add = Math.min(ds / S, 4 * (t[i] - t[i - 1]) + 0.02);
     }
     out.strides[i] = out.strides[i - 1] + add;

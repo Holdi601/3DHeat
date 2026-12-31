@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Clip } from './clips';
-import { downKeys, planted, slides } from './footPlant';
+import { downKeys, halfway, planted, slides } from './footPlant';
 
 /** Hips and two legs with knees and toes; metres, x forward, y up, z right. */
 const JOINTS = ['Pelvis', 'thigh_LE', 'calf_LE', 'foot_LE', 'ball_LE', 'thigh_RI', 'calf_RI', 'foot_RI', 'ball_RI'];
@@ -9,10 +9,10 @@ const PLACE = [[0, 0.9, 0], [0, 0, -0.1], [0, -0.45, 0], [0, -0.45, 0], [0.12, -
 const bend = (a: number) => [0, 0, Math.sin(a / 2), Math.cos(a / 2)];
 
 /** A walk as a recorded one is: its legs swing like a pendulum, so the foot on the ground is never at one speed. */
-function walk(keys: number, metres = 1.3): Clip {
+function walk(keys: number, metres = 1.3, late = 0): Clip {
   const data = new Float32Array(keys * JOINTS.length * 7);
   for (let k = 0; k < keys; k++) {
-    const f = (2 * Math.PI * k) / (keys - 1);
+    const f = (2 * Math.PI * k) / (keys - 1) - late;
     const leg = (at: number) => {
       const lift = Math.max(0, -Math.sin(at));
       return [bend(0.38 * Math.cos(at) + 0.5 * lift), bend(-0.15 - 0.9 * lift), bend(0.15 - 0.38 * Math.cos(at) + 0.4 * lift), bend(0)];
@@ -58,6 +58,19 @@ describe('feet on the ground', () => {
     expect(planted(none, 0)).toBe(none);
     const still = { ...c, facts: { seconds: 1, loop: true } };
     expect(planted(still, 0)).toBe(still);
+  });
+
+  it('stand still in the cycle halfway between two whose feet come down at different times', () => {
+    const [a, b] = [planted(walk(41, 0.7), 0)!, planted(walk(61, 1.5, 0.6), 0)!];
+    const mixed = halfway(a, b, [0, 0])!;
+    expect(slides(mixed, 0)).toBeGreaterThan(0.08);
+    expect(slides(planted(mixed, 0)!, 0)).toBeLessThan(0.05);
+    // Its step is the middle of the two; across the way it is shorter, as the two go apart.
+    expect(mixed.facts!.speed! * mixed.seconds).toBeCloseTo(1.1, 6);
+    expect(halfway(a, b, [0, Math.PI / 2])!.facts!.speed).toBeCloseTo(Math.hypot(0.7, 1.5) / 2, 6);
+    const row = JOINTS.length * 7;
+    expect([...mixed.data.subarray(0, row)]).toEqual([...mixed.data.subarray((mixed.keys - 1) * row)]);
+    expect(halfway(a, { ...b, facts: undefined }, [0, 0])).toBe(null);
   });
 
   it('are down on their low way back only', () => {

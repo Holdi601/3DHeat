@@ -264,6 +264,38 @@ describe('people moved by their own clips', () => {
     expect(new PersonPoser(skeleton, library).pose({ ...personState(), set: 'nobody', before: 'nobody' }, false, new Uint16Array(JOINTS.length * POSE_WORDS), 0)).toBe(false);
   });
 
+  it('makes no more cycles at once than it may, and the same ones in the end', () => {
+    const clips = [walk('swat/walk:f', 1.2, 1.2, 0), walk('swat/walk:fr', 1.2, 1.2, 1), walk('swat/run:f', 3, 1.6, 0), walk('swat/run:fr', 3, 1.6, 1)];
+    const rest = { joints: JOINTS, hip: 1 };
+    const free = new PeopleClips(clips, rest);
+    const few = new PeopleClips(clips, rest);
+    const want = free.stride('swat', 0, 1.9, Math.PI / 8);
+    expect(want).toBeGreaterThan(1);
+    let asked = 0;
+    let got = NaN;
+    do {
+      few.may = 1;
+      few.short = false;
+      got = few.stride('swat', 0, 1.9, Math.PI / 8);
+      expect(++asked).toBeLessThan(40);
+    } while (few.short);
+    expect(asked).toBeGreaterThan(3);
+    expect(got).toBe(want);
+  });
+
+  it('one with a limp walks as others do before they run', () => {
+    const rest = { joints: JOINTS, hip: 1 };
+    const lib = new PeopleClips([walk('injured/walk:f', 0.5, 0.6, 0), walk('unarmed/walk:f', 1.4, 1.3, 0), walk('unarmed/run:f', 3.5, 1.8, 0)], rest);
+    const parts: { clip: Clip; w: number }[] = [];
+    const at = (v: number) => {
+      lib.legs('injured', false, v, 0, parts);
+      return parts.map((p) => p.clip.name).join();
+    };
+    expect(at(0.5)).toBe('injured/walk:f');
+    expect(at(1.4)).toBe('unarmed/walk:f');
+    expect(at(3.5)).toBe('unarmed/run:f');
+  });
+
   it('the styles a recording names', () => {
     const want: Record<string, string> = {
       male01_swat_rifle_strafe: 'swat', male01_suspect_rifle_strafe: 'rifle', male01_suspect_rifle_suspicious: 'rifle_suspicious', male01_suspect_rifle_strafe_injured: 'rifle_injured',
