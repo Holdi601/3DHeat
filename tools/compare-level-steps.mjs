@@ -1,12 +1,12 @@
 /**
  * Two files of the same level side by side in the real page: how their detail steps look and what they cost. The spot
- * where most placed objects of the second file stand is looked at from near (20 m), middle (120 m) and far (450 m),
- * the same places for both files, then the camera goes from far to near in small steps with a picture each: where two
+ * where most placed objects of the second file stand is looked at from near (20 m), middle (120 m), far (450 m)
+ * and above (1.5 km), the same places for both files, then the camera goes from far to near in small steps with a picture each: where two
  * pictures in a row differ much more than their neighbours do, a shape popped. Last a flight along the same way, timed.
  *
  *   node tools/compare-level-steps.mjs --out=DIR [--backend=webgpu|webgl2] [--port=5318] [--no-time] [--software] installed.glb new.glb
  *
- * Hold the GPU lock (agent-rules) while it runs; not with --software (WebGL2 drawn by the processor: the three pictures only).
+ * Hold the GPU lock (agent-rules) while it runs; not with --software (WebGL2 drawn by the processor: the pictures only).
  */
 import { spawn } from 'node:child_process';
 import { createReadStream, mkdirSync, statSync, writeFileSync } from 'node:fs';
@@ -101,6 +101,13 @@ try {
       views[name] = await look(d);
       await view.screenshot({ path: join(OUT, `${name}-${which}.png`) });
     }
+    // The ground from above, 1.5 km up.
+    await page.evaluate(async (c) => {
+      globalThis.__3dheat_engine.placeCamera({ x: c[0], y: c[1] + 1500, z: c[2] + 100 }, { x: c[0], y: c[1], z: c[2] });
+      for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r));
+    }, spot);
+    await page.waitForTimeout(900);
+    await view.screenshot({ path: join(OUT, `above-${which}.png`) });
     // Pictures 2 % nearer each time; compared small, in the page.
     const shots = [];
     for (let d = SOFTWARE ? 0 : 450; d > 20; d *= 0.98) {
