@@ -14,6 +14,7 @@ import { turretOf } from './turret';
 import { readSkeleton, type ModelSkeleton } from './clipFigure';
 import { clipSource } from './clipSets';
 import { limbTriangles, type LimbTriangles } from './limbMarks';
+import { markTurrets, type MarkTurrets } from './mounts';
 
 /** The figures snapped onto last, with the grid their triangles are found by: a vehicle's marks come in runs. */
 const built = new Map<string, Template | null>();
@@ -103,6 +104,7 @@ self.onmessage = async (e: MessageEvent<Ask | PackInstall>) => {
   let guns: (GunJoint | null)[] | undefined;
   let limbs: LimbTriangles | null = null;
   const skeleton = person ? await jointsKept(figure) : null;
+  let turrets: MarkTurrets | null = null;
   try {
     const t = figureOf(figure);
     if (t) {
@@ -111,9 +113,10 @@ self.onmessage = async (e: MessageEvent<Ask | PackInstall>) => {
       reach = reachOf(t);
       guns = gunJoints(t);
       if (person) limbs = limbTriangles(t, snapped, skeleton);
+      turrets = markTurrets(t);
     }
   } catch {
     // A figure that fails to build leaves its marks where the data says.
   }
-  (self as unknown as Worker).postMessage({ id, box, snapped, reach, guns, limbs }, [snapped, limbs?.walk, limbs?.clips].flatMap((a) => (a ? [a.buffer] : [])));
+  (self as unknown as Worker).postMessage({ id, box, snapped, reach, guns, turrets, limbs }, [snapped, limbs?.walk, limbs?.clips].flatMap((a) => (a ? [a.buffer] : [])));
 };

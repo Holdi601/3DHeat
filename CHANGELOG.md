@@ -81,6 +81,7 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 - **Compare:** columns still waiting in the files are offered too, and a group read from one is no longer empty.
 - **Where should your library be?** The question now says why it suggests a drive (it has the most room) and tells you when the drive of your folders is nearly full; the new folder is ticked then.
 - **The view you are given stays:** a camera from a session, a link or a saved view is no longer replaced a moment later by the overview of the freshly loaded data.
+- **Hits on a ship's turret** turn with that turret; the mark stayed where the turret had stood.
 - **Second round and notes on units** stand where the player stood; in Counter-Strike they jumped to where the player's shot struck.
 - **Two games with a map of the same name** (Korea in War Thunder and IL-2, `MP_Naval` in two Battlefields): the next recording gets the map of its own game, and in a session you get the host's map, not the other game's from your folder.
 - **Back to the data's map** works on maps with tiled terrain too, and a map you pick while another is still loading is the one you get.

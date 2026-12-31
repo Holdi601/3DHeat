@@ -59,10 +59,9 @@ import { placesOf, placesSteps, type HitPlaces } from '../vehicle/places';
 import { figureOfVehicle, OUTCOME_COLOURS, templateOfFigure } from '../vehicle/scene';
 import { hitPartName, hitPartSide, namesOf, packUnitOf, platesHere } from '../vehicle/plates';
 import { turretOf, type TurretBox } from './turret';
-import type { Template } from './kit';
 import { fitScale, gunJoints, reachOf, snapToFigure, SNAP_STRIDE, type GunJoint } from './snap';
 import { aimSoon, aimSteps, type AimNow } from './aim';
-import { mountKeys, mountsSoon, partOfJoints, turretParts, type GunNow } from './mounts';
+import { markTurrets, mountsSoon, type GunNow, type MarkTurrets } from './mounts';
 import { matchIndexSteps } from './match';
 import { packGameOf } from './figurepack';
 import { bodyOf, FireBody } from '../data/fires';
@@ -435,6 +434,8 @@ interface Placed {
   guns?: (GunJoint | null)[];
   /** A person's: the triangles the marks lie on. */
   limbs?: LimbTriangles | null;
+  /** Its turrets that turn on their own (`markTurrets`). */
+  turrets?: MarkTurrets | null;
 }
 
 /** Every vehicle's marks put onto its figure, but the people's: theirs once they are seen (`HitMarkLayer.build`), on the body they are drawn as. */
@@ -460,7 +461,7 @@ function markWorker(): Worker | null {
         }
         // Asked for a figure the vehicle has since left for another (`retarget`): that one's answer comes on its own.
         if ((job.m.vehicles[job.v].gen ?? 0) !== (job.gen ?? 0)) return;
-        applyPlaced(job.m, job.v, e.data.box, e.data.snapped, e.data.reach, e.data.guns, undefined, e.data.limbs);
+        applyPlaced(job.m, job.v, e.data.box, e.data.snapped, e.data.reach, e.data.guns, e.data.turrets, e.data.limbs);
       });
     } catch {
       worker = null;
@@ -547,7 +548,7 @@ export function placeOnFigure(m: HitMarks, v: number): boolean {
   const t = templateOfFigure(veh.figure);
   const r = request(m, v);
   const snapped = t ? snapToFigure(t, r.pts, r.yaw, r.dir, scaleOf(m, v), r.on) : null;
-  applyPlaced(m, v, t ? turretOf(t) : null, snapped, t ? reachOf(t) : undefined, t ? gunJoints(t) : undefined, t, veh.person && t && snapped ? limbTriangles(t, snapped) : null);
+  applyPlaced(m, v, t ? turretOf(t) : null, snapped, t ? reachOf(t) : undefined, t ? gunJoints(t) : undefined, t ? markTurrets(t) : null, veh.person && t && snapped ? limbTriangles(t, snapped) : null);
   return true;
 }
 
@@ -631,7 +632,7 @@ function scaleOf(m: HitMarks, v: number): number {
 }
 
 /** A vehicle's marks as snapped (`snapToFigure`): the point, the normal, the turret, the look. */
-function applyPlaced(m: HitMarks, v: number, box: TurretBox | null, snapped: Float32Array | null, reach?: number, guns?: (GunJoint | null)[], t?: Template | null, limbs?: LimbTriangles | null): void {
+function applyPlaced(m: HitMarks, v: number, box: TurretBox | null, snapped: Float32Array | null, reach?: number, guns?: (GunJoint | null)[], own?: MarkTurrets | null, limbs?: LimbTriangles | null): void {
   const veh = m.vehicles[v];
   veh.done = true;
   veh.reach = reach;
@@ -642,9 +643,7 @@ function applyPlaced(m: HitMarks, v: number, box: TurretBox | null, snapped: Flo
     veh.marks.forEach((k, i) => (slot[k] = i));
   }
   // Several turrets that turn on their own (a ship): each mark on a turret goes with that turret (`part`).
-  const tp = t && t.joints ? turretParts(t.joints) : [];
-  const own = tp.length >= 2 ? partOfJoints(t!.joints) : null;
-  veh.keys = own ? mountKeys(t!) : undefined;
+  veh.keys = own?.keys;
   // No figure to put them on: not drawn (where the data says, they would hang in the air beside the unit).
   veh.lost = !snapped;
   // Farther than this from every surface (m): the data's point does not fit the figure; put on the nearest, approximate.
@@ -660,14 +659,11 @@ function applyPlaced(m: HitMarks, v: number, box: TurretBox | null, snapped: Flo
     m.normal.set(snapped.subarray(o + 3, o + 6), k * 3);
     if (m.joint) m.joint[k] = guns?.[snapped[o + 7]] ? snapped[o + 7] : 0;
     if (m.approx) m.approx[k] = snapped[o + 8] > far ? 1 : 0;
-    const jp = own ? (own[snapped[o + 7] - 1] ?? 0) : 0;
+    const jp = own ? (own.of[snapped[o + 7] - 1] ?? 0) : 0;
     if (jp > 0 && m.part) {
       // On one of a ship's turrets, as it stands as built: turned from there by that turret's own yaw.
-      const tj = t!.joints![tp[jp - 1]];
       m.part[k] = jp;
-      m.turret[k * 3] = tj.pivot[0];
-      m.turret[k * 3 + 1] = tj.pivot[2];
-      m.turret[k * 3 + 2] = tj.rest;
+      m.turret.set(own!.at.subarray((jp - 1) * 3, jp * 3), k * 3);
     } else if (snapped[o + 6] === 1 && box) {
       m.turret[k * 3] = box.px;
       m.turret[k * 3 + 1] = box.pz;
@@ -843,7 +839,11 @@ export class HitMarkLayer {
     this.left = 0;
     this.waiting = 0;
     forgetJoints();
-    // The marks still asked of the worker: their answers are not waited for.
+    // The marks still asked of the worker: their answers are not waited for, and asked for again should their data come back.
+    for (const { m, v } of pending.values()) {
+      if (v < 0) m.scaleAsked = false;
+      else m.vehicles[v].asked = false;
+    }
     pending.clear();
   }
   private cap = 0;

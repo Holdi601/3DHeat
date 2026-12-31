@@ -83,6 +83,25 @@ export function partOfJoints(joints: readonly Joint[] | undefined): Int32Array {
   return out;
 }
 
+/**
+ * What a mark on one of a figure's turrets needs to turn with it (`hitmarks.ts`), without its template (the mark
+ * worker's answer): the part each joint moves with (`partOfJoints`), and per part its pivot's x and z, its rest yaw
+ * and its gun key.
+ */
+export interface MarkTurrets {
+  of: Int32Array;
+  at: Float32Array;
+  keys: Int32Array;
+}
+
+/** A figure's own turrets for its marks (`MarkTurrets`); null for one whose turrets do not turn on their own. */
+export function markTurrets(t: Template): MarkTurrets | null {
+  const parts = turretParts(t.joints);
+  if (parts.length < 2) return null;
+  const at = parts.flatMap((j) => [t.joints![j].pivot[0], t.joints![j].pivot[2], t.joints![j].rest]);
+  return { of: partOfJoints(t.joints), at: Float32Array.from(at), keys: mountKeys(t) };
+}
+
 const keyCache = new WeakMap<Template, Int32Array>();
 
 /**
