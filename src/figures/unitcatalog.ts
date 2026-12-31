@@ -7,7 +7,7 @@
  * nation, key, model? }] }`; `key` is the real vehicle's name ("T-72B3").
  *
  * The dev and preview servers hand them out at `UNIT_CATALOG_ROUTE`
- * (vite.config.ts) as `{ version: 1, games: [{ game, items }] }`, the items cut
+ * (vite.config.ts) as `{ version: 1, games: [{ game, items, influences? }] }`, the items cut
  * to what the viewer uses. They name units (`units.ts`: a DCS `F-16C_50` reads
  * as its display name, with its class and side for the unit list's search and
  * order) and draw a unit no pack of its own game covers with another game's
@@ -46,21 +46,52 @@ export interface CatalogUnit {
   area?: AbilityArea;
   /** An ability cast at nothing: what it does, it does round its hero. */
   noTarget?: boolean;
+  /** An ability's hero, as the game names it. */
+  owner?: string;
+}
+
+/** One thing an effect of the game's changes (`influence/types.ts`); a list is one size a level. */
+export interface CatalogChange {
+  what: string;
+  effect: -1 | 0 | 1;
+  /** About what is fired at the unit, not what it fires. */
+  on?: 'incoming';
+  factor?: number | number[];
+  add?: number | number[];
+  unit?: string;
+}
+
+/** What one of a game's effects on a unit (Dota's and Deadlock's modifiers) changes. */
+export interface CatalogInfluence {
+  name: string;
+  /** The ability or item it is from. */
+  of?: string;
+  changes: CatalogChange[];
+  /** Its ability has no other effect: the ability's name alone says which it is. */
+  only?: boolean;
 }
 
 export interface UnitCatalogIndex {
   version: 1;
-  games: { game: string; items: CatalogUnit[] }[];
+  games: { game: string; items: CatalogUnit[]; influences?: Record<string, CatalogInfluence> }[];
 }
 
 /** Lower-case id -> item, the first game's where two games share an id; and per game. */
 const byId = new Map<string, CatalogUnit & { game: string }>();
 const byGame = new Map<string, Map<string, CatalogUnit>>();
 
+const influences = new Map<string, CatalogInfluence>();
+
+let installs = 0;
+/** Counts up as catalogues are installed. */
+export const catalogInstalls = (): number => installs;
+
 /** Installs the catalogues for `catalogItem`; returns how many items. Replaces what was installed. */
 export function installUnitCatalogs(index: UnitCatalogIndex | null): number {
+  installs++;
   byId.clear();
   byGame.clear();
+  influences.clear();
   if (!index || index.version !== 1 || !Array.isArray(index.games)) return 0;
   let n = 0;
   for (const g of index.games) {
@@ -74,6 +105,10 @@ export function installUnitCatalogs(index: UnitCatalogIndex | null): number {
       n++;
     }
     byGame.set(g.game.toLowerCase(), own);
+    for (const [id, i] of Object.entries(g.influences ?? {})) {
+      if (!influences.has(id)) influences.set(id, i);
+      if (i.only && i.of && !influences.has(i.of)) influences.set(i.of, i);
+    }
   }
   return n;
 }
@@ -83,6 +118,11 @@ export function catalogItem(id: string, game?: string): (CatalogUnit & { game?: 
   if (!id || (!byId.size && !byGame.size)) return undefined;
   const k = id.toLowerCase();
   return game ? byGame.get(game.toLowerCase())?.get(k) : byId.get(k);
+}
+
+/** What an effect changes, by the game's id of it (or its ability's, where that has one effect only). */
+export function catalogInfluence(id: string): CatalogInfluence | undefined {
+  return influences.get(id);
 }
 
 /** Every unit of a game's catalogue, in its order (empty without one). */

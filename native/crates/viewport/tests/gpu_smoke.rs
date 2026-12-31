@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use heat3d_viewport::generated::*;
 use heat3d_viewport::heatmodes::{RowData, ROW_DIRS, ROW_LINES};
 use heat3d_viewport::loader::PageChunk;
-use heat3d_viewport::packet::{Contours, Glyphs, KeyedArray, Overlays, Packet, PlanEntry, PointPart, Ranges, SceneStatic, Spawns, Top, TracksFrame, WorldBars, WorldFold, WorldFrame, Zones, NO_CUT};
+use heat3d_viewport::packet::{AbilityFx, Contours, Glyphs, KeyedArray, Overlays, Packet, PlanEntry, PointPart, Ranges, SceneStatic, Spawns, Top, TracksFrame, WorldBars, WorldFold, WorldFrame, Zones, NO_CUT};
 use heat3d_viewport::samples::SampleMsg;
 use heat3d_viewport::LevelMesh;
 use heat3d_viewport::wgpu;
@@ -115,6 +115,7 @@ fn packet() -> Packet {
             ..Default::default()
         }),
         overlays: Some(overlays()),
+        ability_fx: AbilityFx { ground: 1, instances: [[0.7, 0.5, 0.3, 0.0, 1.0, 1.0, 0.0, 0.2, 0.0, 0.0, 9.0, 0.5, 0.2, 1.0, 0.2, 1.0, 1.0, 0.0, 2.0, 0.0], [0.7, 0.9, 0.3, 0.0, 0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0, 0.0, 0.2, 1.0, 0.2, 1.0, 1.0, 0.0, 0.0, 0.0]].concat() },
         ranges: Some(ranges(&vp)),
         ..Default::default()
     }
@@ -1378,6 +1379,90 @@ fn draws_kept_sample_boxes() {
         let gone = picture(camera, Vec::new(), vec![bring.clone(), SampleMsg { gone: vec![5], draws: vec![[5, 9, 9]], ..Default::default() }]);
         assert!(mean_diff(&none, &gone) < 0.01, "{name}: let go: {}", mean_diff(&none, &gone));
     }
+}
+
+/// The heroes' abilities (`ability_fx.rs`): the ground they cover shows beside a unit and leaves the unit as it is; an
+/// effect over a unit lights it, one below it does not. Every kind is drawn once.
+#[test]
+fn draws_abilities_under_the_units_and_effects_over() {
+    let required = std::env::var("HEAT3D_GPU_SMOKE").is_ok_and(|v| v == "1");
+    let adapter = match heat3d_viewport::viewport::adapter(None) {
+        Ok((_, a, _)) => a,
+        Err(e) => {
+            assert!(!required, "HEAT3D_GPU_SMOKE=1 but no adapter: {e:#}");
+            eprintln!("skipped: no GPU adapter ({e:#})");
+            return;
+        }
+    };
+    if !required && matches!(adapter.get_info().device_type, wgpu::DeviceType::Cpu | wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other) {
+        eprintln!("skipped: a software adapter, and HEAT3D_GPU_SMOKE is not set");
+        return;
+    }
+    let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
+    let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let mut seq = 0;
+    // Straight down on a cube in the middle: x to the right, z up the picture, higher is nearer.
+    let mut seen = |r: &mut Renderer, fx: AbilityFx, eye: f32| {
+        let out = r.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("out"),
+            size: wgpu::Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = out.create_view(&Default::default());
+        seq += 1;
+        let mut p = Packet { seq, frame: packet().frame, color_lut: Some(vec![0; packet().color_lut.unwrap().len()]), cubes: vec![0.5, 0.5, 0.5, 0.2, 0.2, 0.2, 0.0, 0.0], ability_fx: fx, ..Default::default() };
+        let f = p.frame.as_mut().unwrap();
+        let camera = [2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 2.0, 0.0, 0.0, -1.0, -1.0, 0.5, 1.0];
+        f[F_VIEW_PROJ..F_VIEW_PROJ + 16].copy_from_slice(&camera);
+        f[F_VIEW_PROJ_REL..F_VIEW_PROJ_REL + 16].copy_from_slice(&camera);
+        f[F_CAMERA_POS..F_CAMERA_POS + 3].copy_from_slice(&[0.5, eye, 0.5]);
+        f[F_CAMERA_FORWARD..F_CAMERA_FORWARD + 3].copy_from_slice(&[0.0, -1.0, 0.0]);
+        f[F_CUBE_SIZE] = 0.2;
+        r.draw(&[p], &view, (SIDE, SIDE), false);
+        read_back(r, &out)
+    };
+    let mut picture = |r: &mut Renderer, fx: AbilityFx| seen(r, fx, 4.0);
+    // Place and kind; direction and size; two sizes, age, fill; colour; what moves, seed, pixels, dash.
+    let one = |kind: f32, y: f32, dir: [f32; 3], a: f32, size: [f32; 4], fx: [f32; 4]| {
+        let mut v = vec![0.5, y, 0.5, kind, dir[0], dir[1], dir[2], a];
+        v.extend_from_slice(&size);
+        v.extend_from_slice(&[1.0, 0.1, 0.1, 1.0]);
+        v.extend_from_slice(&fx);
+        assert_eq!(v.len(), FX_FLOATS as usize);
+        v
+    };
+    let red = |px: &[u8], x: f32| px[((SIDE / 2 * SIDE + (x * SIDE as f32) as u32) * 4) as usize] as i32;
+    let bare = picture(&mut r, AbilityFx::default());
+    let circle = one(0.0, 0.5, [1.0, 1.0, 0.0], 0.4, [0.0, 0.0, 9.0, 0.8], [1.0, 0.0, 2.0, 0.0]);
+    let ground = picture(&mut r, AbilityFx { ground: 1, instances: circle.clone() });
+    assert!(red(&ground, 0.75) > red(&bare, 0.75) + 40, "the ground beside the unit: {} from {}", red(&ground, 0.75), red(&bare, 0.75));
+    assert_eq!(red(&ground, 0.5), red(&bare, 0.5), "the unit keeps its colours");
+    assert_eq!(red(&ground, 0.98), red(&bare, 0.98), "nothing past the edge");
+    // An eye that stands in it: its edge, hardly any fill.
+    let inside = seen(&mut r, AbilityFx { ground: 1, instances: circle.clone() }, 0.7);
+    assert!(red(&inside, 0.75) < red(&bare, 0.75) + 25, "hardly filled from inside: {}", red(&inside, 0.75));
+    let mut picture = |r: &mut Renderer, fx: AbilityFx| seen(r, fx, 4.0);
+    let glow = |y: f32| AbilityFx { ground: 0, instances: one(0.0, y, [0.0; 3], 0.4, [0.0; 4], [1.0, 0.0, 0.0, 0.0]) };
+    let over = picture(&mut r, glow(1.0));
+    assert!(red(&over, 0.5) > red(&bare, 0.5) + 40, "a glow over the unit lights it");
+    let below = picture(&mut r, glow(0.1));
+    assert_eq!(red(&below, 0.5), red(&bare, 0.5), "one behind it does not");
+    // The rest of the kinds, each to be seen.
+    for (kind, dir, size) in [(1.0, [1.0, 1.0, 0.0], [0.2, 0.0, 9.0, 0.8]), (2.0, [1.0, 1.0, 0.0], [0.6, 0.0, 9.0, 0.8]), (3.0, [1.0, 1.0, 0.0], [0.2, 0.3, 9.0, 0.8])] {
+        let got = picture(&mut r, AbilityFx { ground: 1, instances: one(kind, 0.5, dir, 0.4, size, [1.0, 0.0, 2.0, 0.0]) });
+        assert!(red(&got, 0.8) > red(&bare, 0.8) + 40, "ground kind {kind}");
+    }
+    for (kind, dir, size) in [(1.0, [0.0; 3], [0.0, 0.5, 0.1, 0.0]), (2.0, [0.0; 3], [0.0; 4]), (3.0, [0.0; 3], [0.4, 0.0, 0.0, 0.0]), (4.0, [0.9, 1.0, 0.5], [2.0, 0.0, 0.0, 0.5])] {
+        let got = picture(&mut r, AbilityFx { ground: 0, instances: one(kind, 1.0, dir, if kind == 4.0 { 0.1 } else { 0.4 }, size, [1.0, 0.3, 0.5, 0.0]) });
+        assert!(mean_diff(&got, &bare) > 0.05, "air kind {kind}: {}", mean_diff(&got, &bare));
+    }
+    let error = pollster::block_on(scope.pop());
+    assert!(error.is_none(), "validation error: {error:?}");
 }
 
 /// A level's plants and placed models (`LEVEL_PLANTS`, `LEVEL_PLANT_TREES`, `SECTION_PLANTS`, `plants.rs`): one

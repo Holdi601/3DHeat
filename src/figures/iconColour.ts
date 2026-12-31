@@ -6,6 +6,11 @@
 import { abilityIcon } from './clips';
 
 const known = new Map<string, string | null>();
+const numbers = new Map<string, readonly [number, number, number]>();
+let read = 0;
+
+/** Counts up with every colour read: a picture that stands still is drawn again then. */
+export const iconColoursRead = (): number => read;
 
 /** The colour most of the picture's coloured points share, as `rgb(r g b)`; null: it has none (grey, empty). `px`: RGBA bytes. */
 export function strongColour(px: ArrayLike<number>): string | null {
@@ -49,7 +54,20 @@ export function iconColour(ability: string): string | null {
     if (!g) return;
     g.drawImage(img, 0, 0, 16, 16);
     known.set(url, strongColour(g.getImageData(0, 0, 16, 16).data));
+    read++;
   };
   img.src = url;
   return null;
+}
+
+/** The same as three numbers 0..1. */
+export function iconRgb(ability: string): readonly [number, number, number] | null {
+  const c = iconColour(ability);
+  if (!c) return null;
+  let n = numbers.get(c);
+  if (!n) {
+    const [r, g, b] = c.match(/\d+/g)!.map((v) => Number(v) / 255);
+    numbers.set(c, (n = [r, g, b]));
+  }
+  return n;
 }

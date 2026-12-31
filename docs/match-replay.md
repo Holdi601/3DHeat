@@ -100,12 +100,12 @@ In Dota 2, Deadlock, League of Legends, VALORANT and Rainbow Six the switch **Ab
 
 - **Names**: the ability with its icon over its hero, from the start of the cast to its end;
 - **Target line**: to whom, or to where, it was aimed; whom it hurt is marked;
-- **Ring**: the ground the ability covers, at its true size for the level the hero had: a circle, a line, a cone or a wall;
-- **Effects**: what it throws or leaves in the world, on its recorded way and for its recorded time;
+- **Ring**: the ground the ability covers, at its true size for the level the hero had: a circle, a line, a cone or a wall. It lies under the heroes, so they keep their colours, and is drawn round as the cast goes on;
+- **Effects**: 3DHeat's own simple effects, in the colour of the ability's icon: a glow at the hero who casts, a beam to whom it hit, a trail behind what flies, a burst where it lands, a slow swirl in a ground that lasts, and fire, smoke or lightning where the ability is that by its name or the game's files. They are signs, not the game's own pictures, and never larger than the known size. The same switch stands as **Effects** beside **Abilities** in the row;
 - **Status signs**: who is stunned, silenced, hexed, invisible, in another form and the like;
 - **Cast range**: a dotted ring as far as the ability can be cast, apart from the filled ground it covers: *Off*, *Followed hero* or *Everyone*.
 
-The figure plays its hero's own animation for that ability, from the recorded start of the cast; a cast that is broken off stops there, and a channel lasts as long as it was held. Everything is worked out from the moment on the timeline, so seeking, slow motion and playing backwards show the same.
+The figure plays its hero's own animation for that ability, from the recorded start of the cast; a cast that is broken off stops there, and a channel lasts as long as it was held. Everything is worked out from the moment on the timeline, so seeking, slow motion and playing backwards show the same. The browser, the desktop app and a friend watching your picture draw the same ground and effects.
 
 The numbers are those of the game version the catalogue was made from, which can differ from the match's version after a balance patch. An ability whose size the game's files leave open has no ground drawn, and a direction the recording does not give is not guessed. What each recording holds:
 

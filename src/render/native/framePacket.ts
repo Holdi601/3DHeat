@@ -13,6 +13,8 @@
  * filters, the volumes - rides along only on the frames it changed.
  */
 
+import type { AbilityFxDraw } from '../abilityFx';
+import { FX_FLOATS } from '../abilityFxShaders';
 import { NO_FIGURE_CUT, NO_FOLLOW_CUT } from '../followCut';
 import { NO_CUT } from '../../cut/draw';
 import { SAMPLE_BLOCK, type ActiveFilter, type FrameParams, type MemberFigures, type MemberTris, type SceneStatic, type SymbolParams } from '../types';
@@ -178,6 +180,11 @@ export const SECTION = {
    * that go; per one that comes its id, its boxes and `BOX_WORDS` words each; per one drawn its id, first box, boxes.
    */
   samples: 34,
+  /**
+   * The heroes' abilities (`FrameParams.abilityFx`, `abilityFx.ts`): the instances on the ground, the instances over
+   * the units, then `FX_FLOATS` numbers each, the ground's first. With every frame that has any.
+   */
+  abilityFx: 35,
 } as const;
 
 /** The frame's numbers, in packet order, with how many floats each takes. */
@@ -374,6 +381,15 @@ export function writeSampleBoxes(w: PacketWriter, s: SampleBoxes, gone: readonly
     w.reserveWords(block.data!.length).set(block.data!);
   }
   for (const d of s.draws) w.words([d.block.id, d.first, d.count]);
+  w.close();
+}
+
+/** `SECTION.abilityFx`; nothing where no ability is on show. */
+export function writeAbilityFx(w: PacketWriter, fx: AbilityFxDraw | null | undefined): void {
+  if (!fx || !(fx.groundCount || fx.airCount)) return;
+  w.open(SECTION.abilityFx);
+  w.words([fx.groundCount, fx.airCount]);
+  for (const [data, n] of [[fx.ground, fx.groundCount], [fx.air, fx.airCount]] as const) if (n) w.reserveFloats(n * FX_FLOATS).set(data.subarray(0, n * FX_FLOATS));
   w.close();
 }
 

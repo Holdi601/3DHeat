@@ -115,6 +115,7 @@ import {
 } from './framePacket';
 import { ZONE_MIN_PX, ZONE_STATE_FLOATS, ZONE_UNIFORM_BYTES, ZONE_VERTEX_FLOATS, ZONE_WGSL } from '../zoneShaders';
 import { SPAWN_INSTANCE_FLOATS, SPAWN_UNIFORM_FLOATS, spawnWgsl } from '../spawnMarks';
+import { FX_FLOATS, FX_UNIFORM_FLOATS, FX_WGSL } from '../abilityFxShaders';
 import { CONTOUR_UNIFORM_BYTES, volumeContourWgsl } from '../volumeContours';
 import { SHELL_UNIFORM_BYTES, SHELL_WGSL } from '../../ranges/shellShaders';
 import { SHELL_FLOATS } from '../../ranges/shells';
@@ -192,6 +193,7 @@ export function nativeShaders(): Record<string, string> {
     'symbol.wgsl': symbolWgsl(),
     'zone.wgsl': ZONE_WGSL,
     'spawn.wgsl': spawnWgsl(),
+    'ability_fx.wgsl': FX_WGSL,
     'volume_contour.wgsl': volumeContourWgsl(),
     'range_shell.wgsl': SHELL_WGSL,
     'range_ground.wgsl': GROUND_WGSL,
@@ -262,6 +264,8 @@ export function nativeConstants(): string {
   flt('ZONE_MIN_PX', ZONE_MIN_PX);
   int('SPAWN_INSTANCE_FLOATS', SPAWN_INSTANCE_FLOATS);
   int('SPAWN_UNIFORM_FLOATS', SPAWN_UNIFORM_FLOATS);
+  int('FX_FLOATS', FX_FLOATS);
+  int('FX_UNIFORM_FLOATS', FX_UNIFORM_FLOATS);
   int('CONTOUR_UNIFORM_BYTES', CONTOUR_UNIFORM_BYTES);
   int('MAX_GPU_VOLUMES', GPU_VOLUMES.volumes);
   int('SHELL_FLOATS', SHELL_FLOATS);

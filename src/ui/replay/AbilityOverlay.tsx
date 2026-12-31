@@ -1,12 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { catalogItem, catalogName } from '../../figures/unitcatalog';
 import { abilityIcon, toggleIds } from '../../figures/clips';
-import { abilityName, factsOf, shownAt } from '../../match/abilityShown';
-import { abilityUsesSoon, placeOf } from '../../match/abilityUses';
-import { doingsSoon, firstFrom, objectsAt } from '../../match/doings';
-import { unitsPerMetreOf } from '../../data/worldUnits';
-import { iconColour } from '../../figures/iconColour';
-import { useReplayStore } from '../../state/replayStore';
+import { abilitiesNow, factsById } from '../../match/abilitiesNow';
+import { abilityName } from '../../match/abilityShown';
+import { placeOf } from '../../match/abilityUses';
 import { statusAt, statusSpansSoon, type Status } from '../../match/statusSigns';
 import { modifierNames, modifierSpansSoon, togglesAt, togglesOfNames } from '../../match/toggles';
 import { SCOPE_ALL, togetherKnown } from '../../match/together';
@@ -17,8 +13,7 @@ import { useAnimationFrame, useEngine } from '../EngineContext';
 import { watchSize } from '../watchSize';
 import { labelsFrom, labelsWanted, type WorldLabel } from '../../session/videoLabels';
 import { nativeLabels } from '../../render/native/labels/layer';
-import { fillsPicture, groundClass, groundOf, HIT_S, hitPath, objectPath, rangeOf, type Where, type WorldPath } from './abilityLook';
-import { cornersFor, lineEnds, linePath, targetPerson, videoLine, type Written } from './abilityDraw';
+import type { Written } from './abilityDraw';
 import { labelRoom, TIER } from './labelRoom';
 import './abilityOverlay.css';
 
@@ -30,12 +25,9 @@ const SIGNS_EACH = 3;
 const NAME_W = [6.4, 16, 23];
 const SIGN_W = [5.6, 12];
 const ROW = 16;
-/** A ring's corners for the members watching as video: each is a line of the 500 a message may hold. */
-const VIDEO_CORNERS = 16;
 /** Where a name and a sign stand to their hero's point. */
 const OVER = 'translate(-50%, -260%)';
 const UNDER = 'translate(-50%, 60%)';
-const facts = (id: string) => factsOf(catalogItem(id));
 /** Each modifier name's toggle ('' none), kept while the names and the packs' toggles stay. */
 const toggleMemo = new WeakMap<readonly string[], { key: string; of: string[] }>();
 function togglesOf(d: Parameters<typeof modifierNames>[0], toggles: readonly string[]): string[] {
@@ -49,16 +41,15 @@ function togglesOf(d: Parameters<typeof modifierNames>[0], toggles: readonly str
 }
 
 /**
- * What the heroes do, over the view: the ability's name above its hero while it lasts, its area on the ground in the
- * game's own shape and size (a small mark where only the place is known), what flies or stands in the world of it, a
- * dashed line to the unit it was cast at, a ring round whom it hit, a dotted ring as far as it can be cast. Our own
- * plain shapes in the colour of the ability's icon; whose it is, the name's colour says. Of many matches at once only the picked one's (`match/together.ts`), as explosions are.
+ * What the heroes do, over the view: the ability's name above its hero while it lasts, its state's signs below, a mark
+ * where only the place of an ability is known. The ground it covers, how far it reaches and its effect are drawn in
+ * the world by the engine (`render/abilityFx.ts`). Of many matches at once only the picked one's
+ * (`match/together.ts`), as explosions are.
  */
 export function AbilityOverlay() {
   const engine = useEngine();
   const dataset = useStore((s) => s.dataset);
   const on = useStore((s) => s.mode === 'team' && s.team.abilities !== false && s.timeline.mode === 'play') && !!engine && !!dataset;
-  const svg = useRef<SVGSVGElement>(null);
   const names = useRef<HTMLDivElement>(null);
   const signs = useRef<HTMLDivElement>(null);
   const places = useRef<HTMLDivElement>(null);
@@ -67,26 +58,17 @@ export function AbilityOverlay() {
   useEffect(() => (root.current ? watchSize(root.current, size) : undefined), [on]);
 
   useAnimationFrame(() => {
-    if (!engine || !dataset || !size.current || !svg.current || !names.current || !signs.current || !places.current) return;
-    const uses = abilityUsesSoon(dataset);
+    if (!engine || !dataset || !size.current || !names.current || !signs.current || !places.current) return;
     // Which parts are shown (`team.abilityNames` and the rest): each unless false.
     const team = useStore.getState().team;
     const showNames = team.abilityNames !== false;
-    const showTargets = team.abilityTargets !== false;
     const showRings = team.abilityRings !== false;
     const showSigns = team.abilitySigns !== false;
-    const showEffects = team.abilityEffects !== false;
-    const ranges = team.abilityRanges ?? 'followed';
-    const followed = useReplayStore.getState().follow;
-    const metre = unitsPerMetreOf(dataset);
-    const scale = dataset.axes?.scale || 1;
     const now = engine.live.playhead;
     const scope = engine.effectsShown.scope;
     const of = togetherKnown(dataset)?.ofPerson;
     const session = useStore.getState().team.session;
-    const shown = uses?.length
-      ? shownAt(uses, now, facts).filter(({ use: u }) => (scope === SCOPE_ALL || of?.[u.person] === scope) && (session < 0 || !dataset.sessionId || dataset.sessionId[u.row] === session))
-      : [];
+    const shown = abilitiesNow(dataset, now, scope, session);
     // Made when an ability first asks: most frames of most games have none.
     let tracks: Map<number, (typeof engine.liveTracks)[number]> | null = null;
     const trackOf = (person: number) => (tracks ??= new Map(engine.liveTracks.map((k) => [k.person, k]))).get(person);
@@ -98,76 +80,22 @@ export function AbilityOverlay() {
     // watching as video (`videoLabels.ts`) place it with the camera of their own picture.
     const wanted = labelsWanted();
     const said: WorldLabel[] = [];
-    // After the words: a message holds 500 labels, and what is cut then is a ring, not a name.
-    const lines: WorldLabel[] = [];
-    const paths: { d: string; cls: string; colour: string; ends: number[] }[] = [];
-    const line = (points: readonly Vec3[], cls: string, colour: string) => {
-      const d = linePath(project, points);
-      if (d) paths.push({ d, cls, colour, ends: lineEnds(points) });
-    };
-    const sayLine = (points: readonly Vec3[], colour: string, dash = '') => {
-      if (wanted) lines.push(...videoLine(points, colour, dash));
-    };
     const marks: { x: number; y: number; w: Vec3; colour: string }[] = [];
     const texts = new Map<number, { x: number; y: number; at: Vec3; words: string[]; colour: string; icon?: string; off?: boolean }>();
-    const put = (p: WorldPath, dash = '') => {
-      line(p.points, p.cls, p.colour);
-      sayLine(p.points, p.colour, dash);
-    };
-    const doings = doingsSoon(dataset);
     const teamColour = (person: number) => `rgb(${unitColor(dataset, person).map((c) => Math.round(255 * c)).join(' ')})`;
     for (const s of shown) {
       const u = s.use;
       const colour = teamColour(u.person);
-      // The ability's own colour from its icon; the side's says whose it is (its name, its line, its range).
-      const own = iconColour(u.ability) ?? colour;
       const caster = trackOf(u.person);
-      const struck = trackOf(targetPerson(dataset, u.target, catalogName));
-      const aimed = placeOf(dataset, u);
-      const where: Where = {
-        then: [dataset.px[u.row], dataset.py[u.row], dataset.pz[u.row]],
-        now: caster ? [caster.x, caster.y, caster.z] : null,
-        to: aimed ?? (struck ? [struck.x, struck.y, struck.z] : null),
-        dir: u.dir ?? null,
-      };
-      if (showRings) {
-        const ground = groundOf(s, where, scale, 48);
-        if (ground) {
-          const mid = project(...ground[0]);
-          const far = project(...ground[ground.length >> 1]);
-          // Far off fewer corners do; the video's lines are counted.
-          const corners = cornersFor(mid && far ? 2 * Math.hypot(mid.x - far.x, mid.y - far.y) : Infinity);
-          line(corners < 48 ? (groundOf(s, where, scale, corners) ?? ground) : ground, `${groundClass(s)}${fillsPicture(ground, [eye.x, eye.y, eye.z]) ? ' ability-wide' : ''}`, own);
-          if (wanted) sayLine(groundOf(s, where, scale, VIDEO_CORNERS) ?? ground, own);
-        } else if (aimed) {
-          const p = project(...aimed);
-          if (p) marks.push({ x: p.x, y: p.y, w: aimed, colour });
-          if (wanted) said.push({ p: [...aimed], t: '+', g: 'ability-overlay', k: 'ability-place', tf: 'translate(-50%, -50%)', st: { color: colour } });
-        }
-      }
-      if (ranges === 'all' || (ranges === 'followed' && u.person === followed)) {
-        const ring = rangeOf(s, where, scale, metre, 48);
-        if (ring) line(ring, 'ability-range', colour);
-        if (ring && wanted) sayLine(rangeOf(s, where, scale, metre, VIDEO_CORNERS)!, colour, '1 6');
-      }
-      if (showTargets && doings) {
-        // Whom it hit, at the moment it did, by the recording's own damage rows.
-        const hits = doings.hits.get(u.person) ?? [];
-        for (let i = firstFrom(hits, Math.max(u.time, now - HIT_S), (h) => h.time); i < hits.length && hits[i].time <= now; i++) {
-          if (hits[i].ability !== u.ability) continue;
-          const v = trackOf(targetPerson(dataset, hits[i].target, catalogName));
-          if (v) put(hitPath([v.x, v.y, v.z], now - hits[i].time, metre, own));
-        }
-      }
+      // An area is drawn in the world; where only its place is known, a mark.
+      const aimed = showRings && !s.area ? placeOf(dataset, u) : null;
+      const at = aimed && project(...aimed);
+      if (aimed && at) marks.push({ x: at.x, y: at.y, w: aimed, colour });
+      if (aimed && wanted) said.push({ p: [...aimed], t: '+', g: 'ability-overlay', k: 'ability-place', tf: 'translate(-50%, -50%)', st: { color: colour } });
       if (!caster) continue;
       const from = project(caster.x, caster.y, caster.z);
       if (!from) continue;
       const w: Vec3 = [caster.x, caster.y, caster.z];
-      if (struck && showTargets && s.phase !== 'start') {
-        const both: Vec3[] = [w, [struck.x, struck.y, struck.z]];
-        line(both, 'ability-target', colour);
-        sayLine(both, colour, '3 4');
-      }
       const over = texts.get(u.person) ?? { x: from.x, y: from.y, at: w, words: [], colour };
       if (!over.words.includes(s.name)) over.words.push(s.name);
       // The latest ability's.
@@ -175,12 +103,6 @@ export function AbilityOverlay() {
       over.off = false;
       texts.set(u.person, over);
     }
-    if (showEffects && doings)
-      for (const o of objectsAt(doings, now)) {
-        if (scope !== SCOPE_ALL && of?.[o.person] !== scope) continue;
-        if (session >= 0 && dataset.sessionId && dataset.sessionId[o.row] !== session) continue;
-        put(objectPath(o, now, metre, (o.ability === 'attack' ? null : iconColour(o.ability)) ?? teamColour(o.person)));
-      }
     // Toggles and lasting states (a pack's `iconKinds`): their name and icon while on, greyed a moment after off.
     const mods = modifierSpansSoon(dataset);
     const toggles = toggleIds();
@@ -192,7 +114,7 @@ export function AbilityOverlay() {
         if (!now1.length) continue;
         const over = texts.get(k.person) ?? { x: 0, y: 0, at: [k.x, k.y, k.z] as Vec3, words: [], colour: `rgb(${unitColor(dataset, k.person).map((c) => Math.round(255 * c)).join(' ')})`, off: true };
         for (const { ability, on } of now1) {
-          const name = abilityName(ability, facts);
+          const name = abilityName(ability, factsById);
           if (!over.words.includes(name)) over.words.push(name);
           if (on) over.off = false;
           over.icon = abilityIcon(ability) ?? over.icon;
@@ -273,12 +195,6 @@ export function AbilityOverlay() {
         nativeLabels.anchor(el, ...p.at);
       });
     });
-    fill(svg.current, paths.filter((p) => p.d), () => document.createElementNS('http://www.w3.org/2000/svg', 'path'), (el, p) => {
-      el.setAttribute('d', p.d);
-      el.setAttribute('class', p.cls);
-      el.style.color = p.colour;
-      nativeLabels.segments(el, p.ends);
-    });
     fill(places.current, marks, () => document.createElement('div'), (el, p) => {
       el.className = 'ability-place';
       if (!el.textContent) el.textContent = '+';
@@ -290,14 +206,13 @@ export function AbilityOverlay() {
       // A member's camera is their own: every hero's, the nearest to ours first where a message is full.
       for (const p of [...texts.values()].sort((a, b) => farOf(a.at) - farOf(b.at))) said.push({ p: [...p.at], t: p.words.slice(-2).join(' · '), g: 'ability-overlay', k: 'ability-name', tf: OVER, st: { 'border-color': p.colour } });
       for (const p of signBlocks) for (const [i, s] of p.signs.slice(0, SIGNS_EACH).entries()) said.push({ p: [...p.at], dy: ROW * i, t: statusWord(s), g: 'ability-overlay', k: HELPS.has(s) ? 'ability-sign ability-helps' : 'ability-sign', tf: UNDER });
-      labelsFrom('abilities', [...said, ...lines]);
+      labelsFrom('abilities', said);
     }
   }, on);
 
   if (!on) return null;
   return (
     <div ref={root} className="ability-overlay" data-testid="ability-overlay" aria-hidden="true">
-      <svg ref={svg} />
       <div ref={names} />
       <div ref={signs} />
       <div ref={places} />

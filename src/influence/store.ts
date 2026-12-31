@@ -164,18 +164,25 @@ export function unitInfluencesAt(set: InfluenceSet, person: number, session: num
 
 /** Kinds marked on the timeline: moments that come and go (not the states that change every second, not fitted items). */
 const MARKED = new Set(['consumable', 'damage', 'crew', 'status', 'load', 'instruction', 'buff']);
+/** One that began more often than this on a unit is no moment to jump to. */
+const OFTEN = 60;
 
 /**
  * The timeline's influence marks of a unit (its persons) in `session` (-1: all): where each influence that comes and
  * goes began, and whether it helped or hindered. Fitted items (on from the start) and frequent states (crouched,
- * scoped) are left out: they would cover the bar.
+ * scoped) are left out: they would cover the bar. So is one that comes and goes all match long (a hero's boots switched
+ * on hundreds of times).
  */
 export function influenceMarks(set: InfluenceSet, persons: readonly number[], session: number): { time: number; effect: number }[] {
   const out: { time: number; effect: number }[] = [];
-  for (const p of persons)
-    for (const s of set.byPerson.get(p) ?? []) {
-      if (!MARKED.has(s.kind) || (session >= 0 && s.session !== session)) continue;
+  for (const p of persons) {
+    const spans = set.byPerson.get(p) ?? [];
+    const often = new Map<string, number>();
+    for (const s of spans) often.set(s.id, (often.get(s.id) ?? 0) + 1);
+    for (const s of spans) {
+      if (!MARKED.has(s.kind) || often.get(s.id)! > OFTEN || (session >= 0 && s.session !== session)) continue;
       out.push({ time: s.from, effect: s.effect });
     }
+  }
   return out.sort((a, b) => a.time - b.time);
 }

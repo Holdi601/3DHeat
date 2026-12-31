@@ -120,6 +120,13 @@ import { CURVE_LUT_SIZE, bakeCurveLut, curveSignature } from '../state/curve';
 import { buildColorLut, groupPaletteId, activeTeamSlots, isUnassignedLabel, teamHueCount, teamMemberColor, teamPaletteIndex, unitColor } from './colors';
 import { levelIdOfLevel, levelLayoutSource } from './levelLayoutSource';
 import { SpawnMarkLayer, type SpawnMarkDraw } from './spawnMarks';
+import { AbilityFx, type AbilityFxDraw, type FxView } from './abilityFx';
+import { abilitiesNow } from '../match/abilitiesNow';
+import { abilityUsesSoon, placeOf } from '../match/abilityUses';
+import { doingsSoon } from '../match/doings';
+import { targetPerson } from '../match/targetPerson';
+import { iconColoursRead, iconRgb } from '../figures/iconColour';
+import { catalogInstalls, catalogItem, catalogName } from '../figures/unitcatalog';
 import { MarkMerge, NotePinLayer } from '../notes/pins';
 import { useNotes } from '../notes/store';
 import { useSpawnDisplay } from '../state/spawnDisplayStore';
@@ -908,6 +915,86 @@ export class Engine {
   /** Whose effects are drawn now, for the view's note and the probes. */
   get effectsShown(): { scope: number; atOnce: number; label: string } {
     return { scope: this.effectScope, atOnce: this.together?.atOnce ?? 1, label: this.effectScope >= 0 ? (this.together?.labels[this.effectScope] ?? '') : '' };
+  }
+
+  /** The heroes' abilities in the world (`abilityFx.ts`), and what the last frame drew of them. */
+  private readonly abilityFx = new AbilityFx();
+  private abilityDraw: AbilityFxDraw | null = null;
+  private abilitySig = '';
+  /** This frame's areas and effects, for the probes. */
+  get abilitiesDrawn(): AbilityFxDraw | null {
+    return this.abilityDraw;
+  }
+  private readonly abilityView: FxView = {
+    t: 0,
+    shown: [],
+    doings: null,
+    metre: 1,
+    scale: 1,
+    eye: [0, 0, 0],
+    dpr: 1,
+    now: (p) => {
+      const k = p >= 0 ? this.trackOf(p) : undefined;
+      return k ? [k.x, k.y, k.z] : null;
+    },
+    body: (p) => ((this.figureReplay.drawnLength.get(p) ?? 1.8) / 1.8) * (this.figureReplay.drawnScale.get(p) ?? 1) * Math.max(0.01, useStore.getState().team.figureScale),
+    aimed: (x) => placeOf(this.dataset!, x.use),
+    then: (x) => {
+      const d = this.dataset!;
+      return [d.px[x.use.row], d.py[x.use.row], d.pz[x.use.row]];
+    },
+    person: (target) => targetPerson(this.dataset!, target, catalogName),
+    colour: iconRgb,
+    side: (p) => unitColor(this.dataset!, p),
+    says: (id) => {
+      const it = catalogItem(id);
+      return it ? { name: it.name, owner: it.owner, what: it.area?.what } : null;
+    },
+    mine: (o) => (this.effectScope === SCOPE_ALL || this.together?.ofPerson[o.person] === this.effectScope) && (!(this.fxSession >= 0) || !this.dataset?.sessionId || this.dataset.sessionId[o.row] === this.fxSession),
+    ranges: 'followed',
+    followed: null,
+    rings: true,
+    targets: true,
+    effects: true,
+  };
+  private fxSession = -1;
+
+  /** Whether the replay shows the heroes' abilities at all now. */
+  private showsAbilities(s: ReturnType<typeof snapshot>): boolean {
+    return s.mode === 'team' && s.team.abilities !== false && s.timeline.mode === 'play' && !!this.dataset;
+  }
+
+  /** What of the abilities' picture changes with the view and the playhead still. */
+  private abilitySigNow(s: ReturnType<typeof snapshot>): string {
+    const d = this.dataset;
+    if (!d || !this.showsAbilities(s)) return '';
+    const k = s.team;
+    return `${!!abilityUsesSoon(d)}|${!!doingsSoon(d)}|${iconColoursRead()}|${catalogInstalls()}|${k.abilityRings}|${k.abilityTargets}|${k.abilityEffects}|${k.abilityRanges}|${useReplayStore.getState().follow}`;
+  }
+
+  /** This frame's areas and effects of the heroes' abilities; null: none. */
+  private frameAbilities(s: ReturnType<typeof snapshot>, t: number): AbilityFxDraw | null {
+    const d = this.dataset;
+    if (!d || !this.showsAbilities(s)) return null;
+    this.fxSession = s.team.session;
+    const shown = abilitiesNow(d, t, this.effectScope, s.team.session);
+    const doings = doingsSoon(d);
+    if (!shown.length && !doings?.objects.length) return null;
+    Object.assign(this.abilityView, {
+      t,
+      shown,
+      doings,
+      metre: unitsPerMetre(d),
+      scale: d.axes?.scale || 1,
+      eye: [this.camPos[0], this.camPos[1], this.camPos[2]],
+      dpr: this.canvas.height / Math.max(1, this.cssSize()[1]) || 1,
+      ranges: s.team.abilityRanges ?? 'followed',
+      followed: useReplayStore.getState().follow,
+      rings: s.team.abilityRings !== false,
+      targets: s.team.abilityTargets !== false,
+      effects: s.team.abilityEffects !== false,
+    });
+    return this.abilityFx.build(this.abilityView);
   }
 
   /** Works out `effectScope` for this frame: the match of the unit followed, else of the one selected. */
@@ -3427,6 +3514,13 @@ export class Engine {
     for (const p of engagedTracks) want.add(p);
     // The subjects the caster's camera frames (ui/insights/CasterCinema.tsx).
     for (const p of castTracks) want.add(p);
+    // Who uses an ability now and whom it is cast at: its area goes with them (`frameAbilities`).
+    if (this.dataset && this.showsAbilities(s)) {
+      for (const { use } of abilitiesNow(this.dataset, t, this.effectScope, s.team.session)) {
+        want.add(use.person);
+        if (use.target) want.add(targetPerson(this.dataset, use.target, catalogName));
+      }
+    }
     const tracks: typeof this.liveTracks = [];
     const pose = this.gpuPose;
     for (const p of want) {
@@ -5835,6 +5929,10 @@ export class Engine {
     const figureSig = figureBuildSig(s.team, useDetailDistance.getState().distance);
     if (teamDrawn && this.dataset && figureSig !== this.figureSig) compositeOnly = false;
     this.figureSig = figureSig;
+    // An ability's colour, its numbers or the uses themselves have come in, another part of them is shown.
+    const abilitySig = teamDrawn ? this.abilitySigNow(s) : '';
+    if (abilitySig !== this.abilitySig) compositeOnly = false;
+    this.abilitySig = abilitySig;
     // A dataset of many thousands of units (an overlay of many matches): every
     // unit placed by the GPU, the CPU only sets the playhead (gpuTracks/).
     const gpuAsked = teamDrawn && !showAll && !s.team.showRawSamples && s.team.figures ? this.gpuStoreFor(s, renderer) : null;
@@ -6260,6 +6358,8 @@ export class Engine {
     // The fires and hit marks as each video member's camera sees them: built with the host's camera they grew in a
     // member's picture as the host flew away (user test 2026-12-20, `memberEffects.ts`).
     if (!compositeOnly) this.memberTris = !raceBuilt && s.mode === 'team' ? this.buildMemberEffects(renderer) : null;
+    // Above the engine's own time as well: the names over the view (`ui/replay/AbilityOverlay.tsx`) are of the playhead.
+    if (!compositeOnly) this.abilityDraw = !raceBuilt && !raceTab && teamDrawn ? this.frameAbilities(s, this.playhead) : null;
     const objGround = !raceBuilt && s.mode === 'team' && objectiveSrc.length ? this.objectiveDraw.ground : null;
     // In the replay every objective mark goes under the units, none over the picture (`FrameParams.objectivesUnder`).
     const objectivesUnder =
@@ -6699,6 +6799,7 @@ export class Engine {
       topTris: this.objectiveTopTris?.data ?? null,
       groundTris: objGround?.data ?? null,
       spawnMarks: spawnDraw,
+      abilityFx: this.abilityDraw,
       objectiveZones:
         (!raceBuilt || boardTab) && objectiveSrc.length && this.objectiveDraw.zones
           ? { ...this.objectiveDraw.zones, ground: s.mode === 'team', xray: s.mode === 'team' ? this.throughWalls() : 1 }

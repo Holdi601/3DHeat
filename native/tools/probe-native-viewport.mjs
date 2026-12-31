@@ -830,6 +830,25 @@ async function run(rows, backend) {
             sp.push(x, y, z, i % 2 ? a : -1000, i < 3 ? 0.2 : 1, 0.45, i < 3 ? 1 : 0.2, (i % 3 === 0 ? 1 : 0) | (i === 5 ? 2 : 0) | ((i % 4) << 2), cx, y, cz, i < 4 ? 1 : 0);
           }
           const spawnDraw = { data: new Float32Array(sp), count: 6, lines: true };
+          // The heroes' abilities (`render/abilityFxShaders.ts`): each shape on the ground and each effect over it once,
+          // a dashed edge, a dotted range, one half drawn, and one the camera stands in.
+          const grounds = [], airs = [];
+          const inst = (to, x, up, z, kind, dir, a, size, rgba, fx) => to.push(x, y + up, z, kind, ...dir, a, ...size, ...rgba, ...fx);
+          const [red, blue, green] = [[1, 0.35, 0.15, 1], [0.3, 0.55, 1, 1], [0.35, 0.95, 0.5, 0.9]];
+          inst(grounds, cx - span * 0.1, 0, cz - span * 0.25, 0, [1, 1, 0], r, [0, 0, 0.2, 0.16], red, [3, 0.3, 2, 0]);
+          inst(grounds, cx + span * 0.1, 0, cz - span * 0.25, 1, [1, 1, 0], r, [r * 0.5, 0, 2, 0.16], blue, [2, 0.6, 2, 1]);
+          inst(grounds, cx - span * 0.1, 0, cz + span * 0.05, 2, [0.6, 1, 0.8], r * 1.4, [0.5, 0, 1, 0.16], green, [5, 0.1, 2, 0]);
+          inst(grounds, cx + span * 0.1, 0, cz + span * 0.05, 3, [0.8, 0.5, 0.6], r * 2, [r * 0.3, r * 0.6, -1, 0.1], red, [1, 0.9, 2, 0]);
+          inst(grounds, cx, 0, cz, 0, [1, 1, 0], span * 0.4, [0, 0, -1, 0], blue, [0, 0, 1.5, 2]);
+          inst(grounds, cx, 0, cz, 0, [1, 1, 0], span * 4, [0, 0, 9, 0.16], green, [1, 0, 2, 0]);
+          const airAt = (i) => cx + (i - 2) * span * 0.12;
+          inst(airs, airAt(0), r, cz - span * 0.1, 0, [0, 0, 0], r, [0, 0, 0.3, 0], red, [1, 0.2, 0.5, 0]);
+          inst(airs, airAt(1), r, cz - span * 0.1, 1, [0, 0, 0], r, [0, 0.5, 0.2, 0], blue, [1, 0.4, 0.5, 0]);
+          inst(airs, airAt(2), r, cz - span * 0.1, 2, [0, 0, 0], r, [0, 0, 1.2, 0], [0.7, 0.7, 0.7, 0.5], [4, 0.6, 0.5, 0]);
+          inst(airs, airAt(3), 0, cz - span * 0.1, 3, [0, 0, 0], r * 0.5, [r * 1.6, 0, 0.7, 0], red, [3, 0.8, 0.5, 0]);
+          inst(airs, airAt(0), r, cz + span * 0.12, 4, [airAt(4), y + r * 2, cz + span * 0.12], r * 0.1, [3, 1, 0.4, 0.6], green, [5, 0.5, 0.5, 0]);
+          inst(airs, airAt(0), r * 0.4, cz + span * 0.16, 4, [airAt(4), y + r * 0.4, cz + span * 0.16], 0, [1.5, 0, 0, 0], blue, [0, 0, 0.9, 1]);
+          const fxDraw = { ground: new Float32Array(grounds), groundCount: grounds.length / 20, air: new Float32Array(airs), airCount: airs.length / 20 };
           const rd = eng.renderer;
           const own = Object.prototype.hasOwnProperty.call(rd, 'render');
           const orig = rd.render;
@@ -845,7 +864,7 @@ async function run(rows, backend) {
               ...shell(o, cx, cz + span * 0.2, r * 3, [1, 0.85, 0.2], true),
             ]);
             const ranges = { shells, count: 3, coneStart: 2, opacity: 0.6, faces: true, lines: true, los: false, ground: false, views: [null, null, null, null], facesPerFrame: 2, bias: 1 };
-            return orig.call(this, { ...p, objectiveZones: zoneDraw, spawnMarks: spawnDraw, ranges });
+            return orig.call(this, { ...p, objectiveZones: zoneDraw, spawnMarks: spawnDraw, ranges, abilityFx: fxDraw });
           };
           unwrap = () => {
             if (own) rd.render = orig;

@@ -4,7 +4,7 @@ import { useStore } from '../../state/store';
 import type { AttributeColumn, Dataset } from '../../state/types';
 import { AbilityTicks } from './AbilityParts';
 import { jumpSteps } from './jump';
-import { abilitiesPatch, abilityGame, kindsHeld, stateOf, settingsNow } from './mapRow';
+import { abilitiesPatch, abilityGame, kindsHeld, stateOf, settingsNow, step } from './mapRow';
 
 type Row = { p: number; t: number; event: string; text?: string; pawn?: string };
 
@@ -66,6 +66,25 @@ describe('abilities in the row "On the map"', () => {
     useStore.getState().patchTeam({ abilities: false });
     expect(stateOf('abilities', settingsNow(d, { scope: 0, atOnce: 1 })).on).toBe(false);
     useStore.getState().patchTeam({ abilities: true });
+  });
+
+  it('Effects beside it: a hero game and Rainbow Six, off with the abilities, and on brings them back', () => {
+    const shown = { scope: 0, atOnce: 1 };
+    const effects = (d: Dataset) => stateOf('effects', settingsNow(d, shown)).on;
+    for (const d of [hero(), siege()]) {
+      const kinds = kindsHeld(d, { objectives: false });
+      expect(kinds.indexOf('effects')).toBe(kinds.indexOf('abilities') + 1);
+      useStore.getState().patchTeam({ abilities: true, abilityEffects: undefined });
+      expect(effects(d)).toBe(true);
+      step('effects', d, shown);
+      expect(effects(d)).toBe(false);
+      expect(useStore.getState().team.abilities).toBe(true);
+      useStore.getState().patchTeam({ abilities: false });
+      step('effects', d, shown);
+      expect(effects(d)).toBe(true);
+      expect(useStore.getState().team.abilities).toBe(true);
+    }
+    expect(kindsHeld(table([{ p: 0, t: 1, event: 'kill' }]), { objectives: false })).not.toContain('effects');
   });
 });
 

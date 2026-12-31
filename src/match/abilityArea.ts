@@ -1,6 +1,6 @@
 /**
  * The ground an ability covers, at its true size, from the game's own numbers (the catalogue's `area`): a circle, a
- * line (a wave, a hook), a cone, a ring, a wall. Pure: the outline at a moment, in the view's coordinates (y up),
+ * line (a wave, a hook), a cone, a ring, a wall. Pure: its shape at a moment, in the view's coordinates (y up),
  * lying on the ground its place names. What needs a direction the recording does not give is not drawn.
  */
 
@@ -22,6 +22,8 @@ export interface AbilityArea {
   angle?: LevelNumber;
   /** Its radius afterwards: to a size in so many seconds, or by so much every so often. */
   grows?: { to?: LevelNumber; seconds?: LevelNumber; by?: LevelNumber; every?: LevelNumber };
+  /** What it does there, where the game's files say (`smoke`, `emp`, `damage` ...). */
+  what?: string;
 }
 
 /** The number at a level (1 = first); a level past the list takes its last. Null: none, or not above 0. */
@@ -40,17 +42,6 @@ export function radiusAt(a: AbilityArea, level: number, since: number): number |
   const every = atLevel(a.grows?.every, level);
   if (r !== null && by !== null && every !== null) return r + by * Math.floor(Math.max(0, since) / every);
   return r;
-}
-
-const TAU = 2 * Math.PI;
-
-/** A closed circle round `at`. `part` 0..1: only so much of it. */
-export function circle(at: Vec3, radius: number, corners: number, part = 1): Vec3[] {
-  const n = Math.max(1, Math.round(corners * Math.min(1, part)));
-  return Array.from({ length: n + 1 }, (_, i): Vec3 => {
-    const a = (i / corners) * TAU;
-    return [at[0] + Math.sin(a) * radius, at[1], at[2] - Math.cos(a) * radius];
-  });
 }
 
 /** The way from one point to another over the ground, one long; null: none (the same place). */
@@ -73,45 +64,61 @@ export interface Placed {
   since: number;
   /** World units one of the game's lengths takes. */
   scale: number;
-  corners: number;
 }
 
-/** The outline lying on the ground (closed: its last point is its first); null: a length, a place or a direction is missing. */
-export function areaOutline(a: AbilityArea, p: Placed): Vec3[] | null {
+/**
+ * The ground covered as numbers, in world units, lying flat at `y`: a circle (`a` its radius), a ring (`b` its inner
+ * radius), a cone from its tip (`a` how far, `b` half its angle in radians), a line from its start (`a` how long, `b`
+ * and `c` half its width there and at its end). `dx`, `dz`: the way a cone or a line goes, one long.
+ */
+export interface GroundShape {
+  shape: 'circle' | 'ring' | 'cone' | 'line';
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dz: number;
+  a: number;
+  b: number;
+  c: number;
+}
+
+/** The ground a use covers; null: a length, a place or a direction is missing. `out` is filled and returned. */
+export function shapeOf(a: AbilityArea, p: Placed, out: GroundShape): GroundShape | null {
   const n = (v: LevelNumber | undefined) => {
     const x = atLevel(v, p.level);
     return x === null ? null : x * p.scale;
   };
   const centre = a.at === 'self' ? p.hero : p.to;
+  const put = (shape: GroundShape['shape'], x: number, y: number, z: number, way: readonly [number, number], la: number, lb: number, lc: number): GroundShape => {
+    [out.shape, out.x, out.y, out.z] = [shape, x, y, z];
+    [out.dx, out.dz, out.a, out.b, out.c] = [way[0], way[1], la, lb, lc];
+    return out;
+  };
   if (a.shape === 'circle' || a.shape === 'ring') {
     const r = radiusAt(a, p.level, p.since);
-    return r === null || !centre ? null : circle(centre, r * p.scale, p.corners);
+    if (r === null || !centre) return null;
+    const inner = a.shape === 'ring' ? n(a.inner) : null;
+    return put(inner !== null && inner < r * p.scale ? 'ring' : 'circle', centre[0], centre[1], centre[2], NORTH, r * p.scale, inner ?? 0, 0);
   }
   const way = wayTo(p.hero, p.to) ?? (p.dir ? wayTo([0, 0, 0], p.dir) : null);
   if (!way) return null;
-  const [x, z] = way;
-  const put = (along: number, side: number, from: Vec3): Vec3 => [from[0] + x * along - z * side, from[1], from[2] + z * along + x * side];
   if (a.shape === 'cone') {
     const [length, angle] = [n(a.length), atLevel(a.angle, p.level)];
     if (length === null || angle === null) return null;
-    const half = (Math.min(360, angle) * Math.PI) / 360;
-    const steps = Math.max(2, Math.round((p.corners * half) / Math.PI));
-    const arc = Array.from({ length: steps + 1 }, (_, i) => {
-      const t = -half + (2 * half * i) / steps;
-      return put(Math.cos(t) * length, Math.sin(t) * length, p.hero);
-    });
-    return [p.hero, ...arc, p.hero];
+    return put('cone', p.hero[0], p.hero[1], p.hero[2], way, length, (Math.min(360, angle) * Math.PI) / 360, 0);
   }
   const width = n(a.width);
   if (width === null) return null;
   if (a.shape === 'wall') {
     // It stands across the way it was thrown, where it was aimed at.
     if (!centre) return null;
+    const across: [number, number] = [-way[1], way[0]];
     const deep = Math.max(width * 0.02, 1e-6);
-    return [put(-deep, -width / 2, centre), put(-deep, width / 2, centre), put(deep, width / 2, centre), put(deep, -width / 2, centre), put(-deep, -width / 2, centre)];
+    return put('line', centre[0] - (across[0] * width) / 2, centre[1], centre[2] - (across[1] * width) / 2, across, width, deep, deep);
   }
   const length = n(a.length);
   if (length === null) return null;
-  const end = n(a.widthEnd) ?? width;
-  return [put(0, -width / 2, p.hero), put(length, -end / 2, p.hero), put(length, end / 2, p.hero), put(0, width / 2, p.hero), put(0, -width / 2, p.hero)];
+  return put('line', p.hero[0], p.hero[1], p.hero[2], way, length, width / 2, (n(a.widthEnd) ?? width) / 2);
 }
+const NORTH = [1, 0] as const;

@@ -51,4 +51,11 @@ describe('with and without', () => {
     const a = withBuff.personLabels.indexOf('A');
     expect(influenceMarks(influencesOf(withBuff), [a], -1).map((m) => m.time)).toEqual([20, 50, 70]);
   });
+
+  it('marks what comes and goes all match long not at all, and the rare one beside it', () => {
+    const boots: Row[] = Array.from({ length: 70 }, (_, i) => ({ time: 0, who: 'A', event: 'influence', inflId: 'boots', inflKind: 'status', inflEffect: 1, inflFrom: 10 * i, inflTo: 10 * i + 3 }));
+    const busy = datasetOf([...rows, ...boots]);
+    const a = influencesOf(busy).spans.find((s) => s.id === 'boots')!.person;
+    expect(influenceMarks(influencesOf(busy), [a], -1)).toEqual([{ time: 20, effect: 1 }, { time: 50, effect: -1 }]);
+  });
 });

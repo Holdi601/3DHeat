@@ -624,6 +624,8 @@ pub struct Renderer {
     pub figures: crate::figures::Figures,
     /// The capture zones, spawn marks and volume contours (`overlays.rs`).
     pub overlays: crate::overlays::Overlays,
+    /// The heroes' abilities (`ability_fx.rs`).
+    pub ability_fx: crate::ability_fx::AbilityFx,
     /// The page's in-world labels over the picture (`labels.rs`).
     pub labels: crate::labels::Labels,
     /// The engagement ranges (`ranges.rs`).
@@ -1050,7 +1052,7 @@ impl Renderer {
         // How long each part took: one shader the compiler unrolls holds the whole start (native-app.md, "Start").
         let took = std::sync::Mutex::new(Vec::new());
         let (d, took) = (&device, &took);
-        let (heat_pipes, post, figures, overlays, ranges, modes, occ, tracks, (terrain, plants), world_heat, bin_pipes, scene_pipes) = std::thread::scope(|sc| {
+        let (heat_pipes, post, figures, overlays, ability_fx, ranges, modes, occ, tracks, (terrain, plants), world_heat, bin_pipes, scene_pipes) = std::thread::scope(|sc| {
             let heat_pipes = sc.spawn(|| timed(took, "heat", || {
                 let mut splat = HashMap::new();
                 let mut decay = HashMap::new();
@@ -1064,6 +1066,7 @@ impl Renderer {
             }));
             let post = sc.spawn(|| timed(took, "post", || crate::post::Post::new(d, out_format)));
             let figures = sc.spawn(|| timed(took, "figures", || crate::figures::Figures::new(d, out_format)));
+            let ability_fx = sc.spawn(|| timed(took, "ability_fx", || crate::ability_fx::AbilityFx::new(d)));
             let overlays = sc.spawn(|| timed(took, "overlays", || crate::overlays::Overlays::new(d, out_format)));
             let ranges = sc.spawn(|| timed(took, "ranges", || crate::ranges::Ranges::new(d)));
             let modes = sc.spawn(|| timed(took, "modes", || crate::heatmodes::HeatModes::new(d, out_format)));
@@ -1148,6 +1151,7 @@ impl Renderer {
                 join(post),
                 join(figures),
                 join(overlays),
+                join(ability_fx),
                 join(ranges),
                 join(modes),
                 join(occ),
@@ -1239,6 +1243,7 @@ impl Renderer {
             grid: None,
             figures,
             overlays,
+            ability_fx,
             labels,
             ranges,
             modes,
@@ -2573,6 +2578,11 @@ impl Renderer {
             Some((g(c), p.flag(F_SHOW_LOOK).then(|| g(l)), g(r), g(o), glyph, track_glyph, d, g(d)))
         };
         let ov = self.overlay_groups(p, true, (0.0, 0.0));
+        let fx = (!p.ability_fx.instances.is_empty()).then(|| {
+            self.ability_fx.write(&self.device, &self.queue, p);
+            let off = self.ring.push(bytemuck::cast_slice(&crate::ability_fx::uniforms(p)), 256);
+            self.ability_fx.group(&self.device, &self.ring.buf, off)
+        });
         let rg = self.range_groups(encoder, p);
         let occ = &lv;
         let scene = &self.scene.as_ref().unwrap().1;
@@ -2639,6 +2649,8 @@ impl Renderer {
                 self.figures.draw_under_lines(&mut pass, &figs, plain);
             }
         }
+        // The ground the heroes' abilities cover, before the units, so their legs keep their colours.
+        self.ability_fx.draw(&mut pass, p, fx.as_ref(), false);
         if let Some((cube, look, rel, plain, _, _, data_at, data)) = &fig_groups {
             self.figures.draw_cubes(&mut pass, &figs, cube, look.as_ref());
             self.figures.samples.draw(&mut pass, &p.samples, cube, look.as_ref());
@@ -2657,6 +2669,7 @@ impl Renderer {
             self.figures.draw_tris(&mut pass, &figs, data, true);
         }
         self.draw_shells(&mut pass, p, occ);
+        self.ability_fx.draw(&mut pass, p, fx.as_ref(), true);
         if !under {
             // `drawObjectivesOnGround`: the ground triangles, then the zones' discs on the ground.
             if let Some(plain) = plain {

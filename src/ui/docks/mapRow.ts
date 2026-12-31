@@ -20,7 +20,7 @@ import { dropLinesOn } from '../replay/replayData';
 import { hasAbilities } from '../replay/AbilityHeat';
 import { hasSiegeUses } from '../../match/siegeUses';
 
-export const ROW_KINDS = ['names', 'trails', 'shots', 'gadgets', 'abilities', 'explosions', 'sight', 'ranges', 'objectives', 'heights', 'arrows'] as const;
+export const ROW_KINDS = ['names', 'trails', 'shots', 'gadgets', 'abilities', 'effects', 'explosions', 'sight', 'ranges', 'objectives', 'heights', 'arrows'] as const;
 export type RowKind = (typeof ROW_KINDS)[number];
 
 /** The keys of the row (ui/shell/shortcuts.ts); the third is of the sight lines, or of the ranges where there are none. */
@@ -83,11 +83,13 @@ export function kindsHeld(d: Dataset, has: { objectives: boolean }): RowKind[] {
     heights: domains.has('air'),
     arrows: domains.has('air'),
     abilities: false,
+    effects: false,
   };
   // The abilities take the place of the explosions (hero games) or of the gadgets (Rainbow Six): the row keeps its length.
   const game = abilityGame(d);
   if (game) {
     held.abilities = true;
+    held.effects = true;
     if (game === 'hero') held.explosions = false;
     else held.gadgets = false;
   }
@@ -101,7 +103,7 @@ export interface RowState {
 }
 
 export interface RowSettings {
-  team: Pick<TeamSettings, 'trailSeconds' | 'weapons' | 'shots' | 'explosions' | 'gadgets' | 'showLookDirection' | 'abilities'>;
+  team: Pick<TeamSettings, 'trailSeconds' | 'weapons' | 'shots' | 'explosions' | 'gadgets' | 'showLookDirection' | 'abilities' | 'abilityEffects'>;
   names: boolean;
   look: boolean;
   ranges: boolean;
@@ -126,6 +128,9 @@ export function stateOf(kind: RowKind, s: RowSettings): RowState {
       return { on: s.team.gadgets };
     case 'abilities':
       return { on: s.team.abilities !== false };
+    // The abilities' effects are a part of them: off with them.
+    case 'effects':
+      return { on: s.team.abilities !== false && s.team.abilityEffects !== false };
     case 'explosions': {
       const on = s.team.weapons && s.team.explosions;
       return on && s.many ? { on, word: s.allOfThem ? 'all' : 'one' } : { on };
@@ -186,6 +191,8 @@ export function step(kind: RowKind, d: Dataset | null, scope: { scope: number; a
       return patchTeam({ gadgets: !st.on });
     case 'abilities':
       return patchTeam(abilitiesPatch(d, !st.on));
+    case 'effects':
+      return patchTeam(st.on ? { abilityEffects: false } : { ...(now.team.abilities === false ? abilitiesPatch(d, true) : {}), abilityEffects: true });
     case 'explosions':
       if (st.word === 'one') return patchTeam({ effects: 'all' });
       if (st.on) return patchTeam(weaponsWith(now.team, { explosions: false }));

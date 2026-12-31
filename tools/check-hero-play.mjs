@@ -206,8 +206,15 @@ try {
   const at = (t) => page.evaluate(async (t) => {
     globalThis.__3dheat.useStore.getState().seek(t);
     for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(r));
-    const svg = [...document.querySelectorAll('.ability-overlay path')].filter((x) => x.style.display !== 'none');
-    return { classes: svg.map((x) => x.getAttribute('class')), sig: svg.map((x) => `${x.getAttribute('class')}|${x.getAttribute('d')}`).sort().join('\n') };
+    // What the engine hands the renderers (`render/abilityFx.ts`): an area is what is no dotted range and no ring round a hit.
+    const fx = globalThis.__3dheat_engine.abilitiesDrawn;
+    const rows = (a, n) => Array.from({ length: n }, (_, i) => [...a.subarray(i * 20, (i + 1) * 20)]);
+    const [ground, air] = fx ? [rows(fx.ground, fx.groundCount), rows(fx.air, fx.airCount)] : [[], []];
+    return {
+      areas: ground.filter((g) => g[10] >= 0).length,
+      effects: air.length,
+      sig: [...ground.map((g) => `g ${g.map((v) => v.toPrecision(5))}`), ...air.map((g) => `a ${g.map((v) => v.toPrecision(5))}`)].sort().join('\n'),
+    };
   }, t);
   const only = opt('only')?.split(',') ?? null;
   for (const [kind, list] of Object.entries(found.best)) {
@@ -224,8 +231,8 @@ try {
         seen.push(await at(t));
         await page.screenshot({ path: `${OUT}/${kind}-${n}-${u.ability}-${i}.jpg`, type: 'jpeg', quality: 88, clip: { x: 66, y: 104, width: 858, height: 590 } });
       }
-      const has = (i, c) => seen[i].classes.some((x) => x.includes(c));
-      if (['line', 'circle', 'round', 'cone', 'wall', 'ring'].includes(kind)) check(`${kind} ${u.name}: its area is on the ground when it goes off`, has(2, 'ability-area'));
+      if (['line', 'circle', 'round', 'cone', 'wall', 'ring'].includes(kind)) check(`${kind} ${u.name}: its area is on the ground when it goes off`, seen[2].areas > 0);
+      if (!/death|crouch|prone|broken/.test(kind)) check(`${kind} ${u.name}: it has an effect`, seen.some((x) => x.effects > 0));
       const back = await at(moments[1]);
       // A camera that follows swings to where the hero looks: another way to the same moment is another view of it.
       if (!argv.includes('--follow')) check(`${kind} ${u.name}: the same picture come to from after`, back.sig === seen[1].sig);
@@ -271,6 +278,9 @@ try {
 } catch (e) {
   failed++;
   console.log(`FAIL ${e instanceof Error ? e.message.split('\n')[0] : e}`);
+  // The guard's own word on why the browser is gone comes a moment later.
+  await new Promise((r) => setTimeout(r, 2500));
+  if (browser) console.log(`     the browser held at most ${browserPeakGb(browser).toFixed(1)} GB`);
 } finally {
   await stop();
 }

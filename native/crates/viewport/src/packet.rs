@@ -78,6 +78,8 @@ pub struct Packet {
     pub scene_static: Option<SceneStatic>,
     /// The capture zones' discs, the spawn marks and the volumes' contours (`SECTION_OVERLAYS`).
     pub overlays: Option<Overlays>,
+    /// The heroes' abilities (`SECTION_ABILITY_FX`, `ability_fx.rs`).
+    pub ability_fx: AbilityFx,
     /// The engagement ranges (`SECTION_RANGES`).
     pub ranges: Option<Ranges>,
     /// The GPU tracks' frame (`SECTION_TRACKS`).
@@ -264,6 +266,13 @@ pub struct Ranges {
     pub ground: Option<Vec<f32>>,
     /// The faces to take this frame: layer, its capture uniforms (16 floats).
     pub captures: Vec<(u32, Vec<f32>)>,
+}
+
+/// `SECTION_ABILITY_FX`: `FX_FLOATS` numbers an instance, the first `ground` of them on the ground.
+#[derive(Clone, Default)]
+pub struct AbilityFx {
+    pub ground: u32,
+    pub instances: Vec<f32>,
 }
 
 /// `SECTION_OVERLAYS`. The kept arrays (the zones' vertices, the spawn instances) come only when new.
@@ -797,6 +806,11 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                 let n = s.take()? as usize;
                 p.people = s.slice(n.saturating_mul(PERSON_STRIDE as usize))?.iter().map(|w| f32::from_bits(*w)).collect();
             }
+            SECTION_ABILITY_FX => {
+                let (ground, air) = (s.take()?, s.take()?);
+                let n = (ground as usize).saturating_add(air as usize).saturating_mul(FX_FLOATS as usize);
+                p.ability_fx = AbilityFx { ground, instances: s.slice(n)?.iter().map(|w| f32::from_bits(*w)).collect() };
+            }
             SECTION_GLOBE => p.globe = Some(crate::globe::GlobeFrame::read(body)?),
             SECTION_PLANTS => p.plants = crate::plants::PlantsFrame::read(body),
             SECTION_POST => {
@@ -980,6 +994,23 @@ mod tests {
         assert_eq!(p.people.len(), (n * PERSON_STRIDE) as usize);
         assert_eq!(*p.people.last().unwrap(), (n * PERSON_STRIDE - 1) as f32);
         body[0] = u32::MAX;
+        assert!(decode(&packet(&body)).is_err());
+    }
+
+    /// The heroes' abilities: the two counts, then the instances; one that ends early is refused.
+    #[test]
+    fn ability_fx_section() {
+        let mut body = vec![2u32, 1];
+        body.extend((0..3 * FX_FLOATS).map(|i| (i as f32).to_bits()));
+        let packet = |body: &[u32]| {
+            let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 1, 1, SECTION_ABILITY_FX, body.len() as u32];
+            w.extend_from_slice(body);
+            w.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()
+        };
+        let p = decode(&packet(&body)).unwrap();
+        assert_eq!((p.ability_fx.ground, p.ability_fx.instances.len() as u32), (2, 3 * FX_FLOATS));
+        assert_eq!(p.ability_fx.instances[FX_FLOATS as usize], FX_FLOATS as f32);
+        body[1] = u32::MAX;
         assert!(decode(&packet(&body)).is_err());
     }
 

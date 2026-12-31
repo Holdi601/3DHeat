@@ -10,6 +10,7 @@ import '../../influence/cs2States';
 import '../../influence/stateColumns';
 import { withLevelNow } from '../../influence/figureSigns';
 import { rowAtTime } from '../replay/kindFields';
+import '../../match/influenceFromStates';
 import './influence.css';
 
 /** Seconds between two asks once every adapter has answered: a catalogue arriving later still shows. */

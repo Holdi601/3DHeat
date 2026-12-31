@@ -29,6 +29,8 @@ import { damageLogReady, healthAfterLast } from '../../damage/read';
 import { deadAt, deathsSoon } from '../../data/deaths';
 import { gameUnitsPerMetreOf } from '../../data/worldUnits';
 import { influencesOf, unitInfluencesAt } from '../../influence/store';
+import { statusSpansSoon } from '../../match/statusSigns';
+import { useStore } from '../../state/store';
 import { figureSignsText, levelNow } from '../../influence/figureSigns';
 import { highGSpans } from '../../influence/stateColumns';
 import { unitCategory } from './objectType';
@@ -203,6 +205,12 @@ export function fromBullseye(d: Dataset, team: number, p: { x: number; z: number
   return { bearing: ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360, range: Math.hypot(east, north) };
 }
 
+/** Whether a hero's states (stunned, silenced) already stand under their name as signs (`AbilityOverlay.tsx`): not said twice. */
+export function statesSigned(d: Dataset): boolean {
+  const team = useStore.getState().team;
+  return team.abilities !== false && team.abilitySigns !== false && !!statusSpansSoon(d)?.size;
+}
+
 /** A field's text for a unit now; '' when it has nothing to say. */
 export function fieldText(c: FieldContext, id: string, teamLabel: (team: number) => string): string {
   switch (id) {
@@ -219,7 +227,8 @@ export function fieldText(c: FieldContext, id: string, teamLabel: (team: number)
     case 'influences': {
       // What acts on the unit now, as signs with names (influence/figureSigns.ts); nothing on says nothing.
       const set = influencesOf(rowsOf(c.d));
-      const on = set.spans.length ? unitInfluencesAt(set, c.person, c.session, c.time) : [];
+      let on = set.spans.length ? unitInfluencesAt(set, c.person, c.session, c.time) : [];
+      if (on.length && statesSigned(c.d)) on = on.filter((s) => s.kind !== 'status' || s.source !== 'recorded');
       // An aircraft's hard turn, worked out from its own track (null while that runs: next frame).
       if (unitCategory(c.d, c.unit) === 'air') {
         for (const s of highGSpans(c.d, c.person, c.session) ?? []) if (s.from <= c.time && (s.to === null || c.time <= s.to)) on.push(s);

@@ -43,7 +43,7 @@ struct Shared {
     levels: Arc<Levels>,
     port: u16,
     packs: Arc<Mutex<HashMap<PathBuf, (Stamp, Arc<Pack>)>>>,
-    catalogs: Arc<Mutex<HashMap<PathBuf, (Stamp, Arc<(String, Vec<Value>)>)>>>,
+    catalogs: Arc<Mutex<HashMap<PathBuf, (Stamp, Arc<Value>)>>>,
 }
 
 type Stamp = (u64, Option<SystemTime>);
@@ -647,18 +647,58 @@ fn ability_area(it: &Value) -> Option<Map<String, Value>> {
     if !grows.is_empty() {
         o.insert("grows".into(), Value::Object(grows));
     }
+    if let Some(w) = a.get("what").and_then(Value::as_str).filter(|w| !w.is_empty()) {
+        o.insert("what".into(), w.into());
+    }
     Some(o)
 }
 
-/// A game's catalogue cut to what the viewer uses (vite.config.ts, `unitCatalogs`).
-fn read_catalog(path: &Path, folder: &str) -> Option<(String, Vec<Value>)> {
+/// What a catalogue's effects change, those that read (packIndexFiles.ts, `catalogInfluences`).
+fn influences(x: Option<&Value>) -> Map<String, Value> {
+    let word = |o: &Map<String, Value>, k: &str| o.get(k).and_then(Value::as_str).filter(|w| !w.is_empty()).map(Value::from);
+    let change = |c: &Value| -> Option<Value> {
+        let c = c.as_object()?;
+        let mut o = leveled(c, &["factor", "add"]);
+        o.insert("what".into(), word(c, "what")?);
+        o.insert("effect".into(), c.get("effect").and_then(Value::as_i64).filter(|e| (-1..=1).contains(e))?.into());
+        if c.get("on").and_then(Value::as_str) == Some("incoming") {
+            o.insert("on".into(), "incoming".into());
+        }
+        if let Some(u) = word(c, "unit") {
+            o.insert("unit".into(), u);
+        }
+        Some(Value::Object(o))
+    };
+    let mut out = Map::new();
+    for (id, e) in x.and_then(Value::as_object).into_iter().flatten() {
+        let Some(e) = e.as_object() else { continue };
+        let changes: Vec<Value> = e.get("changes").and_then(Value::as_array).into_iter().flatten().filter_map(change).collect();
+        if changes.is_empty() {
+            continue;
+        }
+        let mut o = Map::new();
+        o.insert("name".into(), word(e, "name").unwrap_or_else(|| "".into()));
+        if let Some(of) = word(e, "of") {
+            o.insert("of".into(), of);
+        }
+        o.insert("changes".into(), changes.into());
+        if e.get("only") == Some(&Value::Bool(true)) {
+            o.insert("only".into(), true.into());
+        }
+        out.insert(id.clone(), Value::Object(o));
+    }
+    out
+}
+
+/// A game's catalogue cut to what the viewer uses (vite.config.ts, `unitCatalogs`): `{ game, items, influences? }`.
+fn read_catalog(path: &Path, folder: &str) -> Option<Value> {
     let doc: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     if doc.get("format")?.as_str()? != "3dheat-catalog" || doc.get("version")?.as_u64()? != 1 {
         return None;
     }
     let items = doc.get("items")?.as_array()?;
     let s = |it: &Value, k: &str| it.get(k).and_then(Value::as_str).filter(|x| !x.is_empty()).map(str::to_string);
-    let out = items
+    let out: Vec<Value> = items
         .iter()
         .filter(|it| it.get("id").is_some_and(Value::is_string) && it.get("name").is_some_and(Value::is_string) && !FACT_KINDS.contains(&it.get("kind").and_then(Value::as_str).unwrap_or("")))
         .map(|it| {
@@ -698,6 +738,9 @@ fn read_catalog(path: &Path, folder: &str) -> Option<(String, Vec<Value>)> {
                 if let Some(a) = ability_area(it) {
                     o.insert("area".into(), Value::Object(a));
                 }
+                if let Some(w) = s(it, "owner") {
+                    o.insert("owner".into(), w.into());
+                }
                 if it.get("behaviour").and_then(Value::as_array).is_some_and(|b| b.iter().any(|w| w == "no_target")) {
                     o.insert("noTarget".into(), true.into());
                 }
@@ -705,7 +748,12 @@ fn read_catalog(path: &Path, folder: &str) -> Option<(String, Vec<Value>)> {
             Value::Object(o)
         })
         .collect();
-    Some((doc.get("game").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| folder.to_string()), out))
+    let mut read = json!({ "game": doc.get("game").and_then(Value::as_str).unwrap_or(folder), "items": out });
+    let changed = influences(doc.get("influences"));
+    if !changed.is_empty() {
+        read["influences"] = Value::Object(changed);
+    }
+    Some(read)
 }
 
 async fn unit_catalogs(State(s): State<Shared>, headers: HeaderMap) -> Response {
@@ -732,7 +780,7 @@ async fn unit_catalogs(State(s): State<Shared>, headers: HeaderMap) -> Response 
                 }
             };
             if let Some(c) = hit {
-                out.push(json!({ "game": c.0, "items": c.1 }));
+                out.push(c.as_ref().clone());
             }
         }
         out
@@ -865,6 +913,7 @@ mod tests {
         let grows = json!({ "shape": "circle", "at": "self", "radius": [2, 3], "grows": { "to": 30, "seconds": 0.6 } });
         assert_eq!(a(grows.clone()), Some(grows));
         assert_eq!(a(json!({ "shape": "line", "at": "self", "width": 2, "length": 20, "keys": { "width": "w" } })), Some(json!({ "shape": "line", "at": "self", "width": 2, "length": 20 })));
+        assert_eq!(a(json!({ "shape": "circle", "at": "point", "radius": 5, "what": "smoke" })), Some(json!({ "shape": "circle", "at": "point", "radius": 5, "what": "smoke" })));
         assert_eq!(a(json!({ "shape": "blob", "at": "self", "radius": 2 })), None);
         assert_eq!(a(json!({ "shape": "circle", "at": "self" })), None);
     }
@@ -874,13 +923,14 @@ mod tests {
         let base = std::env::temp_dir().join(format!("heat3d-unitcat-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
-        let doc = json!({ "format": "3dheat-catalog", "version": 1, "items": [
+        let doc = json!({ "format": "3dheat-catalog", "version": 1,
+            "influences": { "slow": { "name": "Slow", "of": "a", "path": "a/b", "changes": [{ "what": "attackSpeed", "effect": -1, "add": [-10, -20] }, { "what": "", "effect": 1 }, { "what": "x", "effect": 7 }] }, "none": { "changes": [] } },
+            "items": [
             { "id": "t_80ud", "name": "T-80UD", "short": "T-80", "kind": "tank", "rank": 6, "br": { "rb": 10.3, "x": "y" }, "secret": "no" },
             { "id": "box", "name": "Ammo", "kind": "ammo" } ] });
         std::fs::write(base.join("catalog.json"), doc.to_string()).unwrap();
-        let (game, items) = read_catalog(&base.join("catalog.json"), "warthunder").unwrap();
-        assert_eq!(game, "warthunder");
-        assert_eq!(items, vec![json!({ "id": "t_80ud", "name": "T-80UD", "kind": "tank", "names": ["T-80"], "rank": 6, "br": { "rb": 10.3 } })]);
+        let read = read_catalog(&base.join("catalog.json"), "warthunder").unwrap();
+        assert_eq!(read, json!({ "game": "warthunder", "influences": { "slow": { "name": "Slow", "of": "a", "changes": [{ "what": "attackSpeed", "effect": -1, "add": [-10, -20] }] } }, "items": [{ "id": "t_80ud", "name": "T-80UD", "kind": "tank", "names": ["T-80"], "rank": 6, "br": { "rb": 10.3 } }] }));
         let _ = std::fs::remove_dir_all(&base);
     }
 }

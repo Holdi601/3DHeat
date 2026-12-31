@@ -27,7 +27,7 @@ export interface AbilityParts {
   names: boolean;
   targets: boolean;
   rings: boolean;
-  /** What abilities threw or left in the world (`match/doings.ts`). */
+  /** Each ability has an effect (`render/abilityFx.ts`), and what it threw or left in the world. */
   effects: boolean;
   /** Whether the game's files say how far any of them can be cast. */
   ranges: boolean;
@@ -51,7 +51,7 @@ export function abilityParts(d: Dataset | null): AbilityParts {
   const doings = doingsSoon(d);
   if (!uses || !spans || !doings) return { names: true, targets: true, rings: true, effects: true, ranges: true, signs: true, ready: false };
   const shown = uses.filter((u) => SHOWN_KINDS.has(u.kind));
-  const out = { names: shown.length > 0, targets: shown.some((u) => u.target !== ''), rings: shown.some((u) => !!u.at || u.placeRow >= 0 || factsOf(catalogItem(u.ability))?.area?.at === 'self'), effects: doings.objects.length > 0, ranges: shown.some((u) => catalogItem(u.ability)?.numbers?.castRange !== undefined), signs: spans.size > 0, ready: true };
+  const out = { names: shown.length > 0, targets: shown.some((u) => u.target !== ''), rings: shown.some((u) => !!u.at || u.placeRow >= 0 || factsOf(catalogItem(u.ability))?.area?.at === 'self'), effects: shown.length > 0 || doings.objects.length > 0, ranges: shown.some((u) => catalogItem(u.ability)?.numbers?.castRange !== undefined), signs: spans.size > 0, ready: true };
   partsMemo.set(d, out);
   return out;
 }

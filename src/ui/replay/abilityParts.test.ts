@@ -32,7 +32,7 @@ describe('which parts of the abilities a recording can fill', () => {
 
   it('names only where nothing says a target, a place or a state', async () => {
     const d = table([{ p: 0, t: 1, event: 'ability', text: 'ember_ring' }, { p: 1, t: 2, event: 'position', text: '' }]);
-    expect(await settled(d)).toEqual({ names: true, targets: false, rings: false, effects: false, ranges: false, signs: false, ready: true });
+    expect(await settled(d)).toEqual({ names: true, targets: false, rings: false, effects: true, ranges: false, signs: false, ready: true });
   });
 
   it('targets and signs where the rows name them', async () => {

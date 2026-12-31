@@ -26,6 +26,7 @@ pub mod labels;
 pub mod occlusion;
 pub mod loader;
 pub mod memreport;
+pub mod ability_fx;
 pub mod overlays;
 pub mod ranges;
 pub mod packet;

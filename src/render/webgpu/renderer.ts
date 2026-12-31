@@ -4,6 +4,7 @@ import { CUT_LANES, NO_CUT, solidCut } from '../../cut/draw';
 import { CaptureTarget } from './captureTarget';
 import { GpuZones } from './zones';
 import { GpuSpawnMarks } from './spawnMarks';
+import { GpuAbilityFx } from './abilityFx';
 import { GpuVolumeContours } from './volumeContours';
 import { GPU_DEPTH_CLEAR, GPU_DEPTH_FORMAT, GPU_DEPTH_TEST, PEEL_EPSILON_REVERSE } from '../depth';
 import { GpuRanges } from './ranges';
@@ -525,6 +526,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   private zones: GpuZones | null = null;
   /** The layout's spawn points one by one (`FrameParams.spawnMarks`), made on first use. */
   private spawnMarks: GpuSpawnMarks | null = null;
+  /** The heroes' abilities (`FrameParams.abilityFx`), compiled ahead; none are drawn until they are. */
+  private abilityFx: GpuAbilityFx | null = null;
   /** The volumes' lines on the level (`FrameParams.volumeContours`), made on first use. */
   private volumeContours: GpuVolumeContours | null = null;
   /**
@@ -3485,6 +3488,11 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     // The replay's objectives, before anything stands on them (`FrameParams.objectivesUnder`).
     const under = params.objectivesUnder ?? null;
     if (under) this.drawObjectivesUnder(pass, params, under, plainOffset);
+    const fx = this.abilityFx && params.abilityFx ? params.abilityFx : null;
+    if (fx) {
+      this.abilityFx!.prepare(params, fx);
+      this.abilityFx!.draw(pass, fx, false);
+    }
 
     if (params.cubeCount > 0 && params.cubes) {
       const instances = this.uploadInstances(params.cubes, params.cubeCount);
@@ -3576,6 +3584,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       pass.setVertexBuffer(0, this.triBuffer);
       pass.draw(params.sceneTriVertCount);
     }
+    if (fx) this.abilityFx!.draw(pass, fx, true);
     if (!under) this.drawObjectivesOnGround(pass, params, plainOffset);
     // The engagement ranges: the ground each unit sees within reach, then the shells over everything solid.
     if (params.ranges && this.ranges) {
@@ -6398,6 +6407,10 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       if (mine() && !this.zones) this.zones = made;
       else made.dispose();
     }, fail);
+    void GpuAbilityFx.create(device, SCENE_FORMAT, DEPTH_FORMAT).then((made) => {
+      if (mine() && !this.abilityFx) this.abilityFx = made;
+      else made.dispose();
+    }, fail);
     void device.createRenderPipelineAsync(this.topDesc('top lines', 'line-list')).then((p) => {
       if (mine()) this.topPipeline ??= p;
     }, fail);
@@ -6439,6 +6452,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     this.heatTiles = null;
     this.zones?.dispose();
     this.spawnMarks?.dispose();
+    this.abilityFx?.dispose();
     this.volumeContours?.dispose();
     this.ranges?.dispose();
     for (const j of this.pendingChunks) {

@@ -616,6 +616,12 @@ export interface FrameParams {
    */
   spawnMarks?: { data: Float32Array; count: number; lines: boolean } | null;
   /**
+   * What the heroes' abilities look like now (`abilityFx.ts`), `FX_FLOATS` numbers an instance: the ground they cover
+   * and how far they reach, drawn after the level and before the units without depth, and their effects over the
+   * units, depth tested, the furthest first. Neither writes depth. Absent: none.
+   */
+  abilityFx?: import('./abilityFx').AbilityFxDraw | null;
+  /**
    * The replay's objectives under the units. Set, the renderers draw every
    * objective mark in the scene after the level and before the figures - the
    * ground-laid ones (`groundTris`, the zones' discs) depth tested, the ones

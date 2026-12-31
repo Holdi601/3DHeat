@@ -59,7 +59,7 @@ import { ViewshedPlan } from '../../ranges/viewshed';
 import { SHELL_FLOATS, shellMesh } from '../../ranges/shells';
 import { SHELL_UNIFORM_BYTES } from '../../ranges/shellShaders';
 import { FACES, GROUND_UNIFORM_BYTES, MAX_VIEWS, VIEW_FACE } from '../../ranges/viewshedShaders';
-import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, NO_SKIN, nativeMeshId, writeFigures, writeMemberFigures, writeMemberTris, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeSampleBoxes, writeSceneStatic, writeWorldHeat } from './framePacket';
+import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, NO_SKIN, nativeMeshId, writeAbilityFx, writeFigures, writeMemberFigures, writeMemberTris, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeSampleBoxes, writeSceneStatic, writeWorldHeat } from './framePacket';
 import { KeptTrails } from './keptTrails';
 import { watchRect } from './watchRect';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
@@ -1419,6 +1419,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     }
     this.writeTop(p, first);
     this.writeOverlays(p, first);
+    writeAbilityFx(w, p.abilityFx);
     this.writeRanges(p, first);
     if (first) this.sceneStaticSent = -1;
     if (p.sceneStatic) this.sceneStaticSent = writeSceneStatic(w, p.sceneStatic, this.sceneStaticSent);

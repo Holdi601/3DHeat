@@ -1,6 +1,7 @@
 import { GlZones } from './zones';
 import { relativeCut } from '../followCut';
 import { GlSpawnMarks } from './spawnMarks';
+import { GlAbilityFx } from './abilityFx';
 import { GlPlants, type GlPlantIndices } from './plants';
 import type { PlantPlan } from '../plants';
 import { GlVolumeContours } from './volumeContours';
@@ -480,6 +481,8 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
   private zones: GlZones | null = null;
   /** The layout's spawn points one by one (`FrameParams.spawnMarks`), made on first use. */
   private spawnMarks: GlSpawnMarks | null = null;
+  /** The heroes' abilities (`FrameParams.abilityFx`), made on first use. */
+  private abilityFx: GlAbilityFx | null = null;
   /** The level's plants (`../plants.ts`), made when a level has any. */
   private plants: GlPlants | null = null;
   /** The volumes' lines on the level (`FrameParams.volumeContours`), made on first use. */
@@ -2536,6 +2539,8 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     // The replay's objectives, before anything stands on them (`FrameParams.objectivesUnder`).
     const under = params.objectivesUnder ?? null;
     if (under) this.drawObjectivesUnder(params, under);
+    const fx = params.abilityFx ?? null;
+    if (fx) (this.abilityFx ??= new GlAbilityFx(gl)).draw(params, fx, false);
 
     if (params.cubeCount > 0 && params.cubes) {
       this.uploadCubeInstances(params.cubes, params.cubeCount);
@@ -2605,6 +2610,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     }
     if (kept && params.sceneStatic!.triCount) this.drawTrisFrom(params, kept.tris.vao, params.sceneStatic!.triCount, 2);
     if (params.sceneTris && params.sceneTriVertCount > 0) this.drawSceneTris(params, params.sceneTris, params.sceneTriVertCount, 2);
+    if (fx) this.abilityFx!.draw(params, fx, true);
     if (!under) {
       if (params.groundTris && params.groundTriCount) this.drawTopTris(params, params.groundTris, params.groundTriCount, true);
       if (params.objectiveZones?.ground) (this.zones ??= new GlZones(this.gl)).draw(params, params.objectiveZones, true);
@@ -5332,6 +5338,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     this.symbols?.dispose();
     this.zones?.dispose();
     this.spawnMarks?.dispose();
+    this.abilityFx?.dispose();
     this.plants?.dispose();
     this.plants = null;
     this.volumeContours?.dispose();

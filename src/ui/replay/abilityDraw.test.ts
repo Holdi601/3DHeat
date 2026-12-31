@@ -2,49 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { workMs } from '../../../tools/work-ms.mjs';
 import type { Dataset } from '../../state/types';
 import { factsOf } from '../../match/abilityShown';
-import { circle } from '../../match/abilityArea';
-import { cornersFor, lineEnds, linePath, readable, targetPerson, videoLine } from './abilityDraw';
-import { labelsMessage, parseLabels } from '../../session/videoLabels';
-
-const top = (x: number, _y: number, z: number) => ({ x, y: z });
+import { targetPerson } from '../../match/targetPerson';
+import { readable } from './abilityDraw';
 
 describe('ability layer', () => {
-  it("draws the circle at the game's radius", () => {
-    const ring = circle([10, 3, 20], 5, 48);
-    for (const [x, y, z] of ring) {
-      expect(Math.hypot(x - 10, z - 20)).toBeCloseTo(5, 6);
-      expect(y).toBe(3);
-    }
-    expect(ring[48][0]).toBeCloseTo(ring[0][0]);
-    expect(circle([0, 0, 0], 5, 48, 0.5)).toHaveLength(25);
-  });
-  it('gives the page and the native viewport the same line', () => {
-    const line = [[1, 2, 3], [4, 5, 6], [7, 8, 9]] as const;
-    expect(linePath(top, line)).toBe('M1.0 3.0L4.0 6.0L7.0 9.0');
-    expect(lineEnds(line)).toEqual([1, 2, 3, 4, 5, 6, 4, 5, 6, 7, 8, 9]);
-  });
-  it('reaches the members watching as video with its colours', () => {
-    const colour = 'rgb(200 60 40)';
-    const name = { p: [1, 2, 3] as [number, number, number], t: 'Ember Ring', g: 'ability-overlay', k: 'ability-name', tf: 'translate(-50%, -260%)', st: { 'border-color': colour } };
-    const got = parseLabels(labelsMessage([name, ...videoLine(circle([0, 0, 0], 5, 16), colour), ...videoLine([[0, 0, 0], [1, 1, 1]], colour, '3 4')]))!;
-    expect(got).toHaveLength(18);
-    expect(got[0]).toMatchObject(name);
-    expect(got[1]).toMatchObject({ q: expect.any(Array), st: { stroke: colour, width: '2' } });
-    expect(got[17].st).toEqual({ stroke: colour, width: '2', dash: '3 4' });
-  });
-  it('cuts a line where it goes behind the camera, and leaves out what is all behind it', () => {
-    const eye = (x: number, _y: number, z: number) => (z > 0 ? null : { x, y: z });
-    // A hero's own area with the camera inside it: the half in view, as one piece from edge to edge.
-    const d = linePath(eye, circle([0, 0, 0], 5, 48));
-    const at = d.slice(1).split(/[ML]/).map((w) => w.split(' ').map(Number));
-    expect(d.match(/M/g)).toHaveLength(1);
-    expect(at.length).toBeGreaterThan(20);
-    expect([Math.min(at[0][0], at.at(-1)![0]), Math.max(at[0][0], at.at(-1)![0])].map(Math.round)).toEqual([-5, 5]);
-    expect(Math.min(...at.map((p) => p[1]))).toBeCloseTo(-5, 1);
-    // An open one goes on where it comes back.
-    expect(linePath(eye, [[0, 0, -1], [1, 0, 1], [2, 0, -1]]).match(/M/g)).toHaveLength(2);
-    expect(linePath(eye, [[0, 0, 1], [1, 0, 2]])).toBe('');
-  });
   it('takes only numbers the catalogue has', () => {
     expect(factsOf({ name: 'Ember Ring', numbers: { radius: [200, 300] } })).toEqual({ name: 'Ember Ring', radius: [200, 300], area: { shape: 'circle', at: 'point', radius: [200, 300] } });
     expect(factsOf({ name: 'Ember Ring', numbers: { radius: 200 }, noTarget: true })!.area!.at).toBe('self');
@@ -91,9 +52,5 @@ describe('ability layer', () => {
     expect(readable([at(1, 100, 100, 50), at(2, 100, 100, 51)], 800, 600, was)[0].item.key).toBe(1);
     for (const near of [50, 49, 45]) expect(readable([at(1, 100, 100, 51), at(2, 100, 100, near)], 800, 600, was)[0].item.key).toBe(1);
     expect(readable([at(1, 100, 100, 51), at(2, 100, 100, 30)], 800, 600, was)[0].item.key).toBe(2);
-  });
-  it('a circle far off has fewer corners', () => {
-    expect(cornersFor(400)).toBe(48);
-    expect(cornersFor(10)).toBeLessThan(16);
   });
 });

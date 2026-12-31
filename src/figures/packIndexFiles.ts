@@ -5,7 +5,7 @@
  */
 
 import { packVariants, type ModelPackUnit } from './modelpack';
-import type { CatalogUnit } from './unitcatalog';
+import type { CatalogInfluence, CatalogUnit } from './unitcatalog';
 import { clipIndex } from './clips.ts';
 
 /** A unit's entry in a pack's `model-pack.json`, as far as the index reads it. */
@@ -107,7 +107,24 @@ function abilityArea(x: unknown): Record<string, unknown> | null {
   const lengths = leveled(a, AREA_NUMBERS);
   if (!Object.keys(lengths).length) return null;
   const grows = a.grows && typeof a.grows === 'object' ? leveled(a.grows as Record<string, unknown>, ['to', 'seconds', 'by', 'every']) : {};
-  return { shape: a.shape, at: a.at, ...lengths, ...(Object.keys(grows).length ? { grows } : {}) };
+  return { shape: a.shape, at: a.at, ...lengths, ...(Object.keys(grows).length ? { grows } : {}), ...(typeof a.what === 'string' && a.what ? { what: a.what } : {}) };
+}
+
+/** What a `catalog.json`'s effects change (`influences`), those that read; null: none. */
+export function catalogInfluences(x: unknown): Record<string, CatalogInfluence> | null {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+  const out: Record<string, CatalogInfluence> = {};
+  for (const [id, raw] of Object.entries(x as Record<string, unknown>)) {
+    const e = raw as Record<string, unknown> | null;
+    if (!e || typeof e !== 'object' || !Array.isArray(e.changes)) continue;
+    const changes = (e.changes as (Record<string, unknown> | null)[]).flatMap((c) => {
+      if (!c || typeof c.what !== 'string' || !c.what || ![-1, 0, 1].includes(c.effect as number)) return [];
+      return [{ what: c.what, effect: c.effect, ...(c.on === 'incoming' ? { on: c.on } : {}), ...leveled(c, ['factor', 'add']), ...(typeof c.unit === 'string' && c.unit ? { unit: c.unit } : {}) }];
+    });
+    if (!changes.length) continue;
+    out[id] = { name: typeof e.name === 'string' ? e.name : '', ...(typeof e.of === 'string' && e.of ? { of: e.of } : {}), changes: changes as CatalogInfluence['changes'], ...(e.only === true ? { only: true } : {}) };
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 /** A `catalog.json` item as the unit catalogue index lists it; null for one that is no unit. */
@@ -129,6 +146,8 @@ export function catalogIndexItem(it: Record<string, unknown> | null | undefined)
     if (numbers) out.numbers = numbers;
     const area = abilityArea(it.area);
     if (area) out.area = area;
+    // Whose it is: its id begins with the hero's name.
+    if (typeof it.owner === 'string' && it.owner) out.owner = it.owner;
     // Cast at nothing: its area lies round the hero.
     if (Array.isArray(it.behaviour) && it.behaviour.includes('no_target')) out.noTarget = true;
   }
