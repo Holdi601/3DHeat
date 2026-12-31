@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
-import { num, t, useLang } from '../../i18n';
+import { int, num, t, useLang } from '../../i18n';
 import { useSoon } from '../useSoon';
 import { usePlayhead } from '../replay/hooks';
 import { unitsSteps, type Unit } from '../replay/units';
@@ -17,7 +17,7 @@ import { useDamageUi } from '../damage/DamagePanel';
 import { hasVolleys, volleyLogSteps, type Volley, type VolleyLog } from '../../salvo/volleys';
 import { KEEP_MAX, KEEP_MIN, type EndKind } from '../../salvo/aimLines';
 import { END_COLOURS } from '../../render/salvoLines';
-import { isUpright, luckOfMany, ringRadius, summarise, turnedKey, upLiftOf, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
+import { isUpright, luckOfMany, ringRadius, shotBandKm, summarise, turnedKey, upLiftOf, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
 import { InfluenceSign, ShotInfluences, useInfluences } from '../influence/ShotInfluences';
 import { measuredSpread, spreadWith } from '../../influence/spread';
 import { compareVolleys, FEW_VOLLEYS, volleysWith, type InfluenceCompare } from '../../influence/compare';
@@ -26,6 +26,7 @@ import { influenceName } from '../../influence/words';
 import { inaccuracyParts, inaccuracyPartsMissing } from '../../salvo/inaccuracy';
 import { gameNote, type NoteSlot } from '../../salvo/gameNotes';
 import { gameOf } from '../../nearmiss/model';
+import { formatOff, offDigits } from './SalvoLabels';
 import './salvo.css';
 
 /**
@@ -217,6 +218,7 @@ function Legend({ shells }: { shells: boolean }) {
 }
 
 function VolleysView({ volleys, now, seek }: { volleys: Volley[]; now: number; seek: (t: number) => void }) {
+  const game = useGame();
   const ui = useSalvoUi();
   if (!volleys.length) return <div className="salvo-empty">{t('salvo.none')}</div>;
   let shown = volleys.find((v) => v.row === ui.picked) ?? null;
@@ -239,7 +241,7 @@ function VolleysView({ volleys, now, seek }: { volleys: Volley[]; now: number; s
                 ui.set({ picked: v.row });
                 seek(v.time);
               }}
-              title={t(`salvo.say.${w.say}`, sayValues(v, w))}
+              title={sayWords(v, w, game)}
             >
               <span className="salvo-time">{clock(v.time)}</span>
               <span className={`salvo-dot grade-${w.grade}`} />
@@ -253,11 +255,19 @@ function VolleysView({ volleys, now, seek }: { volleys: Volley[]; now: number; s
   );
 }
 
+/** A verdict in one sentence. A single shell is fired at a tank, a plane or a person: the words of a ship are not for it. */
+export function sayWords(v: Volley, w: Verdict, game: string | null = null): string {
+  if (isUpright(v) && w.say === 'noTarget') return t('salvo.noEnemyShort');
+  if (w.say === 'goodMissShell') return note(game, 'goodMiss', sayValues(v, w));
+  const led = isUpright(v) && (w.say === 'ledLittle' || w.say === 'ledMuch');
+  return t(`salvo.say.${led ? 'offSide' : w.say}`, sayValues(v, w));
+}
+
 /** The values a verdict's words take. */
 function sayValues(v: Volley, w: Verdict): Record<string, string | number> {
   const dir = [w.range ? t(`salvo.dir.${w.range}`) : '', w.side ? t(`salvo.dir.${w.side}`) : ''].filter(Boolean).join(', ');
   return {
-    m: Number.isFinite(w.offMetres) ? Math.round(w.offMetres) : '—',
+    m: Number.isFinite(w.offMetres) ? num(w.offMetres, offDigits(w.offMetres)) : '—',
     lengths: Number.isFinite(w.offLengths) ? num(w.offLengths, 1) : '—',
     dir,
     hits: Number.isFinite(v.hits) ? v.hits : '?',
@@ -354,7 +364,7 @@ function VolleyDetail({ v }: { v: Volley }) {
   const game = useGame();
   const w = verdictOf(v);
   const vals = sayValues(v, w);
-  const metres = (units: number) => formatDistance(Math.abs(units) * v.unitMetres, u, 0);
+  const metres = (units: number) => formatOff(Math.abs(units) * v.unitMetres, u);
   const sideWord = (x: number) => (x < 0 ? t('salvo.dir.left') : t('salvo.dir.right'));
   const upright = isUpright(v);
   const rangeWord = (x: number) => (upright ? (x < 0 ? t('salvo.dir.low') : t('salvo.dir.high')) : x < 0 ? t('salvo.dir.short') : t('salvo.dir.long'));
@@ -371,7 +381,7 @@ function VolleyDetail({ v }: { v: Volley }) {
           : t('salvo.volleyAt', { time: clock(v.time), n: v.shells, km: num(v.distance / 1000, 1) })}
         {v.target ? <> → <b>{v.target}</b></> : null}
       </div>
-      <div className={`salvo-say grade-${w.grade}`}>{w.say === 'goodMissShell' ? note(game, 'goodMiss', vals) : t(`salvo.say.${w.say}`, vals)}</div>
+      <div className={`salvo-say grade-${w.grade}`}>{sayWords(v, w, game)}</div>
       {v.target && (
         <div className="salvo-line">
           {Number.isFinite(v.hits)
@@ -544,7 +554,7 @@ function SummaryView({ log, mine }: { log: VolleyLog; mine: Volley[] }) {
   const infl = ui.infl && compared.some((c) => c.id === ui.infl!.id) ? ui.infl : null;
   const vs = useMemo(() => (infl ? volleysWith(influences, scoped, infl.id, infl.on) : scoped), [influences, scoped, infl]);
   const shellsOnly = useMemo(() => vs.length > 0 && vs.every(isUpright), [vs]);
-  const s: Summary = useMemo(() => summarise(vs, shellsOnly ? 0.5 : 4), [vs, shellsOnly]);
+  const s: Summary = useMemo(() => summarise(vs, shellsOnly ? shotBandKm(vs) : 4), [vs, shellsOnly]);
   const hasOwn = useMemo(() => log.volleys.some((v) => v.own), [log]);
   return (
     <div className="salvo-body">
@@ -614,9 +624,9 @@ function SummaryView({ log, mine }: { log: VolleyLog; mine: Volley[] }) {
             <tbody>
               {s.bands.map((b) => (
                 <tr key={b.from}>
-                  <td>{`${b.from}–${b.to} km`}</td>
+                  <td>{bandWords(b)}</td>
                   <td>{b.volleys}</td>
-                  <td>{formatDistance(b.offMetres, u, 0)}</td>
+                  <td>{formatOff(b.offMetres, u)}</td>
                   <td>{pct(b.quality)}</td>
                   <td>{`${b.hits} / ${one(b.expected)}`}</td>
                 </tr>
@@ -633,6 +643,11 @@ function SummaryView({ log, mine }: { log: VolleyLog; mine: Volley[] }) {
       )}
     </div>
   );
+}
+
+/** A range band as written: in metres where the bands are short. */
+export function bandWords(b: { from: number; to: number }): string {
+  return b.to - b.from < 0.1 ? `${int(b.from * 1000)}–${int(b.to * 1000)} m` : `${num(b.from, Number.isInteger(b.from) ? 0 : 1)}–${num(b.to, Number.isInteger(b.to) ? 0 : 1)} km`;
 }
 
 function Bars({ rows }: { rows: { label: string; n: number; cls: string }[] }) {

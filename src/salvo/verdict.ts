@@ -200,6 +200,17 @@ const median = (a: number[]): number => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
+/** How far off the target was, metres: a volley's range is written in them, a single shell's in the data's units (CS2: inches). */
+export function rangeMetres(v: Pick<Volley, 'distance' | 'unitMetres' | 'aimUp' | 'aimRange' | 'ellipseSide'>): number {
+  return isUpright(v) ? v.distance * (v.unitMetres || 1) : v.distance;
+}
+
+/** The range bands of single shells, km: half a kilometre for tanks, ten metres where nobody shoots further than some rooms. */
+export function shotBandKm(vs: readonly Volley[]): number {
+  const far = vs.map(rangeMetres).filter(fin).sort((a, b) => a - b);
+  return far.length && far[Math.floor((far.length - 1) * 0.9)] < 200 ? 0.01 : 0.5;
+}
+
 export function summarise(vs: readonly Volley[], bandKm = 4, grid = 15): Summary {
   const s: Summary = {
     volleys: vs.length,
@@ -245,7 +256,7 @@ export function summarise(vs: readonly Volley[], bandKm = 4, grid = 15): Summary
     s.best += fin(v.hitsBest) ? v.hitsBest : 0;
     const u = v.luckJudged === false ? null : luckDraw(v);
     if (u !== null) s.luck[Math.min(9, Math.floor(u * 10))]++;
-    const b = Math.floor(v.distance / 1000 / bandKm);
+    const b = Math.floor(rangeMetres(v) / 1000 / bandKm + 1e-9);
     if (!fin(b)) continue;
     let e = bands.get(b);
     if (!e) bands.set(b, (e = { off: [], q: [], hits: 0, expected: 0, n: 0 }));

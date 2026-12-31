@@ -5,11 +5,16 @@ import { useAnimationFrame, useEngine } from '../EngineContext';
 import { t, useLang } from '../../i18n';
 import { useUnits } from '../../state/unitsStore';
 import { formatDistance } from '../../units/format';
+import type { UnitPrefs } from '../../units/units';
 import type { AimFix } from '../../salvo/aimLines';
 import './salvo.css';
 
 /** At most this many arrows get their words (the newest volleys of the shooters drawn). */
 const MOST = 8;
+
+/** Decimals for how far off an aim was: a bullet at a person misses by a hand's width, a shell at a ship by a street. */
+export const offDigits = (metres: number): number => (Math.abs(metres) < 1 ? 2 : Math.abs(metres) < 10 ? 1 : 0);
+export const formatOff = (metres: number, u: UnitPrefs): string => formatDistance(metres, u, offDigits(metres));
 
 /** A correction in plain words: "Aim 180 m further left, 90 m further". */
 export function fixWords(f: AimFix, dist: (m: number) => string): string {
@@ -49,7 +54,7 @@ export function SalvoLabels() {
         if (c.style.display !== 'none') c.style.display = 'none';
         continue;
       }
-      const text = fixWords(l.fix, (m) => formatDistance(m, units, 0));
+      const text = fixWords(l.fix, (m) => formatOff(m, units));
       if (c.textContent !== text) c.textContent = text;
       if (c.style.display === 'none') c.style.display = '';
       c.style.transform = `translate(${p[0].toFixed(1)}px, ${p[1].toFixed(1)}px) translate(-50%, -140%)`;
