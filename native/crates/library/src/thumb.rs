@@ -135,6 +135,8 @@ pub fn decode_png(path: &Path) -> Result<(usize, usize, Vec<u8>)> {
 /// (a picture of the world rect x0, y0, x1, y1; an empty rect: the picture
 /// alone, no heat placed on it).
 pub fn render(points: &[[f32; 3]], underlay: Option<(&Path, [f32; 4])>) -> Option<Vec<u8>> {
+    // Positions that are no numbers are no positions.
+    let points = if points.iter().any(|p| p[0].is_finite() && p[1].is_finite()) { points } else { &[] };
     let pic = underlay.and_then(|(p, r)| Canvas::from_picture(p, if points.is_empty() { 0.9 } else { 0.45 }).ok().map(|c| (c, r)));
     if points.is_empty() {
         return pic.map(|(c, _)| c.png());
@@ -179,7 +181,7 @@ pub fn render(points: &[[f32; 3]], underlay: Option<(&Path, [f32; 4])>) -> Optio
     for p in points {
         let fx = ox + (p[0] - x0) / (x1 - x0) * dw;
         let fy = oy + (y1 - p[1]) / (y1 - y0) * dh;
-        if fx < 0.0 || fy < 0.0 || fx >= W as f32 || fy >= H as f32 || !p[2].is_finite() {
+        if !(0.0..W as f32).contains(&fx) || !(0.0..H as f32).contains(&fy) || !p[2].is_finite() {
             continue;
         }
         d[fy as usize * W + fx as usize] += p[2].max(0.0);
@@ -271,6 +273,23 @@ mod tests {
         assert!(png.len() < 40_000, "{} bytes", png.len());
         let alone = render(&[], Some((&map, [0.0; 4]))).unwrap();
         assert!(alone.len() < 60_000, "{} bytes", alone.len());
+    }
+
+    /// Positions that are no numbers, and pictures far from the usual shape: no picture is worth ending the scan for.
+    #[test]
+    fn odd_points_and_odd_pictures() {
+        assert!(render(&[[f32::NAN, 1.0, 1.0], [f32::INFINITY, 2.0, 1.0]], None).is_none());
+        let dir = tempfile::tempdir().unwrap();
+        for (w, h) in [(5000usize, 1usize), (1, 5000), (1, 1), (321, 199), (7, 3), (4097, 2731), (2048, 1999)] {
+            let map = dir.path().join(format!("{w}x{h}.png"));
+            {
+                let mut enc = png::Encoder::new(std::io::BufWriter::new(File::create(&map).unwrap()), w as u32, h as u32);
+                enc.set_color(png::ColorType::Rgb);
+                enc.set_depth(png::BitDepth::Eight);
+                enc.write_header().unwrap().write_image_data(&vec![90u8; w * h * 3]).unwrap();
+            }
+            assert!(render(&[], Some((&map, [0.0; 4]))).is_some(), "{w}x{h}");
+        }
     }
 
     #[test]

@@ -70,6 +70,15 @@ pub struct Meta {
 
 /// Reads the fast metadata of a classified file: headers, manifests, summaries.
 pub fn read_fast(path: &Path, class: &Class) -> Result<Meta> {
+    guarded(|| fast(path, class))
+}
+
+/// Reads a file that may hold anything: what breaks at it is that file's error, not the end of the thread that scans.
+pub(crate) fn guarded<T>(read: impl FnOnce() -> Result<T>) -> Result<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(read)).unwrap_or_else(|_| Err(anyhow!("it could not be read")))
+}
+
+fn fast(path: &Path, class: &Class) -> Result<Meta> {
     let mut m = match (class.kind, class.format) {
         (Kind::Match, "3dheat") => read_container(path)?,
         (Kind::Match, "parquet") => read_parquet(path)?,
@@ -110,11 +119,11 @@ fn course_of(path: &Path) -> Option<String> {
 
 /// The deep pass: what needs the whole file (an ACMI recording's length, pilots and tracks).
 pub fn read_deep(path: &Path, class: &Class) -> Result<Option<Meta>> {
-    match (class.kind, class.format) {
+    guarded(|| match (class.kind, class.format) {
         (Kind::Recording, "acmi") => read_acmi(path, true).map(Some),
         (Kind::Match, "parquet") => table_points(path).map(|pts| (!pts.is_empty()).then(|| Meta { points: pts, deep: true, ..Default::default() })),
         _ => Ok(None),
-    }
+    })
 }
 
 /// A sample of a table's positions seen from above, by its `heat3d` reading
@@ -896,10 +905,9 @@ fn pb_fields(mut b: &[u8]) -> Vec<(u64, u8, u64, &[u8])> {
             2 => {
                 let Some((len, n)) = varint(b) else { break };
                 let len = len as usize;
-                if b.len() < n + len {
-                    break;
-                }
-                out.push((field, 2, len as u64, &b[n..n + len]));
+                // The length is whatever the file says: longer than all there is, too.
+                let Some(v) = b[n..].get(..len) else { break };
+                out.push((field, 2, len as u64, v));
                 b = &b[n + len..];
             }
             5 => {
@@ -932,7 +940,7 @@ fn dem_command(b: &[u8]) -> Option<(u64, Vec<u8>)> {
     let (_tick, n2) = varint(&b[n1..])?;
     let (size, n3) = varint(&b[n1 + n2..])?;
     let at = n1 + n2 + n3;
-    let body = b.get(at..at + size as usize)?;
+    let body = b.get(at..)?.get(..size as usize)?;
     // DEM_IsCompressed (64): snappy.
     if cmd & 64 != 0 {
         let raw = snap::raw::Decoder::new().decompress_vec(body).ok()?;
@@ -952,6 +960,9 @@ pub fn read_dem(path: &Path) -> Result<Meta> {
     head.truncate(n);
     if !head.starts_with(b"PBDEMS2\0") {
         bail!("not a Source 2 demo");
+    }
+    if head.len() < 16 {
+        bail!("only the start of a demo");
     }
     let info_at = u32::from_le_bytes(head[8..12].try_into().unwrap()) as u64;
     let (cmd, body) = dem_command(&head[16..]).ok_or_else(|| anyhow!("no file header"))?;

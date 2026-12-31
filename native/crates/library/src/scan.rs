@@ -277,7 +277,7 @@ fn read_one(f: &Found, root_id: Option<i64>, levels: &HashMap<String, (u64, Stri
         }
     }
     let qhash = if f.path.is_dir() { meta::folder_hash(&f.path).ok() } else { meta::quick_hash(&f.path, f.size).ok() };
-    let thumb = thumbnail(&meta, pictures);
+    let thumb = meta::guarded(|| Ok(thumbnail(&meta, pictures))).ok().flatten();
     // The points are in the thumbnail now; the catalogue does not keep them.
     meta.points = Vec::new();
     Scanned {
@@ -519,7 +519,7 @@ pub fn deep_round(lib: &Library, n: usize) -> Result<usize> {
             let class = Class { kind: Kind::parse(kind).unwrap_or(Kind::Match), format: crate::kinds::classify(p).map(|c| c.format).unwrap_or("other"), game: None };
             let _ = format;
             let deep = meta::read_deep(p, &class).ok().flatten();
-            let thumb = deep.as_ref().and_then(|m| thumbnail(m, &pictures));
+            let thumb = deep.as_ref().and_then(|m| meta::guarded(|| Ok(thumbnail(m, &pictures))).ok().flatten());
             let sha = if sha.is_none() && (hash_network || !is_network(p)) { meta::full_hash(p).ok() } else { sha.clone() };
             (*id, deep, sha, thumb)
         })
@@ -616,6 +616,28 @@ mod tests {
         db::tests::FROZEN.with(|f| f.set(None));
         r.unwrap();
         assert_eq!(missing_of(&lib, id), ("one.3dheat".into(), false));
+    }
+
+    /// A demo still being written or downloaded, and one with nonsense in it: each is listed with its error. Reading one
+    /// ended the thread of the scans, and nothing was listed any more until the next start.
+    #[test]
+    fn a_half_written_demo_does_not_end_the_scan() {
+        let tmp = tempfile::tempdir().unwrap();
+        let files = normal_path(tmp.path()).join("files");
+        std::fs::create_dir_all(&files).unwrap();
+        for (name, len) in [("a.dem", 8), ("b.dem", 11), ("c.dem", 15)] {
+            std::fs::write(files.join(name), &b"PBDEMS2\0\x10\0\0\0\0\0\0\0"[..len]).unwrap();
+        }
+        // Its header command holds a text that says it is longer than any file; the next one is as long itself.
+        let huge = [0xffu8, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01];
+        let head = b"PBDEMS2\0\x10\0\0\0\0\0\0\0";
+        std::fs::write(files.join("d.dem"), [&head[..], &[1, 0, 11, 0x1a], &huge].concat()).unwrap();
+        std::fs::write(files.join("e.dem"), [&head[..], &[1, 0], &huge, &[0; 8]].concat()).unwrap();
+        std::fs::write(files.join("one.3dheat"), testkit::container("cs2", "de_test", "one", "fake-converter", "0.1.0")).unwrap();
+        let lib = std::sync::Arc::new(Library::open(&tmp.path().join("data")).unwrap());
+        let root = lib.add_root(&files, false).unwrap();
+        let stats = lib.scan_now(root).unwrap();
+        assert_eq!((stats.files, stats.errors), (6, 4));
     }
 
     /// A file moved into the library folder while a scan of that folder was at work, after it walked: the scan found its
