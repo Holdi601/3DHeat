@@ -54,7 +54,7 @@ import { markSlicePending, runSlice, sliceLeft } from '../data/slices';
 import { vehicleWorkDone } from '../state/vehicleStore';
 import { rowReader } from '../data/packed';
 import { moduleGroup } from '../damage/model';
-import { partsOfHit, type HitPart, type PartsBasis } from './hitParts';
+import { notSaid, partsOfHit, type HitPart, type PartsBasis } from './hitParts';
 
 export type HitKind = 'hit' | 'module';
 
@@ -156,12 +156,12 @@ export interface VehicleHit {
   speed?: number;
   /**
    * How `speed` is known: 'recorded' (the game wrote it), 'measured' (from the weapon's own places just before it
-   * struck); 'none': this game writes it for some hits, not for this one. Undefined: this game never does.
+   * struck); 'none': not in the file. Undefined: no such thing for this hit (a person's).
    */
   speedBasis?: 'recorded' | 'measured' | 'none';
   /** The parts and crew this hit damaged or knocked out (`partsBasis`). */
   parts?: HitPart[];
-  /** What `parts` holds, and what it leaves open. Undefined: this game never says it of a single hit. */
+  /** What `parts` holds, and what it leaves open. Undefined: the unit has none (a person). */
   partsBasis?: PartsBasis;
 }
 
@@ -492,6 +492,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
           outcome: kill ? 'kill' : 'hit',
           fatal: kill,
           killingShot: kill,
+          ...(infantry ? {} : notSaid()),
         });
         if (kill) deaths.push({ life: '', victim, killer: shooter, time: t, match: match(r) });
         sources.add('ocap');
@@ -523,6 +524,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
         damage: drop ? drop.damage : null,
         healthAfter: drop ? drop.health : null,
         outcome: drop ? (drop.health <= 0 ? 'kill' : drop.damage > 0 ? 'damage' : 'nodamage') : 'hit',
+        ...notSaid(),
       });
       if (!local) {
         unplaced++;
@@ -548,6 +550,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
           dir: unit(fx, fy, fz, r),
           code: Number.isFinite(f) ? `${ev.toLowerCase()} ${Math.round(f)} N` : ev.toLowerCase(),
           outcome: /^damage$/i.test(ev) ? 'damage' : 'hit',
+          ...notSaid(),
         });
         sources.add('il2');
         continue;
@@ -580,6 +583,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
         shooterVehicle: '',
         damage: fin(dmg),
         code: Number.isFinite(c) ? String(c) : '',
+        ...notSaid(),
       };
       if (Number.isFinite(c)) {
         const exit: Vec3 = [eu(r), ev_(r), ew(r)];

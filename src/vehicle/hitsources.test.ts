@@ -144,6 +144,8 @@ describe('hits of the other replay sources', () => {
     );
     const set = hitsFromDataset(d);
     expect(set.source).toBe('squad');
+    // No speed and no damaged parts in the file: said, not left out.
+    expect([set.hits[0].speedBasis, set.hits[0].partsBasis]).toEqual(['none', 'none']);
     expect(set.hits).toHaveLength(1);
     const h = set.hits[0];
     close(h.local, [2, 0.5, 1]);
@@ -160,6 +162,8 @@ describe('hits of the other replay sources', () => {
     const d = dataset([{ time: 3, who: 'me', player: 'me', Vehicle: 'Bf 109 G-6', event: 'hit', local_x: 1.5, local_y: 0.2, local_z: -3, force: 870, force_x: 0, force_y: 0, force_z: 2 }]);
     const set = hitsFromDataset(d);
     expect(set.source).toBe('il2');
+    // No speed and no damaged parts in the file: said, not left out.
+    expect([set.hits[0].speedBasis, set.hits[0].partsBasis]).toEqual(['none', 'none']);
     expect(set.hits[0]).toMatchObject({ vehicle: 'Bf 109 G-6', local: [1.5, Math.fround(0.2), -3], dir: [0, 0, 1], code: 'hit 870 N' });
   });
 

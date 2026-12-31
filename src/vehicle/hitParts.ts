@@ -39,3 +39,8 @@ export function partsOfHit(damaged: string, left: string, destroyed: string, fro
   for (const name of lost) parts.push({ name, left: 0, out: true, crew: moduleGroup(name) === 'crew' });
   return { parts, basis: from === 'health' ? 'all' : !parts.length ? 'none' : damaged && from !== 'destroyed' ? 'listed' : 'out' };
 }
+
+/** For a game whose files say neither how fast a shell or weapon struck nor what it damaged: said on the card. */
+export function notSaid(): { speedBasis: 'none'; parts: HitPart[]; partsBasis: 'none' } {
+  return { speedBasis: 'none', parts: [], partsBasis: 'none' };
+}

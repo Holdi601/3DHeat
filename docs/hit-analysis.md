@@ -30,6 +30,8 @@ The figure shows the hits where the data gives a point or a body part. The break
 
 ## What each source gives
 
+The card of a hit on a vehicle always has a line for the shell's speed and one for the crew and parts it damaged. War Thunder records both for part of the hits, Gunner, HEAT, PC! both for all (knocked out only); DCS World's weapon speed is measured from its path; for World of Tanks, World of Warships, Squad, IL-2 and Arma the card says that the file does not hold them.
+
 | Source | Point on the unit | Shooter | Weapon | Damage / outcome |
 |---|---|---|---|---|
 | War Thunder | yes, in the unit's frame, with the shot's way | yes | the shooter's vehicle, the shell | critical, severe, the crew and parts knocked out or damaged with what they had left (where the replay follows the vehicle), the speed for some hits, killing shot |

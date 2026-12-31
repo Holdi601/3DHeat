@@ -23,6 +23,7 @@
 import type { AttributeColumn, Dataset } from '../state/types';
 import type { Vec3 } from '../race/geometry';
 import type { Outcome, VehicleHit } from './hits';
+import { notSaid } from './hitParts';
 import { bodyAxes, personRows } from '../data/flight';
 import { trackName, unitsPerMetre } from '../ui/replay/replayData';
 import { dcsAmmo } from './mass/ammo';
@@ -221,6 +222,7 @@ export function* acmiHitsSteps(d: Dataset): Generator<void, { hits: VehicleHit[]
     fatal: false,
     killingShot: false,
     toDeath: null,
+    ...notSaid(),
     share: null,
     calibre: null,
     ammoType: null,

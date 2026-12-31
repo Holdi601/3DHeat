@@ -399,6 +399,7 @@ describe('what each hit did', () => {
     ]);
     const set = hitsFromDataset(d);
     expect(set.source).toBe('wot');
+    expect([set.hits[0].speedBasis, set.hits[0].partsBasis]).toEqual(['none', 'none']);
     expect(set.hits.map((h) => h.outcome)).toEqual(['nodamage', 'damage', 'damage']);
     expect(roleOf(4)).toBe('hull');
     expect(roleOf(2)).toBe('turret');
