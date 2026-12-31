@@ -8,6 +8,7 @@
 
 import { create } from 'zustand';
 import type { FilterSpec } from './types';
+import { sameSlot } from './filterSlot';
 
 export interface Lit {
   filter: FilterSpec;
@@ -18,16 +19,14 @@ export interface Lit {
 
 export const useLit = create<{ lit: Lit | null }>(() => ({ lit: null }));
 
-/** The same thing asked of a row: the same kind, and the same column where there is one. */
-export function sameSlot(a: FilterSpec, b: FilterSpec): boolean {
-  if (a.kind !== b.kind) return false;
-  if (a.kind === 'teams' || a.kind === 'persons') return true;
-  return (a as { column: string }).column === (b as { column: string }).column;
-}
-
 /** Rows that pass both, as one filter: two of a kind would each take the other's place. */
 function both(a: FilterSpec, b: FilterSpec): FilterSpec {
   if (a.kind === 'range' && b.kind === 'range') return { ...a, min: Math.max(a.min, b.min), max: Math.min(a.max, b.max) };
+  // Single rounds and a from-to of them: the picked ones inside it.
+  if (a.kind === 'range' || b.kind === 'range') {
+    const [r, one] = (a.kind === 'range' ? [a, b] : [b, a]) as [FilterSpec & { kind: 'range' }, FilterSpec & { kind: 'categories' }];
+    return { ...one, allowed: one.allowed.filter((v) => v >= r.min && v <= r.max) };
+  }
   const has = new Set((a as { allowed: number[] }).allowed);
   return { ...a, allowed: (b as { allowed: number[] }).allowed.filter((x) => has.has(x)) } as FilterSpec;
 }

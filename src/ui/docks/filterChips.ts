@@ -16,6 +16,7 @@ import { int, num, t } from '../../i18n';
 import { filterIsActive } from '../../render/filterTables';
 import { filterToSaved, type SavedFilter } from '../../state/savedViews';
 import type { Dataset, FilterSpec } from '../../state/types';
+import { sameSlot } from '../../state/filterSlot';
 import { columnLabel, listed, valueLabel } from '../panels/FilterPanel';
 
 /** Values named in a chip before "+n". */
@@ -77,11 +78,9 @@ export function chipWords(d: Dataset, f: FilterSpec, units?: UnitsLeft): string 
 /** The filters there are chips for: what restricts something. The six buttons' choice is one of them. */
 export const chipsOf = (d: Dataset, filters: readonly FilterSpec[]): FilterSpec[] => filters.filter((f) => (f.kind === 'teams' ? f.allowed.length < d.teamLabels.length : filterIsActive(d, f)));
 
-const slot = (f: FilterSpec) => (f.kind === 'range' || f.kind === 'categories' ? `c:${f.column}` : f.kind);
-
 /** With `f` in place of what is on the same column. */
-export const withFilter = (filters: readonly FilterSpec[], f: FilterSpec): FilterSpec[] => [...filters.filter((x) => slot(x) !== slot(f)), f];
-export const without = (filters: readonly FilterSpec[], f: FilterSpec): FilterSpec[] => filters.filter((x) => slot(x) !== slot(f));
+export const withFilter = (filters: readonly FilterSpec[], f: FilterSpec): FilterSpec[] => [...filters.filter((x) => !sameSlot(x, f)), f];
+export const without = (filters: readonly FilterSpec[], f: FilterSpec): FilterSpec[] => filters.filter((x) => !sameSlot(x, f));
 
 /** The columns a filter is most often made on, first in the menu; the rest are on the Filter page. */
 const FIRST = [CANON.event, 'weapon', 'weapontype', 'speed', 'distance', 'range', 'round', 'matchwon', 'roundwon'];

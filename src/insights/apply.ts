@@ -12,6 +12,7 @@ import { useVolumeStore } from '../volumes/store';
 import type { Insight, InsightFilter } from './types';
 import { fitInsight } from './fit';
 import { filterIds } from '../render/filterTables';
+import { sameSlot } from '../state/filterSlot';
 
 interface Framer {
   frameAround(x: number, y: number, z: number, radius: number): void;
@@ -36,9 +37,6 @@ export function toFilterSpec(ds: Dataset, f: InsightFilter): FilterSpec | null {
   if (!allowed.length) return null;
   return f.by === 'team' ? { kind: 'teams', allowed } : { kind: 'persons', allowed };
 }
-
-const sameSlot = (a: FilterSpec, b: FilterSpec) =>
-  a.kind === b.kind && (a.kind === 'categories' || a.kind === 'range' ? (a as { column: string }).column === (b as { column: string }).column : true);
 
 /**
  * Show what an insight is about: its filters in place of any on the same

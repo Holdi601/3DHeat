@@ -19,6 +19,7 @@ import { useReplayStore } from '../state/replayStore';
 import { applyView, type ViewState } from '../state/savedViews';
 import { useStore } from '../state/store';
 import type { FilterSpec } from '../state/types';
+import { sameSlot } from '../state/filterSlot';
 import { readPlan } from '../tactics/plan';
 import { resolveAnchor, type Anchor, type Resolved } from './anchors';
 
@@ -57,7 +58,7 @@ function applyAnchor(engine: Engine, a: Anchor, r: Resolved, framed: boolean): v
   }
   if (a.kind === 'insight' && ds && !framed) {
     const specs = (a.filters as InsightFilter[]).map((f) => toFilterSpec(ds, f)).filter((f): f is FilterSpec => !!f);
-    if (specs.length) st.setFilters([...st.filters.filter((f) => !specs.some((s) => s.kind === f.kind && ('column' in s ? 'column' in f && s.column === f.column : true))), ...specs]);
+    if (specs.length) st.setFilters([...st.filters.filter((f) => !specs.some((s) => sameSlot(s, f))), ...specs]);
   }
   if (!ds) {
     if (r.point && !framed) engine.frameAround(r.point.x, r.point.y, r.point.z, 40);

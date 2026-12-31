@@ -22,6 +22,7 @@ import { useSessionStore } from '../session/store';
 import { unloadLevel } from '../session/unload';
 import { useRaceStore } from '../state/raceStore';
 import { useStore } from '../state/store';
+import { filterSlot } from '../state/filterSlot';
 import type { Dataset, FilterSpec, ViewMode } from '../state/types';
 import { filtersLocked } from '../ui/panels/FilterPanel';
 import { insightText } from '../ui/insights/say';
@@ -40,7 +41,7 @@ import type { ColumnInfo, CompareSide, CornerInfo, CountRow, DataInfo, FilterVal
 export const TEAM = 'team';
 export const PLAYER = 'player';
 
-const keyOfFilter = (f: FilterSpec) => (f.kind === 'teams' ? TEAM : f.kind === 'persons' ? PLAYER : `${f.kind === 'range' ? 'n' : 'c'}:${f.column}`);
+const keyOfFilter = (f: FilterSpec) => (f.kind === 'teams' ? TEAM : f.kind === 'persons' ? PLAYER : filterSlot(f));
 const infos = new WeakMap<Dataset, DataInfo>();
 
 function columnsOf(ds: Dataset): ColumnInfo[] {
@@ -156,8 +157,9 @@ export function viewerHost(getEngine: () => Engine | null): Host {
       const st = useStore.getState();
       const d = ds();
       if (!d) return null;
-      const named = (labels: readonly string[], allowed: readonly number[]) => ({
-        values: allowed.slice(0, most).map((i) => labels[i] ?? ''),
+      // Without labels the ids are the values themselves: rounds 3 and 7.
+      const named = (labels: readonly string[] | undefined, allowed: readonly number[]) => ({
+        values: allowed.slice(0, most).map((i) => (labels ? (labels[i] ?? '') : i)),
         ...(allowed.length > most ? { and_more: allowed.length - most } : {}),
       });
       const set = matchesOf(d);
@@ -170,7 +172,7 @@ export function viewerHost(getEngine: () => Engine | null): Host {
               ? { column: TEAM, ...named(d.teamLabels, f.allowed) }
               : f.kind === 'persons'
                 ? { column: PLAYER, ...named(d.personLabels, f.allowed) }
-                : { column: f.column, ...named(d.attrs.find((a) => a.name === f.column)?.categories ?? [], f.allowed) },
+                : { column: f.column, ...named(d.attrs.find((a) => a.name === f.column)?.categories, f.allowed) },
         ),
         match: picked && picked.length < set.entries.length ? picked.slice(0, most).map((i) => set.entries.find((e) => e.index === i)?.id ?? '') : 'all',
         time: st.timeline.mode === 'all' ? 'all' : 'part',

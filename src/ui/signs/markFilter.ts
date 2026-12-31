@@ -9,7 +9,8 @@ import { t } from '../../i18n';
 import type { MarkFilter } from '../../charts/types';
 import { useStore } from '../../state/store';
 import type { FilterSpec } from '../../state/types';
-import { sameSlot, useLit } from '../../state/litStore';
+import { useLit } from '../../state/litStore';
+import { sameSlot } from '../../state/filterSlot';
 import { toast } from '../shell/kit';
 
 /** What a mark stands for as a filter of the view; null for a match and a slice of time, which are none. */

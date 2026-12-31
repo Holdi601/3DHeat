@@ -16,6 +16,7 @@
 
 import { useStore } from '../state/store';
 import type { FilterSpec } from '../state/types';
+import { sameSlot } from '../state/filterSlot';
 import { dashClient } from './client';
 import type { Catalog, FieldInfo } from './fields';
 import type { Dashboard, FilterDef } from './model';
@@ -157,7 +158,7 @@ export function syncViewFilters(): void {
   const s = useStore.getState();
   const rest = s.filters.filter((f) => !prev.some((p) => same(p, f)));
   // A column the user filters by hand keeps the user's filter.
-  const free = want.filter((w) => !rest.some((r) => r.kind === w.kind && ('column' in r ? r.column === (w as { column?: string }).column : true)));
+  const free = want.filter((w) => !rest.some((r) => sameSlot(r, w)));
   dashClient.owned = free;
   s.setFilters([...rest, ...free]);
 }
