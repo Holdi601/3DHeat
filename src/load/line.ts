@@ -36,11 +36,17 @@ export function amount(p: LoadPart): string {
   const { done, total, unit } = p;
   if (done !== undefined && total !== undefined && total > 0) {
     if (unit === 'share') return t('load.amount.percent', { value: num(Math.min(100, (done / total) * 100), 0) });
-    if (unit === 'bytes') return t('load.amount.of', { done: formatBytes(done), total: formatBytes(total) });
+    if (unit === 'bytes') return bytesOf(done, total);
     return t('load.amount.of', { done: int(done), total: int(total) });
   }
   if (done !== undefined && done > 0) return t('load.amount.noTotal', { done: unit === 'bytes' ? formatBytes(done) : int(done) });
   return t('load.amount.working');
+}
+
+/** "62 of 140 MB": both in the unit of the total, the unit said once. */
+function bytesOf(done: number, total: number): string {
+  const [step, key, digits] = total >= 1024 ** 3 ? [1024 ** 3, 'gb', 2] : total >= 1024 ** 2 ? [1024 ** 2, 'mb', 0] : total >= 1024 ? [1024, 'kb', 0] : [1, 'b', 0];
+  return t(`data.memory.bytes.${key}`, { n: t('load.amount.of', { done: num(Math.min(done, total) / step, digits as number), total: num(total / step, digits as number) }) });
 }
 
 /** 0..1 for a bar, or null where no total is known. */

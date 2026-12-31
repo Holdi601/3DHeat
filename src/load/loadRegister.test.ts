@@ -46,7 +46,7 @@ describe('the load line', () => {
   it('says counts only where they are known, never a made-up share', () => {
     expect(amount(part({ id: 'a', kind: 'figures', state: 'working', done: 12, total: 20, unit: 'count' }))).toBe('12 of 20');
     expect(amount(part({ id: 'a', kind: 'rows', state: 'working', done: 0.64, total: 1, unit: 'share' }))).toBe('64 %');
-    expect(amount(part({ id: 'a', kind: 'level', state: 'working', done: 62 * 2 ** 20, total: 140 * 2 ** 20, unit: 'bytes' }))).toMatch(/^62(\.0)? MB of 140(\.0)? MB$/);
+    expect(amount(part({ id: 'a', kind: 'level', state: 'working', done: 62 * 2 ** 20, total: 140 * 2 ** 20, unit: 'bytes' }))).toBe('62 of 140 MB');
     expect(amount(part({ id: 'a', kind: 'figures', state: 'working', done: 7, unit: 'count' }))).toBe('7 (size not known yet)');
     expect(amount(part({ id: 'a', kind: 'level', state: 'working' }))).toBe('working');
     const l = lineOf(

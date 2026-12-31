@@ -70,8 +70,7 @@
 
 /* Only finer detail coming: quiet, no spinner colour, never a warning. */
 .load-line.fine {
-  color: var(--text-faint, #999);
-  opacity: 0.85;
+  color: var(--text-dim);
 }
 
 .load-list .load-head {
