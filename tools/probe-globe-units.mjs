@@ -73,7 +73,7 @@ function recording() {
 const file = join(out, 'made-up-plain.acmi');
 writeFileSync(file, recording());
 
-await probe('globe-units', { dist, out }, async ({ page, check, shot, settle, cam, drop }) => {
+await probe('globe-units', { dist, out }, async ({ page, check, shot, settle, cam, drop, reach }) => {
   // Dropped on the globe, loaded, and back by itself.
   await drop(file);
   const go = page.getByTestId('load-card-go');
@@ -88,6 +88,20 @@ await probe('globe-units', { dist, out }, async ({ page, check, shot, settle, ca
   const s0 = await page.evaluate(() => globalThis.__globeCamera.units());
   check(s0.units === 120 && s0.figures > 110, `every unit is there (${JSON.stringify(s0)})`);
   await shot('2-over');
+
+  // What this added to the World map is at hand.
+  await reach({
+    'the recording switch': '[data-usage="globe:units"]',
+    'the charts switch': '[data-usage="globe:charts"]',
+    play: '[data-usage="globe:unitsPlay"]',
+    'the time': '.globe-play input[type=range]',
+    speed: '.globe-play select',
+    trail: '.globe-play select + select',
+    'go there': '[data-usage="globe:unitsGo"]',
+    'the side panel: shots': '[data-section="globe.units.title"] input[type=checkbox]',
+  });
+
+  if (process.env.PROBE_ONLY === 'reach') return;
 
   // Playing: the clock runs, trails grow.
   await page.click('[data-usage="globe:unitsPlay"]');

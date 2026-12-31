@@ -44,7 +44,7 @@ const file = join(out, 'made-up-ships.csv');
 writeFileSync(file, lines.join('\n'));
 const ALL = SHIPS * EACH;
 
-await probe('globe-charts', { dist, out }, async ({ page, check, shot, settle, drop }) => {
+await probe('globe-charts', { dist, out }, async ({ page, check, shot, settle, drop, reach }) => {
   const rows = () => page.evaluate(() => Number((document.querySelector('.globe-total-value')?.textContent ?? '').replace(/\D/g, '')));
   const isRows = (n) => page.waitForFunction((x) => Number((document.querySelector('.globe-total-value')?.textContent ?? '').replace(/\D/g, '')) === x, n, { timeout: 8000 }).then(() => true, () => false);
   await drop(file);
@@ -57,6 +57,8 @@ await probe('globe-charts', { dist, out }, async ({ page, check, shot, settle, d
   check(['region', 'time', 'c0', 'c1', 'n0'].every((x) => cards.includes(x)), `the charts that suit the data are there (${cards.join(', ')})`);
   await settle(40_000);
   await shot('1-charts');
+  await reach({ 'the charts switch': '[data-testid="globe-charts-button"]', 'a chart': '[data-chart="c1"] canvas' });
+  if (process.env.PROBE_ONLY === 'reach') return;
 
   /** The middle of bar `g` of `n` in a chart of bars, on the page. */
   const bar = async (id, g, n) => {

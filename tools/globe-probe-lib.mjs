@@ -2,6 +2,8 @@
  * What the World map's probes share: the built viewer served by itself, a
  * browser with a limit on its memory, checks that decide the exit code, and a
  * page on the World map with its first dialogs closed. Needs the graphics card.
+ * `PROBE_LAYOUT=docks` (or `classic`): the page in that layout; `PROBE_ONLY=reach`:
+ * only whether every control is at hand there.
  */
 import { execFileSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs';
@@ -18,7 +20,7 @@ export const pct = (a, p) => {
   return s.length ? s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))] : NaN;
 };
 
-/** Runs a probe: `run({ page, check, shot, errors, settle, cam, drop, out })`. Exit 1 on a failed check, 2 when there is too little memory. */
+/** Runs a probe: `run({ page, check, shot, errors, settle, cam, drop, reach, out })`. Exit 1 on a failed check, 2 when there is too little memory. */
 export async function probe(name, { dist, out }, run) {
   mkdirSync(out, { recursive: true });
   if (!existsSync(join(dist, 'index.html'))) throw new Error(`no built viewer in ${dist}`);
@@ -45,7 +47,7 @@ export async function probe(name, { dist, out }, run) {
     createReadStream(f).pipe(r);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const url = `http://127.0.0.1:${server.address().port}/`;
+  const url = `http://127.0.0.1:${server.address().port}/${process.env.PROBE_LAYOUT ? `?layout=${process.env.PROBE_LAYOUT}` : ''}`;
 
   const MARK = `--probe-${name}-${process.pid}`;
   const browserBytes = () => {
@@ -109,8 +111,37 @@ export async function probe(name, { dist, out }, run) {
       }
       return false;
     };
+    /** Each of these controls (name: selector) is there and nothing lies over it, also in a small window. */
+    const reach = async (what) => {
+      for (const [width, height] of [[1600, 900], [1366, 768]]) {
+        await page.setViewportSize({ width, height });
+        await page.waitForTimeout(500);
+        const bad = await page.evaluate((all) => {
+          const out = [];
+          for (const [name, css] of Object.entries(all)) {
+            const e = document.querySelector(css);
+            if (!e) {
+              out.push(`${name}: not there`);
+              continue;
+            }
+            e.scrollIntoView({ block: 'nearest' });
+            const b = e.getBoundingClientRect();
+            const at = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+            const own = e.closest('label') ?? e;
+            if (!b.width || !b.height) out.push(`${name}: hidden`);
+            else if (!at || !(own.contains(at) || at.contains(e))) out.push(`${name}: under ${at ? at.className || at.tagName : 'the edge'}`);
+            else if (at !== e && at.contains(e) && !own.contains(at)) out.push(`${name}: under ${at.className || at.tagName}`);
+          }
+          return out;
+        }, what);
+        check(!bad.length, `everything can be clicked at ${width} x ${height} (${Object.keys(what).length} controls)${bad.length ? `: ${bad.join('; ')}` : ''}`);
+        await shot(`reach-${width}`);
+      }
+      await page.setViewportSize({ width: 1600, height: 900 });
+      await page.waitForTimeout(500);
+    };
     const cam = () => page.evaluate(() => globalThis.__globeCamera.get());
-    await run({ page, check, shot, errors, settle, cam, drop, out });
+    await run({ page, check, shot, errors, settle, cam, drop, reach, out });
   } catch (e) {
     check(false, `the probe ran to its end: ${e instanceof Error ? e.message.slice(0, 600) : e}`);
   } finally {
