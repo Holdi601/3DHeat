@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sameImages } from './atlas';
+import { sameBytes, sameImages } from './atlas';
 import type { RawImage } from './modelParse';
 
 const img = (bytes: number[], extra: Partial<RawImage> = {}): RawImage => ({ mime: 'image/jpeg', bytes: new Uint8Array(bytes), ...extra });
@@ -24,5 +24,19 @@ describe('atlas: the same picture kept many times draws from one cell', () => {
   it('gives back the array itself where nothing is the same, and leaves images no vertex draws alone', () => {
     const of = Int16Array.from([0, 1]);
     expect(sameImages(of, [img([1]), img([2]), img([1])])).toBe(of);
+  });
+
+  it('compares bytes four at a time where they line up, one at a time where not, the same answer', () => {
+    const buf = new Uint8Array(64).map((_, k) => k * 7);
+    const a = buf.subarray(1, 41);
+    const b = new Uint8Array(48);
+    b.set(a, 5);
+    expect(sameBytes(a, b.subarray(5, 45))).toBe(true);
+    const c = new Uint8Array(41);
+    c.set(a, 1);
+    expect(sameBytes(a, c.subarray(1))).toBe(true);
+    c[30] ^= 1;
+    expect(sameBytes(a, c.subarray(1))).toBe(false);
+    expect(sameBytes(a, a.subarray(0, 39))).toBe(false);
   });
 });

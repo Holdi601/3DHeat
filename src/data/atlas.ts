@@ -904,6 +904,23 @@ export function headerSize(b: Uint8Array): { width: number; height: number } | n
  * them all, drew every texture smaller for it. Only images of the same length are compared, and then whole.
  * The array itself where nothing is the same.
  */
+/** Whether two byte arrays of the same length hold the same bytes: four at a time where both line up alike. */
+export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  const n = a.length;
+  if (n !== b.length) return false;
+  let k = 0;
+  if (a.byteOffset % 4 === b.byteOffset % 4) {
+    for (; k < n && (a.byteOffset + k) % 4 !== 0; k++) if (a[k] !== b[k]) return false;
+    const words = (n - k) >> 2;
+    const wa = new Int32Array(a.buffer, a.byteOffset + k, words);
+    const wb = new Int32Array(b.buffer, b.byteOffset + k, words);
+    for (let j = 0; j < words; j++) if (wa[j] !== wb[j]) return false;
+    k += words * 4;
+  }
+  for (; k < n; k++) if (a[k] !== b[k]) return false;
+  return true;
+}
+
 export function sameImages(imageOf: Int16Array, images: ReadonlyArray<RawImage>): Int16Array {
   const used = new Uint8Array(images.length);
   for (let v = 0; v < imageOf.length; v++) if (imageOf[v] >= 0 && imageOf[v] < used.length) used[imageOf[v]] = 1;
@@ -914,11 +931,15 @@ export function sameImages(imageOf: Int16Array, images: ReadonlyArray<RawImage>)
     if (list) list.push(i);
     else byLength.set(im.bytes.length, [i]);
   });
-  const drawnAs = (im: RawImage) =>
-    `${im.mime}|${im.cutoff ?? ''}|${im.repeatU ?? ''}|${im.repeatV ?? ''}|${im.surface ? JSON.stringify(im.surface) : ''}`;
-  const equal = (a: Uint8Array, b: Uint8Array) => {
-    for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return false;
-    return true;
+  const how = new Map<number, string>();
+  const drawnAs = (i: number) => {
+    let k = how.get(i);
+    if (k === undefined) {
+      const im = images[i];
+      k = `${im.mime}|${im.cutoff ?? ''}|${im.repeatU ?? ''}|${im.repeatV ?? ''}|${im.surface ? JSON.stringify(im.surface) : ''}`;
+      how.set(i, k);
+    }
+    return k;
   };
   let canon: Int16Array | null = null;
   for (const list of byLength.values()) {
@@ -926,7 +947,7 @@ export function sameImages(imageOf: Int16Array, images: ReadonlyArray<RawImage>)
     const firsts: number[] = [];
     for (const i of list) {
       const im = images[i];
-      const same = firsts.find((f) => drawnAs(images[f]) === drawnAs(im) && equal(images[f].bytes, im.bytes));
+      const same = firsts.find((f) => drawnAs(f) === drawnAs(i) && sameBytes(images[f].bytes, im.bytes));
       if (same === undefined) {
         firsts.push(i);
         continue;
@@ -936,8 +957,13 @@ export function sameImages(imageOf: Int16Array, images: ReadonlyArray<RawImage>)
     }
   }
   if (!canon) return imageOf;
-  const c = canon;
-  return imageOf.map((i) => (i >= 0 && i < c.length ? c[i] : i));
+  const out = new Int16Array(imageOf.length);
+  const n = canon.length;
+  for (let v = 0; v < imageOf.length; v++) {
+    const i = imageOf[v];
+    out[v] = i >= 0 && i < n ? canon[i] : i;
+  }
+  return out;
 }
 
 export async function buildAtlas(
