@@ -13,6 +13,8 @@ import { int, num, t, useLang } from '../../i18n';
 import { explain, findMatches, forgetChecked, loadedFilesForSuspicion, rescore, runSuspicion, useSuspicion, type MatchRef } from '../../suspicion/client';
 import type { ExplainResult } from '../../suspicion/explain';
 import { clearSituationLines, watch } from '../../suspicion/jump';
+import { containerOf } from '../../data/container';
+import { fileStem } from '../../match/matches';
 import { FAIR, MEASURED } from '../../suspicion/fair';
 import { signalById } from '../../suspicion/registry';
 import type { PlayerVerdict, Situation } from '../../suspicion/types';
@@ -226,7 +228,10 @@ function PlayerPage({ v, results, refs, onBack }: { v: PlayerVerdict; results: M
     if (!pick) return;
     const r = resultOf(results, pick.match);
     const round = roundAt(r, pick.t0);
-    const ok = watch(engine, { match: pick.match, round: round?.n ?? null, player: v.name, t0: pick.t0, clock0: r?.clock0, explain: st.explain, view });
+    // The data may be named by the match file, not by the table in it.
+    const table = refs.find((x) => x.name === pick.match)?.files[0];
+    const held = table && containerOf(table)?.file.name;
+    const ok = watch(engine, { match: pick.match, ...(held ? { container: fileStem(held) } : {}), round: round?.n ?? null, player: v.name, t0: pick.t0, clock0: r?.clock0, explain: st.explain, view });
     setNotLoaded(!ok);
   };
 

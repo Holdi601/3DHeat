@@ -30,24 +30,24 @@ function hasName(long: string, short: string): boolean {
 }
 
 /**
- * Which of the loaded rows are of `match`, a table's file name without its ending: its number as the rows have it
- * (`matchOfRow`), `ANY_MATCH` where the data is that match alone, null where it is not loaded. Its rows name it as the
- * file does, or by the id at the end of the file's name.
+ * Which of the loaded rows are of a match, by the names of its files without their endings (its table's, its
+ * container's): its number as the rows have it (`matchOfRow`), `ANY_MATCH` where the data is that match alone, null
+ * where it is not loaded. Its rows name it as the files do, or by the id at the end of their names.
  */
-export function matchIn(ds: Dataset, match: string): number | null {
+export function matchIn(ds: Dataset, names: readonly string[]): number | null {
   const { entries } = matchesOf(ds);
-  const of = entries.find((e) => e.id === match || e.file === match) ?? entries.find((e) => (e.id.length > 3 && hasName(match, e.id)) || hasName(e.id, match));
+  const of = entries.find((e) => names.includes(e.id) || (!!e.file && names.includes(e.file))) ?? entries.find((e) => names.some((n) => (e.id.length > 3 && hasName(n, e.id)) || hasName(e.id, n)));
   if (of) return entries.length > 1 ? of.index : ANY_MATCH;
-  return entries.length === 1 && hasName(ds.name, match) ? ANY_MATCH : null;
+  return !entries.some((e) => e.file) && names.some((n) => hasName(ds.name, n)) ? ANY_MATCH : null;
 }
 
 /** The loaded data's row of this player in this round of this match nearest to match time t, or -1. */
-export function rowFor(ds: Dataset, match: string, round: number | null, player: string, t: number): number {
+export function rowFor(ds: Dataset, match: string, round: number | null, player: string, t: number, container?: string): number {
   if (!ds.time || !ds.personId) return -1;
   const origin = ds.timeOrigin ?? 0;
   const sess = round !== null && ds.sessionLabels ? ds.sessionLabels.indexOf(roundSession(match, round)) : -1;
   // Another match loaded has the same player at that second too: that is not the moment.
-  const only = sess >= 0 ? ANY_MATCH : matchIn(ds, match);
+  const only = sess >= 0 ? ANY_MATCH : matchIn(ds, container ? [match, container] : [match]);
   if (only === null) return -1;
   const person = ds.personLabels.indexOf(player);
   if (person < 0) return -1;
@@ -68,20 +68,20 @@ let timer = 0;
 /**
  * Go to the moment. Returns false when the match is not in the loaded data (the caller offers to load it).
  */
-export function watch(engine: Engine | null, q: { match: string; round: number | null; player: string; t0: number; clock0?: number; explain: ExplainResult | null; view: 'eyes' | 'above' }): boolean {
+export function watch(engine: Engine | null, q: { match: string; container?: string; round: number | null; player: string; t0: number; clock0?: number; explain: ExplainResult | null; view: 'eyes' | 'above' }): boolean {
   const st = useStore.getState();
   const ds = st.dataset;
   if (!ds) return false;
   // The moment on the table's own clock.
   const at = q.t0 + (q.clock0 ?? 0);
-  const row = rowFor(ds, q.match, q.round, q.player, at);
+  const row = rowFor(ds, q.match, q.round, q.player, at, q.container);
   if (row < 0) return false;
   clearTimeout(timer);
   const go = () => {
     const s = useStore.getState();
     const d = s.dataset;
     if (!d?.time) return;
-    const r = d === ds ? row : rowFor(d, q.match, q.round, q.player, at);
+    const r = d === ds ? row : rowFor(d, q.match, q.round, q.player, at, q.container);
     if (r < 0) return;
     const session = d.sessionId ? d.sessionId[r] : -1;
     if (session >= 0 && s.team.session !== session) s.patchTeam({ session });
