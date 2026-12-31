@@ -9,7 +9,7 @@ import { useInspectStore } from '../../state/inspectStore';
 import { rgbToCss, teamBaseColor } from '../../render/colors';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFrom, labelsWanted, type WorldLabel } from '../../session/videoLabels';
-import { defaultEventKinds, eventRowsSteps, eventWords, markedInView, unitsPerMetre } from './replayData';
+import { defaultEventKinds, eventRowsSteps, eventWords, markedInView, unitsPerMetre, type EventRows } from './replayData';
 import { domainAt, wrongForDomain } from './kindFields';
 import { allFields, fieldName, fieldShort, fieldText, isNumeric, type FieldContext } from './fields';
 import { personAt, trackStart, unitsOf, unitsSoon, type Unit } from './units';
@@ -23,11 +23,12 @@ import { limitSide } from './altitudeLimits';
 import { num, t } from '../../i18n';
 import type { Engine } from '../../render/engine';
 import './replay.css';
+import { length2, length3 } from '../../data/length';
 import { unitPrefs } from '../../state/unitsStore';
 import { lookAtUnit } from './pair';
 import { nativeLabels } from '../../render/native/labels/layer';
 import { warmReplay } from './prefetch';
-import type { Written } from './abilityDraw';
+import { inPicture, type Written } from './abilityDraw';
 import { labelRoom, TIER } from './labelRoom';
 import { namedByCaster } from '../insights/cinemaStore';
 
@@ -36,16 +37,22 @@ const EVENT_LETTER = 6.3;
 const EVENT_PAD = 12;
 const EVENT_ROW = 17;
 /** Each event row's words as written, made once (thousands of events go through a frame). */
-const eventTexts = new WeakMap<object, Map<number, string>>();
-function eventText(d: object, row: number, make: () => string): string {
-  let m = eventTexts.get(d);
-  if (!m) eventTexts.set(d, (m = new Map()));
-  let s = m.get(row);
+const eventTexts = new WeakMap<EventRows, Map<number, string>>();
+function eventText(ev: EventRows, i: number): string {
+  let m = eventTexts.get(ev);
+  if (!m) eventTexts.set(ev, (m = new Map()));
+  let s = m.get(i);
   if (s === undefined) {
-    const w = make();
-    m.set(row, (s = w.length > 60 ? `${w.slice(0, 59)}…` : w));
+    const w = eventWords(ev.texts[i] ? `${ev.labels[i]}: ${ev.texts[i]}` : ev.labels[i]);
+    m.set(i, (s = w.length > 60 ? `${w.slice(0, 59)}…` : w));
   }
   return s;
+}
+
+/** An event's words at their place on screen. */
+interface EventWord extends Written {
+  words: string;
+  age: number;
 }
 
 /**
@@ -251,6 +258,11 @@ export function ReplayOverlay() {
   /** Labels not placed lately, and the frame they went (`LABEL_KEEP_FRAMES`). */
   const unseen = useRef(new Map<HTMLDivElement, number>());
   const events = useRef(new Map<number, HTMLDivElement>());
+  /** The words of the events in the picture, the same objects frame after frame (hundreds in a fight). */
+  const eventPool = useRef<EventWord[]>([]);
+  const eventList = useRef<EventWord[]>([]);
+  /** The kinds of events drawn, while neither the choice nor the data changes. */
+  const eventKinds = useRef<{ from: readonly string[] | null; kinds: Set<string> }>({ from: null, kinds: new Set() });
   const moreBadges = useRef<HTMLDivElement[]>([]);
   const cursor = useRef<{ x: number; y: number } | null>(null);
   const placed = useRef<Placed[]>([]);
@@ -561,6 +573,9 @@ export function ReplayOverlay() {
       return words;
     };
     const pu = projectedUp.current;
+    // Each team's colour as CSS, written once a frame.
+    const teamColours: string[] = [];
+    const colourOf = (unit: Unit) => (unit.team >= 0 ? (teamColours[unit.team] ??= rgbToCss(teamBaseColor(unit.team))) : '#9aa3ad');
     let fresh = 0;
     for (let o = 0; o < nc; o++) {
       const ci = order[o];
@@ -584,13 +599,13 @@ export function ReplayOverlay() {
       const w = words.w * scale;
       const h = words.h * scale;
       if (!onScreen) {
-        const color = unit.team >= 0 ? rgbToCss(teamBaseColor(unit.team)) : '#9aa3ad';
+        const color = colourOf(unit);
         said.push({ p: [tr.x, tr.y, tr.z], t: words.text, g: 'replay-overlay', k: 'replay-label', dx: -w / 2, dy: -h - (rank === 0 ? 22 : 10), st: { borderLeftColor: color } });
         continue;
       }
       // Clear of the figure: as far out as about six metres of it reach on screen, within reason.
       const up = engine.projectTo(tr.x, tr.y + 8 * k, tr.z, pu, view);
-      const m = Math.max(rank === 0 ? 22 : 10, Math.min(110, up ? Math.hypot(pu.x - px, pu.y - py) : 10));
+      const m = Math.max(rank === 0 ? 22 : 10, Math.min(110, up ? length2(pu.x - px, pu.y - py) : 10));
       const spot = labelSpot(rank, r.declutter, grid, px, py, w, h, m);
       if (spot < 0) continue;
       const atX = px + spotDx(spot, w, m);
@@ -605,7 +620,7 @@ export function ReplayOverlay() {
       // Placed exactly where the GPU places its figure from the next frame on (`Engine.labelPlaced`).
       engine.labelPlaced(tr.person);
       const text = words.text;
-      const color = unit.team >= 0 ? rgbToCss(teamBaseColor(unit.team)) : '#9aa3ad';
+      const color = colourOf(unit);
       if (drawnNatively) {
         // Drawn by the native viewport from the words alone: no element of the page laid out or read back each frame.
         const cls = labelClass(r, unit, tr.person, !!limits && unit.kind !== 'weapon' && limitSide(tr.y / k, limits) !== 0);
@@ -721,8 +736,11 @@ export function ReplayOverlay() {
     // ---- events of the last ten seconds, where they happened, fading
     const evSoon = soon(eventRowsSteps, dataset);
     const ev = evSoon instanceof Promise ? null : evSoon.value;
-    const cands: (Written & { words: string; age: number })[] = [];
-    const kinds = new Set((r.eventKinds ?? (ev ? defaultKindsOf(ev.labels) : [])).filter(markedInView));
+    const cands = eventList.current;
+    let inView = 0;
+    const chosen = r.eventKinds ?? (ev ? defaultKindsOf(ev.labels) : NO_KINDS);
+    if (eventKinds.current.from !== chosen) eventKinds.current = { from: chosen, kinds: new Set(chosen.filter(markedInView)) };
+    const kinds = eventKinds.current.kinds;
     if (ev && dataset.time && (!overlayed || r.overlayMarkers)) {
       const [lo, end] = eventsSince(ev.rows, dataset.time, now, 10);
       // Every event of the last ten seconds in the picture: placed with every other kind of word, after them, the
@@ -732,16 +750,24 @@ export function ReplayOverlay() {
         const age = now - dataset.time[row];
         if (session >= 0 && dataset.sessionId && dataset.sessionId[row] !== session) continue;
         if (!kinds.has(ev.labels[i])) continue;
-        const words = eventText(ev, row, () => eventWords(ev.texts[i] ? `${ev.labels[i]}: ${ev.texts[i]}` : ev.labels[i]));
-        const p = engine.project(dataset.px[row], dataset.py[row], dataset.pz[row]);
-        if (!p) {
+        const words = eventText(ev, i);
+        if (!engine.projectTo(dataset.px[row], dataset.py[row], dataset.pz[row], pt, view)) {
           if (wanted) said.push({ p: [dataset.px[row], dataset.py[row], dataset.pz[row]], t: words, g: 'replay-overlay', k: 'replay-event', tf: 'translate(-50%, -50%)', st: { opacity: String(1 - age / 10) } });
           continue;
         }
-        const far = Math.hypot(dataset.px[row] - cam.x, dataset.py[row] - cam.y, dataset.pz[row] - cam.z);
-        cands.push({ key: row, x: p.x, y: p.y, w: (words.length * EVENT_LETTER + EVENT_PAD) * scale, h: EVENT_ROW * scale, far, words, age });
+        const e = (eventPool.current[inView] ??= { key: 0, x: 0, y: 0, w: 0, h: 0, far: 0, words, age });
+        e.key = row;
+        e.x = pt.x;
+        e.y = pt.y;
+        e.w = (words.length * EVENT_LETTER + EVENT_PAD) * scale;
+        e.h = EVENT_ROW * scale;
+        e.far = length3(dataset.px[row] - cam.x, dataset.py[row] - cam.y, dataset.pz[row] - cam.z);
+        e.words = words;
+        e.age = age;
+        if (inPicture(e, W, H)) cands[inView++] = e;
       }
     }
+    if (cands.length > inView) cands.length = inView;
     if (wanted) labelsFrom('replay', said);
     // The names first, as placed above: whatever would lie over one is counted at it, beside the name.
     labelRoom.placed('names', nameBoxes, W, H, (written) => {
@@ -807,6 +833,7 @@ export function ReplayOverlay() {
   );
 }
 
+const NO_KINDS: string[] = [];
 const kindCache = new WeakMap<string[], string[]>();
 function defaultKindsOf(labels: string[]): string[] {
   let k = kindCache.get(labels);

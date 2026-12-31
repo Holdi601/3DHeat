@@ -82,6 +82,8 @@ export function cornersFor(px: number): number {
 
 /** The grid cell `Placer` sorts written boxes by, CSS pixels. */
 const READ_CELL = 64;
+/** Chains `Placer` keeps the written boxes in, a power of two. */
+const CHAINS = 1024;
 
 /** Whether a box lies at least partly in the picture. */
 export const inPicture = (i: Written, width: number, height: number) => i.x > -i.w && i.x < width + i.w && i.y > -i.h && i.y < height + i.h;
@@ -92,45 +94,77 @@ export const inPicture = (i: Written, width: number, height: number) => i.x > -i
  * thousands of words (a fight's events) are weighed against the few near each, not against all written before.
  */
 export class Placer<T extends Written> {
-  readonly out: { item: T; more: number }[] = [];
-  private readonly cells = new Map<number, number[]>();
-  private readonly cols: number;
+  out: { item: T; more: number }[] = [];
+  /** Whose each written one is, as `add` and `place` were told. */
+  owners = new Int32Array(256);
+  /**
+   * Per cell a chain of the written ones over it: the last of it (`heads`), then per link the written one and the link
+   * before. Cells share a chain where their numbers fold onto the same: the boxes are compared anyway. Arrays that stay,
+   * a list a cell was an object a cell every frame.
+   */
+  private readonly heads = new Int32Array(CHAINS);
+  private links = new Int32Array(2048);
+  private linked = 0;
+  private cols = 0;
   constructor(width: number) {
-    this.cols = Math.ceil((width + 2 * READ_CELL) / READ_CELL) + 1;
+    this.begin(width);
   }
-  private span(i: Written, f: (cell: number) => void): void {
-    const x0 = Math.max(-1, Math.floor((i.x - i.w / 2) / READ_CELL));
-    const x1 = Math.min(this.cols - 2, Math.floor((i.x + i.w / 2) / READ_CELL));
-    const y0 = Math.floor((i.y - i.h / 2) / READ_CELL);
-    const y1 = Math.floor((i.y + i.h / 2) / READ_CELL);
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) f(y * this.cols + x + 1);
+  /** A new pass: nothing written yet. The last one's `out` stays its reader's. */
+  begin(width: number): void {
+    this.cols = Math.ceil((width + 2 * READ_CELL) / READ_CELL) + 1;
+    this.out = [];
+    this.heads.fill(-1);
+    this.linked = 0;
   }
   /** Written whatever lies under it (placed already by its owner). */
-  add(item: T): void {
+  add(item: T, owner = 0): void {
     const j = this.out.push({ item, more: 0 }) - 1;
-    this.span(item, (c) => {
-      const list = this.cells.get(c);
-      if (list) list.push(j);
-      else this.cells.set(c, [j]);
-    });
+    if (j >= this.owners.length) this.owners = longer(this.owners);
+    this.owners[j] = owner;
+    const x0 = Math.max(-1, Math.floor((item.x - item.w / 2) / READ_CELL));
+    const x1 = Math.min(this.cols - 2, Math.floor((item.x + item.w / 2) / READ_CELL));
+    const y1 = Math.floor((item.y + item.h / 2) / READ_CELL);
+    for (let y = Math.floor((item.y - item.h / 2) / READ_CELL); y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const c = (y * this.cols + x + 1) & (CHAINS - 1);
+        const l = this.linked++;
+        if (l * 2 + 1 >= this.links.length) this.links = longer(this.links);
+        this.links[l * 2] = j;
+        this.links[l * 2 + 1] = this.heads[c];
+        this.heads[c] = l;
+      }
+    }
   }
   /** Written if it lies over none written, else counted at the first written it lies over; whether written. */
-  place(item: T): boolean {
+  place(item: T, owner = 0): boolean {
     let hit = -1;
-    const out = this.out;
-    this.span(item, (c) => {
-      for (const j of this.cells.get(c) ?? []) {
-        const o = out[j].item;
-        if ((hit < 0 || j < hit) && Math.abs(o.x - item.x) * 2 < o.w + item.w && Math.abs(o.y - item.y) * 2 < o.h + item.h) hit = j;
+    const { out, heads, links } = this;
+    const x0 = Math.max(-1, Math.floor((item.x - item.w / 2) / READ_CELL));
+    const x1 = Math.min(this.cols - 2, Math.floor((item.x + item.w / 2) / READ_CELL));
+    const y1 = Math.floor((item.y + item.h / 2) / READ_CELL);
+    for (let y = Math.floor((item.y - item.h / 2) / READ_CELL); y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        for (let l = heads[(y * this.cols + x + 1) & (CHAINS - 1)]; l >= 0; l = links[l * 2 + 1]) {
+          const j = links[l * 2];
+          if (hit >= 0 && j >= hit) continue;
+          const o = out[j].item;
+          if (Math.abs(o.x - item.x) * 2 < o.w + item.w && Math.abs(o.y - item.y) * 2 < o.h + item.h) hit = j;
+        }
       }
-    });
+    }
     if (hit >= 0) {
       out[hit].more++;
       return false;
     }
-    this.add(item);
+    this.add(item, owner);
     return true;
   }
+}
+
+function longer(a: Int32Array): Int32Array<ArrayBuffer> {
+  const b = new Int32Array(a.length * 2);
+  b.set(a);
+  return b;
 }
 
 /** Something written at a place on screen: its box's middle, its size, and how far it is from the eye. */

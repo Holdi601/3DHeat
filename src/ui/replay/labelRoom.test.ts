@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LabelRoom, TIER, type Outcome } from './labelRoom';
 import type { Written } from './abilityDraw';
+import { allocated } from '../../data/fixtures/allocated';
 
 const box = (key: number, x: number, y: number, far: number, w = 60, h = 16): Written => ({ key, x, y, w, h, far });
 
@@ -48,4 +49,20 @@ describe('one pass for every kind of word over the view', () => {
     room.flush();
     expect(calls).toBe(1);
   });
+});
+
+// A copy of every word, a map and closures a word a frame, for the collector: 267 kB for a fight's 200 words, 27 kB now (2026-12-31).
+it('places the words of a frame without a copy of them', () => {
+  const room = new LabelRoom();
+  const at = (key: number) => ({ key, x: (key * 137) % 1600, y: (key * 71) % 900, w: 80, h: 17, far: key % 50 });
+  const names = Array.from({ length: 60 }, (_, i) => at(i));
+  const events = Array.from({ length: 150 }, (_, i) => at(1000 + i));
+  let written = 0;
+  const bytes = allocated(2000, () => {
+    room.placed('names', names, 1600, 900, (w) => void (written = w.length));
+    room.ask('events', TIER.events, events, 1600, 900, (w) => void (written += w.length));
+    room.flush();
+  });
+  expect(written).toBeGreaterThan(100);
+  expect(bytes).toBeLessThan(80_000);
 });

@@ -25,14 +25,26 @@ interface Ask {
   write: (written: Outcome<Written>) => void;
 }
 
+/** A word to be placed, whose it is, and its turn. */
+interface Candidate {
+  item: Written;
+  ask: number;
+  tier: number;
+  rank: number;
+}
+
 export class LabelRoom {
+  private readonly room = new Placer<Written>(0);
+  /** The pass's candidates, the same objects from pass to pass: made anew for each word of a frame they were garbage. */
+  private readonly pool: Candidate[] = [];
+  private readonly cands: Candidate[] = [];
   private fixed: Ask[] = [];
   private asks: Ask[] = [];
   private width = 0;
   private height = 0;
   private due = false;
-  /** Per layer, the keys written last time: they keep their place against one only a little nearer. */
-  private readonly was = new Map<string, Set<number>>();
+  /** Per layer, the pass each key was written in last: those of the last keep their place against one only a little nearer. */
+  private readonly was = new Map<string, { keys: Map<number, number>; pass: number }>();
 
   /** Words a layer placed itself (the units' names): in first; `write` gets how many each covers. */
   placed<T extends Written>(owner: string, items: readonly T[], width: number, height: number, write: (written: Outcome<T>) => void): void {
@@ -63,27 +75,36 @@ export class LabelRoom {
     this.fixed = [];
     this.asks = [];
     this.width = this.height = 0;
-    type Entry = Written & { _ask: number };
-    const room = new Placer<Entry>(width);
+    const { room, pool, cands } = this;
+    room.begin(width);
     const all = [...fixed, ...asks];
-    for (let a = 0; a < fixed.length; a++) for (const i of fixed[a].items) room.add({ ...i, _ask: a });
-    const cands: { e: Entry; tier: number; rank: number }[] = [];
+    for (let a = 0; a < fixed.length; a++) for (const i of fixed[a].items) room.add(i, a);
+    let n = 0;
     for (let a = fixed.length; a < all.length; a++) {
       const ask = all[a];
       const was = this.was.get(ask.owner);
-      for (const i of ask.items) if (inPicture(i, width, height)) cands.push({ e: { ...i, _ask: a }, tier: ask.tier, rank: was?.has(i.key) ? i.far * 0.8 : i.far });
+      for (const i of ask.items) {
+        if (!inPicture(i, width, height)) continue;
+        const c = (pool[n] ??= { item: i, ask: a, tier: 0, rank: 0 });
+        c.item = i;
+        c.ask = a;
+        c.tier = ask.tier;
+        c.rank = was && was.keys.get(i.key) === was.pass ? i.far * 0.8 : i.far;
+        cands[n++] = c;
+      }
     }
-    cands.sort((x, y) => x.tier - y.tier || x.rank - y.rank);
-    for (const c of cands) room.place(c.e);
+    // Not emptied and filled again: an emptied list lets go of its room.
+    if (cands.length > n) cands.length = n;
+    cands.sort(byTurn);
+    for (const c of cands) room.place(c.item, c.ask);
     const out: Outcome<Written>[] = all.map(() => []);
-    // The owner's own item back, not the copy the pass placed.
-    const own = all.map((a) => new Map(a.items.map((i) => [i.key, i])));
-    for (const { item, more } of room.out) out[item._ask].push({ item: own[item._ask].get(item.key) ?? item, more });
+    for (let k = 0; k < room.out.length; k++) out[room.owners[k]].push(room.out[k]);
     for (let a = fixed.length; a < all.length; a++) {
       let was = this.was.get(all[a].owner);
-      if (!was) this.was.set(all[a].owner, (was = new Set()));
-      was.clear();
-      for (const o of out[a]) was.add(o.item.key);
+      if (!was) this.was.set(all[a].owner, (was = { keys: new Map(), pass: 0 }));
+      if (was.keys.size > 4 * out[a].length + 256) was.keys.clear();
+      was.pass++;
+      for (const o of out[a]) was.keys.set(o.item.key, was.pass);
     }
     for (let a = 0; a < all.length; a++) {
       try {
@@ -94,6 +115,8 @@ export class LabelRoom {
     }
   }
 }
+
+const byTurn = (x: Candidate, y: Candidate) => x.tier - y.tier || (x.rank < y.rank ? -1 : x.rank > y.rank ? 1 : 0);
 
 export const labelRoom = new LabelRoom();
 frameEnd.late.add(() => labelRoom.flush());
