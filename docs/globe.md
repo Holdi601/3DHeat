@@ -78,7 +78,7 @@ A recording that knows its place on the earth (a Tacview recording, or a DCS, Mi
 3. The time bar at the bottom plays it (`K` plays and stops). Choose how fast, and how much of its way stays behind each unit: nothing, the last seconds or minutes, or the whole way.
 4. Point at a unit to read its name, type, height and speed. Click it to pick it; **Follow** then takes the view along. Turn and zoom as you like while following; drag the map to stop.
 
-Shots fly and explosions flash as in the Match tab: tracers, shells, bombs, and missiles with their smoke. **Shots and explosions** in the side panel switches them off.
+Shots fly and explosions flash as in the Match tab: tracers, shells, bombs, and missiles with their smoke; a unit that burns has flames and smoke on it for as long as the recording says so. **Shots, explosions and fires** in the side panel switches them off.
 
 `F` flies back to the recording. The moment you are at is the same as on Heatmap and Match, and stays when you change tabs. A recording with several matches has a choice of match in the side panel under **Your recording on the earth**, where the names can be switched off too.
 
@@ -251,7 +251,7 @@ A real day of flights (97 million received positions, 3.6 GB) opens in about 42 
 - The ground stops at 85° north and south (where Web Mercator tiles stop); the poles are plain ice-coloured caps.
 - The globe is always lit from over the viewer's shoulder: there is no night side and no sun position yet.
 - Spots, paths and traffic grids are not hidden behind hills or buildings (the earth itself hides them). The figures and trails of a recording are.
-- A recording on the globe shows units and their ways. Units on fire, hit marks and the Match tab's camera modes are not on the globe yet, and in a shared session everyone sees only their own globe. A parked aircraft may stand a little above the ground where the globe's ground is lower than the game's.
+- A recording on the globe shows units and their ways. The marks hits leave on a unit and the Match tab's camera modes are not on the globe yet, and in a shared session everyone sees only their own globe. A parked aircraft may stand a little above the ground where the globe's ground is lower than the game's.
 - Only the Earth for now. The Moon and Mars come next (below).
 - The globe draws with WebGL2 in the page, also in the desktop app (its web view); the desktop app's native viewport does not draw it yet.
 
@@ -264,7 +264,7 @@ The globe is planned in stages:
 | 1 | Earth globe in the web viewer: streamed terrain and map features (buildings by zoom), level of detail from space to street, three looks and satellite pictures, coordinates in every common form, heat from latitude/longitude files and placed data, credits, static tests and a frame probe | done |
 | 2 | Bodies beyond the Earth through the same engine: the Moon (NASA Moon Trek LRO WAC mosaic, LOLA heights) and Mars (Mars Trek Viking/MOLA, MOLA heights), each with its radius, tiling (their services use geographic, not Web Mercator, tiles), height source and credit line | open |
 | 3 | The other tabs' data on the globe: heat, and recordings played with figures, trails, names and a follow camera | done |
-| 3b | Units on fire and hit marks of a recording on the globe; the flat world backdrop and the globe sharing tiles | open |
+| 3b | Hit marks of a recording's units on the globe; the flat world backdrop and the globe sharing tiles | open |
 | 4 | Real-life statistics: 3D columns on an equal-area grid, countries and provinces, totals by country, GeoTIFF and ASCII grids | done |
 | 4b | Traffic density from paths and grids, a day of flights replayed; countries coloured by value; totals by latitude, longitude or a drawn area; true sizes; stories with saved places and video | done |
 | 4c | Many days of flights at once from a small summary of each day | done |

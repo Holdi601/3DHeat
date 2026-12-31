@@ -39,7 +39,7 @@ interface Kept {
   on: boolean;
   trail: number;
   names: boolean;
-  /** Shots, bursts and explosions. */
+  /** Shots, explosions and fires. */
   shots: boolean;
 }
 

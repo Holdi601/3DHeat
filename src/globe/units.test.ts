@@ -364,6 +364,20 @@ describe('shots on the globe', () => {
     expect(look(d, { time: 30.3, shots: true, shown: only }).u.shots.count).toBeLessThan(all);
   });
 
+  it('burn on the unit as it is drawn, from when it caught fire until it is out', () => {
+    const rows = [...Array(61).keys()].map((t): Row => ({ time: t, who: 'Tank', x: 500 + t * 5, y: 408, z: 200, Name: 'M1A2', Type: 'Ground+Tank', event: t === 20 ? 'fire_on' : t === 40 ? 'fire_off' : '' }));
+    const d = placed(rows, PLANE);
+    expect(look(d, { time: 10, shots: true, heightAt: () => 391 }).u.shots.count).toBe(0);
+    expect(look(d, { time: 45, shots: true, heightAt: () => 391 }).u.shots.count).toBe(0);
+    const { u, v } = look(d, { time: 30, shots: true, heightAt: () => 391 });
+    expect(u.shots.count).toBe(1);
+    const { data, count } = u.shots.tris;
+    const h = Array.from({ length: count }, (_, i) => height(v, data[i * 7], data[i * 7 + 1], data[i * 7 + 2]));
+    // On the ground as drawn (391 m), not the game's 408 m, and not moved twice.
+    expect(Math.min(...h)).toBeGreaterThan(388);
+    expect(Math.min(...h)).toBeLessThan(394);
+  });
+
   it('move with what stands there, less and less the higher they are', () => {
     const s = new GroundShift(1);
     expect(s.at(0, 0, 100)).toBe(0);

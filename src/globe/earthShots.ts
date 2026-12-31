@@ -1,7 +1,7 @@
 /**
  * The shots of a recording on the globe: tracers, bursts, smoke behind
- * missiles, hits and explosions, worked out by the Match tab's own
- * `WeaponLayer` in the recording's coordinates. `earthUnits.ts` carries them
+ * missiles, hits, explosions and burning units, worked out by the Match tab's
+ * own `WeaponLayer` and `FireLayer` in the recording's coordinates. `earthUnits.ts` carries them
  * over to the earth together with the figures.
  *
  * The globe's ground is not the game's: vehicles and people are drawn some
@@ -10,6 +10,8 @@
  * stand there were (`GroundShift`), what flies high stays where it was.
  */
 
+import { FireBody, firesSoon } from '../data/fires';
+import { FireLayer, MAX_FIRES } from '../figures/fires';
 import type { FigureReplay } from '../figures/replay';
 import { InstanceBatches, meshOf } from '../figures/instances';
 import type { MotionModel } from '../figures/motion';
@@ -17,6 +19,9 @@ import { VertexBuffer } from '../race/geometry';
 import { WeaponLayer, type LiveBoxes } from '../render/weapons';
 import type { Dataset } from '../state/types';
 import type { Vec3d } from './geodesy';
+
+/** In the desktop app every fire is drawn, however many. */
+const inApp = '__TAURI_INTERNALS__' in globalThis;
 
 /** A square this wide shares one shift, metres. */
 const SQUARE_M = 2000;
@@ -116,11 +121,15 @@ export class EarthShots {
   readonly balls = new InstanceBatches();
   /** Things drawn in the last build. */
   count = 0;
+  /** Vertices of `tris` that are where they were recorded; the fires after them already go with their units. */
+  recorded = 0;
+  private readonly fires = new FireLayer(inApp ? Infinity : MAX_FIRES);
 
   clear(): void {
     this.tris.reset();
     this.balls.reset();
     this.count = 0;
+    this.recorded = 0;
   }
 
   build(d: Dataset, figures: FigureReplay, live: LiveBoxes, v: ShotsView): void {
@@ -144,6 +153,41 @@ export class EarthShots {
         rowShown: shown ? (row) => !d.personId || shown[d.personId[row]] !== 0 : undefined,
       },
       live,
+      this.tris,
+    );
+    this.recorded = this.tris.count;
+  }
+
+  /** Flames and smoke (or water coming in) on the units that burn, where the units are drawn. After `build`. */
+  burn(d: Dataset, figures: FigureReplay, live: LiveBoxes, places: ArrayLike<number>, units: number, v: ShotsView): void {
+    const fires = firesSoon(d);
+    if (!fires.count || !d.personId) return;
+    const of = new Map<number, number>();
+    for (let i = 0; i < live.count; i++) if (live.rows[i] >= 0) of.set(d.personId[live.rows[i]], i);
+    this.count += this.fires.build(
+      fires,
+      {
+        t: v.time,
+        eye: v.eye,
+        pixelSize: v.pixelSize,
+        units,
+        poseOf: (p, body, out) => {
+          const i = of.get(p);
+          if (i === undefined) return false;
+          const o = i * live.stride;
+          const yaw = Math.PI - live.cubes[o + 6];
+          const pitch = body === FireBody.Air && Number.isFinite(live.cubes[o + 7]) ? live.cubes[o + 7] : 0;
+          const [sy, cy, sp, cp] = [Math.sin(yaw), Math.cos(yaw), Math.sin(pitch), Math.cos(pitch)];
+          out.x = places[i * 3];
+          out.y = places[i * 3 + 1];
+          out.z = places[i * 3 + 2];
+          out.f = [sy * cp, sp, cy * cp];
+          out.u = [-sy * sp, cp, -cy * sp];
+          out.scale = figures.drawnScale.get(p) ?? 1;
+          out.length = figures.drawnLength.get(p) ?? NaN;
+          return true;
+        },
+      },
       this.tris,
     );
   }

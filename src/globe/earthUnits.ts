@@ -205,7 +205,9 @@ export class EarthUnits {
     this.shots.clear();
     if (v.shots) {
       const live = { cubes, stride: CUBE_STRIDE, count: n, rows, kinds: this.figures.kindsDrawn };
-      this.shots.build(d, this.figures, live, { time: v.time, session: v.session, eye: this.eyeIn(f, origin), origin, pixelSize, motion: model, colour: (p) => this.cursor.personColor(p), shown });
+      const view = { time: v.time, session: v.session, eye: this.eyeIn(f, origin), origin, pixelSize, motion: model, colour: (p: number) => this.cursor.personColor(p), shown };
+      this.shots.build(d, this.figures, live, view);
+      this.shots.burn(d, this.figures, live, exact, units, view);
       this.shiftBalls(origin);
     }
     this.carry(this.batches(), origin, f);
@@ -237,13 +239,15 @@ export class EarthUnits {
 
   /** The tracers' and trails' triangles from the recording's coordinates to the drawing's frame, from the eye. */
   private carryTris(eye: Vec3d): void {
-    const { data, count } = this.shots.tris;
+    const { recorded, tris } = this.shots;
+    const { data, count } = tris;
     const up = this.place.up(1) - this.place.up(0);
     const q = [0, 0, 0];
     for (let i = 0, o = 0; i < count; i++, o += 7) {
       const x = data[o];
       const z = data[o + 2];
-      this.place.ecef(x, data[o + 1] + this.shift.at(x, z, this.place.height(data[o + 1])) * up, z, q);
+      const y = data[o + 1];
+      this.place.ecef(x, i < recorded ? y + this.shift.at(x, z, this.place.height(y)) * up : y, z, q);
       this.toView(q, eye, data, o);
     }
   }
