@@ -79,7 +79,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`http://127.0.0.1:${PORT}/?backend=${BACKEND}`);
+  // A cold dev server on a busy PC takes longer than Playwright's 30 s default for the first page.
+  await page.goto(`http://127.0.0.1:${PORT}/?backend=${BACKEND}`, { waitUntil: 'domcontentloaded', timeout: 180_000 });
   await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine?.live?.backend && globalThis.__3dheat_engine.live.backend !== 'none'), null, { timeout: 180_000 });
   const adapter = await page.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl2');
