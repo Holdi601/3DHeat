@@ -115,12 +115,12 @@ export const useMapGet = create<{ now: Getting | null }>(() => ({ now: null }));
 export const POLL = { ms: 1000 };
 let run = 0;
 
-/** Ends the waiting, and the fetching with it. */
+/** Ends the waiting, and the fetching of that map with it (not of all maps, where they made room for it). */
 export async function stopMap(): Promise<void> {
   const now = useMapGet.getState().now;
   run++;
   useMapGet.setState({ now: null });
-  if (now?.step === 'getting' && now.program) await useGames.getState().act('POST', `/cancel/${encodeURIComponent(now.program)}`).catch(() => undefined);
+  if (now?.step === 'getting' && now.program) await useGames.getState().act('POST', `/cancel/${encodeURIComponent(now.program)}?first=1`).catch(() => undefined);
 }
 
 /** Forgets one that failed, or belongs to a match closed meanwhile (the fetching goes on). */
