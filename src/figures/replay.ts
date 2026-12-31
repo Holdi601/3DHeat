@@ -1245,7 +1245,7 @@ export class FigureReplay {
       s.kick = act === ACTION.fire ? 1 - prog : 0;
       // The game's own clip of the animation the row names (a revolver's reload, a magazine check, cuffing), where the
       // pack has it; else a reload as the generic one.
-      const rec = this.frameStill || Number.isFinite(dead) ? null : recordedAnimAt(this.frameAnims, id, t, (c) => own.poser.clips.get(c)?.seconds ?? 0);
+      const rec = this.frameStill || Number.isFinite(dead) ? null : recordedAnimAt(this.frameAnims, id, t, (c) => own.poser.clips.get(c)?.seconds ?? 0, match);
       s.over = rec ? rec.clip : act === ACTION.reload && !this.frameStill ? 'swat/reload' : '';
       s.overAt = rec ? rec.at : prog;
       const away = itemAway(ACTION.weapon, arms ? arms[row] : 0) || (this.cuffedCol?.(row) ?? 0) > 0 || (this.surrenderCol?.(row) ?? 0) > 0;

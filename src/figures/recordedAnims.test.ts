@@ -71,6 +71,17 @@ describe("the game's own animation a row names", () => {
     expect(recordedAnimAt(a, 0, 11, seconds)).toEqual({ clip: 'action/tp_spct_python_reload_morale_01', at: 0.5 });
   });
 
+  it('a person of two matches loaded together plays those of the match shown: both run on one clock', () => {
+    sliceBudget.ms = Infinity;
+    const one = mission();
+    const two = { ...one, personId: new Uint32Array(one.count), sessionId: Uint32Array.from({ length: one.count }, (_, r) => (r < 3 ? 0 : 1)), sessionLabels: ['a', 'b'] } as Dataset;
+    const a = recordedAnimsSoon(two)!;
+    const seconds = () => 5;
+    expect(recordedAnimAt(a, 0, 13, seconds, 0)?.clip).toBe(actionClip('tp_spct_python_reload_morale_01'));
+    expect(recordedAnimAt(a, 0, 13, seconds, 1)?.clip).toBe(actionClip('tp_swt_stand_g3_add_mag_check'));
+    expect(recordedAnimAt(a, 0, 11, seconds, 1)).toBeNull();
+  });
+
   it('the figures play it over the upper body, the generic reload where there is none', () => {
     const src = readFileSync('src/figures/replay.ts', 'utf8');
     expect(src).toContain('recordedAnimAt(this.frameAnims');

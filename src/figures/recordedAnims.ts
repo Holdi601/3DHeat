@@ -10,6 +10,7 @@ import { personRowsSteps } from '../data/flight';
 import { rowsOf } from '../state/lineage';
 import { sliced, type SliceJob } from '../data/slices';
 import { cell } from '../data/packed';
+import { ANY_MATCH, matchIdsOf } from '../data/matchRows';
 
 /** Every event row may name an animation but the plain position rows (which never do). */
 const NOT_EVENTS = /^position$/i;
@@ -27,6 +28,8 @@ export interface RecordedAnims {
   clip: string[];
   /** Its generic stand-in clip by the event (`FALLBACK`), '' for none. */
   fallback: string[];
+  /** Of which match each is, where several are loaded (`data/matchRows.ts`): they run on one clock. */
+  match?: Int32Array;
 }
 
 const cache = new WeakMap<object, RecordedAnims>();
@@ -52,6 +55,8 @@ function* recordedAnimsSteps(d: Dataset): SliceJob<RecordedAnims> {
   const T: number[] = [];
   const C: string[] = [];
   const F: string[] = [];
+  const M: number[] = [];
+  const matches = matchIdsOf(d);
   let done = 0;
   for (let p = 0; p < persons; p++) {
     for (let k: number = idx.start[p]; k < idx.start[p + 1]; k++) {
@@ -64,23 +69,26 @@ function* recordedAnimsSteps(d: Dataset): SliceJob<RecordedAnims> {
       const n = names[cell(det, r)];
       if (!n) continue;
       // The same animation twice at one moment (the recorder writes some on two channels): once.
-      if (T.length > start[p] && T[T.length - 1] === d.time[r] && C[C.length - 1] === actionClip(n)) continue;
+      const m = matches.at(r);
+      if (T.length > start[p] && T[T.length - 1] === d.time[r] && C[C.length - 1] === actionClip(n) && M[M.length - 1] === m) continue;
       let i = T.length;
       while (i > start[p] && T[i - 1] > d.time[r]) i--;
       T.splice(i, 0, d.time[r]);
       C.splice(i, 0, actionClip(n));
+      M.splice(i, 0, m);
       F.splice(i, 0, FALLBACK[ev.categories![cell(ev, r)].trim().toLowerCase()] ?? '');
     }
     start[p + 1] = T.length;
   }
-  return { start, time: Float64Array.from(T), clip: C, fallback: F };
+  return { start, time: Float64Array.from(T), clip: C, fallback: F, ...(matches.count ? { match: Int32Array.from(M) } : {}) };
 }
 
-/** The recorded animation playing for person `p` at `t` whose clip `seconds` says how long (0: none in the pack): its clip and how far 0..1; null: none. */
-export function recordedAnimAt(a: RecordedAnims | null, p: number, t: number, seconds: (clip: string) => number): { clip: string; at: number } | null {
+/** The recorded animation playing for person `p` at `t` in `match` whose clip `seconds` says how long (0: none in the pack): its clip and how far 0..1; null: none. */
+export function recordedAnimAt(a: RecordedAnims | null, p: number, t: number, seconds: (clip: string) => number, match = ANY_MATCH): { clip: string; at: number } | null {
   if (!a || p < 0 || p + 1 >= a.start.length) return null;
   for (let i = a.start[p + 1] - 1; i >= a.start[p]; i--) {
     if (a.time[i] > t) continue;
+    if (a.match && match !== ANY_MATCH && a.match[i] !== match) continue;
     const own = seconds(a.clip[i]) > 0;
     const clip = own ? a.clip[i] : a.fallback[i];
     const s = clip ? seconds(clip) : 0;
