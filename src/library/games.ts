@@ -4,7 +4,7 @@
  * sizes, lengths and dates the way the viewer writes them.
  */
 
-import { num, t } from '../i18n';
+import { lang, num, t } from '../i18n';
 
 interface GameInfo {
   name: string;
@@ -116,13 +116,14 @@ export function hours(s: number): string {
 }
 
 const dateFmt = new Map<string, Intl.DateTimeFormat>();
-/** A date (and time) in the browser's own way. */
+/** A date (and time) in the window's language: the browser's own way of it (`en-GB`) when it is the browser's language too. */
 export function date(ms: number | null | undefined, withTime = true): string {
   if (ms === null || ms === undefined) return '';
-  const key = withTime ? 't' : 'd';
+  const key = `${lang()} ${withTime ? 't' : 'd'}`;
   let f = dateFmt.get(key);
   if (!f) {
-    f = new Intl.DateTimeFormat(undefined, withTime ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' });
+    const own = typeof navigator === 'undefined' ? '' : navigator.language;
+    f = new Intl.DateTimeFormat(own.split('-')[0] === lang().split('-')[0] ? own : lang(), withTime ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' });
     dateFmt.set(key, f);
   }
   return f.format(new Date(ms));

@@ -147,12 +147,12 @@ try {
   await ws.getByRole('button', { expanded: false }).click();
   const copy = ws.getByLabel('Keep a copy of every replay in the library');
   check('copies are off at first', !(await copy.isChecked()));
-  await page.getByLabel(/Keep a copy of the replays of games that delete them/).check();
+  await page.getByLabel(/Keep a copy of the replays of games that delete them/).click(); // ticked when the settings file says so
   await until('one switch turns them on', () => copy.isChecked());
   check('what they take is said', (await ws.innerText()).includes('61 files are kept'));
   await ws.scrollIntoViewIfNeeded();
   await shot('setup-05b-copies');
-  await copy.uncheck();
+  await copy.click();
   await until('a game may say no', async () => (await ask('settings')).settings.replays.games.wows?.copy === false);
   check('War Thunder is not asked here', (await wt.getByLabel('Keep a copy of every replay in the library').count()) === 0);
   await page.evaluate(() => document.querySelector('.lib-new')?.scrollIntoView());
