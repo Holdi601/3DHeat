@@ -52,15 +52,18 @@ interface State {
   error: string;
   /** The folder changed while data was open: unit models follow after a restart. */
   restart: boolean;
+  /** The folder used before, which has the maps the one just chosen lacks: asked whether to go back. */
+  lost: FoundFolder | null;
 }
 
-const useLevels = create<State>(() => ({
+export const useLevels = create<State>(() => ({
   status: null,
   finding: false,
   dialog: null,
   picked: "",
   error: "",
   restart: false,
+  lost: null,
 }));
 
 async function status(full: boolean): Promise<LevelsStatus | null> {
@@ -124,29 +127,42 @@ export function openLevelsDialog(kind: "welcome" | "change" = "change"): void {
   });
 }
 
-async function choose(path: string): Promise<boolean> {
+const held = (f?: FoundFolder | null) => (f ? f.maps + f.modelPacks : 0);
+
+/** Uses a folder; one without any map, chosen over one that has some, is asked about first: the maps seemed gone. */
+export async function choose(path: string): Promise<boolean> {
   const invoke = appInvoke();
   if (!invoke || !path) return false;
   try {
+    const before = useLevels.getState().lost ?? useLevels.getState().status?.current;
     const s = (await invoke("levels_choose", { path })) as LevelsStatus;
-    const hadData = !!useStore.getState().dataset;
     useLevels.setState((st) => ({
       status: { ...s, candidates: st.status?.candidates ?? [] },
-      dialog: null,
       error: "",
-      restart: hadData,
     }));
-    if (!hadData) {
-      // Nothing open yet: the page starts again, so the maps and unit models all come from the new folder.
-      globalThis.location?.reload();
-      return true;
-    }
-    globalThis.dispatchEvent?.(new Event(LEVELS_CHANGED));
+    if (before && held(before) > 0 && held(s.current) === 0)
+      useLevels.setState((st) => ({
+        lost: before,
+        dialog: st.dialog ?? "change",
+      }));
+    else useIt();
     return true;
   } catch (e) {
-    useLevels.setState({ error: String(e) });
+    const why = String((e as Error)?.message ?? e);
+    useLevels.setState({
+      error: /not a folder/.test(why) ? t("levels.notThere") : why,
+    });
     return false;
   }
+}
+
+/** The page takes its maps from the folder in use now. */
+function useIt(): void {
+  const hadData = !!useStore.getState().dataset;
+  useLevels.setState({ dialog: null, lost: null, restart: hadData });
+  // Nothing open yet: the page starts again, so the maps and unit models all come from the new folder.
+  if (!hadData) globalThis.location?.reload();
+  else globalThis.dispatchEvent?.(new Event(LEVELS_CHANGED));
 }
 
 async function pickFolder(): Promise<void> {
@@ -180,7 +196,7 @@ function whyOf(f: FoundFolder): string {
 /** The welcome at the first start and the Change dialog (the app only). */
 export function LevelsFolderHost() {
   useLang();
-  const { status: s, finding, dialog, picked, error } = useLevels();
+  const { status: s, finding, dialog, picked, error, lost } = useLevels();
   // What the start found worth asking about; it waits until the games question is answered.
   const [due, setDue] = useState<LevelsStatus | null>(null);
   const wait = useGames(gamesQuestionFirst);
@@ -218,6 +234,37 @@ export function LevelsFolderHost() {
       }
     useLevels.setState({ dialog: null });
   };
+  if (lost && s)
+    return (
+      <Dialog
+        title={t("levels.changeTitle")}
+        onClose={useIt}
+        className="levels-dialog"
+      >
+        <p data-testid="levels-lost">
+          {t("levels.lost", {
+            path: s.current.path,
+            old: lost.path,
+            maps: holds(lost),
+          })}
+        </p>
+        {error && <p className="error">{t("levels.error", { error })}</p>}
+        <div className="dialog-actions">
+          <button type="button" onClick={useIt} data-testid="levels-lost-keep">
+            {t("levels.lostKeep")}
+          </button>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => void choose(lost.path)}
+            data-testid="levels-lost-back"
+            autoFocus
+          >
+            {t("levels.lostBack")}
+          </button>
+        </div>
+      </Dialog>
+    );
   const list = s?.candidates ?? [];
   const anyMaps = list.some((c) => c.maps + c.modelPacks > 0);
   const welcome = dialog === "welcome";
