@@ -57,6 +57,9 @@ export interface InfluenceSpan {
   levelUnit: string;
   levelColumn: string;
   changes: InfluenceChange[];
+  /** Racing: lap time it cost (+) or gained (-) over the span; null when nobody can say. `simulated`: a lap simulation. */
+  seconds?: number | null;
+  secondsSource?: '' | 'simulated';
 }
 
 /** Makes the spans of one dataset from rows it already holds. Returns null when the dataset has none of its rows. */
