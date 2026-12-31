@@ -276,7 +276,7 @@ every 5 m). Fields mapped:
 The car comes from `Lap.carOrdinal`, `Lap.carName` (newer files only),
 `Class` (or `Lap.carClass` as a Forza class index), `Lap.performanceIndex`,
 `Lap.drivetrain` and `Lap.peakKilowatts`; the time from `Lap.lapSeconds`; a
-run with `EndedAtFinish: false` is partial. The game is `forza-horizon`.
+run with `unfinished: true` is partial. The game is `forza-horizon`.
 
 These files carry no tyre data and no heading, so locks, wheelspin and slides
 cannot be judged from them alone; pushes (from the steering against the path)

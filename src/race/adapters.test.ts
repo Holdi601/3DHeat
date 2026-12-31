@@ -86,6 +86,9 @@ describe('lap files', () => {
     };
     const [lap] = readLaps('﻿' + JSON.stringify(doc), 'fh.json');
     expect(lap.game).toBe('forza-horizon');
+    // Whole unless the recorder says it was aborted: `EndedAtFinish: false` is a lap that went on over the line.
+    const whole = (over: object) => readLaps(JSON.stringify({ ...doc, Lap: { ...doc.Lap, ...over } }), 'fh.json')[0].complete;
+    expect([whole({}), whole({ EndedAtFinish: true }), whole({ EndedAtFinish: false }), whole({ EndedAtFinish: true, unfinished: true })]).toEqual([true, true, true, false]);
     expect(lap.car.drivetrain).toBe('AWD');
     expect(lap.channels.time[0]).toBe(0);
     expect(lap.channels.distance[2]).toBe(10);

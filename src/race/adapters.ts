@@ -288,8 +288,9 @@ function fromFhCompanion(doc: Record<string, unknown>, source: string): LapTrace
     track: typeof lap.track === 'string' ? lap.track : undefined,
     car: info,
     seconds: Number(lap.lapSeconds),
-    // FH Companion keeps runs that never reached the finish too, apart.
-    complete: lap.EndedAtFinish !== false,
+    // `EndedAtFinish` says only whether the race ended with this lap; false is a lap that went on over the line, so a
+    // whole one. An aborted run is marked by itself.
+    complete: lap.unfinished !== true,
     channels,
     count: samples.length,
   });
