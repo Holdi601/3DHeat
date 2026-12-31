@@ -4608,6 +4608,7 @@
     "phits.hit.recorded": "be bg bs ca cs el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr tr zh zh-Hant",
     "planDebrief.briefing.title": "cs lb mt no ro",
     "purpose.title": "be bg bs ca cs el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr tr zh zh-Hant",
+    "purpose.onlyPart": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "purpose.hint": "be bg bs ca cs el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr tr zh zh-Hant",
     "purpose.kills.hint": "be bg bs ca cs el et fi ga hr hu is ja ko lb lt lv mk mt no ro ru sk sl sq sr tr uk zh zh-Hant",
     "purpose.moves.label": "be bg bs ca cs el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr tr zh zh-Hant",

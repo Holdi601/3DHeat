@@ -27,7 +27,7 @@ folder of .3dheat -> hit rows only -> worker (columns, a few dozen bytes a hit)
 To build vehicle hit maps from every War Thunder match you have - thousands of them - load only their hits:
 
 1. Press **Open folder…** (in the middle of the empty view, or at the top of **Source**) and pick the folder that holds your converted matches (`.3dheat`; its subfolders are read too).
-2. The card asks **What do you want to see?** Pick **Hits on vehicles** and press **Load the hits**. (The same: **Vehicles** tab → **Hits over many matches** → **Folder…**.)
+2. The card asks **What do you want to see?** Pick **Hits on vehicles** and press **Load the hits**. (With a single match, press **Load only a part of it…** first.) (The same: **Vehicles** tab → **Hits over many matches** → **Folder…**.)
 3. The Vehicles tab opens and counts the files as it reads them. Only the hits are kept, about 60 bytes each: a match of 17 MB leaves about 100 KB.
 4. Pick a vehicle under **Vehicle hit**. Everything else on this page works the same on all of them.
 5. The next time, files read before come from the browser's cache: only new matches are read.

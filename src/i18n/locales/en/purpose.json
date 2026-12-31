@@ -1,5 +1,6 @@
 {
   "purpose.title": "What do you want to see?",
+  "purpose.onlyPart": "Load only a part of it…",
   "purpose.hint": "Only what you pick is loaded, so many more matches fit in memory.",
   "purpose.kills.label": "Knock-outs and deaths",
   "purpose.kills.hint": "Only the places where someone got a knock-out or died. Very small: thousands of matches fit.",

@@ -21,7 +21,7 @@ Files are loaded in the **Source** panel at the top of the Heatmap tab's sidebar
 
 ## What do you want to see?
 
-After you pick files, the card in the middle of the view asks **What do you want to see?** Only what you pick is read, so far more matches fit in memory:
+After you pick files, the card in the middle of the view asks **What do you want to see?** Only what you pick is read, so far more matches fit in memory. One match that fits in memory has no such question: press **Load**, or **Load only a part of it…** to get the choice.
 
 | Choice | What is loaded | Shown for |
 |---|---|---|

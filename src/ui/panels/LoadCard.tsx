@@ -15,9 +15,10 @@ import { formatCount } from '../../data/synth';
 import { int, t, useLang } from '../../i18n';
 import { usePendingLoad, type PendingWhole } from '../../state/pendingLoad';
 import { useMatchSubset } from '../../state/matchSubset';
+import { usePurpose } from '../../state/purpose';
 import { useStore } from '../../state/store';
 import { reveal } from '../shell/commands';
-import { MapChoice, PurposeList } from './PurposeChoice';
+import { askLater, MapChoice, PurposeList } from './PurposeChoice';
 import { SameMatchLines } from './SameMatch';
 import { showMatchChoice } from './WholeMatches';
 import { CloseX } from '../shell/wayBack';
@@ -76,6 +77,7 @@ export function LoadCard() {
   const rowsSoFar = useStore((s) => s.load.rowsSoFar);
   const error = useStore((s) => s.load.error);
   const mapChosen = useMatchSubset((s) => !!s.choice.filter.map);
+  const purpose = usePurpose((s) => s.chosen);
   if (!pending) return null;
 
   const what = [
@@ -112,7 +114,7 @@ export function LoadCard() {
           {/* Two recordings of one match change what is loaded: asked before anything else. */}
           <SameMatchLines loaded={false} />
           {/* First the question: what the files are loaded for decides what is read (`data/purpose.ts`). */}
-          {pending.purposes && <PurposeList offers={pending.purposes} />}
+          {pending.purposes && <PurposeList key={pending.name} offers={pending.purposes} later={askLater(pending, purpose)} />}
           {!pending.hits && (
           <>
           <ul className="load-card-checks">

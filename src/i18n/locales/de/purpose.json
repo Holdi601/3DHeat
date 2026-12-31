@@ -1,5 +1,6 @@
 {
   "purpose.title": "Was möchtest du sehen?",
+  "purpose.onlyPart": "Nur einen Teil davon laden…",
   "purpose.hint": "Es wird nur geladen, was du auswählst. So passen viel mehr Matches in den Speicher.",
   "purpose.kills.label": "Abschüsse und Tode",
   "purpose.kills.hint": "Nur die Orte, an denen jemand einen Abschuss gemacht hat oder gestorben ist. Sehr klein: Tausende Matches passen.",

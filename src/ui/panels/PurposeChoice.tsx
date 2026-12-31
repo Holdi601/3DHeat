@@ -5,6 +5,7 @@
  * another view of the same files that lets go of the current one first.
  */
 
+import { useState } from 'react';
 import { t, useLang } from '../../i18n';
 import type { PurposeId, PurposeOffer } from '../../data/purpose';
 import { usePurpose } from '../../state/purpose';
@@ -13,15 +14,32 @@ import { useStore } from '../../state/store';
 import { useHitMass } from '../../vehicle/mass/client';
 import { usePersonHits } from '../../person/client';
 import type { PickedFile } from '../../data/filePick';
+import type { PendingLoad } from '../../state/pendingLoad';
 import { filesOnScreen, switchPurpose } from './purposeActions';
 
-/** The card's question: one choice per view the files offer. */
-export function PurposeList({ offers }: { offers: readonly PurposeOffer[] }) {
+/**
+ * One match that fits is simply loaded: the question is there to fit many
+ * matches in memory, so it waits behind one line. Asked at once for several
+ * matches, for one too big to load whole, and where a part is chosen already.
+ */
+export function askLater(p: Pick<PendingLoad, 'matches' | 'matchesOf' | 'verdict' | 'stride' | 'hits'>, chosen: PurposeId): boolean {
+  return p.matches === 1 && p.matchesOf == null && (p.verdict === null || p.verdict === 'fits') && p.stride <= 1 && !p.hits && chosen === 'everything';
+}
+
+/** The card's question: one choice per view the files offer; `later` keeps it behind one line until it is wanted. */
+export function PurposeList({ offers, later = false }: { offers: readonly PurposeOffer[]; later?: boolean }) {
   useLang();
   const chosen = usePurpose((s) => s.chosen);
   const set = usePurpose((s) => s.set);
   const shown = offers.filter((o) => o.offered);
+  const [opened, setOpened] = useState(false);
   if (shown.length < 2) return null;
+  if (later && !opened)
+    return (
+      <button type="button" className="link" aria-expanded={false} onClick={() => setOpened(true)} data-testid="purpose-open">
+        {t('purpose.onlyPart')}
+      </button>
+    );
   return (
     <div className="load-card-whole load-card-purpose" role="radiogroup" aria-label={t('purpose.title')} data-testid="purpose-list">
       <b>{t('purpose.title')}</b>
