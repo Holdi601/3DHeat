@@ -12,19 +12,25 @@ const HOLE = 1;
 
 type Track = Record<string, Float32Array>;
 
-/** Adds `carAhead` to the laps of the session's own car. `others`' clock starts with the first lap. */
-export function markCarsAhead(laps: LapTrace[], others: Track[]): void {
-  if (!others.length) return;
-  let start = 0;
+/**
+ * Adds `carAhead` to the laps of the session's own car. `starts`: when each lap begins on the clock of `others`, where
+ * the file says so. Without it a clock that starts with the first lap is only believed where that lap is no whole one: a
+ * recording begins on the grid or on the way out of the pits, and a reader that leaves out so short a piece leaves the
+ * others' clock running through it (seen 2026-12-31: every car of a race was looked for where it had been on the grid).
+ */
+export function markCarsAhead(laps: LapTrace[], others: Track[], starts: readonly (number | undefined)[] = []): void {
+  if (!others.length || (starts[0] === undefined && laps[0]?.complete)) return;
+  let start = starts[0] ?? 0;
   for (let k = 0; k < laps.length; k++) {
     const c = laps[k].channels;
     const n = laps[k].count;
     if (k > 0) {
       const p = laps[k - 1].channels;
       const e = laps[k - 1].count - 1;
-      start += p.time[e];
+      const told = starts[k];
+      start = told ?? start + p.time[e];
       // Each lap's clock starts at 0: only where it goes on from the one before is its place on the shared clock known.
-      if (Math.hypot(c.x[0] - p.x[e], c.z[0] - p.z[e]) > 5 + 0.2 * (p.speed?.[e] ?? 0)) return;
+      if (told === undefined && Math.hypot(c.x[0] - p.x[e], c.z[0] - p.z[e]) > 5 + 0.2 * (p.speed?.[e] ?? 0)) return;
     }
     const ahead = new Float32Array(n);
     for (const o of others) {

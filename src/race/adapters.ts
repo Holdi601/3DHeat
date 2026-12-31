@@ -159,6 +159,7 @@ function fromHeat3dSession(doc: Record<string, unknown>, source: string): LapTra
   });
   const line = startLine(laps);
   const own = laps.slice();
+  const starts = list.filter((raw) => raw && typeof raw === 'object').map((raw) => ((raw as Record<string, unknown>).lap as { start?: unknown } | undefined)?.start).map((v) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined));
   const tracks: Record<string, Float32Array>[] = [];
   for (const raw of Array.isArray(doc.others) ? doc.others : []) {
     if (!raw || typeof raw !== 'object') continue;
@@ -185,7 +186,7 @@ function fromHeat3dSession(doc: Record<string, unknown>, source: string): LapTra
   }
   if (!laps.length) throw new UnreadableLap(t('race.ui.lapFile.noSamples', { file: source }));
   // The other cars are as the file has them: compared only where the laps are too.
-  if (!needsTurn(doc.game, doc.frame)) markCarsAhead(own, tracks);
+  if (!needsTurn(doc.game, doc.frame)) markCarsAhead(own, tracks, starts);
   return laps;
 }
 
