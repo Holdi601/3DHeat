@@ -87,7 +87,7 @@
   "vhits.field.angle": "Ângulo de impacto (°)",
   "vhits.field.angleTitle": "Entre o caminho da bala e a perpendicular da placa no acerto, 0 é reto. Da direção registada e do modelo da placa (posição da torre aplicada).",
   "vhits.field.speed": "Velocidade de impacto (m/s)",
-  "vhits.field.speedTitle": "Uma estimativa balística: a velocidade inicial da bala (do catálogo da tua instalação, ou do seu tipo) menos o arrasto na distância",
+  "vhits.field.speedTitle": "Recorded by the game where the file has it (War Thunder, for some hits), or measured from the weapon's path (DCS World). For all others an estimate: the shell's muzzle speed less what the air takes on the way",
   "vhits.field.descent": "Descida (°)",
   "vhits.field.descentTitle": "Abaixo do horizontal no acerto: registado (no referencial do veículo) onde a repetição tem o caminho da bala, ou o arco balístico",
   "vhits.field.distance": "Distância (m)",
@@ -193,5 +193,9 @@
   "charts.label.vhits.result.penetration": "Atravessou",
   "charts.label.vhits.result.critical": "Crítico",
   "charts.label.vhits.result.kill": "Matou",
-  "charts.label.vhits.result.unknown": "Desconhecido"
+  "charts.label.vhits.result.unknown": "Desconhecido",
+  "vhits.vehicle.known": "Speed recorded by the game for {recorded} of the hits, an estimate or a measurement for the rest · damage to crew and parts known for {parts}",
+  "vhits.plate.partsUnknown": "These files do not say which crew and parts a hit damaged. War Thunder replays converted again with a converter from 0.13 on do.",
+  "vhits.plate.partsSome": "Crew and ammunition: of the {n} of {all} penetrations whose damage the files say",
+  "vhits.hit.partsUnknown": "This file does not say everything this hit damaged."
 }

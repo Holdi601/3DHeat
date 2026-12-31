@@ -28,6 +28,7 @@
 
 import {
   allocColumns,
+  CREW_KNOWN,
   EFFECT_BIT,
   FATAL_WINDOW,
   FLAG_ATTACKER_AI,
@@ -283,7 +284,8 @@ export function il2ReportHits(text: string, match: HitMatch): Omit<HitBlock, 'ro
       flags2 |= FLAG2_DAMAGE;
     }
     out.result[i] = R_UNKNOWN;
-    out.effects[i] = effectsOf[i];
+    // The report has every hit on a crew member: a hit without one struck none.
+    out.effects[i] = effectsOf[i] | CREW_KNOWN;
     // No player in the aircraft (no AType 10 for it): the AI flew it.
     if (s && !s.player) flags |= FLAG_ATTACKER_AI;
     if (v && !v.player) flags |= FLAG_VICTIM_AI;

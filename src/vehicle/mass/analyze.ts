@@ -11,7 +11,7 @@
 
 import type { ChartData, ChartEntity } from '../../charts/types';
 import { HitStore, SRC_BALLISTIC, SRC_RECORDED, type PlateHits } from './store';
-import { armourKnown, distOf, EFFECT_BIT, EFFECTS, FLAG2_DAMAGE, FLAG_ATTACKER_AI, FLAG_DIST, FLAG_RESULT_KNOWN, FLAG_VICTIM_AI, FLAG_WON, NONE16, RESULTS, type Effect, type HitResult } from './types';
+import { armourKnown, CREW_BITS, CREW_KNOWN, distOf, EFFECT_BIT, EFFECTS, FLAG2_DAMAGE, FLAG_ATTACKER_AI, FLAG_DIST, FLAG_RESULT_KNOWN, FLAG_VICTIM_AI, FLAG_WON, NONE16, PARTS_KNOWN, RESULTS, type Effect, type HitResult } from './types';
 
 export type Range = [number | null, number | null];
 
@@ -265,12 +265,17 @@ export interface PlateStat {
   distMedian: number;
   /** Calibres (mm) most frequent first, with counts. */
   calibres: [number, number][];
-  /** Of the penetrations: shares that killed, lit a fire, hurt the crew, hit an ammunition rack, destroyed a module. */
+  /**
+   * Of the penetrations: shares that killed, lit a fire, hurt the crew, hit an ammunition rack, destroyed a module. The
+   * crew's and the ammunition's only of the penetrations whose damage the file says (`partsKnown`); NaN where none does.
+   */
   lethal: number;
   fire: number;
   crew: number;
   ammo: number;
   module: number;
+  /** Penetrations for which the file says whether the crew and the parts were hurt. */
+  partsKnown: number;
   /** Effects by name over the plate's penetrations: counts. */
   effects: Partial<Record<Effect, number>>;
 }
@@ -283,11 +288,11 @@ function median(xs: number[]): number {
 }
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
 
-const CREW_BITS = EFFECT_BIT.crew | EFFECT_BIT.driver | EFFECT_BIT.gunner | EFFECT_BIT.commander | EFFECT_BIT.loader | EFFECT_BIT.machineGunner;
+const AMMO_BITS = EFFECT_BIT.ammo | EFFECT_BIT.ammoDetonation;
 
 /** Per plate, the statistics of the hits `keep` passes among `ph`'s rows. */
 export function plateStats(s: HitStore, ph: PlateHits, plates: number, keep: (i: number) => boolean): PlateStat[] {
-  const acc = Array.from({ length: plates }, () => ({ hits: 0, known: 0, through: 0, sp: [] as number[], est: 0, an: [] as number[], eff: [] as number[], di: [] as number[], cal: new Map<number, number>(), fx: new Map<Effect, number>(), lethal: 0, fire: 0, crew: 0, ammo: 0, module: 0 }));
+  const acc = Array.from({ length: plates }, () => ({ hits: 0, known: 0, through: 0, sp: [] as number[], est: 0, an: [] as number[], eff: [] as number[], di: [] as number[], cal: new Map<number, number>(), fx: new Map<Effect, number>(), lethal: 0, fire: 0, crew: 0, crewN: 0, ammo: 0, ammoN: 0, module: 0 }));
   const c = s.cols;
   for (let j = 0; j < ph.rows.length; j++) {
     const p = ph.plate[j];
@@ -304,8 +309,15 @@ export function plateStats(s: HitStore, ph: PlateHits, plates: number, keep: (i:
         const e = c.effects[i];
         if (e & EFFECT_BIT.lethal) a.lethal++;
         if (e & EFFECT_BIT.fire) a.fire++;
-        if (e & CREW_BITS) a.crew++;
-        if (e & (EFFECT_BIT.ammo | EFFECT_BIT.ammoDetonation)) a.ammo++;
+        // Only hits whose damage the file says in full: with those it names something on alone, every one would have hurt someone.
+        if (e & (PARTS_KNOWN | CREW_KNOWN)) {
+          a.crewN++;
+          if (e & CREW_BITS) a.crew++;
+        }
+        if (e & PARTS_KNOWN) {
+          a.ammoN++;
+          if (e & AMMO_BITS) a.ammo++;
+        }
         if (e & EFFECT_BIT.module) a.module++;
         for (let b = 0; b < EFFECTS.length; b++) if (e & (1 << b)) a.fx.set(EFFECTS[b], (a.fx.get(EFFECTS[b]) ?? 0) + 1);
       }
@@ -338,8 +350,9 @@ export function plateStats(s: HitStore, ph: PlateHits, plates: number, keep: (i:
     calibres: [...a.cal.entries()].sort((x, y) => y[1] - x[1]).slice(0, 8),
     lethal: a.through ? a.lethal / a.through : NaN,
     fire: a.through ? a.fire / a.through : NaN,
-    crew: a.through ? a.crew / a.through : NaN,
-    ammo: a.through ? a.ammo / a.through : NaN,
+    crew: a.crewN ? a.crew / a.crewN : NaN,
+    ammo: a.ammoN ? a.ammo / a.ammoN : NaN,
+    partsKnown: a.crewN,
     module: a.through ? a.module / a.through : NaN,
     effects: Object.fromEntries(a.fx),
   }));

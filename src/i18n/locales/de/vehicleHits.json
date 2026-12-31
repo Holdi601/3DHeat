@@ -87,7 +87,7 @@
   "vhits.field.angle": "Aufprallwinkel (°)",
   "vhits.field.angleTitle": "Zwischen der Flugbahn des Geschosses und der Senkrechten zur Platte beim Treffer, 0 ist gerade. Aus der aufgezeichneten Richtung und dem Modell der Platte (Turmstellung berücksichtigt).",
   "vhits.field.speed": "Aufprallgeschwindigkeit (m/s)",
-  "vhits.field.speedTitle": "Eine ballistische Schätzung: Die Mündungsgeschwindigkeit des Geschosses (aus deiner Installations-Katalog, sonst aus dem Typ) minus der Luftwiderstand über die Entfernung",
+  "vhits.field.speedTitle": "Vom Spiel aufgezeichnet, wo die Datei sie hat (War Thunder, bei manchen Treffern), oder aus der Flugbahn der Waffe gemessen (DCS World). Bei allen anderen eine Schätzung: die Mündungsgeschwindigkeit der Granate minus das, was die Luft unterwegs nimmt",
   "vhits.field.descent": "Fallwinkel (°)",
   "vhits.field.descentTitle": "Unterhalb der Horizontalen beim Treffer: Aufgezeichnet (im Fahrzeugrahmen), wo das Replay den Weg des Geschosses hat, sonst aus dem ballistischen Bogen",
   "vhits.field.distance": "Entfernung (m)",
@@ -98,7 +98,7 @@
   "vhits.effect.lethal": "Tödlich",
   "vhits.effect.killingShot": "Tödlicher Schuss",
   "vhits.effect.fire": "Brand",
-  "vhits.effect.module": "Modul zerstört",
+  "vhits.effect.module": "Teil zerstört oder ausgefallen",
   "vhits.effect.critical": "Kritisch",
   "vhits.effect.crew": "Besatzung",
   "vhits.effect.driver": "Fahrer",
@@ -118,7 +118,7 @@
   "vhits.effect.radiator": "Kühler",
   "vhits.effect.optics": "Optik",
   "vhits.effect.pilot": "Pilot getroffen",
-  "vhits.effect.crewKilled": "Besatzungsmitglied getötet",
+  "vhits.effect.crewKilled": "Besatzungsmitglied getötet oder ausgefallen",
   "vhits.effect.bailout": "Besatzung ausgestiegen oder Schleudersitz ausgelöst",
   "vhits.plate.title": "Platte",
   "vhits.plate.hint": "Zeige auf eine Platte (oder wähle eine aus), um zu sehen, was sie getroffen hat.",
@@ -257,5 +257,9 @@
   "vhits.slider.effMm": "Panzerung im Weg",
   "vhits.slider.damage": "Schaden pro Treffer",
   "vhits.slider.time": "Zeit im Gefecht",
-  "vhits.range.to": "bis"
+  "vhits.range.to": "bis",
+  "vhits.vehicle.known": "Geschwindigkeit vom Spiel aufgezeichnet bei {recorded} der Treffer, sonst geschätzt oder gemessen · Schaden an Besatzung und Teilen bekannt bei {parts}",
+  "vhits.plate.partsUnknown": "Diese Dateien sagen nicht, welche Besatzung und Teile ein Treffer beschädigt hat. War Thunder-Replays, die mit einem Konverter ab 0.13 neu konvertiert wurden, sagen es.",
+  "vhits.plate.partsSome": "Besatzung und Munition: von den {n} der {all} Durchschläge, deren Schaden die Dateien nennen",
+  "vhits.hit.partsUnknown": "Diese Datei sagt nicht alles, was dieser Treffer beschädigt hat."
 }

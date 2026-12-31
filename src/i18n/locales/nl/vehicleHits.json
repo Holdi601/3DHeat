@@ -85,7 +85,7 @@
   "vhits.field.angle": "Inschotshoek (°)",
   "vhits.field.angleTitle": "Tussen de richting van de granaat en de loodlijn op de plaat bij de treffer, 0 is recht voor. Uit de vastgelegde richting en het model van de plaat (torenstand toegepast).",
   "vhits.field.speed": "Inschotssnelheid (m/s)",
-  "vhits.field.speedTitle": "Een ballistische schatting: de mondingssnelheid van de granaat (catalogus van je installatie, anders die van het type) min de weerstand over de afstand",
+  "vhits.field.speedTitle": "Recorded by the game where the file has it (War Thunder, for some hits), or measured from the weapon's path (DCS World). For all others an estimate: the shell's muzzle speed less what the air takes on the way",
   "vhits.field.descent": "Daling (°)",
   "vhits.field.descentTitle": "Onder de horizontaal bij de treffer: vastgelegd (in het frame van het voertuig) waar de replay de richting van de granaat heeft, anders die van de ballistische boog",
   "vhits.field.distance": "Afstand (m)",
@@ -193,5 +193,9 @@
   "charts.label.vhits.result.penetration": "Ging erdoor",
   "charts.label.vhits.result.critical": "Kritiek",
   "charts.label.vhits.result.kill": "Gedood",
-  "charts.label.vhits.result.unknown": "Onbekend"
+  "charts.label.vhits.result.unknown": "Onbekend",
+  "vhits.vehicle.known": "Speed recorded by the game for {recorded} of the hits, an estimate or a measurement for the rest · damage to crew and parts known for {parts}",
+  "vhits.plate.partsUnknown": "These files do not say which crew and parts a hit damaged. War Thunder replays converted again with a converter from 0.13 on do.",
+  "vhits.plate.partsSome": "Crew and ammunition: of the {n} of {all} penetrations whose damage the files say",
+  "vhits.hit.partsUnknown": "This file does not say everything this hit damaged."
 }

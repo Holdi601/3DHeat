@@ -354,6 +354,11 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
                   pose: pct(r.kept ? r.coverage.pose / r.kept : NaN),
                 })}
               </div>
+              {r.kept > 0 && (
+                <div className="hint" data-vhits="known">
+                  {t('vhits.vehicle.known', { recorded: pct((r.coverage.speedRecorded ?? 0) / r.kept), parts: pct((r.coverage.parts ?? 0) / r.kept) })}
+                </div>
+              )}
             </div>
           )}
         </Section>
@@ -432,6 +437,7 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
             <Segmented value={s.centre} options={[{ value: 'overall', label: t('vhits.colour.centreOverall') }, { value: 'half', label: t('vhits.colour.centreHalf') }]} onChange={(centre) => patchHits({ centre })} />
           )}
           <Slider label={t('vhits.colour.minHits')} value={s.minHits} min={1} max={50} step={1} format={(v) => int(v)} onChange={(minHits) => patchHits({ minHits })} />
+          {(s.metric === 'crew' || s.metric === 'ammo') && r && r.kept > 0 && !r.coverage.parts && <div className="hint vehicle-warn">{t('vhits.plate.partsUnknown')}</div>}
           {legend && (
             <div className="vhits-legend" data-vhits="legend">
               <div className="vhits-legend-title">{s.compare ? t('vhits.colour.diffLegend') : metricLabel(s.metric)}</div>
@@ -539,7 +545,7 @@ export function HitMassPanel({ engine }: { engine?: Engine | null }) {
                   <tr><th>{t('vhits.plate.effMm')}</th><td>{val(pstat.effMedian)}</td></tr>
                   <tr><th>{t('vhits.plate.distance')}</th><td>{val(pstat.distMedian)}</td></tr>
                   <tr><th>{t('vhits.plate.calibres')}</th><td>{pstat.calibres.map(([mm, n]) => `${mm} mm × ${int(n)}`).join(', ') || '-'}</td></tr>
-                  <tr><th>{t('vhits.plate.effects')}</th><td>{t('vhits.plate.effectsValue', { lethal: pct(pstat.lethal), fire: pct(pstat.fire), ammo: pct(pstat.ammo), crew: pct(pstat.crew), module: pct(pstat.module) })}</td></tr>
+                  <tr><th>{t('vhits.plate.effects')}</th><td>{t('vhits.plate.effectsValue', { lethal: pct(pstat.lethal), fire: pct(pstat.fire), ammo: pct(pstat.ammo), crew: pct(pstat.crew), module: pct(pstat.module) })}{pstat.through > 0 && !(pstat.partsKnown > 0) && <div className="hint">{t('vhits.plate.partsUnknown')}</div>}{pstat.partsKnown > 0 && pstat.partsKnown < pstat.through && <div className="hint">{t('vhits.plate.partsSome', { n: pstat.partsKnown, all: pstat.through })}</div>}</td></tr>
                   {r?.compare && (
                     <tr>
                       <th>{t('vhits.plate.compare')}</th>
@@ -699,7 +705,7 @@ function HitCard() {
         {d.damage !== null && <tr><th>{t('vhits.hit.damage')}</th><td>{num(d.damage * 100, 1)} % {src('recorded')}</td></tr>}
         <tr><th>{t('vhits.hit.attacker')}</th><td>{vehicleName(d.attacker)} · {d.attackerPlayer}</td></tr>
         <tr><th>{t('vhits.hit.victim')}</th><td>{vehicleName(d.victim)} · {d.victimPlayer}{d.won !== null && <> · {d.won ? t('vhits.filter.won') : t('vhits.filter.lost')}</>}</td></tr>
-        <tr><th>{t('vhits.hit.effects')}</th><td>{d.effects.length ? d.effects.map((e) => t(`vhits.effect.${e}`)).join(', ') : '-'}</td></tr>
+        <tr><th>{t('vhits.hit.effects')}</th><td>{d.effects.length ? d.effects.map((e) => t(`vhits.effect.${e}`)).join(', ') : d.partsKnown ? t('vehicle.card.partsNone') : '-'}{!d.partsKnown && <div className="hint">{t('vhits.hit.partsUnknown')}</div>}</td></tr>
         <tr><th>{t('vhits.hit.match')}</th><td>{d.match.map} · {d.match.mode} · {Number.isFinite(d.match.started) ? new Date(d.match.started).toISOString().slice(0, 16).replace('T', ' ') : ''} · {num(d.time, 1)} s</td></tr>
       </tbody>
     </table>

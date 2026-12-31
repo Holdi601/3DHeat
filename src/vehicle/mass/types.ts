@@ -9,7 +9,7 @@
  * 60 bytes. Every value says where it came from (`FLAG_*`): recorded by the
  * replay, worked out from what it recorded (a distance from two positions),
  * or a ballistic estimate (an impact speed from the muzzle speed and the
- * drag over the distance).
+ * drag over the distance, where the replay did not record one).
  */
 
 /** What the hit did, as the converter's `hitOutcome` says, worst last. */
@@ -25,8 +25,8 @@ export function through(result: number): boolean | null {
 /**
  * The effects of a hit, as bits: what followed it on the vehicle it struck. Linked by the vehicle, its life and the
  * time (a fire the same moment, a module within `MODULE_WINDOW`, the death within `FATAL_WINDOW` by the shooter).
- * Crew bits are kept for when the converter exports the crew's damage (open-features: "Converter fields for hit
- * analysis"); today's data leaves them clear.
+ * The crew and parts come from what the hit is recorded to have damaged (War Thunder `damagedParts`, an IL-2 report's
+ * crew hits); a clear bit means "not damaged" only where `PARTS_KNOWN` / `CREW_KNOWN` says so.
  */
 export const EFFECTS = [
   'lethal',
@@ -59,15 +59,24 @@ export const EFFECTS = [
 export type Effect = (typeof EFFECTS)[number];
 export const EFFECT_BIT: Record<Effect, number> = Object.fromEntries(EFFECTS.map((e, i) => [e, 1 << i])) as Record<Effect, number>;
 
-/** Effects the current data can carry at all (the rest wait for the converter). */
-export const EFFECTS_IN_DATA: readonly Effect[] = ['lethal', 'killingShot', 'fire', 'module', 'critical', 'engine', 'transmission', 'fuel', 'ammo', 'track', 'breech', 'barrel', 'turretDrive', 'optics', 'radiator', 'crew', 'pilot', 'gunner', 'crewKilled', 'bailout'];
+/**
+ * Beside the effects in the same column (their bits stop well below): the file says every part this hit damaged, so an
+ * effect without its bit did not happen; the same for the crew alone; the speed is the game's own (`speed`).
+ */
+export const PARTS_KNOWN = 1 << 30;
+export const CREW_KNOWN = 1 << 29;
+export const SPEED_RECORDED = 1 << 28;
+
+/** Effects some game's data can carry. */
+export const EFFECTS_IN_DATA: readonly Effect[] = ['lethal', 'killingShot', 'fire', 'module', 'critical', 'engine', 'transmission', 'fuel', 'ammo', 'track', 'breech', 'barrel', 'turretDrive', 'optics', 'radiator', 'crew', 'driver', 'gunner', 'commander', 'loader', 'machineGunner', 'pilot', 'crewKilled', 'bailout'];
 
 /** The component a damage-model part name stands for, or null. */
 export function componentOf(name: string): Effect | null {
   const n = name.toLowerCase();
+  if (/^(co_?)?pilot/.test(n)) return 'pilot';
   if (/^driver(?!_controls)/.test(n)) return 'driver';
   if (/^(gunner|machine_gunner)/.test(n)) return n.startsWith('machine') ? 'machineGunner' : 'gunner';
-  if (/^commander/.test(n)) return 'commander';
+  if (/^commander(?!_panoramic)/.test(n)) return 'commander';
   if (/^loader/.test(n)) return 'loader';
   if (/^engine/.test(n)) return 'engine';
   if (/^transmission/.test(n)) return 'transmission';
@@ -78,12 +87,27 @@ export function componentOf(name: string): Effect | null {
   if (/^ammo/.test(n)) return 'ammo';
   if (/^fuel_tank/.test(n)) return 'fuel';
   if (/^radiator/.test(n)) return 'radiator';
-  if (/^(optic|sight|periscope)/.test(n)) return 'optics';
+  if (/^(optic|sight|periscope|commander_panoramic)/.test(n)) return 'optics';
   return null;
 }
 
 /** Crew roles among the effects. */
 export const CREW: readonly Effect[] = ['driver', 'gunner', 'commander', 'loader', 'machineGunner', 'pilot'];
+
+/** The crew's bits. */
+export const CREW_BITS = CREW.reduce((a, e) => a | EFFECT_BIT[e], EFFECT_BIT.crew | EFFECT_BIT.crewKilled);
+/** The bits only the list of damaged parts can clear: without it a clear one is "not known". */
+const PART_BITS = (['engine', 'transmission', 'breech', 'barrel', 'track', 'turretDrive', 'ammo', 'fuel', 'radiator', 'optics'] as const).reduce((a, e) => a | EFFECT_BIT[e], 0);
+
+/**
+ * Whether a hit had an effect (any of `bits`), for a share over many hits: 1, 0, or NaN where the file does not say in
+ * full. A hit it names a part of without following them all is NaN too: a share over only the named would be 100 %.
+ */
+export function effectOf(effects: number, bits: number): number {
+  if (bits & CREW_BITS && !(effects & (PARTS_KNOWN | CREW_KNOWN))) return NaN;
+  if (bits & PART_BITS && !(effects & PARTS_KNOWN)) return NaN;
+  return effects & bits ? 1 : 0;
+}
 
 /** Where a value came from. */
 export type Source = 'recorded' | 'derived' | 'ballistic' | 'unknown';
@@ -99,7 +123,7 @@ export const FLAG_WON = 64; // the victim's side won the match
 export const FLAG_RESULT_KNOWN = 128; // the match says who won
 
 /** More per-hit flags (`flags2`): how sure the recorded-looking values are, for the sources that work them out. */
-export const FLAG2_SPEED = 1; // `speed` holds an impact speed worked out from the weapon's own samples (derived)
+export const FLAG2_SPEED = 1; // `speed` holds an impact speed: worked out from the weapon's own samples (derived), or the game's (`SPEED_RECORDED`)
 export const FLAG2_LOCAL_EST = 2; // the hit point is where the weapon's path passed nearest the unit's reference point (estimate)
 export const FLAG2_DIR_DERIVED = 4; // the way in is the weapon's motion against the unit's, turned into its frame (derived, not recorded)
 export const FLAG2_DIST_LAUNCH = 8; // the distance is from where the weapon was first seen (its launch) to the hit

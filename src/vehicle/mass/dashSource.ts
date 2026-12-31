@@ -9,7 +9,8 @@
  *
  * The table is made in the analysis worker (`hitWorker.ts`, request `rows`)
  * once a view answers, never on the frame path; its numbers carry the same
- * sources as the panel (angle derived, speed a ballistic estimate).
+ * sources as the panel (angle derived; speed the game's own where the replay
+ * has it, else a ballistic estimate).
  */
 
 import { makeDashboard, makeTile, newId, registerDashboardSource, registerTemplate, useDash, type DashBundle, type FilterDef, type MeasureDef, type Tile, type TileKind } from '../../dashboards';
@@ -117,14 +118,15 @@ function want(): void {
 const F = (name: string) => `c:${name}`;
 /** Rates with their 95 % Wilson interval, faint below five hits. */
 const CI = { method: 'wilson', level: 0.95, minN: 5 } as const;
+/** The crew's and the ammunition's shares are means over the hits whose damage the file says (the others are empty, not 0). */
 const M = {
   hits: { id: 'vh-hits', name: 'Hits', agg: 'count' } as MeasureDef,
   pen: { id: 'vh-pen', name: 'Penetration rate', agg: 'rate', where: 'penetrated == 1', format: 'pct', ci: CI } as MeasureDef,
   kills: { id: 'vh-kills', name: 'Killing shots', agg: 'sum', field: F('killingShot') } as MeasureDef,
   lethal: { id: 'vh-lethal', name: 'Lethal per hit', agg: 'rate', where: 'lethal == 1', format: 'pct', ci: CI } as MeasureDef,
   fire: { id: 'vh-fire', name: 'Fire per hit', agg: 'rate', where: 'fire == 1', format: 'pct', ci: CI } as MeasureDef,
-  crew: { id: 'vh-crew', name: 'Crew hurt per hit', agg: 'rate', where: 'crew == 1', format: 'pct', ci: CI } as MeasureDef,
-  ammo: { id: 'vh-ammo', name: 'Ammunition per hit', agg: 'rate', where: 'ammo == 1', format: 'pct', ci: CI } as MeasureDef,
+  crew: { id: 'vh-crew', name: 'Crew hurt per hit', agg: 'mean', field: F('crew'), format: 'pct' } as MeasureDef,
+  ammo: { id: 'vh-ammo', name: 'Ammunition per hit', agg: 'mean', field: F('ammo'), format: 'pct' } as MeasureDef,
   angle: { id: 'vh-angle', name: 'Median impact angle', agg: 'median', field: F('angle') } as MeasureDef,
   dist: { id: 'vh-dist', name: 'Median distance', agg: 'median', field: F('distance') } as MeasureDef,
   eff: { id: 'vh-eff', name: 'Median armour along the way', agg: 'median', field: F('effMm') } as MeasureDef,

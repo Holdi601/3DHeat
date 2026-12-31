@@ -85,7 +85,7 @@
   "vhits.field.angle": "Træfvinkel (°)",
   "vhits.field.angleTitle": "Mellem skallets retning og pladens vinkelrette ved træffet, 0 er lige på. Fra den optagede retning og modellens plade (tårnets stilling brugt).",
   "vhits.field.speed": "Træfhastighed (m/s)",
-  "vhits.field.speedTitle": "En ballistisk beregning: skallets mundingshastighed (fra dit katalog, ellers typens) minus modstanden over distancen",
+  "vhits.field.speedTitle": "Recorded by the game where the file has it (War Thunder, for some hits), or measured from the weapon's path (DCS World). For all others an estimate: the shell's muzzle speed less what the air takes on the way",
   "vhits.field.descent": "Fald (°)",
   "vhits.field.descentTitle": "Under vandret ved træffet: optaget (i køretøjets koordinater) hvor replayet har skallets retning, ellers den ballistiske bues",
   "vhits.field.distance": "Afstand (m)",
@@ -194,5 +194,9 @@
   "charts.label.vhits.result.penetration": "Gik igennem",
   "charts.label.vhits.result.critical": "Kritisk",
   "charts.label.vhits.result.kill": "Dræbt",
-  "charts.label.vhits.result.unknown": "Ukendt"
+  "charts.label.vhits.result.unknown": "Ukendt",
+  "vhits.vehicle.known": "Speed recorded by the game for {recorded} of the hits, an estimate or a measurement for the rest · damage to crew and parts known for {parts}",
+  "vhits.plate.partsUnknown": "These files do not say which crew and parts a hit damaged. War Thunder replays converted again with a converter from 0.13 on do.",
+  "vhits.plate.partsSome": "Crew and ammunition: of the {n} of {all} penetrations whose damage the files say",
+  "vhits.hit.partsUnknown": "This file does not say everything this hit damaged."
 }

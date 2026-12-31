@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { arcSolve, flatFire, shellFor, shellKind, solveFlight, type Shell } from './ballistics';
 import { descentOf, dirAtRest, effectiveThickness, impactAngle, nearestTriangle, triNormal } from './geometry';
 import { extractHits, olderThan, type ScanColumns } from './scan';
-import { HitStore } from './store';
+import { HitStore, SRC_BALLISTIC, SRC_RECORDED } from './store';
 import { compileFilter, plateColours, plateStats, rateOver, topBy, twoProportion, victimsOf, wilson } from './analyze';
-import { EFFECT_BIT, FLAG_DIST, FLAG_POSE, FLAG_WON, R_CRIT, R_KILL, R_NONPEN, R_PEN, localScale, type HitMatch } from './types';
+import { componentOf, EFFECT_BIT, effectOf, FLAG_DIST, FLAG_POSE, FLAG_WON, PARTS_KNOWN, R_CRIT, R_KILL, R_NONPEN, R_PEN, localScale, type HitMatch } from './types';
 
 const dart: Shell = { v0: 1700, k: 3.5e-5, indirect: false, powered: false, from: 'kind' };
 
@@ -183,6 +183,47 @@ describe('one match\'s hits', () => {
     expect(olderThan('0.2.0', '0.2.3')).toBe(true);
     expect(olderThan('0.2.4', '0.2.3')).toBe(false);
     expect(olderThan('', '0.2.3')).toBe(false);
+  });
+});
+
+describe('what a hit is recorded to have done', () => {
+  const rows = [
+    // The file follows every part of this one: the driver out, the engine hurt.
+    shot(10, { shellSpeed: 1450, damagedParts: 'driver_dm,engine_dm', damagedHealth: '0,40', damagedFrom: 'health' }),
+    // Followed too, and nothing was hurt.
+    shot(20, { damagedParts: '', damagedHealth: '', damagedFrom: 'health' }),
+    // Only the parts the hit named: the rest is not known.
+    shot(30, { damagedParts: 'gunner_dm', damagedFrom: 'hit' }),
+    shot(40, {}),
+  ];
+
+  it('takes the recorded speed over the estimated one, and says which it is', () => {
+    const s = new HitStore();
+    s.add(extractHits(columns(rows), null, match, ['front', 'side', 'side']) as never);
+    s.deriveFlights();
+    expect(s.speed[0]).toBe(1450);
+    expect(s.speedSrc[0]).toBe(SRC_RECORDED);
+    expect(s.speedSrc[3]).toBe(SRC_BALLISTIC);
+  });
+
+  it('tells nothing hurt from not known', () => {
+    const e = extractHits(columns(rows), null, match, null).cols.effects;
+    expect(effectOf(e[0], EFFECT_BIT.driver)).toBe(1);
+    expect(effectOf(e[0], EFFECT_BIT.crewKilled)).toBe(1);
+    expect(effectOf(e[0], EFFECT_BIT.engine)).toBe(1);
+    expect(effectOf(e[0], EFFECT_BIT.ammo)).toBe(0);
+    expect(e[1] & PARTS_KNOWN).toBeTruthy();
+    expect(effectOf(e[1], EFFECT_BIT.crew)).toBe(0);
+    expect(e[2] & EFFECT_BIT.gunner).toBeTruthy();
+    expect(effectOf(e[2], EFFECT_BIT.gunner)).toBeNaN();
+    expect(effectOf(e[3], EFFECT_BIT.crew)).toBeNaN();
+    // Fires and deaths come from their own rows: known for every hit.
+    expect(effectOf(e[3], EFFECT_BIT.fire)).toBe(0);
+  });
+
+  it('puts the parts\' names on their component', () => {
+    expect(componentOf('commander_panoramic_sight_dm')).toBe('optics');
+    expect(componentOf('commander_dm')).toBe('commander');
   });
 });
 

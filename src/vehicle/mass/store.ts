@@ -30,6 +30,7 @@ import {
   type VehicleMeta,
   distOf,
   localScale,
+  SPEED_RECORDED,
 } from './types';
 
 /** Where a derived value came from, per hit. */
@@ -234,9 +235,8 @@ export class HitStore {
   /**
    * Speed and descent at the hit for every hit not worked out yet: the descent recorded where the replay has the
    * shell's way (in the vehicle's frame; derived where the source works the way out, a Tacview recording from the
-   * weapon's motion), else the ballistic flight's; the speed the source's own where it has one (a Tacview weapon's
-   * over its last samples, derived), else the ballistic estimate's (War Thunder replays carry the impact speed, the
-   * converter does not export it yet). Returns how many hits it worked on.
+   * weapon's motion), else the ballistic flight's; the speed the source's own where it has one (recorded: War
+   * Thunder sends it for some hits; a Tacview weapon's over its last samples, derived), else the ballistic estimate's. Returns how many hits it worked on.
    */
   deriveFlights(limit = Infinity): number {
     const c = this.cols;
@@ -250,7 +250,7 @@ export class HitStore {
       }
       if (c.flags2[i] & FLAG2_SPEED && c.speed[i] > 0) {
         sp = c.speed[i];
-        spSrc = SRC_DERIVED;
+        spSrc = c.effects[i] & SPEED_RECORDED ? SRC_RECORDED : SRC_DERIVED;
       } else if (c.flags[i] & FLAG_DIST) {
         const kind = this.kindOf(i);
         const name = this.ammoNames.list[c.ammoName[i]] ?? '';

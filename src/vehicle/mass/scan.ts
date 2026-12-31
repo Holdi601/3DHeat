@@ -19,6 +19,7 @@ import type { ParquetColumnReader } from '../../data/ingestParquet';
 import { isContainer, openContainer } from '../../data/container';
 import { wholeBuffer } from '../../data/readWhole';
 import { partNumber } from '../plates';
+import { partsOfHit } from '../hitParts';
 import { ACMI_HIT_EVENTS, ACMI_NUMBER_COLUMNS, ACMI_TEXT_COLUMNS, extractAcmiHits, isAcmiTable } from './scanAcmi';
 import { IL2_REPORT, il2Match, il2ReportHits } from './il2Report';
 import {
@@ -38,15 +39,18 @@ import {
   FLAG_WON,
   FLAG2_DAMAGE,
   FLAG2_LOCAL_CM,
+  FLAG2_SPEED,
   MODULE_WINDOW,
   NONE16,
   NONE8,
+  PARTS_KNOWN,
   R_CRIT,
   R_KILL,
   R_NONPEN,
   R_PEN,
   R_UNKNOWN,
   sliceColumns,
+  SPEED_RECORDED,
   type HitBlock,
   type HitMatch,
 } from './types';
@@ -54,8 +58,8 @@ import {
 /** The events a hit load keeps: the hits themselves and what ties effects to them. */
 export const HIT_EVENTS = ['shot', 'death', 'fire_on', 'module_destroyed', 'impact', 'hurt'];
 /** The columns it reads from those rows (those a file lacks are left out). */
-export const HIT_NUMBER_COLUMNS = ['x', 'y', 'z', 'targetX', 'targetY', 'targetZ', 'hitLocalX', 'hitLocalY', 'hitLocalZ', 'hitDirX', 'hitDirY', 'hitDirZ', 'hitPart', 'calibre', 'value', 'healthMax', 'toX', 'toZ'];
-export const HIT_TEXT_COLUMNS = ['event', 'Vehicle', 'player', 'team', 'life', 'other', 'otherVehicle', 'otherLife', 'hitOutcome', 'ammoType', 'ammoName', 'weapon', 'fireId', 'ai', 'damageKind', 'damagePart', 'vehicle', 'map'];
+export const HIT_NUMBER_COLUMNS = ['x', 'y', 'z', 'targetX', 'targetY', 'targetZ', 'hitLocalX', 'hitLocalY', 'hitLocalZ', 'hitDirX', 'hitDirY', 'hitDirZ', 'hitPart', 'calibre', 'value', 'healthMax', 'toX', 'toZ', 'shellSpeed', 'impactSpeed', 'crewDamaged'];
+export const HIT_TEXT_COLUMNS = ['event', 'Vehicle', 'player', 'team', 'life', 'other', 'otherVehicle', 'otherLife', 'hitOutcome', 'ammoType', 'ammoName', 'weapon', 'fireId', 'ai', 'damageKind', 'damagePart', 'vehicle', 'map', 'damagedParts', 'damagedHealth', 'destroyedParts', 'damagedFrom'];
 /** And from the victims' own samples, for the turret's pose. */
 export const POSE_NUMBER_COLUMNS = ['turretYaw', 'gunPitch'];
 export const POSE_TEXT_COLUMNS = ['life', 'team', 'ai'];
@@ -188,6 +192,8 @@ export function extractHits(c: ScanColumns, pose: PoseColumns | null, match: Hit
   const lx = N('hitLocalX'), ly = N('hitLocalY'), lz = N('hitLocalZ');
   const dx = N('hitDirX'), dy = N('hitDirY'), dz = N('hitDirZ'), part = N('hitPart'), calibre = N('calibre');
   const damageKind = T('damageKind'), damagePart = T('damagePart'), value = N('value'), healthMax = N('healthMax'), toX = N('toX'), toZ = N('toZ');
+  const shellSpeed = N(c.num.shellSpeed ? 'shellSpeed' : 'impactSpeed'), crewDamaged = N('crewDamaged');
+  const damagedParts = T('damagedParts'), damagedHealth = T('damagedHealth'), destroyedParts = T('destroyedParts'), damagedFrom = T('damagedFrom');
   // Before 0.2.3 a hit whose part number fits one byte had its point read a byte late: not where it struck.
   const lateOneByte = olderThan(match.converterVersion, '0.2.3');
 
@@ -287,6 +293,24 @@ export function extractHits(c: ScanColumns, pose: PoseColumns | null, match: Hit
       let fx = 0;
       if (res === R_KILL) fx |= EFFECT_BIT.lethal;
       if (res >= R_CRIT) fx |= EFFECT_BIT.critical;
+      const v = shellSpeed(r);
+      if (v > 0) {
+        out.speed[i] = Math.min(65535, Math.round(v));
+        out.flags2[i] |= FLAG2_SPEED;
+        fx |= SPEED_RECORDED;
+      }
+      if (ev === 'shot') {
+        // What the file says the hit damaged: the crew and the parts, and whether that is all of them.
+        const { parts, basis } = partsOfHit(damagedParts(r), damagedHealth(r), destroyedParts(r), damagedFrom(r));
+        if (basis === 'all') fx |= PARTS_KNOWN;
+        if (crewDamaged(r) > 0) fx |= EFFECT_BIT.crew;
+        for (const p of parts) {
+          const comp = componentOf(p.name);
+          if (comp) fx |= EFFECT_BIT[comp];
+          if (p.crew) fx |= EFFECT_BIT.crew | (p.out ? EFFECT_BIT.crewKilled : 0);
+          else if (p.out) fx |= EFFECT_BIT.module;
+        }
+      }
       out.effects[i] = fx;
       if (ai(r) === 'true' || ai(r) === '1') flags |= FLAG_ATTACKER_AI;
       out.flags[i] = flags;

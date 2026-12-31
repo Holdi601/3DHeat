@@ -6,11 +6,11 @@
  * code either way, so the answers are the same.
  */
 
-import type { HitStore, PlateGeometry, PlateHits } from './store';
+import { SRC_RECORDED, type HitStore, type PlateGeometry, type PlateHits } from './store';
 import { compileFilter, histogram, plateColours, plateStats, rateOver, sourceName, spansOf, topBy, twoProportion, victimsOf, type Grouping, type HitFilter, type PlateMetric, type PlateStat, type TopRow } from './analyze';
 import type { Compare, Facets, HitDetail, HitRows, HitWorkerRequest, ViewRequest, ViewResult } from './hitWorker';
 import { CHANNELS, CH_DAMAGE, CH_DAMAGED, CH_HITS, CH_KNOWN, CH_LETHAL, CH_THROUGH, channelsOf, edgeFor, meshOf, MOST_TRIANGLES, nearHits, planOf, scaleOf, splat, splatPlan, surfaceOf, valuesOf, type HeatHits, type HeatPlan, type HeatSurface } from './heat';
-import { armourKnown, EFFECT_BIT, EFFECTS, FLAG_DIR, FLAG_DIST, FLAG_LOCAL, FLAG_POSE, FLAG_WON, FLAG_RESULT_KNOWN, FLAG2_DAMAGE, FLAG2_DIR_DERIVED, FLAG2_LOCAL_EST, FLAG2_RESULT_DERIVED, distOf, localScale, NONE16, RESULTS } from './types';
+import { armourKnown, CREW_KNOWN, EFFECT_BIT, effectOf, EFFECTS, FLAG_DIR, FLAG_DIST, FLAG_LOCAL, FLAG_POSE, FLAG_WON, FLAG_RESULT_KNOWN, FLAG2_DAMAGE, FLAG2_DIR_DERIVED, FLAG2_LOCAL_EST, FLAG2_RESULT_DERIVED, distOf, localScale, NONE16, PARTS_KNOWN, RESULTS } from './types';
 
 /** How many hits hold each code: per column the facets list (`countsOf` here, the core's in the app). */
 export interface HitCounts {
@@ -275,7 +275,7 @@ export function view(store: HitStore, q: ViewRequest, set: PlateSet | undefined)
   const keep = compileFilter(store, q.filter, ps ? { ph: ps.ph, at: ps.at } : null);
   const c = store.cols;
   let kept = 0, known = 0, through = 0, armour = 0;
-  const cov = { plate: 0, angle: 0, dir: 0, speed: 0, distance: 0, pose: 0 };
+  const cov = { plate: 0, angle: 0, dir: 0, speed: 0, speedRecorded: 0, parts: 0, distance: 0, pose: 0 };
   const keptRows: number[] = [];
   // The calibres that struck this vehicle (the column's tenth of a millimetre), the most hits first: the calibre list.
   const cal = new Map<number, number>();
@@ -295,6 +295,8 @@ export function view(store: HitStore, q: ViewRequest, set: PlateSet | undefined)
     if (c.flags[i] & FLAG_DIST) cov.distance++;
     if (c.flags[i] & FLAG_POSE) cov.pose++;
     if (store.speedSrc[i]) cov.speed++;
+    if (store.speedSrc[i] === SRC_RECORDED) cov.speedRecorded++;
+    if (c.effects[i] & (PARTS_KNOWN | CREW_KNOWN)) cov.parts++;
     if (ps) {
       if (ps.ph.plate[j] >= 0) cov.plate++;
       if (Number.isFinite(ps.ph.angle[j])) cov.angle++;
@@ -425,7 +427,7 @@ export function hitRows(s: HitStore, q: Extract<HitWorkerRequest, { type: 'rows'
       c.flags2[i] & FLAG2_DAMAGE ? c.damage[i] / 10 : NaN,
       armourKnown(c, i) ? (c.result[i] >= 2 ? 1 : 0) : NaN,
       flag & FLAG_RESULT_KNOWN ? (flag & FLAG_WON ? 1 : 0) : NaN,
-      ...EFFECTS.map((_, b) => (c.effects[i] & (1 << b) ? 1 : 0)),
+      ...EFFECTS.map((_, b) => effectOf(c.effects[i], 1 << b)),
     ];
     for (let a = 0; a < v.length; a++) nums[a][k] = v[a];
   }
@@ -473,6 +475,7 @@ export function hit(s: HitStore, index: number, ps: PlateSet | undefined): HitDe
     effMm: ps && j >= 0 && Number.isFinite(ps.ph.effMm[j]) ? ps.ph.effMm[j] : null,
     plate: ps && j >= 0 ? ps.ph.plate[j] : -1,
     effects,
+    partsKnown: (c.effects[index] & PARTS_KNOWN) !== 0,
     damage: c.flags2[index] & FLAG2_DAMAGE ? c.damage[index] / 1000 : null,
     pointSource: flag & FLAG_LOCAL ? (c.flags2[index] & FLAG2_LOCAL_EST ? 'estimate' : 'recorded') : 'unknown',
     dirSource: flag & FLAG_DIR ? (c.flags2[index] & FLAG2_DIR_DERIVED ? 'derived' : 'recorded') : 'unknown',

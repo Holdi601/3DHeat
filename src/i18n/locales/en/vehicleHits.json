@@ -89,7 +89,7 @@
   "vhits.field.angle": "Impact angle (°)",
   "vhits.field.angleTitle": "Between the shell's way and the plate's normal at the hit, 0 square on. From the recorded direction and the model's plate (turret pose applied).",
   "vhits.field.speed": "Impact speed (m/s)",
-  "vhits.field.speedTitle": "A ballistic estimate: the shell's muzzle speed (your install's catalogue, else its kind's) less the drag over the distance",
+  "vhits.field.speedTitle": "Recorded by the game where the file has it (War Thunder, for some hits), or measured from the weapon's path (DCS World). For all others an estimate: the shell's muzzle speed less what the air takes on the way",
   "vhits.field.descent": "Descent (°)",
   "vhits.field.descentTitle": "Below the horizontal at the hit: recorded (in the vehicle's frame) where the replay has the shell's way, else the ballistic arc's",
   "vhits.field.distance": "Distance (m)",
@@ -100,7 +100,7 @@
   "vhits.effect.lethal": "Lethal",
   "vhits.effect.killingShot": "Killing shot",
   "vhits.effect.fire": "Fire",
-  "vhits.effect.module": "Module destroyed",
+  "vhits.effect.module": "Part destroyed or knocked out",
   "vhits.effect.critical": "Critical",
   "vhits.effect.crew": "Crew",
   "vhits.effect.driver": "Driver",
@@ -120,7 +120,7 @@
   "vhits.effect.radiator": "Radiator",
   "vhits.effect.optics": "Optics",
   "vhits.effect.pilot": "Pilot hit",
-  "vhits.effect.crewKilled": "Crew member killed",
+  "vhits.effect.crewKilled": "Crew member killed or knocked out",
   "vhits.effect.bailout": "Crew bailed out or ejected",
   "vhits.plate.title": "Plate",
   "vhits.plate.hint": "Point at a plate (or pick one) to read what struck it.",
@@ -265,5 +265,9 @@
   "vhits.slider.descent": "Descent",
   "vhits.slider.effMm": "Armour along the way",
   "vhits.slider.damage": "Damage per hit",
-  "vhits.slider.time": "Time in the match"
+  "vhits.slider.time": "Time in the match",
+  "vhits.vehicle.known": "Speed recorded by the game for {recorded} of the hits, an estimate or a measurement for the rest · damage to crew and parts known for {parts}",
+  "vhits.plate.partsUnknown": "These files do not say which crew and parts a hit damaged. War Thunder replays converted again with a converter from 0.13 on do.",
+  "vhits.plate.partsSome": "Crew and ammunition: of the {n} of {all} penetrations whose damage the files say",
+  "vhits.hit.partsUnknown": "This file does not say everything this hit damaged."
 }

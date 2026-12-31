@@ -69,11 +69,11 @@ Every value says where it came from: **recorded** (in the replay), **derived** (
 | Impact angle | derived: between the recorded shell's way and the plate's normal at the hit point, on the model pack's plate, the turret pose applied. Hits without a recorded way have no point either, so no plate angle |
 | Armour along the way | derived: the plate's thickness over the cosine of the impact angle (capped at 85 degrees) |
 | Descent | recorded where the shell's way is (in the vehicle's frame), else the ballistic arc's |
-| Impact speed | ballistic estimate: the shell's muzzle speed (your install's range catalogue, else its kind's) less the drag over the distance. The replays carry the impact speed of penetrating hits, but the converter does not export it yet |
+| Impact speed | recorded where the game sent it (`shellSpeed`: mostly the hits that went through, a small share of all). For the other hits an estimate: the shell's muzzle speed (your install's range catalogue, else its kind's) less the drag over the distance. The line above the charts says how many speeds are recorded, and a picked hit says which of the two it shows |
 | Lethal, killing shot | derived: the vehicle died within 2.5 s by the hit's shooter (the last such hit is the killing shot), or the hit's own result says killed |
 | Fire | derived: a fire listed on the vehicle within 0.12 s of the hit; its part names the component (engine, transmission, fuel tank) |
-| Module destroyed | derived: a module lost within 0.6 s of the hit |
-| Crew (driver, gunner, commander, loader) | not in today's data: the filters say so |
+| Module destroyed | recorded where the hit's row says a part was knocked out; else derived: a module lost within 0.6 s of the hit |
+| Crew and parts (driver, gunner, engine, tracks, gun breech, ammunition ...) | recorded, for the vehicles whose parts the replay follows: nearly every player's in a server replay, only your own in a replay your game saved. The table must come from converter 0.13 or later; older ones name parts for few hits. For all other hits the viewer says *not known*, and the shares "hurt the crew" and "hit ammunition" count only the hits whose damage is known |
 
 ### The ballistic estimate
 
@@ -247,4 +247,4 @@ The link goes both ways: the starter dashboards drive the view, so picking a pla
 | `src/vehicle/mass/dashSource.ts` | The dashboards' source, the four starter dashboards, the link with the 3D model |
 | `src/ui/vehicle/HitMassPanel.tsx` | The panel |
 
-The converter fields that would replace estimates with recorded values (the impact speed, the shell's world direction, the damaged parts with the crew) are listed in the converter's own notes as proposals.
+The War Thunder shell's world direction is the one converter field still missing for this analysis; it is listed in the converter's own notes as a proposal.

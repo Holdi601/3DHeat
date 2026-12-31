@@ -120,7 +120,7 @@ export interface ViewResult {
   charts: ChartData[];
   top: Record<string, TopRow[]>;
   /** Hits with a plate, an angle, a recorded direction, a speed estimate; of `kept`. */
-  coverage: { plate: number; angle: number; dir: number; speed: number; distance: number; pose: number };
+  coverage: { plate: number; angle: number; dir: number; speed: number; /** of them the game's own, not worked out */ speedRecorded: number; /** hits the file says the damage to crew and parts of */ parts: number; distance: number; pose: number };
   /** The surface heat, when asked and the model has plates. */
   heat: HeatAnswer | null;
   /** The calibres (mm, as text) that struck the vehicle, with their hits (the calibre filter's list). */
@@ -176,6 +176,8 @@ export interface HitDetail {
   effMm: number | null;
   plate: number;
   effects: Effect[];
+  /** The file says every part the hit damaged: an effect not listed did not happen. */
+  partsKnown: boolean;
   /** The share of the unit's strength the hit took (0..1, recorded: IL-2), null not known. */
   damage: number | null;
   /** Where the hit point and the way in came from: recorded (War Thunder), an estimate / derived (a Tacview recording's). */
