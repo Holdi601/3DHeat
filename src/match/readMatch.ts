@@ -14,7 +14,7 @@
 import { isContainer, openContainer } from '../data/container';
 import { summarizeTable } from '../mass/summarize';
 import { SUMMARY_FORMAT, type MatchSummary, type SummaryHead } from '../mass/types';
-import { parseMatchDoc, type MatchDoc } from './matchDoc';
+import { matchDocOf, type MatchDoc } from './matchDoc';
 import { isWtMatch, parseWtMatch, type GameMatch } from './wtMatch';
 import { recorderOf } from './recorder';
 import { fileCheckOf, type FileCheck } from './fileCheck';
@@ -45,11 +45,11 @@ export function summaryHead(s: MatchSummary): SummaryHead {
 const asyncBuffer = (file: Blob) => ({ byteLength: file.size, slice: (s: number, e?: number) => file.slice(s, e ?? file.size).arrayBuffer() });
 
 /** A match document's scoreboard, or null for one without (a Siege match's is its bomb sites only). */
-function fromDoc(j: unknown, text: () => string, name: string): MatchRead | null {
+function fromDoc(j: unknown, name: string): MatchRead | null {
   if (!j || typeof j !== 'object') return null;
   if (isWtMatch(j)) return { kind: 'game', game: parseWtMatch(j as Record<string, unknown>) };
   if (isGhpcMatch(j)) return { kind: 'game', game: parseGhpcMatch(j as Record<string, unknown>) };
-  if ((j as { format?: unknown }).format === 'heat3d-cs2-match') return { kind: 'doc', doc: parseMatchDoc(text(), name) };
+  if ((j as { format?: unknown }).format === 'heat3d-cs2-match') return { kind: 'doc', doc: matchDocOf(j, name) };
   return null;
 }
 
@@ -77,7 +77,7 @@ async function readMatchInner(file: File, compute: boolean, said: Said): Promise
     said.recorder = recorderOf(j);
     said.check = fileCheckOf(j);
     if (isSummary(j)) return { kind: 'summary', summary: summaryHead(j) };
-    return fromDoc(j, () => text, file.name) ?? { kind: 'none' };
+    return fromDoc(j, file.name) ?? { kind: 'none' };
   }
   let table: File | null = file;
   let manifest = null;
@@ -93,7 +93,7 @@ async function readMatchInner(file: File, compute: boolean, said: Said): Promise
     }
     said.recorder = recorderOf(doc);
     said.check = fileCheckOf(doc);
-    const scored = fromDoc(doc, () => JSON.stringify(doc), file.name);
+    const scored = fromDoc(doc, file.name);
     if (scored) return scored;
     let own: unknown = null;
     try {

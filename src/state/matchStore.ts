@@ -5,7 +5,7 @@
  */
 
 import { create } from 'zustand';
-import { parseMatchDoc, type MatchDoc } from '../match/matchDoc';
+import { matchDocOf, parseMatchDoc, type MatchDoc } from '../match/matchDoc';
 import { isWtMatch, parseWtMatch, type GameMatch } from '../match/wtMatch';
 import { isGhpcMatch, parseGhpcMatch } from '../match/ghpcMatch';
 import { isContainer, openContainer } from '../data/container';
@@ -86,13 +86,14 @@ export const useMatchStore = create<MatchState>((set, get) => ({
         // A `.3dheat` container: its match document, nothing else read (docs/container.md).
         const packedJson = packed ? await (await openContainer(file)).json('match') : undefined;
         if (quiet && packed && packedJson === null) continue;
-        const text = packed ? JSON.stringify(packedJson) : await file.text();
-        let json: unknown = null;
-        try {
-          json = JSON.parse(text);
-        } catch {
-          // parseMatchDoc says what is wrong with it.
-        }
+        const text = packed ? '' : await file.text();
+        let json: unknown = packedJson ?? null;
+        if (!packed)
+          try {
+            json = JSON.parse(text);
+          } catch {
+            // parseMatchDoc says what is wrong with it.
+          }
         const recorder = recorderOf(json);
         if (recorder) useMe.getState().setRecorded(recorder);
         if (json) noteFileCheck(fileCheckOf(json));
@@ -113,7 +114,7 @@ export const useMatchStore = create<MatchState>((set, get) => ({
           else games.push(g);
           continue;
         }
-        const doc = parseMatchDoc(text, file.name);
+        const doc = json === null && !packed ? parseMatchDoc(text, file.name) : matchDocOf(json, file.name);
         const at = docs.findIndex((d) => d.match === doc.match);
         if (at >= 0) docs[at] = doc;
         else docs.push(doc);

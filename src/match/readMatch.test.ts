@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parquetWriteBuffer } from 'hyparquet-writer';
 import { readMatchFile } from './readMatch';
+import { useMatchStore } from '../state/matchStore';
 
 const ROOT = path.resolve(__dirname, '../..');
 
@@ -46,6 +47,23 @@ describe("a loaded match's scoreboard, from its own file", () => {
       expect(r.kind).toBe('game');
       if (r.kind === 'game') expect(r.game.players.map((p) => p.name)).toEqual(['p1']);
     } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('takes a document as it was parsed: tens of megabytes are not written out and parsed again on the page', async () => {
+    const stem = 'cs2_a-vs-b_mirage';
+    const { dir, file } = pack(stem, { [`${stem}.match.json`]: json({ format: 'heat3d-cs2-match', version: 2, match: stem, map: 'mirage', rounds: [], players: [], teams: [] }) });
+    const stringify = vi.spyOn(JSON, 'stringify');
+    try {
+      const r = await readMatchFile(file);
+      expect(r.kind).toBe('doc');
+      await useMatchStore.getState().load([file], true);
+      expect(useMatchStore.getState().docs.map((d) => d.match)).toEqual([stem]);
+      expect(stringify.mock.calls.filter(([v]) => (v as { format?: string } | null)?.format === 'heat3d-cs2-match')).toEqual([]);
+    } finally {
+      stringify.mockRestore();
+      useMatchStore.getState().clear();
       rmSync(dir, { recursive: true, force: true });
     }
   });

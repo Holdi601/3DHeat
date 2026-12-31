@@ -133,6 +133,11 @@ export function parseMatchDoc(text: string, name = t('match.doc.file')): MatchDo
   } catch {
     throw new Error(t('match.doc.notJson', { name }));
   }
+  return matchDocOf(doc, name);
+}
+
+/** `parseMatchDoc` of a document that is parsed already: a container's, tens of megabytes never written out again. */
+export function matchDocOf(doc: unknown, name = t('match.doc.file')): MatchDoc {
   const d = doc as Partial<MatchDoc>;
   if (!d || d.format !== 'heat3d-cs2-match') {
     throw new Error(t('match.doc.notMatch', { name, format: 'heat3d-cs2-match' }));
