@@ -312,6 +312,8 @@ export function il2ReportHits(text: string, match: HitMatch): Omit<HitBlock, 'ro
     if (!objs.has(k.tid)) continue;
     const crew = crewOf(k.tid);
     const victim = root(k.tid);
+    // A part destroyed (a turret): the aircraft or ship it is on has a kill line of its own.
+    if (!crew && victim !== k.tid) continue;
     const last = lastBefore(victim, k.t, k.aid);
     if (last < 0) continue;
     if (crew) {
