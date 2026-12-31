@@ -1054,13 +1054,15 @@ export class ViewSync {
     // things are calm, it is asked for again).
     if (mend)
       for (const [k, e] of Object.entries(entries)) {
-        if (!newer(this.ver.get(k), e.ver) && !this.fresh(k)) {
+        // A play or a pause of this viewer's own the host never got (the line was cut) is over: the clock everyone has.
+        if (!this.fresh(k) && (CLOCK_KEYS.has(k) || !newer(this.ver.get(k), e.ver))) {
           const mine = this.partly(k, e.ver);
           if (mine && isObj(e.value)) e.value = { ...e.value, ...mine };
           continue;
         }
         delete entries[k];
         this.tried.delete(k);
+        this.tried.delete(`${k}@`);
       }
     return entries;
   }

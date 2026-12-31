@@ -185,6 +185,8 @@ export class Relay {
         return ack(Err.OK);
       }
       case 'batch': {
+        // Sent again after a cut: applied once, as the server does.
+        if (this.log.some((o) => o.batch.id === b.value.id)) return ack(Err.OK);
         this.apply(b.value);
         this.log.push({ seq: ++this.seq, author: me.id, batch: b.value });
         for (const x of this.seats) x.socket?.toPage({ body: { case: 'op', value: { seq: BigInt(this.seq), author: me.id, authorName: me.name, batch: b.value } } });

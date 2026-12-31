@@ -382,6 +382,25 @@ describe('several viewers in one session on a bad line', () => {
     await calm([anna, old]);
   });
 
+  it('a pause pressed just as the line is cut leaves nobody standing still alone', async () => {
+    const from = host.engine.live.playhead;
+    store(host).setPlaying(true);
+    await w.run(6000);
+    const { events } = anna.client.session.view;
+    const last = events[events.length - 1];
+    store(anna).setPlaying(false);
+    const sent = () => events.slice(events.lastIndexOf(last) + 1).some((e) => / send .*play@/.test(e));
+    for (let i = 0; i < 100 && !sent(); i++) await w.run(10);
+    expect(sent()).toBe(true);
+    w.relay.cut(1500, anna.session.useSessionStore.getState().me!);
+    await w.run(20_000);
+    expect(store(anna).timeline.playing).toBe(store(host).timeline.playing);
+    expect(Math.abs(anna.engine.live.playhead - host.engine.live.playhead)).toBeLessThan(0.12);
+    store(host).seek(from);
+    await w.run(3000);
+    await calm([anna, old]);
+  });
+
   it('who joins late sees all of it at once', async () => {
     const ben = await w.add('Ben', { data: zoned(['north', 'south', 'east']) });
     await w.run(10_000);
