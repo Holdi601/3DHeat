@@ -166,15 +166,15 @@ export function* firesSteps(d: Dataset): SliceJob<Fires> {
       if (!w) continue;
       const flood = w === 2 || w === -2;
       const c = cols[flood ? 1 : 0];
-      const fid = c.id ? c.id.data[r] : -1;
+      const fid = c.id ? cell(c.id, r) : -1;
       if (w > 0) {
         const n = P.length;
         P.push(p);
         F.push(time[r]);
         T.push(Infinity);
-        const x = c.lx ? c.lx.data[r] : NaN;
-        const y = c.ly ? c.ly.data[r] : NaN;
-        const z = c.lz ? c.lz.data[r] : NaN;
+        const x = c.lx ? cell(c.lx, r) : NaN;
+        const y = c.ly ? cell(c.ly, r) : NaN;
+        const z = c.lz ? cell(c.lz, r) : NaN;
         L.push(x, y, z);
         B.push(kind ? bodyOf(kind.categories![cell(kind, r)] ?? '') : flood ? FireBody.Ship : FireBody.Ground);
         W.push(flood ? 1 : 0);

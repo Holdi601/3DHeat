@@ -36,7 +36,7 @@ export function wideBattle(match: number, rows: number, units = 60, eventEvery =
     time[r] = match * 10_000 + t;
     personIds[r] = u;
     teamIds[r] = u % 2;
-    event[r] = isEvent(r) ? 1 + ((r / eventEvery) | 0) % 5 : 0;
+    event[r] = isEvent(r) ? 1 + ((r / eventEvery) | 0) % 7 : 0;
   }
   const attrs: BlockAttr[] = [];
   const number = (name: string, on: (r: number) => boolean, k: number) => {
@@ -49,7 +49,7 @@ export function wideBattle(match: number, rows: number, units = 60, eventEvery =
     for (let r = 0; r < rows; r++) data[r] = id(r);
     attrs.push({ name, kind: 'category', data, categories: labels });
   };
-  text('event', ['position', 'shot', 'hit', 'kill', 'damage', 'explosion'], (r) => event[r]);
+  text('event', ['position', 'shot', 'hit', 'kill', 'damage', 'explosion', 'fire_on', 'fire_off'], (r) => event[r]);
   for (const [name, n] of Object.entries(UNIT_TEXT)) text(name, Array.from({ length: n }, (_, i) => (name === 'track' || name === 'life' ? `${name} ${match}-${i}` : name === 'kind' ? ['tank', 'aircraft', 'tank', 'helicopter'][i] : `${name} ${i}`)), (r) => (r % units) % n);
   for (const name of BATTLE_TEXT) text(name, [name === 'match' ? `match ${match}` : name], () => 0);
   for (const [name, n] of Object.entries(EVENT_TEXT)) text(name, ['', ...Array.from({ length: n }, (_, i) => `${name} ${i}`)], (r) => (isEvent(r) ? 1 + (r % n) : 0));
