@@ -118,10 +118,10 @@ function want(): void {
 const F = (name: string) => `c:${name}`;
 /** Rates with their 95 % Wilson interval, faint below five hits. */
 const CI = { method: 'wilson', level: 0.95, minN: 5 } as const;
-/** The crew's and the ammunition's shares are means over the hits whose damage the file says (the others are empty, not 0). */
+/** Penetration counts over the hits with an armour result (DCS World and IL-2 record none), as the panel's rate does; the crew's and the ammunition's shares are means over the hits whose damage the file says (the others are empty, not 0). */
 const M = {
   hits: { id: 'vh-hits', name: 'Hits', agg: 'count' } as MeasureDef,
-  pen: { id: 'vh-pen', name: 'Penetration rate', agg: 'rate', where: 'penetrated == 1', format: 'pct', ci: CI } as MeasureDef,
+  pen: { id: 'vh-pen', name: 'Penetration rate', agg: 'rate', where: 'penetrated == 1', of: 'penetrated >= 0', format: 'pct', ci: CI } as MeasureDef,
   kills: { id: 'vh-kills', name: 'Killing shots', agg: 'sum', field: F('killingShot') } as MeasureDef,
   lethal: { id: 'vh-lethal', name: 'Lethal per hit', agg: 'rate', where: 'lethal == 1', format: 'pct', ci: CI } as MeasureDef,
   fire: { id: 'vh-fire', name: 'Fire per hit', agg: 'rate', where: 'fire == 1', format: 'pct', ci: CI } as MeasureDef,

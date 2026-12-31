@@ -113,9 +113,9 @@ const M = {
   damage: { id: 'ph-damage', name: 'Damage per hit', agg: 'mean', field: F('damage'), format: 'dec' } as MeasureDef,
   whole: { id: 'ph-whole', name: 'Whole hit (health + armour)', agg: 'mean', field: F('whole'), format: 'dec' } as MeasureDef,
   absorbed: { id: 'ph-absorbed', name: 'Armour kept off per hit', agg: 'mean', field: F('absorbed'), format: 'dec' } as MeasureDef,
-  kill: { id: 'ph-kill', name: 'Kill rate', agg: 'rate', where: 'kill == 1', format: 'pct', ci: CI } as MeasureDef,
-  head: { id: 'ph-head', name: 'Headshot share', agg: 'rate', where: 'headshot == 1', format: 'pct', ci: CI } as MeasureDef,
-  wall: { id: 'ph-wall', name: 'Through a wall', agg: 'rate', where: 'penetrated == 1', format: 'pct', ci: CI } as MeasureDef,
+  kill: { id: 'ph-kill', name: 'Kill rate', agg: 'rate', where: 'kill == 1', of: 'kill >= 0', format: 'pct', ci: CI } as MeasureDef,
+  head: { id: 'ph-head', name: 'Headshot share', agg: 'rate', where: 'headshot == 1', of: 'headshot >= 0', format: 'pct', ci: CI } as MeasureDef,
+  wall: { id: 'ph-wall', name: 'Through a wall', agg: 'rate', where: 'penetrated == 1', of: 'penetrated >= 0', format: 'pct', ci: CI } as MeasureDef,
   /** CS2: the solid a traced wallbang passed in all, of the hits that passed one. */
   wallThick: { id: 'ph-wall-thick', name: 'Wall passed (cm)', agg: 'mean', field: F('wallThickness'), where: 'wallCount >= 1', format: 'dec' } as MeasureDef,
   wallObjects: { id: 'ph-wall-count', name: 'Surfaces passed', agg: 'mean', field: F('wallCount'), where: 'wallCount >= 1', format: 'dec' } as MeasureDef,

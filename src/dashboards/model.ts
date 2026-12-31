@@ -71,6 +71,8 @@ export interface MeasureDef {
   p?: number;
   /** Only rows where this Compare predicate holds (`event == "kill"`); for `rate`, the rows counted over all. */
   where?: string;
+  /** Rate: only rows where this holds are counted over (`penetrated >= 0`: the hits whose file says whether they went through); none: all rows. */
+  of?: string;
   /** Ratio: measure ids. */
   num?: string;
   den?: string;
@@ -339,8 +341,12 @@ function parseValueRef(v: unknown): ValueRef | null {
   return strip({ agg: v.agg as AggKind, field: str(v.field), p: num(v.p), where: str(v.where, 2000), name: str(v.name), ci: parseCi(v.ci) });
 }
 
+/** The starters' rates as they were kept before `of`: their rows without an answer counted as a no. */
+const RATE_OF: Record<string, string> = { 'vh-pen': 'penetrated', 'ph-kill': 'kill', 'ph-head': 'headshot', 'ph-wall': 'penetrated' };
+
 export function parseMeasure(v: unknown): MeasureDef | null {
   if (!isObj(v) || typeof v.id !== 'string' || !AGG_KINDS.includes(v.agg as AggKind)) return null;
+  const said = v.agg === 'rate' && Object.hasOwn(RATE_OF, v.id) && v.where === `${RATE_OF[v.id]} == 1` ? `${RATE_OF[v.id]} >= 0` : undefined;
   return strip({
     id: v.id.slice(0, 64),
     name: str(v.name) ?? 'Measure',
@@ -348,6 +354,7 @@ export function parseMeasure(v: unknown): MeasureDef | null {
     field: str(v.field),
     p: num(v.p),
     where: str(v.where, 2000),
+    of: str(v.of, 2000) ?? said,
     num: str(v.num, 64),
     den: str(v.den, 64),
     expr: str(v.expr, 4000),

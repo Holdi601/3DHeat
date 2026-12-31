@@ -455,8 +455,9 @@ describe('CS2 wallbangs on every hit', () => {
       if (d.kind !== 'kpi') throw new Error(`not a kpi: ${d.kind}`);
       return d.value;
     };
-    // Two of the four hits through a wall (the derived non-lethal one and the recorded kill); 14 cm passed.
-    expect(kpi('Through a wall')).toBeCloseTo(0.5);
+    // Of the three hits whose way is known (the grenade's is not), two went through a wall: the derived non-lethal one
+    // and the recorded kill; 14 cm passed.
+    expect(kpi('Through a wall')).toBeCloseTo(2 / 3);
     expect(kpi('Wall passed (cm)')).toBeCloseTo(14);
     const t = run(tile('By material passed'));
     if (t.kind !== 'table') throw new Error(`not a table: ${t.kind}`);
