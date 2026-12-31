@@ -55,7 +55,7 @@ You can change the folder later in the Library's **Settings**. The viewer's own 
 | Keep a copy of every replay | off at first. For games that delete their own replays (World of Warships keeps 30, Rainbow Six Siege 12 matches; War Thunder and World of Tanks replace older ones): the Watcher copies each finished replay into the library's `Originals`, never twice, and never touches the game's own file. The row says how many are kept and how much room they take ([more](https://github.com/Holdi601/3DHeat-Watcher/blob/main/docs/watcher.md#copies-of-replays-a-game-deletes)) |
 | Folders | where the game writes replays is known; add more, or give the game its own folder for matches |
 
-Only replays written after you switched converting on are taken. For older ones, select them and press **Convert**.
+Replays written after you switched converting on are taken by themselves. When older ones without a match are there, the Library says so under the switch, for example "12 older replays are waiting (3.1 GB). Convert them too?": **Convert** takes them all, **Only new ones** leaves them, and it does not ask again until you switch converting on anew. You can also select single ones and press **Convert**. The original of an older replay is never put in the recycle bin by itself.
 
 **Deleting originals** can only be switched on for a single game, never as the default. A better converter that comes later can then not read more from those matches. An original goes to the recycle bin (Linux: the trash) only when all of this is true:
 
@@ -294,7 +294,7 @@ The Library is the crate `native/crates/library` (`heat3d-library`). The app's w
 | `sys` | disks, open files, the recycle bin, moves with a checked copy |
 | `api` | the JSON interface |
 
-The page side is `src/library/`. New replays: `GET replays` (the games, their rules and counts), `GET replays/notes`, `POST originals {ids, action}`; the folder: `GET`/`POST setup`, `GET setup/check?path=`, `GET setup/plan`, `GET`/`POST setup/move`.
+The page side is `src/library/`. New replays: `GET replays` (the games, their rules and counts), `GET replays/notes`, `GET`/`POST replays/older` (what was there before converting came on; `POST {games}` takes it in), `POST originals {ids, action}`; the folder: `GET`/`POST setup`, `GET setup/check?path=`, `GET setup/plan`, `GET`/`POST setup/move`.
 
 `3dheat library intake [--once] [--data DIR]` (or `3dheat-app --library-intake`) runs the queue without a window until its input is closed. The Watcher starts it while no app is open (`<data>/library/run/app.lock` is held by an open one), from what the app left in `<data>/library/app.json`; it reads the games and their counts from `<data>/library/games.json`, and lists the games it records itself in `watcher-games.json`.
 

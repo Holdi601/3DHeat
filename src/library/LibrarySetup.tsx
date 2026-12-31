@@ -4,12 +4,13 @@
  * what the old folders hold is counted first, and moved only on its own button.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t, useLang } from '../i18n';
 import { toast } from '../ui/shell/kit';
 import { CloseX } from '../ui/shell/wayBack';
 import { lib, type MovePlan, type Moving, type SetupAnswer, type SetupCheck } from './api';
 import { size } from './games';
+import { askOlder } from './LibraryReplays';
 import { canPickFolder, pickFolder } from './pickFolder';
 import { refreshAll, useLibrary } from './store';
 
@@ -141,6 +142,8 @@ export function LibrarySetup() {
   const [convert, setConvert] = useState(true);
   const [step, setStep] = useState<'ask' | 'move'>('ask');
   const [busy, setBusy] = useState(false);
+  /** Converting was chosen here: replays from before are offered when this window closes. */
+  const switchedOn = useRef(false);
   // The first time the Library is shown: asked once, if it was never answered.
   useEffect(() => {
     if (!shown || !available || asked) return;
@@ -177,11 +180,14 @@ export function LibrarySetup() {
   const close = () => {
     set({ setupOpen: false });
     void refreshAll();
+    if (switchedOn.current) void askOlder();
+    switchedOn.current = false;
   };
   const go = async (root: string | null) => {
     setBusy(true);
     try {
       const r = await lib.choose({ root: root ?? undefined, convert });
+      switchedOn.current = convert;
       if (root && (r.settings as { previous?: unknown }).previous) setStep('move');
       else {
         toast(t('library.setup.done'), 'good', 3000);

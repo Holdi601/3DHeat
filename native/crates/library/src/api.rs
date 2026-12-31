@@ -350,6 +350,16 @@ fn route(lib: &Arc<Library>, method: &str, path: &str, query: &[(String, String)
         }
         ("GET", ["replays"]) => ok(intake::overview(lib)?),
         ("GET", ["replays", "notes"]) => ok(intake::notes(lib, q(query, "limit").and_then(|v| v.parse().ok()).unwrap_or(200))?),
+        ("GET", ["replays", "older"]) => ok(intake::older(lib)?),
+        ("POST", ["replays", "older"]) => {
+            #[derive(Deserialize, Default)]
+            #[serde(default)]
+            struct O {
+                games: Option<Vec<String>>,
+            }
+            let o: O = body(req)?;
+            ok(intake::take_older(lib, o.games.as_deref())?)
+        }
         ("POST", ["originals"]) => {
             #[derive(Deserialize)]
             struct O {

@@ -270,6 +270,9 @@ export const lib = {
   patchSettings: (p: Record<string, unknown>) => call<{ settings: Settings }>('PUT', 'settings', p),
   replays: () => call<ReplaysAnswer>('GET', 'replays'),
   replayNotes: () => call<{ replays: NoteRow[] }>('GET', 'replays/notes'),
+  /** Replays from before converting came on that have no match yet; `takeOlder` converts them like new ones. */
+  older: () => call<OlderAnswer>('GET', 'replays/older'),
+  takeOlder: (games: string[]) => call<{ taken: number }>('POST', 'replays/older', { games }),
   /** The original replays of these matches, into the library's Originals folder or the recycle bin; each match is checked first. */
   originals: (ids: number[], action: 'move' | 'delete') => call<{ done: number; kept: Array<{ id: number; name: string; reason: string }> }>('POST', 'originals', { ids, action }),
   setup: () => call<SetupAnswer>('GET', 'setup'),
@@ -348,6 +351,13 @@ export interface ReplaysAnswer {
   default: { watch: boolean; convert: boolean; after: After; copy: boolean };
   /** The file every move and deletion is written into. */
   log: string;
+}
+
+export interface OlderAnswer {
+  /** `since`: when converting came on there. */
+  games: Array<{ id: string; name: string; since: number; count: number; bytes: number }>;
+  count: number;
+  bytes: number;
 }
 
 export interface NoteRow {

@@ -47,6 +47,7 @@ const old = join(dir, 'old');
 const empty = join(dir, 'empty');
 for (const d of [SHOTS, empty, join(data, 'extractors'), join(data, 'library'), replays, join(old, 'converted', 'cs2', 'de_alpha')]) mkdirSync(d, { recursive: true });
 writeFileSync(join(data, 'extractors', 'installed.json'), JSON.stringify({ extractors: [{ id: 'heat3d-warthunder', version: '0.1.0', command: [join(BIN_DIR, `fake-converter${EXE}`)], produces: ['fake-converter'] }] }));
+for (const n of ['whole-older', 'whole-oldest']) writeFileSync(join(replays, `${n}.wrpl`), `made-up replay ${n}`);
 // The games the Watcher records while they are played, as it lists them.
 writeFileSync(join(data, 'library', 'watcher-games.json'), JSON.stringify({ games: [{ id: 'iracing', name: 'iRacing', found: true }, { id: 'warthunder', name: 'War Thunder', found: true },
   // One that deletes its own replays, with what the Watcher counted.
@@ -111,8 +112,19 @@ try {
   await wt.getByText(replays).waitFor();
   await shot('setup-02-a-game');
 
-  writeFileSync(join(replays, 'whole-first.wrpl'), 'made-up replay');
   const match = (n) => join(root, 'Matches', 'War Thunder', 'fake_map', `${n}.3dheat`);
+  // What was there before converting came on is offered in one line under the switch, and taken in on a yes.
+  const offer = page.locator('.lib-new-older');
+  await offer.waitFor({ timeout: 30_000 });
+  check('older replays are offered', (await offer.innerText()).startsWith('2 older War Thunder replays are waiting'));
+  await page.locator('.lib-new-default').scrollIntoViewIfNeeded();
+  await shot('setup-02b-older');
+  check('and wait for the answer', !existsSync(join(root, 'Matches', 'War Thunder')));
+  await offer.getByRole('button', { name: 'Convert', exact: true }).click();
+  await until('they become matches', () => existsSync(match('whole-older')) && existsSync(match('whole-oldest')), 90_000);
+  await until('and are offered no more', async () => (await offer.count()) === 0);
+
+  writeFileSync(join(replays, 'whole-first.wrpl'), 'made-up replay');
   await until('a new replay becomes a match by itself', () => existsSync(match('whole-first')), 90_000);
   check('its original stays', existsSync(join(replays, 'whole-first.wrpl')));
 

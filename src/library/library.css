@@ -2203,6 +2203,20 @@ button.lib-chip {
   padding: var(--sp-3) var(--sp-4);
 }
 
+.lib-new-older {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-md);
+}
+
+.lib-new-older > span {
+  flex: 1 1 16em;
+}
+
 .lib-new-row {
   display: flex;
   align-items: center;

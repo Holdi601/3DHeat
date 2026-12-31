@@ -252,6 +252,46 @@ fn what_was_there_before_the_option_stays() {
 }
 
 #[test]
+fn what_waited_before_the_option_is_offered_and_taken_in_on_a_yes() {
+    let w = world("older", json!({}));
+    let (a, b) = (w.write("whole-wait-a.wrpl"), w.write("whole-wait-b.wrpl"));
+    let call = |lib: &Arc<Library>, method: &str, req: Value| -> Value {
+        match api::handle(lib, method, "replays/older", "", req.to_string().as_bytes()).body {
+            api::Body::Json(v) => v,
+            _ => panic!("no answer"),
+        }
+    };
+    let ask = |lib: &Arc<Library>| call(lib, "GET", Value::Null);
+    assert_eq!(ask(&w.lib)["count"], 0, "nothing is offered while converting is off");
+    std::thread::sleep(Duration::from_millis(30));
+    w.lib.change_settings(&json!({ "replays": { "games": { "warthunder": { "convert": true } } } })).unwrap();
+    std::thread::sleep(Duration::from_millis(30));
+    let new = w.write("whole-wait-new.wrpl");
+    jobs::start(&w.lib);
+    run(&w.lib);
+    assert_eq!((w.state(&new).0.as_str(), all_matches(&w)), ("kept", 1), "only the new one by itself");
+    let o = ask(&w.lib);
+    assert_eq!((o["count"].as_i64(), o["games"][0]["id"].as_str(), o["games"][0]["count"].as_i64()), (Some(2), Some("warthunder"), Some(2)));
+    // One of them is converted by hand meanwhile: it does not wait any more.
+    let id = heat3d_library::scan::add_files(&w.lib, &[a.clone()]).unwrap()[0];
+    jobs::queue_convert(&w.lib, &[id], false).unwrap();
+    let t = Instant::now();
+    while ask(&w.lib)["count"] != 1 {
+        assert!(t.elapsed() < Duration::from_secs(30), "{}", ask(&w.lib));
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let take = |games: Value| call(&w.lib, "POST", json!({ "games": games }));
+    assert_eq!(take(json!(["r6"]))["taken"], 0);
+    // Deleting is on by now: an original from before stays all the same.
+    w.lib.change_settings(&json!({ "replays": { "games": { "warthunder": { "after": "delete" } } } })).unwrap();
+    assert_eq!(take(Value::Null)["taken"], 1);
+    run(&w.lib);
+    assert_eq!(w.state(&b), ("kept".into(), Some("before".into())));
+    assert!(a.exists() && b.exists() && w.converted("whole-wait-b").is_file() && all_matches(&w) == 3);
+    assert_eq!((ask(&w.lib)["count"].as_i64(), take(Value::Null)["taken"].as_i64()), (Some(0), Some(0)));
+}
+
+#[test]
 fn originals_move_into_the_library() {
     let w = world("move", json!({ "convert": true, "after": "move" }));
     jobs::start(&w.lib);

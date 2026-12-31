@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { t, useLang } from '../i18n';
 import { confirmDialog, toast } from '../ui/shell/kit';
 import { extractorIcon } from '../extractors/icon';
-import { lib, type After, type GameRow, type NoteRow, type ReplaysAnswer } from './api';
+import { lib, type After, type GameRow, type NoteRow, type OlderAnswer, type ReplaysAnswer } from './api';
 import { canonGame, date, gameMark, size } from './games';
 import { pickFolder } from './pickFolder';
 
@@ -228,10 +228,71 @@ export function ReplayNotes({ notes, log }: { notes: NoteRow[]; log?: string }) 
   );
 }
 
+/** "Only new ones", remembered per game with the time converting came on there: switched on anew, it is asked again. */
+const NO_KEY = '3dheat.library.olderNo';
+function saidNo(): Record<string, number> {
+  try {
+    return (JSON.parse(localStorage.getItem(NO_KEY) ?? '{}') as Record<string, number> | null) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** The older replays to ask about: not those of games the user said no to. */
+export function olderToAsk(o: OlderAnswer, no: Record<string, number>): OlderAnswer {
+  const games = o.games.filter((g) => no[g.id] !== g.since);
+  return { games, count: games.reduce((n, g) => n + g.count, 0), bytes: games.reduce((n, g) => n + g.bytes, 0) };
+}
+
+export function olderWords(o: OlderAnswer): string {
+  const v = { count: o.count, size: size(o.bytes) };
+  return o.games.length === 1 ? t('library.new.olderOf', { ...v, game: o.games[0].name }) : t('library.new.older', v);
+}
+
+async function answerOlder(o: OlderAnswer, yes: boolean): Promise<void> {
+  if (!yes) {
+    try {
+      localStorage.setItem(NO_KEY, JSON.stringify({ ...saidNo(), ...Object.fromEntries(o.games.map((g) => [g.id, g.since])) }));
+    } catch {
+      // Not remembered: asked again next time.
+    }
+    return;
+  }
+  try {
+    const r = await lib.takeOlder(o.games.map((g) => g.id));
+    toast(t('library.new.olderTaken', { count: r.taken }), 'good', 4000);
+  } catch (e) {
+    toast((e as Error).message, 'bad', 5000);
+  }
+}
+
+/** Asks once in a dialog, where converting was switched on away from the settings (the first question of the Library). */
+export async function askOlder(): Promise<void> {
+  const o = await lib.older().then((r) => olderToAsk(r, saidNo())).catch(() => null);
+  if (o?.count) await answerOlder(o, await confirmDialog(olderWords(o), t('library.new.olderYes')));
+}
+
+/** Converting was switched on, and replays from before have no match yet: one line that offers them. */
+export function OlderLine({ o, answer }: { o: OlderAnswer | null; answer: (yes: boolean) => void }) {
+  if (!o?.count) return null;
+  return (
+    <div className="lib-new-older" role="status">
+      <span>{olderWords(o)}</span>
+      <button type="button" className="primary" onClick={() => answer(true)} data-usage="cmd:lib.olderConvert">
+        {t('library.new.olderYes')}
+      </button>
+      <button type="button" onClick={() => answer(false)} data-usage="cmd:lib.olderNo">
+        {t('library.new.olderNo')}
+      </button>
+    </div>
+  );
+}
+
 export function ReplayRules() {
   useLang();
   const [a, setA] = useState<ReplaysAnswer | null>(null);
   const [notes, setNotes] = useState<NoteRow[]>([]);
+  const [older, setOlder] = useState<OlderAnswer | null>(null);
   const [rest, setRest] = useState(false);
   const [find, setFind] = useState('');
   const load = useCallback(async () => {
@@ -249,7 +310,19 @@ export function ReplayRules() {
     const id = window.setInterval(() => void load(), 4000);
     return () => window.clearInterval(id);
   }, [load]);
+  // Looked for when the rules change, not every few seconds: it reads the games' folders.
+  const rules = a?.games ? JSON.stringify([a.default, a.games.map((g) => [g.rule, g.converter?.installed])]) : '';
+  const findOlder = useCallback(() => lib.older().then((r) => setOlder(olderToAsk(r, saidNo()))).catch(() => setOlder(null)), []);
+  useEffect(() => {
+    if (rules) void findOlder();
+  }, [rules, findOlder]);
   if (!a?.games) return null;
+  const answer = async (yes: boolean) => {
+    if (!older) return;
+    setOlder(null);
+    await answerOlder(older, yes);
+    await Promise.all([load(), findOlder()]);
+  };
   const patch = async (p: Record<string, unknown>) => {
     await lib.patchSettings({ replays: p }).catch((e: Error) => toast(e.message, 'bad', 5000));
     await load();
@@ -273,6 +346,7 @@ export function ReplayRules() {
           <input type="checkbox" checked={d.convert} disabled={!d.watch} onChange={(e) => void patch({ default: { convert: e.target.checked } })} data-usage="ctl:lib.newConvert" />
           <span className="lib-check-label">{t('library.new.convert')}</span>
         </label>
+        <OlderLine o={older} answer={(yes) => void answer(yes)} />
         <label className="lib-check">
           <input type="checkbox" checked={d.copy} disabled={!d.watch} onChange={(e) => void patch({ default: { copy: e.target.checked } })} data-usage="ctl:lib.newCopyAll" />
           <span className="lib-check-label">{t('library.new.copyAll')}</span>

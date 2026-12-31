@@ -225,6 +225,72 @@ fn replays_in(g: &Game, rule: &Rule, skip: &[PathBuf]) -> Vec<Replay> {
     paths.iter().filter_map(|p| replay_at(p, &g.id, &g.format)).collect()
 }
 
+/// The folders no replay is new in: the library's own, an original moved there is no new replay.
+fn own_folders_of(s: &crate::Settings) -> Vec<PathBuf> {
+    let mut skip = vec![normal_path(&s.output_dir)];
+    skip.extend(s.originals_of("x").parent().map(normal_path));
+    skip
+}
+
+/// The replays from before converting came on that have no match yet, of the games that are converted now (`only`:
+/// of these). They are left alone until the user says so (`take_older`).
+fn older_replays(lib: &Library, only: Option<&[String]>) -> Result<Vec<(Game, i64, Vec<Replay>)>> {
+    let s = lib.settings();
+    let all = lib.extractors();
+    let skip = own_folders_of(&s);
+    let mut known: BTreeSet<String> = rows(lib, "1")?.into_iter().map(|r| r.path).collect();
+    {
+        let c = lib.reader()?;
+        let mut st = c.prepare("SELECT path FROM items WHERE missing = 0 AND conv IN ('current', 'outdated')")?;
+        for p in st.query_map([], |r| r.get::<_, String>(0))? {
+            known.insert(p?);
+        }
+    }
+    let mut out = Vec::new();
+    for g in games(&lib.data_dir) {
+        let mut rule = s.replays.rule(&g.id);
+        let since = rule.since;
+        if !rule.active() || only.is_some_and(|o| !o.contains(&g.id)) || !extractors::converter_for(&all, Some(&g.id), &g.format).is_some_and(|x| x.installed && !x.convert.is_empty()) {
+            continue;
+        }
+        rule.since = i64::MIN;
+        let mut v = replays_in(&g, &rule, &skip);
+        v.retain(|r| r.mtime < since && !known.contains(&*r.path.to_string_lossy()) && !r.files.iter().any(|f| known.contains(&*f.to_string_lossy())));
+        if !v.is_empty() {
+            out.push((g, since, v));
+        }
+    }
+    Ok(out)
+}
+
+/// How many replays from before converting came on wait for the user's word, by game, and since when it is on there:
+/// a "no" of the user holds until it is switched on anew.
+pub fn older(lib: &Library) -> Result<Value> {
+    let v = older_replays(lib, None)?;
+    let sum = |v: &[Replay]| (v.len(), v.iter().map(|r| r.size).sum::<i64>());
+    let games: Vec<Value> = v.iter().map(|(g, since, v)| json!({ "id": g.id, "name": g.name, "since": since, "count": sum(v).0, "bytes": sum(v).1 })).collect();
+    Ok(json!({ "games": games, "count": v.iter().map(|x| x.2.len()).sum::<usize>(), "bytes": v.iter().map(|x| sum(&x.2).1).sum::<i64>() }))
+}
+
+/// The user said yes: they are taken in like new ones. No original of theirs is deleted: that began later (`delete_since`).
+pub fn take_older(lib: &Library, only: Option<&[String]>) -> Result<Value> {
+    let v = older_replays(lib, only)?;
+    let mut taken = 0;
+    {
+        let mut c = lib.writer()?;
+        let tx = c.transaction()?;
+        for r in v.iter().flat_map(|x| &x.2) {
+            taken += tx.execute(
+                "INSERT INTO intake(path, game, format, size, mtime, oldest, still, state, updated) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?5, 'new', ?7) ON CONFLICT(path) DO NOTHING",
+                params![r.path.to_string_lossy(), r.game, r.format, r.size, r.mtime, r.oldest, now_ms()],
+            )?;
+        }
+        tx.commit()?;
+    }
+    lib.jobs.wake();
+    Ok(json!({ "taken": taken }))
+}
+
 // ---------------------------------------------------------------------------
 // Who does it
 // ---------------------------------------------------------------------------
@@ -361,9 +427,7 @@ pub fn look(lib: &Library, patience: Patience) -> Result<Look> {
     let mut out = Look::default();
     let s = lib.settings();
     let all = lib.extractors();
-    // Never the library's own folders: an original moved there is no new replay.
-    let mut skip = vec![normal_path(&s.output_dir)];
-    skip.extend(s.originals_of("x").parent().map(normal_path));
+    let skip = own_folders_of(&s);
     let playing = sys::a_game_runs(&lib.data_dir);
     let known: HashMap<String, Row> = rows(lib, "1")?.into_iter().map(|r| (r.path.clone(), r)).collect();
     for g in games(&lib.data_dir) {
@@ -371,7 +435,13 @@ pub fn look(lib: &Library, patience: Patience) -> Result<Look> {
         if !rule.active() {
             continue;
         }
-        for r in replays_in(&g, &rule, &skip) {
+        let mut here = replays_in(&g, &rule, &skip);
+        // Taken in once, it goes on, also where converting was switched off and on again meanwhile, or the user took
+        // in what was there before (`take_older`).
+        let begun = known.values().filter(|h| h.game == g.id && h.format == g.format && matches!(h.state.as_str(), "new" | "waiting"));
+        let more: Vec<Replay> = begun.filter(|h| !here.iter().any(|r| r.path == Path::new(&h.path))).filter_map(|h| replay_at(Path::new(&h.path), &g.id, &g.format)).collect();
+        here.extend(more);
+        for r in here {
             let path = r.path.to_string_lossy().into_owned();
             let now = now_ms();
             let had = known.get(&path);

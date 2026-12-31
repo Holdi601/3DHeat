@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
+import { answerConfirm } from '../ui/shell/kit';
 import { lib, type SetupCheck } from './api';
 import { size } from './games';
-import { CopySwitch, reasonParts, reasonWords, ReplayNotes, ruleWords } from './LibraryReplays';
+import { askOlder, CopySwitch, OlderLine, olderToAsk, olderWords, reasonParts, reasonWords, ReplayNotes, ruleWords } from './LibraryReplays';
 import { checkWords, firstChoice } from './LibrarySetup';
 
 const fine: SetupCheck = { path: 'D:\\3DHeat Library', error: null, exists: false, empty: true, library: false, free: 500e9, little: false, system: false, network: false, removable: false };
@@ -62,6 +63,46 @@ describe('new replays', () => {
     expect(draw({ keeps: null, copies: 61, copiesBytes: 107e6 })).toContain(t('library.new.copyHas', { count: 61, size: size(107e6) }));
     expect(draw()).not.toContain('checked');
     expect(draw({}, { after: 'delete' })).toContain('disabled');
+  });
+
+  it('offers the replays that waited before converting came on, until the user says no', async () => {
+    const wt = { id: 'warthunder', name: 'War Thunder', since: 50, count: 10, bytes: 2e9 };
+    const all = { games: [wt, { id: 'cs2', name: 'Counter-Strike 2', since: 70, count: 2, bytes: 1e9 }], count: 12, bytes: 3e9 };
+    expect(olderToAsk(all, {})).toEqual(all);
+    expect(olderToAsk(all, { warthunder: 50 })).toEqual({ games: [all.games[1]], count: 2, bytes: 1e9 });
+    // Switched on anew: asked again.
+    expect(olderToAsk(all, { warthunder: 40, cs2: 40 }).count).toBe(12);
+    const html = renderToStaticMarkup(<OlderLine o={all} answer={() => {}} />);
+    expect(html).toContain(t('library.new.older', { count: 12, size: size(3e9) }));
+    expect(html).toContain(t('library.new.olderYes'));
+    expect(html).toContain(t('library.new.olderNo'));
+    expect(olderWords(olderToAsk(all, { cs2: 70 }))).toContain('War Thunder');
+    expect(renderToStaticMarkup(<OlderLine o={olderToAsk(all, { warthunder: 50, cs2: 70 })} answer={() => {}} />)).toBe('');
+
+    const store: Record<string, string> = {};
+    const sent: string[] = [];
+    vi.stubGlobal('window', { setTimeout: () => 0 });
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => void (store[k] = v) });
+    vi.stubGlobal('fetch', (async (_: string, init?: RequestInit) => {
+      if (init?.method === 'POST') sent.push(String(init.body));
+      return Response.json(init?.method === 'POST' ? { taken: 12 } : all);
+    }) as typeof fetch);
+    const ask = async (yes: boolean) => {
+      const p = askOlder();
+      await vi.waitFor(() => expect(answerConfirm(yes)).toBe(true));
+      await p;
+    };
+    await ask(true);
+    expect(sent).toEqual(['{"games":["warthunder","cs2"]}']);
+    await ask(false);
+    await askOlder();
+    expect(answerConfirm(false)).toBe(false);
+    expect(sent).toHaveLength(1);
+    // The line stands right under the switch, and the first question of the Library asks too.
+    const page = readFileSync('src/library/LibraryReplays.tsx', 'utf8');
+    expect(page.indexOf('<OlderLine')).toBeGreaterThan(page.indexOf('ctl:lib.newConvert'));
+    expect(page.indexOf('<OlderLine')).toBeLessThan(page.indexOf('ctl:lib.newCopyAll'));
+    expect(readFileSync('src/library/LibrarySetup.tsx', 'utf8')).toMatch(/switchedOn\.current\) void askOlder\(\)/);
   });
 
   it('sends only what changed', async () => {
