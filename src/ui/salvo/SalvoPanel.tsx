@@ -18,7 +18,7 @@ import { END_COLOURS } from '../../render/salvoLines';
 import { isUpright, luckOfMany, ringRadius, summarise, turnedKey, upLiftOf, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
 import { InfluenceSign, ShotInfluences, useInfluences } from '../influence/ShotInfluences';
 import { measuredSpread, spreadWith } from '../../influence/spread';
-import { compareVolleys, volleysWith, type InfluenceCompare } from '../../influence/compare';
+import { compareVolleys, FEW_VOLLEYS, volleysWith, type InfluenceCompare } from '../../influence/compare';
 import { influenceStatus } from '../../influence/sideFile';
 import { influenceName } from '../../influence/words';
 import './salvo.css';
@@ -457,6 +457,7 @@ function InfluenceCompareTable({ rows }: { rows: InfluenceCompare[] }) {
             <InfluenceSign effect={c.span.effect} mixed={!!c.span.mixed} />
             <span className="infl-name">{influenceName(c.span)}</span>
             <span className="infl-size">{side('with', c.with)} · {side('without', c.without)}</span>
+            {c.few && <span className="infl-few" data-influence-few="">{t('influence.compare.few', { n: FEW_VOLLEYS })}</span>}
           </li>
         ))}
       </ul>

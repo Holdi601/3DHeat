@@ -8,6 +8,7 @@
   "influence.compare.with": "with: {n} volleys, {hits} hits ({expected} expected)",
   "influence.compare.without": "without: {n}, {hits} hits ({expected} expected)",
   "influence.compare.note": "Counted, not weighed: few volleys on one side say little.",
+  "influence.compare.few": "too few volleys to tell anything (fewer than {n} on one side)",
   "influence.filterTitle": "Show only the volleys with or without one of the things that were on",
   "influence.filterAll": "With and without everything",
   "influence.filterWith": "Only with: {name}",

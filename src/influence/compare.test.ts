@@ -26,6 +26,14 @@ describe('with and without', () => {
     expect(c.map((x) => x.id)).toEqual(['booster', 'fire']);
     expect(c[0].with).toEqual({ volleys: 2, judged: 2, hits: 5, expected: 4 });
     expect(c[0].without).toEqual({ volleys: 3, judged: 2, hits: 1, expected: 3 });
+    // Two judged volleys against two: no one may read a difference into it.
+    expect(c[0].few).toBe(true);
+  });
+
+  it('says 3 volleys against 40 are too few, 12 against 30 are not', () => {
+    const many = (n: number, from: number) => Array.from({ length: n }, (_, i) => v(from + i * 0.1, 1, 1));
+    expect(compareVolleys(influencesOf(d), [...many(3, 21), ...many(40, 100)])[0].few).toBe(true);
+    expect(compareVolleys(influencesOf(d), [...many(12, 21), ...many(30, 100)])[0].few).toBe(false);
   });
 
   it('filters the volleys with or without one', () => {

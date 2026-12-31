@@ -8,6 +8,7 @@
   "influence.compare.with": "mit: {n} Salven, {hits} Treffer ({expected} erwartet)",
   "influence.compare.without": "ohne: {n}, {hits} Treffer ({expected} erwartet)",
   "influence.compare.note": "Gezählt, nicht gewichtet: wenige Salven auf einer Seite sagen wenig.",
+  "influence.compare.few": "zu wenige Salven, um etwas daraus abzulesen (weniger als {n} auf einer Seite)",
   "influence.filterTitle": "Nur die Salven mit oder ohne etwas zeigen, das gerade aktiv war",
   "influence.filterAll": "Alle Salven",
   "influence.filterWith": "Nur mit: {name}",

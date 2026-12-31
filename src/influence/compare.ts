@@ -26,8 +26,13 @@ export interface Tally {
   expected: number;
 }
 
+/** Fewer volleys than this on either side: the view says it is too few to tell anything from. */
+export const FEW_VOLLEYS = 10;
+
 export interface InfluenceCompare {
   id: string;
+  /** Fewer than `FEW_VOLLEYS` judged volleys on one side (3 against 40): no difference may be read into it. */
+  few: boolean;
   /** The first span seen of it: its name, kind, effect. */
   span: InfluenceSpan;
   with: Tally;
@@ -60,8 +65,9 @@ export function compareVolleys(set: InfluenceSet, volleys: readonly ShotLike[]):
   for (const m of at) for (const [id, s] of m) if (!seen.has(id)) seen.set(id, s);
   const out: InfluenceCompare[] = [];
   for (const [id, span] of seen) {
-    const c: InfluenceCompare = { id, span, with: tally(), without: tally() };
+    const c: InfluenceCompare = { id, span, few: false, with: tally(), without: tally() };
     volleys.forEach((v, i) => add(at[i].has(id) ? c.with : c.without, v));
+    c.few = Math.min(c.with.judged, c.without.judged) < FEW_VOLLEYS;
     if (c.with.volleys && c.without.volleys) out.push(c);
   }
   return out.sort((a, b) => b.with.volleys - a.with.volleys || a.id.localeCompare(b.id));

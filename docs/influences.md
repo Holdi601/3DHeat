@@ -34,7 +34,7 @@ hindered, grey otherwise. Fitted items and states that change every second (crou
 
 **With and without.** The volleys' summary lists each influence that was on at some of the volleys and off at
 others: how many volleys each way, their hits and the hits expected. It counts, it does not weigh: a few volleys on
-one side say little. A choice above it shows only the volleys with, or only those without, one of them. It changes
+one side say little, and with fewer than 10 judged volleys on either side the line says it is too few to tell anything. A choice above it shows only the volleys with, or only those without, one of them. It changes
 the volley list and the summary, not the heat.
 
 Influences are kept apart from the match's positions and events. They never add to the heat, the event lists or the
