@@ -290,6 +290,28 @@ function settleSplit(): void {
   if (own !== split) useStore.getState().setSplit((named = own));
 }
 
+/** What of the session's filters and colours this viewer's data cannot show: the column it lacks, or whose values it has none of. */
+export type FilterGap = { what: 'column' | 'values' | 'split'; column: string } | { what: 'team' | 'person' };
+
+/** None while a column is still on its way from the files. */
+export function filterGaps(): FilterGap[] {
+  const { dataset, split } = useStore.getState();
+  if (!dataset) return [];
+  const lacks = (c: string) => !dataset.attrs.some((a) => a.name === c);
+  const coming = (c: string) => {
+    const e = useColumnStore.getState().entries[c];
+    return !!e && e.state !== 'error';
+  };
+  const out: FilterGap[] = [];
+  for (const { f } of unreadNow()) {
+    if (f.by === 'team' || f.by === 'person') out.push({ what: f.by });
+    else if (!lacks(f.column)) out.push({ what: 'values', column: f.column });
+    else if (!coming(f.column)) out.push({ what: 'column', column: f.column });
+  }
+  if (named && named === split && named.kind !== 'teams' && !(named.kind === 'categories' && named.pair) && lacks(named.column) && !coming(named.column)) out.push({ what: 'split', column: named.column });
+  return out;
+}
+
 const inOrder = (f: FilterSpec): FilterSpec => (f.kind === 'range' ? f : { ...f, allowed: [...f.allowed].sort((a, b) => a - b) });
 
 function captureFilters(): FilterSlice {
@@ -1005,6 +1027,7 @@ export const SLICE_WORDS: Record<string, string> = {
   people: 'figures',
   debrief: 'board',
   groups: 'compare',
+  bar: 'compare',
   racemass: 'race',
   play: 'play',
   raceplay: 'play',

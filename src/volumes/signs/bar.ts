@@ -30,10 +30,19 @@ function saved(): BarState {
 }
 
 export const useBar = create<BarState>(saved);
+/** Taken out here, by hand: what the next visit starts without. What others in a session take out is not kept. */
+let mine = useBar.getState().off;
+let fromOthers = false;
+export function takenOutByOthers(off: string[]): void {
+  fromOthers = true;
+  useBar.setState({ off });
+  fromOthers = false;
+}
 useBar.subscribe((s, p) => {
-  if (s.open === p.open && s.off === p.off) return;
+  if (s.open === p.open && (s.off === p.off || fromOthers)) return;
+  if (s.off !== p.off && !fromOthers) mine = [...new Set([...mine.filter((x) => s.off.includes(x) || !p.off.includes(x)), ...s.off.filter((x) => !p.off.includes(x))])];
   try {
-    localStorage.setItem(KEY, JSON.stringify({ open: s.open, off: s.off }));
+    localStorage.setItem(KEY, JSON.stringify({ open: s.open, off: mine }));
   } catch {
     // Private windows and full storage: it lasts this visit.
   }
@@ -41,6 +50,8 @@ useBar.subscribe((s, p) => {
 
 /** The id of a starting chart; its title's message is `chartsBar.start.<name>`. */
 export const STARTER = 'bar:';
+/** Every starting chart there is, by its name. */
+export const STARTERS = ['byClass', 'rowsByClass', 'overTime', 'rowsOverTime', 'distance'] as const;
 
 /** A column that says how far apart a shot and what it hit were. */
 const DISTANCE = /^(kill|hit|shot|fight|target|engagement)?[ _]?(distance|dist|range)([ _](to[ _]target|m))?$/i;
@@ -63,7 +74,7 @@ export function starters(ds: Dataset): Sign[] {
   const cls = cat((n) => n === CANON.vehicleClass) ?? cat((n) => WEAPON_CLASS.test(n)) ?? cat((n) => CLASS.test(n)) ?? cat((n) => WEAPON.test(n));
   const teams = meta.teams.length > 1;
   const out: Sign[] = [];
-  const add = (name: string, spec: Partial<ChartSpec>) => out.push(makeSign(ALL, normalizeSpec({ ...spec, ...only }), 0, { id: `${STARTER}${name}`, bar: true }));
+  const add = (name: (typeof STARTERS)[number], spec: Partial<ChartSpec>) => out.push(makeSign(ALL, normalizeSpec({ ...spec, ...only }), 0, { id: `${STARTER}${name}`, bar: true }));
   if (cls || teams) add(kills.length ? 'byClass' : 'rowsByClass', { kind: 'bar', group: cls ? `col:${cls}` : 'team', top: 8 });
   if (ds.time) add(kills.length ? 'overTime' : 'rowsOverTime', { kind: 'line', group: teams ? 'team' : 'none', time: 'match', bins: 40 });
   const far = kills.length ? ds.attrs.find((a) => a.kind === 'number' && a.max > a.min && DISTANCE.test(a.name.trim())) : undefined;

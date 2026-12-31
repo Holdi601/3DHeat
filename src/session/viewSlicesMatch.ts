@@ -21,6 +21,7 @@ import { usePeopleMove } from '../ui/peopleMove';
 import { useTeamTint, type TeamTintSetting } from '../ui/teamTint';
 import { linkedGroups, readGroups } from '../versus/groupsLink';
 import type { VolumeFilter } from '../volumes/volume';
+import { STARTER, STARTERS, takenOutByOthers, useBar } from '../volumes/signs/bar';
 import { useVolumeStore } from '../volumes/store';
 import type { ViewSlice } from './viewSync';
 
@@ -93,6 +94,19 @@ export const matchSlices = (): ViewSlice[] => [
       const s = useVolumeStore.getState();
       const f = one(FILTERS, v, s.filter);
       if (f !== s.filter) s.setFilter(f);
+    },
+  },
+  {
+    // The bar's starting charts taken out, changed ones too: a changed one deleted later stays away for everyone.
+    key: 'bar',
+    deps: () => [useBar.getState().off],
+    capture: () => Object.fromEntries(STARTERS.map((n) => [n, !useBar.getState().off.includes(STARTER + n)])),
+    apply: (v) => {
+      const o = obj(v);
+      const { off } = useBar.getState();
+      const next = off.filter((id) => !STARTERS.some((n) => STARTER + n === id && o[n] === true));
+      for (const n of STARTERS) if (o[n] === false && !next.includes(STARTER + n)) next.push(STARTER + n);
+      if (next.length !== off.length || next.some((id, i) => id !== off[i])) takenOutByOthers(next);
     },
   },
   {

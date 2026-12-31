@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { appSlices, SLICE_WORDS } from './viewSlices';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { appSlices, filterGaps, SLICE_WORDS } from './viewSlices';
 import { useNearMiss } from '../state/nearMissStore';
 import { DEFAULT_AIDS, useReplayStore } from '../state/replayStore';
 import { useStore } from '../state/store';
 import { useRaceStore } from '../state/raceStore';
 import { useTeamTint } from '../ui/teamTint';
+import { useBar } from '../volumes/signs/bar';
 import { useVolumeStore } from '../volumes/store';
 import { linkGroups, readGroups, type ComparedGroups } from '../versus/groupsLink';
 import { synthRounds } from '../match/roundsSynth';
@@ -16,6 +17,8 @@ const JUNK: unknown[] = [undefined, null, 5, NaN, 'x', '__proto__', true, [], [[
 
 describe('the slices a match has besides its settings', () => {
   beforeEach(() => useStore.getState().setDataset(synthRounds('cs2', [{ name: 'A', rounds: [{ won: 0 }, { won: 1 }] }])));
+
+  afterEach(() => vi.unstubAllGlobals());
 
   it('every slice has a word people know it by', () => {
     for (const s of slices) expect(SLICE_WORDS[s.key], s.key).toBeTruthy();
@@ -33,7 +36,7 @@ describe('the slices a match has besides its settings', () => {
   it('take nothing they do not know from anyone', () => {
     let held: ComparedGroups | null = { region: 'all', volMode: 'union', volOff: [], groups: [{ label: 'a', filter: '' }], split: null, dim: null, ref: 0 };
     linkGroups({ deps: () => [held], get: () => held, put: (v) => void (held = v) });
-    for (const key of ['misses', 'areas', 'people', 'racemass', 'debrief']) {
+    for (const key of ['misses', 'areas', 'people', 'racemass', 'debrief', 'bar']) {
       const before = JSON.stringify(slice(key).capture());
       for (const j of JUNK) if (!(key === 'racemass' && j === null) && !(key === 'debrief' && typeof j === 'boolean')) slice(key).apply(j);
       expect(JSON.stringify(slice(key).capture()), key).toBe(before);
@@ -43,6 +46,29 @@ describe('the slices a match has besides its settings', () => {
     for (const j of JUNK) if (j !== null) slice('groups').apply(j);
     expect(held?.groups).toEqual([{ label: 'a', filter: '' }]);
     expect([useNearMiss.getState().place, useTeamTint.getState().setting, useVolumeStore.getState().filter, useRaceStore.getState().mass.mistake]).toEqual(['target', 'subtle', 'off', null]);
+  });
+
+  it('what of the session’s filters and colours cannot show on this data is named', () => {
+    const f = slice('filters').capture() as object;
+    slice('filters').apply({ ...f, filters: [{ by: 'range', column: 'Armour', min: 0, max: 5 }, { by: 'person', values: ['nobody here'] }], split: { kind: 'range', column: 'Speed over ground', positive: [0, 5], negative: [5, 9] } });
+    expect(filterGaps()).toEqual([{ what: 'column', column: 'Armour' }, { what: 'person' }, { what: 'split', column: 'Speed over ground' }]);
+    // Still the session's: said on as they came.
+    expect(slice('filters').capture()).toMatchObject({ filters: [{ column: 'Armour' }, { by: 'person' }] });
+    slice('filters').apply({ ...f, filters: [], split: { kind: 'teams' } });
+    expect(filterGaps()).toEqual([]);
+  });
+
+  it('a starting chart others took out is away here, and back on the next visit', () => {
+    const disk = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => disk.set(k, v), removeItem: (k: string) => disk.delete(k) });
+    const kept = () => (JSON.parse(localStorage.getItem('3dheat.chartsBar') ?? '{"off":[]}') as { off: string[] }).off;
+    slice('bar').apply({ byClass: false, evil: false });
+    expect(useBar.getState().off).toEqual(['bar:byClass']);
+    useBar.setState((s) => ({ off: [...s.off, 'bar:overTime'] }));
+    expect(kept()).toEqual(['bar:overTime']);
+    slice('bar').apply({ byClass: true, overTime: true });
+    expect(useBar.getState().off).toEqual([]);
+    expect(kept()).toEqual(['bar:overTime']);
   });
 
   it('groups: sizes held, choices among those there are', () => {

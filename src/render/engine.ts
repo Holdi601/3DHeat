@@ -1543,13 +1543,15 @@ export class Engine {
 
   /**
    * The volumes filter for this frame, packed for the heat shaders: rebuilt
-   * only when the volumes or the filter change.
+   * only when the volumes or the filter change. A volume someone else in the
+   * session moves is where it is drawn, frame by frame, as one moved here is.
    */
   private frameVolumes(): VolumeDraw | null {
     const v = useVolumeStore.getState();
-    if (this.volumeDrawFrom !== v.volumes || (this.volumeDraw && this.volumeDraw.layout !== this.volumeLayout()) || this.volumeDraw?.mode !== (v.filter === 'inside' ? 1 : v.filter === 'outside' ? 2 : undefined)) {
-      this.volumeDrawFrom = v.volumes;
-      this.volumeDraw = packVolumes(v.volumes, v.filter, this.volumeLayout());
+    const volumes = shownVolumes();
+    if (this.volumeDrawFrom !== volumes || (this.volumeDraw && this.volumeDraw.layout !== this.volumeLayout()) || this.volumeDraw?.mode !== (v.filter === 'inside' ? 1 : v.filter === 'outside' ? 2 : undefined)) {
+      this.volumeDrawFrom = volumes;
+      this.volumeDraw = packVolumes(volumes, v.filter, this.volumeLayout());
     }
     return this.volumesLive() ? this.volumeDraw : null;
   }
@@ -5253,7 +5255,7 @@ export class Engine {
     const volGest = this.volumeGestures;
     let volumeSig = '';
     if (!raceTab && (vols.volumes.length > 0 || volGest.busy)) {
-      // One someone else in the session moves glides there; what is counted and filtered goes by where it is already.
+      // One someone else in the session moves glides there, and the heat in it (`frameVolumes`); counts go by where it is already.
       const gliding = volumeGlides.step();
       const drawn = shownVolumes();
       if (gliding) {

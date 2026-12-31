@@ -34,7 +34,7 @@ const zoned = (cats: string[]): Dataset => {
 const waitingInFiles = (): Dataset => ({ ...match(), native: { handle: 7, onDemand: [{ name: 'Zone', kind: 'category' }] } }) as unknown as Dataset;
 
 /** What an app of 20 December does not know: slices (with no fields) and fields. */
-const OLD = { misses: [], areas: [], groups: [], debrief: [], second: [], people: [], racemass: [] };
+const OLD = { misses: [], areas: [], groups: [], debrief: [], second: [], people: [], racemass: [], bar: [] };
 
 let w: Together;
 let host: Viewer;
@@ -200,6 +200,18 @@ describe('several viewers in one session on a bad line', () => {
     await w.run(3500);
     for (const v of [anna, old]) expect(v.highlight.useInsightHighlight.getState().id).toBe('find-1');
     expect(anna.highlight.useInsightHighlight.getState().place?.points.length).toBe(1500);
+  });
+
+  it('a starting chart changed and then deleted stays away for everyone', async () => {
+    const first = host.bar.starters(store(host).dataset!)[1];
+    const id = host.place.own(first);
+    await w.run(2000);
+    host.signs.useSignStore.getState().remove(id);
+    await w.run(3000);
+    for (const v of [host, anna]) {
+      const shown = v.bar.barSigns(store(v).dataset, v.signs.useSignStore.getState().signs, [], v.bar.useBar.getState().off);
+      expect(shown.some((s) => s.id === first.id || s.from === first.id), v.name).toBe(false);
+    }
   });
 
   it('a filter on a column a member has not read yet goes in once it is, and is nobody’s to lose meanwhile', async () => {

@@ -22,7 +22,9 @@ import { raceClock, useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
 import { startSceneFrame } from '../../state/sceneFrame';
 import { startLevelFit } from '../../state/levelFit';
-import { SLICE_WORDS } from '../../session/viewSlices';
+import { filterGaps, SLICE_WORDS, type FilterGap } from '../../session/viewSlices';
+import { useColumnStore } from '../../data/columnStore';
+import { useMemberRoom, useRoom } from '../../session/room';
 import { Icon } from '../shell/Icon';
 import { usePlanStore } from '../../state/planStore';
 import { useReplayStore } from '../../state/replayStore';
@@ -424,6 +426,36 @@ function SyncAppliedNote() {
   );
 }
 
+/** What of the others' filters and colours does not work on this viewer's data, and the file they have it from. */
+export function gapText(gaps: FilterGap[], file: string): string {
+  const said = [...new Set(gaps.map((g) => ('column' in g ? t(`session.gap.${g.what}`, { column: g.column }) : t(`session.gap.${g.what}`))))];
+  return said.length ? [...said, ...(file ? [t('session.gap.file', { file })] : [])].join(' ') : '';
+}
+
+/** Said as long as it is so: this viewer sees more, or other colours, than the others. */
+function FilterGapNote() {
+  const joined = useSessionStore((s) => s.state === 'joined' && s.sync.on);
+  useStore((s) => s.dataset);
+  useStore((s) => s.filters);
+  useStore((s) => s.split);
+  useColumnStore((s) => s.entries);
+  const file = useRoom((s) => s.doc.needs.find((n) => n.kind === 'data'));
+  const lacksFile = useMemberRoom((s) => !!file && s.status[file.id] !== undefined && s.status[file.id] !== 'have');
+  const [read, setRead] = useState('');
+  const text = joined ? gapText(filterGaps(), lacksFile && file ? file.name : '') : '';
+  if (!text || text === read) return null;
+  return (
+    <div className="session-look" role="status" data-testid="filter-gap">
+      <div>{text}</div>
+      <div className="session-actions">
+        <button type="button" className="small" onClick={() => setRead(text)}>
+          {t('shell.confirm.ok')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Looking through a member's eyes: whose, their data, and the way back. */
 function PeekBar() {
   const peek = useSessionStore((s) => s.peek);
@@ -734,6 +766,7 @@ export function SessionLayer() {
         <SyncPendingCard />
         <SyncAskCards />
         <SyncAppliedNote />
+        <FilterGapNote />
         {looks.map((r) => (
           <LookCard key={r.id} r={r} engine={engine} />
         ))}
