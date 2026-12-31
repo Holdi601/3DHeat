@@ -37,6 +37,8 @@ import { FigureReplay, type FigureReplayOptions } from '../figures/replay';
 import { buildMemberFigures, figureBuildSig, memberCamerasSig } from './memberFigures';
 import { buildMemberTris } from './memberEffects';
 import { LastKnownLayer, type LastKnownView } from '../figures/lastKnown';
+import { WorkedOutMarks, type WorkedOutView } from '../figures/workedOutMarks';
+import { workedOutRows } from '../data/workedOut';
 import { packFiguresVersion } from '../figures/figurepack';
 import { effectiveDistance, FINE_FROM_PX, fineFloorPx, FULL_FROM_PX, fullFloorPx, governFine, governFull, governGpuFull } from '../figures/detail';
 import { reportDistanceNow, useDetailDistance } from '../figures/detailDistance';
@@ -142,7 +144,7 @@ import {
 import { appendCross, buildOverlay, screenToPlane, type MeasureState } from './measure';
 import { bodiesSoon } from '../data/bodies';
 import { endsSoon } from '../data/despawn';
-import { deadAt, deathsSoon } from '../data/deaths';
+import { deadAt, deathsSoon, type Deaths } from '../data/deaths';
 import { nextRoundAt } from '../data/rounds';
 import { SPARSE_ROWS, WORLD_FADE_MS, worldBudget, worldHeatKind, WorldHeatFrames, type WorldGrid, type WorldHeatDraw, type WorldHeatKind } from './worldHeat';
 import { BudgetController, candidateRange, everyRowBudget, HEAT_LEVEL_MAX_TEXELS, HEAT_LEVEL_NEAR_TEXELS, HEAT_LEVEL_TEXELS, HeatLevel, planFrame } from './sampling';
@@ -938,6 +940,10 @@ export class Engine {
   private readonly lastKnownTris = new VertexBuffer();
   /** This frame's last-known marks: built from (the motion model, who is shown); null: none. */
   private lastKnownAt: { m: MotionModel; view: LastKnownView; base: number } | null = null;
+  /** Rings under units whose place was worked out, not recorded (`figures/workedOutMarks.ts`), after the last-known marks. */
+  private readonly workedOut = new WorkedOutMarks();
+  private readonly memberWorkedOut = new WorkedOutMarks();
+  private workedOutAt: { m: MotionModel; view: WorkedOutView; base: number } | null = null;
   /** This frame's weapons (CPU path): the triangles' vertices before them and what they were built from, for the members' builds. */
   private weaponsAt: { base: number; d: Dataset; view: WeaponView; live: LiveBoxes } | null = null;
   private readonly memberTriBufs = new Map<string, VertexBuffer>();
@@ -3467,9 +3473,50 @@ export class Engine {
 
   /** The last-known marks (`figures/lastKnown.ts`) onto this frame's triangles, from this view's camera. */
   private drawLastKnown(s: ReturnType<typeof snapshot>, d: Dataset): void {
-    if (!MotionModel.ready(d, s.team.session)) return;
+    const at = this.markSight(s, d);
+    if (!at) return;
+    const { m, deaths } = at;
+    const view: LastKnownView = {
+      ...at.view,
+      // The dead and those of a round that is over are not out of sight (Siege: rings of the last round's attackers over
+      // the rooms while the next one was prepared).
+      over: (p, seen, session) => (deaths ? deadAt(deaths, p, this.playhead) : false) || nextRoundAt(d, session, seen) <= this.playhead,
+      onFoot: (_, row) => row >= 0 && ((this.figureReplay.wordOf(d, row, this.figureReplay.kindOf(d, row)) >>> 16) & 15) === Domain.Person,
+    };
+    this.lastKnownAt = { m, view, base: this.ontoTris((out) => this.lastKnown.build(d, m, view, out)) };
+  }
+
+  /** The rings under units whose place was worked out (`figures/workedOutMarks.ts`), onto this frame's triangles. */
+  private drawWorkedOut(s: ReturnType<typeof snapshot>, d: Dataset): void {
+    // Asked for here too, a slice a frame: where the graphics card places the figures nothing else may want the model.
+    if (!MotionModel.of(d, s.team.session)) return;
+    const at = this.markSight(s, d);
+    if (!at) return;
+    const long = this.figureReplay.drawnLength;
+    const view: WorkedOutView = { ...at.view, deaths: at.deaths, halfOf: (p) => (long.get(p) ?? 0) * 0.55 * at.view.units };
+    this.workedOutAt = { m: at.m, view, base: this.ontoTris((out) => this.workedOut.build(d, at.m, view, out)) };
+  }
+
+  /** `build` writes after this frame's triangles; returns where its own begin. */
+  private ontoTris(build: (out: VertexBuffer) => number): number {
+    const out = this.lastKnownTris;
+    const ft = this.figureTris;
+    // The marks before these are in the buffer already.
+    if (!ft || ft.data !== out.data || ft.count !== out.count) {
+      out.reset();
+      if (ft && ft.count > 0) out.appendRaw(ft.data, ft.count);
+    }
+    const base = out.count;
+    if (build(out) > 0) this.figureTris = { data: out.data, count: out.count };
+    else out.count = base;
+    return base;
+  }
+
+  /** What marks on the ground are drawn by: the moment, this view's camera, who is shown. */
+  private markSight(s: ReturnType<typeof snapshot>, d: Dataset): { m: MotionModel; deaths: Deaths | null; view: Pick<LastKnownView, 't' | 'session' | 'pixelSize' | 'units' | 'shown' | 'colourOf'> } | null {
+    if (!MotionModel.ready(d, s.team.session)) return null;
     const m = MotionModel.of(d, s.team.session);
-    if (!m) return;
+    if (!m) return null;
     const eye: [number, number, number] = [this.camPos[0], this.camPos[1], this.camPos[2]];
     const hgt = Math.max(1, this.cssSize()[1]);
     const focal = hgt / (2 * Math.tan((s.camera.fov * Math.PI) / 360));
@@ -3477,26 +3524,18 @@ export class Engine {
     const shown = this.personVisibility(s.teamVisibility, drawnFilters(s.filters));
     const cursor = this.cursor;
     const deaths = d.personId ? deathsSoon(d) : null;
-    const view: LastKnownView = {
-      t: this.playhead,
-      session: s.team.session,
-      pixelSize: ortho ? () => ortho : (x, y, z) => Math.hypot(x - eye[0], y - eye[1], z - eye[2]) / focal,
-      units: unitsPerMetre(d),
-      shown,
-      colourOf: (p) => (cursor ? cursor.personColor(p) : [0.8, 0.8, 0.8]),
-      // The dead and those of a round that is over are not out of sight (Siege: rings of the last round's attackers over
-      // the rooms while the next one was prepared).
-      over: (p, at, session) => (deaths ? deadAt(deaths, p, this.playhead) : false) || nextRoundAt(d, session, at) <= this.playhead,
-      onFoot: (_, row) => row >= 0 && ((this.figureReplay.wordOf(d, row, this.figureReplay.kindOf(d, row)) >>> 16) & 15) === Domain.Person,
+    return {
+      m,
+      deaths,
+      view: {
+        t: this.playhead,
+        session: s.team.session,
+        pixelSize: ortho ? () => ortho : (x, y, z) => Math.hypot(x - eye[0], y - eye[1], z - eye[2]) / focal,
+        units: unitsPerMetre(d),
+        shown,
+        colourOf: (p) => (cursor ? cursor.personColor(p) : [0.8, 0.8, 0.8]),
+      },
     };
-    const out = this.lastKnownTris;
-    out.reset();
-    const ft = this.figureTris;
-    if (ft && ft.count > 0) out.appendRaw(ft.data, ft.count);
-    const base = out.count;
-    this.lastKnownAt = { m, view, base };
-    if (this.lastKnown.build(d, m, view, out) > 0) this.figureTris = { data: out.data, count: out.count };
-    else out.count = base;
   }
 
   /**
@@ -3507,9 +3546,10 @@ export class Engine {
     const at = this.effectsAt;
     const wa = this.weaponsAt;
     const lk = this.lastKnownAt;
+    const wo = this.workedOutAt;
     const d = this.dataset;
-    const cams = (at || wa || lk) && d ? (renderer.memberCameras?.() ?? []) : [];
-    if ((!at && !wa && !lk) || !d || !cams.length) {
+    const cams = (at || wa || lk || wo) && d ? (renderer.memberCameras?.() ?? []) : [];
+    if ((!at && !wa && !lk && !wo) || !d || !cams.length) {
       this.memberTriBufs.clear();
       return null;
     }
@@ -3517,7 +3557,7 @@ export class Engine {
     for (const m of this.memberFigures ?? []) if (m.drawnScale) scales.set(m.id, m.drawnScale);
     const fires = at?.fires ? firesSoon(d) : null;
     // The weapons come first in the host's triangles, the fires and marks after them: what is before both is kept.
-    const base = Math.min(wa ? wa.base : Infinity, at ? at.base : Infinity, lk ? lk.base : Infinity);
+    const base = Math.min(wa ? wa.base : Infinity, at ? at.base : Infinity, lk ? lk.base : Infinity, wo ? wo.base : Infinity);
     const host = this.figureTris;
     const mv = this.markView;
     const keepEye = mv.eye, keepPs = mv.pixelSize, keepSight = mv.inSight;
@@ -3543,6 +3583,7 @@ export class Engine {
           }
         }
         if (lk) this.memberLastKnown.build(d, lk.m, { ...lk.view, pixelSize }, out);
+        if (wo) this.memberWorkedOut.build(d, wo.m, { ...wo.view, pixelSize }, out);
       }, this.memberTriBufs);
     } finally {
       this.poseScales = null;
@@ -4628,6 +4669,7 @@ export class Engine {
         this.effectsAt = null;
         this.weaponsAt = null;
         this.lastKnownAt = null;
+        this.workedOutAt = null;
         this.ownTrails.release();
         this.dropBuf = new Float32Array(0);
         this.together = null;
@@ -5818,6 +5860,7 @@ export class Engine {
       this.effectsAt = null;
       this.weaponsAt = null;
       this.lastKnownAt = null;
+      this.workedOutAt = null;
     }
     if (gpuStore && !compositeOnly) {
       this.figureTris = null;
@@ -6195,9 +6238,10 @@ export class Engine {
       sceneTris = this.figureTris.data;
       sceneTriVertCount = this.figureTris.count;
     }
-    // Where the units out of sight were last seen ("Last known"), after everything else on the triangles.
-    if (!compositeOnly && !raceBuilt && s.mode === 'team' && this.dataset && s.team.figures && !s.team.showRawSamples && s.team.fogMode === 'lastKnown') {
-      this.drawLastKnown(s, this.dataset);
+    // Where the units out of sight were last seen ("Last known") and which places are no recorded ones, after everything else on the triangles.
+    if (!compositeOnly && !raceBuilt && s.mode === 'team' && this.dataset && s.team.figures && !s.team.showRawSamples && (s.team.fogMode === 'lastKnown' || workedOutRows(this.dataset))) {
+      if (s.team.fogMode === 'lastKnown') this.drawLastKnown(s, this.dataset);
+      if (workedOutRows(this.dataset)) this.drawWorkedOut(s, this.dataset);
       if (this.figureTris && this.figureTris.count > 0) {
         sceneTris = this.figureTris.data;
         sceneTriVertCount = this.figureTris.count;

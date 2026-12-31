@@ -41,6 +41,7 @@ import { useShell } from '../shell/shellStore';
 import { headValues } from './rightNow';
 import { meGame, meIn, useMe } from '../../state/meStore';
 import { cell } from '../../data/packed';
+import { workedOutAt, workedOutRows } from '../../data/workedOut';
 
 /**
  * The selected unit's live data, top left of the view: the fields the viewer
@@ -204,8 +205,12 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
               : tr
                 ? ((sign) => (sign ? t(`docks.stance.${sign}`) : guessed ? t('docks.stance.assumed') : ''))(postureSign(postures, at))
                 : t(now < unit.spans[0][0] ? 'replay.card.notYet' : 'replay.card.gone');
-      if (status.current.textContent !== s) status.current.textContent = s;
-      status.current.classList.toggle('uc-guess', guessed && s === t('docks.stance.assumed'));
+      // A place the replay does not hold is said to be one before anything else of it.
+      const rows = tr ? workedOutRows(dataset) : null;
+      const about = !!rows && workedOutAt(dataset, rows, tr!.person, now);
+      const words = about ? [t('replay.workedOut.card'), s].filter(Boolean).join(' · ') : s;
+      if (status.current.textContent !== words) status.current.textContent = words;
+      status.current.classList.toggle('uc-guess', about || (guessed && s === t('docks.stance.assumed')));
     }
     if (burning.current) {
       // Its fires and floods now, each on its part: never counted as hits (`data/fires.ts`).

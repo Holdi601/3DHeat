@@ -30,6 +30,7 @@ import { nativeLabels } from '../../render/native/labels/layer';
 import { warmReplay } from './prefetch';
 import { inPicture, type Written } from './abilityDraw';
 import { labelRoom, TIER } from './labelRoom';
+import { workedOutAt, workedOutRows } from '../../data/workedOut';
 import { namedByCaster } from '../insights/cinemaStore';
 
 /** An event's box on screen per letter, around its words and high, CSS pixels at label size 1 (`.replay-event` 11 px). */
@@ -552,6 +553,8 @@ export function ReplayOverlay() {
       warmed.current = dataset;
       nativeLabels.warm('replay-label', labelChars(ui.units));
     }
+    // Whose place is worked out, not recorded, has the sign for "about" before its name (`data/workedOut.ts`).
+    const guessRows = workedOutRows(dataset);
     const makeWords = (tr: (typeof live)[number], unit: Unit, base: LabelRule, withSigns: boolean): LabelText => {
       const ctx = ctxOf(unit, tr.person, tr);
       const head: string[] = [];
@@ -572,7 +575,7 @@ export function ReplayOverlay() {
       // A squadron: how many planes it has now (`data/squadrons.ts`).
       const planes = planesAt(dataset, tr.person, now);
       if (planes !== null) head.push(t('replay.planes', { n: planes }));
-      const lines = [head.join(' · ')];
+      const lines = [(guessRows && workedOutAt(dataset, guessRows, tr.person, now) ? '≈ ' : '') + head.join(' · ')];
       if (nums.length) lines.push(nums.join(' · '));
       if (signs) lines.push(signs);
       // Sized from the text rather than measured: a layout read per label per frame costs more than it buys.

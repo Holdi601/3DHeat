@@ -79,6 +79,7 @@ import { figureSkinBytes } from './render/figureSkins';
 import { figureShapeBytes } from './figures/meshBudget';
 import { poseStore } from './figures/poseStore';
 import { AutoLevelChip, useAutoLevel } from './ui/panels/autoLevel';
+import { WorkedOutNote } from './ui/replay/WorkedOutNote';
 import { UnitModelsFailed } from './ui/panels/UnitModels';
 import { LiveCard } from './ui/live/LiveCard';
 import { setLiveEngine } from './live/live';
@@ -826,6 +827,7 @@ export function App() {
               {!docks && <EffectScopeNote />}
               <HandoverNote />
               <NotDrawnNote />
+              <WorkedOutNote />
               <CasterCinema />
               <FindingOverlay />
               <ReplayExtras />

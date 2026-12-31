@@ -47,6 +47,27 @@ export interface LastKnownMark {
   since: number;
 }
 
+/** A flat ring round a place: dashed, every other piece of it, the mark of a place and not a unit. `w` its line's width. */
+export function dashedRing(out: VertexBuffer, x: number, y: number, z: number, r: number, w: number, col: readonly number[], alpha: number): void {
+  const [cr, cg, cb] = col;
+  for (let i = 0; i < SEGMENTS; i += 2) {
+    const a0 = (i / SEGMENTS) * Math.PI * 2;
+    const a1 = ((i + 1) / SEGMENTS) * Math.PI * 2;
+    const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+    const ri = r - w / 2, ro = r + w / 2;
+    const p0x = x + c0 * ri, p0z = z + s0 * ri;
+    const p1x = x + c0 * ro, p1z = z + s0 * ro;
+    const p2x = x + c1 * ro, p2z = z + s1 * ro;
+    const p3x = x + c1 * ri, p3z = z + s1 * ri;
+    out.vertex(p0x, y, p0z, cr, cg, cb, alpha);
+    out.vertex(p1x, y, p1z, cr, cg, cb, alpha);
+    out.vertex(p2x, y, p2z, cr, cg, cb, alpha);
+    out.vertex(p0x, y, p0z, cr, cg, cb, alpha);
+    out.vertex(p2x, y, p2z, cr, cg, cb, alpha);
+    out.vertex(p3x, y, p3z, cr, cg, cb, alpha);
+  }
+}
+
 export class LastKnownLayer {
   private readonly s = emptySample();
   /** The marks drawn last build (the person, where, seconds since seen). */
@@ -99,23 +120,7 @@ export class LastKnownLayer {
     const r = Math.max((metres / 2) * v.units, (LAST_KNOWN_PX / 2) * ps);
     const w = Math.max(r * 0.12, ps * 1.2);
     const [cr, cg, cb] = col;
-    // Dashed: every other piece of the ring, the mark of a place, not a unit.
-    for (let i = 0; i < SEGMENTS; i += 2) {
-      const a0 = (i / SEGMENTS) * Math.PI * 2;
-      const a1 = ((i + 1) / SEGMENTS) * Math.PI * 2;
-      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
-      const ri = r - w / 2, ro = r + w / 2;
-      const p0x = x + c0 * ri, p0z = z + s0 * ri;
-      const p1x = x + c0 * ro, p1z = z + s0 * ro;
-      const p2x = x + c1 * ro, p2z = z + s1 * ro;
-      const p3x = x + c1 * ri, p3z = z + s1 * ri;
-      out.vertex(p0x, y, p0z, cr, cg, cb, alpha);
-      out.vertex(p1x, y, p1z, cr, cg, cb, alpha);
-      out.vertex(p2x, y, p2z, cr, cg, cb, alpha);
-      out.vertex(p0x, y, p0z, cr, cg, cb, alpha);
-      out.vertex(p2x, y, p2z, cr, cg, cb, alpha);
-      out.vertex(p3x, y, p3z, cr, cg, cb, alpha);
-    }
+    dashedRing(out, x, y, z, r, w, col, alpha);
     if (!Number.isFinite(h[0])) return;
     // The arrow: from the ring out the way it was heading.
     const [fx, fz] = h;

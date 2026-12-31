@@ -1,0 +1,21 @@
+/* What the dashed rings mean, at the view's lower left: above the keys' hint, clear of the heat's scale on the right. */
+.worked-out-note {
+  position: absolute;
+  z-index: var(--z-hud-furniture);
+  left: 12px;
+  bottom: 60px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(520px, calc(100% - 330px));
+  padding: 4px 6px 4px 10px;
+  font-size: 12px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.worked-out-note svg,
+.worked-out-note button {
+  flex: none;
+}
