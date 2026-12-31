@@ -38,6 +38,7 @@ function edgeWorker(): Worker | null {
       const w = waiting.get(e.data.id);
       waiting.delete(e.data.id);
       w?.done(e.data.edges);
+      letGo();
     };
     worker.onerror = () => {
       for (const w of waiting.values()) w.fail();
@@ -73,12 +74,36 @@ export function groundEdgesInRange(indices: Uint32Array, lo: number, hi: number)
   if (!w) return Promise.resolve(buildEdgeList(trianglesInRange(indices, lo, hi)));
   const id = nextId++;
   const send = keptGround?.indices !== indices;
-  if (send) keptGround = { indices, key: id };
+  if (send) {
+    keptGround = { indices, key: id };
+    // The worker's copy is this one now.
+    goes = false;
+  }
   const key = keptGround!.key;
   return new Promise((done, fail) => {
     waiting.set(id, { done: done as (e: Edges) => void, fail: () => fail(new Error('edge worker failed')) });
     w.postMessage(send ? { id, indices, key, lo, hi } : { id, key, lo, hi });
   });
+}
+
+/**
+ * The level drawn has this ground now (null for none): another level's is let go here, and with it the worker, whose
+ * copy of it nothing else would free: at once, or when the edges still asked for are there.
+ */
+export function keepGroundOf(indices: Uint32Array | null): void {
+  if (!keptGround || keptGround.indices === indices) return;
+  keptGround = null;
+  goes = true;
+  letGo();
+}
+
+/** The worker holds a ground nothing draws any more. */
+let goes = false;
+function letGo(): void {
+  if (!goes || waiting.size) return;
+  goes = false;
+  worker?.terminate();
+  worker = undefined;
 }
 
 /** Placed shapes' edges (`plantEdges.ts`), one list a shape, built in the worker. */

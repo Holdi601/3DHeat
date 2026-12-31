@@ -1,5 +1,6 @@
 import { advanceSpin } from './spinClock';
 import { groundEdgeLength, groundWireFadeOf } from './groundWire';
+import { keepGroundOf } from './groundEdges';
 import { hiddenUnitPersons } from '../data/unitGroups';
 import { noteLeftOut } from '../data/notDrawn';
 import { noteFrame } from '../ui/motion';
@@ -4716,6 +4717,7 @@ export class Engine {
       }
       this.level = drawnLevel;
       this.inspector.setLevel(drawnLevel);
+      keepGroundOf(drawnLevel?.kind === 'model' ? drawnLevel.indices : null);
       // Its climate picks the models' looks (a winter map: winter camouflage, `figures/looks.ts`): what its file
       // says, its game's own list for it (a model pack's `levelEnv`), else its name.
       setSceneLevel(s.level?.name, s.level?.kind === 'model' ? s.level.env : undefined);
