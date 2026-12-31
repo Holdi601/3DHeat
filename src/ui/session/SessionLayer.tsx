@@ -315,9 +315,14 @@ function LookCard({ r, engine }: { r: LookRequest; engine: Engine }) {
 const nameOf = (id: number) => useSessionStore.getState().members.find((m) => m.id === id)?.name ?? '?';
 const isHost = (id: number) => useSessionStore.getState().members.find((m) => m.id === id)?.role === 'host';
 
+/** More parts than this are not listed: joining takes them all, and nobody reads such a line. */
+const LIST_MOST = 5;
+const wordsOf = (keys: string[]) => [...new Set(keys.map((k) => SLICE_WORDS[k] ?? 'other'))];
+
 /** What changed, in words: "the heat settings and the filters". */
-function whatChanged(keys: string[]): string {
-  const words = [...new Set(keys.map((k) => SLICE_WORDS[k] ?? 'other'))];
+export function whatChanged(keys: string[]): string {
+  const words = wordsOf(keys);
+  if (words.length > LIST_MOST) return t('session.sync.what.many');
   return list(words.map((w) => t(`session.sync.what.${w}`)));
 }
 
@@ -414,7 +419,7 @@ function SyncAppliedNote() {
   if (!a || Date.now() - a.at > 6000) return null;
   return (
     <div className="session-look session-sync-note" role="status">
-      <div>{t('session.sync.changed', { name: nameOf(a.from), what: whatChanged(a.keys) })}</div>
+      <div>{wordsOf(a.keys).length > LIST_MOST ? t('session.sync.changedAll', { name: nameOf(a.from) }) : t('session.sync.changed', { name: nameOf(a.from), what: whatChanged(a.keys) })}</div>
       {back && (
         <div className="session-actions">
           <button type="button" className="small" onClick={() => session.syncBack()}>

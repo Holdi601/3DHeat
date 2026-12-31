@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readMission, missionToPlan } from './missions';
 import { fogMiz } from './fixtures/fogMission';
 import { debriefReplay, REPLAY_START } from './fixtures/debriefReplay';
-import { compareDebrief, defaultOffset, replayUnits, sideWord, suggestMatches } from './debrief';
+import { compareDebrief, defaultOffset, playedAs, replayUnits, sideWord, suggestMatches } from './debrief';
 import { readDebrief } from './debriefModel';
 import { acmiKills } from './acmiKills';
 import { DatasetBuilder } from '../data/builder';
@@ -38,6 +38,24 @@ describe('the replay laid over the plan', () => {
     const hand = suggestMatches(plan, units, offset, { replay: 'x', offset, units: { [fig('Viper 1-1')]: units[1].key }, how: { [fig('Viper 1-1')]: 'hand' } });
     expect(hand.units[fig('Viper 1-1')]).toBe(units[1].key);
     expect(hand.units[fig('Viper 1-2')]).not.toBe(units[1].key);
+  });
+
+  it('by name whichever side the game gave them, and the other side is then the other plan team', async () => {
+    const { plan, units, offset, fig } = await setup();
+    // Planned as blue, played as red: only the lead has the name of its pilot, the others none that is known.
+    const other = (team: string) => (sideWord(team) === 'blue' ? 'red' : sideWord(team) === 'red' ? 'blue' : team);
+    const swapped = units.map((u) => ({ ...u, team: other(u.team), group: '' }));
+    const nameless: Plan = { ...plan, mission: undefined, figures: plan.figures.filter((f) => f.label !== 'Reserve 1').map((f) => ({ ...f, label: f.label === 'Viper 1-1' ? f.label : '' })) };
+    const m = suggestMatches(nameless, swapped, offset);
+    expect(m.units[fig('Viper 1-1')]).toBe(units[0].key);
+    expect(m.units[fig('Viper 1-2')]).toBe(units[1].key);
+    expect(m.units[fig('Red CAP 1')]).toBe(units[2].key);
+    // Who is the enemy follows too: planned as red, the two who played as blue.
+    const lead = plan.figures.find((f) => f.id === fig('Viper 1-1'))!;
+    const as = playedAs(nameless, swapped, [[lead, swapped[0]]]);
+    expect(as.get(lead.team)).toBe('red');
+    // Sides called something the plan does not know: nobody is ruled out by it.
+    expect(playedAs(nameless, units.map((u) => ({ ...u, team: `side ${u.team}` })), []).get(lead.team)).toBe('');
   });
 
   it('by group and place where the names differ', async () => {

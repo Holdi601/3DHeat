@@ -269,7 +269,10 @@ export function suggestMatches(plan: Plan, units: ReplayUnit[], offset: number, 
         out.how[fid] = 'hand';
         if (key) taken.add(key);
       }
-  const teamOf = new Map(plan.teams.map((t) => [t.id, teamSideWord(plan, t.id)]));
+  // Names first, whichever side the game gave them this time: they say which replay side each plan team is.
+  const named = new Map<string, ReplayUnit>();
+  for (const u of units) for (const n of [norm(u.pilot), norm(u.key)]) if (n && !named.has(n)) named.set(n, u);
+  const teamOf = playedAs(plan, units, figs.map((f) => [f, (out.units[f.id] && units.find((u) => u.key === out.units[f.id])) || named.get(norm(f.label))]));
   const groupOf = new Map<string, { name: string; index: number }>();
   for (const g of plan.mission?.groups ?? []) g.units.forEach((u, i) => groupOf.set(u.figure, { name: g.name, index: i }));
   // Units of a group in the replay, in the order they appear (lead first in DCS).
@@ -291,11 +294,12 @@ export function suggestMatches(plan: Plan, units: ReplayUnit[], offset: number, 
     const start = posesAt(plan, 0, 0).get(f.id);
     for (const u of units) {
       const sameSide = !u.team || !side || sideWord(u.team) === side;
-      if (!sameSide) continue;
+      const same = !!label && (norm(u.pilot) === label || norm(u.key) === label);
+      if (!sameSide && !same) continue;
       let score = 0;
       let how: MatchHow = 'place';
-      if (label && (norm(u.pilot) === label || norm(u.key) === label)) {
-        score = 100;
+      if (same) {
+        score = sameSide ? 100 : 95;
         how = 'unit';
       } else if (g && u.group && norm(u.group) === norm(g.name)) {
         const list = byGroup.get(norm(u.group)) ?? [];
@@ -560,7 +564,7 @@ export function compareDebrief(plan: Plan, units: ReplayUnit[], deb: PlanDebrief
   const realAt = (u: ReplayUnit, t: number) => unitAt(u, t + off);
   const arr = arrivals(plan);
   const timings = planTimings(plan);
-  const teamSide = new Map(plan.teams.map((t) => [t.id, teamSideWord(plan, t.id)]));
+  const teamSide = playedAs(plan, units, figs.map((f) => [f, matched.get(f.id)]));
   const expected = plan.areas.filter((a) => a.expected);
   const inExpectedOf = (team: string, p: { x: number; z: number }) => expected.some((a) => a.team === team && dist2(a.centre, p) <= a.radius);
 
@@ -939,6 +943,34 @@ function taskWindow(plan: Plan, task: PlanTask, planEnd: number, arr: ReturnType
 export function defaultOffset(d: Dataset, session: number): number {
   const s = replaySessions(d).find((x) => x.index === session);
   return s ? s.start : d.timeRange[0];
+}
+
+/**
+ * The replay's side word for each plan team ('' when nothing says it). Games hand out sides anew each match, so a team
+ * planned as blue may have played as red: the units known to be the same (`same`: a figure and its unit) decide, two
+ * sides out of two settle each other, and only without them the names of the teams do.
+ */
+export function playedAs(plan: Plan, units: readonly ReplayUnit[], same: readonly (readonly [PlanFigure, ReplayUnit | null | undefined])[]): Map<string, string> {
+  const sides = [...new Set(units.map((u) => sideWord(u.team)).filter(Boolean))];
+  const votes = new Map<string, Map<string, number>>();
+  for (const [f, u] of same) {
+    const mine = teamSideWord(plan, f.team);
+    if (!mine || !u?.team) continue;
+    const v = votes.get(mine) ?? votes.set(mine, new Map()).get(mine)!;
+    v.set(sideWord(u.team), (v.get(sideWord(u.team)) ?? 0) + 1);
+  }
+  const planned = [...new Set(same.map(([f]) => teamSideWord(plan, f.team)).filter(Boolean))];
+  const as = new Map<string, string>();
+  for (const [mine, v] of votes) as.set(mine, [...v].sort((a, b) => b[1] - a[1] || Number(b[0] === mine) - Number(a[0] === mine))[0][0]);
+  // One of two sides known: the other plan team is the other side.
+  if (as.size === 1 && planned.length === 2 && sides.length === 2) {
+    const [[mine, played]] = as;
+    as.set(planned.find((p) => p !== mine)!, sides.find((s) => s !== played)!);
+  }
+  return new Map(plan.teams.map((t) => {
+    const mine = teamSideWord(plan, t.id);
+    return [t.id, as.get(mine) ?? (sides.includes(mine) ? mine : '')];
+  }));
 }
 
 /** The side word ("blue", "red", ...) of a team, a squad's its team's: by its name, else its id. */

@@ -360,6 +360,8 @@ function MemberAsk() {
   const notSharing = useRoom((s) => s.doc.notSharing);
   const stopped = useMemberRoom((s) => s.stopped);
   const [seen, setSeen] = useState('');
+  // While the line is down there is nowhere to download from.
+  const away = useSessionStore((s) => s.state !== 'joined');
   const missing = needs.filter((n) => status[n.id] === 'missing' && !notSharing?.includes(n.id));
   const withheld = needs.filter((n) => status[n.id] === 'missing' && notSharing?.includes(n.id));
   if (progress) {
@@ -393,7 +395,7 @@ function MemberAsk() {
         </ul>
         <p className="session-hint">{t('session.room.memberQuestion', { size: sizeText(total) })}</p>
         <div className="session-actions">
-          <button type="button" className="primary" onClick={() => void acceptMemberAsk()} data-testid="room-member-yes">
+          <button type="button" className="primary" disabled={away} onClick={() => void acceptMemberAsk()} data-testid="room-member-yes">
             {t('session.room.yes')}
           </button>
           <button type="button" onClick={declineMemberAsk} data-testid="room-member-no">
@@ -419,7 +421,7 @@ function MemberAsk() {
   if (withheld.length && no !== seen && !stopped) {
     return (
       <div className="session-room-card info" role="status" data-testid="room-member-not-sharing">
-        {t('session.room.notSharing', { list: withheld.map(needLabel).join(', ') })}
+        {t(withheld.some((n) => n.kind === 'data' || n.kind === 'laps') ? 'session.room.notSharingData' : 'session.room.notSharing', { list: withheld.map(needLabel).join(', ') })}
         <button type="button" className="ghost small" onClick={() => setSeen(no)}>
           {t('shell.close')}
         </button>
@@ -507,7 +509,7 @@ function ConnectionNote() {
   return (
     <div className="session-room-card info" role="alert" data-testid="conn-over">
       <strong>{t(`session.error.${why}`)}</strong>
-      {(was || JOIN_TODO.has(why)) && <p>{t(was ? 'session.over.yours' : `session.todo.${why}`)}</p>}
+      {(was || JOIN_TODO.has(why)) && <p>{t(was && why !== 'hostGone' ? 'session.over.yours' : `session.todo.${why}`)}</p>}
       <div className="session-actions">
         <button type="button" className="primary" onClick={() => useOver.setState({ why: null })}>
           {t('shell.confirm.ok')}

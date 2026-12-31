@@ -94,7 +94,7 @@ async function share(host, member, ms = 180_000) {
       const r = window.__heat3dSession.room;
       const s = r.useMemberRoom.getState();
       const needs = r.useRoom.getState().doc.needs;
-      return needs.length > 0 && !s.ask.length && !s.progress && needs.every((n) => s.status[n.id] && s.status[n.id] !== 'missing');
+      return needs.length > 0 && !s.ask.length && !s.progress && needs.every((n) => s.status[n.id] === 'have');
     });
     if (has) return true;
   }
@@ -196,6 +196,8 @@ async function planned(files) {
         }
         return ids;
       }, list);
+    for (const v of [host, anna]) await use(v, ['state/raceStore.ts'], (m) => m.useRaceStore.getState().setTab('tactics'));
+    await wait(1500);
     // Both at once, as people do.
     await Promise.all([place(host, units.slice(0, 2)), place(anna, units.slice(2))]);
     await sameBoard('planned by both at once: one plan', host, anna);
@@ -269,6 +271,7 @@ async function people(files) {
       await use(v, ['state/store.ts'], (_, m) => {
         const s = window.__3dheat.useStore.getState();
         s.setPlaying(false);
+        s.patchTimeline({ mode: 'play' });
         document.body.classList.add('bare');
         const e = window.__3dheat_engine;
         const [dx, dy, dz] = [2.2 * m.upm, 1.3 * m.upm, 2.2 * m.upm];

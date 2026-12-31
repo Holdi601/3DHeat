@@ -20,7 +20,7 @@ export interface UrlIntent {
 }
 
 /** The join errors with something the person can do about them: said under the error (`session.todo.`). */
-export const JOIN_TODO: ReadonlySet<string> = new Set(['inviteGone', 'badPassword', 'unreachable', 'protocol', 'full', 'dropped', 'refused']);
+export const JOIN_TODO: ReadonlySet<string> = new Set(['inviteGone', 'hostGone', 'badPassword', 'unreachable', 'protocol', 'full', 'dropped', 'refused']);
 
 let intent: UrlIntent | null = null;
 

@@ -200,6 +200,25 @@ describe('the room after a no or a withdrawal', () => {
     expect(useRoom.getState().doc.notSharing).toEqual([mp]);
   });
 
+  it('a no to what the host loaded itself is told too: without it the view stays empty (seen 2026-12-31)', async () => {
+    const { useRaceStore } = await import('../../state/raceStore');
+    const { LAPS_NEED } = await import('../../session/room');
+    const lap = (id: string) => ({ id, game: 'forza', track: 'Ring', count: 2, seconds: 60, car: { name: 'Car' }, channels: { x: new Float32Array(2), z: new Float32Array(2) } }) as never;
+    useRaceStore.setState({ laps: [lap('a')] });
+    publishRoom();
+    lacks([LAPS_NEED]);
+    updateHostAsk();
+    declineHostAsk();
+    expect(useRoom.getState().doc.notSharing).toContain(LAPS_NEED);
+    // Another lap loaded: the host is asked again, and nobody is told no meanwhile.
+    useRaceStore.setState({ laps: [lap('a'), lap('b')] });
+    publishRoom();
+    updateHostAsk();
+    expect(useHostAsk.getState().ask?.needs.map((n) => n.id)).toEqual([LAPS_NEED]);
+    expect(useRoom.getState().doc.notSharing ?? []).not.toContain(LAPS_NEED);
+    useRaceStore.setState({ laps: [] });
+  });
+
   it('withdrawn: offers go at once, members are told, the host is left alone until it shares again', async () => {
     await shareEntries([LEVEL, PACK], { assetsAgreed: [LEVEL.path, PACK.path] });
     expect(useRoom.getState().doc.offers.map((o) => o.need)).toEqual([lv, mp]);

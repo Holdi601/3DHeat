@@ -56,6 +56,22 @@ describe('what is said when it does not work', () => {
     c.opts = { name: 'Bea', password: 'nope' };
     c.receive(denied());
     expect(useSessionStore.getState().error).toBe('badPassword');
+    // The host's own page after its server was started again: nobody asked it for a password either.
+    c.opts = { name: 'Host', hostToken: 'ab' };
+    c.receive(denied());
+    expect(useSessionStore.getState().error).toBe('hostGone');
+    expect(JOIN_TODO.has('hostGone')).toBe(true);
+  });
+  it('a level that gave way to another is not called a failure (leaving a friend while the map loads)', async () => {
+    const { failedText } = await import('../panels/autoLevel');
+    const { LoadCancelled } = await import('../../data/modelLoader');
+    expect(failedText('x', new LoadCancelled('Cancelled.'))).toBeNull();
+    expect(failedText('x', new Error('HTTP 500'))).toContain('HTTP 500');
+  });
+  it('taking the whole view is one line, not a list of seventeen parts', async () => {
+    const { whatChanged } = await import('./SessionLayer');
+    expect(whatChanged(['heat', 'filters'])).toBe(`${t('session.sync.what.heat')} and ${t('session.sync.what.filters')}`);
+    expect(whatChanged(['tab', 'mode', 'heat', 'figures', 'lines', 'filters', 'playback'])).toBe(t('session.sync.what.many'));
   });
   it('a host who stays away is said to have closed 3DHeat, not to be restarting for ever', () => {
     expect(reconnectHint('reconnecting', 'viewer', 2)).toBe(t('session.reconnect.member'));

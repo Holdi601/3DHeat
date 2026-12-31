@@ -237,7 +237,7 @@ The team can add, change and remove expected contact in the panel; it is saved w
 
 After the round, load its replay (the **Debrief** panel in the **Plan** part of the sidebar has a button for it), then **Compare with the replay**. A mission under fog of war is compared in the after-action view: both sides are shown, so the host (or the mission's opener) shows everything first.
 
-Which replay unit is which plan unit is found by the mission's unit names, then the group with the unit's place in it, then player names, then the same kind of unit nearest to where it started. **Which unit is which** lists every match and how it was found; pick another unit where it is wrong. The plan's 0:00 is at the round's start; change it if the plan began later.
+Which replay unit is which plan unit is found by the mission's unit names, then the group with the unit's place in it, then player names, then the same kind of unit nearest to where it started. A name counts whichever side the unit played on: games give out sides anew each match, so a team planned as blue may have played as red, and the names found tell which side was which. **Which unit is which** lists every match and how it was found; pick another unit where it is wrong. The plan's 0:00 is at the round's start; change it if the plan began later.
 
 On the board each unit's real track is drawn next to the plan: the stretches off the planned route orange, a line from where the plan has the unit to where it really is, a red cross where it was lost. The plan's figures are drawn faintly; the solid ones are the real units. The board's time bar plays plan and replay together, and on past the plan's end while the round went on.
 

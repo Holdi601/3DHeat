@@ -352,10 +352,12 @@ export function layerOrder(plan: Plan, id: string): number {
 }
 
 let counter = 0;
-/** An id unique within a session: time plus a counter. */
+/** This viewer's own part of its ids: two people planning at the same moment never make the same one. */
+const own = Math.random().toString(36).slice(2, 7).padEnd(5, '0');
+/** An id unique among everyone in a session: time, a counter, and this viewer's own part. */
 export function newId(prefix: string): string {
   counter = (counter + 1) % 1e6;
-  return `${prefix}${Date.now().toString(36)}${counter.toString(36)}`;
+  return `${prefix}${Date.now().toString(36)}${counter.toString(36)}${own}`;
 }
 
 /** Where a figure stands at the start of `step`: its key there, or the last before it. */

@@ -88,6 +88,9 @@ export interface LoadedModel {
   plantTileRects?: Float32Array | null;
 }
 
+/** Another level is loaded instead, or the user pressed Cancel: no fault, nothing to report. */
+export class LoadCancelled extends Error {}
+
 /**
  * Main-thread client for the model worker.
  *
@@ -203,7 +206,7 @@ export class ModelLoader {
 
   cancel(): void {
     if (this.active) {
-      this.active.reject(new Error(say(message('data.modelLoader.cancelled'))));
+      this.active.reject(new LoadCancelled(say(message('data.modelLoader.cancelled'))));
       this.active = null;
     }
     this.worker?.terminate();

@@ -110,6 +110,17 @@ const shot = async (v, name) => {
   await wait(700);
   if (SHOTS) await v.page.screenshot({ path: join(SHOTS, `${name}.png`), timeout: 30_000 }).catch((e) => console.log(`(no picture ${name}: ${e.message.split('\n')[0]})`));
 };
+/** What in the panel is wider than the panel (a bar to scroll sideways): '' when nothing is. */
+const tooWide = (v) =>
+  S(v, () => {
+    for (const b of document.querySelectorAll('.session-panel, .session-panel *')) {
+      if (b.scrollWidth <= b.clientWidth + 1 || !/auto|scroll/.test(getComputedStyle(b).overflowX)) continue;
+      const right = b.getBoundingClientRect().left + b.clientLeft + b.clientWidth;
+      const out = [...b.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > right + 1).map((e) => `${e.tagName.toLowerCase()}.${e.className} ${Math.round(e.getBoundingClientRect().right - right)} px`);
+      return `${b.className}: ${out.slice(0, 6).join(', ')}`;
+    }
+    return '';
+  });
 const joined = (v, ms) => until(v, () => window.__heat3dSession.store.getState().state === 'joined', null, ms);
 
 const servers = [];
@@ -134,7 +145,7 @@ async function person(label, url) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
   await page.goto(url, { waitUntil: 'commit', timeout: 120_000 });
-  await page.waitForFunction(() => !!window.__heat3dSession?.room && !!window.__3dheat_engine, null, { timeout: 180_000 });
+  await page.waitForFunction(() => !!window.__heat3dSession?.room && !!document.querySelector('.stage canvas'), null, { timeout: 180_000 });
   await wait(1500);
   return { label, page, ctx };
 }
@@ -162,7 +173,7 @@ async function inBrowsers() {
   check('the host is in', await joined(host));
   await shot(host, '01-host-first-page');
   await dropInApp(host.page, [map, match]);
-  check('the host has the match and the map', await until(host, () => { const x = window.__3dheat_engine; return !!x && document.querySelectorAll('.stage canvas').length > 0; }));
+  check('the host has the match and the map', await until(host, () => window.__heat3dSession.room.useRoom.getState().doc.needs.length > 0));
   await wait(4000);
   await shot(host, '02-host-with-a-match');
   const link = await inviteLink(host);
@@ -222,7 +233,12 @@ async function inBrowsers() {
   check('the host runs again: the friend is back in by itself', (await joined(bea, 40_000)) && !(await seen(bea, 'conn-lost', 500)), JSON.stringify(await st(bea)));
 
   // ---------------------------------------------- the host ends the session
-  await joined(host, 40_000);
+  // A server started again prints a new host address: the page of the one before says so, and calls nothing a password.
+  check('the host’s old page says what to do', await until(host, () => window.__heat3dSession.store.getState().error === 'hostGone', null, 40_000), JSON.stringify(await st(host)));
+  await shot(host, '31b-host-old-page');
+  await host.page.goto('about:blank');
+  await host.page.goto(s.out.match(/https?:\/\/\S+#host=[0-9a-f]+/)[0].replace(/\/\/[^/]+\//, `//127.0.0.1:${port}/`), { waitUntil: 'commit' });
+  await until(host, () => !!window.__heat3dSession?.room && window.__heat3dSession.store.getState().state === 'joined', null, 60_000);
   await S(host, () => window.__heat3dSession.store.getState().setPanel(true));
   await wait(500);
   await press(host, 'session-end');
@@ -246,6 +262,7 @@ async function inApps() {
   await wait(4000);
   await S(host, () => window.__heat3dSession.store.getState().setPanel(true));
   await shot(host, '40-app-host-panel');
+  check('nothing in the panel is wider than it', !(await tooWide(host)), await tooWide(host));
   const link = await inviteLink(host);
   await shot(host, '41-app-host-link');
   check('the link names an address others reach, not this window', /^https:\/\/\d/.test(link) && !/127\.0\.0\.1|localhost/.test(link), link);

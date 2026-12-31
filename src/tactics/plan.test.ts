@@ -1,9 +1,23 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { along, keyAt, playbackAt, posesAt, readPlan, throwArc } from './plan';
 import { usePlanStore } from '../state/planStore';
 import { BoardScene } from './scene';
 
 const at = (x: number, z: number) => ({ x, y: 0, z });
+
+describe('ids', () => {
+  // 2026-12-31, a real match planned by two at once: a unit each in the same millisecond had one id, and one was gone.
+  it('two people adding something in the same millisecond never make the same id', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+    vi.resetModules();
+    const a = await import('./plan');
+    vi.resetModules();
+    const b = await import('./plan');
+    const ids = [a, b].flatMap((m) => Array.from({ length: 50 }, () => m.newId('f')));
+    vi.useRealTimers();
+    expect(new Set(ids).size).toBe(100);
+  });
+});
 
 describe('plan geometry', () => {
   it('walks along a polyline by share of its length', () => {

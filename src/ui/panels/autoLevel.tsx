@@ -28,7 +28,7 @@ import { fetchCatalogIndex, levelForMap, onlyLevelOf, type CatalogItem } from '.
 import { frostbiteLevelsFor } from '../../data/frostbiteLevel';
 import { listLevels } from '../../data/levelLibrary';
 import { bestR6Level } from '../../data/r6Level';
-import { modelLoader } from '../../data/modelLoader';
+import { LoadCancelled, modelLoader } from '../../data/modelLoader';
 import { IMPORT_DEFAULT_LOD, LOD_TARGETS } from '../../data/simplify';
 import { int, t, useLang } from '../../i18n';
 import { loadMoveMapOf } from '../../tactics/movemap/store';
@@ -131,6 +131,9 @@ export function levelFailure(e: unknown): string {
   return text || t('app.autoLevel.unknown');
 }
 
+/** What is said about a level that did not load; nothing when another took its place (a friend's session left while it loaded). */
+export const failedText = (name: string, e: unknown): string | null => (e instanceof LoadCancelled ? null : t('app.autoLevel.failed', { name, reason: levelFailure(e) }));
+
 /**
  * A level file picked together with the data (a `.glb` beside the matches):
  * loaded as the level, in place of one found by itself. While it loads the
@@ -148,7 +151,7 @@ export async function loadPickedLevel(file: File): Promise<void> {
     useStore.getState().setLevel(lv);
     useAutoLevel.setState({ status: 'loaded', level: lv.name, label, picked: true });
   } catch (e) {
-    useAutoLevel.setState({ status: 'idle', level: null, label: null, picked: false, error: t('app.autoLevel.failed', { name: label, reason: levelFailure(e) }) });
+    useAutoLevel.setState({ status: 'idle', level: null, label: null, picked: false, error: failedText(label, e) });
   }
 }
 
@@ -249,7 +252,7 @@ export async function loadCatalogLevel(item: CatalogItem, replace = false): Prom
   } catch (e) {
     // The folder's level could not be read: said over the view (the panel still lists it).
     console.warn('3DHeat: level', item.path, 'not loaded:', e);
-    useAutoLevel.setState({ status: 'none', error: t('app.autoLevel.failed', { name: item.name, reason: levelFailure(e) }) });
+    useAutoLevel.setState({ status: 'none', error: failedText(item.name, e) });
   }
 }
 

@@ -208,6 +208,8 @@ const plans = new Map<string, PackPlan>();
 
 /** Needs answered from the catalogue folder the host said no to, or stopped sharing: what a member is told. */
 const withheld = new Set<string>();
+/** What the host decides about: an item of its catalogue folder, or what it loaded itself. */
+const canSay = (n: Need) => n.kind === 'data' || n.kind === 'laps' || sources.has(n.id);
 /** Those of them the host stopped sharing itself: not asked about again until the host shares them again. */
 const stopped = new Set<string>();
 /** `RoomState.withdrawn`: also something of another map than the one on screen may have stopped. */
@@ -426,7 +428,7 @@ export function hostRoom(): RoomState {
     withheld.delete(o.need);
     stopped.delete(o.need);
   }
-  const notSharing = needs.filter((n) => withheld.has(n.id) && sources.has(n.id)).map((n) => n.id);
+  const notSharing = needs.filter((n) => withheld.has(n.id) && canSay(n)).map((n) => n.id);
   const ds = useSessionStore.getState().info?.dataset;
   const dataNeed = needs.find((n) => n.kind === 'data');
   const pub = publishedData();
@@ -550,6 +552,8 @@ export function updateHostAsk(): void {
   }
   const key = `${needs.map((n) => (n.tag ? `${n.id}:${n.tag}` : n.id)).join(',')}|${members.join(',')}`;
   if (s.ask?.key === key) return;
+  // Asked anew (other data, someone new): not said no to any more.
+  if (needs.reduce((had, n) => withheld.delete(n.id) || had, false)) publishRoom();
   useHostAsk.setState({ ask: { needs, members, key, who: Object.fromEntries(lacks) } });
 }
 
@@ -560,7 +564,7 @@ export function declineHostAsk(left?: ReadonlySet<string>): void {
   const { needs, who } = s.ask;
   const no = needs.filter((n) => !left || left.has(n.id));
   useHostAsk.setState({ ask: null, declined: new Set([...s.declined, ...no.flatMap((n) => (who[n.id] ?? []).map((m) => noTo(n, m)))]) });
-  for (const n of no) if (sources.has(n.id)) withheld.add(n.id);
+  for (const n of no) if (canSay(n)) withheld.add(n.id);
   publishRoom();
 }
 
