@@ -5891,14 +5891,17 @@ export class Engine {
       const tracks: typeof this.liveTracks = [];
       const pid = this.dataset?.personId ?? null;
       if (!drawEverySample) {
+        const { posed, poses } = this.motion;
+        // In double precision where the motion model placed it (`MotionRefiner.exact`).
+        const ex = motion ? this.motion.exact : null;
         for (let i = 0; i < cubeCount; i++) {
           const row = this.cursor.cubeRows[i];
           const o = i * CUBE_STRIDE;
           // With its attitude where the motion model has one, for the cockpit view and the radar cones.
-          const q = motion && this.motion.posed[i] ? Array.from(this.motion.poses.subarray(i * 4, i * 4 + 4)) : null;
-          // In double precision where the motion model placed it (`MotionRefiner.exact`).
-          const ex = motion ? this.motion.exact : null;
-          const [x, y, z] = ex ? [ex[i * 3], ex[i * 3 + 1], ex[i * 3 + 2]] : [cubes[o], cubes[o + 1], cubes[o + 2]];
+          const q = motion && posed[i] ? [poses[i * 4], poses[i * 4 + 1], poses[i * 4 + 2], poses[i * 4 + 3]] : null;
+          const x = ex ? ex[i * 3] : cubes[o];
+          const y = ex ? ex[i * 3 + 1] : cubes[o + 1];
+          const z = ex ? ex[i * 3 + 2] : cubes[o + 2];
           tracks.push({ person: pid && row >= 0 ? pid[row] : i, row, x, y, z, yaw: cubes[o + 6], pitch: cubes[o + 7], q });
         }
       }

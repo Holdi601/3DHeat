@@ -87,7 +87,9 @@ export function AbilityOverlay() {
     const shown = uses?.length
       ? shownAt(uses, now, facts).filter(({ use: u }) => (scope === SCOPE_ALL || of?.[u.person] === scope) && (session < 0 || !dataset.sessionId || dataset.sessionId[u.row] === session))
       : [];
-    const tracks = new Map(engine.liveTracks.map((k) => [k.person, k]));
+    // Made when an ability first asks: most frames of most games have none.
+    let tracks: Map<number, (typeof engine.liveTracks)[number]> | null = null;
+    const trackOf = (person: number) => (tracks ??= new Map(engine.liveTracks.map((k) => [k.person, k]))).get(person);
     const project = (x: number, y: number, z: number) => engine.project(x, y, z);
     const { w: width, h: height } = size.current;
     const eye = engine.cameraPose().position;
@@ -119,8 +121,8 @@ export function AbilityOverlay() {
       const colour = teamColour(u.person);
       // The ability's own colour from its icon; the side's says whose it is (its name, its line, its range).
       const own = iconColour(u.ability) ?? colour;
-      const caster = tracks.get(u.person);
-      const struck = tracks.get(targetPerson(dataset, u.target, catalogName));
+      const caster = trackOf(u.person);
+      const struck = trackOf(targetPerson(dataset, u.target, catalogName));
       const aimed = placeOf(dataset, u);
       const where: Where = {
         then: [dataset.px[u.row], dataset.py[u.row], dataset.pz[u.row]],
@@ -153,7 +155,7 @@ export function AbilityOverlay() {
         const hits = doings.hits.get(u.person) ?? [];
         for (let i = firstFrom(hits, Math.max(u.time, now - HIT_S), (h) => h.time); i < hits.length && hits[i].time <= now; i++) {
           if (hits[i].ability !== u.ability) continue;
-          const v = tracks.get(targetPerson(dataset, hits[i].target, catalogName));
+          const v = trackOf(targetPerson(dataset, hits[i].target, catalogName));
           if (v) put(hitPath([v.x, v.y, v.z], now - hits[i].time, metre, own));
         }
       }
@@ -213,7 +215,7 @@ export function AbilityOverlay() {
     const nameBlocks: (Written & { foot: number; at: Vec3; words: string; icon?: string; colour: string; off: boolean })[] = [];
     for (const key of new Set([...texts.keys(), ...has.keys()])) {
       const name = texts.get(key);
-      const k = tracks.get(key);
+      const k = trackOf(key);
       const at: Vec3 | null = name?.at ?? (k ? [k.x, k.y, k.z] : null);
       const p = at && project(...at);
       if (!p) continue;
