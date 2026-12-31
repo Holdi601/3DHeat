@@ -18,7 +18,7 @@ const MESH_BYTES_STARTING = 256 * 1024;
 import { figureGlslFs, figureGlslVs, seeThrough, withLogDepth } from '../figureShaders';
 import { compileProgram, programStillCompiling, UniformCache } from './glutil';
 import { FigureSkins, surfaceMapsDrawn } from '../figureSkins';
-import { POSE_ROWS, POSE_TEXELS, poseStore } from '../../figures/poseStore';
+import { POSE_TEXELS, poseStore } from '../../figures/poseStore';
 
 /** Figure atlas bytes written in one frame at most (`figureSkins.ts`). */
 const SKIN_BYTES_PER_FRAME = 2 * 1024 * 1024;
@@ -86,7 +86,7 @@ export class GlFigures {
     this.instances = b;
     if (uploader) {
       setMeshUploader(true);
-      poseStore.uploader(true);
+      poseStore.uploader(true, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
     }
     const skinned = uploader || !!own.skins;
     const bptc = skinned && !!gl.getExtension('EXT_texture_compression_bptc');
@@ -139,18 +139,39 @@ export class GlFigures {
 
   /** The poses' texture, made when a figure has any: a draw before that reads none (`clipPose` is not reached). */
   private poses: WebGLTexture | null = null;
+  private poseRows = 0;
+
+  /** What the poses' texture held before it grew, copied into the new one (bound); false: this context cannot. */
+  private keepPoses(old: WebGLTexture, rows: number): boolean {
+    const gl = this.gl;
+    const was = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, old, 0);
+    const can = gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    if (can) gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, POSE_TEXELS, rows);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was);
+    gl.deleteFramebuffer(fb);
+    return can;
+  }
 
   /** This frame's slice of the poses. */
   private pumpPoses(): void {
     if (!this.uploader || !poseStore.wanted) return;
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0 + POSE_UNIT);
-    if (!this.poses) {
+    if (!this.poses || this.poseRows !== poseStore.size) {
+      const old = this.poses;
       this.poses = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, this.poses);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, POSE_TEXELS, POSE_ROWS);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, POSE_TEXELS, poseStore.size);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      if (old) {
+        if (!this.keepPoses(old, Math.min(this.poseRows, poseStore.size))) poseStore.resend();
+        gl.deleteTexture(old);
+      }
+      this.poseRows = poseStore.size;
     } else gl.bindTexture(gl.TEXTURE_2D, this.poses);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);

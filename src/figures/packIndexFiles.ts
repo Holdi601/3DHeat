@@ -6,7 +6,7 @@
 
 import { packVariants, type ModelPackUnit } from './modelpack';
 import type { CatalogInfluence, CatalogUnit } from './unitcatalog';
-import { clipIndex } from './clips.ts';
+import { clipIndex, handSocket } from './clips.ts';
 
 /** A unit's entry in a pack's `model-pack.json`, as far as the index reads it. */
 export interface PackFileEntry {
@@ -24,6 +24,8 @@ export interface PackFileEntry {
   movingAs?: unknown;
   /** Its movements, in a file of their own (`clips.ts`). */
   clips?: unknown;
+  /** An item's places for the hands and its own parts; the index carries the right hand's (`handSocket`). */
+  sockets?: unknown;
   key?: string;
   gameBuild?: string;
   source?: string;
@@ -47,6 +49,7 @@ export function packIndexUnit(e: PackFileEntry): Omit<ModelPackUnit, 'tag'> {
   const variants = packVariants(e.variants);
   const rig = indexRig(e.rig);
   const clips = clipIndex(e.clips);
+  const handR = handSocket(e.sockets);
   return {
     ...(e.domain ? { domain: e.domain } : {}),
     ...(e.type ? { type: e.type } : {}),
@@ -58,6 +61,7 @@ export function packIndexUnit(e: PackFileEntry): Omit<ModelPackUnit, 'tag'> {
     ...(e.domain === 'person' && rig ? { rig } : {}),
     ...(e.domain === 'person' && typeof e.movingAs === 'string' && e.movingAs ? { movingAs: e.movingAs } : {}),
     ...(clips ? { clips } : {}),
+    ...(handR ? { sockets: { handR } } : {}),
   };
 }
 

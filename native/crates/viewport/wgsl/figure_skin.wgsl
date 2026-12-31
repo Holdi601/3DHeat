@@ -480,10 +480,10 @@ fn clipPose(v : mat2x3<f32>, up : vec3<f32>, yaw : f32, word : f32, art0 : vec4<
   let hi = floor(s / 4096.0);
   let share = vec2<f32>(floor(s / 4.0) - 1024.0 * hi, hi) / 1023.0;
   let n = art0.w;
-  let j1 = floor(art0.y / 256.0);
-  let j3 = floor(art0.z / 256.0);
-  let m = clipJoint(art0.y - 256.0 * j1, art1.x, up, yaw, share, n) + clipJoint(j1, art1.y, up, yaw, share, n)
-    + clipJoint(art0.z - 256.0 * j3, art1.z, up, yaw, share, n) + clipJoint(j3, art1.w, up, yaw, share, n);
+  let j1 = floor(art0.y / 4096.0);
+  let j3 = floor(art0.z / 4096.0);
+  let m = clipJoint(art0.y - 4096.0 * j1, art1.x, up, yaw, share, n) + clipJoint(j1, art1.y, up, yaw, share, n)
+    + clipJoint(art0.z - 4096.0 * j3, art1.z, up, yaw, share, n) + clipJoint(j3, art1.w, up, yaw, share, n);
   let p = vec4<f32>(v[0], 1.0);
   return mat2x3<f32>(vec3<f32>(dot(m[0], p), dot(m[1], p), dot(m[2], p)), vec3<f32>(dot(m[0].xyz, v[1]), dot(m[1].xyz, v[1]), dot(m[2].xyz, v[1])));
 }

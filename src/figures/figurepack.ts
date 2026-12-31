@@ -29,7 +29,7 @@
  * tools install a whole pack file with `installFigurePack`.
  */
 
-import { setPackIcons } from './clips';
+import { setPackIcons, type HandSocket } from './clips';
 import { setClipSources, type ClipSource } from './clipSets';
 import { commonRig, parseRig, setPackRigs, withPersonRig, type PersonRig } from './personRig';
 import { decodePackFigure, encodePackFigure } from './figurepackBin';
@@ -41,6 +41,7 @@ import { arma3SoldierKeys } from '../data/armaUnits';
 import type { Template } from './kit';
 import { heldName, splitHeld } from './heldName';
 import { holdItem, type ItemLook } from './holdItem';
+import { gripOf } from './itemFigure';
 import type { SkinRef } from './skinLayout';
 
 export interface FigurePack {
@@ -343,6 +344,7 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
   const without = new Map<string, { rigs: PersonRig[]; names: string[] }>();
   const newClips = new Map<string, ClipSource>();
   const newItems = new Map<string, PackItem[]>();
+  const newSockets = new Map<string, HandSocket>();
   // Units drawn as another of their pack while they move (`movingAs`): its variant -> game and unit id; and every person's variant.
   const moves = new Map<string, string>();
   const variantOf = new Map<string, string>();
@@ -380,6 +382,8 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
         let list = newItems.get(pack.game);
         if (!list) newItems.set(pack.game, (list = []));
         list.push({ id: unit, names: [info.name, ...(info.names ?? [])].filter((n): n is string => typeof n === 'string' && n.trim() !== ''), model: item });
+        const hand = info.sockets?.handR;
+        if (hand) newSockets.set(item, hand);
         continue;
       }
       // A static object (a barrier, a building, a container) and any other item stand for no unit: `kinFor` gives none.
@@ -401,7 +405,7 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
         else w.names.push(name);
       }
       // Its own movements, played in place of the built one (`clipSets.ts`); not a shared pack's: its host sends models alone.
-      if (info.clips && !info.at) newClips.set(name, { model: ix.at, tag: ix.tag, clips: `${MODEL_PACK_ROUTE}/clips/${encodeURIComponent(pack.game)}/${encodeURIComponent(id)}`, names: info.clips.names, ...(info.clips.skin ? { skin: `${MODEL_PACK_ROUTE}/skin/${encodeURIComponent(pack.game)}/${encodeURIComponent(id)}`, shared: `${pack.game}/${info.clips.file}` } : {}) });
+      if (info.clips && !info.at) newClips.set(name, { model: ix.at, tag: ix.tag, clips: `${MODEL_PACK_ROUTE}/clips/${encodeURIComponent(pack.game)}/${encodeURIComponent(id)}`, names: info.clips.names, ...(info.clips.hand ? { hand: info.clips.hand } : {}), ...(info.clips.skin ? { skin: `${MODEL_PACK_ROUTE}/skin/${encodeURIComponent(pack.game)}/${encodeURIComponent(id)}`, shared: `${pack.game}/${info.clips.file}` } : {}) });
       if (info.domain === 'person') {
         variantOf.set(`${pack.game}:${id}`, name);
         if (typeof info.movingAs === 'string') moves.set(name, `${pack.game}:${info.movingAs.trim().toLowerCase()}`);
@@ -483,6 +487,8 @@ export function* installModelPackIndexJob<E extends Entry & { domain?: string; c
   forgetHeld(catalog);
   heldCatalog = catalog as Record<string, Entry & { domain?: string }>;
   itemsByGame.clear();
+  itemSockets.clear();
+  for (const [n, h] of newSockets) itemSockets.set(n, h);
   for (const [g, l] of newItems) itemsByGame.set(g, l);
   for (const [n, ix] of newIndexed) indexed.set(n, ix);
   namesByGame.clear();
@@ -1029,6 +1035,15 @@ export interface PackItem {
 
 /** Each pack's weapons and gadgets, by game. */
 const itemsByGame = new Map<string, PackItem[]>();
+/** Each item's own place for the hand that holds it, by its model's name. */
+const itemSockets = new Map<string, HandSocket>();
+
+/** How a held figure's item lies in its person's hand: its own place for it, null where it names none; and its grip (`gripOf`). */
+export function heldSocket(name: string): { socket: HandSocket | null; grip: readonly number[] } | null {
+  const h = splitHeld(name);
+  const t = h && itemTemplate(h.item);
+  return t ? { socket: itemSockets.get(h.item) ?? null, grip: gripOf(t) } : null;
+}
 
 /** A pack's weapons and gadgets (`heldItems.ts` matches a recording's item names on them); none for a game without. */
 export function packItems(game: string): readonly PackItem[] {

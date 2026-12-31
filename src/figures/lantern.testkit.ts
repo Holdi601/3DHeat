@@ -43,7 +43,8 @@ const PLACES = [[0, 0, 0], [0, 1, 0], [0, 1, -0.2], [0, 1, 0.2]];
 /** The lamp's idle place, below where it was bound. */
 export const SAG = 0.1;
 
-export function lanternModel(): Uint8Array {
+/** `spare` joints that hold nothing come before its own in the skin's list, as a hero's hair and cloth do. */
+export function lanternModel(spare = 0): Uint8Array {
   const b = new Bin();
   const p: number[] = [];
   const j: number[] = [];
@@ -53,7 +54,7 @@ export function lanternModel(): Uint8Array {
     const at = p.length / 3;
     for (let i = 0; i < 8; i++) {
       p.push(i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]);
-      j.push(joint, Math.max(0, blend), 0, 0);
+      j.push(spare + joint, spare + Math.max(0, blend), 0, 0);
       // The upper end of a stilt hangs half on the lamp.
       w.push(...(blend >= 0 && i & 2 ? [128, 127, 0, 0] : [255, 0, 0, 0]));
     }
@@ -65,8 +66,9 @@ export function lanternModel(): Uint8Array {
   box([-0.06, 0, 0.14], [0.06, 0.95, 0.26], 3, 1);
   const attributes = { POSITION: b.add(Float32Array.from(p), 5126, 'VEC3', 3), JOINTS_0: b.add(Uint16Array.from(j), 5123, 'VEC4', 4), WEIGHTS_0: b.add(Uint8Array.from(w), 5121, 'VEC4', 4, { normalized: true }) };
   const indices = b.add(Uint16Array.from(idx), 5123, 'SCALAR', 1);
-  const inverseBind = b.add(Float32Array.from(PLACES.flatMap(([x, y, z]) => moved(-x, -y, -z))), 5126, 'MAT4', 16);
-  const bindToIdle = b.add(Float32Array.from(JOINTS.flatMap((n) => (n === 'lamp' ? moved(0, -SAG, 0) : IDENTITY))), 5126, 'MAT4', 16);
+  const more = Array.from({ length: spare }, (_, i) => i);
+  const inverseBind = b.add(Float32Array.from([...more.map(() => [0, 0, 0]), ...PLACES].flatMap(([x, y, z]) => moved(-x, -y, -z))), 5126, 'MAT4', 16);
+  const bindToIdle = b.add(Float32Array.from([...more.map(String), ...JOINTS].flatMap((n) => (n === 'lamp' ? moved(0, -SAG, 0) : IDENTITY))), 5126, 'MAT4', 16);
   const node = (i: number, more: Record<string, unknown> = {}) => ({ name: JOINTS[i], translation: i === 1 ? [0, 1 - SAG, 0] : PLACES[i], ...more });
   return glb(
     {
@@ -75,9 +77,10 @@ export function lanternModel(): Uint8Array {
         { name: 'unit', children: [1, 3], extras: { unit: 'bramblewick', domain: 'person', anchor: 'ground' } },
         { name: 'lod0', children: [2] }, { name: 'hull', mesh: 0, skin: 0 },
         node(0, { children: [4, 5, 6] }), node(1), node(2), node(3),
+        ...more.map((i) => ({ name: `spare${i}` })),
       ],
       meshes: [{ primitives: [{ attributes, indices }] }],
-      skins: [{ joints: [3, 4, 5, 6], skeleton: 3, inverseBindMatrices: inverseBind, extras: { bindToIdle } }],
+      skins: [{ joints: [...more.map((i) => 7 + i), 3, 4, 5, 6], skeleton: 3, inverseBindMatrices: inverseBind, extras: { bindToIdle } }],
       accessors: b.accessors, bufferViews: b.views, buffers: [{ byteLength: b.bytes.length }],
     },
     Uint8Array.from(b.bytes),

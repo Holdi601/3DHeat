@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchItem, oneHanded } from './heldItems';
+import { itemColumn, matchItem, oneHanded } from './heldItems';
 import type { PackItem } from './figurepack';
 
 /** Ready or Not's pack units as its reader names them (ids lower case, with their mesh aliases), a few of 156. */
@@ -35,5 +35,15 @@ describe('the items a Ready or Not mission names, against its pack', () => {
     expect(matchItem('Beanbag', PACK)).toBeNull();
     // Pistols and rifles are held in both hands.
     expect(oneHanded('Python')).toBe(false);
+  });
+});
+
+describe('the column that says what the hands hold', () => {
+  it('is the one that says held or active, before an item an event is about (Rainbow Six has both)', () => {
+    const col = (name: string) => ({ name, kind: 'category', categories: ['AK-12'] }) as unknown as Parameters<typeof itemColumn>[0][number];
+    expect(itemColumn([col('weapon'), col('item'), col('heldItem')])?.name).toBe('heldItem');
+    expect(itemColumn([col('weapon'), col('item'), col('activeWeapon')])?.name).toBe('activeWeapon');
+    expect(itemColumn([col('weapon'), col('item')])?.name).toBe('item');
+    expect(itemColumn([col('weapon')])?.name).toBe('weapon');
   });
 });

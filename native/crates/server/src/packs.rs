@@ -159,7 +159,21 @@ fn clips(e: &Value) -> Option<Value> {
         }
         names.insert(name.clone(), Value::Object(o));
     }
-    (!names.is_empty()).then(|| json!({ "file": file, "names": names }))
+    if names.is_empty() {
+        return None;
+    }
+    let mut out = json!({ "file": file, "names": names });
+    if let Some(hand) = c.get("hand").and_then(Value::as_str).filter(|h| !h.is_empty()) {
+        out["hand"] = hand.into();
+    }
+    Some(out)
+}
+
+/// An item's own place for the hand that holds it (`handSocket` in `src/figures/clips.ts`): three numbers each.
+fn hand_socket(e: &Value) -> Option<Value> {
+    let h = e.get("sockets")?.get("handR")?;
+    let three = |k: &str| h.get(k).filter(|v| v.as_array().is_some_and(|a| a.len() == 3 && a.iter().all(Value::is_number))).cloned();
+    Some(json!({ "handR": { "at": three("at")?, "forward": three("forward")?, "up": three("up")? } }))
 }
 
 /// A person's joints (`rig`, `src/figures/personRig.ts`) as the index carries them (`indexRig` in
@@ -238,6 +252,9 @@ fn read_pack(path: &Path) -> Option<Pack> {
         // Any unit's: a hero on four legs is no "person", and moves too.
         if let Some(v) = clips(e) {
             u.insert("clips".into(), v);
+        }
+        if let Some(v) = hand_socket(e) {
+            u.insert("sockets".into(), v);
         }
         if u.get("domain").and_then(Value::as_str) == Some("person") {
             if let Some(v) = rig(e) {
@@ -867,6 +884,11 @@ mod tests {
         assert_eq!(clips(&ok), Some(json!({ "file": "tilda.clips.glb", "names": { "run": { "seconds": 1, "loop": true, "speed": 3 }, "cast": { "seconds": 1, "loop": false, "layer": true } } })));
         assert_eq!(clips(&json!({ "clips": { "format": 1, "file": "../x.clips.glb", "names": { "run": { "seconds": 1 } } } })), None);
         assert_eq!(clips(&json!({ "file": "tilda.glb" })), None);
+        let hand = json!({ "clips": { "format": 1, "file": "a.clips.glb", "hand": "palm", "names": { "run": { "seconds": 1 } } } });
+        assert_eq!(clips(&hand).unwrap()["hand"], json!("palm"));
+        let socket = json!({ "at": [0, 0.5, 1], "forward": [0, 0, -1], "up": [0, 1, 0] });
+        assert_eq!(hand_socket(&json!({ "sockets": { "handR": socket, "muzzle": socket } })), Some(json!({ "handR": socket })));
+        assert_eq!(hand_socket(&json!({ "sockets": { "handR": { "at": [0, 1], "forward": [0, 0, -1], "up": [0, 1, 0] } } })), None);
         let ends = json!({ "clips": { "format": 1, "file": "a.clips.glb", "names": { "death": { "seconds": 2, "end": "falls" }, "x": { "seconds": 1, "end": "odd" } } } });
         assert_eq!(clips(&ends).unwrap()["names"], json!({ "death": { "seconds": 2, "loop": false, "end": "falls" }, "x": { "seconds": 1, "loop": false } }));
         // Format 2: a file for every person of the pack, and the unit's own joints.

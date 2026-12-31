@@ -7,7 +7,7 @@
  * the skin; joints named as in the clips' file; matrices column-major in the figure's frame.
  */
 
-import type { Clip, ClipFacts } from './clips';
+import type { Clip, ClipFacts, HandSocket } from './clips';
 import { KEY_FLOATS } from './clips';
 import { readGlb } from './modelpack';
 import { halfBits } from './modelSkin';
@@ -92,6 +92,11 @@ interface SkinGltf {
   skins?: { joints: number[]; inverseBindMatrices?: number; extras?: { bindToIdle?: number } }[];
 }
 
+/** Two joints in one number of a vertex (a 32 bit float holds whole numbers to 2^24): the second times this. */
+export const JOINT_STEP = 4096;
+/** What two of them have room for; no game's figure comes near it (the most met: some 400). */
+export const MAX_JOINTS = JOINT_STEP - 1;
+
 export interface ModelSkeleton {
   skeleton: Skeleton;
   points: SkinPoints;
@@ -106,7 +111,7 @@ export function readSkeleton(bytes: Uint8Array, scale = 1): ModelSkeleton | null
   const { json, bin } = readGlb(bytes);
   const g = json as unknown as SkinGltf;
   const sk = g.skins?.[0];
-  if (!sk || sk.inverseBindMatrices === undefined || sk.extras?.bindToIdle === undefined || !sk.joints.length || sk.joints.length > 255) return null;
+  if (!sk || sk.inverseBindMatrices === undefined || sk.extras?.bindToIdle === undefined || !sk.joints.length || sk.joints.length > MAX_JOINTS) return null;
   const dv = new DataView(bin.buffer, bin.byteOffset, bin.byteLength);
   const read = (i: number | undefined, width: number): Float32Array | null => {
     const a = i === undefined ? undefined : g.accessors[i];
@@ -254,6 +259,22 @@ export interface HeldPart {
   to: number;
   joint: number;
   grip: readonly [number, number, number];
+  /** From the item's own frame (metres) to the joint's, where that is not a turn of nothing (`socketMatrix`). */
+  toJoint?: M4;
+}
+
+/** A game that names no place for the hand on an item: its grip in the palm, along the fingers. */
+const PALM = [0.085, -0.03] as const;
+
+/**
+ * From a point of a held item, seen from its grip (`gripOf`), to the joint of the hand that holds it: the item's own
+ * place for that hand laid on the joint, its `forward` on the joint's y axis and its `up` on the z axis.
+ */
+export function socketMatrix(socket: HandSocket | null, grip: readonly number[]): M4 {
+  const s = socket ?? { at: [grip[0] - PALM[0], grip[1], grip[2] - PALM[1]], forward: [0, 0, -1], up: [0, 1, 0] };
+  const [f, u] = [s.forward, s.up];
+  const axes = [[f[1] * u[2] - f[2] * u[1], f[2] * u[0] - f[0] * u[2], f[0] * u[1] - f[1] * u[0]], f, u];
+  return Float64Array.from(axes.flatMap((a) => [...a, a[0] * (grip[0] - s.at[0]) + a[1] * (grip[1] - s.at[1]) + a[2] * (grip[2] - s.at[2])]));
 }
 
 /** Vertices of a mesh that may stand where the model has none (a disc or ring drawn beside it), of all. */
@@ -323,8 +344,8 @@ function bindVertex(m: ModelSkeleton, v: number, data: Float32Array, o: number, 
     out[to + 7 + r] = i[r * 4] * nx + i[r * 4 + 1] * ny + i[r * 4 + 2] * nz;
   }
   out[to + 12] = CLIP_KIND;
-  out[to + 13] = j[v * 4] + 256 * j[v * 4 + 1];
-  out[to + 14] = j[v * 4 + 2] + 256 * j[v * 4 + 3];
+  out[to + 13] = j[v * 4] + JOINT_STEP * j[v * 4 + 1];
+  out[to + 14] = j[v * 4 + 2] + JOINT_STEP * j[v * 4 + 3];
   out[to + 15] = m.skeleton.names.length;
   out.set(w.subarray(v * 4, v * 4 + 4), to + 16);
   out[to + 20] = 0;
@@ -357,7 +378,8 @@ export function clipMesh(data: Float32Array, count: number, m: ModelSkeleton, he
   const b = binderOf(m);
   const out = data.slice(0, count * STRIDE);
   let stray = 0;
-  const hold = held ? inverse(m.skeleton.inverseBind[held.joint]) : null;
+  const back = held ? inverse(m.skeleton.inverseBind[held.joint]) : null;
+  const hold = back && held?.toJoint ? mul(back, held.toJoint) : back;
   for (let o = 0; o < count * STRIDE; o += STRIDE) {
     if (held && hold && o >= held.from * STRIDE && o < held.to * STRIDE) {
       const v = [data[o] - held.grip[0], data[o + 1] - held.grip[1], data[o + 2] - held.grip[2]];

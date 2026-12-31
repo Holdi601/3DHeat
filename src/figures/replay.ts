@@ -60,7 +60,7 @@ import { personMotions, personNow, stanceCode, postureColumns, type PersonMotion
 import type { Stance } from './infantry';
 import { actionAt, actionsSoon, letGo, SLASHES, swingArms, THROWS, type PersonActions } from './personActions';
 import { actionsAbout, clipActionsSoon, type ClipActions } from '../match/clipActions';
-import { anyClips, clipSource, clipsFor, personClipsFor, personClipsHere } from './clipSets';
+import { anyClips, clipsFor, holdsByClips, personClipsFor, personClipsHere } from './clipSets';
 import { splitHeld } from './heldName';
 import { matchOfRow, whoseColumn } from '../data/matchRows';
 import { saidRowsSoon } from '../data/saidRows';
@@ -1288,7 +1288,7 @@ export class FigureReplay {
       if (idx.start[p + 1] <= idx.start[p]) continue;
       const kind = this.kindOf(d, idx.rows[idx.start[p]]);
       // One moved by their game's own clips: as they are drawn most of the time first, everybody.
-      if (kind && clipSource(kind)?.skin) personClipsHere(this.heldKind(d, idx.rows[idx.start[p]], kind));
+      if (kind && holdsByClips(kind)) personClipsHere(this.heldKind(d, idx.rows[idx.start[p]], kind));
       if (!kind || seen.has(kind)) continue;
       seen.add(kind);
       // Asked of the worker that builds figures where there is one (`builtFigure`); else built here.
@@ -1302,7 +1302,7 @@ export class FigureReplay {
     for (let p = 0; p < persons; p++) {
       if (idx.start[p + 1] <= idx.start[p]) continue;
       const kind = this.kindOf(d, idx.rows[idx.start[p]]);
-      if (!kind || !clipSource(kind)?.skin) continue;
+      if (!kind || !holdsByClips(kind)) continue;
       this.askHolding(d, kind, idx.rows.subarray(idx.start[p], idx.start[p + 1]));
       yield 0.8 + (0.2 * p) / persons;
     }
@@ -1573,7 +1573,7 @@ export class FigureReplay {
       // A pack's person with the item they hold in their hands (`heldItems.ts`).
       // People moved by their game's own clips hold it in one figure (bound to the hand's joint); the others hold the
       // row's own item as a figure beside them (`itemBeside`), whatever it is at the moment.
-      if (kind && row >= 0 && clipSource(kind)?.skin) kind = this.readyKind(d, row, kind, this.heldKindAt(d, row, kind));
+      if (kind && row >= 0 && holdsByClips(kind)) kind = this.readyKind(d, row, kind, this.heldKindAt(d, row, kind));
       // A wreck's colour, and the dead bit that crosses out its symbol; an instance carries the colour negated.
       const wreck = dead ? wreckColour([cubes[c + 3], cubes[c + 4], cubes[c + 5]]) : null;
       const shown: [number, number, number] = wreck ? wreck : [cubes[c + 3], cubes[c + 4], cubes[c + 5]];

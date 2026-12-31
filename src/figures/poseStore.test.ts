@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { POSE_ROW, POSE_WORDS, type PoseSet } from './clipFigure';
-import { POSE_ROW_BYTES, POSE_ROWS, PoseStore } from './poseStore';
+import { BROWSER_ROWS, POSE_ROW_BYTES, POSE_ROWS, PoseStore } from './poseStore';
 
 const set = (rows: number): PoseSet => ({ joints: 3, clips: {}, rows, data: new Uint16Array(rows * POSE_ROW * POSE_WORDS) });
 const ROW = POSE_ROW * POSE_WORDS * 2;
 
 describe('pose store', () => {
   it('draws from a set only once all of it is written, a slice a frame', () => {
-    const s = new PoseStore(16);
+    const s = new PoseStore(16, () => null);
     const a = set(3);
     expect(s.baseOf(a)).toBe(-1);
     s.uploader(true);
@@ -20,7 +20,7 @@ describe('pose store', () => {
   });
 
   it('writes everything again for a new renderer', () => {
-    const s = new PoseStore(16);
+    const s = new PoseStore(16, () => null);
     s.uploader(true);
     const a = set(1);
     s.baseOf(a);
@@ -31,7 +31,7 @@ describe('pose store', () => {
   });
 
   it('never takes the place of a set that is drawn, but that of an idle one', () => {
-    const s = new PoseStore(4);
+    const s = new PoseStore(4, () => null);
     s.uploader(true);
     const [a, b, c] = [set(2), set(2), set(2)];
     s.baseOf(a);
@@ -51,7 +51,7 @@ describe('pose store', () => {
 describe('pose texture room', () => {
   const sets = (n: number, rows: number) => Array.from({ length: n }, () => set(rows));
 
-  it('a browser keeps 1,024 rows: a set past them has no room and keeps its built movement', () => {
+  it('without a known room it keeps 1,024 rows: a set past them has no room and keeps its built movement', () => {
     expect(POSE_ROWS).toBe(1024);
     const s = new PoseStore(POSE_ROWS, () => null);
     s.uploader(true);
@@ -61,6 +61,22 @@ describe('pose texture room', () => {
     // Five of 200 rows fit, the sixth does not.
     expect(all.filter((a) => s.baseOf(a) >= 0)).toHaveLength(5);
     expect(s.size).toBe(POSE_ROWS);
+  });
+
+  it('a browser grows it to 4,096 rows: the nine heaviest heroes of a match are all drawn from', () => {
+    const s = new PoseStore();
+    s.uploader(true, 16384);
+    // Rows of each hero's set in the pack of 2026-12, the heaviest first.
+    const heroes = [558, 490, 484, 426, 398, 397, 372, 365, 353].map(set);
+    for (const a of heroes) s.baseOf(a);
+    [...s.next(1e12)];
+    expect(heroes.every((a) => s.baseOf(a) >= 0)).toBe(true);
+    expect(s.size).toBe(BROWSER_ROWS);
+    // The renderer made its texture anew without what it held: written again, drawn from once it is all there.
+    s.resend();
+    expect(s.baseOf(heroes[0])).toBe(-1);
+    [...s.next(1e12)];
+    expect(s.baseOf(heroes[0])).toBe(0);
   });
 
   it('the app grows it by the card\'s room: every one of 60 sets of 200 rows is drawn from', () => {

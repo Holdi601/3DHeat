@@ -19,7 +19,7 @@ import { WRECK_BASE, WRECK_GAIN } from '../figures/wreck';
 import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COLOR, SUN_COLOR, SUN_DIR, UNLIT } from '../figures/light';
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
 import { PAINT_WASH, SKIN_DARK, SKIN_HUE, SKIN_SAT, SKIN_SPARE, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
-import { POSE_ROW } from '../figures/clipFigure';
+import { JOINT_STEP, POSE_ROW } from '../figures/clipFigure';
 import { ACTION, AIM_STEP, ANKLE, BEHIND, HEEL, SWEEP, ARMS_BOUND, ARMS_UP, CROUCH_DROP, ELBOW_WAY, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, SWING, WEAPON_ADS_LIFT, WEAPON_ARMS, WEAPON_HOLD, REACH_STEP, LEVEL_STEPS, SIT, SITS, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
 import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
 import { FOLLOW_CUT_GLSL, followCutWgsl } from './followCut';
@@ -1001,10 +1001,10 @@ mat2x3 clipPose(mat2x3 v, vec3 up, float yaw, float word) {
   float hi = floor(s / 4096.0);
   vec2 share = vec2(floor(s / 4.0) - 1024.0 * hi, hi) / 1023.0;
   float n = aArt0.w;
-  float j1 = floor(aArt0.y / 256.0);
-  float j3 = floor(aArt0.z / 256.0);
-  mat3x4 m = clipJoint(aArt0.y - 256.0 * j1, aArt1.x, up, yaw, share, n) + clipJoint(j1, aArt1.y, up, yaw, share, n)
-    + clipJoint(aArt0.z - 256.0 * j3, aArt1.z, up, yaw, share, n) + clipJoint(j3, aArt1.w, up, yaw, share, n);
+  float j1 = floor(aArt0.y / ${f(JOINT_STEP)});
+  float j3 = floor(aArt0.z / ${f(JOINT_STEP)});
+  mat3x4 m = clipJoint(aArt0.y - ${f(JOINT_STEP)} * j1, aArt1.x, up, yaw, share, n) + clipJoint(j1, aArt1.y, up, yaw, share, n)
+    + clipJoint(aArt0.z - ${f(JOINT_STEP)} * j3, aArt1.z, up, yaw, share, n) + clipJoint(j3, aArt1.w, up, yaw, share, n);
   vec4 p = vec4(v[0], 1.0);
   return mat2x3(vec3(dot(m[0], p), dot(m[1], p), dot(m[2], p)), vec3(dot(m[0].xyz, v[1]), dot(m[1].xyz, v[1]), dot(m[2].xyz, v[1])));
 }`;
@@ -1049,10 +1049,10 @@ fn clipPose(v : mat2x3<f32>, up : vec3<f32>, yaw : f32, word : f32, art0 : vec4<
   let hi = floor(s / 4096.0);
   let share = vec2<f32>(floor(s / 4.0) - 1024.0 * hi, hi) / 1023.0;
   let n = art0.w;
-  let j1 = floor(art0.y / 256.0);
-  let j3 = floor(art0.z / 256.0);
-  let m = clipJoint(art0.y - 256.0 * j1, art1.x, up, yaw, share, n) + clipJoint(j1, art1.y, up, yaw, share, n)
-    + clipJoint(art0.z - 256.0 * j3, art1.z, up, yaw, share, n) + clipJoint(j3, art1.w, up, yaw, share, n);
+  let j1 = floor(art0.y / ${f(JOINT_STEP)});
+  let j3 = floor(art0.z / ${f(JOINT_STEP)});
+  let m = clipJoint(art0.y - ${f(JOINT_STEP)} * j1, art1.x, up, yaw, share, n) + clipJoint(j1, art1.y, up, yaw, share, n)
+    + clipJoint(art0.z - ${f(JOINT_STEP)} * j3, art1.z, up, yaw, share, n) + clipJoint(j3, art1.w, up, yaw, share, n);
   let p = vec4<f32>(v[0], 1.0);
   return mat2x3<f32>(vec3<f32>(dot(m[0], p), dot(m[1], p), dot(m[2], p)), vec3<f32>(dot(m[0].xyz, v[1]), dot(m[1].xyz, v[1]), dot(m[2].xyz, v[1])));
 }`;

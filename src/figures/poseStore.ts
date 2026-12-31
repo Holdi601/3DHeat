@@ -10,10 +10,12 @@ import { cardRoomBeside, currentHeld } from '../data/memory';
 import { POSE_ROW, POSE_WORDS, type PoseSet } from './clipFigure';
 
 /**
- * Rows of the pose texture (half floats, four a texel): 12.6 MB, about 50 heroes with all their abilities. A browser's
- * renderers keep it at that; the app's viewport grows it (`uploader`'s `limit`) as sets ask for more, by the card's room.
+ * Rows of the pose texture to begin with (half floats, four a texel): 12.6 MB, about 50 heroes with all their abilities,
+ * or three of the ones with the most joints. It grows as sets ask for more: in the app by the card's room, in a browser
+ * to `BROWSER_ROWS` (50 MB), and never past the renderer's `limit` (`uploader`: its longest texture side).
  */
 export const POSE_ROWS = 1024;
+export const BROWSER_ROWS = 4096;
 export const POSE_TEXELS = POSE_ROW * 3;
 /** Bytes a row of the texture. */
 export const POSE_ROW_BYTES = POSE_TEXELS * 8;
@@ -22,10 +24,10 @@ const inApp = () => typeof globalThis !== 'undefined' && '__TAURI_INTERNALS__' i
 
 /**
  * The pose texture's room on the card in the app, bytes, for a texture of `mine` bytes now (`cardRoomBeside`, the one
- * account); null in a browser or before the card is read: no growth.
+ * account); null before the card is read: no growth. A browser's: `BROWSER_ROWS`.
  */
 export function poseCardRoom(mine: number): number | null {
-  return inApp() ? cardRoomBeside(knownHostMemory(), currentHeld(), mine) : null;
+  return inApp() ? cardRoomBeside(knownHostMemory(), currentHeld(), mine) : BROWSER_ROWS * POSE_ROW_BYTES;
 }
 /** Pose bytes written in one frame at most. */
 export const POSE_BYTES_PER_FRAME = 256 * 1024;
@@ -164,8 +166,7 @@ export class PoseStore {
 
   /**
    * A renderer that writes poses starts (true: whatever an earlier one had is written again) or stops. `limit`: the
-   * most rows its texture grows to (the app's viewport: the card's longest texture side); a browser's renderers keep
-   * `POSE_ROWS`. A store grown past a new renderer's limit starts over at its size.
+   * most rows its texture grows to (the card's longest texture side). A store grown past a new renderer's limit starts over at its size.
    */
   uploader(on: boolean, limit = POSE_ROWS): void {
     this.on = on;
@@ -175,8 +176,7 @@ export class PoseStore {
       this.held.clear();
       this.rows = Math.min(POSE_ROWS, this.limit);
     }
-    for (const h of this.held.values()) h.sent = h.set === this.live.set ? LIVE_ROWS : 0;
-    this.live.renew();
+    this.resend();
   }
 
   /** Rows of the texture now. */
@@ -187,6 +187,12 @@ export class PoseStore {
   /** Card bytes of the texture (once the renderer made it): on the card's account (`App.tsx`). */
   get bytes(): number {
     return this.made ? this.rows * POSE_ROW_BYTES : 0;
+  }
+
+  /** The renderer made its texture anew and could not take over what the old one held: all of it is written again. */
+  resend(): void {
+    for (const h of this.held.values()) h.sent = h.set === this.live.set ? LIVE_ROWS : 0;
+    this.live.renew();
   }
 
   /** Whether any figure has poses: the texture is needed. */

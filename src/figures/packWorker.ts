@@ -8,7 +8,7 @@
  */
 
 import { CATALOG, figurePackReady, installSessionPacks } from "./catalog";
-import { dropPackData, ensureHeld, heldFine, loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, packFigureReason, packItemFigure, packItemSkin, packStandIn, setItemLook, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from "./figurepack";
+import { dropPackData, ensureHeld, heldFine, heldSocket, loadPackFigures, packFigureData, packFigureFailure, packFigureLoaded, packFigureReason, packItemFigure, packItemSkin, packStandIn, setItemLook, setPackDataRoom, setSharedFigureSource, WORKER_DATA_ROOM } from "./figurepack";
 import { buildMeshFine, finestDeferred } from "./meshfig";
 import { setSkinApp } from "./skinLayout";
 import { sharedFigureBytes } from "./sharedFigure";
@@ -18,7 +18,7 @@ import { topsOf } from "./cabin";
 import { turretOf } from "./turret";
 import { attachRig, heldRigOf, readyGrip } from "./personRig";
 import { readClipFile, readClips, type Clip } from "./clips";
-import { bakePoses, clipMesh, readSkeleton, type HeldPart, type ModelSkeleton, type PoseSet } from "./clipFigure";
+import { bakePoses, clipMesh, readSkeleton, socketMatrix, type HeldPart, type ModelSkeleton, type PoseSet } from "./clipFigure";
 import { ITEM_JOINT, type PersonSkeleton } from "./peoplePose";
 import { clipSource, type ClipSource } from "./clipSets";
 import { TemplateCache } from "./kit";
@@ -343,7 +343,8 @@ function clipBuilds(t: Template, m: ModelSkeleton, name: string): [PackMesh[], n
   const builds = [t, t.coarse?.() ?? null, t.far?.() ?? null];
   const lods: Template[] = [];
   const at = builds.map((b) => (b ? (lods.includes(b) ? lods.indexOf(b) : lods.push(b) - 1) : -1));
-  const joint = m.skeleton.names.indexOf(ITEM_JOINT);
+  const own = clipSource(name)?.hand;
+  const joint = m.skeleton.names.indexOf(own ?? ITEM_JOINT);
   const meshes: PackMesh[] = [];
   for (const b of lods) {
     // Without its rig: that cuts triangles across the knees and elbows, where the model has no vertices.
@@ -354,7 +355,9 @@ function clipBuilds(t: Template, m: ModelSkeleton, name: string): [PackMesh[], n
       const rig = heldRigOf(name);
       const grip = rig && readyGrip(rig, b.min[1]);
       const n = b.fixed.length / 7;
-      if (grip) held = { from: n - b.held, to: n, joint, grip };
+      // By the item's own place for the hand, where the figure's hand is a joint and no weapon's one is.
+      const lies = own ? heldSocket(name) : null;
+      if (grip) held = { from: n - b.held, to: n, joint, grip, ...(lies ? { toJoint: socketMatrix(lies.socket, lies.grip) } : {}) };
     }
     const data = clipMesh(mesh.data, mesh.count, m, held);
     if (!data) throw new Error("a build does not fit its joints");

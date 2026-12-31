@@ -21,6 +21,8 @@ export interface ClipSource {
   /** A person's: the file of its joints; `clips` is then every person's of its pack, one and the same (`shared`). */
   skin?: string;
   shared?: string;
+  /** A person with clips of their own: the joint of the hand that holds their item (`ClipIndex.hand`). */
+  hand?: string;
 }
 
 export interface ClipBuilds {
@@ -48,7 +50,13 @@ export function clipSource(name: string): ClipSource | undefined {
   if (own) return own;
   const h = splitHeld(name);
   const s = h ? sources.get(h.person) : undefined;
-  return s?.skin ? s : undefined;
+  return s?.skin || s?.hand ? s : undefined;
+}
+
+/** Whether a person moved by clips holds their item bound to their hand's joint, as one figure (`heldName.ts`). */
+export function holdsByClips(name: string): boolean {
+  const s = clipSource(name);
+  return !!s?.skin || !!s?.hand;
 }
 
 /** Whether any installed pack has clips at all. */
@@ -61,14 +69,31 @@ export function setClipBuilder(f: ((name: string) => void) | null): void {
   ask = f;
 }
 
+/** The poses of a person with clips of their own, one and the same whatever they hold; `by` the figures that use them. */
+const bodies = new Map<string, { set: PoseSet; by: Set<string> }>();
+const bodyOf = (name: string) => splitHeld(name)?.person ?? name;
+
 export function adoptClips(name: string, b: ClipBuilds): void {
+  dropPoses(name);
+  if (b.set) {
+    const body = bodies.get(bodyOf(name)) ?? { set: b.set, by: new Set<string>() };
+    bodies.set(bodyOf(name), body);
+    body.by.add(name);
+    b = { ...b, set: body.set };
+  }
   here.set(name, b);
+}
+
+function dropPoses(name: string): void {
+  const body = bodies.get(bodyOf(name));
+  if (!body?.by.delete(name) || body.by.size) return;
+  poseStore.drop(body.set);
+  bodies.delete(bodyOf(name));
 }
 
 /** The figure was let go: its poses and meshes go with it, and are asked for again when it is drawn next. */
 export function dropClips(name: string): void {
-  const b = here.get(name);
-  if (b?.set) poseStore.drop(b.set);
+  dropPoses(name);
   here.delete(name);
   asked.delete(name);
 }
@@ -91,9 +116,11 @@ export function personClipsFor(name: string, drawn: Template, like: Template): {
   return mesh ? { mesh, poser: b!.person! } : null;
 }
 
-/** Whether a person's own clips and builds are here to draw them by (`personClipsFor`); asks for them where not. */
+/** Whether a person's clips and builds are here to draw them by (`personClipsFor`, `clipsFor`); asks for them where not. */
 export function personClipsHere(name: string): boolean {
-  return !!clipSource(name)?.skin && !!builds(name)?.person;
+  if (!holdsByClips(name)) return false;
+  const b = builds(name);
+  return !!b?.person || !!b?.set;
 }
 
 /**

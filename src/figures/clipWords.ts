@@ -5,7 +5,7 @@
  */
 
 import { actionPose, IN_S, type ClipAction } from './actionClips';
-import { CLIP_KIND, POSE_ROW, POSE_WORDS, type BakedClip, type PoseSet } from './clipFigure';
+import { CLIP_KIND, JOINT_STEP, POSE_ROW, POSE_WORDS, type BakedClip, type PoseSet } from './clipFigure';
 import { POSE_MARK, STANCE_MARK, type TeamTint } from './personRig';
 
 export type { ClipAction };
@@ -205,7 +205,7 @@ export function clipArticulate(m: Float32Array, p: number, v: readonly number[],
     const w = m[p + 16 + c];
     if (!(w > 0)) continue;
     const ids = m[p + (c < 2 ? 13 : 14)];
-    clipJoint(data, m[p + 15], c % 2 ? Math.floor(ids / 256) : ids % 256, up, yaw, pitch, M, 0);
+    clipJoint(data, m[p + 15], c % 2 ? Math.floor(ids / JOINT_STEP) : ids % JOINT_STEP, up, yaw, pitch, M, 0);
     for (let r = 0; r < 3; r++) out[r] += w * (M[r * 4] * v[0] + M[r * 4 + 1] * v[1] + M[r * 4 + 2] * v[2] + (point ? M[r * 4 + 3] : 0));
   }
 }

@@ -137,8 +137,21 @@ describe('a figure moved by its own clips', () => {
     expect(clipMesh(off, built.count, readSkeleton(model)!)).toBeNull();
   });
 
-  for (const lang of ['glsl', 'wgsl'] as const) {
-    it(`${lang}: draws what the CPU does`, () => {
+  // Heroes have up to 518 joints: two of a vertex go in one number, and 14 of 64 stood stiff past 255 (2026-12-31).
+  it('moves the same with 600 more joints in its skin', () => {
+    const skeleton = readSkeleton(lanternModel(600))!;
+    const many = bakePoses(skeleton, readClips(file.slice().buffer as ArrayBuffer), facts)!;
+    const bound = clipMesh(built.data, built.count, skeleton)!;
+    expect(many.joints).toBe(600 + JOINTS.length);
+    for (const s of [state(), state({ speed: 3, gone: 0.6, time: 7 }), state({ time: 10.1, actions: [{ kind: 'cast', time: 10, ability: 'ember_ring' }] })])
+      expect(furthest(drawn(s, bound, many), drawn(s))).toBeLessThan(1e-6);
+  });
+
+  for (const lang of ['glsl', 'wgsl'] as const) for (const spare of [0, 600]) {
+    it(`${lang}: draws what the CPU does${spare ? `, with ${spare} more joints` : ''}`, () => {
+      const skeleton = readSkeleton(lanternModel(spare))!;
+      const set = bakePoses(skeleton, readClips(file.slice().buffer as ArrayBuffer), facts)!;
+      const mesh = clipMesh(built.data, built.count, skeleton)!;
       // The set further down the texture, as a second figure's is.
       const base = 3 * POSE_ROW;
       const moved = new Uint16Array(base * POSE_WORDS + set.data.length);

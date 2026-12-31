@@ -14,7 +14,7 @@ import { askAgain, hasVertices } from '../../figures/meshVertices';
 import { gpuEvictions, noteDrawn, releaseUndrawn } from '../../figures/meshBudget';
 import { FigureSkins, surfaceMapsDrawn } from '../figureSkins';
 import type { SkinRef } from '../../figures/skinLayout';
-import { POSE_ROWS, POSE_TEXELS, poseStore } from '../../figures/poseStore';
+import { POSE_TEXELS, poseStore } from '../../figures/poseStore';
 
 /** Figure atlas bytes written in one frame at most (`figureSkins.ts`). */
 const SKIN_BYTES_PER_FRAME = 4 * 1024 * 1024;
@@ -112,7 +112,7 @@ export class GpuFigures {
 
   private poseTexture(w: number, h: number): GPUTexture {
     this.posesMade++;
-    return this.device.createTexture({ label: 'figure poses', size: [w, h], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    return this.device.createTexture({ label: 'figure poses', size: [w, h], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC });
   }
 
   /** The poses, for the bind group the figures' pipelines read the scene through (binding 1). */
@@ -123,9 +123,16 @@ export class GpuFigures {
   /** This frame's slice of the poses (before the frame's bind groups are made). */
   private pumpPoses(): void {
     if (!poseStore.wanted) return;
-    if (this.poses.width === 1) {
-      this.poses.destroy();
-      this.poses = this.poseTexture(POSE_TEXELS, POSE_ROWS);
+    if (this.poses.width === 1 || this.poses.height !== poseStore.size) {
+      const old = this.poses;
+      this.poses = this.poseTexture(POSE_TEXELS, poseStore.size);
+      // Grown: what it held goes over with it.
+      if (old.width > 1) {
+        const e = this.device.createCommandEncoder({ label: 'figure poses' });
+        e.copyTextureToTexture({ texture: old }, { texture: this.poses }, [POSE_TEXELS, Math.min(old.height, poseStore.size)]);
+        this.device.queue.submit([e.finish()]);
+      }
+      old.destroy();
     }
     for (const s of poseStore.next())
       this.device.queue.writeTexture({ texture: this.poses, origin: [0, s.y] }, s.data as Uint16Array<ArrayBuffer>, { bytesPerRow: POSE_TEXELS * 8, rowsPerImage: s.rows }, [POSE_TEXELS, s.rows]);
@@ -151,7 +158,7 @@ export class GpuFigures {
       ],
     });
     this.poses = this.poseTexture(1, 1);
-    poseStore.uploader(true);
+    poseStore.uploader(true, device.limits.maxTextureDimension2D);
     const layout = device.createPipelineLayout({ bindGroupLayouts: [scene] });
     const skinGroup = device.createBindGroupLayout({
       label: 'figure atlas',

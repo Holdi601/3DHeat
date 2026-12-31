@@ -172,6 +172,22 @@ export interface ClipIndex {
   /** Format 2: the file of this figure's joints and weights; the clips' file is every person's of the pack and says itself what is in it. */
   skin?: string;
   names: Record<string, ClipFacts>;
+  /** The joint of the figure's right hand: what it holds goes there, by the item's own place for that hand (`HandSocket`). */
+  hand?: string;
+}
+
+/** Where an item's own frame has the hand that holds it: the joint's place (metres), its y axis (`forward`) and its z axis (`up`). */
+export interface HandSocket {
+  at: number[];
+  forward: number[];
+  up: number[];
+}
+
+/** A unit's `sockets.handR` as the index carries it; undefined for none. */
+export function handSocket(x: unknown): HandSocket | undefined {
+  const h = (x as { handR?: Partial<HandSocket> } | null | undefined)?.handR;
+  const three = (v: unknown): v is number[] => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
+  return h && three(h.at) && three(h.forward) && three(h.up) ? { at: h.at, forward: h.forward, up: h.up } : undefined;
 }
 
 export interface ClipFacts {
@@ -191,7 +207,7 @@ const ENDS: readonly unknown[] = ['lies', 'stands', 'sinks', 'falls'];
 
 export function clipIndex(x: unknown): ClipIndex | undefined {
   if (!x || typeof x !== 'object') return undefined;
-  const c = x as { format?: unknown; file?: unknown; names?: unknown; skin?: unknown };
+  const c = x as { format?: unknown; file?: unknown; names?: unknown; skin?: unknown; hand?: unknown };
   const named = (f: unknown, end: RegExp): f is string => typeof f === 'string' && !/[\\/]|\.\./.test(f) && end.test(f);
   if (c.format === 2) return named(c.file, /\.clips\.glb$/i) && named(c.skin, /\.skin\.glb$/i) ? { file: c.file, skin: c.skin, names: {} } : undefined;
   if (c.format !== 1 || typeof c.file !== 'string' || /[\\/]|\.\./.test(c.file) || !/\.clips\.glb$/i.test(c.file) || !c.names || typeof c.names !== 'object') return undefined;
@@ -201,7 +217,7 @@ export function clipIndex(x: unknown): ClipIndex | undefined {
     const at = v.eventAt;
     names[name] = { seconds: v.seconds, loop: v.loop === true, ...(typeof at === 'number' && at >= 0 && at <= v.seconds ? { eventAt: at } : {}), ...(v.layer === true ? { layer: true } : {}), ...(typeof v.speed === 'number' && v.speed > 0 ? { speed: v.speed } : {}), ...(ENDS.includes(v.end) ? { end: v.end as ClipFacts['end'] } : {}) };
   }
-  return Object.keys(names).length ? { file: c.file, names } : undefined;
+  return Object.keys(names).length ? { file: c.file, names, ...(typeof c.hand === 'string' && c.hand ? { hand: c.hand } : {}) } : undefined;
 }
 
 /** Ability id -> the address of its icon, from every pack installed; the first pack's where two have one. */

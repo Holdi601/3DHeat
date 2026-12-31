@@ -32,11 +32,12 @@ export const AIMING_COLUMNS = ['aiming', 'is_aiming', 'isaiming', 'ads', 'is_ads
 
 /**
  * The item in a person's hands, in the game's own words (Ready or Not's `item`: `G3A4`, `Tablet`, `None`): drawn in their
- * hands from the model pack's weapons and gadgets (`figures/heldItems.ts`), best first. `weapon` last, and not kept by
+ * hands from the model pack's weapons and gadgets (`figures/heldItems.ts`), best first: a name that says it is held before
+ * the plain `item`, which other tables have for what an event is about (Rainbow Six: `heldItem` beside it). `weapon` last, and not kept by
  * every load as the others are (`POSTURE_COLUMNS`): a table that names each soldier's gun there (Counter-Strike's) loads
  * it for its own reader, and a load for where people go leaves it out.
  */
-export const HELD_ITEM_COLUMNS = ['item', 'helditem', 'held_item', 'activeitem', 'active_item', 'equippeditem', 'equipped_item', 'activeweapon', 'active_weapon', 'currentweapon', 'current_weapon', 'weapon'];
+export const HELD_ITEM_COLUMNS = ['helditem', 'held_item', 'activeitem', 'active_item', 'equippeditem', 'equipped_item', 'activeweapon', 'active_weapon', 'currentweapon', 'current_weapon', 'item', 'weapon'];
 
 /** Every one of them: what a reader asks of the columns left in the files (`data/columnWant.ts`), and what a load keeps. */
 export const POSTURE_COLUMNS: readonly string[] = ['stance', 'posture', 'pose', 'lean', 'leaning', 'peek', ...CROUCH_COLUMNS, ...PRONE_COLUMNS, ...DOWN_COLUMNS, ...AIR_COLUMNS, ...GROUND_COLUMNS, ...SURRENDER_COLUMNS, ...CUFFED_COLUMNS, ...WEAPON_STATE_COLUMNS, ...AIMING_COLUMNS, ...ZIPLINE_COLUMNS, ...CLIMB_COLUMNS, ...BEHAVIOUR_COLUMNS, ...MOVE_STYLE_COLUMNS, ...HELD_ITEM_COLUMNS.filter((c) => c !== 'weapon')];

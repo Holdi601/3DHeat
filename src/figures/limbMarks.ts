@@ -6,7 +6,7 @@
  * vertices, for the marks drawn only.
  */
 
-import { bindToClips, wayBack, type ModelSkeleton } from './clipFigure';
+import { bindToClips, JOINT_STEP, wayBack, type ModelSkeleton } from './clipFigure';
 import { clipJoint } from './clipWords';
 import { MESH_STRIDE, meshOf, type FigureMesh } from './instances';
 import type { Template } from './kit';
@@ -205,7 +205,7 @@ function moved(w: Float32Array, p: number, l: Limbs, x: number, y: number, z: nu
     const s = w[p + 16 + c];
     if (!(s > 0)) continue;
     const ids = w[p + (c < 2 ? 13 : 14)];
-    const m = jointNow(l, w[p + 15], c % 2 ? Math.floor(ids / 256) : ids % 256);
+    const m = jointNow(l, w[p + 15], c % 2 ? Math.floor(ids / JOINT_STEP) : ids % JOINT_STEP);
     for (let r = 0; r < 3; r++) out[r] += s * (joints[m + r * 4] * x + joints[m + r * 4 + 1] * y + joints[m + r * 4 + 2] * z + one * joints[m + r * 4 + 3]);
   }
 }

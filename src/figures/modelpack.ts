@@ -43,7 +43,7 @@
  */
 
 import { halfBits, modelMaterials, modelVariants, readFloats, toSrgb, type GltfSkinParts, type ModelImage, type ModelMaterial, type ModelVariant } from './modelSkin';
-import type { ClipIndex, IconKind } from './clips';
+import type { ClipIndex, HandSocket, IconKind } from './clips';
 
 type Vec3 = [number, number, number];
 
@@ -123,6 +123,8 @@ export interface ModelPackUnit {
   movingAs?: string;
   /** Its movements: the file beside the model and what is in it (`clips.ts`). */
   clips?: ClipIndex;
+  /** An item's own place for the hand that holds it (`clips.ts` `HandSocket`). */
+  sockets?: { handR: HandSocket };
 }
 
 /** A look as a pack's index lists it: what picks it (`figures/looks.ts`), without loading the model. */
