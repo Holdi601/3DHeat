@@ -38,6 +38,11 @@
  *                 `other`, the damage `value`, the ability `text`; no point
  *   IL-2          `hit` / `damage` with `local_x/y/z` - the player's own
  *                 aircraft, the point in its frame, the force
+ *   Ready or Not  `impact` - the victim's row, the shooter `target`, the bone
+ *                 and the place in the world (heat3d-ron 0.3.3), put into
+ *                 the frame of the person's own row of the moment; the
+ *                 damage from their `hit` row of the moment. A `hit` with no
+ *                 impact stands at the person's own place: no point
  *   Any           a victim's row (`hit`, `impact`, `hurt`, `wounded`...) with
  *                 `hitBone` (a skeleton bone, a hit zone, an Arma selection)
  *                 or `hitLocalX/Y/Z`
@@ -54,6 +59,7 @@ import { columnsPending, columnsRead } from '../data/columnWant';
 import { markSlicePending, runSlice, sliceLeft } from '../data/slices';
 import { vehicleWorkDone } from '../state/vehicleStore';
 import { rowReader } from '../data/packed';
+import { personRowsSteps } from '../data/flight';
 import { moduleGroup } from '../damage/model';
 import { notSaid, partsOfHit, type HitPart, type PartsBasis } from './hitParts';
 
@@ -181,7 +187,7 @@ export function outcomeOfKind(kind: string, part: string, damage: number | null,
   return 'hit';
 }
 
-export type HitSource = 'warthunder' | 'ghpc' | 'cs2' | 'wot' | 'wows' | 'squad' | 'ocap' | 'acmi' | 'il2' | 'dota' | 'generic' | 'none';
+export type HitSource = 'warthunder' | 'ghpc' | 'cs2' | 'wot' | 'wows' | 'squad' | 'ron' | 'ocap' | 'acmi' | 'il2' | 'dota' | 'generic' | 'none';
 
 export interface HitSet {
   /** One small object each, reading columns (`hitStore.ts`): `hitWith` makes one with other values, not a spread. */
@@ -455,7 +461,11 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
   };
   // World of Tanks sends a hit's points as rows of their own; the damage is on the first.
   let lastStruck: VehicleHit | null = null;
-  const squadIndex = squad ? squadRows(d, event, entityCol, healthCol) : null;
+  // Ready or Not has Squad's columns of actors too, and its own events of people.
+  const ron = !!find(d, 'deathReason') && !!find(d, 'fakeSurrender');
+  const targetCol = text(d, 'target');
+  const ronHits = ron ? yield* ronMoments(d, event, targetCol, detailCol) : null;
+  const squadIndex = squad && !ron ? squadRows(d, event, entityCol, healthCol) : null;
 
   // Per event word: 1 where no test below takes a row of it (most rows are places). Such a row is passed over at once,
   // unless it names the vehicle hit beside a point; read whole, 43 War Thunder battles' 18M rows took 0.8 s of the
@@ -504,6 +514,37 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
     }
     if (DEATH.test(ev)) {
       deaths.push({ life: lifeOf(r), victim: player(r), killer: other(r), time: t, match: match(r) });
+      continue;
+    }
+    if (ronHits && RON_HIT.test(ev)) {
+      const at = `${personOf(r)}|${t}`;
+      const impact = /^impact$/i.test(ev);
+      // The impacts of the moment say it better: the `hit` gave them its damage.
+      if (!impact && ronHits.struck.has(at)) continue;
+      const bone = (impact && boneCol?.(r)) || '';
+      if (impact && !bone) continue;
+      // Written twice, once without the shooter.
+      if (impact && !targetCol(r) && ronHits.said.has(`${at}|${bone}`)) continue;
+      const region = bone && regionOf(bone) ? bone : null;
+      const ref = impact ? ronHits.near(personOf(r), t) : -1;
+      const local = ref >= 0 ? localFromWorld(d, ref, d.px[r], d.py[r], d.pz[r]) : null;
+      // One damage a moment, whatever number of bones: on the first of them.
+      const damage = impact ? ronHits.damage.get(at) : Number(ronSaid(detailCol(r), 'Damage') || NaN);
+      if (impact) ronHits.damage.delete(at);
+      store.add({
+        ...base(r, t),
+        vehicle: 'soldier',
+        victim: player(r),
+        life: lifeOf(r),
+        shooter: targetCol(r),
+        shooterVehicle: '',
+        local: local && Math.hypot(local[0], local[2]) < 2 ? local : null,
+        region,
+        code: bone,
+        damage: damage !== undefined && Number.isFinite(damage) ? damage : null,
+        outcome: damage !== undefined && damage > 0 ? 'damage' : 'hit',
+      });
+      sources.add('ron');
       continue;
     }
     if (squadIndex && SQUAD_HIT.test(ev) && !boneCol?.(r)) {
@@ -939,6 +980,69 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
   }
   const source: HitSource = sources.size === 0 ? 'none' : sources.size === 1 ? [...sources][0] : 'generic';
   return { hits, source, unplaced, unplacedBy, vehicles };
+}
+
+/** Ready or Not's rows of somebody struck. */
+const RON_HIT = /^(impact|hit)$/i;
+
+/** A value in the message Ready or Not's tables keep in `detail`: `Multicast_TakeDamage {"Damage": 160.0, ...}`; '' not there. */
+export function ronSaid(detail: string, key: string): string {
+  return new RegExp(`"${key}": "?([^",}]+)`).exec(detail)?.[1] ?? '';
+}
+
+interface RonMoments {
+  /** Person and time of each impact, with the bone where its shooter is named; the damage of their `hit` rows then. */
+  struck: Set<string>;
+  said: Set<string>;
+  damage: Map<string, number>;
+  /** A person's own row nearest to a time (not their events'), within a second; -1: none. */
+  near: (person: number, t: number) => number;
+}
+
+/** Ready or Not's impacts and the damage of their moments, for `hitsSteps`. */
+function* ronMoments(d: Dataset, event: Text, target: Text, detail: Text): Generator<void, RonMoments | null, void> {
+  const { personId: pid, time } = d;
+  const idx = yield* personRowsSteps(d);
+  if (!pid || !time || !idx) return null;
+  const bone = text(d, 'bone');
+  const out: Omit<RonMoments, 'near'> = { struck: new Set(), said: new Set(), damage: new Map() };
+  for (let r = 0; r < d.count; r++) {
+    if (r % STEP_ROWS === STEP_ROWS - 1) yield;
+    const ev = event(r);
+    if (!RON_HIT.test(ev)) continue;
+    const at = `${pid[r]}|${time[r]}`;
+    if (/^impact$/i.test(ev)) {
+      out.struck.add(at);
+      if (target(r)) out.said.add(`${at}|${bone(r)}`);
+      continue;
+    }
+    const amount = Number(ronSaid(detail(r), 'Damage') || NaN);
+    if (amount > 0) out.damage.set(at, (out.damage.get(at) ?? 0) + amount);
+  }
+  const near = (p: number, t: number): number => {
+    let lo = idx.start[p], hi = idx.start[p + 1];
+    const end = hi, first = lo;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (time[idx.rows[mid]] < t) lo = mid + 1;
+      else hi = mid;
+    }
+    let best = -1, off = 1;
+    for (const step of [1, -1])
+      for (let i = step > 0 ? lo : lo - 1; i >= first && i < end; i += step) {
+        const r = idx.rows[i];
+        const far = Math.abs(time[r] - t);
+        if (far > off) break;
+        if (!/^(position)?$/i.test(event(r)) || !Number.isFinite(d.yaw?.[r] ?? NaN)) continue;
+        if (far < off || best < 0) {
+          best = r;
+          off = far;
+        }
+        break;
+      }
+    return best;
+  };
+  return { ...out, near };
 }
 
 /** Squad's helicopters by their blueprints: the figure they are drawn as. */

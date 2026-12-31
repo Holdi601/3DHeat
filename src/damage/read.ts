@@ -39,6 +39,7 @@
  */
 
 import type { AttributeColumn, Dataset } from '../state/types';
+import { ronSaid } from '../vehicle/hits';
 import { columnsPending, columnsRead } from '../data/columnWant';
 import { sliceBudget, WAIT, type SliceJob } from '../data/slices';
 import {
@@ -253,11 +254,6 @@ function joinTankHits(evs: Raw[]): void {
     s.result = h.result;
     h.dropped = true;
   }
-}
-
-/** A value in the message Ready or Not's tables keep in `detail`: `Multicast_TakeDamage {"Damage": 160.0, ...}`; '' not there. */
-function ronSaid(detail: string, key: string): string {
-  return new RegExp(`"${key}": "?([^",}]+)`).exec(detail)?.[1] ?? '';
 }
 
 const EMPTY_LOG: DamageLog = {

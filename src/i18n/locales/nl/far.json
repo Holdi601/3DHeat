@@ -46,6 +46,8 @@
   "far.hitMarkScaleTitle": "Your own size for the hit marks, times the round's calibre (1x: its true width on the unit). Only for you: everyone else sees the marks at their own setting, calibre-true by default.",
   "far.hitMarkScaleLegend": "Mark = calibre x {scale}",
   "far.hitCalibreUnknown": "not known (drawn as {mm} mm)",
+  "far.hitPlace": "Plaats",
+  "far.hitPartOnly": "midden van het lichaamsdeel (de opname bevat geen punt)",
   "far.hitLookHole": "Gat: ging erdoor",
   "far.hitLookSplash": "Heldere spat: ging er niet door",
   "far.hitLookGouge": "Groef: gleed af (waarschijnlijk een ricochet)",

@@ -6,6 +6,7 @@ import { findPlaces, localFromWorld, placeOf } from './places';
 import { inArea, countsByVolume, placeless } from './area';
 import { figureOfVehicle } from './scene';
 import { parseAcmi } from '../data/acmiTable';
+import { marksFrom, partOnly, retarget } from '../figures/hitmarks';
 
 type Row = Record<string, string | number> & { time: number; x?: number; y?: number; z?: number; yaw?: number; who?: string };
 
@@ -327,5 +328,66 @@ describe('World of Warships hits with their kind and damage (heat3d-wows 0.11)',
     expect(h.map((x) => x.outcome)).toEqual(['critical', 'nodamage', 'hit']);
     // No damage basis in the table: the card says nothing of damage rather than "unknown".
     expect(h.every((x) => x.damage === null && x.damageBasis === undefined)).toBe(true);
+  });
+});
+
+describe('Ready or Not: people struck', () => {
+  // The columns its converter writes; units are centimetres (100 to the metre), a person is placed by their rows.
+  const own = { entity: '7', pawn: 'Suspect_V2', deathReason: '', fakeSurrender: '', bone: '', target: '', detail: '' };
+  const at = (time: number, x: number, event = 'position', more: Partial<Row> = {}): Row => ({ ...own, time, who: 'S', player: 'S', x, y: 50, z: 0, yaw: event === 'position' ? Math.PI / 2 : NaN, event, ...more });
+  const took = (n?: number) => `Multicast_TakeDamage {${n === undefined ? '' : `"Damage": ${n}, `}"bIsPointDamage": true}`;
+  const d = dataset(
+    [
+      at(0.9, 0), at(1, 1000),
+      // Facing +x: 5 cm before, 3 cm to the right (+z), 40 cm over the row's own place. Said twice, once without who shot.
+      at(1.01, 1005, 'impact', { bone: 'upperarm_RI', y: 90, z: 3 }), at(1.01, 1005, 'impact', { bone: 'upperarm_RI', y: 90, z: 3, target: 'Me' }),
+      at(1.01, 1000, 'hit', { target: 'Me', detail: took(48) }),
+      // Its place in the world is another's: no point, but the part.
+      at(2, 5000, 'impact', { bone: 'Head', target: 'Me' }),
+      // No impact goes with it: somebody hurt, nobody knows where.
+      at(3, 1000, 'hit', { target: 'Me', detail: took(0.05) }),
+      at(3.1, 1000),
+    ],
+    { unitsPerMetre: 100 },
+  );
+
+  it('an impact lies on the body where the person stood, by who shot, with the damage of the moment, once', () => {
+    const set = hitsFromDataset(d);
+    expect(set.source).toBe('ron');
+    expect(set.hits.map((h) => [h.time.toFixed(2), h.region, h.shooter, h.damage === null ? null : +h.damage.toFixed(2)])).toEqual([
+      ['1.01', 'upperarm_RI', 'Me', 48],
+      ['2.00', 'Head', 'Me', null],
+      ['3.00', null, 'Me', 0.05],
+    ]);
+    close(set.hits[0].local, [0.05, 0.4, 0.03]);
+    expect(set.hits[0].vehicle).toBe('soldier');
+    // Never the person's own place as if it were where they were struck.
+    expect(set.hits[1].local).toBeNull();
+    expect(set.hits[2].local).toBeNull();
+    expect([regionOf('upperarm_RI'), regionOf('hand_LE')]).toEqual(['right_arm', 'left_arm']);
+  });
+});
+
+describe('a hit of which the recording names the part alone (Counter-Strike)', () => {
+  it('has its mark in the middle of that part, on the side the shot came from, marked as no exact point', () => {
+    const d = dataset([
+      { time: 1, who: 'V', player: 'V', x: 0, z: 0, yaw: Math.PI / 2, event: '', other: '', hitgroup: '', damage: NaN },
+      // The shooter stands 10 m to the right of the way the victim faces (+x): their shot goes to the left.
+      { time: 1, who: 'A', player: 'A', x: 0, z: 10, yaw: 0, event: '', other: '', hitgroup: '', damage: NaN },
+      { time: 1.1, who: 'V', player: 'V', x: 0, z: 0, yaw: Math.PI / 2, event: 'hurt', other: 'A', hitgroup: 'left_leg', damage: 20 },
+      { time: 1.2, who: 'V', player: 'V', x: 0, z: 0, yaw: Math.PI / 2, event: 'hurt', other: 'A', hitgroup: 'generic', damage: 5 },
+    ]);
+    const set = hitsFromDataset(d);
+    expect(set.hits).toHaveLength(2);
+    const m = marksFrom(d, set);
+    // The generic one names no part: no mark.
+    expect(m.count).toBe(1);
+    expect(partOnly(set.hits[m.hit[0]])).toBe(true);
+    expect(m.approx![0]).toBe(2);
+    close(Array.from(m.local.subarray(0, 3)), [0, 0.55, -0.12]);
+    close(Array.from(m.dir.subarray(0, 3)), [0, 0, -1]);
+    // Put onto another figure it is still said to be no exact point.
+    retarget(m, 0, 'infantry');
+    expect(m.approx![0]).toBe(2);
   });
 });

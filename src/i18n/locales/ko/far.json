@@ -46,6 +46,8 @@
   "far.hitMarkScaleTitle": "Your own size for the hit marks, times the round's calibre (1x: its true width on the unit). Only for you: everyone else sees the marks at their own setting, calibre-true by default.",
   "far.hitMarkScaleLegend": "Mark = calibre x {scale}",
   "far.hitCalibreUnknown": "not known (drawn as {mm} mm)",
+  "far.hitPlace": "위치",
+  "far.hitPartOnly": "부위의 중앙(기록에 정확한 지점이 없음)",
   "far.hitLookHole": "구멍: 관통",
   "far.hitLookSplash": "밝은 자국: 비관통",
   "far.hitLookGouge": "홈: 미끄러짐 (도탄 가능성)",

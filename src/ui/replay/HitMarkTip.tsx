@@ -11,7 +11,7 @@ import { kindFill, partWords } from '../../damage/model';
 import { partList } from '../../damage/partName';
 import './replay.css';
 import { hitDetailRows } from '../../vehicle/hitText';
-import { markCalibre } from '../../figures/hitmarks';
+import { markCalibre, partOnly } from '../../figures/hitmarks';
 import { bodyOf } from '../../data/fires';
 
 const css = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(Math.min(1, v) * 255)).join(',')})`;
@@ -75,6 +75,8 @@ export function HitMarkTip() {
     // Its type, the part struck and its damage (or that it is unknown), as the data says.
     const detail = hitDetailRows(h);
     rows.push(...detail);
+    // Its mark is in the middle of the part: the recording holds no point.
+    if (partOnly(h)) rows.push([t('far.hitPlace'), t('far.hitPartOnly')]);
     // What the damage overview's log adds for this hit (asked for once, here on the next hover when not ready): its
     // kind and part where the row has none, the damage booked on the unit's own row of the moment, modules and crew.
     const log = soon(damageLogSteps, rowsOf(d));

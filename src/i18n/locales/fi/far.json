@@ -46,6 +46,8 @@
   "far.hitMarkScaleTitle": "Your own size for the hit marks, times the round's calibre (1x: its true width on the unit). Only for you: everyone else sees the marks at their own setting, calibre-true by default.",
   "far.hitMarkScaleLegend": "Mark = calibre x {scale}",
   "far.hitCalibreUnknown": "not known (drawn as {mm} mm)",
+  "far.hitPlace": "Kohta",
+  "far.hitPartOnly": "kehonosan keskikohta (tallenne ei sisällä pistettä)",
   "far.hitLookHole": "Reikä: läpäisi",
   "far.hitLookSplash": "Kirkas roiske: ei läpäissyt",
   "far.hitLookGouge": "Ura: kimposi (luultavasti rikošetti)",

@@ -46,6 +46,8 @@
   "far.hitMarkScaleTitle": "Your own size for the hit marks, times the round's calibre (1x: its true width on the unit). Only for you: everyone else sees the marks at their own setting, calibre-true by default.",
   "far.hitMarkScaleLegend": "Mark = calibre x {scale}",
   "far.hitCalibreUnknown": "not known (drawn as {mm} mm)",
+  "far.hitPlace": "Σημείο",
+  "far.hitPartOnly": "μέση του μέλους του σώματος (η εγγραφή δεν περιέχει σημείο)",
   "far.hitLookHole": "Οπή: διαπέρασε",
   "far.hitLookSplash": "Λαμπερό ίχνος: δεν διαπέρασε",
   "far.hitLookGouge": "Αυλάκι: γλίστρησε (μάλλον εποστρακισμός)",

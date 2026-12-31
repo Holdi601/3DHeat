@@ -26,7 +26,9 @@
  * little nearer the eye along the line of sight (a depth offset, not a lift
  * off the surface). A data point far off every surface of the figure (another
  * model, or the point off) goes to the nearest surface as a plain grey dot,
- * approximate. A mark on a gun is raised with the gun, one on a person's arm
+ * approximate; so does a person's hit of which the data names the part alone
+ * (Counter-Strike's hitgroups): in the part's middle, on the side the shot
+ * came from, and its card says so. A mark on a gun is raised with the gun, one on a person's arm
  * or leg goes with it (`limbMarks.ts`), whether the built walk or the game's
  * own clips move them. A person's marks are on the body they are drawn as,
  * whatever they hold.
@@ -55,7 +57,8 @@ import { followSessionPacks } from './packModels';
 import type { VertexBuffer } from '../race/geometry';
 import type { Dataset } from '../state/types';
 import { drain, explosiveAmmo, hitsFull, hitsOfSteps, hitsReady, OUTCOMES, type HitSet, type VehicleHit } from '../vehicle/hits';
-import { placesOf, placesSteps, type HitPlaces } from '../vehicle/places';
+import { localFromWorld, placeOf, placesOf, placesSteps, type HitPlaces } from '../vehicle/places';
+import type { Vec3 } from '../race/geometry';
 import { figureOfVehicle, OUTCOME_COLOURS, templateOfFigure } from '../vehicle/scene';
 import { hitPartName, hitPartSide, namesOf, packUnitOf, platesHere } from '../vehicle/plates';
 import { turretOf, type TurretBox } from './turret';
@@ -65,7 +68,7 @@ import { markTurrets, mountsSoon, type GunNow, type MarkTurrets } from './mounts
 import { matchIndexSteps } from './match';
 import { packGameOf } from './figurepack';
 import { bodyOf, FireBody } from '../data/fires';
-import { forgetJoints, limbTriangles, moveWithLimb, onLimb, standingHeight, trianglesFor, type Limbs, type LimbTriangles } from './limbMarks';
+import { forgetJoints, limbTriangles, moveWithLimb, onLimb, partMiddle, standingHeight, trianglesFor, type Limbs, type LimbTriangles } from './limbMarks';
 import { CATALOG } from './catalog';
 import { splitHeld } from './heldName';
 import type { FirePose } from './fires';
@@ -162,7 +165,7 @@ export interface HitMarks {
   raw?: Float32Array;
   /** The figure's joint each mark's surface moves with (1-based, 0 none): a gun's marks are raised with it. */
   joint?: Uint8Array;
-  /** 1 where the data's point lay far off every surface of the figure: put on the nearest, drawn as approximate. */
+  /** 1 where the data's point lay far off every surface of the figure: put on the nearest, drawn as approximate; 2 where the data names the part alone (`partOnly`). */
   approx?: Uint8Array;
   /**
    * On a figure whose turrets turn on their own (a ship, `mounts.ts`): the turret part the mark is on (k + 1 for
@@ -289,13 +292,24 @@ export function marksFrom(d: Dataset, set: HitSet): HitMarks {
   return drain(marksFromSteps(d, set, placesOf(d, set)));
 }
 
+/** Whether a hit on a person has no point, only the part the data names. */
+export const partOnly = (h: VehicleHit): boolean => h.kind === 'hit' && !h.local && h.vehicle === 'soldier' && !!partMiddle(h.region);
+
+/** The way a shot came at the person at `row` from where its shooter stood, in the person's frame (unit); null not known. */
+function wayFrom(d: Dataset, row: number, places: HitPlaces, h: VehicleHit): Vec3 | null {
+  const from = placeOf(places, h, 'shooter');
+  const at = from && localFromWorld(d, row, from[0], from[1], from[2]);
+  const far = at ? Math.hypot(at[0], at[1], at[2]) : 0;
+  return at && far > 0.5 ? [-at[0] / far, -at[1] / far, -at[2] / far] : null;
+}
+
 function* marksFromSteps(d: Dataset, set: HitSet, places: HitPlaces): Generator<void, HitMarks, void> {
   const keep: { h: VehicleHit; person: number; row: number }[] = [];
   let sorted = true;
   let step = 0;
   for (const h of set.hits) {
     if (++step % 4096 === 0) yield;
-    if (h.kind !== 'hit' || !h.local) continue;
+    if (h.kind !== 'hit' || !(h.local || partOnly(h))) continue;
     const row = places.rows[h.id * 2] ?? -1;
     const person = h.victimPerson >= 0 ? h.victimPerson : row >= 0 && d.personId ? d.personId[row] : -1;
     if (person < 0) continue;
@@ -351,9 +365,15 @@ function* marksFromSteps(d: Dataset, set: HitSet, places: HitPlaces): Generator<
     const unit = packUnitOf(out.vehicles[v].figure);
     const side = unit ? hitPartSide(hitPartName(h, namesOf(unit.game)), platesHere(out.vehicles[v].figure)) : 0;
     if (side) (out.on ??= new Uint8Array(keep.length))[k] = side;
-    out.local.set(h.local!, k * 3);
-    if (h.region) out.local[k * 3 + 1] = standingHeight(h.region, h.local![1]);
-    if (h.dir) out.dir.set(h.dir, k * 3);
+    if (h.local) {
+      out.local.set(h.local, k * 3);
+      if (h.region) out.local[k * 3 + 1] = standingHeight(h.region, h.local[1]);
+    } else {
+      out.local.set(partMiddle(h.region)!, k * 3);
+      out.approx![k] = 2;
+    }
+    const dir = h.dir ?? (h.local ? null : wayFrom(d, row, places, h));
+    if (dir) out.dir.set(dir, k * 3);
     out.raw!.set(out.local.subarray(k * 3, k * 3 + 3), k * 6);
     out.raw!.set(out.dir.subarray(k * 3, k * 3 + 3), k * 6 + 3);
   }
@@ -576,7 +596,7 @@ export function retarget(m: HitMarks, v: number, figure: string): void {
     m.turret.fill(NaN, k * 3, k * 3 + 3);
     if (m.joint) m.joint[k] = 0;
     if (m.part) m.part[k] = 0;
-    if (m.approx) m.approx[k] = 0;
+    if (m.approx && m.approx[k] === 1) m.approx[k] = 0;
   }
 }
 
@@ -658,7 +678,7 @@ function applyPlaced(m: HitMarks, v: number, box: TurretBox | null, snapped: Flo
     m.local.set(snapped.subarray(o, o + 3), k * 3);
     m.normal.set(snapped.subarray(o + 3, o + 6), k * 3);
     if (m.joint) m.joint[k] = guns?.[snapped[o + 7]] ? snapped[o + 7] : 0;
-    if (m.approx) m.approx[k] = snapped[o + 8] > far ? 1 : 0;
+    if (m.approx && m.approx[k] !== 2) m.approx[k] = snapped[o + 8] > far ? 1 : 0;
     const jp = own ? (own.of[snapped[o + 7] - 1] ?? 0) : 0;
     if (jp > 0 && m.part) {
       // On one of a ship's turrets, as it stands as built: turned from there by that turret's own yaw.

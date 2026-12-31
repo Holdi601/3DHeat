@@ -46,6 +46,8 @@
   "far.hitMarkScaleTitle": "Tu propio tamaño para las marcas de impacto, multiplicado por el calibre de la ronda (1x: su ancho real en la unidad). Solo para ti: los demás ven las marcas con su propia configuración, por defecto al tamaño real del calibre.",
   "far.hitMarkScaleLegend": "Marca = calibre x {scale}",
   "far.hitCalibreUnknown": "desconocido (dibujado como {mm} mm)",
+  "far.hitPlace": "Lugar",
+  "far.hitPartOnly": "centro de la parte (la grabación no contiene el punto)",
   "far.hitLookHole": "Agujero: penetró",
   "far.hitLookSplash": "Salpicadura brillante: no penetró",
   "far.hitLookGouge": "Surco: resbaló (probablemente un rebote)",

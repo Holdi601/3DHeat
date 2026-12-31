@@ -46,6 +46,8 @@
   "far.hitMarkScaleTitle": "O teu tamanho próprio para as marcas de acertos, vezes o calibre da ronda (1x: a largura real na unidade). Só para ti: todos os outros veem as marcas com a sua própria definição, verdadeiras ao calibre por predefinição.",
   "far.hitMarkScaleLegend": "Marca = calibre x {scale}",
   "far.hitCalibreUnknown": "desconhecido (desenhado como {mm} mm)",
+  "far.hitPlace": "Local",
+  "far.hitPartOnly": "meio da parte (a gravação não contém o ponto)",
   "far.hitLookHole": "Furo: penetrou",
   "far.hitLookSplash": "Salpico brilhante: não penetrou",
   "far.hitLookGouge": "Sulco: resvalou (provavelmente um ricochete)",

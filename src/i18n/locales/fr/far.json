@@ -46,6 +46,8 @@
   "far.hitMarkScaleTitle": "Votre propre taille pour les marques de coups, multipliée par le calibre de la manche (1x : sa vraie largeur sur l'unité). Pour vous uniquement : tout le monde voit les marques selon ses propres réglages, vrai calibre par défaut.",
   "far.hitMarkScaleLegend": "Marque = calibre x {scale}",
   "far.hitCalibreUnknown": "inconnu (dessiné comme {mm} mm)",
+  "far.hitPlace": "Endroit",
+  "far.hitPartOnly": "milieu de la partie (l’enregistrement ne contient pas le point)",
   "far.hitLookHole": "Trou : a pénétré",
   "far.hitLookSplash": "Éclat brillant : n’a pas pénétré",
   "far.hitLookGouge": "Sillon : a glissé (sans doute un ricochet)",

@@ -46,6 +46,8 @@
   "far.hitMarkScaleTitle": "Your own size for the hit marks, times the round's calibre (1x: its true width on the unit). Only for you: everyone else sees the marks at their own setting, calibre-true by default.",
   "far.hitMarkScaleLegend": "Mark = calibre x {scale}",
   "far.hitCalibreUnknown": "not known (drawn as {mm} mm)",
+  "far.hitPlace": "位置",
+  "far.hitPartOnly": "部位中央(錄像中沒有精確位置)",
   "far.hitLookHole": "彈孔：擊穿",
   "far.hitLookSplash": "亮斑：未擊穿",
   "far.hitLookGouge": "溝痕：滑開（可能是跳彈）",

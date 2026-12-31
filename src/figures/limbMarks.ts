@@ -39,6 +39,15 @@ export interface LimbTriangles {
 /** The lowest a point of each part of the upper body lies on somebody standing, metres. */
 const STANDS: Partial<Record<Region, number>> = { head: 1.5, chest: 1.05, stomach: 0.85, left_arm: 1, right_arm: 1 };
 
+/** The middle of each part on somebody standing: up and right, metres (forward: 0, within the body). */
+const MIDDLE: Record<Region, readonly [number, number]> = { head: [1.66, 0], chest: [1.36, 0], stomach: [1.08, 0], left_arm: [1.2, -0.27], right_arm: [1.2, 0.27], left_leg: [0.55, -0.12], right_leg: [0.55, 0.12] };
+
+/** Where a hit goes of which the data names the part alone: its middle; null for a name that is no part. */
+export function partMiddle(region: string | null): [number, number, number] | null {
+  const part = region ? regionOf(region) : null;
+  return part ? [0, ...MIDDLE[part]] : null;
+}
+
 /**
  * How high a point at `y` on somebody hit in `region` lies on the figure as built, which stands: the data gives it on
  * one who may have crouched, their head where a chest is otherwise. The part is the game's own word.

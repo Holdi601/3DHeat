@@ -46,6 +46,8 @@
   "far.hitMarkScaleTitle": "Twój własny rozmiar znaczników trafień, razy kaliber rundy (1x: jego prawdziwa szerokość na jednostce). Tylko dla ciebie: wszyscy inni widzą znaczniki według swoich ustawień, domyślnie zgodne z kalibrem.",
   "far.hitMarkScaleLegend": "Znacznik = kaliber x {scale}",
   "far.hitCalibreUnknown": "nieznany (rysowany jako {mm} mm)",
+  "far.hitPlace": "Miejsce",
+  "far.hitPartOnly": "środek części ciała (nagranie nie zawiera punktu)",
   "far.hitLookHole": "Otwór: przebił",
   "far.hitLookSplash": "Jasny ślad: nie przebił",
   "far.hitLookGouge": "Bruzda: ześlizgnął się (pewnie rykoszet)",

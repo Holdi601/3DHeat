@@ -46,6 +46,8 @@
   "far.hitMarkScaleTitle": "Your own size for the hit marks, times the round's calibre (1x: its true width on the unit). Only for you: everyone else sees the marks at their own setting, calibre-true by default.",
   "far.hitMarkScaleLegend": "Mark = calibre x {scale}",
   "far.hitCalibreUnknown": "not known (drawn as {mm} mm)",
+  "far.hitPlace": "Hely",
+  "far.hitPartOnly": "a testrész közepe (a felvétel nem tartalmaz pontot)",
   "far.hitLookHole": "Lyuk: átütötte",
   "far.hitLookSplash": "Fényes folt: nem ütötte át",
   "far.hitLookGouge": "Barázda: lecsúszott (valószínűleg gellert kapott)",

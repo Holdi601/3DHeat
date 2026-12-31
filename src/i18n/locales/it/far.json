@@ -46,6 +46,8 @@
   "far.hitMarkScaleTitle": "La tua dimensione personale per i segni dei colpi, moltiplicata per il calibro del round (1x: la sua vera larghezza sull'unità). Solo per te: tutti gli altri vedono i segni con le loro impostazioni, di default al vero calibro.",
   "far.hitMarkScaleLegend": "Segno = calibro x {scale}",
   "far.hitCalibreUnknown": "sconosciuto (disegnato come {mm} mm)",
+  "far.hitPlace": "Punto",
+  "far.hitPartOnly": "centro della parte (la registrazione non contiene il punto)",
   "far.hitLookHole": "Foro: è penetrato",
   "far.hitLookSplash": "Schizzo lucente: non è penetrato",
   "far.hitLookGouge": "Solco: è scivolato (probabilmente un rimbalzo)",

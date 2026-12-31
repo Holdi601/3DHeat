@@ -46,6 +46,8 @@
   "far.hitMarkScaleTitle": "Deine eigene Größe der Treffermarken, mal das Kaliber des Geschosses (1x: seine wahre Breite an der Einheit). Nur für dich: alle anderen sehen die Marken mit ihrer eigenen Einstellung, standardmäßig kalibergetreu.",
   "far.hitMarkScaleLegend": "Marke = Kaliber x {scale}",
   "far.hitCalibreUnknown": "unbekannt (gezeichnet als {mm} mm)",
+  "far.hitPlace": "Stelle",
+  "far.hitPartOnly": "Mitte des Körperteils (die Aufnahme enthält keinen Punkt)",
   "far.hitLookHole": "Loch: durchgeschlagen",
   "far.hitLookSplash": "Heller Spritzer: nicht durchgeschlagen",
   "far.hitLookGouge": "Furche: abgeglitten (wohl ein Abpraller)",

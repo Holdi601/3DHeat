@@ -46,6 +46,8 @@
   "far.hitMarkScaleTitle": "Your own size for the hit marks, times the round's calibre (1x: its true width on the unit). Only for you: everyone else sees the marks at their own setting, calibre-true by default.",
   "far.hitMarkScaleLegend": "Mark = calibre x {scale}",
   "far.hitCalibreUnknown": "not known (drawn as {mm} mm)",
+  "far.hitPlace": "Место",
+  "far.hitPartOnly": "средина дела тела (снимак не садржи тачку)",
   "far.hitLookHole": "Рупа: пробијено",
   "far.hitLookSplash": "Светли траг: није пробијено",
   "far.hitLookGouge": "Бразда: оклизнуо (вероватно рикошет)",
