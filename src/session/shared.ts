@@ -219,7 +219,7 @@ interface DocSync {
   raw: DocState | null;
   /** This viewer's batches sent and not yet numbered, oldest first. */
   pending: OutBatch[];
-  /** The viewer's state as of the last send or rebase: edits since are the next batch. */
+  /** The viewer's state as of the last send or rebase, as its own store reads it (a newer version's fields it does not know left out): edits since are the next batch. */
   base: object;
   /** The document without its private entities, for the state it was read from. */
   memo?: { from: object; shared: object };
@@ -353,11 +353,11 @@ export class SharedSync {
         continue;
       }
       s.confirmed = fromDocState(st ?? { meta: {}, colls: {} }, d);
-      if (d.text) {
+      if (d.text || d.young) {
         s.server = s.confirmed;
         s.sent = undefined;
         const c = { ...(s.confirmed as Record<string, unknown>) };
-        for (const coll of Object.keys(d.text)) if (Array.isArray(c[coll])) c[coll] = (c[coll] as Ent[]).map(clean);
+        for (const coll of new Set([...Object.keys(d.text ?? {}), ...Object.keys(d.young ?? {})])) if (Array.isArray(c[coll])) c[coll] = (c[coll] as Ent[]).map(clean);
         s.confirmed = c;
       }
       this.rebase(s);
@@ -384,7 +384,7 @@ export class SharedSync {
     }
     this.flush(s);
     s.confirmed = this.applyOps(s, s.confirmed, ops);
-    if (s.doc.text) {
+    if (s.doc.text || s.doc.young) {
       s.server = applyDocOps(s.server ?? s.doc.empty(), ops, s.doc.colls);
       this.correct(s);
     }
@@ -480,7 +480,27 @@ export class SharedSync {
   private write(s: DocSync, state: object): void {
     const d = s.doc!;
     d.set(withPrivate(state, d.get(), d.colls, d));
-    s.memo = { from: d.get(), shared: state };
+    const now = d.get();
+    // What the store made of it: a field of a newer version it leaves out, an entity it cannot read, is no edit of
+    // this viewer's - said as one, everyone lost it.
+    s.memo = { from: now, shared: now === state ? state : sharedPart(now, d.colls, d) };
+  }
+
+  /** The fields of a collection older versions do not know (`SharedDoc.young`). */
+  private young(s: DocSync, coll: string): readonly string[] {
+    return s.doc?.young?.[coll] ?? [];
+  }
+
+  /** Operations as they go out: a young field taken out is set to null, as only an older version says it is gone. */
+  private outgoing(s: DocSync, ops: DocOp[]): DocOp[] {
+    if (!s.doc?.young) return ops;
+    return ops.map((o) => {
+      const gone = o.op === 'set' && o.unset?.length ? o.unset.filter((k) => this.young(s, o.coll).includes(k)) : [];
+      if (o.op !== 'set' || !gone.length) return o;
+      const { unset, ...rest } = o;
+      const left = unset!.filter((k) => !gone.includes(k));
+      return { ...rest, fields: { ...o.fields, ...Object.fromEntries(gone.map((k) => [k, null])) }, ...(left.length ? { unset: left } : {}) };
+    });
   }
 
   /** The text fields of a collection that merge (`SharedDoc.text`). */
@@ -490,14 +510,22 @@ export class SharedSync {
 
   /**
    * Operations laid onto a state: a text field's edit laid onto the text as
-   * it is now (its splice), not over it; a correction for the server left out.
+   * it is now (its splice), not over it; a correction for the server left out,
+   * and what an older version says is gone because it does not know it (`young`).
    * Every viewer does this in the session's order, so all end at the same text.
    */
   private applyOps(s: DocSync, state: object, ops: DocOp[]): object {
     const colls = s.doc!.colls;
-    if (!s.doc?.text) return applyDocOps(state, ops, colls);
+    if (!s.doc?.text && !s.doc?.young) return applyDocOps(state, ops, colls);
     const out: DocOp[] = [];
-    for (const o of ops) {
+    for (const raw of ops) {
+      let o = raw;
+      if (o.op === 'set' && o.unset?.length && s.doc.young) {
+        const young = this.young(s, o.coll);
+        const unset = o.unset.filter((k) => !young.includes(k));
+        o = { ...o, unset };
+        if (!unset.length && !Object.keys(o.fields).length) continue;
+      }
       if (o.op === 'add') {
         out.push({ ...o, value: clean(o.value) });
         continue;
@@ -551,8 +579,8 @@ export class SharedSync {
    * the next).
    */
   private correct(s: DocSync): void {
-    if (!this.host || !s.doc?.text || !s.server) return;
-    for (const coll of Object.keys(s.doc.text)) {
+    if (!this.host || !s.server || !(s.doc?.text || s.doc?.young)) return;
+    for (const coll of new Set([...Object.keys(s.doc.text ?? {}), ...Object.keys(s.doc.young ?? {})])) {
       const fieldsOf = this.textFields(s, coll);
       const raw = new Map(((((s.server as Record<string, Ent[]>)[coll] ?? []) as Ent[]).map((e) => [e.id, e])));
       for (const e of ((s.confirmed as Record<string, Ent[]>)[coll] ?? []) as Ent[]) {
@@ -567,6 +595,19 @@ export class SharedSync {
           fields[f] = e[f];
           fields[FIX + f] = textHash(e[f] as string);
         }
+        // Taken off the server's copy by an older version: put back there, for whoever joins later.
+        for (const f of this.young(s, coll)) {
+          const key = `${coll}/${String(e.id)}/${f}`;
+          if (e[f] === undefined || e[f] === null || r[f] !== undefined) {
+            s.sent?.delete(key);
+            continue;
+          }
+          const text = JSON.stringify(e[f]);
+          if (s.sent?.get(key) === text) continue;
+          (s.sent ??= new Map()).set(key, text);
+          fields[f] = e[f];
+          fields[FIX + f] = textHash(text);
+        }
         if (Object.keys(fields).length) (s.fixes ??= []).push({ op: 'set', coll, id: String(e.id), fields });
       }
     }
@@ -578,7 +619,7 @@ export class SharedSync {
     if (s.doc.holding?.()) return;
     const cur = this.read(s);
     if (cur === s.base && !s.fixes?.length) return;
-    const ops = [...(cur === s.base ? [] : this.withSplices(s, diffDocs(s.base, cur, s.doc.colls))), ...(s.fixes ?? [])];
+    const ops = [...(cur === s.base ? [] : this.withSplices(s, this.outgoing(s, diffDocs(s.base, cur, s.doc.colls)))), ...(s.fixes ?? [])];
     s.fixes = undefined;
     s.base = cur;
     if (!ops.length) return;
@@ -598,8 +639,8 @@ export class SharedSync {
     // Every collection there, even one nobody has added to yet.
     const missing = s.doc.colls.filter((c) => !Array.isArray((local as Record<string, unknown>)[c]));
     if (missing.length) local = { ...local, ...Object.fromEntries(missing.map((c) => [c, []])) };
-    s.base = local;
     this.write(s, local);
+    s.base = s.memo!.shared;
   }
 
   /** Every document as it travels: for the session file, with those no module here knows. */

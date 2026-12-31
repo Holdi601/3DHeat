@@ -190,6 +190,8 @@ registerSharedDoc({
   colls: [COLL],
   // A sign's title merges as a note does: two people typing in it keep both.
   text: { [COLL]: ['title'] },
+  // A member on 3DHeat 0.2 took a chart out of everyone's bar by looking at it.
+  young: { [COLL]: ['at', 'bar', 'from'] },
   get: () => ({ signs: useSignStore.getState().signs }),
   set: (state) => {
     const list = (state as { signs?: unknown }).signs;

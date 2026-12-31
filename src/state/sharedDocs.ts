@@ -51,6 +51,11 @@ export interface SharedDoc {
    * in a session (any document): it stays with the viewer who made it.
    */
   text?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Fields older versions do not know, by collection. Such a viewer reads an entity without them and says they are
+   * gone; here nobody says so (a field taken out travels as null), so whoever says it is one, and they stay.
+   */
+  young?: Readonly<Record<string, readonly string[]>>;
   /** Which entities are private, when that is not each one's own `private` (a private dashboard's pages and tiles). */
   privacy?: (state: object) => (coll: string, e: Record<string, unknown>) => boolean;
   /**
