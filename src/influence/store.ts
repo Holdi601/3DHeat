@@ -4,7 +4,9 @@
  */
 
 import type { Dataset } from '../state/types';
-import { deathsSoon, type Deaths } from '../data/deaths';
+import { DEATH_EVENT, deathsSoon, type Deaths } from '../data/deaths';
+import { rowReader } from '../data/packed';
+import { sliced, type SliceJob } from '../data/slices';
 import { influenceSources, type InfluenceSpan } from './types';
 
 export interface InfluenceSet {
@@ -20,6 +22,7 @@ export const EMPTY_INFLUENCES: InfluenceSet = { spans: [], byPerson: new Map(), 
 interface Held {
   answers: (readonly InfluenceSpan[] | null)[];
   deaths: Deaths | null;
+  bySession: SessionDeaths | null;
   set: InfluenceSet;
 }
 
@@ -36,18 +39,59 @@ export const LASTING: ReadonlySet<string> = new Set(['upgrade', 'skill', 'signal
  * of a state ends at the unit's first death after it began, and is not carried into later rounds. Fitted and learnt
  * kinds stay. A copy where it changes; the adapter's span otherwise.
  */
-export function endAtDeath(s: InfluenceSpan, deaths: Deaths | null): InfluenceSpan {
+export function endAtDeath(s: InfluenceSpan, deaths: Deaths | null, d?: Dataset | null, bySession?: SessionDeaths | null): InfluenceSpan {
   if (LASTING.has(s.kind)) return s;
   let to = s.to;
-  if (to === null && deaths?.any && s.person >= 0 && s.person + 1 < deaths.start.length) {
-    for (let k = deaths.start[s.person]; k < deaths.start[s.person + 1]; k++) {
-      if (deaths.from[k] >= s.from && (to === null || deaths.from[k] < to)) to = deaths.from[k];
+  if (to === null && s.person >= 0) {
+    // A death of the same session (match, round) only: matches loaded together share the person and the clock.
+    const own = bySession?.get(`${s.person}|${s.session}`);
+    if (own) {
+      for (const t of own) if (t >= s.from && (to === null || t < to)) to = t;
+    } else if (deaths?.any && s.person + 1 < deaths.start.length && (!bySession || !d?.sessionId)) {
+      const lo = d?.sessionStart && d.sessionId ? d.sessionStart[s.session] : -Infinity;
+      const hi = d?.sessionEnd && d.sessionId ? d.sessionEnd[s.session] : Infinity;
+      for (let k = deaths.start[s.person]; k < deaths.start[s.person + 1]; k++) {
+        const t = deaths.from[k];
+        if (t >= s.from && t >= lo && t <= hi && (to === null || t < to)) to = t;
+      }
     }
   }
   if (to === s.to && !s.sessions) return s;
   const { sessions: _later, ...rest } = s;
   void _later;
   return { ...rest, to };
+}
+
+/** Each person's deaths by session (`person|session` -> times), from the death events; null without any. */
+export type SessionDeaths = Map<string, number[]>;
+
+const sessionDeathCache = new WeakMap<Dataset, SessionDeaths | null>();
+const sessionDeathJobs = new WeakMap<Dataset, SliceJob<SessionDeaths | null>>();
+
+function* sessionDeathSteps(d: Dataset): SliceJob<SessionDeaths | null> {
+  const ev = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim()));
+  if (!ev || !d.personId || !d.time) return null;
+  const death = ev.categories!.map((c) => DEATH_EVENT.test(c.trim()));
+  if (!death.some(Boolean)) return null;
+  const ids = rowReader(ev);
+  const out: SessionDeaths = new Map();
+  for (let r0 = 0; r0 < d.count; r0 += 1 << 16) {
+    const end = Math.min(d.count, r0 + (1 << 16));
+    for (let r = r0; r < end; r++) {
+      if (!death[ids(r)]) continue;
+      const key = `${d.personId[r]}|${d.sessionId ? d.sessionId[r] : 0}`;
+      const list = out.get(key);
+      if (list) list.push(d.time[r]);
+      else out.set(key, [d.time[r]]);
+    }
+    yield;
+  }
+  return out;
+}
+
+/** The death events by person and session: undefined while being read. */
+function sessionDeaths(d: Dataset): SessionDeaths | null | undefined {
+  return sliced(sessionDeathCache, sessionDeathJobs, d, () => sessionDeathSteps(d));
 }
 /** The adapters reading what a converter wrote. */
 const WRITTEN = new Set(['rows', 'side file']);
@@ -64,10 +108,12 @@ export function influencesOf(d: Dataset | null): InfluenceSet {
     answers.push(a ?? null);
   }
   // Who died when: an open span of a state ends at its unit's death (`endAtDeath`).
-  const deaths = answers.some((a) => a?.some((s) => s.to === null || s.sessions)) ? deathsSoon(d) : null;
-  if (deaths === null && answers.some((a) => a?.some((s) => s.to === null && !LASTING.has(s.kind)))) partial = true;
+  const open = answers.some((a) => a?.some((s) => s.to === null && !LASTING.has(s.kind)));
+  const deaths = open ? deathsSoon(d) : null;
+  const bySession = open ? sessionDeaths(d) : null;
+  if (open && (deaths === null || bySession === undefined)) partial = true;
   const had = held.get(d);
-  if (had && had.deaths === deaths && had.answers.length === answers.length && had.answers.every((a, i) => a === answers[i])) {
+  if (had && had.deaths === deaths && had.bySession === (bySession ?? null) && had.answers.length === answers.length && had.answers.every((a, i) => a === answers[i])) {
     if (had.set.partial !== partial) had.set = { ...had.set, partial };
     return had.set;
   }
@@ -80,7 +126,7 @@ export function influencesOf(d: Dataset | null): InfluenceSet {
   });
   const spans: InfluenceSpan[] = [];
   answers.forEach((a, i) => {
-    for (const s of a ?? []) if (written[i] || !fromRows.has(`${s.session}|${s.person}|${s.id}`)) spans.push(endAtDeath(s, deaths));
+    for (const s of a ?? []) if (written[i] || !fromRows.has(`${s.session}|${s.person}|${s.id}`)) spans.push(endAtDeath(s, deaths, d, bySession ?? null));
   });
   const byPerson = new Map<number, InfluenceSpan[]>();
   for (const s of spans) {
@@ -90,7 +136,7 @@ export function influencesOf(d: Dataset | null): InfluenceSet {
   }
   for (const list of byPerson.values()) list.sort((a, b) => a.from - b.from);
   const set: InfluenceSet = { spans, byPerson, partial };
-  held.set(d, { answers, deaths, set });
+  held.set(d, { answers, deaths, bySession: bySession ?? null, set });
   return set;
 }
 

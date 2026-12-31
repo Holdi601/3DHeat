@@ -116,6 +116,22 @@ describe('influence rows', () => {
     expect(ids(200)).toEqual(['fit']);
   });
 
+  it("ends an open state at a death of the same match only", () => {
+    const two = datasetOf([
+      { time: 1, who: 'A', event: 'position' },
+      { time: 100, who: 'A', event: 'influence', inflId: 'crouched', inflKind: 'stance', inflEffect: 0, inflFrom: 100 },
+      { time: 150, who: 'A', event: 'death' },
+      { time: 2, who: 'A', event: 'position' },
+      { time: 110, who: 'A', event: 'death' },
+    ]);
+    two.sessionId = new Uint32Array([0, 0, 0, 1, 1]);
+    two.sessionLabels = ['m1', 'm2'];
+    const A = two.personLabels.indexOf('A');
+    const ids = (t: number) => unitInfluencesAt(influencesOf(two), A, 0, t).map((s) => s.id);
+    expect(ids(120)).toEqual(['crouched']);
+    expect(ids(155)).toEqual([]);
+  });
+
   it('runs an open span to the end', () => {
     expect(activeAt({ from: 0, to: null } as InfluenceSpan, 1e9)).toBe(true);
     expect(activeAt({ from: 10, to: 20 } as InfluenceSpan, 20)).toBe(false);
