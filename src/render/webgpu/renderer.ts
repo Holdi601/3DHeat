@@ -38,6 +38,7 @@ import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, TileSwa
 import type { WorldTile } from '../../world/tileSet';
 import { GpuTerrain } from './terrain';
 import { GpuSampleBoxes } from './sampleBoxes';
+import { PipelinesAhead } from './ahead';
 import { SceneGroups } from './sceneGroups';
 import { GpuBoxes, type BoxCell } from './boxes';
 import { GpuPlants, type PlantAtlas, type PlantIndices } from './plants';
@@ -613,6 +614,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   private frameTerrain: FrameParams['terrain'] | null = null;
   /** A tiled terrain's placed objects (`boxes.ts`), and the cells of them in view this frame. */
   private boxes: GpuBoxes | null = null;
+  /** Makes a pass whose pipelines were compiled ahead (`passesAhead`). */
+  private later: ReturnType<WebgpuRenderer['passesAhead']> | null = null;
   /** The raw samples' boxes (`sampleBoxes.ts`). */
   private samples: GpuSampleBoxes | null = null;
   /** The level's plants (`plants.ts`), made when a level has any, and this frame's draws of them. */
@@ -3413,9 +3416,9 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     this.frameBoxes = [];
     if (model && params.terrain) {
       const st = params.terrain.stream;
-      this.terrain ??= new GpuTerrain(this.device, SCENE_FORMAT, DEPTH_FORMAT, GPU_DEPTH_TEST, alphaBlend());
+      this.terrain ??= this.later!.terrain();
       this.terrain.prepare(st);
-      this.boxes ??= new GpuBoxes(this.device, SCENE_FORMAT, DEPTH_FORMAT, GPU_DEPTH_TEST, alphaBlend());
+      this.boxes ??= this.later!.boxes();
       this.boxes.sync(st, st.boxes, st.boxVersion);
       // More cells to write: the next frame is wanted even with the camera still.
       if (this.boxes.pending) st.onChange?.();
@@ -3433,7 +3436,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     const mapOffset = params.level?.kind === 'image' ? this.pushMapUniform(params, params.level) : 0;
     // The units' lines of sight, a few faces a frame, in passes of their own before the scene that reads them.
     if (params.ranges) {
-      this.ranges ??= new GpuRanges(this.device, SCENE_FORMAT, DEPTH_FORMAT);
+      this.ranges ??= this.later!.ranges();
       const level = this.frameMeshes.filter((m) => !m.tile);
       if (model && level.length > 0) this.ranges.takeViews(encoder, params.ranges, [...level, ...this.tileSwap.shown(this.tileMeshes.values())], this.levelMeshes);
       this.ranges.prepare(params, params.ranges);
@@ -5003,14 +5006,14 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     }
     const spawns = params.spawnMarks && params.spawnMarks.count ? params.spawnMarks : null;
     if (spawns) {
-      this.spawnMarks ??= new GpuSpawnMarks(this.device, this.canvasFormat);
+      this.spawnMarks ??= this.later!.spawnMarks();
       this.spawnMarks.prepare(params, spawns);
     }
 
     // Where the volumes cut the level, from the scene's depth (render/volumeContours.ts).
     const contours = params.volumeContours && params.level && this.depthView ? params.volumeContours : null;
     if (contours) {
-      this.volumeContours ??= new GpuVolumeContours(this.device, this.canvasFormat);
+      this.volumeContours ??= this.later!.volumeContours();
       this.volumeContours.prepare(params, contours, this.depthView!, this.width, this.height);
     }
 
@@ -5063,7 +5066,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     };
 
     const post = params.post ?? null;
-    const postSrc = post ? (this.post ??= new GpuPost(this.device, this.canvasFormat)).begin(this.width, this.height, post.quality) : null;
+    const postSrc = post ? (this.post ??= this.later!.post()).begin(this.width, this.height, post.quality) : null;
     if (post && postSrc && this.post && this.depthView) {
       runPass(postSrc);
       this.post.run(encoder, params, post, this.depthView, SCENE_CLEAR, target.createView());
@@ -6379,6 +6382,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     this.makeSymbols();
     const device = this.device;
     const mine = () => !this.disposed && this.device === device;
+    this.later = this.passesAhead(mine);
     const fail = (err: unknown) => console.error('WebGPU: pipeline compiled ahead', err);
     void GpuZones.create(device, SCENE_FORMAT, DEPTH_FORMAT, this.canvasFormat).then((made) => {
       if (mine() && !this.zones) this.zones = made;
@@ -6390,6 +6394,20 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     void device.createRenderPipelineAsync(this.topDesc('top triangles', 'triangle-list')).then((p) => {
       if (mine()) this.topTriPipeline ??= p;
     }, fail);
+  }
+
+  /** The passes drawn only with some data or some setting, their pipelines compiled one after the other meanwhile. */
+  private passesAhead(mine: () => boolean) {
+    const ahead = new PipelinesAhead(this.device, mine);
+    const canvas = this.canvasFormat;
+    return {
+      terrain: ahead.plan((d) => new GpuTerrain(d, SCENE_FORMAT, DEPTH_FORMAT, GPU_DEPTH_TEST, alphaBlend())),
+      boxes: ahead.plan((d) => new GpuBoxes(d, SCENE_FORMAT, DEPTH_FORMAT, GPU_DEPTH_TEST, alphaBlend())),
+      ranges: ahead.plan((d) => new GpuRanges(d, SCENE_FORMAT, DEPTH_FORMAT)),
+      spawnMarks: ahead.plan((d) => new GpuSpawnMarks(d, canvas)),
+      volumeContours: ahead.plan((d) => new GpuVolumeContours(d, canvas)),
+      post: ahead.plan((d) => new GpuPost(d, canvas)),
+    };
   }
 
   dispose(): void {
