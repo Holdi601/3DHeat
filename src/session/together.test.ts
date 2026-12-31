@@ -338,7 +338,7 @@ describe('several viewers in one session on a bad line', () => {
   it('a member cut off finds what changed meanwhile, and the playback where everyone has it', async () => {
     store(host).setPlaying(true);
     await w.run(3000);
-    w.relay.cut(5000, 2);
+    w.relay.cut(5000, anna.session.useSessionStore.getState().me!);
     host.nearMiss.useNearMiss.getState().set({ on: true, closer: 4 });
     store(host).setFilters([{ kind: 'persons', allowed: [0, 3] }]);
     const v = host.volumes.useVolumeStore.getState().volumes[0];
@@ -348,6 +348,38 @@ describe('several viewers in one session on a bad line', () => {
     expect([anna.nearMiss.useNearMiss.getState().closer, store(anna).filters.length, anna.volumes.useVolumeStore.getState().volumes[0].name]).toEqual([4, 1, 'Ridge']);
     const at = w.viewers.map((x) => x.engine.live.playhead);
     expect(Math.max(...at) - Math.min(...at), at.join(' ')).toBeLessThan(0.12);
+  });
+
+  it('what a member sets just as its line is cut still reaches everyone', async () => {
+    const near = (v: Viewer) => v.nearMiss.useNearMiss.getState();
+    const { events } = anna.client.session.view;
+    const last = events[events.length - 1];
+    anna.nearMiss.useNearMiss.getState().set({ closer: 6 });
+    // Sent, and lost on the way.
+    const sent = () => events.slice(events.lastIndexOf(last) + 1).some((e) => / send .*misses@/.test(e));
+    for (let i = 0; i < 100 && !sent(); i++) await w.run(10);
+    expect(sent()).toBe(true);
+    w.relay.cut(1500, anna.session.useSessionStore.getState().me!);
+    // Another setting of the same tab by the host meanwhile stays the host's.
+    host.nearMiss.useNearMiss.getState().set({ bystanders: !near(host).bystanders });
+    const by = near(host).bystanders;
+    await w.run(15_000);
+    for (const v of [host, anna]) expect([near(v).closer, near(v).bystanders], v.name).toEqual([6, by]);
+    await calm([anna, old]);
+  });
+
+  it('two settings of one tab, each set by another while the line of one is cut: both have both', async () => {
+    const near = (v: Viewer) => v.nearMiss.useNearMiss.getState();
+    const by = !near(anna).bystanders;
+    w.relay.cut(1500, anna.session.useSessionStore.getState().me!);
+    await w.run(300);
+    host.nearMiss.useNearMiss.getState().set({ closer: 8 });
+    // Anna's goes out once she is back, before she hears of anything.
+    await w.run(600);
+    anna.nearMiss.useNearMiss.getState().set({ bystanders: by });
+    await w.run(15_000);
+    for (const v of [host, anna]) expect([near(v).closer, near(v).bystanders], v.name).toEqual([8, by]);
+    await calm([anna, old]);
   });
 
   it('who joins late sees all of it at once', async () => {

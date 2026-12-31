@@ -209,6 +209,8 @@ const DIGEST_MS = 1000;
 export const DIGEST_FULL_EVERY = 10;
 /** After asking for the whole view again: no new ask until it came, or this long, ms. */
 const RESYNC_WAIT_MS = 3000;
+/** How often a change of this viewer's own that did not reach the host is said again (each `RESYNC_WAIT_MS` later at the soonest). */
+const SAY_AGAIN = 3;
 /** A slice a member (not the host) changed this short ago, ms: the host may not have it yet, so that its view reads otherwise is no difference. */
 const FRESH_MS = 2000;
 /** A playing clock this far from the host's (ms of the server's clock) is put back on the host's line, eased. */
@@ -285,6 +287,10 @@ export class ViewSync {
   private fields = new Map<string, { all?: Ver; f: Map<string, Ver> }>();
   /** Each slice's reading when it was last sent or set from someone (JSON): what differs from it is this viewer's own, not sent yet. */
   private read = new Map<string, string>();
+  /** Slices not yet found the same as the host's since this viewer came back: a field another set may have been lost with the line. */
+  private unsure = new Set<string>();
+  /** When this viewer's last change of a slice went out, and how often it was said again (`sayAgain`). */
+  private told = new Map<string, { at: number; n: number }>();
   /** When a change of a slice by anyone but the host last went out or came in here (`FRESH_MS`). */
   private touched = new Map<string, number>();
   private lamport = 0;
@@ -528,11 +534,23 @@ export class ViewSync {
       const theirs = real(d.ver[k]);
       const have = real(this.ver.get(k));
       // A change of this viewer's own on its way (newer than the host has): not a difference yet.
-      if (newer(have, theirs)) continue;
+      if (newer(have, theirs)) {
+        this.sayAgain(s, have!, theirs, now);
+        continue;
+      }
       const mark = `${theirs?.join('.') ?? '-'}:${d.h[k]}`;
       const behind = !!theirs && newer(theirs, have);
       if (!behind && mine.h[k] === d.h[k]) {
         this.tried.delete(k);
+        this.unsure.delete(k);
+        continue;
+      }
+      // The latest change is this viewer's, of some fields only, and it was away since the two were last the same:
+      // what others set in it meanwhile never came. The view is taken, those fields of its own stay (`unkept`).
+      if (!behind && this.unsure.has(k) && have && theirs && have[0] === theirs[0] && have[1] === theirs[1] && this.partly(k, have)) {
+        if (this.fresh(k)) continue;
+        this.unsure.delete(k);
+        why.push(`missed ${k}`);
         continue;
       }
       // This viewer's own change is the session's latest, and the host reads it otherwise (a column it has not
@@ -719,6 +737,7 @@ export class ViewSync {
 
   /** A new connection: what changed in the host's digests meanwhile may be lost, so the next whole one is waited for; pieces half sent or half come too. */
   forgetDigest(): void {
+    this.unsure = new Set(this.fields.keys());
     this.hostDigest = null;
     this.outbox = [];
     this.parts.clear();
@@ -827,6 +846,7 @@ export class ViewSync {
         continue;
       }
       this.touched.set(sl.key, this.env.now());
+      this.told.set(sl.key, { at: this.env.now(), n: 0 });
       const was = this.base.get(sl.key);
       this.base.set(sl.key, json);
       this.read.set(sl.key, json);
@@ -899,6 +919,50 @@ export class ViewSync {
     const as = kind === 'state' || (kind === 'ask' && this.readOnly()) ? 'state' : 'change';
     for (const part of cutBig(json, id, kind, VIEW_BYTES)) this.outbox.push({ key: same, kind: as, json: part, to });
     this.note(`pieces ${key}: ${this.outbox.length}`);
+  }
+
+  /**
+   * A change of this viewer's own (version `have`) the host still has not got (`theirs`) well after it went out: the
+   * line was cut with it on the way. Said again, only what this viewer set. Left alone, this viewer's view stayed
+   * different from everyone else's for the rest of the session: its version is the newest, so nothing mends it.
+   */
+  private sayAgain(s: ViewSlice, have: Ver, theirs: Ver | undefined, now: number): void {
+    const k = s.key;
+    const told = this.told.get(k);
+    if (s.clock || have[1] !== this.env.me() || this.readOnly() || !told || told.n >= SAY_AGAIN || now - told.at < RESYNC_WAIT_MS) return;
+    if (this.outbox.some((x) => x.key.startsWith(`${k}>`))) return;
+    const of = this.fields.get(k);
+    const json = this.base.get(k);
+    if (!of || json === undefined) return;
+    told.at = now;
+    told.n++;
+    const lost = (v: Ver | undefined) => !!v && v[1] === have[1] && newer(v, theirs);
+    const value: unknown = JSON.parse(json);
+    let what: Record<string, unknown>;
+    if (lost(of.all) || !isObj(value)) what = { s: { [k]: value } };
+    else {
+      const p: Record<string, unknown> = {};
+      for (const [f, v] of of.f) if (lost(v) && f in value) p[f] = value[f];
+      if (!Object.keys(p).length) return;
+      for (const f of Object.keys(p)) of.f.set(f, have);
+      what = { s: {}, p: { [k]: p } };
+    }
+    this.note(`said again ${k}@${have.join('.')}`);
+    const one = JSON.stringify({ l: this.lamport, ...what, ver: { [k]: have } });
+    if (utf8(one) <= VIEW_BYTES) this.env.send('change', one);
+    else this.pieces(k, 'change', one);
+  }
+
+  /** The fields of slice `k` this viewer set with its change `ver`, where that change set only some of them, or null. */
+  private partly(k: string, ver: Ver): Record<string, unknown> | null {
+    const of = this.fields.get(k);
+    const same = (v: Ver | undefined) => !!v && v[0] === ver[0] && v[1] === ver[1];
+    if (!of || ver[1] !== this.env.me() || same(of.all)) return null;
+    const value: unknown = JSON.parse(this.base.get(k) ?? 'null');
+    if (!isObj(value)) return null;
+    const out: Record<string, unknown> = {};
+    for (const [f, v] of of.f) if (same(v) && f in value) out[f] = value[f];
+    return Object.keys(out).length ? out : null;
   }
 
   /** What still has to go: whole views asked for again too soon, and pieces, a few a second. */
@@ -990,7 +1054,11 @@ export class ViewSync {
     // things are calm, it is asked for again).
     if (mend)
       for (const [k, e] of Object.entries(entries)) {
-        if (!newer(this.ver.get(k), e.ver) && !this.fresh(k)) continue;
+        if (!newer(this.ver.get(k), e.ver) && !this.fresh(k)) {
+          const mine = this.partly(k, e.ver);
+          if (mine && isObj(e.value)) e.value = { ...e.value, ...mine };
+          continue;
+        }
         delete entries[k];
         this.tried.delete(k);
       }
