@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Näytä tai piilota tämäntyyppiset tapahtumat",
   "replay.events.allKinds": "kaikki tyypit",
   "replay.events.everyone": "Kaikkien tapahtumat",
-  "replay.events.more": "{count, plural, one {Vielä # tapahtuma} other {Vielä # tapahtumaa}}: suodata tyypin tai yksikön mukaan nähdäksesi ne.",
   "replay.events.none": "Ei tapahtumia näillä suodattimilla.",
   "replay.labels.title": "Nimilaput",
   "replay.labels.show": "Nimilaput yksiköiden yllä",

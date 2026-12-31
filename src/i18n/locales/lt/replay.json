@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Rodyti arba slėpti šios rūšies įvykius",
   "replay.events.allKinds": "visos rūšys",
   "replay.events.everyone": "Visų įvykiai",
-  "replay.events.more": "{count, plural, one {Dar # įvykis} few {Dar # įvykiai} many {Dar # įvykio} other {Dar # įvykių}}: filtruokite pagal rūšį arba vienetą, kad juos pamatytumėte.",
   "replay.events.none": "Su šiais filtrais įvykių nėra.",
   "replay.labels.title": "Etiketės",
   "replay.labels.show": "Etiketės virš vienetų",

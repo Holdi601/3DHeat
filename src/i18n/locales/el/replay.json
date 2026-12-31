@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Εμφάνιση ή απόκρυψη αυτού του είδους συμβάντων",
   "replay.events.allKinds": "όλα τα είδη",
   "replay.events.everyone": "Τα συμβάντα όλων",
-  "replay.events.more": "{count, plural, one {Ακόμη # συμβάν} other {Ακόμη # συμβάντα}}· φιλτράρετε ανά είδος ή μονάδα για να τα δείτε.",
   "replay.events.none": "Κανένα συμβάν με αυτά τα φίλτρα.",
   "replay.labels.title": "Ετικέτες",
   "replay.labels.show": "Ετικέτες πάνω από τις μονάδες",

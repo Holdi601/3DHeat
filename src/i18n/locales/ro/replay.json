@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Arată sau ascunde acest tip de eveniment",
   "replay.events.allKinds": "toate tipurile",
   "replay.events.everyone": "Evenimentele tuturor",
-  "replay.events.more": "{count, plural, one {Încă # eveniment} few {Încă # evenimente} other {Încă # de evenimente}}: filtrați după tip sau unitate pentru a le vedea.",
   "replay.events.none": "Niciun eveniment cu aceste filtre.",
   "replay.labels.title": "Etichete",
   "replay.labels.show": "Etichete deasupra unităților",

@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Показати або сховати цей тип подій",
   "replay.events.allKinds": "усі типи",
   "replay.events.everyone": "Події всіх",
-  "replay.events.more": "{count, plural, one {Ще # подія} few {Ще # події} many {Ще # подій} other {Ще # події}}: відфільтруйте за типом або юнітом, щоб їх побачити.",
   "replay.events.none": "Немає подій із цими фільтрами.",
   "replay.labels.title": "Підписи",
   "replay.labels.show": "Підписи над юнітами",

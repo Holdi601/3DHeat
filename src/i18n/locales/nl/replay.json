@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Dit soort gebeurtenis tonen of verbergen",
   "replay.events.allKinds": "alle soorten",
   "replay.events.everyone": "Gebeurtenissen van iedereen",
-  "replay.events.more": "{count, plural, one {nog # gebeurtenis} other {nog # gebeurtenissen}}: filter op soort of eenheid om ze te zien.",
   "replay.events.none": "Geen gebeurtenissen met deze filters.",
   "replay.labels.title": "Labels",
   "replay.labels.show": "Labels boven de eenheden",

@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "이 종류의 이벤트 표시/숨기기",
   "replay.events.allKinds": "모든 종류",
   "replay.events.everyone": "모두의 이벤트",
-  "replay.events.more": "{count, plural, other {이벤트 #개 더}}: 종류나 유닛으로 걸러야 보입니다.",
   "replay.events.none": "이 필터에 맞는 이벤트가 없습니다.",
   "replay.labels.title": "라벨",
   "replay.labels.show": "유닛 위에 라벨 표시",

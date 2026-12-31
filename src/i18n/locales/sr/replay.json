@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Прикажи или сакриј ову врсту догађаја",
   "replay.events.allKinds": "све врсте",
   "replay.events.everyone": "Догађаји свих",
-  "replay.events.more": "{count, plural, one {Још # догађај} few {Још # догађаја} other {Још # догађаја}}: филтрирајте по врсти или јединици да бисте их видели.",
   "replay.events.none": "Нема догађаја са овим филтерима.",
   "replay.labels.title": "Ознаке",
   "replay.labels.show": "Ознаке изнад јединица",

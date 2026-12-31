@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Uri jew aħbi dan it-tip ta' avveniment",
   "replay.events.allKinds": "it-tipi kollha",
   "replay.events.everyone": "L-avvenimenti ta' kulħadd",
-  "replay.events.more": "{count, plural, one {# avveniment ieħor} two {# avvenimenti oħra} few {# avvenimenti oħra} many {# avveniment ieħor} other {# avveniment ieħor}}: iffiltra skont it-tip jew l-unità biex tarahom.",
   "replay.events.none": "L-ebda avveniment b'dawn il-filtri.",
   "replay.labels.title": "Tikketti",
   "replay.labels.show": "Tikketti fuq l-unitajiet",

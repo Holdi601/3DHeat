@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Diese Art von Ereignis zeigen oder ausblenden",
   "replay.events.allKinds": "alle Arten",
   "replay.events.everyone": "Ereignisse aller",
-  "replay.events.more": "{count, plural, one {# weiteres Ereignis} other {# weitere Ereignisse}}: Filtere nach Art oder Einheit, um sie zu sehen.",
   "replay.events.none": "Keine Ereignisse mit diesen Filtern.",
   "replay.labels.title": "Beschriftungen",
   "replay.labels.show": "Beschriftungen über den Einheiten",

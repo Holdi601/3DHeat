@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "この種類のイベントを表示/非表示",
   "replay.events.allKinds": "すべての種類",
   "replay.events.everyone": "全員のイベント",
-  "replay.events.more": "{count, plural, other {ほか#件のイベント}}：種類やユニットで絞り込むと表示されます。",
   "replay.events.none": "この条件に合うイベントはありません。",
   "replay.labels.title": "ラベル",
   "replay.labels.show": "ユニットの上にラベルを表示",

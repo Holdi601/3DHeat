@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Pokaż lub ukryj ten rodzaj zdarzeń",
   "replay.events.allKinds": "wszystkie rodzaje",
   "replay.events.everyone": "Zdarzenia wszystkich",
-  "replay.events.more": "{count, plural, one {Jeszcze # zdarzenie} few {Jeszcze # zdarzenia} many {Jeszcze # zdarzeń} other {Jeszcze # zdarzenia}}: filtruj według rodzaju lub jednostki, aby je zobaczyć.",
   "replay.events.none": "Brak zdarzeń przy tych filtrach.",
   "replay.labels.title": "Etykiety",
   "replay.labels.show": "Etykiety nad jednostkami",

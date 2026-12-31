@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Ennek az eseménytípusnak a megjelenítése vagy elrejtése",
   "replay.events.allKinds": "minden típus",
   "replay.events.everyone": "Mindenki eseményei",
-  "replay.events.more": "{count, plural, one {Még # esemény} other {Még # esemény}}: szűrj típusra vagy egységre, hogy lásd őket.",
   "replay.events.none": "Nincs esemény ezekkel a szűrőkkel.",
   "replay.labels.title": "Feliratok",
   "replay.labels.show": "Feliratok az egységek felett",

@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Sýna eða fela þessa tegund atburða",
   "replay.events.allKinds": "allar tegundir",
   "replay.events.everyone": "Atburðir allra",
-  "replay.events.more": "{count, plural, one {# atburður í viðbót} other {# atburðir í viðbót}}: síaðu eftir tegund eða einingu til að sjá þá.",
   "replay.events.none": "Engir atburðir með þessum síum.",
   "replay.labels.title": "Merki",
   "replay.labels.show": "Merki yfir einingunum",

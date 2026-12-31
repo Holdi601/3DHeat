@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Показать или скрыть этот тип событий",
   "replay.events.allKinds": "все типы",
   "replay.events.everyone": "События всех",
-  "replay.events.more": "{count, plural, one {Ещё # событие} few {Ещё # события} many {Ещё # событий} other {Ещё # события}}: отфильтруйте по типу или юниту, чтобы их увидеть.",
   "replay.events.none": "Нет событий с этими фильтрами.",
   "replay.labels.title": "Подписи",
   "replay.labels.show": "Подписи над юнитами",

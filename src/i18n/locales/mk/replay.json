@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Прикажи го или скриј го овој вид настани",
   "replay.events.allKinds": "сите видови",
   "replay.events.everyone": "Настаните на сите",
-  "replay.events.more": "{count, plural, one {Уште # настан} other {Уште # настани}}: филтрирајте по вид или единица за да ги видите.",
   "replay.events.none": "Нема настани со овие филтри.",
   "replay.labels.title": "Ознаки",
   "replay.labels.show": "Ознаки над единиците",

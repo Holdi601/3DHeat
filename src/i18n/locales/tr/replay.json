@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Bu tür olayları göster ya da gizle",
   "replay.events.allKinds": "tüm türler",
   "replay.events.everyone": "Herkesin olayları",
-  "replay.events.more": "{count, plural, one {# olay daha} other {# olay daha}}: görmek için türe ya da birime göre filtreleyin.",
   "replay.events.none": "Bu filtrelerle olay yok.",
   "replay.labels.title": "Etiketler",
   "replay.labels.show": "Birimlerin üzerinde etiketler",

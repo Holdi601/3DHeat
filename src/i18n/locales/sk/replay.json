@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Zobraziť alebo skryť tento druh udalostí",
   "replay.events.allKinds": "všetky druhy",
   "replay.events.everyone": "Udalosti všetkých",
-  "replay.events.more": "{count, plural, one {Ďalšia # udalosť} few {Ďalšie # udalosti} many {Ďalšej # udalosti} other {Ďalších # udalostí}}: zobrazíte ich filtrom podľa druhu alebo jednotky.",
   "replay.events.none": "Žiadne udalosti s týmito filtrami.",
   "replay.labels.title": "Popisy",
   "replay.labels.show": "Popisy nad jednotkami",

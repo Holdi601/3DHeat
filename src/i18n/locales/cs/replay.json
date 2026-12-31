@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Zobrazit nebo skrýt tento druh událostí",
   "replay.events.allKinds": "všechny druhy",
   "replay.events.everyone": "Události všech",
-  "replay.events.more": "{count, plural, one {Další # událost} few {Další # události} many {Dalších # události} other {Dalších # událostí}}: zobrazíte je filtrem podle druhu nebo jednotky.",
   "replay.events.none": "Žádné události s těmito filtry.",
   "replay.labels.title": "Popisky",
   "replay.labels.show": "Popisky nad jednotkami",

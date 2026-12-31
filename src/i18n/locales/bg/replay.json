@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Покажи или скрий този вид събития",
   "replay.events.allKinds": "всички видове",
   "replay.events.everyone": "Събитията на всички",
-  "replay.events.more": "{count, plural, one {Още # събитие} other {Още # събития}}: филтрирайте по вид или единица, за да ги видите.",
   "replay.events.none": "Няма събития с тези филтри.",
   "replay.labels.title": "Етикети",
   "replay.labels.show": "Етикети над единиците",

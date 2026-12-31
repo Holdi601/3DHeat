@@ -19,6 +19,7 @@ import type { Dataset } from '../../state/types';
 import { NoteBadge } from '../notes/NoteBadge';
 import { useStagedCount } from '../Staged';
 import { useShell } from '../shell/shellStore';
+import { WindowedList } from '../WindowedList';
 
 function duration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return '';
@@ -288,9 +289,11 @@ function Game({ g, dataset, onKill }: { g: GameMatch; dataset: Dataset | null; o
         <details className="kill-list" onToggle={(e) => setKillsOpen((e.currentTarget as HTMLDetailsElement).open)}>
           <summary>{t('match.game.kills', { count: g.kills.length })}</summary>
           {killsOpen && g.kills.length > 1 && <SortControl sort={killSort} />}
-          {/* Built once opened: hundreds of lines nobody sees otherwise. */}
-          {killsOpen && <div className="replay-events">
-            {kills.map((k, i) => (
+          {/* Built once opened, and only the lines in sight. */}
+          {killsOpen && <WindowedList
+            className="replay-events"
+            items={kills}
+            row={(k, i) => (
               <button key={i} onClick={() => onKill(k.time, dataset ? victimName(k) : k.victim)} title={t('replay.jump')}>
                 <span>{clock(k.time - start)}</span>
                 <span>
@@ -299,8 +302,8 @@ function Game({ g, dataset, onKill }: { g: GameMatch; dataset: Dataset | null; o
                   {k.crash ? <span className="dim"> · {t('match.game.crash')}</span> : null}
                 </span>
               </button>
-            ))}
-          </div>}
+            )}
+          />}
         </details>
       )}
       {!dataset && <div className="hint">{t('match.game.noData')}</div>}

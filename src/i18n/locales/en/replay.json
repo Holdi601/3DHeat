@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Show or hide this kind of event",
   "replay.events.allKinds": "all kinds",
   "replay.events.everyone": "Everyone's events",
-  "replay.events.more": "{count, plural, one {# more event} other {# more events}}: filter by kind or unit to see them.",
   "replay.events.none": "No events with these filters.",
   "replay.labels.title": "Labels",
   "replay.labels.show": "Labels over the units",

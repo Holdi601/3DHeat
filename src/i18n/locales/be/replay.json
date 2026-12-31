@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Паказаць або схаваць гэты від падзей",
   "replay.events.allKinds": "усе віды",
   "replay.events.everyone": "Падзеі ўсіх",
-  "replay.events.more": "{count, plural, one {Яшчэ # падзея} few {Яшчэ # падзеі} many {Яшчэ # падзей} other {Яшчэ # падзеі}}: фільтруйце па відзе або адзінцы, каб убачыць іх.",
   "replay.events.none": "Няма падзей з гэтымі фільтрамі.",
   "replay.labels.title": "Подпісы",
   "replay.labels.show": "Подпісы над адзінкамі",

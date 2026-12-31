@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Dës Zort Evenement weisen oder verstoppen",
   "replay.events.allKinds": "all Zorten",
   "replay.events.everyone": "Jidderengem seng Evenementer",
-  "replay.events.more": "{count, plural, one {nach # Evenement} other {nach # Evenementer}}: filtert no Zort oder Eenheet, fir se ze gesinn.",
   "replay.events.none": "Keng Evenementer mat dëse Filteren.",
   "replay.labels.title": "Etiketten",
   "replay.labels.show": "Etiketten iwwer den Eenheeten",

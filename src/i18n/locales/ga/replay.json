@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Taispeáin nó folaigh an cineál imeachta seo",
   "replay.events.allKinds": "gach cineál",
   "replay.events.everyone": "Imeachtaí gach duine",
-  "replay.events.more": "{count, plural, one {# imeacht eile} two {# imeacht eile} few {# imeacht eile} many {# n-imeacht eile} other {# imeacht eile}}: scag de réir cineáil nó aonaid chun iad a fheiceáil.",
   "replay.events.none": "Níl aon imeachtaí leis na scagairí seo.",
   "replay.labels.title": "Lipéid",
   "replay.labels.show": "Lipéid os cionn na n-aonad",

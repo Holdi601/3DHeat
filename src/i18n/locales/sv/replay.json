@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Visa eller dölj den här typen av händelse",
   "replay.events.allKinds": "alla typer",
   "replay.events.everyone": "Allas händelser",
-  "replay.events.more": "{count, plural, one {# händelse till} other {# händelser till}}: filtrera på typ eller enhet för att se dem.",
   "replay.events.none": "Inga händelser med de här filtren.",
   "replay.labels.title": "Etiketter",
   "replay.labels.show": "Etiketter över enheterna",

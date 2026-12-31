@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Prikaži ali skrij to vrsto dogodkov",
   "replay.events.allKinds": "vse vrste",
   "replay.events.everyone": "Dogodki vseh",
-  "replay.events.more": "{count, plural, one {Še # dogodek} two {Še # dogodka} few {Še # dogodki} other {Še # dogodkov}}: filtrirajte po vrsti ali enoti, da jih vidite.",
   "replay.events.none": "Ni dogodkov s temi filtri.",
   "replay.labels.title": "Oznake",
   "replay.labels.show": "Oznake nad enotami",

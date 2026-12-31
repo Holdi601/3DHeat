@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "显示或隐藏此类事件",
   "replay.events.allKinds": "所有类型",
   "replay.events.everyone": "所有人的事件",
-  "replay.events.more": "{count, plural, other {还有 # 个事件}}：按类型或单位筛选即可看到。",
   "replay.events.none": "没有符合这些筛选条件的事件。",
   "replay.labels.title": "标签",
   "replay.labels.show": "在单位上方显示标签",

@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Vis eller skjul denne type hændelse",
   "replay.events.allKinds": "alle typer",
   "replay.events.everyone": "Alles hændelser",
-  "replay.events.more": "{count, plural, one {# hændelse mere} other {# hændelser mere}}: filtrer efter type eller enhed for at se dem.",
   "replay.events.none": "Ingen hændelser med disse filtre.",
   "replay.labels.title": "Etiketter",
   "replay.labels.show": "Etiketter over enhederne",

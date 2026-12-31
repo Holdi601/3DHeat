@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Shfaq ose fshih këtë lloj ngjarjeje",
   "replay.events.allKinds": "të gjitha llojet",
   "replay.events.everyone": "Ngjarjet e të gjithëve",
-  "replay.events.more": "{count, plural, one {# ngjarje tjetër} other {# ngjarje të tjera}}: filtro sipas llojit ose njësisë për t’i parë.",
   "replay.events.none": "Asnjë ngjarje me këta filtra.",
   "replay.labels.title": "Etiketat",
   "replay.labels.show": "Etiketat mbi njësitë",

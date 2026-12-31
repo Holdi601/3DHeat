@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Mostrar ou ocultar este tipo de evento",
   "replay.events.allKinds": "todos os tipos",
   "replay.events.everyone": "Eventos de todos",
-  "replay.events.more": "{count, plural, one {mais # evento} other {mais # eventos}}: filtre por tipo ou unidade para os ver.",
   "replay.events.none": "Nenhum evento com estes filtros.",
   "replay.labels.title": "Etiquetas",
   "replay.labels.show": "Etiquetas sobre as unidades",

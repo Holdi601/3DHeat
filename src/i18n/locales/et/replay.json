@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Näita või peida seda liiki sündmusi",
   "replay.events.allKinds": "kõik liigid",
   "replay.events.everyone": "Kõigi sündmused",
-  "replay.events.more": "{count, plural, one {Veel # sündmus} other {Veel # sündmust}}: filtreeri liigi või üksuse järgi, et neid näha.",
   "replay.events.none": "Nende filtritega sündmusi pole.",
   "replay.labels.title": "Sildid",
   "replay.labels.show": "Sildid üksuste kohal",

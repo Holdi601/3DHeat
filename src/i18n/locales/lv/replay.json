@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Rādīt vai paslēpt šāda veida notikumus",
   "replay.events.allKinds": "visi veidi",
   "replay.events.everyone": "Visu notikumi",
-  "replay.events.more": "{count, plural, zero {Vēl # notikumu} one {Vēl # notikums} other {Vēl # notikumi}}: filtrē pēc veida vai vienības, lai tos redzētu.",
   "replay.events.none": "Ar šiem filtriem notikumu nav.",
   "replay.labels.title": "Etiķetes",
   "replay.labels.show": "Etiķetes virs vienībām",

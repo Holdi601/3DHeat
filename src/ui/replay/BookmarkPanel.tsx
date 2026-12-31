@@ -23,6 +23,7 @@ import { selectAndFollow } from './ReplayOverlay';
 import { eventWords } from './EventList';
 import { download } from './stats';
 import { useSoon } from '../useSoon';
+import { WindowedList } from '../WindowedList';
 
 const NO_MARKS: AutoBookmark[] = [];
 
@@ -84,9 +85,6 @@ export function goToMark(engine: Engine, d: Dataset, m: AutoBookmark): void {
     flyTo(engine, h, { x: h.px[m.row], y: h.py[m.row], z: h.pz[m.row] }, 400);
   }
 }
-
-/** Lines the recording's own marks show at most. */
-const MAX_MARKS = 400;
 
 /** Who a mark is about: the unit of its row, '' for none. */
 function whoOf(d: Dataset, index: ReturnType<typeof unitsOf>, m: AutoBookmark): string {
@@ -260,8 +258,10 @@ export function BookmarkPanel() {
               ))}
           </div>
           {shown.length > 1 && <SortControl sort={markSort} />}
-          <div className="replay-events">
-            {shown.slice(0, MAX_MARKS).map((m) => (
+          <WindowedList
+            className="replay-events"
+            items={shown}
+            row={(m) => (
               <button
                 key={m.row}
                 onClick={() => engine && goToMark(engine, dataset, m)}
@@ -272,13 +272,8 @@ export function BookmarkPanel() {
                   <b translate="no">{eventWords(m.label)}</b> {who(m) ? ` · ${who(m)}` : ''}
                 </span>
               </button>
-            ))}
-            {shown.length > MAX_MARKS && (
-              <div className="hint">
-                {t('replay.events.more', { count: shown.length - MAX_MARKS })}
-              </div>
             )}
-          </div>
+          />
         </>
       )}
     </Section>

@@ -21,7 +21,7 @@ import { captureMarks, objectiveSources, type CaptureMark } from '../../render/o
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 import { NoteBadge } from '../notes/NoteBadge';
-import { useStagedCount } from '../Staged';
+import { WindowedList } from '../WindowedList';
 import { dataKey } from '../../notes/anchors';
 import { cell, rowReader } from '../../data/packed';
 
@@ -29,9 +29,6 @@ import { cell, rowReader } from '../../data/packed';
 const CAPTURE = '@capture';
 
 const NO_CAPTURES: CaptureMark[] = [];
-
-/** Lines the list shows at most; the filters narrow the rest. */
-const MAX_ROWS = 600;
 
 function attr(d: Dataset, name: string): AttributeColumn | undefined {
   return d.attrs.find((a) => a.name.trim().toLowerCase() === name);
@@ -184,7 +181,7 @@ export function EventList() {
     'name',
   );
   const kindChips = useSorted(counts, kindSort);
-  // Every line in time order, the sort then; the list shows the first MAX_ROWS of that.
+  // Every line in time order, the sort then; the list puts those in sight on the page (`WindowedList`).
   const merged = useMemo(
     () => (dataset?.time && events ? mergeByTime<EventBurst, CaptureMark>(shown, (b) => dataset.time![events.rows[b.first]], capturesShown, (c) => c.t) : []),
     [dataset, events, shown, capturesShown],
@@ -208,8 +205,6 @@ export function EventList() {
     'time',
   );
   const lines = useSorted(merged, sort, [events, index]);
-  // Hundreds of rows made in one frame held it for ~28 ms as the list first filled: a few dozen a frame.
-  const rowsShown = useStagedCount(Math.min(lines.length, MAX_ROWS), 40, 60);
 
   if (!dataset || !events || events.rows.length === 0 || !dataset.time || !index || !listReady) return null;
   // Names of the units a summary knows that have no track: what a bomb destroyed.
@@ -288,8 +283,10 @@ export function EventList() {
         </button>
       </div>
       {merged.length > 1 && <SortControl sort={sort} />}
-      <div className="replay-events event-list">
-        {lines.slice(0, rowsShown).map((item) => {
+      <WindowedList
+        className="replay-events event-list"
+        items={lines}
+        row={(item) => {
           if ('zone' in item) {
             const c = item;
             return (
@@ -334,10 +331,9 @@ export function EventList() {
               </span>
             </button>
           );
-        })}
-        {lines.length > MAX_ROWS && <div className="hint">{t('replay.events.more', { count: lines.length - MAX_ROWS })}</div>}
-        {shown.length === 0 && capturesShown.length === 0 && <div className="hint">{t('replay.events.none')}</div>}
-      </div>
+        }}
+      />
+      {shown.length === 0 && capturesShown.length === 0 && <div className="hint">{t('replay.events.none')}</div>}
     </Section>
   );
 }

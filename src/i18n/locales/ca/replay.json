@@ -43,7 +43,6 @@
   "replay.events.kindTitle": "Mostra o amaga aquest tipus d'esdeveniment",
   "replay.events.allKinds": "tots els tipus",
   "replay.events.everyone": "Esdeveniments de tothom",
-  "replay.events.more": "{count, plural, one {# esdeveniment més} other {# esdeveniments més}}: filtra per tipus o per unitat per veure'ls.",
   "replay.events.none": "Cap esdeveniment amb aquests filtres.",
   "replay.labels.title": "Etiquetes",
   "replay.labels.show": "Etiquetes sobre les unitats",
