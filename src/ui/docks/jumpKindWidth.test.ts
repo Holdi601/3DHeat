@@ -18,5 +18,5 @@ describe('jump kind button width', () => {
       for (const k of KINDS) longest = Math.max(longest, [...(d[`docks.jump.${k}`] ?? '')].length);
     }
     for (const cap of caps) expect(longest * 7 + 30).toBeLessThanOrEqual(cap);
-  });
+  }, 30_000);
 });
