@@ -40,7 +40,7 @@ The card of a hit on a vehicle always has a line for the shell's speed and one f
 | Ready or Not | yes for the impacts the recording has on a body: the bone and the place, put into the person's frame; the bone alone where the place is not on them. A hit without an impact has neither | yes | - | damage, where the game sent it |
 | VALORANT | head, body or legs, no point | yes | yes | damage |
 | Rainbow Six Siege | no: a kill says headshot or not | yes | yes | kills only |
-| Deadlock | not in the converted table yet (the demos hold the point and the body part) | the attacking hero | - | damage |
+| Deadlock (converted by the first tool version after 0.5.0) | yes: the body part, and for most shots the point as the shooter saw the hero, with the shot's way | the player, and their hero | - | damage |
 | World of Tanks | yes (component box, entry and exit) | yes | - | damage or none (bounce, no penetration) |
 | World of Warships | yes, in the ship's frame | yes | hit type; from heat3d-wows 0.11 the round (AP, HE, SAP), calibre and gun | the hit type (penetration, citadel, over-penetration, ricochet, did not get through) and the part struck (bow, midship, stern, citadel); each shell's damage where the converter ties it to the shell, the shared total where the game booked one number for several shells, **unknown** otherwise - never a guess. A shell that did no damage is marked *No damage*. Fire and flooding damage are not hits: they show as fires and flooding on the ship (see [Match replay](match-replay.md)) |
 | Squad | vehicles: yes - the impact placed in the vehicle's frame from its own position and heading | no (the data names none) | the damage type | the fall of the vehicle's health at that moment, destroyed |
@@ -48,7 +48,7 @@ The card of a hit on a vehicle always has a line for the shell's speed and one f
 | Arma (OCAP, the Arma 3 recorder) | no: OCAP records who hit or killed whom, with what, from how far, not where | yes | yes | hit or kill, distance |
 | Tacview ACMI | yes where a weapon object ends within 30 m of a unit (not its launcher): its last place in the unit's frame (heading, pitch, roll), coming the way it flew | the weapon's `Parent` | the weapon's name, or a Timeout's AmmoType | Timeout's Outcome, falls of `Health`, `Destroyed`; without a weapon, a kill or damage without a point |
 | IL-2 telemetry (Watcher) | yes: `hit` / `damage` events carry the point in the player's own aircraft frame (taken as x forward, y up, z right) | no | no | the force |
-| Dota 2 | no: the combat log has no place on a hero | the attacking unit | the ability or item (none: an attack) | damage, the hero's death |
+| Dota 2 | no: the combat log has no place on a hero | the player and their hero, else the attacking unit | the ability or item (none: an attack) | damage, the hero's death |
 | Battlefield 6 (GameCapture) | no: the capture reads the kill feed (kills, deaths, headshot flag), not hits | | | |
 | DCS / other Watcher live sources | no hit events beyond what their Tacview recordings hold | | | |
 

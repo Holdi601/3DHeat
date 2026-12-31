@@ -4,6 +4,7 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 
 ## Unreleased
 
+- **Hits on people, on the body part they struck:** in Ready or Not and Deadlock a hit leaves its mark on the figure, in the place the recording gives, and it goes with the arm or leg it is on, in large matches too. Where only the body part is known, the mark lies in its middle. Dota 2 and Deadlock hits name the player behind the hero. Deadlock matches need to be converted again with the next version of its tool.
 - **Abilities have effects:** in Dota 2, Deadlock, VALORANT and Rainbow Six a hero glows in the ability's colour while casting, a beam or a trail goes to the target, a burst shows where it lands, and fire, smoke and lightning look like that. The new switch **Effects** beside **Abilities** in the row *On the map* turns them off. They are plain signs of 3DHeat's own, not the game's pictures.
 - **App, the ground of abilities is filled as in the browser:** the area an ability covers has its fill, its dotted cast range and its dashes there too, also for a friend who watches your picture. In both it lies under the heroes now, so their legs keep their colours.
 - **What helped or hindered a hero:** Dota 2 and Deadlock matches now say what was on a hero and from whom: stunned, silenced, disarmed or slowed, and the abilities, items and auras that change cast range, cooldown, damage, attack speed or accuracy. The size comes from your own install's hero catalogue; where the game gives none, none is shown.

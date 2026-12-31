@@ -130,6 +130,21 @@ describe('hits of the other replay sources', () => {
     expect(figureOfVehicle(set.vehicles.get('Doom')!)).toBe('soldier');
   });
 
+  it('names the player behind the hero who did it, in each match their own (Deadlock, Dota 2)', () => {
+    const row = (match: string, time: number, player: string, hero: string, more: object = {}) => ({ time, who: `${match} ${player}`, match, player, hero, event: 'position', other: '', hitBone: '', x: 0, z: 0, ...more });
+    const hit = { event: 'damaged', hitBone: 'left_arm', hitLocalX: 0, hitLocalY: 1.7, hitLocalZ: -0.35, value: 12 };
+    const d = dataset([
+      row('m1', 0, 'ann', 'Grey Talon'), row('m1', 0, 'bob', 'Ivy'), row('m2', 0, 'cid', 'Ivy'), row('m2', 0, 'dan', 'Grey Talon'), row('m2', 0, 'eve', 'Grey Talon'),
+      row('m1', 1, 'bob', 'Ivy', { ...hit, other: 'Grey Talon' }), row('m2', 1, 'dan', 'Grey Talon', { ...hit, other: 'Ivy' }),
+      // Two of one hero in a match, and a trooper: the name as the data gives it.
+      row('m2', 2, 'cid', 'Ivy', { ...hit, other: 'Grey Talon' }), row('m1', 2, 'bob', 'Ivy', { ...hit, other: '' }),
+    ]);
+    const set = hitsFromDataset(d);
+    expect(set.hits.map((h) => [h.victim, h.shooter, h.shooterVehicle])).toEqual([['bob', 'ann', 'Grey Talon'], ['dan', 'cid', 'Ivy'], ['cid', 'Grey Talon', ''], ['bob', '', '']]);
+    expect(set.hits[0]).toMatchObject({ vehicle: 'soldier', region: 'left_arm', damage: 12 });
+    expect([...set.hits[0].local!].map((v) => Math.round(v * 100) / 100)).toEqual([0, 1.7, -0.35]);
+  });
+
   it("places Squad's vehicle hits in the vehicle's frame from its own rows, with the damage of the moment", () => {
     // A vehicle facing east (yaw 90 deg), 100 units a metre; struck 2 m ahead and 1 m to its right, 0.5 m up.
     const yaw = Math.PI / 2;

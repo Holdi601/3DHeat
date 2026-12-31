@@ -301,6 +301,9 @@ export function drain<T>(g: Generator<void, T, void>): T {
   }
 }
 
+/** A hero's name for comparing: Dota 2 names an attacker "hero_hoodwink", their own rows "Hoodwink". */
+const heroKey = (name: string): string => name.toLowerCase().replace(/^(npc_dota_)?hero_/, '').replace(/[^\p{L}\p{N}]/gu, '');
+
 /** Rows a step of `hitsSteps` goes through before it yields. */
 const STEP_ROWS = 2048;
 
@@ -417,6 +420,29 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
       seen[id] = named ? 2 : 1;
     }
   }
+  // Who plays each hero, by match: Dota 2 and Deadlock name an attacker by the hero. '': two of them do.
+  const playerOf = new Map<string, string>();
+  const heroAttr = heroCol && find(d, 'other') && find(d, 'player') ? find(d, 'hero') : null;
+  if (heroAttr?.kind === 'category' && pid) {
+    const heroes = rowReader(heroAttr);
+    const seen = new Set<number>();
+    for (let r = 0; r < d.count; r++) {
+      if (r % STEP_ROWS === STEP_ROWS - 1) yield;
+      const at = ((session ? session[r] : 0) * 0x400000 + pid[r]) * 0x400 + heroes(r);
+      if (seen.has(at)) continue;
+      seen.add(at);
+      const hero = heroAttr.categories![heroes(r)];
+      if (!hero || !player(r)) continue;
+      const key = `${match(r)}\0${heroKey(hero)}`;
+      playerOf.set(key, (playerOf.get(key) ?? player(r)) === player(r) ? player(r) : '');
+    }
+  }
+  /** Who a victim's row says did it: the player, where the row names their hero, and that hero as what they were in. */
+  const by = (r: number): { shooter: string; shooterVehicle: string } => {
+    const name = other(r);
+    const who = name && playerOf.size ? playerOf.get(`${match(r)}\0${heroKey(name)}`) : '';
+    return who ? { shooter: who, shooterVehicle: name } : { shooter: name, shooterVehicle: '' };
+  };
   let unplaced = 0;
   const unplacedBy = new Map<string, number>();
   const sources = new Set<HitSource>();
@@ -660,8 +686,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
         vehicle,
         victim: player(r),
         life: life(r),
-        shooter: other(r),
-        shooterVehicle: '',
+        ...by(r),
         weapon: abilityCol?.(r) || weapon(r),
         damage: fin(dmg),
         healthAfter: fin(health),
@@ -709,8 +734,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
           vehicle,
           victim: player(r),
           life: lifeOf(r),
-          shooter: other(r),
-          shooterVehicle: '',
+          ...by(r),
           local,
           region,
           code: bone || detailCol(r),
