@@ -249,9 +249,13 @@ async function stopApp() {
 }
 
 async function appPart(m) {
+  const home = join(OUT, 'app', 'home');
+  for (const x of ['Roaming', 'Local']) mkdirSync(join(home, 'AppData', x), { recursive: true });
   const cdp = 9560 + Math.floor(Math.random() * 40);
   const env = {
     ...ownAppEnv(join(OUT, 'app')),
+    // Windows gives the app its settings folder by the profile, whatever APPDATA says.
+    USERPROFILE: home,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${cdp} --disable-features=CalculateNativeWinOcclusion --disable-renderer-backgrounding --disable-background-timer-throttling --renderer-process-limit=2 --num-raster-threads=2`,
     HEAT3D_HIDDEN_WINDOW: '1',
     HEAT3D_LEVELS: join(OUT, 'env', 'levels'),
