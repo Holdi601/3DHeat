@@ -249,7 +249,7 @@ const SIDE = rec<ExprChartSide>({ label: or('data', ''), filter: or(EXPR, '') })
 const EXPR_CHART = rec<ExprChartSpec>({
   v: F, kind: F, title: T, scope: F, anchor: ANCHOR, filter: EXPR,
   measure: { fields: { expr: or(EXPR, 'count()'), name: T, unit: F } },
-  groupBy: or({ by: (v, c) => ((v as { by?: unknown }).by === 'column' && !c.data ? NO : v) }, null),
+  groupBy: or({ by: (v, c) => ((v as { by?: unknown } | null)?.by === 'column' && !c.data ? NO : v) }, null),
   diff: or({ fields: { a: SIDE, b: SIDE } }, null),
 });
 const NUMBERS = or(whole<ExprChartData>({ labels: 'names', series: 'names', unit: F, rows: F, at: F, dataset: { by: () => '' } }), null);

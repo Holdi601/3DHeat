@@ -76,7 +76,14 @@ export function outBy(rule: Rule, v: unknown, c: Ctx, at = ''): unknown {
     if (rule === 'names') return typeof v === 'number' || typeof v === 'boolean' || (c.data && strings(v).every(c.has)) ? v : !strings(v).length ? v : NO;
     return NO;
   }
-  if ('by' in rule) return rule.by(v, c, at);
+  if ('by' in rule) {
+    // A value no rule can read goes to nobody.
+    try {
+      return rule.by(v, c, at);
+    } catch {
+      return NO;
+    }
+  }
   if ('of' in rule) {
     const x = outBy(rule.of, v, c, at);
     return x === NO ? rule.held : x;

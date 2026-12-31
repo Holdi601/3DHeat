@@ -39,8 +39,8 @@ function start() {
   return { id, sync, flush };
 }
 
-describe('a member cannot open what the host holds back', () => {
-  it('by saying the picture was made of nothing', () => {
+describe('a part keeps what it was made with as others edit it', () => {
+  it('a note with a picture', () => {
     const { id, sync, flush } = start();
     sync.remote('notes', 'x1', [{ op: 'set', coll: 'notes', id, fields: { on: '||' } }]);
     expect(flush()).not.toMatch(/ANNA|U0VDUkVU/);
@@ -59,7 +59,7 @@ describe('a member cannot open what the host holds back', () => {
     expect(JSON.stringify(sent), 'sent to the next server').not.toMatch(/ANNA|U0VDUkVU/);
     next.close(false);
   });
-  it('by saying the view was saved on nothing', () => {
+  it('a view kept with a note', () => {
     const { id, sync, flush } = start();
     sync.remote('notes', 'x1', [{ op: 'set', coll: 'notes', id, fields: { view: { on: '||', filters: [], hiddenTeams: [], session: null } } }]);
     expect(flush()).not.toMatch(/ANNA|U0VDUkVU/);
@@ -78,7 +78,7 @@ describe('a member cannot open what the host holds back', () => {
     expect(JSON.stringify(sent), 'sent to the next server').not.toMatch(/ANNA|U0VDUkVU/);
     next.close(false);
   });
-  it('by saying so of a picture in an analysis', () => {
+  it('a picture in an analysis', () => {
     const { sync, flush } = start();
     const blank = JSON.stringify(sync.confirmedHashes()) && (useNotes.getState().book.docs[0].blocks.i as { src: string }).src;
     expect(blank).toBe(jpg);
@@ -100,7 +100,7 @@ describe('a member cannot open what the host holds back', () => {
     expect(JSON.stringify(sent), 'sent to the next server').not.toMatch(/ANNA|U0VDUkVU/);
     next.close(false);
   });
-  it('by moving a note onto the data that is open', () => {
+  it('a note put on other data', () => {
     const { id, sync, flush } = start();
     const b = secret('BERT');
     noteOrigin(b, { kind: 'made' });
