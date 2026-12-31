@@ -6,7 +6,7 @@ import { useReplayStore } from '../../state/replayStore';
 import { rgbToCss, teamBaseColor } from '../../render/colors';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { t, useLang } from '../../i18n';
-import { flightSeries, sampleIndex } from '../../data/flight';
+import { flightSeriesSoon, sampleIndex } from '../../data/flight';
 import { unitsSteps, type Unit } from './units';
 import { useSoon } from '../useSoon';
 import { rowsOf } from '../../state/lineage';
@@ -348,7 +348,7 @@ export function TacticalMap() {
         if (!u) continue;
         const shape = unitShape(dataset, u);
         shapes.set(tr.person, shape);
-        const s = flightSeries(dataset, tr.person, session);
+        const s = flightSeriesSoon(dataset, tr.person, session);
         if (!s) continue;
         const end = sampleIndex(s, now);
         if (end < 0) continue;

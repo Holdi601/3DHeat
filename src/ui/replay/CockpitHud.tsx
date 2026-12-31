@@ -5,7 +5,7 @@ import { watchSize } from '../watchSize';
 import { useReplayStore } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFromScreen, labelsWanted } from '../../session/videoLabels';
-import { flightSeries, paramKindIn, valueAt } from '../../data/flight';
+import { flightSeriesSoon, paramKindIn, valueAt } from '../../data/flight';
 import { MotionModel, emptySample } from '../../figures/motion';
 import { formatValue } from './fields';
 import { unitsOf } from './units';
@@ -193,7 +193,7 @@ export function CockpitHud() {
     g.fill();
 
     // ---- the unit's numbers
-    const series = flightSeries(dataset, follow, s.team.session);
+    const series = flightSeriesSoon(dataset, follow, s.team.session);
     const now = engine.live.playhead;
     const val = (id: string) => (series ? valueAt(series, id, now) : NaN);
     const fmt = (id: string) => {

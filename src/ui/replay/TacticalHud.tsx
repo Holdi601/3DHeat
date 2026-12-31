@@ -3,7 +3,7 @@ import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFromScreen, labelsWanted } from '../../session/videoLabels';
-import { flightSeries, paramKindIn, valueAt } from '../../data/flight';
+import { flightSeriesSoon, paramKindIn, valueAt } from '../../data/flight';
 import { MotionModel, emptySample } from '../../figures/motion';
 import { formatValue } from './fields';
 import { unitsOf } from './units';
@@ -285,7 +285,7 @@ export function TacticalHud() {
 
     // Telemetry, each counter easing to its value so the digits run.
     const who = shotRef.current?.person ?? rs.follow;
-    const series = who !== null ? flightSeries(dataset, who, useStore.getState().team.session) : null;
+    const series = who !== null ? flightSeriesSoon(dataset, who, useStore.getState().team.session) : null;
     const prefs = unitPrefs();
     for (const id of TELEMETRY) {
       const el = values.current[id];
