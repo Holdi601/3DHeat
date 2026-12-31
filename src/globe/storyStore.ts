@@ -18,6 +18,8 @@ export interface Stage {
 
 interface StoryState {
   story: Story;
+  /** The story a new or opened one took the place of, to go back to; this visit only. */
+  before: Story | null;
   /** Seconds into it; null: not shown. */
   at: number | null;
   playing: boolean;
@@ -27,6 +29,10 @@ interface StoryState {
   set: (p: Partial<Omit<StoryState, 'set'>>) => void;
   patch: (p: Partial<Story>) => void;
   patchStep: (i: number, p: Partial<StoryStep>) => void;
+  /** Another story in place of this one. */
+  replace: (story: Story) => void;
+  /** The one before it again. */
+  goBack: () => void;
 }
 
 function load(): Story {
@@ -39,6 +45,7 @@ function load(): Story {
 
 export const useStory = create<StoryState>((set, get) => ({
   story: load(),
+  before: null,
   at: null,
   playing: false,
   recording: null,
@@ -47,6 +54,11 @@ export const useStory = create<StoryState>((set, get) => ({
   set: (p) => set(p),
   patch: (p) => set({ story: { ...get().story, ...p } }),
   patchStep: (i, p) => set({ story: { ...get().story, steps: get().story.steps.map((s, k) => (k === i ? { ...s, ...p } : s)) } }),
+  replace: (story) => set({ story, before: get().story.steps.length ? get().story : get().before, at: null, playing: false, error: null }),
+  goBack: () => {
+    const { story, before } = get();
+    if (before) set({ story: before, before: story.steps.length ? story : null, at: null, playing: false, error: null });
+  },
 }));
 
 useStory.subscribe((s, p) => {

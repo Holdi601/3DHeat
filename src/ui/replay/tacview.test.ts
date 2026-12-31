@@ -235,7 +235,7 @@ describe('bookmarks', () => {
         ...d,
       } as unknown as Dataset).map((m) => m.row);
     expect(deaths({})).toEqual([0, 3]);
-    expect(deaths({ sessionId: Uint16Array.of(0, 1, 0, 0), sessionLabels: ['one', 'two'] })).toEqual([0, 1, 3]);
+    expect(deaths({ sessionId: Uint32Array.of(0, 1, 0, 0), sessionLabels: ['one', 'two'] })).toEqual([0, 1, 3]);
     expect(deaths({ personId: null, personLabels: [] })).toEqual([0, 1, 2, 3]);
   });
 

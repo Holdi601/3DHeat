@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { StepLook, Story, StoryStep } from './story';
 import { lookBetween, lookOf, readStory, startOf, storyAt, storySeconds, whenIs, writeStory } from './story';
 import { useGlobeLayers } from './layerStore';
+import { useStory } from './storyStore';
 import { drawStory, fillWords, wrapText, type StoryWords } from './storyPicture';
 
 const now = lookOf(useGlobeLayers.getState());
@@ -43,6 +44,19 @@ describe('a story on the globe', () => {
     // Written by hand with hardly anything in it: still shows.
     const bare = readStory('{"kind":"heat3d-globe-story","story":{"steps":[{"title":"x","camera":{"lat":5}}]}}', now)!;
     expect(bare.steps[0]).toMatchObject({ title: 'x', camera: { lat: 5, range: 18_000_000 }, look: { lat: null, picked: [] } });
+  });
+
+  it('is not lost to a new one or an opened file', () => {
+    const s = useStory.getState();
+    s.set({ story });
+    s.replace({ ...story, steps: [] });
+    expect(useStory.getState().story.steps).toEqual([]);
+    s.goBack();
+    expect(useStory.getState()).toMatchObject({ story, before: null });
+    const opened = { ...story, source: 'file' };
+    s.replace(opened);
+    s.goBack();
+    expect(useStory.getState()).toMatchObject({ story, before: opened });
   });
 
   it('fills in what is counted and breaks long sentences', () => {

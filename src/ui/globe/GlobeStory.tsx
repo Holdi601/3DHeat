@@ -18,6 +18,7 @@ const SIZES: Array<[number, number]> = [[1280, 720], [1920, 1080], [2560, 1440],
 export function GlobeStoryControls() {
   useLang();
   const story = useStory((s) => s.story);
+  const before = useStory((s) => s.before);
   const at = useStory((s) => s.at);
   const playing = useStory((s) => s.playing);
   const recording = useStory((s) => s.recording);
@@ -28,7 +29,7 @@ export function GlobeStoryControls() {
   const [open, setOpen] = useState(-1);
   const file = useRef<HTMLInputElement>(null);
   const stop = useRef<AbortController | null>(null);
-  const { patch, patchStep, set } = useStory.getState();
+  const { patch, patchStep, set, replace, goBack } = useStory.getState();
   const { steps } = story;
   const now = at === null ? -1 : whenIs(story, at).step;
   const capture = (): Pick<StoryStep, 'camera' | 'look'> => ({ camera: useStory.getState().stage?.camera() ?? START, look: lookOf(useGlobeLayers.getState()) });
@@ -184,8 +185,13 @@ export function GlobeStoryControls() {
           {t('globe.story.open')}
         </button>
         {steps.length > 0 && (
-          <button type="button" data-usage="globe:storyNew" onClick={() => set({ story: EMPTY_STORY, at: null, playing: false })}>
+          <button type="button" data-usage="globe:storyNew" onClick={() => replace(EMPTY_STORY)}>
             {t('globe.story.new')}
+          </button>
+        )}
+        {before && (
+          <button type="button" data-usage="globe:storyBack" onClick={goBack}>
+            {t('tactics.undo')}
           </button>
         )}
       </div>
@@ -199,7 +205,8 @@ export function GlobeStoryControls() {
           e.target.value = '';
           if (!f) return;
           const s = readStory(await f.text(), lookOf(useGlobeLayers.getState()));
-          set(s ? { story: s, at: null, playing: false, error: null } : { error: t('globe.story.unreadable') });
+          if (s) replace(s);
+          else set({ error: t('globe.story.unreadable') });
         }}
       />
       {error && <p className="hint bad">{error}</p>}

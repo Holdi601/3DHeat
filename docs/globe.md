@@ -199,7 +199,7 @@ Flat maps stretch the north. With a country picked, **True size** lays a copy of
 2. Move on, save the next step, and so on. Between two steps the camera flies, and the lines, copies and heights move along, so the total counts on the way.
 3. **Play** shows it (space pauses, the arrows go step by step, `Esc` leaves). **Save as a video** writes MP4 or WebM up to 3840 x 2160: each picture is taken only when everything on it is loaded. The sources of all that is shown are written into every picture.
 
-A story can be saved to a file and opened again; the data itself is not in it. **Example: the same latitude** makes one from the people of the world.
+A story can be saved to a file and opened again; the data itself is not in it. **New** or an opened file takes the place of the story there is; **Undo** beside them brings it back until 3DHeat is closed. **Example: the same latitude** makes one from the people of the world.
 
 ## Sources and their terms
 

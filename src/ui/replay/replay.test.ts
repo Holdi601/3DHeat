@@ -280,7 +280,7 @@ describe('units', () => {
     ]);
     // The later two in another match loaded with it: a line of its own.
     const first = ev.rows[bursts.first[0]];
-    const two: Dataset = { ...wtLike(), sessionId: new Uint16Array(d.count).fill(1, first + 1), sessionLabels: ['one', 'two'] };
+    const two: Dataset = { ...wtLike(), sessionId: new Uint32Array(d.count).fill(1, first + 1), sessionLabels: ['one', 'two'] };
     const split = all(eventBurstsSteps(two, eventRows(two)!, idx, () => 0));
     expect(Array.from(split.count).filter((_, l) => ev.labels.at(split.first[l]) === 'shot')).toEqual([1, 2]);
     expect(defaultEventKinds(['kill', 'explosion', 'flak', 'gun_shot', 'shot'])).toEqual(['kill', 'shot']);
