@@ -10,7 +10,7 @@ import { t, useLang } from '../i18n';
 import { thumbSrc, type Item } from './api';
 import { date, formatName, gameMark, gameName, kindName, length, size } from './games';
 import { openItems } from './open';
-import { pictureOf } from './look';
+import { anyFilter, pictureOf } from './look';
 import { itemAt, loadPage, PAGE, useLibrary } from './store';
 
 const GAP = 12;
@@ -151,6 +151,7 @@ export function LibraryGrid() {
   const focus = useLibrary((s) => s.focus);
   const generation = useLibrary((s) => s.generation);
   const token = useLibrary((s) => s.status?.thumbToken);
+  const filter = useLibrary((s) => s.filter);
   const scroller = useRef<HTMLDivElement>(null);
   const { w, h } = useSize(scroller);
   const [top, setTop] = useState(0);
@@ -195,6 +196,8 @@ export function LibraryGrid() {
     (window as unknown as { __libraryCols?: number }).__libraryCols = cols;
   }, [cols]);
 
+  // Nothing fits: said in words, with the way back.
+  const nothing = total === 0 && pages[0] !== undefined;
   const cells: ReactElement[] = [];
   for (let r = first; r < last; r++) {
     for (let c = 0; c < cols; c++) {
@@ -228,6 +231,16 @@ export function LibraryGrid() {
           <span className="c-conv">{t('library.col.converted')}</span>
           <span className="c-size">{t('library.col.size')}</span>
           <span className="c-rate">{t('library.col.rating')}</span>
+        </div>
+      )}
+      {nothing && (
+        <div className="lib-nothing" role="status">
+          <p>{t('library.nothing')}</p>
+          {anyFilter(filter) && (
+            <button type="button" onClick={() => useLibrary.getState().setFilter({ collection: filter.collection, root: filter.root })}>
+              {t('library.facet.clear')}
+            </button>
+          )}
         </div>
       )}
       <div className="lib-space" style={{ height: rows * rowH + GAP * 2 }}>

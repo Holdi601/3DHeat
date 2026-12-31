@@ -420,5 +420,6 @@
   "library.queue.failedN": "{count} failed",
   "library.act.pickFirst": "Pick replays first",
   "library.why.converterFailed": "The converter could not read this file.",
-  "library.new.logTitle": "Where this is written down"
+  "library.new.logTitle": "Where this is written down",
+  "library.nothing": "Nothing here fits what you asked for."
 }

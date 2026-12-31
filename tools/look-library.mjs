@@ -186,6 +186,7 @@ try {
       check(`${lang}: saving a filter is not offered before there is one`, !seen.saveLink);
       await page.screenshot({ path: join(SHOTS, `library-grid-${lang}.png`) });
       // The made matches: one card each, with "Replay kept".
+      // Found the way a person would: by the date in its name.
       await page.locator('.lib-search').fill('2026.04');
       await wait(1500);
       const kept = await page.locator('.lib-card .lib-mark').count();
@@ -195,6 +196,12 @@ try {
       await page.locator('.lib-more-filters').click();
       await wait(400);
       await page.screenshot({ path: join(SHOTS, `library-more-filters-${lang}.png`) });
+      // A search with no answer says so and offers the way back.
+      await page.locator('.lib-search').fill('zzzqqq');
+      await until(`${lang}: an empty answer is said in words`, async () => (await page.locator('.lib-nothing button').count()) === 1);
+      const box = await page.locator('.lib-search').boundingBox();
+      check(`${lang}: the search field keeps its width`, !!box && box.width >= 110, `${box?.width}`);
+      await page.screenshot({ path: join(SHOTS, `library-nothing-${lang}.png`) });
       await ctx.close();
     }
     check('no errors in the page', errors.length === 0, errors.slice(0, 2).join(' | '));

@@ -444,5 +444,7 @@
   "library.queue.failedN": "{count} fehlgeschlagen",
   "library.act.pickFirst": "Wähle zuerst Replays aus",
   "library.why.converterFailed": "Der Konverter konnte diese Datei nicht lesen.",
-  "library.new.logTitle": "Wo das aufgeschrieben wird"
+  "library.new.logTitle": "Wo das aufgeschrieben wird",
+  "library.nothing": "Hier passt nichts zu dem, was du suchst.",
+  "library.facet.to": "Bis"
 }

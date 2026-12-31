@@ -562,7 +562,7 @@ impl Filter {
         }
         let q = self.q.trim();
         if !q.is_empty() {
-            let terms: Vec<String> = q.split_whitespace().map(|t| t.chars().filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-').collect::<String>()).filter(|t| !t.is_empty()).map(|t| format!("\"{}\"*", t.replace('"', ""))).collect();
+            let terms: Vec<String> = q.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-')).map(str::to_owned).filter(|t| !t.is_empty()).map(|t| format!("\"{}\"*", t.replace('"', ""))).collect();
             if !terms.is_empty() {
                 w.push("i.id IN (SELECT rowid FROM items_fts WHERE items_fts MATCH ?)".into());
                 p.push(Sql::Text(terms.join(" AND ")));
@@ -1167,6 +1167,8 @@ pub(crate) mod tests {
         // How many moments a match holds, where its file says; the rest stay empty and last.
         let rows = list(&c, &Filter::default(), "rows", true, 0, 10).unwrap().1;
         assert_eq!(rows.iter().map(|r| r.rows).collect::<Vec<_>>(), [Some(1200), None, None]);
+        // A point or a slash parts words, as in a date or a file name ("2026.04", "p/one").
+        assert_eq!(count(Filter { q: "made.up masters/2026".into(), ..Default::default() }), 1);
         // Search finds the event and a team.
         assert_eq!(count(Filter { q: "masters".into(), ..Default::default() }), 1);
         assert_eq!(count(Filter { q: "charlie".into(), ..Default::default() }), 1);
