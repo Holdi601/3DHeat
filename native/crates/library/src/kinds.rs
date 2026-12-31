@@ -63,6 +63,7 @@ pub struct Class {
 const SIDE_ROLES: &[&str] = &[
     "events", "effects", "props", "packets", "flight", "messages", "objectives", "strings", "raw", "hits", "shots", "units", "rounds",
     "grenades", "damage", "economy", "chat", "kills", "states", "zones", "frames", "players", "infernos", "bombs", "items", "marks",
+    "entities", "combatlog", "view", "influences",
 ];
 
 /// What FH Companion calls the telemetry of `<lap>.json`: `<lap>.json.tele.gz`.
@@ -250,6 +251,13 @@ mod tests {
         assert_eq!(k("a/other.tele.gz"), None);
         assert_eq!(k("a/m1.parquet"), Some((Kind::Match, "parquet", None)));
         assert_eq!(k("a/m1.events.parquet"), None);
+        // Every side file the viewer leaves out of a folder of matches is no match here either.
+        let viewer = include_str!("../../../../src/data/filePick.ts");
+        let roles = viewer.split_once(r"/\.(messages|").expect("the viewer's list").1.split_once(')').unwrap().0;
+        assert!(roles.split('|').count() > 10, "{roles}");
+        for role in roles.split('|').chain(["messages"]) {
+            assert_eq!(k(&format!("a/m1.{role}.parquet")), None, "{role}");
+        }
         assert_eq!(k("a/m1.match.json"), None);
         assert_eq!(k("a/3dheat-index.jsonl.gz"), None);
         assert_eq!(k("a/de_dust2.glb"), Some((Kind::Level, "glb", None)));
