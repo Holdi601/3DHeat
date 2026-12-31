@@ -226,6 +226,7 @@ export async function loadBestLap(text: string): Promise<void> {
   const key = `best-lap:${track}`;
   setCourses([...(courses ?? []).filter((c) => c.key !== key), { key, name: track, laps: 1, load: () => void load() }]);
 }
+
 /** What the heatmap reads and the lap reader may not. */
 const MATCH_FILE = /\.(csv|tsv|txt|parquet|pq|3dheat|acmi)$/i;
 

@@ -7,6 +7,7 @@ vi.hoisted(() => vi.stubGlobal('window', { setTimeout, addEventListener() {}, re
 
 import { t } from '../../i18n';
 import { mapTitle } from '../../data/mapNames';
+import { oneMapWords } from '../../plugins/extractWords';
 import { useMapGet } from '../../plugins/getMap';
 import { useRaceStore } from '../../state/raceStore';
 import { GettingMap, noteWantedLevel } from './autoLevel';
@@ -29,6 +30,15 @@ describe('the map of the match', () => {
   it('has the name people use', () => {
     expect(line()).toContain('Made Up');
     expect(line()).not.toContain('avg_');
+  });
+
+  it('says how far the map is, where its tool tells', () => {
+    expect(line({ far: '45 % · 2–4 min left' })).toContain('45 % · 2–4 min left');
+    const step = { id: 'avg_made_up', stage: 'build', fraction: 0.45, runLeft: [120, 240] };
+    expect(oneMapWords({ running: true, total: 1, step } as never, 'avg_made_up')).toBe('45 % · 2–4 min left');
+    // Another map is under way first: its share is not this one's.
+    expect(oneMapWords({ running: true, total: 9, step } as never, 'avg_another')).toBe('');
+    expect(oneMapWords({ running: true, total: 1 } as never, 'avg_made_up')).toBe('');
   });
 
   it('asks for the folder where the game was not found, and tries again where something else went wrong', () => {

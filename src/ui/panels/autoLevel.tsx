@@ -524,6 +524,7 @@ export function GettingMap({ now, name, again }: { now: NonNullable<ReturnType<t
   return (
     <div className={`auto-level auto-level-none${failed ? ' auto-level-error' : ''}`} role="status" data-testid="map-get" data-step={now.step}>
       {failed ? t('maps.failed', { map: name, error: now.error ?? '' }) : now.step === 'adding' ? t('maps.adding', { game: now.plugin }) : t('maps.getting', { map: name })}
+      {now.step === 'getting' && now.far ? ` ${now.far}` : ''}
       {' · '}
       {failed && where && (
         <>

@@ -12,6 +12,7 @@ import { int, t } from '../i18n';
 import { canonGame } from '../library/games';
 import { formatBytes } from '../data/memory';
 import { confirmDialog } from '../ui/shell/kit';
+import { oneMapWords } from './extractWords';
 import { mapsHeld } from './gameLine';
 import { useGames } from './gamesStore';
 import { errorSentence, pluginError, type Plugin, type PluginsState } from './plugins';
@@ -102,6 +103,8 @@ interface Getting {
   map: string;
   step: GetStep;
   error: string | null;
+  /** How far the map is, where its tool tells. */
+  far?: string;
   /** It failed because the game was not found: its folder can be shown. */
   where?: Pick<Plugin, 'id' | 'name'> | null;
 }
@@ -182,6 +185,7 @@ export async function getMap(game: string, map: string): Promise<boolean> {
         useMapGet.setState({ now: null });
         return true;
       }
+      put({ far: oneMapWords(m?.extract, hit.id) });
       idle = m?.extract?.running ? 0 : idle + 1;
       if (idle === 6) return fail(errorSentence(m?.extract?.error ?? t('maps.noReason')));
     }
