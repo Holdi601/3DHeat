@@ -28,6 +28,7 @@ import { formatIn } from '../../units/format';
 import { SortControl, SortTh } from '../sort/SortControl';
 import { useSort, useSorted, type Sort } from '../sort/useSort';
 import { LevelTurnHint } from '../panels/LevelTurnHint';
+import { SeeThrough } from '../replay/SeeThroughSize';
 
 export function signed(v: number, digits = 3): string {
   if (!Number.isFinite(v)) return '—';
@@ -164,6 +165,7 @@ function LapsSection() {
   const analysis = useRaceStore((s) => s.analysis);
   const focusId = useRaceStore((s) => s.focusId);
   const follow = useRaceStore((s) => s.follow);
+  const hasLevel = useStore((s) => s.level !== null);
   const error = useRaceStore((s) => s.error);
   const store = useRaceStore.getState();
   const engine = useEngine();
@@ -334,6 +336,7 @@ function LapsSection() {
           );
         })}
       </div>
+      {follow && hasLevel && <SeeThrough />}
       <MirrorHint />
       <LevelTurnHint />
       {laps.length > 1 && (

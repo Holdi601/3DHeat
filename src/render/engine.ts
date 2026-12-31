@@ -100,7 +100,7 @@ import { dropLinesOn, unitsPerMetre } from '../ui/replay/replayData';
 import { gameUnitsPerMetreOf } from '../data/worldUnits';
 import { FollowRig, type RigMode } from './followRig';
 import { nearForFollow } from './followNear';
-import { FIGURE_CUT_CLEAR_M, FIGURE_CUT_LANES, FOLLOW_CUT_LANES, figureCutFor, frameFollowCut } from './followCut';
+import { FIGURE_CUT_CLEAR_M, FIGURE_CUT_LANES, FOLLOW_CUT_LANES, OpeningGlide, figureCutFor, frameFollowCut, ownOpening } from './followCut';
 import { FollowPull, clearDistance, followEye, followPivotM } from './followPull';
 import { REVERSE_Z_REMAP, viewNearFor } from './depth';
 import { FAR_MODE_ID, governDart, symbolThreshold } from './symbols/lod';
@@ -1314,6 +1314,9 @@ export class Engine {
   private readonly followAim = new Float64Array(3);
   private followAimSize = 0;
   private readonly followCutLanes = new Float32Array(FOLLOW_CUT_LANES);
+  /** The opening's size on its way to the one the viewer set, and as this frame draws it. */
+  private readonly opening = new OpeningGlide();
+  private openingShare: number | null = null;
   /** The figures' cut this frame (`figureCutFor`), and how far short of the unit it ends (data units). */
   private readonly figureCutLanes = new Float32Array(FIGURE_CUT_LANES);
   /** The follow camera's way out from its pivot and where it is (`followEye`), kept for the frame. */
@@ -5704,6 +5707,8 @@ export class Engine {
       objectiveSig,
       // The engagement ranges' choices and who they are drawn for.
       rangeSig(),
+      // How wide the walls open before the unit followed.
+      useReplayStore.getState().seeThrough ?? '',
     ].join('|');
 
     // A level arriving a slice a frame is drawn once all of it is there, and the
@@ -7351,16 +7356,34 @@ export class Engine {
 
   /** The figures' cut this frame (`FrameParams.figureCut`): none while nobody is followed or in a parallel view. */
   private figureCutNow(): Float32Array | null {
-    if (!(this.followAimSize > 0) || this.camera.projection === 'orthographic' || useReplayStore.getState().inTheWay === 'leave') return null;
-    return figureCutFor(this.camPos, this.followAim, this.followAimSize, this.followClear, this.figureCutLanes, this.mirror[1]);
+    if (!(this.followAimSize > 0) || this.camera.projection === 'orthographic') return null;
+    return figureCutFor(this.camPos, this.followAim, this.followAimSize, this.followClear, this.figureCutLanes, this.mirror[1], this.openingHalf(), this.openingShare);
+  }
+
+  /** Half the picture's height: in a parallel view data units, else the tangent of half its angle. */
+  private openingHalf(): number {
+    return this.camera.projection === 'orthographic' ? this.camera.orthoHeight * 0.5 : Math.tan((useStore.getState().camera.fov * Math.PI) / 360);
+  }
+
+  /** The size the opening has by itself this frame, a share of the picture's height. */
+  private ownOpeningNow(): number {
+    return ownOpening(this.followAimSize, this.camera.projection === 'orthographic', this.camPos, this.followAim, this.mirror[1], this.followClear, this.openingHalf());
+  }
+
+  /** How wide the walls open before the unit followed, a share of the picture's height; null while no camera follows one from outside. */
+  openingNow(): number | null {
+    return this.followAimSize > 0 ? (useReplayStore.getState().seeThrough ?? this.ownOpeningNow()) : null;
   }
 
   /** The follow cut this frame (`FrameParams.followCut`): from the camera to the unit followed; null while nobody is, or the viewer leaves the level whole. */
   private followCutNow(): Float32Array | null {
-    const parallel = this.camera.projection === 'orthographic';
-    const half = parallel ? this.camera.orthoHeight * 0.5 : Math.tan((useStore.getState().camera.fov * Math.PI) / 360);
-    const size = useReplayStore.getState().inTheWay === 'leave' ? 0 : this.followAimSize;
-    return frameFollowCut(size, parallel, this.camPos, this.followAim, this.mirror[1], this.followCutLanes, this.followClear, half);
+    if (!(this.followAimSize > 0)) {
+      this.opening.rest();
+      return null;
+    }
+    this.openingShare = this.opening.step(useReplayStore.getState().seeThrough, this.ownOpeningNow(), performance.now());
+    if (this.opening.moving) this.forceRenderFrames = Math.max(this.forceRenderFrames, 1);
+    return frameFollowCut(this.followAimSize, this.camera.projection === 'orthographic', this.camPos, this.followAim, this.mirror[1], this.followCutLanes, this.followClear, this.openingHalf(), this.openingShare);
   }
 
   /** The scene's scale for the tactical display: the level's bounds where it has a model, else the data's. */

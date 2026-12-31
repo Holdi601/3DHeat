@@ -94,9 +94,12 @@
   "units.roofs.openTitle": "Без того, що знаходиться над людьми: дивись у кімнати зверху і бач людей крізь стіни та підлоги. При стеженні за кимось поверхня відкрита до підлоги, на якій він стоїть.",
   "units.roofs.closed": "Закриті",
   "units.roofs.closedTitle": "Весь рівень із дахами; люди видно лише там, де вони на виду",
-  "units.inTheWay.title": "In front of the unit you follow",
-  "units.inTheWay.cut": "Cut away",
-  "units.inTheWay.cutTitle": "Trees, walls and houses between the camera and the unit you follow are not drawn, so you always see it",
-  "units.inTheWay.leave": "Leave",
-  "units.inTheWay.leaveTitle": "Everything stays, also what hides the unit"
+  "units.seeThrough.title": "See through walls",
+  "units.seeThrough.off": "off",
+  "units.seeThrough.auto": "automatic",
+  "units.seeThrough.share": "{v} %",
+  "units.seeThrough.now": "See through walls: {v}",
+  "units.seeThrough.toAuto": "Automatic size",
+  "units.seeThrough.autoTitle": "As big as the unit you follow needs, by its own size and how far it is",
+  "units.seeThrough.tip": "The circle about the unit you follow in which trees, walls and houses before it are not drawn: its size, as a share of the picture's height. Off: everything stays, also what hides the unit. Quick in the view: Shift and the mouse wheel"
 }

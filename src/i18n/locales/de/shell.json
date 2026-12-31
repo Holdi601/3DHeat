@@ -296,6 +296,7 @@
   "shell.dev.cmdWords": "entwickler debug test daten leistung diagnose",
   "shell.key.gizmoCycle": "Gizmo: verschieben, drehen, Größe (jeder Tastendruck schaltet weiter)",
   "shell.key.followZoom": "Näher an oder weiter weg von der Einheit, der du folgst",
+  "shell.key.seeThrough": "Durchblick durch Wände: der Kreis um die verfolgte Einheit größer oder kleiner",
   "shell.when.following": "(während du einer Einheit folgst)",
   "shell.hint.map": "<kbd>Strg</kbd><kbd>K</kbd> Befehle · <kbd>?</kbd> Tasten · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> oder ziehen, um die Karte zu bewegen, Rechtsziehen zum Drehen, Mausrad zum Zoomen, <kbd>Strg</kbd>+Mausrad, um den Vordergrund abzuschneiden",
   "shell.hint.fly": "<kbd>Strg</kbd><kbd>K</kbd> Befehle · <kbd>F1</kbd> Tasten · <kbd>Shift</kbd><kbd>F1</kbd> Hilfe · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fliegen, ziehen zum Schauen, Mausrad zum Zoomen, <kbd>Shift</kbd>+Mausrad für Geschwindigkeit",

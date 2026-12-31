@@ -94,9 +94,12 @@
   "units.roofs.openTitle": "Zonder wat boven de mensen ligt: kijk van boven in de kamers, en zie mensen door muren en vloeren. Als je iemand volgt, is het niveau open tot de vloer waar ze op staan.",
   "units.roofs.closed": "Gesloten",
   "units.roofs.closedTitle": "Het hele niveau, met zijn daken; mensen alleen waar ze in zicht zijn",
-  "units.inTheWay.title": "In front of the unit you follow",
-  "units.inTheWay.cut": "Cut away",
-  "units.inTheWay.cutTitle": "Trees, walls and houses between the camera and the unit you follow are not drawn, so you always see it",
-  "units.inTheWay.leave": "Leave",
-  "units.inTheWay.leaveTitle": "Everything stays, also what hides the unit"
+  "units.seeThrough.title": "See through walls",
+  "units.seeThrough.off": "off",
+  "units.seeThrough.auto": "automatic",
+  "units.seeThrough.share": "{v} %",
+  "units.seeThrough.now": "See through walls: {v}",
+  "units.seeThrough.toAuto": "Automatic size",
+  "units.seeThrough.autoTitle": "As big as the unit you follow needs, by its own size and how far it is",
+  "units.seeThrough.tip": "The circle about the unit you follow in which trees, walls and houses before it are not drawn: its size, as a share of the picture's height. Off: everything stays, also what hides the unit. Quick in the view: Shift and the mouse wheel"
 }

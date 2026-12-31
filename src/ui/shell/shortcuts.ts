@@ -191,7 +191,7 @@ export const SHORTCUTS: Shortcut[] = [
   // The cut (ui/docks/cutKeys.ts): the key left of 1, whatever it prints.
   k('cutTap', 'view', [['`']], CUT),
   k('cutWheel', 'view', [['`', 'Wheel']], { ...CUT, hold: true, over: ['wheel', 'isoZoom', 'followZoom'] }),
-  k('cutThick', 'view', [['`', 'Shift', 'Wheel']], { ...CUT, hold: true }),
+  k('cutThick', 'view', [['`', 'Shift', 'Wheel']], { ...CUT, hold: true, over: ['seeThrough'] }),
   k('cutUp', 'view', [['Alt', 'PgUp']], CUT),
   k('cutDown', 'view', [['Alt', 'PgDn']], CUT),
   k('cutSelect', 'view', [['Shift', '`']], CUT),
@@ -221,6 +221,8 @@ export const SHORTCUTS: Shortcut[] = [
   k('aimShells', 'replay', [['Shift', 'H']], { when: 'shell.when.figures' }),
   // Following a unit, the wheel brings the camera closer to it or further away instead of zooming at the pointer.
   k('followZoom', 'replay', [['Wheel']], { when: 'shell.when.following', over: ['wheel', 'isoZoom'] }),
+  // And with Shift the circle that shows it through walls gets bigger or smaller (ui/replay/seeThrough.ts).
+  k('seeThrough', 'replay', [['Shift', 'Wheel']], { when: 'shell.when.following', places: ['heat', 'match', 'race'] }),
   // A match of rounds (CS2, Siege): the buttons beside play (ui/match/Rounds.tsx). 1-8 are the heat's.
   k('nextRound', 'replay', [['0'], ['Shift', 'PgDn']], { when: 'shell.when.figures' }),
   k('prevRound', 'replay', [['9'], ['Shift', 'PgUp']], { when: 'shell.when.figures' }),

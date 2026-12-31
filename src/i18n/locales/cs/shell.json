@@ -297,6 +297,7 @@
   "shell.key.prevRound": "Přehrát předchozí kolo",
   "shell.key.replayRound": "Přehrát toto kolo znovu",
   "shell.key.gizmoCycle": "Gizmo: posun, otáčení, velikost (každé stisknutí přepne na další)",
+  "shell.key.seeThrough": "See through walls: a bigger or smaller circle about the unit you follow",
   "shell.key.followZoom": "Blíž nebo dál od sledované jednotky",
   "shell.when.following": "(při sledování jednotky)",
   "shell.hint.map": "<kbd>Ctrl</kbd><kbd>K</kbd> příkazy · <kbd>?</kbd> klávesy · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> nebo tažením posunout mapu, pravé tlačítko pro otáčení, kolečko pro přiblížení, <kbd>Ctrl</kbd>+kolečko pro oříznutí popředí",

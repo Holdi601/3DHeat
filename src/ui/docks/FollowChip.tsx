@@ -30,6 +30,7 @@ import { useSoon } from '../useSoon';
 import { useEyeLevel } from './eyeLevel';
 import { usePopover, useShut } from './TimeParts';
 import { Check, Slider } from '../controls';
+import { SeeThrough } from '../replay/SeeThroughSize';
 import { DISTANT, NEEDS_TARGET } from '../replay/ReplayPanel';
 import { lookTargets } from '../replay/pair';
 import type { UnitIndex } from '../replay/units';
@@ -233,6 +234,7 @@ export function CameraMore({ mode, index, now }: { mode: FollowMode; index: Unit
           format={(v) => (v >= 1000 ? t('replay.km', { v: num(v / 1000, 1) }) : t('replay.m', { v: num(v, 0) }))}
         />
       )}
+      {DISTANT.includes(mode) && <SeeThrough />}
       {NEEDS_TARGET.includes(mode) && (
         <div className="field">
           <div className="label">

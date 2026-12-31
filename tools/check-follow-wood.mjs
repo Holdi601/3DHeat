@@ -119,7 +119,7 @@ try {
       raf,
       async follow(name, far, mode, cutOn, pitch, parallel) {
         const r = useReplayStore.getState();
-        r.patchSaved({ followMode: mode, inTheWay: cutOn ? 'cut' : 'leave' });
+        r.patchSaved({ followMode: mode, seeThrough: cutOn ? null : 0 });
         e.setProjection(parallel ? 'orthographic' : 'perspective');
         if (parallel) e.camera.orthoHeight = far * 1.15;
         r.followTo(st.getState().dataset.personLabels.indexOf(name));

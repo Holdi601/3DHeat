@@ -45,6 +45,7 @@ When the camera follows a unit in a replay ([Match replay](match-replay.md)), th
 | Input | Effect |
 |---|---|
 | Wheel, `W` / `S` | Closer to the unit / further away (higher / lower in the satellite view) |
+| `Shift` + wheel | A bigger or smaller circle in which one sees the unit through walls, down to off |
 | `A` / `D`, `Q` / `E` | Orbit around the unit (chase and orbit views) |
 | Drag | Look around the unit (cockpit: look around inside) |
 | `V` / `Shift+V` | Next / previous camera view |

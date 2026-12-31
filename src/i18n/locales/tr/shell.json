@@ -297,6 +297,7 @@
   "shell.key.prevRound": "Önceki rauntu oynat",
   "shell.key.replayRound": "Bu rauntu tekrar oynat",
   "shell.key.gizmoCycle": "Gizmo: taşı, döndür, boyut (her basışta sıradaki)",
+  "shell.key.seeThrough": "See through walls: a bigger or smaller circle about the unit you follow",
   "shell.key.followZoom": "Takip ettiğin birime yaklaş veya uzaklaş",
   "shell.when.following": "(birimi takip ederken)",
   "shell.hint.map": "<kbd>Ctrl</kbd><kbd>K</kbd> komutlar · <kbd>?</kbd> tuşlar · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> veya sürükleyerek haritayı hareket ettir, sağ tıkla sürükleyerek döndür, tekerlekle yakınlaş, <kbd>Ctrl</kbd>+tekerlek ön tarafı kes",

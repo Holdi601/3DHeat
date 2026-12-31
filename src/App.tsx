@@ -152,6 +152,8 @@ import { ConfirmHost, ToastHost, toast } from './ui/shell/kit';
 import { LevelsFolderHost } from './ui/levels/LevelsFolder';
 import { ContentWatchHost } from './extractors/ContentNotices';
 import { installViewKeys } from './ui/viewShortcuts';
+import { installSeeThroughWheel } from './ui/replay/seeThrough';
+import { viewElement } from './ui/viewKeys';
 import { ProjectionBadge } from './ui/ProjectionBadge';
 import { ViewHint } from './ui/ViewHint';
 import { EffectScopeNote } from './ui/replay/EffectScope';
@@ -489,6 +491,8 @@ export function App() {
 
   // The view's keys (ui/viewShortcuts.ts): time, framing and camera views, the heat, the panel's sections, the session.
   useEffect(() => installViewKeys(engine, hintViewKeys), [engine]);
+  // Following a unit, Shift and the wheel size the circle that shows it through walls.
+  useEffect(() => (engine ? installSeeThroughWheel(engine, viewElement) : undefined), [engine]);
 
   return (
     <EngineContext.Provider value={engine}>

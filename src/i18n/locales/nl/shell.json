@@ -298,6 +298,7 @@
   "shell.key.replayRound": "Deze ronde nog eens afspelen",
   "shell.key.gizmoCycle": "Gizmo: verplaatsen, draaien, grootte (elke druk de volgende)",
   "shell.key.followZoom": "Dichter bij of verder van de eenheid die je volgt",
+  "shell.key.seeThrough": "See through walls: a bigger or smaller circle about the unit you follow",
   "shell.when.following": "(terwijl je een eenheid volgt)",
   "shell.hint.map": "<kbd>Ctrl</kbd><kbd>K</kbd> commando's · <kbd>?</kbd> toetsen · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> of slepen om de kaart te bewegen, rechts slepen om te draaien, scrollwiel om in te zoomen, <kbd>Ctrl</kbd>+scrollwiel om de voorkant weg te snijden",
   "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> commando's · <kbd>F1</kbd> toetsen · <kbd>Shift</kbd><kbd>F1</kbd> hulp · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> vliegen, slepen om te kijken, scrollwiel om in te zoomen, <kbd>Shift</kbd>+scrollwiel voor snelheid",

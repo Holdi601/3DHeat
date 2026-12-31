@@ -364,6 +364,8 @@ export function ReplayOverlay() {
       if (e.target !== canvas || useReplayStore.getState().follow === null) return;
       // Ctrl on the keyboard with the wheel cuts a parallel view's front away, following or not.
       if (e.ctrlKey && engine.camera.ctrlHeld && engine.camera.projection === 'orthographic') return;
+      // With Shift it sizes the circle through the walls (`seeThrough.ts`).
+      if (e.shiftKey && !e.ctrlKey && !e.altKey && engine.openingNow() !== null) return;
       e.preventDefault();
       e.stopPropagation();
       const perNotch = e.deltaMode === 1 ? 3 : e.deltaMode === 2 ? 1 : 100;

@@ -10,7 +10,8 @@
  * fragment stage of the level, and nothing at all while nobody is followed (a zero radius, which every program not
  * told of the cut has too).
  *
- * A parallel view has a tube instead of the cone. The viewer can leave the level whole (`replayStore.inTheWay`).
+ * A parallel view has a tube instead of the cone. How wide the opening is the viewer chooses
+ * (`replayStore.seeThrough`): by itself (what the unit needs, below), a share of the picture's height, or 0: none.
  *
  * A cone with its tip at the camera is one circle of the same size on the screen wherever the surface lies along the
  * way, so a wall right at the camera opens no wider in the picture than one by the unit. It ends at the unit: the wall
@@ -62,9 +63,9 @@ export const NO_FIGURE_CUT = new Float32Array(FIGURE_CUT_LANES);
  * `size` times true size, `units` data units a metre, `up` the sign of up along y in that space (-1 in a view mirrored
  * upside down); `reach` the unit's half size in data units as drawn, `half` the tangent of half the picture's angle up
  * (0: not known); written into `out`, which is returned. Null when the camera is on the unit (a cockpit) or nothing is
- * finite.
+ * finite. `share`: the opening's width as a share of the picture's height, the same from every distance; null: by itself.
  */
-export function followCutFor(eye: ArrayLike<number>, unit: ArrayLike<number>, size: number, units: number, out: Float32Array, up = 1, reach = 0, half = 0): Float32Array | null {
+export function followCutFor(eye: ArrayLike<number>, unit: ArrayLike<number>, size: number, units: number, out: Float32Array, up = 1, reach = 0, half = 0, share: number | null = null): Float32Array | null {
   const s = (Number.isFinite(size) && size > 0 ? size : 1) * (Number.isFinite(units) && units > 0 ? units : 1);
   const w = up < 0 ? -1 : 1;
   const ax = unit[0] - eye[0];
@@ -73,8 +74,7 @@ export function followCutFor(eye: ArrayLike<number>, unit: ArrayLike<number>, si
   const d = Math.hypot(ax, ay, az);
   if (!Number.isFinite(d) || d < FOLLOW_CUT_SHORT_M * s) return null;
   const end = cutEnd(d, w * (unit[1] - eye[1]), s, reach);
-  const widest = half > 0 ? FOLLOW_CUT_WIDEST * half * d : Infinity;
-  const r = Math.min(widest, opening(FOLLOW_CUT_SHARE * d, s, reach)) * end;
+  const r = (share !== null && half > 0 ? share * half * d : ownRadius(d, s, reach, half)) * end;
   out[0] = eye[0] + ax * end;
   out[1] = eye[1] + ay * end;
   out[2] = eye[2] + az * end;
@@ -87,6 +87,67 @@ export function followCutFor(eye: ArrayLike<number>, unit: ArrayLike<number>, si
 function opening(share: number, s: number, reach: number): number {
   const need = Math.max(FOLLOW_CUT_MIN_M * s, FOLLOW_CUT_ROOM * reach);
   return Math.max(need, Math.min(share, FOLLOW_CUT_MAX_M * s));
+}
+
+/** The radius at the unit, `d` away, that the opening of a perspective view has by itself. */
+function ownRadius(d: number, s: number, reach: number, half: number): number {
+  const widest = half > 0 ? FOLLOW_CUT_WIDEST * half * d : Infinity;
+  return Math.min(widest, opening(FOLLOW_CUT_SHARE * d, s, reach));
+}
+
+/** The same of a parallel view, half its height being `half`. */
+const ownParallelRadius = (s: number, reach: number, half: number): number => Math.min(FOLLOW_CUT_WIDEST * half, opening(FOLLOW_CUT_PARALLEL_SHARE * half, s, reach));
+
+/**
+ * The opening's width as a share of the picture's height, as it is by itself (`frameFollowCut`'s arguments): where the
+ * viewer's own size starts from. The nominal one where the picture's angle is not known.
+ */
+export function ownOpening(size: number, parallel: boolean, eye: ArrayLike<number>, unit: ArrayLike<number>, up: number, reach: number, half: number): number {
+  if (!(half > 0)) return FOLLOW_CUT_PARALLEL_SHARE;
+  if (parallel) return ownParallelRadius(size, reach, half) / half;
+  const d = Math.hypot(unit[0] - eye[0], unit[1] + (up < 0 ? -1 : 1) * FOLLOW_CUT_AIM_UP_M * size - eye[1], unit[2] - eye[2]);
+  return d > 0 && Number.isFinite(d) ? ownRadius(d, size, reach, half) / (half * d) : FOLLOW_CUT_PARALLEL_SHARE;
+}
+
+/** The widest the viewer can choose: the circle's width as a share of the picture's height, as the opening by itself stops at. */
+export const SEE_THROUGH_MAX = FOLLOW_CUT_WIDEST;
+/** How fast a new size is taken up: this much of the way is left after as many milliseconds. */
+const GLIDE_MS = 45;
+/** This near to the size wanted (a share of the picture's height: a pixel in a thousand high picture) it is there. */
+const GLIDE_THERE = 0.001;
+
+/** The opening on its way from one size to the next, so a notch of the wheel is no jump. Null is the size by itself. */
+export class OpeningGlide {
+  private goal: number | null | undefined = undefined;
+  private shown = 0;
+  private at = 0;
+  /** Still on its way: another frame is needed. */
+  moving = false;
+
+  /** Nobody followed: the next one starts with the size wanted. */
+  rest(): void {
+    this.goal = undefined;
+    this.moving = false;
+  }
+
+  /** The size to draw at `now` (ms): `goal` the one wanted, `own` what the opening has by itself this frame. */
+  step(goal: number | null, own: number, now: number): number | null {
+    if (goal !== this.goal) {
+      if (this.goal !== undefined && !this.moving) {
+        this.shown = this.goal ?? own;
+        this.at = now - 1000 / 60;
+        this.moving = true;
+      }
+      this.goal = goal;
+    }
+    if (!this.moving) return goal;
+    const to = goal ?? own;
+    this.shown = to + (this.shown - to) * Math.exp(-Math.min(50, Math.max(0, now - this.at)) / GLIDE_MS);
+    this.at = now;
+    if (Math.abs(this.shown - to) >= GLIDE_THERE) return this.shown;
+    this.moving = false;
+    return goal;
+  }
 }
 
 /**
@@ -121,7 +182,7 @@ function keepGround(eye: ArrayLike<number>, unit: ArrayLike<number>, s: number, 
  * tree may stand higher than the camera is put) to just short of it. `halfHeight`: half the picture's height, data
  * units. The camera looks at the unit itself, so the tube goes through `eye` and `unit`.
  */
-export function parallelCutFor(eye: ArrayLike<number>, unit: ArrayLike<number>, size: number, out: Float32Array, reach: number, halfHeight: number, up = 1): Float32Array | null {
+export function parallelCutFor(eye: ArrayLike<number>, unit: ArrayLike<number>, size: number, out: Float32Array, reach: number, halfHeight: number, up = 1, share: number | null = null): Float32Array | null {
   const ax = unit[0] - eye[0];
   const ay = unit[1] - eye[1];
   const az = unit[2] - eye[2];
@@ -131,20 +192,20 @@ export function parallelCutFor(eye: ArrayLike<number>, unit: ArrayLike<number>, 
   out[0] = eye[0] + ax * end;
   out[1] = eye[1] + ay * end;
   out[2] = eye[2] + az * end;
-  out[3] = -Math.min(FOLLOW_CUT_WIDEST * halfHeight, opening(FOLLOW_CUT_PARALLEL_SHARE * halfHeight, size, reach));
+  out[3] = -(share !== null ? share * halfHeight : ownParallelRadius(size, reach, halfHeight));
   if (out.length >= FOLLOW_CUT_LANES) keepGround(eye, unit, size, up, out, reach);
   return out;
 }
 
 /**
  * The frame's follow cut, the engine's choice of it: `size` the size of the unit followed (data units a metre times
- * the size its figure is drawn), 0 while nobody is followed or the viewer wants the level whole; `reach` its half size
+ * the size its figure is drawn), 0 while nobody is followed; `share` the opening's size as the viewer set it (`followCutFor`; 0: the level whole); `reach` its half size
  * as drawn, data units; `half` the tangent of half the picture's angle up, or in a parallel view half its height in
  * data units. Written into `out`.
  */
-export function frameFollowCut(size: number, parallel: boolean, eye: ArrayLike<number>, unit: ArrayLike<number>, up: number, out: Float32Array, reach = 0, half = 0): Float32Array | null {
-  if (!(size > 0)) return null;
-  return parallel ? parallelCutFor(eye, unit, size, out, reach, half, up) : followCutFor(eye, unit, size, 1, out, up, reach, half);
+export function frameFollowCut(size: number, parallel: boolean, eye: ArrayLike<number>, unit: ArrayLike<number>, up: number, out: Float32Array, reach = 0, half = 0, share: number | null = null): Float32Array | null {
+  if (!(size > 0) || share === 0) return null;
+  return parallel ? parallelCutFor(eye, unit, size, out, reach, half, up, share) : followCutFor(eye, unit, size, 1, out, up, reach, half, share);
 }
 
 /**
@@ -161,8 +222,10 @@ export const FIGURE_CUT_MARGIN_M = 0.3;
  * The figures' cut for a camera at `eye` following a unit at `unit` (feet, the level's space): the same cone as the
  * level's (`followCutFor`), ending `clear` data units short of the unit's chest (its size: `FIGURE_CUT_CLEAR_M` times
  * units a metre times its drawn size), into `out`. Null where that leaves nothing (the camera inside that reach).
+ * `half` and `share` as the level's, whose circle it keeps to when the viewer sets one.
  */
-export function figureCutFor(eye: ArrayLike<number>, unit: ArrayLike<number>, size: number, clear: number, out: Float32Array, up = 1): Float32Array | null {
+export function figureCutFor(eye: ArrayLike<number>, unit: ArrayLike<number>, size: number, clear: number, out: Float32Array, up = 1, half = 0, share: number | null = null): Float32Array | null {
+  if (share === 0) return null;
   const s = Number.isFinite(size) && size > 0 ? size : 1;
   const ax = unit[0] - eye[0];
   const ay = unit[1] + (up < 0 ? -1 : 1) * FOLLOW_CUT_AIM_UP_M * s - eye[1];
@@ -171,7 +234,7 @@ export function figureCutFor(eye: ArrayLike<number>, unit: ArrayLike<number>, si
   const reach = Math.max(0, clear) + FIGURE_CUT_MARGIN_M * s;
   if (!Number.isFinite(d) || d <= reach + 0.1 * s) return null;
   const end = 1 - reach / d;
-  const r = Math.max(FOLLOW_CUT_SHARE * d, FOLLOW_CUT_MIN_M * s) * end;
+  const r = (share !== null && half > 0 ? share * half * d : Math.max(FOLLOW_CUT_SHARE * d, FOLLOW_CUT_MIN_M * s)) * end;
   out[0] = eye[0] + ax * end;
   out[1] = eye[1] + ay * end;
   out[2] = eye[2] + az * end;

@@ -5,14 +5,14 @@ import { useReplayStore } from '../../state/replayStore';
 import { roofsCanOpen } from '../../render/openRoofs';
 import { unitsPerMetre } from './replayData';
 import { applyBuildings } from './buildings';
+import { SeeThrough } from './SeeThroughSize';
 
-/** The level's painted buildings solid or see-through, and its rooms' roofs open or closed, and what hides the unit followed cut away or left: beside the figures' settings. */
+/** The level's painted buildings solid or see-through, and its rooms' roofs open or closed, and how wide what hides the unit followed is cut away: beside the figures' settings. */
 export function BuildingsAndRoofs() {
   const buildings = useReplayStore((s) => s.buildings);
   const painted = useStore((s) => s.level?.kind === 'model' && s.level.structureColours === true);
   const roofs = useReplayStore((s) => s.roofs);
   const rooms = useStore((s) => !!s.dataset && roofsCanOpen(s.level, s.dataset, unitsPerMetre(s.dataset)));
-  const inTheWay = useReplayStore((s) => s.inTheWay);
   const level = useStore((s) => s.level !== null);
   return (
     <>
@@ -65,29 +65,7 @@ export function BuildingsAndRoofs() {
           />
         </div>
       )}
-      {level && (
-        <div className="field">
-          <div className="label">
-            <span>{t('units.inTheWay.title')}</span>
-          </div>
-          <Segmented<'cut' | 'leave'>
-            value={inTheWay}
-            options={[
-              {
-                value: 'cut',
-                label: t('units.inTheWay.cut'),
-                title: t('units.inTheWay.cutTitle'),
-              },
-              {
-                value: 'leave',
-                label: t('units.inTheWay.leave'),
-                title: t('units.inTheWay.leaveTitle'),
-              },
-            ]}
-            onChange={(v) => useReplayStore.getState().patchSaved({ inTheWay: v })}
-          />
-        </div>
-      )}
+      {level && <SeeThrough />}
     </>
   );
 }

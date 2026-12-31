@@ -298,6 +298,7 @@
   "shell.key.replayRound": "Rigioca questo round",
   "shell.key.gizmoCycle": "Gizmo: sposta, ruota, dimensione (ogni pressione passa al successivo)",
   "shell.key.followZoom": "Più vicino o più lontano dall'unità che segui",
+  "shell.key.seeThrough": "See through walls: a bigger or smaller circle about the unit you follow",
   "shell.when.following": "(mentre segui un'unità)",
   "shell.hint.map": "<kbd>Ctrl</kbd><kbd>K</kbd> comandi · <kbd>?</kbd> tasti · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o trascina per muovere la mappa, tasto destro per ruotare, rotella per zoomare, <kbd>Ctrl</kbd>+rotella per tagliare la parte frontale",
   "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> comandi · <kbd>F1</kbd> tasti · <kbd>Shift</kbd><kbd>F1</kbd> aiuto · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> vola, trascina per guardare, rotella per zoomare, <kbd>Shift</kbd>+rotella per la velocità",

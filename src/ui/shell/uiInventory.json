@@ -2173,7 +2173,9 @@
    "ui.sort.name",
    "ui.sort.order",
    "ui.sort.time",
-   "ui.sort.vehicle"
+   "ui.sort.vehicle",
+   "units.seeThrough.title",
+   "units.seeThrough.toAuto"
   ],
   "race.ui.stats.title": [
    "race.mistake.brake-early.label",
@@ -2639,6 +2641,8 @@
    "units.roofs.closed",
    "units.roofs.open",
    "units.roofs.title",
+   "units.seeThrough.title",
+   "units.seeThrough.toAuto",
    "vehicle.outcome.chipsTitle",
    "vehicle.outcome.critical",
    "vehicle.outcome.criticalTitle",
@@ -2812,7 +2816,9 @@
    "replay.stop",
    "replay.target.label",
    "replay.target.none",
-   "replay.target.swap"
+   "replay.target.swap",
+   "units.seeThrough.title",
+   "units.seeThrough.toAuto"
   ],
   "replay.units.title": [
    "replay.units.aiByUser",
@@ -3421,6 +3427,8 @@
    "units.roofs.closed",
    "units.roofs.open",
    "units.roofs.title",
+   "units.seeThrough.title",
+   "units.seeThrough.toAuto",
    "vehicle.outcome.chipsTitle",
    "vehicle.outcome.critical",
    "vehicle.outcome.criticalTitle",
@@ -6395,6 +6403,9 @@
   "units.pickerTitle",
   "units.roofs.closed",
   "units.roofs.open",
+  "units.seeThrough.autoTitle",
+  "units.seeThrough.title",
+  "units.seeThrough.toAuto",
   "units.title",
   "usage.delete",
   "usage.export",
@@ -6980,6 +6991,7 @@
   "rowTrails": "Shift+T @ heat match",
   "saveView": "Y @ heat match",
   "sections": "Shift+1…9 @ heat match race vehicle",
+  "seeThrough": "Shift+Wheel @ heat match race",
   "selectAll": "Ctrl+A @ plan",
   "settings": "Ctrl+, @ heat match race plan vehicle globe library dashboard",
   "sheet": "F1 / ? @ heat match race plan vehicle globe library dashboard",

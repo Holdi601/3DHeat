@@ -36,6 +36,7 @@ import { FigureControls } from '../panels/FigureControls';
 import { ObjectivesPanel } from '../match/ObjectivesPanel';
 import { ObjectivesNow } from '../match/ObjectivesNow';
 import { BuildingsAndRoofs } from './BuildingsAndRoofs';
+import { SeeThrough } from './SeeThroughSize';
 import { figuresPart } from './figuresPart';
 import { PeopleStates } from './PeopleStates';
 import { personStateColumns } from '../../person/personStates';
@@ -153,6 +154,7 @@ function CameraPanel() {
               format={(v) => (v >= 1000 ? t('replay.km', { v: num(v / 1000, 1) }) : t('replay.m', { v: num(v, 0) }))}
             />
           )}
+          {DISTANT.includes(followMode) && <SeeThrough />}
           {NEEDS_TARGET.includes(followMode) && (
             <div className="field">
               <div className="label">

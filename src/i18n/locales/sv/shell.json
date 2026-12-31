@@ -298,6 +298,7 @@
   "shell.key.replayRound": "Play this round once more",
   "shell.key.gizmoCycle": "Gizmo: flytta, vrida, storlek (varje tryck går till nästa)",
   "shell.key.followZoom": "Närmare eller längre bort från enheten du följer",
+  "shell.key.seeThrough": "See through walls: a bigger or smaller circle about the unit you follow",
   "shell.when.following": "(medan du följer en enhet)",
   "shell.hint.map": "<kbd>Ctrl</kbd><kbd>K</kbd> kommandon · <kbd>?</kbd> tangenter · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> eller dra för att flytta kartan, högerklicka-dra för att vrida, scrollhjul för zoom, <kbd>Ctrl</kbd>+scrollhjul för att skära bort framdelen",
   "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> kommandon · <kbd>F1</kbd> tangenter · <kbd>Shift</kbd><kbd>F1</kbd> hjälp · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> flyg, dra för att titta, scrolla för zoom, <kbd>Shift</kbd>+scroll för fart",

@@ -27,7 +27,16 @@ const GRAPHS = 'The followed vehicle\'s curves are the first card of the Charts 
 const SURE = 'Three dots and plain words, "very likely no coincidence" (insights.sure.*, ui/insights/Sure.tsx); the numbers are under "For experts".';
 const CONNECT = '"Connect an assistant" (ui/insights/AiSettings.tsx): connecting switches it on, "Disconnect" off; its X closes it.';
 const COACH = 'A corner says "measured" or "calculated" now, by which it is sorted; what of its time is driving and what the line stands in the opened row and with the calculated lap (ui/race/CoachSection.tsx).';
+const SEE_THROUGH = 'The slider "See through walls" (units.seeThrough.*, ui/replay/SeeThroughSize.tsx), here and with the follow cameras: its left end is "Leave".';
 const LEFT: Record<string, string> = {
+  'control|replay.look.title|units.inTheWay.cut': SEE_THROUGH,
+  'control|replay.look.title|units.inTheWay.leave': SEE_THROUGH,
+  'control|replay.look.title|units.inTheWay.title': SEE_THROUGH,
+  'control|units.figures.title|units.inTheWay.cut': SEE_THROUGH,
+  'control|units.figures.title|units.inTheWay.leave': SEE_THROUGH,
+  'control|units.figures.title|units.inTheWay.title': SEE_THROUGH,
+  'control||units.inTheWay.cut': SEE_THROUGH,
+  'control||units.inTheWay.leave': SEE_THROUGH,
   'control|race.ui.coach.title|race.ui.coach.chip.driving': COACH,
   'control|race.ui.coach.title|race.ui.coach.chip.line': COACH,
   'control|heat.sourcePanel.title|session.report.findFolder': 'The same folder search is "Find it…" (session.report.findIt), one button under the one line that names the missing file (DESIGN.md RA-12).',

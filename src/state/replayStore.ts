@@ -9,6 +9,7 @@
  */
 
 import { DEFAULT_LOOK, readLook, type TacticalLook } from '../render/tacticalLook';
+import { SEE_THROUGH_MAX } from '../render/followCut';
 import { create } from 'zustand';
 import { DEFAULT_RANGES, readRanges, type RangeSettings } from '../ranges/settings';
 import type { UnitPrefs } from '../units/units';
@@ -223,8 +224,11 @@ interface Saved {
   buildings: 'solid' | 'seeThrough';
   /** The match replay's indoor levels: open, without what lies above the people (`render/openRoofs.ts`) and people seen through walls, or whole. */
   roofs: 'open' | 'closed';
-  /** What stands between the camera and the unit it follows (a wall, trees): cut away (`render/followCut.ts`), or left. */
-  inTheWay: 'cut' | 'leave';
+  /**
+   * The circle about the unit the camera follows in which what stands before it (a wall, trees) is cut away
+   * (`render/followCut.ts`): its width as a share of the picture's height, 0 for none, null as wide as the unit needs.
+   */
+  seeThrough: number | null;
   /** The tactical display look (`render/tacticalLook.ts`): off unless asked. */
   look: TacticalLook;
   /** Engagement ranges (`ranges/`): off unless asked. */
@@ -260,7 +264,7 @@ function saved(): Saved {
     limits: DEFAULT_LIMITS,
     buildings: 'solid',
     roofs: 'open',
-    inTheWay: 'cut',
+    seeThrough: null,
     look: DEFAULT_LOOK,
     ranges: DEFAULT_RANGES,
   };
@@ -294,7 +298,7 @@ function saved(): Saved {
       limits: readLimits(v.limits),
       buildings: v.buildings === 'seeThrough' ? 'seeThrough' : 'solid',
       roofs: v.roofs === 'closed' ? 'closed' : 'open',
-      inTheWay: v.inTheWay === 'leave' ? 'leave' : 'cut',
+      seeThrough: readSeeThrough(v),
       look: readLook(v.look),
       ranges: readRanges(v.ranges),
     };
@@ -312,6 +316,12 @@ function isOldDefault(a: string[]): boolean {
 }
 
 /** Saved label rules, each checked; what is missing or wrong is the default. */
+/** The opening's size as saved; before it had one it was cut or left ("leave" is off). */
+export function readSeeThrough(v: { seeThrough?: unknown; inTheWay?: unknown }): number | null {
+  if (v.seeThrough === undefined && v.inTheWay === 'leave') return 0;
+  return typeof v.seeThrough === 'number' && v.seeThrough >= 0 ? Math.min(SEE_THROUGH_MAX, v.seeThrough) : null;
+}
+
 export function readRules(v: unknown): Record<LabelCategory, LabelRule> {
   const out = { ...DEFAULT_LABEL_RULES };
   if (!v || typeof v !== 'object') return out;
@@ -496,7 +506,7 @@ export const useReplayStore = create<ReplayState>((set, get) => {
       limits: s.limits,
       buildings: s.buildings,
       roofs: s.roofs,
-      inTheWay: s.inTheWay,
+      seeThrough: s.seeThrough,
       look: s.look,
       ranges: s.ranges,
     });

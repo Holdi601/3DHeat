@@ -298,6 +298,7 @@
   "shell.key.replayRound": "Повторить этот раунд",
   "shell.key.gizmoCycle": "Гизмо: перемещение, поворот, размер (каждое нажатие — следующий режим)",
   "shell.key.followZoom": "Приблизить или отдалить камеру к отслеживаемой единице",
+  "shell.key.seeThrough": "See through walls: a bigger or smaller circle about the unit you follow",
   "shell.when.following": "(при отслеживании единицы)",
   "shell.hint.map": "<kbd>Ctrl</kbd><kbd>K</kbd> команды · <kbd>?</kbd> клавиши · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> или перетаскивание для движения карты, правая кнопка мыши для поворота, колесо для масштаба, <kbd>Ctrl</kbd>+колесо чтобы убрать передний план",
   "shell.hint.fly": "<kbd>Ctrl</kbd><kbd>K</kbd> команды · <kbd>F1</kbd> клавиши · <kbd>Shift</kbd><kbd>F1</kbd> справка · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> полёт, перетаскивание для обзора, колесо для масштаба, <kbd>Shift</kbd>+колесо для скорости",

@@ -230,6 +230,7 @@ While the camera follows a unit, the wheel and the flying keys steer around the 
 | Input | Effect |
 |---|---|
 | Wheel, `W` / `S` | Closer / further (higher / lower in the satellite view), instead of zooming at the pointer. Not in the cockpit and padlock views. |
+| `Shift` + wheel | [See through walls](match-replay.md): a bigger or smaller circle about the unit, down to off; on the Race tab too, with the camera on a car. Not in the cockpit and padlock views. |
 | `A` / `D`, `Q` / `E` | Orbit around the unit (chase and orbit views) |
 | Drag | Look around the unit; in the cockpit, look around inside |
 | `V` / `Shift+V` | Next / previous camera view |

@@ -5,11 +5,16 @@ import {
   FOLLOW_CUT_MAX_M,
   FOLLOW_CUT_MIN_M,
   FOLLOW_CUT_SHARE,
+  FOLLOW_CUT_WIDEST,
+  FIGURE_CUT_LANES,
   NO_FOLLOW_CUT,
+  OpeningGlide,
+  figureCutFor,
   followCutAway,
   followCutFor,
   followCutGap,
   frameFollowCut,
+  ownOpening,
   parallelCutFor,
 } from './followCut';
 import { MESH_FS, WIRE_FS } from './webgl2/shaders';
@@ -317,5 +322,72 @@ describe('the follow cut in the shaders', () => {
   it('the frame packet carries it to the native viewport', () => {
     expect(FRAME_AT.followCut).toBeGreaterThan(0);
     expect(FRAME_AT.followCut + 4).toBeLessThanOrEqual(FRAME_WORDS);
+  });
+});
+
+describe('the size of the opening as the viewer sets it', () => {
+  const half = Math.tan(Math.PI / 6);
+  const lanes = () => new Float32Array(FOLLOW_CUT_LANES);
+  /** The circle's width on the screen as a share of the picture's height. */
+  const onScreen = (c: Float32Array, from: number[], h: number) => Math.abs(c[3]) / (Math.hypot(c[0] - from[0], c[1] - from[1], c[2] - from[2]) * h);
+
+  it('is the same share of the picture from every distance, at every zoom and for every unit', () => {
+    for (const share of [0.02, 0.2, 0.5, FOLLOW_CUT_WIDEST])
+      for (const d of [2, 8, 60, 900])
+        for (const h of [half, half / 4])
+          for (const reach of [0, 5]) {
+            const from = [0, 0.3 * d, d];
+            expect(onScreen(frameFollowCut(1, false, from, unit, 1, lanes(), reach, h, share)!, from, h)).toBeCloseTo(share, 4);
+            const f = figureCutFor(from, unit, 1, 0.5, new Float32Array(FIGURE_CUT_LANES), 1, h, share);
+            expect(onScreen(f!, from, h)).toBeCloseTo(share, 4);
+          }
+    // A parallel view: a tube of that share of its height, whatever the height.
+    for (const tall of [5, 400]) expect(frameFollowCut(1, true, [0, 100, 0], unit, 1, lanes(), 5, tall, 0.5)![3]).toBeCloseTo(-0.5 * tall, 3);
+  });
+
+  it('cuts nothing at 0, neither the level nor the figures', () => {
+    for (const parallel of [false, true]) expect(frameFollowCut(1, parallel, eye, unit, 1, lanes(), 0, half, 0)).toBeNull();
+    expect(figureCutFor(eye, unit, 1, 0.5, lanes(), 1, half, 0)).toBeNull();
+  });
+
+  it('by itself is as it always was, and says how wide that is', () => {
+    for (const d of [3, 20, 300]) for (const reach of [0, 5]) {
+      const from = [0, 0.3 * d, d];
+      const c = frameFollowCut(1, false, from, unit, 1, lanes(), reach, half)!;
+      expect(c).toEqual(followCutFor(from, unit, 1, 1, lanes(), 1, reach, half));
+      expect(onScreen(c, from, half)).toBeCloseTo(ownOpening(1, false, from, unit, 1, reach, half), 4);
+    }
+    expect(ownOpening(1, true, [0, 50, 0], unit, 1, 0, 10)).toBeCloseTo(-parallelCutFor([0, 50, 0], unit, 1, lanes(), 0, 10)![3] / 10, 5);
+  });
+
+  it('glides to a new size in a moment and then asks for no more frames', () => {
+    const g = new OpeningGlide();
+    let at = 1000;
+    const next = (goal: number | null) => g.step(goal, 0.28, (at += 16));
+    // The size it starts with is there at once.
+    expect(next(0.6)).toBe(0.6);
+    expect(g.moving).toBe(false);
+    let was = 0.6, frames = 0;
+    for (let v = next(0.1); g.moving; v = next(0.1)) {
+      expect(v!).toBeLessThan(was);
+      expect(was - v!).toBeLessThan(0.2);
+      was = v!;
+      frames++;
+    }
+    expect(frames).toBeGreaterThan(5);
+    expect(frames).toBeLessThan(25);
+    expect(next(0.1)).toBe(0.1);
+    // Back to the size by itself, from the size drawn to the one it has.
+    const v = next(null)!;
+    expect(v).toBeGreaterThan(0.1);
+    expect(v).toBeLessThan(0.28);
+    while (g.moving) next(null);
+    expect(next(null)).toBeNull();
+    // Down to off it closes, and is off then.
+    expect(next(0)!).toBeGreaterThan(0);
+    while (g.moving) next(0);
+    expect(next(0)).toBe(0);
+    g.rest();
+    expect(next(0.5)).toBe(0.5);
   });
 });
