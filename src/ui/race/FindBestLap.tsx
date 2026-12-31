@@ -3,7 +3,7 @@ import { formatLapTime } from '../../race/lap';
 import { cancelLapTool, fromLaps, lookForLapTools, runLapTool, toolFor, useLapTools, type LapToolJob } from '../../race/lapTool';
 import { useRaceStore } from '../../state/raceStore';
 import { num, t } from '../../i18n';
-import { loadLapFiles } from './actions';
+import { loadBestLap } from './actions';
 
 function stepText(step: string): string {
   switch (step) {
@@ -57,11 +57,7 @@ export function FindBestLap() {
   if (!lap) return null;
   const run = async () => {
     const text = await runLapTool(toolFor(lap, tools)!, lap, laps);
-    if (!text) return;
-    // A newer answer takes the place of an older one.
-    const store = useRaceStore.getState();
-    for (const l of store.laps.filter((x) => x.coach)) store.removeLap(l.id);
-    await loadLapFiles([new File([text], 'best-lap.json', { type: 'application/json' })]);
+    if (text) await loadBestLap(text);
   };
   if (job?.state === 'running')
     return (

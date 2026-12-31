@@ -194,6 +194,31 @@ export async function loadLapFiles(files: Iterable<LapFile>, after?: () => void)
   store.setError(errors.length ? errors.join('\n') : null);
 }
 
+/**
+ * The lap this computer worked out, minutes after it was asked for: in place of
+ * an older answer - and only offered where laps of another course have been
+ * opened meanwhile, never in place of them.
+ */
+export async function loadBestLap(text: string): Promise<void> {
+  const file = new File([text], 'best-lap.json', { type: 'application/json' });
+  const load = () => {
+    const store = useRaceStore.getState();
+    store.setCourses(null);
+    for (const l of store.laps.filter((x) => x.coach)) store.removeLap(l.id);
+    return loadLapFiles([file]);
+  };
+  let track: string | undefined;
+  try {
+    track = readLaps(text, file.name)[0]?.track;
+  } catch {
+    // Loading it says what is wrong with it.
+  }
+  const { laps, courses, setCourses } = useRaceStore.getState();
+  if (!track || !laps.some((l) => l.track && l.track !== track)) return load();
+  const key = `best-lap:${track}`;
+  setCourses([...(courses ?? []).filter((c) => c.key !== key), { key, name: track, laps: 1, load: () => void load() }]);
+}
+
 /** Add laps of one course - in place of those loaded, when they are of another. */
 function addCourse(laps: LapTrace[], after?: () => void): void {
   if (!laps.length) return;
