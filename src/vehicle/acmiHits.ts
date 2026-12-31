@@ -28,6 +28,7 @@ import { bodyAxes, personRows } from '../data/flight';
 import { trackName, unitsPerMetre } from '../ui/replay/replayData';
 import { dcsAmmo } from './mass/ammo';
 import { rowReader } from '../data/packed';
+import { byMatch, matchIdsOf } from '../data/matchRows';
 
 /** Metres from a unit within which a weapon's end is a hit on it (a missile's proximity fuse and more). */
 export const PROXIMITY = 30;
@@ -81,8 +82,12 @@ export function speedBefore(rows: ArrayLike<number>, start: number, end: number,
   return dt > 1e-3 && way > 0 ? way / k / dt : NaN;
 }
 
+/** A unit of one match: loaded together, matches run on one clock and share their ids and names. */
 interface Track {
   person: number;
+  match: number;
+  /** Its rows, in time order. */
+  rows: Uint32Array;
   id: string;
   type: string;
   name: string;
@@ -121,21 +126,25 @@ export function* acmiHitsSteps(d: Dataset): Generator<void, { hits: VehicleHit[]
   const k = unitsPerMetre(d);
 
   const persons = d.personLabels.length;
+  const matchAt = matchIdsOf(d).at;
   const tracks: Track[] = [];
-  const byId = new Map<string, Track>();
-  for (let p = 0; p < persons; p++) {
-    if ((p & 511) === 511) yield;
-    const a = rows.start[p], b = rows.start[p + 1];
-    if (b <= a) continue;
-    const first = rows.rows[a];
+  const trackOf = new Map<string, Track>();
+  const ids = new Map<string, Track>();
+  /** The unit of an id in a match. */
+  const byId = (match: number, id: string) => ids.get(`${match}|${id}`);
+  const add = (p: number, own: Uint32Array): void => {
+    const first = own[0];
+    const match = matchAt(first);
     const label = d.personLabels[p] ?? '';
     const id = /#([0-9a-f]+)$/i.exec(label)?.[1]?.toLowerCase() ?? '';
     const ty = type(first);
     let parent = '';
-    for (let i = a; i < b && !parent; i++) parent = parentCol(rows.rows[i]).trim().toLowerCase();
+    for (let i = 0; i < own.length && !parent; i++) parent = parentCol(own[i]).trim().toLowerCase();
     const weapon = WEAPON.test(ty);
     const tr: Track = {
       person: p,
+      match,
+      rows: own,
       id,
       type: ty,
       name: nameCol(first) || ty,
@@ -144,35 +153,37 @@ export function* acmiHitsSteps(d: Dataset): Generator<void, { hits: VehicleHit[]
       target: !weapon && !DECOY.test(ty) && !!id,
       parent,
       t0: time[first],
-      t1: time[rows.rows[b - 1]],
+      t1: time[own[own.length - 1]],
     };
     tracks.push(tr);
-    if (id) byId.set(id, tr);
+    trackOf.set(`${match}|${p}`, tr);
+    if (id) ids.set(`${match}|${id}`, tr);
+  };
+  for (let p = 0; p < persons; p++) {
+    if ((p & 511) === 511) yield;
+    if (rows.start[p + 1] > rows.start[p]) for (const own of byMatch(d, rows.rows.subarray(rows.start[p], rows.start[p + 1]))) add(p, own);
   }
 
   // A track's row nearest `t` (within its span), and its place there between its samples.
-  const rowAt = (p: number, t: number): number => {
-    let lo = rows.start[p], hi = rows.start[p + 1] - 1;
-    if (hi < lo) return -1;
+  const after = (own: Uint32Array, t: number): number => {
+    let lo = 0, hi = own.length - 1;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (time[rows.rows[mid]] < t) lo = mid + 1;
+      if (time[own[mid]] < t) lo = mid + 1;
       else hi = mid;
     }
-    const a = rows.rows[lo];
-    const b = lo > rows.start[p] ? rows.rows[lo - 1] : a;
+    return lo;
+  };
+  const rowAt = ({ rows: own }: Track, t: number): number => {
+    const lo = after(own, t);
+    const a = own[lo];
+    const b = lo > 0 ? own[lo - 1] : a;
     return Math.abs(time[a] - t) <= Math.abs(time[b] - t) ? a : b;
   };
-  const placeAt = (p: number, t: number): Vec3 | null => {
-    let lo = rows.start[p], hi = rows.start[p + 1] - 1;
-    if (hi < lo) return null;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (time[rows.rows[mid]] < t) lo = mid + 1;
-      else hi = mid;
-    }
-    const b = rows.rows[lo];
-    const a = lo > rows.start[p] ? rows.rows[lo - 1] : b;
+  const placeAt = ({ rows: own }: Track, t: number): Vec3 | null => {
+    const lo = after(own, t);
+    const b = own[lo];
+    const a = lo > 0 ? own[lo - 1] : b;
     const ta = time[a], tb = time[b];
     const f = tb > ta ? Math.max(0, Math.min(1, (t - ta) / (tb - ta))) : 0;
     const x = d.px[a] + (d.px[b] - d.px[a]) * f, y = d.py[a] + (d.py[b] - d.py[a]) * f, z = d.pz[a] + (d.pz[b] - d.pz[a]) * f;
@@ -234,23 +245,29 @@ export function* acmiHitsSteps(d: Dataset): Generator<void, { hits: VehicleHit[]
   });
 
   // ---- weapons that ended at a unit
-  const targets = tracks.filter((tr) => tr.target);
+  const targets = new Map<number, Track[]>();
+  for (const tr of tracks) {
+    if (!tr.target) continue;
+    const of = targets.get(tr.match);
+    if (of) of.push(tr);
+    else targets.set(tr.match, [tr]);
+  }
   const reach = PROXIMITY * k;
   let weapons = 0;
   for (const w of tracks) {
     if (!w.weapon) continue;
     if ((++weapons & 63) === 0) yield;
-    const endIndex = rows.start[w.person + 1] - 1;
-    const end = rows.rows[endIndex];
+    const endIndex = w.rows.length - 1;
+    const end = w.rows[endIndex];
     const t = time[end];
     const at: Vec3 = [d.px[end], d.py[end], d.pz[end]];
     if (!at.every(Number.isFinite)) continue;
     let best: Track | null = null;
     let bd = reach;
     let bp: Vec3 | null = null;
-    for (const tr of targets) {
+    for (const tr of targets.get(w.match) ?? []) {
       if (tr.id === w.parent || tr.t0 > t + 1 || tr.t1 < t - 1) continue;
-      const p = placeAt(tr.person, t);
+      const p = placeAt(tr, t);
       if (!p) continue;
       const dd = Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]);
       if (dd < bd) {
@@ -260,26 +277,26 @@ export function* acmiHitsSteps(d: Dataset): Generator<void, { hits: VehicleHit[]
       }
     }
     if (!best || !bp) continue;
-    const row = rowAt(best.person, t);
-    const h = make(best, byId.get(w.parent) ?? null, t, row, 'hit');
+    const row = rowAt(best, t);
+    const h = make(best, byId(w.match, w.parent) ?? null, t, row, 'hit');
     h.weapon = w.name;
     const ammo = dcsAmmo(w.name, w.type);
     h.calibre = ammo.calibre;
     h.ammoType = ammo.type || null;
     h.ammoName = ammo.name || null;
-    const first = rows.rows[rows.start[w.person]];
+    const first = w.rows[0];
     const flown = Math.hypot(at[0] - d.px[first], at[1] - d.py[first], at[2] - d.pz[first]) / k;
     if (Number.isFinite(flown) && flown > 0) h.distance = flown;
     h.local = toBody(row, [at[0] - bp[0], at[1] - bp[1], at[2] - bp[2]], k);
     // The way it flew: from its last sample elsewhere (its removal repeats its last place).
     let back = endIndex - 1;
-    while (back >= rows.start[w.person] && d.px[rows.rows[back]] === at[0] && d.py[rows.rows[back]] === at[1] && d.pz[rows.rows[back]] === at[2]) back--;
-    if (back >= rows.start[w.person]) {
-      const prev = rows.rows[back];
+    while (back >= 0 && d.px[w.rows[back]] === at[0] && d.py[w.rows[back]] === at[1] && d.pz[w.rows[back]] === at[2]) back--;
+    if (back >= 0) {
+      const prev = w.rows[back];
       const v = toBody(row, [at[0] - d.px[prev], at[1] - d.py[prev], at[2] - d.pz[prev]], 1);
       const n = v ? Math.hypot(v[0], v[1], v[2]) : 0;
       if (v && n > 1e-9) h.dir = [v[0] / n, v[1] / n, v[2] / n];
-      const speed = speedBefore(rows.rows, rows.start[w.person], endIndex, time, d, k);
+      const speed = speedBefore(w.rows, 0, endIndex, time, d, k);
       if (speed > 0) {
         h.speed = speed;
         h.speedBasis = 'measured';
@@ -292,7 +309,7 @@ export function* acmiHitsSteps(d: Dataset): Generator<void, { hits: VehicleHit[]
   const onUnit = (victim: Track, t: number, shooter: Track | null): VehicleHit | null => {
     let best: VehicleHit | null = null;
     for (const h of hits) {
-      if (h.victimPerson !== victim.person || Math.abs(h.time - t) > PAIR_WINDOW) continue;
+      if (h.victimPerson !== victim.person || matchAt(h.row) !== victim.match || Math.abs(h.time - t) > PAIR_WINDOW) continue;
       if (shooter && h.shooterPerson >= 0 && h.shooterPerson !== shooter.person) continue;
       if (!best || Math.abs(h.time - t) < Math.abs(best.time - t)) best = h;
     }
@@ -308,7 +325,7 @@ export function* acmiHitsSteps(d: Dataset): Generator<void, { hits: VehicleHit[]
       const label = event(r);
       if (!label) continue;
       if (/^Destroyed\b/i.test(label)) {
-        const tr = tracks.find((x) => x.person === d.personId![r]);
+        const tr = trackOf.get(`${matchAt(r)}|${d.personId![r]}`);
         if (tr && !tr.weapon) deaths.push({ victim: tr, t: time[r] });
         continue;
       }
@@ -318,11 +335,11 @@ export function* acmiHitsSteps(d: Dataset): Generator<void, { hits: VehicleHit[]
         const c = part.indexOf(':');
         if (c > 0) fields.set(part.slice(0, c).trim().toLowerCase(), part.slice(c + 1).trim());
       }
-      const target = byId.get((fields.get('targetid') ?? '').toLowerCase());
+      const target = byId(matchAt(r), (fields.get('targetid') ?? '').toLowerCase());
       if (!target) continue;
       const outcome = fields.get('outcome') ?? '';
       if (/miss|none|fail/i.test(outcome)) continue;
-      const source = byId.get((fields.get('sourceid') ?? '').toLowerCase()) ?? null;
+      const source = byId(matchAt(r), (fields.get('sourceid') ?? '').toLowerCase()) ?? null;
       const o: Outcome = /kill|destroy/i.test(outcome) ? 'kill' : /hit|damage/i.test(outcome) ? 'damage' : 'hit';
       const t = time[r];
       const found = onUnit(target, t, source);
@@ -332,7 +349,7 @@ export function* acmiHitsSteps(d: Dataset): Generator<void, { hits: VehicleHit[]
         found.code = [found.code, outcome].filter(Boolean).join(' · ');
         continue;
       }
-      const h = make(target, source, t, rowAt(target.person, t), o);
+      const h = make(target, source, t, rowAt(target, t), o);
       h.weapon = fields.get('ammotype') ?? '';
       h.code = outcome;
       hits.push(h);
@@ -346,8 +363,7 @@ export function* acmiHitsSteps(d: Dataset): Generator<void, { hits: VehicleHit[]
       if (tr.weapon) continue;
       if ((tr.person & 255) === 0) yield;
       let prev = NaN;
-      for (let i = rows.start[tr.person]; i < rows.start[tr.person + 1]; i++) {
-        const r = rows.rows[i];
+      for (const r of tr.rows) {
         const v = health[r];
         if (!Number.isFinite(v)) continue;
         if (Number.isFinite(prev) && v < prev - 1e-4) {
@@ -373,11 +389,11 @@ export function* acmiHitsSteps(d: Dataset): Generator<void, { hits: VehicleHit[]
   // ---- deaths: the last hit before is the killing one; without one, a kill of its own
   hits.sort((a, b) => a.time - b.time);
   for (const death of deaths) {
-    const own = hits.filter((h) => h.victimPerson === death.victim.person && h.time <= death.t + 0.2);
+    const own = hits.filter((h) => h.victimPerson === death.victim.person && matchAt(h.row) === death.victim.match && h.time <= death.t + 0.2);
     let last: VehicleHit | null = null;
     for (const h of own) if (h.time >= death.t - KILL_WINDOW) last = h;
     if (!last) {
-      last = make(death.victim, null, death.t, rowAt(death.victim.person, death.t), 'kill');
+      last = make(death.victim, null, death.t, rowAt(death.victim, death.t), 'kill');
       own.push(last);
       hits.push(last);
     }
