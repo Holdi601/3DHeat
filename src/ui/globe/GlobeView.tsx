@@ -235,13 +235,6 @@ export function GlobeView() {
         dirty = true;
       }
     });
-    // A recording not seen on the earth before: the view goes there, unless it was just sent somewhere else.
-    const { recording } = useGlobeUnits.getState();
-    if (recording && firstLook() && !(lastCamera === START_CAMERA && useGlobeStore.getState().fly)) flyToBox(recording.box);
-    const unsubUnits = useGlobeUnits.subscribe((s, p) => {
-      // Another recording was opened while the globe is open.
-      if (s.recording && s.recording !== p.recording && firstLook(s)) flyToBox(s.recording.box);
-    });
     // A pending fly from before the view was there.
     const pendingFly = useGlobeStore.getState().fly;
     if (pendingFly && pendingFly.seq > 0 && lastCamera.range === 18_000_000 && lastCamera.lat === 30) {
@@ -730,6 +723,14 @@ export function GlobeView() {
     if (!a || a === document.body || a.closest?.('[role="tablist"]')) canvas.focus({ preventScroll: true });
     const ro = new ResizeObserver(onResize);
     ro.observe(canvas);
+    // A recording not seen on the earth before: the view goes there, unless it was just sent somewhere else.
+    // Only now that the view is whole: it is moved at once, by functions made above.
+    const { recording } = useGlobeUnits.getState();
+    if (recording && firstLook() && !(lastCamera === START_CAMERA && useGlobeStore.getState().fly)) flyToBox(recording.box);
+    const unsubUnits = useGlobeUnits.subscribe((s, p) => {
+      // Another recording was opened while the globe is open.
+      if (s.recording && s.recording !== p.recording && firstLook(s)) flyToBox(s.recording.box);
+    });
     (globalThis as Record<string, unknown>).__globeCamera = {
       get: () => ({ ...cam }),
       /** The tilt the view shows (the asked tilt as far as the height allows), degrees. */
