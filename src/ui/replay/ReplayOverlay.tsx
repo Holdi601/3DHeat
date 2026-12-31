@@ -1,4 +1,5 @@
 import { planesAt } from '../../data/squadrons';
+import { matchOfRow } from '../../data/matchRows';
 import { useEffect, useRef } from 'react';
 import { followWheel } from './followWheel';
 import { useStore } from '../../state/store';
@@ -589,7 +590,7 @@ export function ReplayOverlay() {
       }
       if (!head.length) head.push(unit.name);
       // A squadron: how many planes it has now (`data/squadrons.ts`).
-      const planes = planesAt(dataset, tr.person, now);
+      const planes = planesAt(dataset, tr.person, now, matchOfRow(dataset, tr.row));
       if (planes !== null) head.push(t('replay.planes', { n: planes }));
       const lines = [(guessRows && workedOutAt(dataset, guessRows, tr.person, now) ? '≈ ' : '') + head.join(' · ')];
       if (nums.length) lines.push(nums.join(' · '));

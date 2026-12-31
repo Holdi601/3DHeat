@@ -152,7 +152,7 @@ import { appendCross, buildOverlay, screenToPlane, type MeasureState } from './m
 import { bodiesSoon } from '../data/bodies';
 import { endsSoon } from '../data/despawn';
 import { deadAt, deathsSoon, type Deaths } from '../data/deaths';
-import { matchOfRow, matchOfSession } from '../data/matchRows';
+import { ANY_MATCH, matchOfRow, matchOfSession } from '../data/matchRows';
 import { nextRoundAt } from '../data/rounds';
 import { SPARSE_ROWS, WORLD_FADE_MS, worldBudget, worldHeatKind, WorldHeatFrames, type WorldGrid, type WorldHeatDraw, type WorldHeatKind } from './worldHeat';
 import { BudgetController, candidateRange, everyRowBudget, HEAT_LEVEL_MAX_TEXELS, HEAT_LEVEL_NEAR_TEXELS, HEAT_LEVEL_TEXELS, HeatLevel, planFrame } from './sampling';
@@ -908,6 +908,7 @@ export class Engine {
     pixelSize: () => 0,
     units: 1,
     poseOf: (p, body, out) => this.firePose(p, body, out),
+    matchOf: () => (this.dataset ? matchOfRow(this.dataset, this.poseRow) : ANY_MATCH),
     shown: (p) => this.effectScope === SCOPE_ALL || (this.effectScope !== SCOPE_NONE && (this.together?.ofPerson[p] === this.effectScope || this.together?.ofPerson[p] === -1)),
   };
   /** The loaded matches as they play together, and whose explosions, shots, smoke and fires are drawn (`match/together.ts`). */

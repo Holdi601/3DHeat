@@ -5,28 +5,35 @@
 
 import { rowsOf } from '../state/lineage';
 import type { Dataset } from '../state/types';
-import { cell } from './packed';
+import { rowReader } from './packed';
 
 /** When each round of a table starts, by its session (-1 without) and in order; null where it counts none. */
 function starts(d: Dataset): Map<number, number[]> | null {
   const col = d.attrs.find((a) => /^round$/i.test(a.name.trim()));
   if (!col || !d.time) return null;
-  const first = new Map<string, { session: number; t: number }>();
+  const at = rowReader(col);
+  const nameless = col.kind === 'category' ? col.categories!.map((c) => !(c ?? '').trim()) : null;
+  const { time, sessionId } = d;
+  // Per session its rounds, and the one its last row was of: asked for in a frame, so no look-up a row (four million
+  // rows took a third of a second).
+  const first = new Map<number, Map<number, { t: number }>>();
+  const last: { v: number; of: { t: number } }[] = [];
   for (let i = 0; i < d.count; i++) {
-    const v = cell(col, i);
-    if (!Number.isFinite(v) || (col.kind === 'category' && !(col.categories?.[v] ?? '').trim())) continue;
-    const session = d.sessionId ? d.sessionId[i] : -1;
-    const key = `${session}|${v}`;
-    const f = first.get(key);
-    if (!f) first.set(key, { session, t: d.time[i] });
-    else if (d.time[i] < f.t) f.t = d.time[i];
+    const v = at(i);
+    if (!Number.isFinite(v) || nameless?.[v]) continue;
+    const session = sessionId ? sessionId[i] : -1;
+    let l = last[session + 1];
+    if (!l || l.v !== v) {
+      let rounds = first.get(session);
+      if (!rounds) first.set(session, (rounds = new Map()));
+      let of = rounds.get(v);
+      if (!of) rounds.set(v, (of = { t: time[i] }));
+      last[session + 1] = l = { v, of };
+    }
+    if (time[i] < l.of.t) l.of.t = time[i];
   }
   const out = new Map<number, number[]>();
-  for (const { session, t } of first.values()) {
-    const list = out.get(session);
-    if (list) list.push(t);
-    else out.set(session, [t]);
-  }
+  for (const [session, rounds] of first) out.set(session, [...rounds.values()].map((r) => r.t));
   for (const list of out.values()) list.sort((a, b) => a - b);
   return out;
 }

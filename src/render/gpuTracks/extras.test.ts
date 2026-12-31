@@ -50,7 +50,7 @@ function table(list: Row[], labels: string[], sessions = false): Dataset {
     px: Float32Array.from(rows, (r) => r.x ?? 0), py: Float32Array.from(rows, (r) => r.y ?? 0), pz: Float32Array.from(rows, (r) => r.z ?? 0),
     time: Float32Array.from(rows, (r) => r.t), personId: Uint32Array.from(rows, (r) => r.p),
     personLabels: labels, personShared: null, personTeam: null, personSlot: null, teamSizes: null,
-    sessionId: sessions ? Uint32Array.from(rows, (r) => r.s ?? 0) : null, lifetime: null,
+    sessionId: sessions ? Uint32Array.from(rows, (r) => r.s ?? 0) : null, sessionLabels: sessions ? ['a', 'b'] : [], lifetime: null,
     yaw: new Float32Array(n), pitch: new Float32Array(n), timeSorted: true,
     bounds: { minX: -2e4, minY: 0, minZ: -2e4, maxX: 2e4, maxY: 2000, maxZ: 2e4 }, timeRange: [rows[0].t, rows[n - 1].t],
     attrs: [

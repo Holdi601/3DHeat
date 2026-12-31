@@ -24,7 +24,7 @@
  */
 
 import type { VertexBuffer } from '../race/geometry';
-import { burningAt, FireBody, type Fires } from '../data/fires';
+import { burningAt, burnsIn, FireBody, type Fires } from '../data/fires';
 
 /** Fires a browser draws a frame at most; and how many are drawn in detail, anywhere (the smaller ones on screen as glows). */
 export const MAX_FIRES = 4096;
@@ -72,6 +72,8 @@ export interface FireView {
   units: number;
   /** A person's pose at `t` into `out` (`body` what burns: aircraft take their pitch); false when it is not drawn now. */
   poseOf: (person: number, body: FireBody, out: FirePose) => boolean;
+  /** The match the last `poseOf` was of, for a person of several loaded together; absent: any. */
+  matchOf?: () => number;
   /** Whether a person's fires are drawn (`match/together.ts`: one match's of many); absent: all. */
   shown?: (person: number) => boolean;
 }
@@ -166,6 +168,7 @@ export class FireLayer {
     p.scale = 1;
     p.length = NaN;
     if (!v.poseOf(f.person[k], body, p)) return false;
+    if (v.matchOf && !burnsIn(f, k, v.matchOf())) return false;
     const flood = f.flood && f.flood[k] === 1;
     const person = !flood && body === FireBody.Ground && p.length < PERSON_M;
     let a = f.local[k * 3];

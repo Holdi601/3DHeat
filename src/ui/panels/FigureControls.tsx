@@ -10,6 +10,7 @@ import { MARK_SCALE_MAX, MARK_SCALE_MIN } from '../../figures/hitmarks';
 import { useShotsPart } from '../replay/ShotsPanel';
 import { FIRE_LEGEND, FLOOD_LEGEND } from '../../figures/fires';
 import { burningCount, firesSoon } from '../../data/fires';
+import { matchOfSession } from '../../data/matchRows';
 import { usePlayhead } from '../replay/hooks';
 import { dropsFalling, dropsOf } from '../../data/drops';
 import { unitGroupsPresent, unitsOutAt } from '../../data/unitGroups';
@@ -214,13 +215,15 @@ function UnitLegend() {
   const dataset = useStore((st) => st.dataset);
   const hidden = useStore((st) => st.team.unitsHidden);
   const patchTeam = useStore((st) => st.patchTeam);
+  const session = useStore((st) => st.team.session);
   const now = usePlayhead(500);
   if (!dataset) return null;
+  const match = matchOfSession(dataset, session);
   const drops = dropsOf(dataset);
   const groups = unitGroupsPresent(dataset, drops ? [...new Set(drops.map((k) => k.group))] : []);
   if (!groups.length) return null;
-  const out = unitsOutAt(dataset, now);
-  const falling = dropsFalling(drops, now);
+  const out = unitsOutAt(dataset, now, match);
+  const falling = dropsFalling(drops, now, match);
   return (
     <div className="field">
       <div className="label">
@@ -242,8 +245,9 @@ function UnitLegend() {
 /** Fire and flooding apart from the hits: their colours (the damage overview's) and how many burn now over every unit. */
 function FireLegend() {
   const dataset = useStore((st) => st.dataset);
+  const session = useStore((st) => st.team.session);
   const now = usePlayhead(500);
-  const n = dataset ? burningCount(firesSoon(dataset), now) : { fires: 0, floods: 0 };
+  const n = dataset ? burningCount(firesSoon(dataset), now, matchOfSession(dataset, session)) : { fires: 0, floods: 0 };
   return (
     <div className="hit-mark-legend">
       <span title={t('far.fireLegendTitle')}>

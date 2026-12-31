@@ -11,6 +11,7 @@
  */
 
 import { FireBody, firesSoon } from '../data/fires';
+import { matchOfRow } from '../data/matchRows';
 import { FireLayer, MAX_FIRES } from '../figures/fires';
 import type { FigureReplay } from '../figures/replay';
 import { InstanceBatches, meshOf } from '../figures/instances';
@@ -162,6 +163,7 @@ export class EarthShots {
   burn(d: Dataset, figures: FigureReplay, live: LiveBoxes, places: ArrayLike<number>, units: number, v: ShotsView): void {
     const fires = firesSoon(d);
     if (!fires.count || !d.personId) return;
+    let row = -1;
     const of = new Map<number, number>();
     for (let i = 0; i < live.count; i++) if (live.rows[i] >= 0) of.set(d.personId[live.rows[i]], i);
     this.count += this.fires.build(
@@ -171,9 +173,11 @@ export class EarthShots {
         eye: v.eye,
         pixelSize: v.pixelSize,
         units,
+        matchOf: () => matchOfRow(d, row),
         poseOf: (p, body, out) => {
           const i = of.get(p);
           if (i === undefined) return false;
+          row = live.rows[i];
           const o = i * live.stride;
           const yaw = Math.PI - live.cubes[o + 6];
           const pitch = body === FireBody.Air && Number.isFinite(live.cubes[o + 7]) ? live.cubes[o + 7] : 0;

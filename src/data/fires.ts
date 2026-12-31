@@ -22,6 +22,7 @@ import type { AttributeColumn, Dataset } from '../state/types';
 import { personRowsSteps } from './flight';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from './slices';
 import { cell, rowReader } from './packed';
+import { ANY_MATCH, matchIdsOf } from './matchRows';
 
 /**
  * A fire starts. Not a bare `fire`: that is a gun firing in most data (Squad's demos, the synthetic matches, the
@@ -40,6 +41,8 @@ export interface Fires {
   /** How many spans; each array below has one entry (local: three) per span, sorted by `from`. */
   count: number;
   person: Int32Array;
+  /** The match it burns in (`matchRows.ts`), `ANY_MATCH` where the data is one: loaded together they run on one clock. */
+  match: Int32Array;
   from: Float64Array;
   to: Float64Array;
   /** Where on the thing (forward, up, right; metres), NaN for not said. */
@@ -57,7 +60,7 @@ export interface Fires {
   longest: number;
 }
 
-const NONE: Fires = { count: 0, person: new Int32Array(0), from: new Float64Array(0), to: new Float64Array(0), local: new Float32Array(0), body: new Uint8Array(0), flood: new Uint8Array(0), part: new Int32Array(0), parts: [], zone: new Uint8Array(0), zones: [0, 0], longest: 0 };
+const NONE: Fires = { count: 0, person: new Int32Array(0), match: new Int32Array(0), from: new Float64Array(0), to: new Float64Array(0), local: new Float32Array(0), body: new Uint8Array(0), flood: new Uint8Array(0), part: new Int32Array(0), parts: [], zone: new Uint8Array(0), zones: [0, 0], longest: 0 };
 
 /** A numbered zone's number in a part's name (`fire zone 3`, `flood zone 1`, `zone 2`), else 0. */
 export function zoneOf(part: string): number {
@@ -139,6 +142,7 @@ export function* firesSteps(d: Dataset): SliceJob<Fires> {
   const parts: string[] = [];
   const partIds = new Map<string, number>();
   const P: number[] = [];
+  const M: number[] = [];
   const F: number[] = [];
   const T: number[] = [];
   const L: number[] = [];
@@ -147,14 +151,14 @@ export function* firesSteps(d: Dataset): SliceJob<Fires> {
   const Q: number[] = [];
   const persons = Math.max(1, d.personLabels.length);
   // Per person: the spans still burning, by fire id (-1 none), oldest first.
-  const open: { id: number; k: number; flood: boolean }[] = [];
+  const open: { id: number; k: number; flood: boolean; match: number }[] = [];
+  const matchAt = matchIdsOf(d).at;
   let since = 0;
   for (let p = 0; p < persons; p++) {
     open.length = 0;
     const a = idx.start[p];
     const b = idx.start[p + 1];
     if (a === b) continue;
-    const lastT = time[idx.rows[b - 1]];
     for (let k = a; k < b; k++) {
       // Rows a step, not people: one person can be millions of rows (`deaths.ts`).
       if (++since > 1 << 15) {
@@ -165,11 +169,13 @@ export function* firesSteps(d: Dataset): SliceJob<Fires> {
       const w = what[ids(r)];
       if (!w) continue;
       const flood = w === 2 || w === -2;
+      const match = matchAt(r);
       const c = cols[flood ? 1 : 0];
       const fid = c.id ? cell(c.id, r) : -1;
       if (w > 0) {
         const n = P.length;
         P.push(p);
+        M.push(match);
         F.push(time[r]);
         T.push(Infinity);
         const x = c.lx ? cell(c.lx, r) : NaN;
@@ -189,18 +195,26 @@ export function* firesSteps(d: Dataset): SliceJob<Fires> {
           }
         }
         Q.push(q);
-        open.push({ id: fid, k: n, flood });
+        open.push({ id: fid, k: n, flood, match });
       } else {
         // The span of the same kind it ends: by its id where the data has one, else the oldest.
-        let j = c.id ? open.findIndex((o) => o.flood === flood && o.id === fid) : -1;
-        if (j < 0) j = open.findIndex((o) => o.flood === flood);
+        let j = c.id ? open.findIndex((o) => o.flood === flood && o.match === match && o.id === fid) : -1;
+        if (j < 0) j = open.findIndex((o) => o.flood === flood && o.match === match);
         if (j >= 0) {
           T[open[j].k] = time[r];
           open.splice(j, 1);
         }
       }
     }
-    for (const o of open) T[o.k] = lastT;
+    // Still burning: to the thing's last row in that match.
+    for (let k = b - 1; k >= a && open.length; k--) {
+      const m = matchAt(idx.rows[k]);
+      for (let i = open.length - 1; i >= 0; i--) {
+        if (open[i].match !== m) continue;
+        T[open[i].k] = time[idx.rows[k]];
+        open.splice(i, 1);
+      }
+    }
   }
   if (!P.length) {
     cache.set(d, NONE);
@@ -211,6 +225,7 @@ export function* firesSteps(d: Dataset): SliceJob<Fires> {
   const out: Fires = {
     count: n,
     person: Int32Array.from(order, (i) => P[i]),
+    match: Int32Array.from(order, (i) => M[i]),
     from: Float64Array.from(order, (i) => F[i]),
     to: Float64Array.from(order, (i) => Math.max(F[i], T[i])),
     local: new Float32Array(n * 3),
@@ -263,22 +278,26 @@ export interface BurningOn {
   floods: string[];
 }
 
-/** The fires and floods on `person` at `t` (`burningOn`), each by its part's name. */
-export function burningOn(f: Fires, person: number, t: number, out: BurningOn = { fires: [], floods: [] }): BurningOn {
+/** Whether a span is of `match`; `ANY_MATCH`: of any. */
+export const burnsIn = (f: Fires, k: number, match: number): boolean => match === ANY_MATCH || f.match[k] === ANY_MATCH || f.match[k] === match;
+
+/** The fires and floods on `person` at `t` of a match (`burningOn`), each by its part's name. */
+export function burningOn(f: Fires, person: number, t: number, out: BurningOn = { fires: [], floods: [] }, match = ANY_MATCH): BurningOn {
   out.fires.length = 0;
   out.floods.length = 0;
   burningAt(f, t, Infinity, (k) => {
-    if (f.person[k] !== person) return false;
+    if (f.person[k] !== person || !burnsIn(f, k, match)) return false;
     (f.flood[k] ? out.floods : out.fires).push(f.part[k] >= 0 ? f.parts[f.part[k]] : '');
   });
   for (const l of [out.fires, out.floods]) l.reverse();
   return out;
 }
 
-/** How many fires and floods burn at `t` over every unit. */
-export function burningCount(f: Fires, t: number): { fires: number; floods: number } {
+/** How many fires and floods burn at `t` over every unit of a match. */
+export function burningCount(f: Fires, t: number, match = ANY_MATCH): { fires: number; floods: number } {
   let fires = 0, floods = 0;
   burningAt(f, t, Infinity, (k) => {
+    if (!burnsIn(f, k, match)) return;
     if (f.flood[k]) floods++;
     else fires++;
   });

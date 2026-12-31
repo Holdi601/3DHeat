@@ -80,7 +80,7 @@ export function splitSecondBodies(personIds: Uint32Array, persons: Dictionary, p
       if (t > b.last) b.last = t;
     }
   }
-  // Owner and body -> the body's own track.
+  // Owner, match and body -> the body's own track. A game numbers its bodies anew: the same number is another body there.
   const moved = new Map<string, number>();
   for (const [key, of] of bodies) {
     if (of.size < 2) continue;
@@ -92,13 +92,13 @@ export function splitSecondBodies(personIds: Uint32Array, persons: Dictionary, p
       const overlaps = list.some(([, o], j) => j < i && b.first < o.last && o.first < b.last);
       if (!overlaps) continue;
       const name = persons.labels[owner] ?? '';
-      moved.set(`${owner}\u0001${e}`, persons.intern(`${name ? `${name} · ` : ''}body ${++k}`));
+      moved.set(`${key}\u0001${e}`, persons.intern(`${name ? `${name} · ` : ''}body ${++k}`));
     }
   }
   if (!moved.size) return 0;
   for (let r = 0; r < n; r++) {
     if (isObject[pawnIds[r]]) continue;
-    const id = moved.get(`${personIds[r]}\u0001${entity[r]}`);
+    const id = moved.get(`${sessionIds ? `${personIds[r]}\u0001${sessionIds[r]}` : personIds[r]}\u0001${entity[r]}`);
     if (id !== undefined) personIds[r] = id;
   }
   return moved.size;

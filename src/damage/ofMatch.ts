@@ -13,7 +13,7 @@ import { DamageEventsBuilder, type DamageEvents } from './events';
 const damage = new WeakMap<DamageLog, { match: number; log: DamageLog }>();
 const volleys = new WeakMap<VolleyLog, { match: number; log: VolleyLog }>();
 
-/** The lists by person over a list of which only some are left; `moved`: where each one is now, -1 gone. */
+/** The lists by person over a list of which only some are left; `now` says where each one is, -1 gone. */
 function left(by: Map<number, number[]>, moved: Int32Array): Map<number, number[]> {
   const out = new Map<number, number[]>();
   for (const [p, l] of by) {

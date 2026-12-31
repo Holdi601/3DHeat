@@ -13,6 +13,7 @@
 import type { Dataset } from '../state/types';
 import type { UnitGroup } from './unitGroups';
 import { cell, rowReader } from './packed';
+import { ANY_MATCH, matchIdsOf } from './matchRows';
 
 export interface Drop {
   row: number;
@@ -25,6 +26,8 @@ export interface Drop {
   air: boolean;
   /** The owner's person (its squadrons' owner: `unitOwners`). */
   owner: number;
+  /** The match it falls in (`matchRows.ts`). */
+  match: number;
   /** Where it comes down (a ship's depth charge: where it starts). */
   x: number;
   y: number;
@@ -67,6 +70,7 @@ export function dropsOf(d: Dataset): Drop[] | null {
     const label = (a: typeof ammo, r: number) => (a ? (a.categories![cell(a, r)] ?? '') : '');
     const value = (a: typeof seconds, r: number) => (a ? cell(a, r) : NaN);
     out = [];
+    const matchAt = matchIdsOf(d).at;
     for (let r = 0; r < d.count; r++) {
       if (!isDrop[ids(r)]) continue;
       const group = dropGroup(label(ammo, r), label(reason, r));
@@ -79,6 +83,7 @@ export function dropsOf(d: Dataset): Drop[] | null {
         group,
         air: !/^depth.?charge$/i.test(label(weapon, r).trim()),
         owner: d.personId[r],
+        match: matchAt(r),
         x: d.px[r],
         y: d.py[r],
         z: d.pz[r],
@@ -92,13 +97,13 @@ export function dropsOf(d: Dataset): Drop[] | null {
   return out;
 }
 
-/** How many drops are falling at `t`, by group. */
-export function dropsFalling(drops: readonly Drop[] | null, t: number): Partial<Record<Drop['group'], number>> {
+/** How many drops of a match are falling at `t`, by group. */
+export function dropsFalling(drops: readonly Drop[] | null, t: number, match = ANY_MATCH): Partial<Record<Drop['group'], number>> {
   const out: Partial<Record<Drop['group'], number>> = {};
   if (!drops) return out;
   for (const k of drops) {
     if (k.t > t) break;
-    if (t <= k.t + k.fall) out[k.group] = (out[k.group] ?? 0) + 1;
+    if (t <= k.t + k.fall && (match === ANY_MATCH || k.match === match)) out[k.group] = (out[k.group] ?? 0) + 1;
   }
   return out;
 }

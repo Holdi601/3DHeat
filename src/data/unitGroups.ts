@@ -7,6 +7,7 @@
 
 import type { Dataset } from '../state/types';
 import { personRows } from './flight';
+import { ANY_MATCH, matchIdsOf } from './matchRows';
 import { rowReader } from './packed';
 
 /** The legend's groups of units, in its order. */
@@ -73,36 +74,49 @@ export function hiddenUnitPersons(d: Dataset, hidden: readonly string[]): Uint8A
   return any ? out : null;
 }
 
-const spans = new WeakMap<Dataset, Float64Array>();
+/** A unit in a match: from its first row's time to its last. */
+interface Out {
+  group: number;
+  match: number;
+  from: number;
+  to: number;
+}
+const spans = new WeakMap<Dataset, Out[]>();
 
-/** Per person, its first and last row's time (two numbers a person; NaN for none). */
-function spansOf(d: Dataset): Float64Array | null {
+/** Each unit's time out, in each match it is in. */
+function spansOf(d: Dataset): Out[] | null {
   const hit = spans.get(d);
   if (hit) return hit;
+  const groups = personUnitGroups(d);
   const idx = d.personId && d.time ? personRows(d) : null;
-  if (!idx || !d.time) return null;
-  const persons = Math.max(1, d.personLabels.length);
-  const out = new Float64Array(persons * 2).fill(NaN);
-  for (let p = 0; p < persons; p++) {
+  if (!groups || !idx || !d.time) return null;
+  const out: Out[] = [];
+  const matchAt = matchIdsOf(d).at;
+  for (let p = 0; p < groups.length; p++) {
+    if (!groups[p]) continue;
+    const by = new Map<number, Out>();
     for (let k = idx.start[p]; k < idx.start[p + 1]; k++) {
       const t = d.time[idx.rows[k]];
-      if (!(t >= out[2 * p])) out[2 * p] = t;
-      if (!(t <= out[2 * p + 1])) out[2 * p + 1] = t;
+      const match = matchAt(idx.rows[k]);
+      const s = by.get(match);
+      if (!s) by.set(match, { group: groups[p], match, from: t, to: t });
+      else {
+        if (!(t >= s.from)) s.from = t;
+        if (!(t <= s.to)) s.to = t;
+      }
     }
+    out.push(...by.values());
   }
   spans.set(d, out);
   return out;
 }
 
-/** How many units of each group are out at `t` (between their first and last rows). */
-export function unitsOutAt(d: Dataset, t: number): Partial<Record<UnitGroup, number>> {
+/** How many units of each group are out at `t` of a match (between their first and last rows). */
+export function unitsOutAt(d: Dataset, t: number, match = ANY_MATCH): Partial<Record<UnitGroup, number>> {
   const out: Partial<Record<UnitGroup, number>> = {};
-  const groups = personUnitGroups(d);
-  const s = groups ? spansOf(d) : null;
-  if (!groups || !s) return out;
-  for (let p = 0; p < groups.length; p++) {
-    if (!groups[p] || !(s[2 * p] <= t && t <= s[2 * p + 1])) continue;
-    const g = UNIT_GROUPS[groups[p] - 1];
+  for (const s of spansOf(d) ?? []) {
+    if (!(s.from <= t && t <= s.to) || (match !== ANY_MATCH && s.match !== match)) continue;
+    const g = UNIT_GROUPS[s.group - 1];
     out[g] = (out[g] ?? 0) + 1;
   }
   return out;

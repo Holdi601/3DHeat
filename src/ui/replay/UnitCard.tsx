@@ -31,6 +31,7 @@ import { useSalvoUi, useVolleyLog, volleyCountOf } from '../salvo/SalvoPanel';
 import { UnitInfluences } from '../influence/ShotInfluences';
 import { influenceUnit } from '../influence/influenceUnit';
 import { burningOn, firesSoon, type BurningOn } from '../../data/fires';
+import { matchOfRow, matchOfSession } from '../../data/matchRows';
 import { burningText } from './burning';
 import { partsText } from './partsNow';
 import { killedText, whoText } from './killedText';
@@ -218,7 +219,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
     if (burning.current) {
       // Its fires and floods now, each on its part: never counted as hits (`data/fires.ts`).
       const p = tr ? tr.person : personAt(unit, now);
-      const s = p >= 0 ? burningText(burningOn(firesSoon(dataset), p, now, burningScratch.current)) : '';
+      const s = p >= 0 ? burningText(burningOn(firesSoon(dataset), p, now, burningScratch.current, tr ? matchOfRow(dataset, tr.row) : matchOfSession(dataset, useStore.getState().team.session))) : '';
       if (burning.current.textContent !== s) burning.current.textContent = s;
     }
     if (parts.current) {

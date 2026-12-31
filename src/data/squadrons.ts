@@ -3,11 +3,13 @@
  * (`unit_start` with `value` planes, World of Warships), less the planes its
  * `plane_lost` rows say were shot down (`value` each) up to then. Worked out
  * once a dataset, per person (a squadron is a track of its own since the load:
- * `unitTracks.ts`).
+ * `unitTracks.ts`) and match: "Name · plane 1" is another squadron in each of
+ * its owner's battles loaded together.
  */
 
 import type { Dataset } from '../state/types';
 import { rowReader } from './packed';
+import { ANY_MATCH, matchIdsOf, whoseRows } from './matchRows';
 
 interface Squadron {
   start: number;
@@ -36,10 +38,11 @@ function squadronsOf(d: Dataset): Map<number, Squadron> | null {
     const kinds = rowReader(kind);
     const v = rowReader(value);
     out = new Map();
+    const whose = whoseRows(d).at;
     for (let r = 0; r < d.count; r++) {
       const e = ids(r);
       if ((!start[e] && !lost[e]) || !air[kinds(r)]) continue;
-      const p = d.personId[r];
+      const p = whose(r);
       let s = out.get(p);
       if (!s) out.set(p, (s = { start: NaN, at: [], lost: [] }));
       const n = v(r);
@@ -66,12 +69,26 @@ function squadronsOf(d: Dataset): Map<number, Squadron> | null {
   return out;
 }
 
+/** A person's squadron in a match; with no match said, that of the first they have one in. */
+function squadronOf(d: Dataset, person: number, match: number): Squadron | undefined {
+  const all = squadronsOf(d);
+  const n = matchIdsOf(d).count;
+  if (!all || !n) return all?.get(person);
+  const persons = Math.max(1, d.personLabels.length);
+  if (match !== ANY_MATCH) return all.get(person + persons * match);
+  for (let m = 0; m < n; m++) {
+    const s = all.get(person + persons * m);
+    if (s) return s;
+  }
+  return undefined;
+}
+
 /**
  * When each plane of a squadron is lost, the wingman flying last first: `[k]` the time from which plane `k`
  * (0: the leader) is gone, Infinity for one that is not shot down. Null as `planesAt`.
  */
-export function planeEnds(d: Dataset, person: number): Float64Array | null {
-  const s = squadronsOf(d)?.get(person);
+export function planeEnds(d: Dataset, person: number, match = ANY_MATCH): Float64Array | null {
+  const s = squadronOf(d, person, match);
   if (!s) return null;
   const n = Math.max(0, Math.round(s.start));
   const out = new Float64Array(n).fill(Infinity);
@@ -84,8 +101,8 @@ export function planeEnds(d: Dataset, person: number): Float64Array | null {
 }
 
 /** A squadron's planes at time `t` (never below 0); null for a person that is no squadron or whose count the data does not give. */
-export function planesAt(d: Dataset, person: number, t: number): number | null {
-  const s = squadronsOf(d)?.get(person);
+export function planesAt(d: Dataset, person: number, t: number, match = ANY_MATCH): number | null {
+  const s = squadronOf(d, person, match);
   if (!s) return null;
   let n = s.start;
   for (let i = 0; i < s.at.length && s.at[i] <= t; i++) n -= s.lost[i];
