@@ -142,20 +142,26 @@ export const WEAPON_CLASSES = ['rifle', 'sniper', 'smg', 'shotgun', 'mg', 'pisto
 export type WeaponClass = (typeof WEAPON_CLASSES)[number];
 const WEAPON_CLASS_RULES: [RegExp, WeaponClass][] = [
   [/knife|bayonet|karambit|dagger|machete|melee|axe|hammer|wrench|fist|shovel|katana|blade|zeus|taser/, 'melee'],
-  [/grenade|flashbang|\bflash\b|smoke|molotov|incendiary|decoy|^he$|frag|c4|explosive|claymore|\bmine\b|satchel|c-4|semtex/, 'utility'],
-  [/awp|ssg ?08|scout|g3sg1|scar-?20|sniper|operator|marshal|outlaw|kar ?98|mosin|m24|l96|svd|dragunov|barrett|m82|dmr/, 'sniper'],
+  [/grenade|flashbang|\bflash\b|smoke|molotov|incendiary|^inferno$|decoy|^he$|frag|c4|explosive|claymore|\bmine\b|satchel|c-4|semtex/, 'utility'],
+  // Before the snipers: an M249 and an M240 are no M24.
+  [/negev|m249|m240|lmg|\bmg ?\d|machine ?gun|odin|ares|pkm|pkp|rpk|m60|mg42|bren|dshk|m2 browning/, 'mg'],
+  [/awp|ssg ?08|scout|g3sg1|scar-?20|sniper|operator|marshal|outlaw|kar ?98|mosin|m24|m40a|m110|l96|svd|dragunov|barrett|m82|dmr/, 'sniper'],
   [/nova|xm1014|mag-?7|sawed|shotgun|judge|bucky|m870|spas|saiga|m1014/, 'shotgun'],
-  [/negev|m249|lmg|\bmg ?\d|machine ?gun|odin|ares|pkm|rpk|m60|mg42|bren/, 'mg'],
   [/rpg|launcher|bazooka|panzer|at4|javelin|stinger|law\b|smaw|carl ?gustaf|igla/, 'launcher'],
   [/mp9|mp7|mp5|mac-?10|ump|p90|bizon|smg|spectre|stinger|uzi|vector|ppsh|thompson|sten|mp40/, 'smg'],
-  [/glock|usp|p2000|p250|five-?seven|tec-?9|cz75|deagle|desert eagle|berettas|\br8\b|revolver|pistol|classic|shorty|frenzy|ghost|sheriff|m1911|makarov|\bm9\b|handgun/, 'pistol'],
-  [/ak-?\d|m4a1|m4a4|galil|famas|sg ?553|\baug\b|rifle|vandal|phantom|bulldog|guardian|carbine|m16|g36|scar|hk416|\bfal\b|garand|stg|ar-?15|ak74/, 'rifle'],
+  [/glock|usp|p2000|p250|five-?seven|tec-?9|cz75|deagle|desert eagle|berettas|\br8\b|revolver|pistol|^elite$|p320|classic|shorty|frenzy|ghost|sheriff|m1911|makarov|\bm9\b|handgun/, 'pistol'],
+  [/ak-?\d|\bakm|\bm4\b|m4a1|m4a4|l85|galil|famas|sg ?55[36]|\baug\b|rifle|vandal|phantom|bulldog|guardian|carbine|m16|g36|scar|hk416|\bfal\b|garand|stg|ar-?15|ak74/, 'rifle'],
   [/cannon|missile|rocket|bomb|torpedo|shell|^ap|^he_|^hvap|^apds|^apfsds|heat|aim-|r-\d|kh-|agm|gbu|mk-?\d|\bgun\b|machinegun|\d+ ?mm/, 'vehicle'],
 ];
 
-export function weaponClassOf(label: string): WeaponClass | null {
+/** Names of VALORANT's guns: where they are, a Stinger is its submachine gun and no missile. */
+const VALORANT_GUN = /^(vandal|phantom|spectre|bulldog|sheriff)$/i;
+
+/** `among`: the other names of the same column. */
+export function weaponClassOf(label: string, among?: readonly string[]): WeaponClass | null {
   const s = label.trim().toLowerCase();
   if (MISSING.test(s)) return null;
+  if (s === 'stinger' && among?.some((l) => VALORANT_GUN.test(l.trim()))) return 'smg';
   for (const [re, c] of WEAPON_CLASS_RULES) if (re.test(s)) return c;
   return 'other';
 }
@@ -187,7 +193,8 @@ export function binEdges(min: number, max: number): Float64Array {
   const lo = Math.floor(min / step) * step;
   const n = Math.max(1, Math.ceil((max - lo) / step + 1e-9));
   const e = new Float64Array(n + 1);
-  for (let i = 0; i <= n; i++) e[i] = lo + i * step;
+  // 0.3, not 0.30000000000000004: the edges name the groups.
+  for (let i = 0; i <= n; i++) e[i] = Number((lo + i * step).toPrecision(12));
   return e;
 }
 
@@ -224,7 +231,7 @@ export function buildDim(ds: Dataset, d: Dimension, mode: 'own' | 'opponent'): B
   for (let c = 0; c < cats.length; c++) {
     const l = cats[c];
     if (d.kind === 'category') put(c, MISSING.test(l.trim()) ? null : l);
-    else if (d.kind === 'weaponClass') put(c, weaponClassOf(l));
+    else if (d.kind === 'weaponClass') put(c, weaponClassOf(l, cats));
     else put(c, String(Math.min(4, listItems(l).filter((i) => UTILITY_ITEM.test(i)).length)));
   }
   // Classes and counts in their natural order.
