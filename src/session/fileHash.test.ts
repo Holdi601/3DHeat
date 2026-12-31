@@ -48,7 +48,7 @@ it('says the length of a file past half a gigabyte right', () => {
     want.update(zeros);
   }
   expect(h.hex()).toBe(want.digest('hex'));
-}, 60_000);
+});
 
 // A shared map was read whole on the page twice (once to check it, once to keep it), and one past 2 GB, a browser's
 // longest array, was refused after it had all arrived.
@@ -79,7 +79,7 @@ it('never reads a shared map or recording whole on the page', async () => {
   expect(cut).toBe(4);
   expect(most).toBeLessThanOrEqual(8 << 20);
   expect(sha(new Uint8Array(await read.call(file)))).toBe(sha(big));
-}, 30_000);
+});
 
 it('hashes a file in its worker the same, by the browser or by pieces', async () => {
   /** The worker's own code, run here; each its own copy of the module. */
