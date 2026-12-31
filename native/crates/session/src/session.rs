@@ -493,6 +493,20 @@ impl Session {
             .is_some_and(|c| !matches!(c.state, ConnState::New))
     }
 
+    /// The host ended the session for good: everyone in it or waiting is told so (their viewers stop trying to come back).
+    pub fn end(&mut self) -> Vec<Out> {
+        let mut out = Vec::new();
+        for (&c, cs) in self.conns.iter_mut() {
+            if matches!(cs.state, ConnState::New) {
+                continue;
+            }
+            cs.state = ConnState::New;
+            out.push(Out::Send(Target::Conn(c), msg(server_msg::Body::Closed(proto::Closed { reason: CloseReason::Shutdown as i32 }))));
+            out.push(Out::Close(c, CloseReason::Shutdown));
+        }
+        out
+    }
+
     /// Connections in the session (waiting or joined) from `addr`.
     /// Clients from `addr` not let in yet (in the waiting room).
     fn waiting_from(&self, addr: &str) -> usize {

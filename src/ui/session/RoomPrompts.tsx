@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { create } from 'zustand';
 import { FRAME_MARK } from '../../data/frames';
 import { gameName } from '../../data/pickIdentity';
 import { t, useLang } from '../../i18n';
@@ -16,6 +17,11 @@ import { loadedData, useLoadedRefs } from '../../session/dataRefs';
 import { usePublishProgress, type DataProgress } from '../../session/dataShare';
 import { membersBehind, useFrameHold } from '../../session/frameHold';
 import { useLacks } from '../../session/lacks';
+import { connLabel, reconnectHint } from '../../session/connText';
+import { leaveSession } from '../../session/endSession';
+import { inAppSession } from '../../session/appHosting';
+import { appInvoke } from '../../appHost';
+import { JOIN_TODO } from './sessionUrl';
 import { forgetLapShare } from '../../session/lapShare';
 import {
   acceptMemberAsk,
@@ -37,7 +43,8 @@ import {
   type Need,
 } from '../../session/room';
 import { clearOldAssets } from '../../session/sessionFiles';
-import { useSessionStore } from '../../session/store';
+import { rankOf, useSessionStore, type SessionState } from '../../session/store';
+import { session } from '../../session/client';
 import { subscribeCatalogSelection } from '../../state/catalogSelection';
 import { useNeedsStamp } from '../../session/neededModels';
 import { usePlanStore } from '../../state/planStore';
@@ -429,16 +436,100 @@ function MemberAsk() {
   return null;
 }
 
+type Conn = Pick<SessionState, 'state' | 'role' | 'panel' | 'tries' | 'waiting'>;
+
+/** Who is said to knock: for those who may let in, while the panel (which lists them) is closed. */
+export const knocking = (s: Conn) => (s.panel || rankOf(s.role) < rankOf('admin') ? undefined : s.waiting[0]);
+
+/** Tries at getting back in before the view says so (a short drop is over by then). */
+const SAY_AFTER = 3;
+
+/** Whether the view says that the line is gone (the panel says it where that is open). */
+export const lineGone = (s: Conn) => s.state === 'reconnecting' && s.tries >= SAY_AFTER && !s.panel;
+
+/** Someone knocks while the panel is closed: said over the view, or they would wait and nobody would see it. One at a time. */
+function KnockCard() {
+  const waiting = useSessionStore((s) => s.waiting);
+  const w = useSessionStore(knocking);
+  if (!w) return null;
+  return (
+    <div className="session-room-card" role="alertdialog" aria-label={t('session.waiting.title', { n: waiting.length })} data-testid="room-knock">
+      <strong>{t('session.knock', { name: w.name })}</strong>
+      <div className="session-actions">
+        <button type="button" className="primary" onClick={() => session.admin('admit', w.id, { role: 'viewer' })}>
+          {t('session.waiting.admit')}
+        </button>
+        <button type="button" onClick={() => session.admin('deny', w.id)}>
+          {t('session.waiting.deny')}
+        </button>
+        {waiting.length > 1 && (
+          <button type="button" className="ghost" onClick={() => useSessionStore.getState().setPanel(true)}>
+            {t('session.waiting.title', { n: waiting.length })}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Why the session this viewer was in is over, until it is read: also after the app's window went back to its own session. */
+const useOver = create<{ why: string | null; was: boolean }>(() => ({ why: null, was: false }));
+useSessionStore.subscribe((s, p) => {
+  if (s.state === p.state) return;
+  const was = p.state === 'joined' || p.state === 'reconnecting';
+  // The app's window is back in its own session a second later: why it did not get into the friend's is said here.
+  if (s.state === 'closed' && s.error && (was || (appInvoke() && !inAppSession()))) useOver.setState({ why: s.error, was });
+  else if (s.state === 'joined' && s.role !== 'host') useOver.setState({ why: null });
+});
+
+/** The connection, said over the view where the panel is closed: getting back in, or that the session is over. */
+function ConnectionNote() {
+  const state = useSessionStore((s) => s.state);
+  const role = useSessionStore((s) => s.role);
+  const tries = useSessionStore((s) => s.tries);
+  const gone = useSessionStore(lineGone);
+  const { why, was } = useOver();
+  if (gone)
+    return (
+      <div className="session-room-card info" role="status" data-testid="conn-lost">
+        <strong>{connLabel(state, tries)}</strong>
+        <p>{reconnectHint(state, role, tries)}</p>
+        {role !== 'host' && (
+          <div className="session-actions">
+            <button type="button" onClick={() => leaveSession()}>
+              {t('session.leave.short')}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  if (!why) return null;
+  return (
+    <div className="session-room-card info" role="alert" data-testid="conn-over">
+      <strong>{t(`session.error.${why}`)}</strong>
+      {(was || JOIN_TODO.has(why)) && <p>{t(was ? 'session.over.yours' : `session.todo.${why}`)}</p>}
+      <div className="session-actions">
+        <button type="button" className="primary" onClick={() => useOver.setState({ why: null })}>
+          {t('shell.confirm.ok')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function RoomPrompts() {
   useLang();
+  const over = useOver((s) => s.why !== null);
   const role = useSessionStore((s) => s.role);
   const state = useSessionStore((s) => s.state);
   return (
     <>
       <RoomDriver />
       {/* While the line is down the cards stay: a download says it waits for the connection and goes on after. */}
-      {(state === 'joined' || state === 'reconnecting') && (
+      {(state === 'joined' || state === 'reconnecting' || over) && (
         <div className="session-room">
+          <ConnectionNote />
+          <KnockCard />
           <HoldNote />
           {role === 'host' ? (
             <>

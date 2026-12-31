@@ -38,9 +38,11 @@ async fn a_server_started_again_takes_the_kept_session_up() {
     let again = start(cfg(&dir)).await.expect("server again");
     let k = again.restored.clone().expect("taken up again");
     assert!(k.session.is_some());
+    assert!(!again.keeper.over(), "kept: whoever is in it is not told that it ended");
     assert_eq!(k.extra["public"]["mode"], "direct", "how it went public is kept beside it");
     // Ended for good by the host: nothing for the next start.
     again.keeper.forget();
+    assert!(again.keeper.over() && Keeper::new(None).over(), "ended, or never kept: everyone is told");
     assert!(!file.exists());
     again.stop().await;
     let _ = std::fs::remove_dir_all(dir);

@@ -19,6 +19,9 @@ export interface UrlIntent {
   fp: string;
 }
 
+/** The join errors with something the person can do about them: said under the error (`session.todo.`). */
+export const JOIN_TODO: ReadonlySet<string> = new Set(['inviteGone', 'badPassword', 'unreachable', 'protocol', 'full', 'dropped', 'refused']);
+
 let intent: UrlIntent | null = null;
 
 function read(): UrlIntent {
@@ -39,6 +42,19 @@ function read(): UrlIntent {
 
 export function urlIntent(): UrlIntent {
   return read();
+}
+
+/**
+ * What a person pasted to join with: an invite link, the whole invite message around it ("Copy invite message"), or
+ * just the server's address. `url` is what to connect to; the token and the host's certificate are '' when not named.
+ */
+export function readPasted(text: string): { url: string; invite: string; fp: string } {
+  const link = text.match(/https?:\/\/[^\s"'<>]+/i)?.[0] ?? text.trim();
+  return {
+    url: link,
+    invite: link.match(/#(?:.*&)?invite=([0-9a-f]{32,128})(?![0-9a-f])/i)?.[1]?.toLowerCase() ?? '',
+    fp: link.match(/[#&]fp=([0-9a-f]{64})(?![0-9a-f])/i)?.[1]?.toLowerCase() ?? '',
+  };
 }
 
 /** The server field's first value: the one named in the address, else this page's own (blank). */

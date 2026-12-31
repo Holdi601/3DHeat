@@ -81,6 +81,12 @@ export function inAppSession(): boolean {
   return ours && !!st?.url && session.serverUrl() === st.url;
 }
 
+/** This window goes to someone else's session: its own waits, empty, and is taken up again after (`startAppHosting`). */
+export function leaveOursFor(): void {
+  ours = false;
+  tries = 0;
+}
+
 let wasOn = false;
 function follow(st: HostStatus): void {
   useAppHosting.setState({ status: st });
@@ -120,8 +126,9 @@ export function startAppHosting(): void {
       if (useAppHosting.getState().joinError) useAppHosting.setState({ joinError: null });
     }
     // Someone else's session that could not be joined again (or that ended): this window hosts its own again.
-    if (s.state === 'closed' && prev.state !== 'closed' && !mine && !ours && st?.phase === 'on' && st.main && !useAppHosting.getState().left) {
-      window.setTimeout(() => useSessionStore.getState().state === 'closed' && joinOurs(st), 1000);
+    // The same when this person left it.
+    if ((s.state === 'closed' || s.state === 'off') && prev.state !== 'closed' && prev.state !== 'off' && !mine && !ours && st?.phase === 'on' && st.main && !useAppHosting.getState().left) {
+      window.setTimeout(() => ['closed', 'off'].includes(useSessionStore.getState().state) && joinOurs(st), 1000);
     }
     if (s.state === 'closed' && prev.state !== 'closed' && mine && st?.phase === 'on' && st.main && !useAppHosting.getState().left) {
       // Never in a loop: after the last try the panel says why, and Try again starts over.

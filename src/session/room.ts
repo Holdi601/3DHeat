@@ -36,9 +36,10 @@ import { mirroredGame, planGame, type MirroredGame } from '../data/frames';
 import { sceneGame } from '../state/sceneFrame';
 import { usePlanStore } from '../state/planStore';
 import { hasContent } from '../tactics/autosave';
+import { appVersion } from '../crash/capture';
 import type { PackKind } from './sharedPacks';
 import { dropTaken, takenItems } from './sessionFiles';
-import { useSessionStore } from './store';
+import { useSessionStore, type SessionRole } from './store';
 
 export const ROOM_DOC = 'host-room';
 
@@ -104,6 +105,8 @@ export interface RoomState {
    * the shared data and places back from members on such a viewer.
    */
   turned?: string;
+  /** The host's 3DHeat (`crash/capture.ts`, `appVersion`): a member on another one is told (`versionGap`). */
+  version?: string;
 }
 
 /** At most this many stand-in names travel in the room. */
@@ -157,7 +160,8 @@ function readRoom(v: unknown): RoomState {
   const notSharing = (Array.isArray(o.notSharing) ? o.notSharing : []).filter((x): x is string => typeof x === 'string' && needs.some((n) => n.id === x));
   const turned = mirroredGame(o.turned);
   const gone = num(o.withdrawn);
-  return { level: str(o.level), needs, offers, ...(turned ? { turned } : {}), ...(notSharing.length ? { notSharing } : {}), ...(gone ? { withdrawn: gone } : {}), ...(models || modelsGame ? { models, modelsGame } : {}), ...(standIns.length ? { standIns } : {}) };
+  const version = /^[\w.+-]{1,40}$/.test(str(o.version)) ? str(o.version) : '';
+  return { level: str(o.level), needs, offers, ...(turned ? { turned } : {}), ...(notSharing.length ? { notSharing } : {}), ...(gone ? { withdrawn: gone } : {}), ...(models || modelsGame ? { models, modelsGame } : {}), ...(standIns.length ? { standIns } : {}), ...(version ? { version } : {}) };
 }
 
 /** The data need's id of a pick: the same for the same files on any machine. */
@@ -443,7 +447,12 @@ export function hostRoom(): RoomState {
   const models = { models: sel.modelChoice, modelsGame: sel.dataGame || OTHER_DATA };
   const standIns = [...new Set([...modelNeeds.standIns, ...carNeeds.standIns])].slice(0, STAND_INS_MAX).map((x) => x.slice(0, 80));
   const turned = shownGame();
-  return { level: needs.find((n) => n.kind === 'level')?.id ?? '', needs, offers, ...(turned ? { turned } : {}), ...(notSharing.length ? { notSharing } : {}), ...(withdrawn ? { withdrawn } : {}), ...models, ...(standIns.length ? { standIns } : {}) };
+  return { level: needs.find((n) => n.kind === 'level')?.id ?? '', needs, offers, ...(turned ? { turned } : {}), ...(notSharing.length ? { notSharing } : {}), ...(withdrawn ? { withdrawn } : {}), ...models, ...(standIns.length ? { standIns } : {}), version: appVersion() };
+}
+
+/** The host's version when it is not this viewer's; '' while they are the same, or the host (an older one) does not say. */
+export function versionGap(role: SessionRole | null, doc: RoomState, mine = appVersion()): string {
+  return role && role !== 'host' && doc.version && doc.version !== mine ? doc.version : '';
 }
 
 /** The mirrored game this viewer shows or has laps of: the data's, the laps' or the level's; with none, the board's. */

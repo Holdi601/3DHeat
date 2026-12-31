@@ -272,8 +272,9 @@ impl Hosting {
     /// Ends the session for good (the host's Stop hosting): stopped, and nothing kept for the next start.
     pub fn end(&self) {
         self.inner.lock().unwrap().forget = true;
-        self.stop();
+        // Forgotten first: the server, told to stop, then tells everyone in it that the session is over.
         self.forget_kept();
+        self.stop();
     }
 
     /// Stops hosting and waits (at most `limit`) until the server ended: what it opened on the

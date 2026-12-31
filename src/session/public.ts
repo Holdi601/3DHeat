@@ -199,6 +199,12 @@ export function linkFingerprint(): string {
   return fp ? `&fp=${fp.replace(/:/g, '').toLowerCase()}` : '';
 }
 
+/** The same for a link to an address on the home network, where the server always shows its own certificate (`shown`: as its card names it). */
+export function lanFingerprint(base: string, shown: string | undefined): string {
+  const fp = (shown ?? '').replace(/:/g, '').toLowerCase();
+  return /^https:/i.test(base) && /^[0-9a-f]{64}$/.test(fp) ? `&fp=${fp}` : '';
+}
+
 /** `AB:CD:...` from the hex a link carries; '' when it is not a SHA-256 fingerprint. */
 export function fingerprintText(hex: string): string {
   return /^[0-9a-f]{64}$/i.test(hex) ? hex.toUpperCase().match(/../g)!.join(':') : '';

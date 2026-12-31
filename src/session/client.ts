@@ -782,7 +782,8 @@ class SessionClient {
         }
         this.leaving = true;
         keepPlace(null);
-        st.patch({ state: 'closed', error: errKey(code), retryMs: b.value.retryMs });
+        // An invite link the server does not know (any more) is no wrong password: nobody typed one.
+        st.patch({ state: 'closed', error: code === Err.BAD_PASSWORD && this.opts?.invite && !this.opts.hostToken ? 'inviteGone' : errKey(code), retryMs: b.value.retryMs });
         break;
       }
       case 'closed': {

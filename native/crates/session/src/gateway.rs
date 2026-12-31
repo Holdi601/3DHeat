@@ -364,6 +364,12 @@ impl Gateway {
         *self.proxies.write().unwrap() = p;
     }
 
+    /// The host ended the session: everyone connected hears it before the server goes.
+    pub fn end(self: &Arc<Self>) {
+        let outs = self.session.lock().unwrap().end();
+        self.dispatch(outs);
+    }
+
     /// Whether addresses outside the local network may connect straight: the
     /// server was started exposed, or the host opened a router port for now.
     pub fn is_open(&self) -> bool {
@@ -1618,6 +1624,9 @@ where
                 if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&b) {
                     if let Some(p) = v.get("proxies").and_then(|p| serde_json::from_value::<TrustedProxies>(p.clone()).ok()) {
                         gw.set_proxies(p);
+                    }
+                    if v.get("ended").and_then(|e| e.as_bool()) == Some(true) {
+                        gw.end();
                     }
                     if let Some(on) = v.get("open").and_then(|o| o.as_bool()) {
                         gw.set_open(on);

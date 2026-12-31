@@ -370,6 +370,11 @@ impl Keeper {
         }
     }
 
+    /// Whether the session is over once the server stops: nothing is kept for a next start to take up.
+    pub fn over(&self) -> bool {
+        self.keep.file.is_none() || self.keep.state.lock().unwrap().ended
+    }
+
     /// Until what changed is on disk, or was given up (a few seconds, when another program holds the file).
     pub async fn settled(&self) {
         let since = std::time::Instant::now();
@@ -511,7 +516,7 @@ impl Control {
         Ok(())
     }
 
-    fn send(&self, local: impl FnOnce(&Gateway), msg: serde_json::Value) {
+    fn send(&self, local: impl FnOnce(&Arc<Gateway>), msg: serde_json::Value) {
         match &*self.link.lock().unwrap() {
             Some(CtlLink::Local(gw)) => local(gw),
             Some(CtlLink::Remote(mux)) => {
@@ -521,6 +526,13 @@ impl Control {
             }
             None => {}
         }
+    }
+
+    /// The host ended the session for good: everyone in it hears so before the server stops. Without this word a
+    /// member's viewer takes the silence for a dropped line and keeps trying to come back.
+    pub async fn say_ended(&self) {
+        self.send(|gw| gw.end(), serde_json::json!({ "ended": true }));
+        tokio::time::sleep(Duration::from_millis(500)).await;
     }
 
     pub fn proxies(&self) -> TrustedProxies {

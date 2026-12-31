@@ -13,6 +13,8 @@ import { int, t, useLang, dateTime, timeOnly } from '../../i18n';
 import { httpUrl, session } from '../../session/client';
 import { loadHostData, publishData } from '../../session/assets';
 import { appInvoke } from '../../appHost';
+import { appVersion } from '../../crash/capture';
+import { useRoom, versionGap } from '../../session/room';
 import { loadedData, handData } from '../../session/dataRefs';
 import { useLevelRequest } from '../../session/levelRequest';
 import { useMarks, eraseAll, eraseMine, type MarkTool } from '../../session/marks';
@@ -31,11 +33,11 @@ import { confirmDialog, toast } from '../shell/kit';
 import { showInHost } from '../shell/placement';
 import { openSection } from '../shell/sections';
 import { showLoadGroup } from '../panels/OpenData';
-import { serverHint, defaultServer, urlIntent } from './sessionUrl';
+import { serverHint, defaultServer, JOIN_TODO, readPasted, urlIntent } from './sessionUrl';
 import { GoPublic, ShareAssets, SharedByHost } from './PublicSection';
 import { MemberStandIns } from './SharePacks';
-import { directFirewall, fingerprintText, goPublic, linkFingerprint, recheckPublic, refreshPublic, stopPublic, usePublic, type PublicStatus } from '../../session/public';
-import { inAppSession, noteNetworkAsked, setAutostart, startHosting, useAppHosting } from '../../session/appHosting';
+import { directFirewall, fingerprintText, goPublic, lanFingerprint, linkFingerprint, recheckPublic, refreshPublic, stopPublic, usePublic, type PublicStatus } from '../../session/public';
+import { inAppSession, leaveOursFor, noteNetworkAsked, setAutostart, startHosting, useAppHosting } from '../../session/appHosting';
 import { endSession, leaveSession } from '../../session/endSession';
 import { connLabel, reconnectHint } from '../../session/connText';
 import { CloseX } from '../shell/wayBack';
@@ -83,7 +85,6 @@ function LeaveOrEnd() {
   );
 }
 
-/** The join errors with something the user can do about them: said under the error, the Join button below does it. */
 /** The session server's certificate as the app's bridge took it (`session_bridge`), for the person to compare. */
 const useBridge = create<{ fingerprint: string | null; pinned: boolean }>(() => ({ fingerprint: null, pinned: false }));
 
@@ -102,53 +103,117 @@ function BridgeFingerprint() {
   );
 }
 
-const TODO = new Set(['badPassword', 'unreachable', 'protocol', 'full', 'dropped', 'refused']);
+/**
+ * Joins the session at `text` (a link, an invite message, an address; blank: this page's own server). The desktop app
+ * reaches another machine's session through its bridge (`session_bridge`), and leaves its own empty one for it.
+ */
+async function joinThere(text: string, name: string, password: string, invite: string): Promise<void> {
+  const p = readPasted(text);
+  let url = p.url || undefined;
+  // The host's certificate as the internet invite link names it: the app lets only that one through.
+  const fp = p.fp || urlIntent().fp;
+  const invoke = appInvoke();
+  let remote: { url: string; fp: string | null } | undefined;
+  if (invoke && url && new URL(httpUrl(url)).origin !== location.origin) {
+    try {
+      const r = JSON.parse(String(await invoke('session_bridge', { url, fingerprint: fp || null }))) as { url: string; fingerprint: string | null; pinned?: boolean };
+      useBridge.setState({ fingerprint: r.fingerprint, pinned: !!r.pinned });
+      // Kept with the place: a restarted app makes the bridge again to the same certificate.
+      remote = { url, fp: fp || r.fingerprint || null };
+      url = r.url;
+    } catch (e) {
+      toast(t('session.bridge.failed', { why: String(e) }), 'bad', 8000);
+      return;
+    }
+    leaveOursFor();
+  } else useBridge.setState({ fingerprint: null, pinned: false });
+  session.join({ url, name, password, invite: p.invite || invite, ...(remote ? { remote } : {}) });
+}
+
+/**
+ * In the app, whose window is in its own session from the start: a friend's invite link is pasted right here, with
+ * nothing to end or leave first. Only while nobody else is in this person's session.
+ */
+function FriendLink() {
+  const alone = useSessionStore((s) => s.members.filter((m) => m.connected).length <= 1);
+  const role = useSessionStore((s) => s.role);
+  const [text, setText] = useState('');
+  const [name, setName] = useState(keptName);
+  const [busy, setBusy] = useState(false);
+  if (!appInvoke() || role !== 'host' || !alone || !inAppSession()) return null;
+  const go = async () => {
+    setBusy(true);
+    keepOwnName(name);
+    await joinThere(text, name.trim(), '', '').finally(() => setBusy(false));
+  };
+  const link = readPasted(text).invite;
+  return (
+    <form
+      className="session-sec session-join"
+      aria-label={t('session.friend.title')}
+      data-testid="friend-link"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void go();
+      }}
+    >
+      <h3>{t('session.friend.title')}</h3>
+      <label className="session-field">
+        <span>{t('session.friend.paste')}</span>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="https://…#invite=…" spellCheck={false} autoComplete="off" />
+      </label>
+      {link ? (
+        <>
+          <label className="session-field">
+            <span>{t('session.join.name')}</span>
+            <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} autoComplete="nickname" />
+          </label>
+          <button type="submit" className="primary" disabled={busy || !name.trim()} data-testid="friend-join">
+            {t('session.join.button')}
+          </button>
+        </>
+      ) : (
+        text.trim() !== '' && <p className="session-hint" role="alert">{t('session.friend.notLink')}</p>
+      )}
+    </form>
+  );
+}
+
+function keptName(): string {
+  try {
+    return localStorage.getItem('heat3d.session.name') ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function keepOwnName(name: string): void {
+  try {
+    localStorage.setItem('heat3d.session.name', name);
+  } catch {
+    /* not kept */
+  }
+}
 
 function JoinForm() {
-  const name0 = (() => {
-    try {
-      return localStorage.getItem('heat3d.session.name') ?? '';
-    } catch {
-      return '';
-    }
-  })();
-  const [name, setName] = useState(name0);
+  const [name, setName] = useState(keptName);
   const [password, setPassword] = useState('');
   const [server, setServer] = useState(defaultServer());
-  const invite = urlIntent().invite;
   const error = useSessionStore((s) => s.error);
+  // A link that does not let in (any more) is given up: the password and another link are the ways in then.
+  const [dead, setDead] = useState(false);
+  useEffect(() => {
+    if (error === 'inviteGone') setDead(true);
+  }, [error]);
+  const invite = dead ? '' : urlIntent().invite;
+  // The app opens no links: the invite link pasted into the field below, its token and its certificate with it.
+  const pastedInvite = readPasted(server).invite;
   const retryMs = useSessionStore((s) => s.retryMs);
   const state = useSessionStore((s) => s.state);
-  const keepName = () => {
-    try {
-      localStorage.setItem('heat3d.session.name', name);
-    } catch {
-      /* not kept */
-    }
-  };
-  const join = async () => {
+  const keepName = () => keepOwnName(name);
+  const join = () => {
     keepName();
-    let url = server.trim() || undefined;
-    // An invite link pasted as the server (the app opens no links): its token too.
-    const pasted = url?.match(/#invite=([0-9a-f]{32,128})/i)?.[1]?.toLowerCase();
-    // The host's certificate as the internet invite link names it: the app lets only that one through.
-    const fp = url?.match(/[#&]fp=([0-9a-f]{64})(?![0-9a-f])/i)?.[1]?.toLowerCase() ?? urlIntent().fp;
-    // The desktop app reaches another machine's session through its bridge (`session_bridge`).
-    const invoke = appInvoke();
-    let remote: { url: string; fp: string | null } | undefined;
-    if (invoke && url && new URL(httpUrl(url)).origin !== location.origin) {
-      try {
-        const r = JSON.parse(String(await invoke('session_bridge', { url, fingerprint: fp || null }))) as { url: string; fingerprint: string | null; pinned?: boolean };
-        useBridge.setState({ fingerprint: r.fingerprint, pinned: !!r.pinned });
-        // Kept with the place: a restarted app makes the bridge again to the same certificate.
-        remote = { url, fp: fp || r.fingerprint || null };
-        url = r.url;
-      } catch (e) {
-        toast(t('session.bridge.failed', { why: String(e) }), 'bad', 8000);
-        return;
-      }
-    } else useBridge.setState({ fingerprint: null, pinned: false });
-    session.join({ url, name, password, invite: pasted ?? invite, ...(remote ? { remote } : {}) });
+    return joinThere(server, name, password, invite);
   };
   const canHost = useLocalHost(server);
   const host = async () => {
@@ -171,16 +236,19 @@ function JoinForm() {
         void join();
       }}
     >
-      <label className="session-field">
-        <span>{t('session.join.server')}</span>
-        <input value={server} onChange={(e) => setServer(e.target.value)} placeholder="https://192.168.1.20:7878" spellCheck={false} autoComplete="off" />
-      </label>
+      {/* Opened with an invite link: the link says where, only the name is left to type. */}
+      {!invite && (
+        <label className="session-field">
+          <span>{t('session.join.serverOrLink')}</span>
+          <input value={server} onChange={(e) => setServer(e.target.value)} placeholder="https://192.168.1.20:7878" spellCheck={false} autoComplete="off" />
+        </label>
+      )}
       <label className="session-field">
         <span>{t('session.join.name')}</span>
-        <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} autoComplete="nickname" />
+        <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} autoComplete="nickname" autoFocus={!!invite} />
       </label>
-      {invite ? (
-        <p className="session-hint">{t('session.join.invited')}</p>
+      {invite || pastedInvite ? (
+        <p className="session-hint" data-testid="join-invited">{t('session.join.invited')}</p>
       ) : (
         <label className="session-field">
           <span>{t('session.join.password')}</span>
@@ -191,7 +259,7 @@ function JoinForm() {
         <div className="session-error" role="alert">
           {t(`session.error.${error}`)}
           {retryMs > 0 && error === 'lockedOut' ? ` ${t('session.retryIn', { min: Math.ceil(retryMs / 60000) })}` : ''}
-          {TODO.has(error) && <div className="session-todo">{t(`session.todo.${error}`)}</div>}
+          {JOIN_TODO.has(error) && <div className="session-todo">{t(`session.todo.${error}`)}</div>}
         </div>
       )}
       <button type="submit" className="primary" disabled={state === 'connecting' || !name.trim()}>
@@ -206,7 +274,7 @@ function JoinForm() {
         </div>
       )}
       <CertificateCheck />
-      <p className="session-hint">{serverHint()}</p>
+      {!invite && <p className="session-hint">{serverHint()}</p>}
     </form>
   );
 }
@@ -852,6 +920,7 @@ function Invites() {
   const invites = useSessionStore((s) => s.invites);
   const last = useSessionStore((s) => s.lastInvite);
   const joins = useServerJoins();
+  const serverFp = useServerCard((s) => s.card?.fingerprint);
   const [give, setGive] = useState<SessionRole>('draw');
   const [uses, setUses] = useState(1);
   const [hours, setHours] = useState(24);
@@ -870,8 +939,11 @@ function Invites() {
   const lan = local && joins[0] ? joins[0].replace(/#join$/, '') : '';
   // The network's link always; while the session is open to the internet, the internet's beside it.
   const lanBase = lan || (pub ? '' : `${location.origin}${location.pathname}`);
-  const link = last?.token && lanBase ? `${lanBase}#invite=${last.token}` : '';
+  const lanFp = lan ? lanFingerprint(lan, serverFp) : '';
+  const link = last?.token && lanBase ? `${lanBase}#invite=${last.token}${lanFp}` : '';
   const netLink = last?.token && pub ? `${pub.replace(/\/+$/, '')}/#invite=${last.token}${linkFingerprint()}` : '';
+  // Whom a browser warns about the server's own certificate: the friend is told beforehand, with the link.
+  const warned = netLink ? (linkFingerprint() ? netLink : '') : lanFp ? link : '';
   // The internet address the link was made with: home addresses change, and a link sent before then misses.
   const madeWith = last?.token ? bases[last.token] : undefined;
   const moved = !!(netLink && madeWith && pub && madeWith !== pub);
@@ -926,15 +998,15 @@ function Invites() {
         </div>
       )}
       {netLink && <CopyLink testId="invite-link-internet" label={t('session.net.linkInternet')} link={netLink} />}
-      {netLink && linkFingerprint() && (
+      {link && <CopyLink testId="invite-link" label={netLink ? t('session.net.linkLan') : null} link={link} />}
+      {warned && (
         <div className="session-row">
           <p className="session-hint" data-testid="net-browser-step">{t('session.net.browserStep')}</p>
-          <button type="button" className="small" onClick={() => void navigator.clipboard?.writeText(t('session.net.inviteText', { link: netLink })).then(() => toast(t('session.invite.copied'), 'good'))} data-testid="net-copy-text">
+          <button type="button" className="small" onClick={() => void navigator.clipboard?.writeText(t('session.net.inviteText', { link: warned })).then(() => toast(t('session.invite.copied'), 'good'))} data-testid="net-copy-text">
             {t('session.net.inviteCopy')}
           </button>
         </div>
       )}
-      {link && <CopyLink testId="invite-link" label={netLink ? t('session.net.linkLan') : null} link={link} />}
       {link && last && last.expires > 0 && <p className="session-hint">{t('session.invite.until', { time: dateTime(last.expires) })}</p>}
       {invites.length > 0 && (
         <ul className="session-list">
@@ -1543,6 +1615,8 @@ export function SessionPanel() {
   const info = useSessionStore((s) => s.info);
   const members = useSessionStore((s) => s.members);
   const role = useSessionStore((s) => s.role);
+  const tries = useSessionStore((s) => s.tries);
+  const hostVersion = useRoom((s) => versionGap(role, s.doc));
   const publicOn = usePublic((s) => s.status?.phase === 'on');
   // Listening on this PC only (the app's session before the host invites): no proxy or tunnel reaches it yet.
   const localOnly = useServerCard((s) => s.card?.network === 'local') && !publicOn;
@@ -1561,13 +1635,24 @@ export function SessionPanel() {
       <div className="session-body">
         {state === 'reconnecting' && (
           <p className="session-hint" role="status" data-testid="session-reconnect-hint">
-            {reconnectHint(state, role)}
+            {reconnectHint(state, role, tries)}
           </p>
         )}
         {inside && hold && <div className="session-warn">{hold}</div>}
         {inside && info?.exposed && !localOnly && <div className="session-warn">{t('session.warn.exposed')}</div>}
         {inside && info && !info.tls && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1' && <div className="session-warn">{t('session.warn.noTls')}</div>}
-        {state === 'off' || state === 'closed' || state === 'connecting' ? (
+        {inside && hostVersion && (
+          <p className="session-hint" data-testid="version-gap">
+            {t('session.version.differs', { mine: appVersion(), host: hostVersion })}
+          </p>
+        )}
+        {(state === 'off' || state === 'closed' || state === 'connecting') && urlIntent().invite && !appInvoke() ? (
+          // Opened with an invite link: joining is what this page was opened for, and nothing else is asked.
+          <section className="session-sec" aria-label={t('session.join.invitedTitle')} data-testid="join-by-link">
+            <h3>{t('session.join.invitedTitle')}</h3>
+            <JoinForm />
+          </section>
+        ) : state === 'off' || state === 'closed' || state === 'connecting' ? (
           <>
             {/* The file first and on its own: it needs no server. Joining one is the other half. */}
             <SessionFiles />
@@ -1593,6 +1678,7 @@ export function SessionPanel() {
           </section>
         ) : (
           <>
+            <FriendLink />
             <InvitePeople />
             <BridgeFingerprint />
             <ShareAssets />

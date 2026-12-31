@@ -1679,3 +1679,21 @@ fn a_kept_session_lets_its_members_back_after_a_restart() {
     let outs = w2.s.hello_checked(c5, &Hello { proto: 1, name: "X".into(), resume, client_key: "key-other".into(), ..Default::default() }, w2.now);
     assert!(bodies(&outs, c5, &w2.s).iter().any(|b| matches!(b, server_msg::Body::Denied(_))));
 }
+
+/// The host ends the session: members and whoever waits hear that it is over, so their viewers do not keep trying to
+/// come back to a server that is gone (seen 2026-12-31). A connection that never said who it is hears nothing.
+#[test]
+fn everyone_hears_that_the_session_ended() {
+    let mut w = World::new(true);
+    let (host, _) = w.host();
+    let (member, _) = w.member(host, "Alice", Role::Viewer, 2);
+    let waiting = w.conn(3);
+    w.s.hello_checked(waiting, &hello("Bob"), w.now);
+    let silent = w.conn(4);
+    let outs = w.s.end();
+    for c in [host, member, waiting] {
+        assert!(bodies(&outs, c, &w.s).iter().any(|b| matches!(b, server_msg::Body::Closed(x) if x.reason == CloseReason::Shutdown as i32)), "{c}");
+        assert_eq!(closed(&outs, c), Some(CloseReason::Shutdown), "{c}");
+    }
+    assert!(bodies(&outs, silent, &w.s).is_empty() && closed(&outs, silent).is_none());
+}

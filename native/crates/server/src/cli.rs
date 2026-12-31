@@ -202,7 +202,7 @@ type Fingerprint = Arc<std::sync::Mutex<Option<String>>>;
 /// The running server's control, once it runs (the card answers who can reach it, and opens it).
 type ControlCell = Arc<std::sync::OnceLock<Arc<heat3d_session::server::Control>>>;
 
-fn server_router(name: String, joins: Vec<String>, fingerprint: Fingerprint, control: ControlCell, stop: Arc<tokio::sync::Notify>) -> axum::Router {
+fn server_router(name: String, joins: Vec<String>, fingerprint: Fingerprint, control: ControlCell, stop: Arc<tokio::sync::Notify>, by_host: Arc<std::sync::atomic::AtomicBool>) -> axum::Router {
     use axum::routing::{get, post};
     let json = || [(axum::http::header::CONTENT_TYPE, "application/json"), (axum::http::header::CACHE_CONTROL, "no-store")];
     let c2 = control.clone();
@@ -245,6 +245,7 @@ fn server_router(name: String, joins: Vec<String>, fingerprint: Fingerprint, con
             "/stop",
             post(move || {
                 let stop = stop.clone();
+                by_host.store(true, std::sync::atomic::Ordering::SeqCst);
                 async move {
                     // After the answer is out: the page is told before the connection goes.
                     tokio::spawn(async move {
@@ -760,9 +761,11 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
     let scheme = if matches!(cfg.tls, TlsMode::Off) { "http" } else { "https" };
     let joins = join_links(scheme, ip, port);
     let stop = hooks.as_ref().map(|h| h.stop.clone()).unwrap_or_else(|| Arc::new(tokio::sync::Notify::new()));
+    // Ended by the host from the panel: nothing is kept for the next start either.
+    let by_host: Arc<std::sync::atomic::AtomicBool> = Arc::default();
     let fingerprint: Fingerprint = Arc::default();
     let control_cell: ControlCell = Arc::default();
-    cfg.host_mount.push((SERVER_ROUTE.into(), server_router(cfg.session.name.clone(), joins.clone(), fingerprint.clone(), control_cell.clone(), stop.clone())));
+    cfg.host_mount.push((SERVER_ROUTE.into(), server_router(cfg.session.name.clone(), joins.clone(), fingerprint.clone(), control_cell.clone(), stop.clone(), by_host.clone())));
     if cfg.web_root.is_none() {
         eprintln!("3dheat: no web build found (run `npm run build`, then pass --web dist); serving the session only");
     }
@@ -852,10 +855,20 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
         server_window(cfg.session.name.clone(), host_url.clone(), joins.first().cloned().unwrap_or_default(), stop.clone());
     }
     let mut ended = None;
+    // The host ended it (or nothing is kept for a next start): everyone in it is told, while the server still runs.
+    let control = running.control();
+    let goodbye = || async {
+        if by_host.load(std::sync::atomic::Ordering::SeqCst) {
+            keeper.forget();
+        }
+        if keeper.over() {
+            control.say_ended().await;
+        }
+    };
     let code = tokio::select! {
         r = running.wait() => match r { Err(e) => { eprintln!("3dheat: {e}"); ended = Some(format!("the session server stopped: {e}")); 1 } Ok(()) => 0 },
-        _ = tokio::signal::ctrl_c() => { println!("stopping"); 0 }
-        _ = stop.notified() => { println!("stopped from the host's panel"); 0 }
+        _ = async { let _ = tokio::signal::ctrl_c().await; goodbye().await } => { println!("stopping"); 0 }
+        _ = async { stop.notified().await; goodbye().await } => { println!("stopped from the host's panel"); 0 }
     };
     // Nothing stays public after the server: the proxy or tunnel ends with it.
     public.shut().await;
