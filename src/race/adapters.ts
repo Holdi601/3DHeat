@@ -177,7 +177,7 @@ function fromHeat3dSession(doc: Record<string, unknown>, source: string): LapTra
     for (const piece of pieces) {
       const cut: Record<string, Float32Array> = {};
       for (const [name, values] of Object.entries(channels)) cut[name] = values.slice(piece.from, piece.to + 1);
-      const lap = { complete: piece.complete, seconds: time[piece.to] - time[piece.from] };
+      const lap = { complete: piece.complete, seconds: piece.complete && line ? crossedAt(channels, line, piece.to) - crossedAt(channels, line, piece.from) : time[piece.to] - time[piece.from] };
       laps.push(fromHeat3dLap({ ...shared, car, lap, meta: other.meta, channels: cut }, `${source} ${String(car.name ?? '')}`));
     }
   }
@@ -254,6 +254,17 @@ export function cutAtLine(
     if (complete || metres(from, to) >= minimum) pieces.push({ from, to, complete });
   }
   return pieces;
+}
+
+/** When a car crossed the line at the pass whose closest sample is `i`: between that one and its neighbour, not at a sample. */
+function crossedAt({ time, x, z }: Record<string, Float32Array>, line: StartLine, i: number): number {
+  const past = (k: number) => (x[k] - line.x) * line.dx + (z[k] - line.z) * line.dz;
+  const here = past(i);
+  const k = here > 0 ? i - 1 : i + 1;
+  if (!here || k < 0 || k >= time.length) return time[i];
+  const there = past(k);
+  // The line does not lie between the two (a bend, a stop on it): the sample itself.
+  return here * there < 0 ? time[i] + ((time[k] - time[i]) * here) / (here - there) : time[i];
 }
 
 /** FH Companion's field names, to the canonical ones. `LatG`/`LongG` are m/s². */

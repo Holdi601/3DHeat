@@ -88,7 +88,8 @@ describe('heat3d-session files', () => {
     expect(theirs.filter((l) => l.complete)).toHaveLength(2);
     expect(theirs.filter((l) => !l.complete).length).toBeGreaterThanOrEqual(1);
     const whole = theirs.find((l) => l.complete)!;
-    expect(whole.seconds).toBeCloseTo((2 * Math.PI * 100) / 30, 0);
+    // From where it crossed the line between two samples: in steps of a tenth, close laps changed places.
+    for (const l of theirs.filter((l) => l.complete)) expect(l.seconds).toBeCloseTo((2 * Math.PI * 100) / 30, 2);
     expect(whole.track).toBe('monza');
   });
 
