@@ -27,7 +27,9 @@ Without such a tool, or in a plain browser, there is no button. A lap that was n
 1. Open the **Race analysis** tab.
 2. Press **Load lap files…** and pick your lap **and** the simulation's file, together or one after the other.
 3. The simulated lap is in the list as a lap of its own, driven by "Simulation". It drives along as a ghost, and the charts compare its speed with yours. From a whole session, the lap it was made for is picked by itself.
-4. Press **Analyse** and read **Best possible lap (simulated)** from the top. Every line is one corner and one thing to change. Click it: the cars line up before the corner and drive through it.
+4. Press **Analyse** and read **Best possible lap (simulated)** from the top. Every line is one corner. The three with the most time come first, **Show all corners** opens the rest. Click a line: the cars line up before the corner and drive through it.
+
+Load several laps of the same car, not only one: where another lap was faster through the corner, the line says what was different there, for example *Lap 4 was 0.45 s faster here, with the brakes on 8 m later, 5 km/h more at the slowest point and full throttle 20 m earlier.*
 
 ## What it tells you
 
@@ -36,7 +38,8 @@ Without such a tool, or in a plain browser, there is no button. A lap that was n
 | the big number | the time between your lap and the best lap |
 | **driving** | what you would gain on your own line by using more of the car's grip |
 | **line** | what a better line adds |
-| the sentence | the next step: one change in one corner, and what it gives. It is much smaller than the whole gap, so that you can really drive it on the next lap. "already worked in corner 6" means you did the same there |
+| **Measured** | another loaded lap of the same car was faster here: by how much, and what it did differently with the brakes, the slowest point, the throttle and the speed on the way out. Both laps were really driven |
+| **Calculated** | the simulation's next step: one change in one corner, and what it gives. It is much smaller than the whole gap, so that you can really drive it on the next lap. "already worked in corner 6" means you did the same there |
 | **How sure** (opened) | which recorded lap came closest to the simulated one in this corner. A corner nobody has driven nearly that fast is marked as not very sure |
 | **On paper** (opened) | what the car's physics would allow beyond that. No recorded driver has shown it, so it is not counted |
 | **The recording does not say …** | what is not known about your lap, such as the setup or the fuel, and how far that can move the best lap. A corner where this matters says so when you open it, and counts as less sure |
@@ -44,6 +47,8 @@ Without such a tool, or in a plain browser, there is no button. A lap that was n
 | **Checked against these laps** | whose laps the simulation was compared with, and how good these drivers are |
 
 A rally stage works the same way: the run from the start to the finish takes the place of the lap.
+
+**Which to follow first?** The measured line. Tried on five circuits (13 corners) with the simulation shown only the slower laps of a driver: the three corners it named held 78 % of the time the held-back fast laps really gained. Where a known lap was faster with more speed at the slowest point, the fast laps had more there too in 9 of 9 corners; for the throttle it was 8 of 10. What the simulation says about the line could not be confirmed that way.
 
 Corners are judged whole: from the first braking for a corner to the first braking for the next one. A corner braked late and left slowly is one result, not a good and a bad one.
 

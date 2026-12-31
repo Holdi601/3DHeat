@@ -1,17 +1,20 @@
 import { useState } from 'react';
 import { certaintySentence, gridIndex, lapName, stepSentence, type Coach, type CoachCorner, type CoachMissing, type CoachSetupChange } from '../../race/coach';
 import { formatLapTime } from '../../race/lap';
+import { judgedLap, quickerSentence, quickerThere } from '../../race/quicker';
 import { rgbCss } from '../../race/geometry';
 import { useRaceStore } from '../../state/raceStore';
 import { Section } from '../controls';
 import { useEngine } from '../EngineContext';
-import { num, t } from '../../i18n';
+import { int, num, t } from '../../i18n';
 import { lineUpAt } from './actions';
 import { FindBestLap, useCanFind } from './FindBestLap';
 import { rich, secs } from './RacePanel';
 
 const DRIVER = rgbCss([0.95, 0.55, 0.25]);
 const LINE = rgbCss([0.35, 0.65, 0.95]);
+/** Corners shown at once: a driver can work on a few, not on all. */
+const FIRST = 3;
 
 function setupName(c: CoachSetupChange): string {
   switch (c.kind) {
@@ -90,13 +93,16 @@ const plainName = (name: string) => (/^#\d+$/.test(name) ? lapName(name) : name)
 /** A setup value, without digits nobody can set. */
 const value = (x: number, unit: string) => `${num(x, Math.abs(x) >= 100 ? 0 : 2)}${unit ? ` ${unit}` : ''}`;
 
-export function CornerRow({ coach, k, rank, top, open, onOpen }: { coach: Coach; k: CoachCorner; rank: number; top: number; open: boolean; onOpen: () => void }) {
+export function CornerRow({ coach, k, rank, top, open, onOpen, quicker, basis }: { coach: Coach; k: CoachCorner; rank: number; top: number; open: boolean; onOpen: () => void; quicker?: string; basis?: boolean }) {
   const gap = k.seconds - k.best;
   return (
     <button className={`finding ${k.next ? 'loss' : 'even'}${open ? ' on' : ''}`} onClick={onOpen} aria-expanded={open} title={t('race.ui.finding.replay')}>
       <span className="rank">{rank}</span>
       <span className="finding-main">
-        <span className="finding-title">{stepSentence(coach, k)}</span>
+        <span className="finding-title">{quicker ?? stepSentence(coach, k)}</span>
+        {quicker && <span className="finding-line">{t('race.ui.coach.basis.measured')}</span>}
+        {quicker && k.next && <span className="finding-line">{t('race.ui.coach.basis.also', { text: stepSentence(coach, k) })}</span>}
+        {basis && !quicker && k.next && <span className="finding-line">{t('race.ui.coach.basis.calculated')}</span>}
         {open && (
           <>
             <ul className="finding-details">
@@ -127,6 +133,7 @@ export function CoachSection() {
   const analysis = useRaceStore((s) => s.analysis);
   const engine = useEngine();
   const [open, setOpen] = useState<number | null>(null);
+  const [all, setAll] = useState(false);
   const canFind = useCanFind();
   const coach = lap?.coach;
   if (!coach || !analysis)
@@ -140,6 +147,11 @@ export function CoachSection() {
   const driver = coach.corners.reduce((s, k) => s + k.driver, 0);
   const line = coach.corners.reduce((s, k) => s + k.line, 0);
   const next = coach.corners.reduce((s, k) => s + (k.next?.gain ?? 0), 0);
+  const mine = judgedLap(analysis.alignment, coach);
+  const quicker = (k: CoachCorner) => {
+    const q = mine && quickerThere(analysis.alignment, mine, k);
+    return q && quickerSentence(q, k.corner, analysis.names.get(q.lap.id) ?? q.lap.label);
+  };
   const missing = coach.missing.filter((m) => missingText(m.kind));
   const others = coach.missing.filter((m) => !missingText(m.kind));
   const show = (k: CoachCorner) => {
@@ -171,11 +183,17 @@ export function CoachSection() {
         <i style={{ flex: Math.max(0, line), background: LINE }} />
       </div>
       <div className="hint">{t('race.ui.coach.next', { seconds: num(next, 2) })}</div>
+      {ranked.length > FIRST && <div className="stat-label">{t('race.ui.coach.three')}</div>}
       <div className="findings">
-        {ranked.map((k, i) => (
-          <CornerRow key={k.corner} coach={coach} k={k} rank={i + 1} top={top} open={open === k.corner} onOpen={() => show(k)} />
+        {ranked.slice(0, all ? undefined : FIRST).map((k, i) => (
+          <CornerRow key={k.corner} coach={coach} k={k} rank={i + 1} top={top} open={open === k.corner} onOpen={() => show(k)} quicker={quicker(k)} basis={!!mine} />
         ))}
       </div>
+      {ranked.length > FIRST && (
+        <button type="button" className="link" onClick={() => setAll(!all)}>
+          {all ? t('race.ui.coach.fewer') : t('race.ui.coach.all', { count: int(ranked.length) })}
+        </button>
+      )}
       {coach.setup && coach.setup.changes.length > 0 && (
         <div className="hint">
           {t('race.ui.coach.setup.try', { seconds: num(coach.setup.gain, 2) })}{' '}

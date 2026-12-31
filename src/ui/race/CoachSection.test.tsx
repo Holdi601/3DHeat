@@ -33,6 +33,17 @@ it('a best lap learned from laps alone says so', () => {
 });
 
 describe('a corner of the simulated best lap', () => {
+  it('puts what a driven lap shows first and keeps measured and calculated apart', () => {
+    const k = corner({ next: { change: { kind: 'brakeLater', metres: 8 }, gain: 0.15 } });
+    const row = (over: { quicker?: string; basis?: boolean }) => renderToStaticMarkup(<CornerRow coach={coach} k={k} rank={1} top={1} open={false} onOpen={() => {}} {...over} />);
+    const measured = row({ quicker: 'Corner 1: lap 4 was 0.45 s faster here.', basis: true });
+    expect(measured.indexOf('lap 4 was')).toBeLessThan(measured.indexOf('Measured:'));
+    expect(measured.indexOf('Measured:')).toBeLessThan(measured.indexOf('Calculated, on top of that: Corner 1: brake'));
+    expect(row({ basis: true })).toContain('Calculated: no other loaded lap of this car was faster here.');
+    // No recorded lap to go by: nothing is said about one.
+    expect(row({})).not.toContain('Calculated');
+  });
+
   it('splits its time into driving and line once opened', () => {
     expect(html(corner({}), false)).not.toContain('Driving a better line');
     expect(html(corner({}))).toContain('Driving the same line closer to the limit: 0.30 s');
