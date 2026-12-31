@@ -159,6 +159,7 @@ function profileText(p, top = 14) {
 async function open() {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   page.setDefaultTimeout(180_000);
+  page.on('console', (m) => ['warning', 'error'].includes(m.type()) && !/ERR_NAME_NOT_RESOLVED|404/.test(m.text()) && log(`  the page says: ${m.text().slice(0, 300)}`));
   page.on('pageerror', (e) => fail(`page error: ${e.message.slice(0, 300)}`));
   await page.addInitScript(() => localStorage.setItem('heat3d.crash.settings', JSON.stringify({ send: false, told: true })));
   await page.goto(`http://127.0.0.1:${PORT}/?backend=${BACKEND}`, { waitUntil: 'domcontentloaded' });
@@ -222,12 +223,27 @@ async function open() {
     }, null, { timeout: 600_000 });
     return (Date.now() - t0) / 1000;
   };
-  return { page, frames, tab, give, profiled };
+  /** The units placed by the graphics card, the view turning meanwhile; seconds. Says how things stand when they never are. */
+  const placed = async () => {
+    const r = await page.evaluate(async () => {
+      const e = globalThis.__3dheat_engine, t0 = performance.now();
+      while (!e.gpuTracksInfo() && performance.now() - t0 < 240_000) {
+        e.camera.setOrientationDegrees(e.camera.yawDegrees + 0.4, e.camera.pitchDegrees);
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      const s = globalThis.__3dheat.useStore.getState(), d = s.dataset;
+      const how = { units: d?.personLabels.length, rows: d?.count, matches: d?.sessionLabels.length, mode: s.mode, session: s.team.session, figures: s.team.figures, raw: s.team.showRawSamples, room: e.renderer?.gpuTracksMaxBytes, load: s.load };
+      return { secs: (performance.now() - t0) / 1000, info: e.gpuTracksInfo(), how };
+    });
+    log(`  units placed by the graphics card after ${r.secs.toFixed(0)} s: ${JSON.stringify(r.info ?? r.how)}`);
+    if (!r.info) throw new Error('the graphics card never placed the units');
+  };
+  return { page, frames, tab, give, profiled, placed };
 }
 
 const parts = {
   async crowd() {
-    const { page, frames, tab, give } = await open();
+    const { page, frames, tab, give, placed } = await open();
     let files;
     if (arg('data', '')) {
       files = readdirSync(arg('data')).filter((f) => /\.json(\.gz)?$/i.test(f) && f !== 'operations.json').map((f) => path.join(arg('data'), f));
@@ -245,18 +261,21 @@ const parts = {
         return `crowd: ${d.personLabels.length} units, ${d.count} rows, ${d.sessionLabels.length} matches, loaded in ${secs.toFixed(0)} s, ${globalThis.__3dheat_engine.live.backend}`;
       }, secs),
     );
+    const matches = await page.evaluate(() => globalThis.__3dheat.useStore.getState().dataset.sessionLabels);
+    if (matches.length < files.length) log(`  ${files.length} files gave ${matches.length} matches: ${matches.join(' | ').slice(0, 900)}; ${await page.evaluate(() => JSON.stringify(globalThis.__3dheat.useStore.getState().load).slice(0, 500))}`);
     await tab('heat');
     await frames('crowd, just loaded', 8, false);
     await frames('crowd, Heatmap', 6);
     await tab('match');
     await frames('crowd, Match tab opened', 8, false);
+    await placed();
+    await frames('crowd, Match tab, units just placed', 6, false);
     await page.evaluate(() => {
       const s = globalThis.__3dheat.useStore.getState(), r = s.dataset.timeRange;
       s.seek(r[0] + (r[1] - r[0]) * 0.3);
     });
     await frames('crowd, Match tab after a jump', 6, false);
     await frames('crowd, Match tab paused', 6);
-    log(`  placed by the graphics card: ${JSON.stringify(await page.evaluate(() => globalThis.__3dheat_engine.gpuTracksInfo()))}`);
     await page.evaluate(() => globalThis.__3dheat.useStore.getState().setPlaying(true));
     await frames('crowd, Match tab playing', 8);
     await page.screenshot({ path: path.join(OUT, `crowd-${BACKEND}.png`) });
@@ -332,7 +351,7 @@ const parts = {
   },
 
   async hits() {
-    const { page, give } = await open();
+    const { page, give, placed } = await open();
     const file = path.join(OUT, 'fight.csv');
     writeFileSync(file, fight());
     await give([file]);
@@ -345,7 +364,7 @@ const parts = {
       s.patchTeam({ trailSeconds: 0, effects: 'all', hitMarks: false, fires: false });
       s.seek(s.dataset.timeRange[0] + at - 0.5);
     }, HIT_AT);
-    await page.waitForFunction(() => !!globalThis.__3dheat_engine.gpuTracksInfo(), null, { timeout: 60_000 });
+    await placed();
     await page.evaluate(() => {
       const e = globalThis.__3dheat_engine;
       e.camera.setOrientationDegrees(0, -89);

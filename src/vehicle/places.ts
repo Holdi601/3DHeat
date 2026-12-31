@@ -84,7 +84,14 @@ export function findPlaces(d: Dataset, hits: VehicleHit[]): HitPlaces {
   return drain(findPlacesSteps(d, hits));
 }
 
-/** `findPlaces` in steps: it yields every 256 hits, and once the names are indexed. */
+/** Tracks looked at (each a search through its rows, or a name's track taken in) between two yields: well under a millisecond. */
+export const LOOKS_STEP = 512;
+
+/**
+ * `findPlaces` in steps, counted by the tracks looked at and not by the hits: a name can be thousands of units'
+ * ("Rifleman" in a load of Arma missions), and 256 hits of such names were one step of 400 milliseconds. Of a name's
+ * tracks only those of the hit's own match are looked at, and of these only those there at the time.
+ */
 export function* findPlacesSteps(d: Dataset, hits: VehicleHit[]): Generator<void, HitPlaces, void> {
   const n = hits.reduce((m, h) => Math.max(m, h.id + 1), 0);
   const xyz = new Float32Array(n * 6).fill(NaN);
@@ -96,34 +103,58 @@ export function* findPlacesSteps(d: Dataset, hits: VehicleHit[]): Generator<void
   const kind = awayOf ? rowReader(ev!) : null;
   const away = (r: number) => kind !== null && awayOf![kind(r)];
   // Tracks by every name they go by: the player, the unit's name, the label, the label without its id.
-  let names: Map<string, number[]> | null = null;
-  const byName = (name: string): number[] => {
-    if (!name) return [];
-    if (!names) {
-      names = new Map();
-      const add = (k: string, p: number) => {
-        if (!k) return;
-        let l = names!.get(k);
-        if (!l) names!.set(k, (l = []));
-        if (!l.includes(p)) l.push(p);
-      };
-      const index = unitsOf(d);
-      for (const u of index.units) for (const p of u.persons) {
-        add(u.key, p);
-        add(u.name, p);
-      }
-      for (let p = 0; p < d.personLabels.length; p++) {
-        add(d.personLabels[p], p);
-        add(trackName(d, p, -1), p);
+  // By match: each track in the one all its rows are of, or under -1 (a player of several matches is one track).
+  let names: Map<string, Map<number, number[]>> | null = null;
+  function* indexNames(): Generator<void, void, void> {
+    const all = new Map<string, Map<number, number[]>>();
+    const index = unitsOf(d);
+    const matchOf = new Int32Array(d.personLabels.length).fill(-2);
+    if (d.sessionId && d.personId) {
+      for (let r = 0; r < d.count; r++) {
+        if ((r & 0xffff) === 0xffff) yield;
+        const q = d.personId[r];
+        const m = d.sessionId[r];
+        if (matchOf[q] !== m) matchOf[q] = matchOf[q] === -2 ? m : -1;
       }
     }
-    return names.get(name) ?? [];
+    let p = 0;
+    let s = -1;
+    // Each track taken once, so one that goes by a name twice (its unit's and its own) is the last in the name's list.
+    const add = (k: string) => {
+      if (!k) return;
+      let of = all.get(k);
+      if (!of) all.set(k, (of = new Map()));
+      const l = of.get(s);
+      if (!l) of.set(s, [p]);
+      else if (l[l.length - 1] !== p) l.push(p);
+    };
+    for (; p < d.personLabels.length; p++) {
+      if (p % LOOKS_STEP === LOOKS_STEP - 1) yield;
+      s = Math.max(-1, matchOf[p]);
+      const u = index.units[index.personUnit[p]];
+      if (u) {
+        add(u.key);
+        add(u.name);
+      }
+      add(d.personLabels[p]);
+      add(trackName(d, p, -1));
+    }
+    names = all;
+  }
+  /** The tracks of a name that can be a hit's: its match's, and those of no one match; every one where the hit has none. */
+  const byName = (name: string, session: number): number[][] => {
+    const of = name ? names!.get(name) : undefined;
+    if (!of) return [];
+    if (session < 0) return [...of.values()];
+    return [of.get(session), of.get(-1)].filter((l): l is number[] => !!l);
   };
   // A track's row nearest `t`, within the window and the hit's round; -1 when none.
   const nearest = (person: number, t: number, session: number): number => {
     if (!rows || !time || person < 0 || person + 1 >= rows.start.length) return -1;
     const a = rows.start[person], b = rows.start[person + 1];
     if (b <= a) return -1;
+    // Not there at the time: said by its first and last row.
+    if (time[rows.rows[a]] > t + PLACE_WINDOW || time[rows.rows[b - 1]] < t - PLACE_WINDOW) return -1;
     let lo = a, hi = b - 1;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
@@ -154,9 +185,12 @@ export function* findPlacesSteps(d: Dataset, hits: VehicleHit[]): Generator<void
   };
   const k = unitsPerMetre(d);
   let victims = 0, shooters = 0;
-  let step = 0;
+  let looks = 0;
   for (const h of hits) {
-    if (++step % 256 === 0) yield;
+    if (++looks >= LOOKS_STEP) {
+      looks = 0;
+      yield;
+    }
     if (h.id >= n) continue;
     const o = h.id * 6;
     const session = d.sessionId && h.row >= 0 && h.row < d.count ? d.sessionId[h.row] : -1;
@@ -171,12 +205,20 @@ export function* findPlacesSteps(d: Dataset, hits: VehicleHit[]): Generator<void
       const name = who === 'victim' ? h.victim : h.shooter;
       // The row's own track is the row's party's; the other one is never it.
       const ownPerson = own >= 0 && d.personId ? d.personId[own] : -1;
-      const tracks = tied >= 0 && !(h.side !== who && tied === ownPerson) ? [tied] : byName(name).filter((p) => p !== ownPerson || h.side === who);
+      const own1 = tied >= 0 && !(h.side !== who && tied === ownPerson);
+      if (!own1 && name && !names) yield* indexNames();
       // Of a name's several tracks (lives, rounds), the one with a sample nearest the hit.
       let best = -1;
-      for (const p of tracks) {
-        const r = nearest(p, h.time, session);
-        if (r >= 0 && (best < 0 || Math.abs(time![r] - h.time) < Math.abs(time![best] - h.time))) best = r;
+      for (const tracks of own1 ? [[tied]] : byName(name, session)) {
+        for (const p of tracks) {
+          if (!own1 && p === ownPerson && h.side !== who) continue;
+          if (++looks >= LOOKS_STEP) {
+            looks = 0;
+            yield;
+          }
+          const r = nearest(p, h.time, session);
+          if (r >= 0 && (best < 0 || Math.abs(time![r] - h.time) < Math.abs(time![best] - h.time))) best = r;
+        }
       }
       if (best >= 0) put(at, best);
     }

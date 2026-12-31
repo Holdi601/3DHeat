@@ -122,7 +122,7 @@ export function cameraGlyph(f: LookFrame, fovH: number, aspect: number, size: nu
   return out;
 }
 
-const camCache = new WeakMap<Dataset, { persons: Uint8Array; fov: AttributeColumn | null }>();
+const camCache = new WeakMap<Dataset, { persons: Uint8Array; fov: AttributeColumn | null; any: boolean }>();
 
 /** The persons of a dataset that are a recorded camera, and its field-of-view column; worked out once. */
 export function cameraTracks(d: Dataset): { persons: Uint8Array; fov: AttributeColumn | null; any: boolean } {
@@ -130,8 +130,8 @@ export function cameraTracks(d: Dataset): { persons: Uint8Array; fov: AttributeC
     const g = cameraTracksSteps(d);
     while (!g.next().done);
   }
-  const hit = camCache.get(d)!;
-  return { ...hit, any: hit.persons.some((v) => v === 1) };
+  // Asked for several times a frame: whether there is any is kept with it, not looked for among all units each time.
+  return camCache.get(d)!;
 }
 
 /** `cameraTracks` worked out in steps, ahead of the first frame that asks: a large load's million labels took a frame. */
@@ -154,7 +154,7 @@ export function* cameraTracksSteps(d: Dataset): Generator<void, void, void> {
       }
     }
     const fov = d.attrs.find((a) => a.kind === 'number' && /^(fov|cameraFov|camFov|fieldOfView)$/i.test(a.name.trim())) ?? null;
-    camCache.set(d, { persons, fov });
+    camCache.set(d, { persons, fov, any: persons.includes(1) });
   }
 }
 
