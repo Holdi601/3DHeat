@@ -347,6 +347,14 @@ describe('pins', () => {
     expect(out.data[7]).toBe(1 + 9 * 4);
   });
 
+  it('put a unit where it stood, not where its shot struck', () => {
+    const d = synth();
+    const at = rowOf(d, 1, 106);
+    d.px[at] = 500;
+    d.attrs = [{ name: 'event', kind: 'category', data: Uint32Array.from({ length: d.count }, (_, r) => (r === at ? 1 : 0)), min: 0, max: 1, categories: ['position', 'impact'] }] as unknown as Dataset['attrs'];
+    expect(resolveAnchor(d, { kind: 'unit', key: '#1', name: 'bob', t: 105.8 }).point).toEqual({ x: 5, y: 1, z: 0 });
+  });
+
   it('build a thousand pins once, and the same frame again for nothing', () => {
     const notes = Array.from({ length: 1000 }, (_, i) => note(`n${i}`, i % 2 ? rowAnchor(ds, i % ds.count) : { kind: 'unit', key: `#${i % 4}`, name: 'x', t: i % 120 }));
     const layer = new NotePinLayer();

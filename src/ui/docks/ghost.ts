@@ -9,6 +9,7 @@ import type { SliceJob } from '../../data/slices';
 import { deathsSteps, deadAt } from '../../data/deaths';
 import { matchOfRow } from '../../data/matchRows';
 import { personRowsSteps } from '../../data/flight';
+import { positionRows } from '../../data/positionRows';
 import type { RoundInfo } from '../../match/roundInfo';
 import { rowsOf } from '../../state/lineage';
 import type { Dataset } from '../../state/types';
@@ -53,6 +54,8 @@ export function* ghostSteps(d: Dataset, r: Pick<RoundInfo, 'start' | 'end' | 'se
   const time = d.time;
   if (!idx || !time) return [];
   const deaths = yield* deathsSteps(d);
+  // Where their shots struck stands on their rows too, often at the very time of their sample.
+  const { own, ids } = positionRows(d);
   const out: GhostTrack[] = [];
   for (let p = 0; p < idx.start.length - 1; p++) {
     if ((p & 255) === 255) yield;
@@ -71,6 +74,7 @@ export function* ghostSteps(d: Dataset, r: Pick<RoundInfo, 'start' | 'end' | 'se
       const row = idx.rows[k];
       if (time[row] > r.end) break;
       if (r.session >= 0 && d.sessionId && d.sessionId[row] !== r.session) continue;
+      if (own && own[ids!(row)] !== 1) continue;
       if (deadAt(deaths, p, time[row], matchOfRow(d, row))) {
         // The place of the knock-out is still theirs, what follows is not.
         if (t.length) break;

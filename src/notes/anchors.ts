@@ -30,6 +30,7 @@ import { unitsOf } from '../ui/replay/units';
 import { matchesOf } from '../match/matches';
 import type { Volume } from '../volumes/volume';
 import { personRows } from '../data/flight';
+import { positionRows } from '../data/positionRows';
 import { turnBounds } from '../data/frames';
 
 export type Vec3 = { x: number; y: number; z: number };
@@ -224,6 +225,9 @@ const rowPoint = (d: Dataset, r: number): Vec3 => ({ x: d.px[r], y: d.py[r], z: 
 function unitPoint(d: Dataset, persons: number[], t: number | null | undefined): Vec3 | undefined {
   const idx = personRows(d);
   if (!idx) return undefined;
+  // Where its shots struck stands on its rows too.
+  const { own, ids } = positionRows(d);
+  const its = (k: number) => !own || own[ids!(idx.rows[k])] === 1;
   let best = -1;
   let bestDt = Infinity;
   for (const p of persons) {
@@ -241,7 +245,10 @@ function unitPoint(d: Dataset, persons: number[], t: number | null | undefined):
       if (d.time[idx.rows[mid]] < t) lo = mid + 1;
       else hi = mid;
     }
-    for (const k of [lo - 1, lo]) {
+    let before = lo - 1;
+    while (before >= lo0 && !its(before)) before--;
+    while (lo < hi0 && !its(lo)) lo++;
+    for (const k of [before, lo]) {
       if (k < lo0 || k >= hi0) continue;
       const dt = Math.abs(d.time[idx.rows[k]] - t);
       if (dt < bestDt) {

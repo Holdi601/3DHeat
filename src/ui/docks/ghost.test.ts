@@ -85,6 +85,19 @@ describe('where its players were', () => {
     expect(ghostAt(b, 31, out)).toBe(false);
   });
 
+  it('is where they stood, not where their shot struck', () => {
+    // At 25 s the first one's bullet strikes 500 away: its row is theirs, at the very time of their sample, and first.
+    const d = data();
+    const at = Array.from(d.time!).findIndex((t, r) => t === 25 && d.personId![r] === 0);
+    const put = (a: ArrayLike<number>, v: number) => [...Array.from(a).slice(0, at), v, ...Array.from(a).slice(at)];
+    const own = { time: Float32Array.from(put(d.time!, 25)), personId: Uint32Array.from(put(d.personId!, 0)), sessionId: Uint32Array.from(put(d.sessionId!, 1)), px: Float32Array.from(put(d.px, 525)), py: new Float32Array(d.count + 1), pz: Float32Array.from(put(d.pz, 0)) };
+    const event = { name: 'event', kind: 'category', categories: ['position', 'impact'], data: Uint32Array.from({ length: d.count + 1 }, (_, r) => (r === at ? 1 : 0)) };
+    const [a] = run(ghostSteps({ ...d, ...own, count: d.count + 1, attrs: [event] } as unknown as Dataset, { start: 20, end: 30, session: 1 }));
+    const out = { x: 0, y: 0, z: 0 };
+    expect(ghostAt(a, 25, out)).toBe(true);
+    expect(out.x).toBe(25);
+  });
+
   it('is nowhere in a long gap', () => {
     const g: GhostTrack = { person: 0, time: Float64Array.of(0, 1, 9), at: Float32Array.of(0, 0, 0, 1, 0, 0, 9, 0, 0) };
     const out = { x: 0, y: 0, z: 0 };
