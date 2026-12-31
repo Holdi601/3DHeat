@@ -154,7 +154,7 @@ describe.runIf(RUN)('what a wide load holds', () => {
     add('overlay: together', whole(togetherSteps(o)));
     add('overlay: rounds', whole(roundPlanSteps(o)));
     add('overlay: fights', whole(findEngagements(o)));
-    add('overlay: shots and bursts', whole(eventsSteps(o, 1, null, () => null)));
+    add('overlay: shots and bursts', whole(eventsSteps(o, 1, () => null)));
     add('overlay: filter counts', o.attrs.map((a) => (a.categories ? categoryRowCounts(a) : null)));
     add('overlay: tracks', until(() => gpuTrackStoreSliced(o, { maxKeys: 2 ** 28 })));
     out.push(`all: ${row(held() - start)}, of it whole arrays made for readers ${row(expandedBytes())} (${expandStats.made} made, longest ${expandStats.longest} ${expandStats.longestMs.toFixed(1)} ms)`);

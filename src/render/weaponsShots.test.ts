@@ -3,7 +3,7 @@ import { VertexBuffer } from '../race/geometry';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { CUBE_STRIDE } from '../data/tracks';
 import { MotionModel } from '../figures/motion';
-import { gunClassOf, shotPoint, WeaponLayer } from './weapons';
+import { eventsSteps, gunClassOf, shotPoint, WeaponLayer } from './weapons';
 
 /**
  * A ship's main-gun salvo (World of Warships, 2026-12: shells drawn as short streaks going nearly straight up read
@@ -162,4 +162,37 @@ describe('a salvo', () => {
     expect(xs).toBeGreaterThan(4000);
     expect(xs).toBeLessThan(5000);
   });
+});
+
+// Worked out once for a whole load, while the motion model is of the match played only: the rows say who was there.
+it('credits a hit to the one of two players of a name who was there', () => {
+  const rows = [
+    { t: 0, p: 0, ev: 'position', other: '' },
+    { t: 5, p: 0, ev: 'position', other: '' },
+    { t: 0, p: 2, ev: 'position', other: '' },
+    { t: 10, p: 1, ev: 'position', other: '' },
+    { t: 3, p: 2, ev: 'hit', other: 'Kato' },
+    { t: 15, p: 2, ev: 'hit', other: 'Kato' },
+    { t: 20, p: 1, ev: 'position', other: '' },
+  ].sort((a, b) => a.t - b.t);
+  const cat = (name: string, values: string[]): AttributeColumn => {
+    const labels = [...new Set(values)];
+    return { name, kind: 'category', data: Uint32Array.from(values.map((v) => labels.indexOf(v))), min: 0, max: labels.length - 1, categories: labels };
+  };
+  const d = {
+    ...ship('main'),
+    id: 'kato',
+    count: rows.length,
+    time: Float32Array.from(rows, (r) => r.t),
+    personId: Uint32Array.from(rows, (r) => r.p),
+    personLabels: ['Kato', 'Kato #2', 'Mori'],
+    attrs: [cat('event', rows.map((r) => r.ev)), cat('other', rows.map((r) => r.other))],
+  } as unknown as Dataset;
+  const g = eventsSteps(d, 1, () => null);
+  let r = g.next();
+  while (!r.done) r = g.next();
+  expect(r.value.struck.map((h) => [h.t, h.victim, h.attacker])).toEqual([
+    [3, 2, 0],
+    [15, 2, 1],
+  ]);
 });

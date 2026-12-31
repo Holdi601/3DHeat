@@ -322,7 +322,7 @@ const noEvents = (): Events => ({ shots: [], bursts: [], clouds: [], struck: [],
  * of time (`data/slices.ts`); none meanwhile. Worked out whole in the first
  * frame that drew them, a battle's took a tenth of a second.
  */
-function eventsOf(d: Dataset, units: number, motion: MotionModel | null, kindOfRow: (row: number) => string | null): Events {
+function eventsOf(d: Dataset, units: number, kindOfRow: (row: number) => string | null): Events {
   const hit = cache.get(d);
   if (hit) return hit;
   if (sliceLeft() <= 0) {
@@ -330,7 +330,7 @@ function eventsOf(d: Dataset, units: number, motion: MotionModel | null, kindOfR
     return noEvents();
   }
   let g = jobs.get(d);
-  if (!g) jobs.set(d, (g = eventsSteps(d, units, motion, kindOfRow)));
+  if (!g) jobs.set(d, (g = eventsSteps(d, units, kindOfRow)));
   const r = runSlice(g);
   if (!r) {
     markSlicePending();
@@ -341,7 +341,7 @@ function eventsOf(d: Dataset, units: number, motion: MotionModel | null, kindOfR
   return r.value;
 }
 
-export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | null, kindOfRow: (row: number) => string | null, sink: EventSink | null = null): SliceJob<Events> {
+export function* eventsSteps(d: Dataset, units: number, kindOfRow: (row: number) => string | null, sink: EventSink | null = null): SliceJob<Events> {
   const e = noEvents();
   const time = d.time;
   const ev = category(d, /^events?$/i);
@@ -469,14 +469,12 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
       const own = list.filter((p) => firstRow[p] >= 0 && matches(firstRow[p]) === matches(at));
       if (own.length) list = own;
     }
-    if (list.length === 1 || !motion) return list[0];
+    if (list.length === 1) return list[0];
     let best = list[0];
     let bestGap = Infinity;
     for (const p of list) {
-      const a = motion.start[p];
-      const b = motion.start[p + 1];
-      if (a >= b) continue;
-      const gap = Math.max(0, motion.times[a] - t, t - motion.times[b - 1]);
+      if (firstRow[p] < 0) continue;
+      const gap = Math.max(0, time[firstRow[p]] - t, t - time[lastRow[p]]);
       if (gap < bestGap) {
         bestGap = gap;
         best = p;
@@ -640,7 +638,7 @@ export class WeaponLayer {
 
   private buildAll(d: Dataset, view: WeaponView, live: LiveBoxes, out: VertexBuffer): number {
     const units = unitsPerMetreOf(d);
-    const e = eventsOf(d, units, view.motion, view.kindOfRow);
+    const e = eventsOf(d, units, view.kindOfRow);
     const t = view.t;
     const px = view.pixelSize;
     const showShots = view.shots !== false;
