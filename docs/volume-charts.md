@@ -33,6 +33,8 @@ Every row is counted. When the data has more rows than fit the memory for charts
 
 A [volume](volumes.md) can carry **charts**: signs that stand in the world beside it, each a chart of the rows inside that volume. They follow the filters, the time window and playback, so a sign over a bridge reads "kills by team at the bridge, so far" while the match plays.
 
+The area's **Charts** part lists every sign that stands with the area: its own charts, and a chart of everything that was put down on its ground. The count on the area's chart button in the world is the same list.
+
 ```
             +-----------------+  +-----------------+
             | Rows by team    |  | Rows over time  |

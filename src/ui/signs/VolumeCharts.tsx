@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { ChartView } from '../../charts/ChartView';
 import { t } from '../../i18n';
 import { signClient } from '../../volumes/signs/client';
-import { useSignStore } from '../../volumes/signs/store';
+import { signsOfArea, useSignStore } from '../../volumes/signs/store';
 import type { Volume } from '../../volumes/volume';
 import { Check } from '../controls';
 import { addChartTo } from './addChart';
@@ -30,7 +30,7 @@ function useResults(ids: string[]): number {
 }
 
 export function VolumeCharts({ volume }: { volume: Volume }) {
-  const signs = useSignStore((s) => s.signs).filter((s) => s.volumeId === volume.id);
+  const signs = signsOfArea(useSignStore((s) => s.signs), volume);
   const hidden = useSignStore((s) => s.hidden);
   useResults(signs.map((s) => s.id));
   return (

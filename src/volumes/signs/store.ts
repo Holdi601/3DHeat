@@ -16,6 +16,7 @@ import { Glides } from '../glide';
 import { datasetKey, mirroredKey, readKept, useVolumeStore } from '../store';
 import { turnedSigns } from '../../data/keptPlaces';
 import { ALL, makeSign, parseSign, type Sign } from './sign';
+import { volumeBounds, type Volume } from '../volume';
 import type { ChartSpec } from '../../charts/types';
 
 export const SIGNS_DOC = 'signs';
@@ -218,4 +219,14 @@ export function onLocalSignBatch(cb: (b: DocBatch) => void): () => void {
 export function liveSigns(signs: readonly Sign[], volumes: readonly { id: string; visible: boolean }[]): Sign[] {
   const shown = new Set(volumes.filter((v) => v.visible).map((v) => v.id));
   return signs.filter((s) => (s.volumeId === ALL ? !s.bar : shown.has(s.volumeId)));
+}
+
+/**
+ * The signs an area carries, for its page and its plate alike (DESIGN.md RA-17): the charts of the area, and a chart
+ * of everything put down standing on its ground (seen beside the area, so listed with it).
+ */
+export function signsOfArea(signs: readonly Sign[], v: Volume): Sign[] {
+  const b = volumeBounds(v);
+  const on = (s: Sign) => !!s.at && s.at[0] >= b.min[0] && s.at[0] <= b.max[0] && s.at[2] >= b.min[2] && s.at[2] <= b.max[2];
+  return signs.filter((s) => s.volumeId === v.id || (s.volumeId === ALL && !s.bar && on(s)));
 }

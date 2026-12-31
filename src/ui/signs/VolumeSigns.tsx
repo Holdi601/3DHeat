@@ -28,7 +28,7 @@ import { shownVolumes, useVolumeStore, volumeGlides } from '../../volumes/store'
 import { volumeBounds, type Vec3, type Volume } from '../../volumes/volume';
 import { noteSignMs, signClient, signTiming } from '../../volumes/signs/client';
 import { ALL, placeVolume, signAnchor, volumeWidth, SIGN_H, SIGN_HEAD, SIGN_W, type Sign } from '../../volumes/signs/sign';
-import { liveSigns, shownSign, signGlides, useSignStore } from '../../volumes/signs/store';
+import { liveSigns, shownSign, signGlides, signsOfArea, useSignStore } from '../../volumes/signs/store';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFromScreen, labelsWanted } from '../../session/videoLabels';
 import { Icon } from '../shell/Icon';
@@ -407,7 +407,7 @@ export function VolumeSigns() {
         ))}
       </svg>
       {shown.map((v) => {
-        const n = signs.filter((s) => s.volumeId === v.id).length;
+        const n = signsOfArea(signs, v).length;
         const open = editor?.volumeId === v.id;
         return (
           <button
