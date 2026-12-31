@@ -188,6 +188,83 @@ describe('dashboard measures', () => {
   });
 });
 
+describe('totals and rates that do not simply add up', () => {
+  // Matches of 1, 3 and 6 parts of the time.
+  const L: Dataset = (() => {
+    const ds = data();
+    const [t0, t1] = [ds.sessionStart![0], ds.sessionEnd![2]];
+    const at = [0, 0.1, 0.4, 1].map((k) => t0 + (t1 - t0) * k);
+    ds.sessionStart = Float32Array.from(at.slice(0, 3));
+    ds.sessionEnd = Float32Array.from(at.slice(1));
+    ds.sessionId = Uint32Array.from(ds.time!, (t) => (t < at[1] ? 0 : t < at[2] ? 1 : 2));
+    return ds;
+  })();
+  const minutes = Array.from(L.sessionStart!, (a, m) => (L.sessionEnd![m] - a) / 60);
+  const rows = (keep: (i: number) => boolean) => brute(L, keep).n;
+  const inMatch = (m: number) => rows((i) => L.sessionId![i] === m);
+  const r = rig({}, L);
+  const noSpark = { compare: 'none' as const, spark: false };
+
+  it('a distinct count in a total counts each once, not once a row of the table', () => {
+    const all = brute(L, () => true).persons;
+    const t = run(r, tile(r, 'table', { axis: ['c:weapon'], values: [{ agg: 'distinct', field: 'person' }] })).data;
+    if (t.kind !== 'table') throw new Error(t.kind);
+    expect(t.totals[0]).toBe(all);
+    const p = run(r, tile(r, 'pivot', { axis: ['team'], legend: 'c:weapon', values: [{ agg: 'distinct', field: 'person' }] })).data;
+    if (p.kind !== 'pivot') throw new Error(p.kind);
+    p.rows.forEach((x, k) => expect(p.rowTotals[0][k]).toBe(brute(L, (i) => L.teamId![i] === x.cell).persons));
+    const weapon = L.attrs.find((a) => a.name === 'weapon')!.data;
+    p.cols.forEach((c, k) => expect(p.colTotals[0][k]).toBe(brute(L, (i) => weapon[i] === c.index).persons));
+  });
+
+  it('a share of all in a pivot: the rows\' totals are their own share', () => {
+    const rd: Rig = { ...r, dash: { ...r.dash, measures: [{ id: 's', name: 'S', agg: 'calc', expr: 'ofAll(count())' }] } };
+    const p = run(rd, tile(rd, 'pivot', { axis: ['team'], legend: 'c:weapon', values: [{ m: 's' }] })).data;
+    if (p.kind !== 'pivot') throw new Error(p.kind);
+    p.rows.forEach((x, k) => expect(p.rowTotals[0][k]).toBeCloseTo(rows((i) => L.teamId![i] === x.cell) / L.count, 6));
+  });
+
+  it('a condition over a saved measure holds inside it', () => {
+    const rd: Rig = { ...r, dash: { ...r.dash, measures: [
+      { id: 'k', name: 'Kills', agg: 'count', where: 'event == "kill"' },
+      { id: 'n', name: 'Rows', agg: 'count' },
+      { id: 'q', name: 'Rate', agg: 'rate', where: 'event == "kill"' },
+      { id: 'c', name: 'C', agg: 'calc', expr: '`Kills` where speed > 5' },
+      { id: 'c2', name: 'C2', agg: 'calc', expr: '`Rows` where speed > 5' },
+      { id: 'c3', name: 'C3', agg: 'calc', expr: '`Rate` where speed > 5' },
+    ] } };
+    const v = (m: string) => kpi(run(rd, tile(rd, 'kpi', { values: [{ m }], opts: noSpark })).data).value;
+    const speed = L.attrs.find((a) => a.name === 'speed')!.data;
+    const [k, n] = [rows((i) => i % 50 === 0 && speed[i] > 5), rows((i) => speed[i] > 5)];
+    expect(v('c')).toBe(k);
+    expect(v('c2')).toBe(n);
+    expect(v('c3')).toBeCloseTo(k / n, 6);
+  });
+
+  it('a minute is one of the time shown: of matches of different lengths, of the match picked, of the stretch of time', () => {
+    const v = (extra: Partial<Tile>) => kpi(run(r, tile(r, 'kpi', { values: [{ agg: 'perMin' }], opts: noSpark, ...extra })).data).value;
+    const all = minutes.reduce((a, b) => a + b, 0);
+    expect(v({})).toBeCloseTo(L.count / all, 3);
+    expect(v({ filters: [{ id: 'f', field: 'session', op: 'in', values: ['m2'] }] })).toBeCloseTo(inMatch(1) / minutes[1], 3);
+    expect(v({ filters: [{ id: 'f', field: 'session', op: 'out', values: ['m2'] }] })).toBeCloseTo((inMatch(0) + inMatch(2)) / (minutes[0] + minutes[2]), 3);
+    // The first half minute of each match, one of them shorter or not.
+    const half = rows((i) => L.time![i] - L.sessionStart![L.sessionId![i]] <= 30);
+    expect(v({ filters: [{ id: 'f', field: 'mtime', op: 'range', lo: 0, hi: 30 }] })).toBeCloseTo(half / minutes.reduce((s, m) => s + Math.min(0.5, m), 0), 2);
+  });
+
+  it('by match and along the time each mark is a minute of its own', () => {
+    const t = run(r, tile(r, 'table', { axis: ['session'], values: [{ agg: 'perMin' }] })).data;
+    if (t.kind !== 'table') throw new Error(t.kind);
+    for (const x of t.rows) expect(x.values[0]).toBeCloseTo(inMatch(x.cell) / minutes[x.cell], 3);
+    expect(t.totals[0]).toBeCloseTo(L.count / minutes.reduce((a, b) => a + b, 0), 3);
+    const l = run(r, tile(r, 'line', { values: [{ agg: 'perMin' }], opts: { bins: 10, clock: 'real' } })).data;
+    if (l.kind !== 'chart') throw new Error(l.kind);
+    const span = (L.timeRange[1] - L.timeRange[0]) / 60 / 10;
+    const n = L.time!.filter((t) => t >= L.timeRange[0] + span * 60 * 4 && t < L.timeRange[0] + span * 60 * 5).length;
+    expect(l.chart.values[0][4]).toBeCloseTo(n / span, 0);
+  });
+});
+
 describe('calculated columns', () => {
   it('may be worked out from the time into the match and from each other, whatever their order', () => {
     const b = makeDashboard('Test').dashboard;

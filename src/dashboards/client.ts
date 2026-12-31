@@ -410,7 +410,7 @@ export class DashClient {
 
   /** A registered source's view, through its `viewMask`: the mask's column key (its array kept for the run), or null for every row. */
   private sourceLink(dash: Dashboard, src: DashSource, ds: Dataset): LinkInputs {
-    const none: LinkInputs = { view: null, volume: null, minutes: 0, mask: null };
+    const none: LinkInputs = { view: null, volume: null, mask: null };
     if (!src.viewMask || (!dash.link.followView && !dash.link.volume)) return none;
     const vs = useVolumeStore.getState();
     const volume = dash.link.volume && vs.selected ? (vs.volumes.find((v) => v.id === vs.selected) ?? null) : null;
@@ -441,7 +441,7 @@ export class DashClient {
   private linkFor(dash: Dashboard, ds: Dataset): LinkInputs {
     if ((dash.source ?? VIEW_SOURCE) !== VIEW_SOURCE) {
       const src = registeredSource(dash.source);
-      return src ? this.sourceLink(dash, src, ds) : { view: null, volume: null, minutes: 0 };
+      return src ? this.sourceLink(dash, src, ds) : { view: null, volume: null };
     }
     const s = useStore.getState();
     const owned = new Set(this.owned.map((f) => JSON.stringify(f)));
@@ -452,7 +452,7 @@ export class DashClient {
     const vs = useVolumeStore.getState();
     const volume = vs.selected ? (vs.volumes.find((v) => v.id === vs.selected) ?? null) : null;
     const viewIsAll = sc.timeLo === -Infinity && sc.timeHi === Infinity && sc.lifetimeNow === null && !sc.filters.length && !sc.groupShown && sc.session < 0;
-    return { view: dash.link.followView && !viewIsAll ? scope : null, volume, minutes: dash.link.followView ? scope.minutes : 0 };
+    return { view: dash.link.followView && !viewIsAll ? scope : null, volume };
   }
 
   private watchFrames(): void {

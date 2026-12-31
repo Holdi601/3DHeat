@@ -534,12 +534,39 @@ export interface Merged {
   rows: number;
   /** Per acc: counts per cell, [sum, n] per cell, min / max per cell, bins per cell, distinct count per cell. */
   accs: Float64Array[];
+  /** Several cells as one (`combine`): the numbers they are of, and which cells. */
+  of?: Merged;
+  from?: readonly number[];
+  /** Different values of a `distinct` acc over several cells together, each once. */
+  distinct?: (acc: number, cells: readonly number[]) => number;
+}
+
+/** The different values each `distinct` acc found, looked up by cells: put in order the first time one is asked for. */
+function distinctIn(found: ReadonlyMap<number, ReadonlySet<number>>): NonNullable<Merged['distinct']> {
+  const sorted = new Map<number, Float64Array>();
+  return (acc, cells) => {
+    let l = sorted.get(acc);
+    if (!l) sorted.set(acc, (l = Float64Array.from(found.get(acc) ?? []).sort()));
+    const from = (k: number) => {
+      let [a, b] = [0, l.length];
+      while (a < b) {
+        const m = (a + b) >> 1;
+        if (l[m] < k) a = m + 1;
+        else b = m;
+      }
+      return a;
+    };
+    const seen = new Set<number>();
+    for (const c of cells) for (let i = from(c * TWO32); i < l.length && l[i] < (c + 1) * TWO32; i++) seen.add(l[i] - c * TWO32);
+    return seen.size;
+  };
 }
 
 export function mergePartials(spec: Pick<QuerySpec, 'id' | 'accs'>, parts: readonly Partial[]): Merged {
   const cells = parts[0]?.cells ?? 1;
   const out: Merged = { id: spec.id, cells, rows: 0, accs: [] };
   for (const p of parts) out.rows += p.rows;
+  const found = new Map<number, Set<number>>();
   spec.accs.forEach((a, i) => {
     if (a.k === 'distinct') {
       const set = new Set<number>();
@@ -547,6 +574,7 @@ export function mergePartials(spec: Pick<QuerySpec, 'id' | 'accs'>, parts: reado
       const cnt = new Float64Array(cells);
       for (const k of set) cnt[Math.floor(k / TWO32)]++;
       out.accs.push(cnt);
+      found.set(i, set);
       return;
     }
     const first = parts[0]?.accs[i];
@@ -563,6 +591,7 @@ export function mergePartials(spec: Pick<QuerySpec, 'id' | 'accs'>, parts: reado
     }
     out.accs.push(acc);
   });
+  if (found.size) out.distinct = distinctIn(found);
   return out;
 }
 

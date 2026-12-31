@@ -13,7 +13,9 @@
  */
 
 import type { AggScope } from '../charts/aggregate';
+import { cutShown, minutesOfMarks, minutesShown, playedTime, type Shown, type Stretch, type TimeMark } from '../charts/minutes';
 import type { ValueFormat } from '../charts/types';
+import { K } from '../versus/engine';
 import { ExprError, bindPredicate, findColumn, parse, type Ast, type RNode } from '../versus/expr';
 import type { Volume } from '../volumes/volume';
 import { clampLevel, rateInterval, type CiMethod } from './ci';
@@ -56,13 +58,11 @@ export interface Interaction {
 export interface LinkInputs {
   view: AggScope | null;
   volume: Volume | null;
-  /** Minutes of data time the view shows (rates), else the data's own. */
-  minutes: number;
   /** A registered source's view (`DashSource.viewMask`): the workers' column key of its row mask. */
   mask?: string | null;
 }
 
-export const NO_LINK: LinkInputs = { view: null, volume: null, minutes: 0 };
+export const NO_LINK: LinkInputs = { view: null, volume: null };
 
 // ---------------------------------------------------------------------------
 // Fields and filters
@@ -243,6 +243,8 @@ export interface MeasureCtx {
   /** Per acc index, its sum over every cell (shares). */
   totals: number[];
   minutes: number;
+  /** The minutes some cells stand for, where they are matches or stretches of time; absent: each for all of `minutes`. */
+  minutesOf?: (cells: readonly number[]) => number;
   /** Rows each counted row stands for (a sampled pool's stride): intervals use the rows actually read. */
   weight?: number;
 }
@@ -322,13 +324,16 @@ export function histBins(cells: number): number {
   return Math.max(8, Math.min(256, Math.floor(MAX_HIST / Math.max(1, cells))));
 }
 
-/** A measure as accumulators and the function of them its value is. */
-export function compileMeasure(cat: Catalog, dash: Dashboard, m: MeasureDef, set: AccSet, cells: number, depth = 0): MeasureOut {
+const minutesAt = (r: Merged, c: number, x: MeasureCtx) => (x.minutesOf ? x.minutesOf(r.from ?? [c]) : x.minutes);
+
+/** A measure as accumulators and the function of them its value is; `outer`: a condition its rows must meet beside its own. */
+export function compileMeasure(cat: Catalog, dash: Dashboard, m: MeasureDef, set: AccSet, cells: number, depth = 0, outer: RNode | null = null): MeasureOut {
   const name = measureName(m, cat);
   const fail = (error: string): MeasureOut => ({ name, format: 'dec', additive: false, value: () => NaN, error });
   if (depth > 8) return fail('dash.err.measureLoop');
-  const where = m.where?.trim() ? bindExpr(cat, m.where) : null;
-  if (m.where?.trim() && !where) return fail('dash.err.where');
+  const own = m.where?.trim() ? bindExpr(cat, m.where) : null;
+  if (m.where?.trim() && !own) return fail('dash.err.where');
+  const where = and(outer, own);
   const field = m.field ? cat.byId.get(m.field) : undefined;
   const key = field ? (field.levels ? cat.byId.get(field.levels[0])!.key : field.key) : undefined;
   const isTime = !!field?.time;
@@ -344,12 +349,12 @@ export function compileMeasure(cat: Catalog, dash: Dashboard, m: MeasureDef, set
     }
     case 'perMin': {
       const i = set.add({ k: 'count', where });
-      return { name, format: m.format ?? 'rate', additive: true, value: (r, c, x) => (x.minutes > 0 ? r.accs[i][c] / x.minutes : NaN) };
+      return { name, format: m.format ?? 'rate', additive: true, value: (r, c, x) => { const min = minutesAt(r, c, x); return min > 0 ? r.accs[i][c] / min : NaN; } };
     }
     case 'rate': {
-      if (!where) return fail('dash.err.rateWhere');
+      if (!own) return fail('dash.err.rateWhere');
       const i = set.add({ k: 'count', where });
-      const all = set.add({ k: 'count' });
+      const all = set.add(outer ? { k: 'count', where: outer } : { k: 'count' });
       const out: MeasureOut = { name, format: m.format ?? 'pct', additive: false, value: (r, c) => (r.accs[all][c] > 0 ? r.accs[i][c] / r.accs[all][c] : NaN) };
       if (m.ci) {
         const method = m.ci.method;
@@ -404,15 +409,15 @@ export function compileMeasure(cat: Catalog, dash: Dashboard, m: MeasureDef, set
       const a = dash.measures?.find((x) => x.id === m.num);
       const b = dash.measures?.find((x) => x.id === m.den);
       if (!a || !b) return fail('dash.err.ratio');
-      const fa = compileMeasure(cat, dash, a, set, cells, depth + 1);
-      const fb = compileMeasure(cat, dash, b, set, cells, depth + 1);
+      const fa = compileMeasure(cat, dash, a, set, cells, depth + 1, outer);
+      const fb = compileMeasure(cat, dash, b, set, cells, depth + 1, outer);
       if (fa.error || fb.error) return fail(fa.error ?? fb.error!);
       return { name, format: m.format ?? 'ratio', additive: false, value: (r, c, x) => fa.value(r, c, x) / fb.value(r, c, x) };
     }
     case 'calc': {
       try {
         const src = m.expr ?? '';
-        const fn = calcNode(cat, dash, src, parse(src), set, cells, depth + 1, null);
+        const fn = calcNode(cat, dash, src, parse(src), set, cells, depth + 1, outer);
         return { name, format: m.format ?? 'ratio', additive: false, value: fn };
       } catch (e) {
         return fail(e instanceof ExprError ? `versus.err.${e.key}` : 'dash.err.calc');
@@ -455,7 +460,7 @@ function calcNode(cat: Catalog, dash: Dashboard, src: string, a: Ast, set: AccSe
     case 'id': {
       const m = dash.measures?.find((x) => x.name.toLowerCase() === a.name.toLowerCase());
       if (!m) throw new ExprError('unknownColumn', { name: a.name }, a.s);
-      const out = compileMeasure(cat, dash, where ? { ...m, where: m.where ? `(${m.where})` : undefined } : m, set, cells, depth);
+      const out = compileMeasure(cat, dash, m, set, cells, depth, where);
       if (out.error) throw new ExprError('unknownColumn', { name: a.name }, a.s);
       return out.value;
     }
@@ -563,15 +568,16 @@ function calcNode(cat: Catalog, dash: Dashboard, src: string, a: Ast, set: AccSe
         }
         case 'perminute': {
           const f = rec(args[0]);
-          return (r, c, x) => f(r, c, x) / x.minutes;
+          return (r, c, x) => f(r, c, x) / minutesAt(r, c, x);
         }
         case 'ofall': {
           const f = rec(args[0]);
           return (r, c, x) => {
-            const all = r.cells;
+            // Several cells as one are still a share of every cell.
+            const whole = r.of ?? r;
             let tot = 0;
-            for (let k = 0; k < all; k++) {
-              const v = f(r, k, x);
+            for (let k = 0; k < whole.cells; k++) {
+              const v = f(whole, k, x);
               if (Number.isFinite(v)) tot += v;
             }
             return f(r, c, x) / tot;
@@ -616,7 +622,12 @@ export interface TilePlan {
   /** KPI: the sparkline's measure, over its own accumulators. */
   spark?: MeasureOut;
   error?: string;
+  /** Minutes of the time its filters leave, and of what a KPI is compared with. */
   minutes: number;
+  cmpMinutes: number;
+  /** Where its marks (the sparkline's) are matches or stretches of time: the minutes of some of them. */
+  minutesOf?: (cells: readonly number[]) => number;
+  sparkMinutesOf?: (cells: readonly number[]) => number;
   /** The tile's highlight query is set. */
   highlight: boolean;
 }
@@ -643,9 +654,10 @@ export function planTile(cat: Catalog, dash: Dashboard, page: Page, tile: Tile, 
   const kind = tile.kind;
   if (kind === 'title' || kind === 'text' || kind === 'image') return null;
   const drill = inter.drill[tile.id];
-  const minutes = link.minutes > 0 ? link.minutes : dataMinutes(cat);
-  const plan: TilePlan = { tileId: tile.id, kind, queries: [], dims: [], axisDims: 0, measures: [], minutes, highlight: false };
   const cs = tileClauses(cat, dash, page, tile, inter, link, kind === 'slicer' ? tile.id : undefined);
+  const shown = shownBy(cat, cs.main);
+  const minutes = minutesShown(shown);
+  const plan: TilePlan = { tileId: tile.id, kind, queries: [], dims: [], axisDims: 0, measures: [], minutes, cmpMinutes: minutes, highlight: false };
   const set = new AccSet();
   const bins = tile.opts?.bins ?? 24;
   const fail = (error: string) => ({ ...plan, error });
@@ -732,6 +744,7 @@ export function planTile(cat: Catalog, dash: Dashboard, page: Page, tile: Tile, 
   plan.axisDims = kind === 'density' || kind === 'minimap' || kind === 'table' ? dims.length : hasLegend ? dims.length - 1 : dims.length;
   plan.dims = dims;
   const dimSpecs = dims.map((d) => d.dim);
+  plan.minutesOf = minutesByCell(cat, shown, dimSpecs);
   const cells = cellsOf(dimSpecs);
   if (cells > MAX_CELLS) return fail('dash.err.tooMany');
   // Values: box and bands read one numeric field's distribution.
@@ -765,8 +778,11 @@ export function planTile(cat: Catalog, dash: Dashboard, page: Page, tile: Tile, 
   }
   if (kind === 'kpi') {
     const mode = tile.opts?.compare ?? 'baseline';
-    if (mode === 'baseline') plan.queries.push(q('cmp', cs.baseline));
-    else if (mode === 'set') plan.queries.push(q('cmp', [...cs.noTile, ...clausesOf(cat, tile.opts?.compareFilters)]));
+    const cmp = mode === 'baseline' ? cs.baseline : mode === 'set' ? [...cs.noTile, ...clausesOf(cat, tile.opts?.compareFilters)] : null;
+    if (cmp) {
+      plan.queries.push(q('cmp', cmp));
+      plan.cmpMinutes = minutesShown(shownBy(cat, cmp));
+    }
     if (tile.opts?.spark !== false) {
       const tf = timeField(cat, tile.opts?.clock);
       if (tf) {
@@ -778,6 +794,7 @@ export function planTile(cat: Catalog, dash: Dashboard, page: Page, tile: Tile, 
         if (out && !out.error) {
           plan.queries.push(q('spark', cs.main, [d], sparkSet.accs));
           plan.spark = out;
+          plan.sparkMinutesOf = minutesByCell(cat, shown, [d]);
         }
       }
     }
@@ -785,11 +802,66 @@ export function planTile(cat: Catalog, dash: Dashboard, page: Page, tile: Tile, 
   return plan;
 }
 
-/** Minutes the whole data spans: summed over the matches, else its clock's span. */
-export function dataMinutes(cat: Catalog): number {
-  const [a, b] = cat.timeRange;
-  if (cat.sessionStart && cat.sessionStart.length > 1) return (cat.matchSpan * cat.sessionStart.length) / 60;
-  return Math.max(0, b - a) / 60;
+const playedOf = (cat: Catalog) => playedTime(cat.sessionStart, cat.sessionEnd, cat.timeRange);
+
+/** The match or the stretch of time a cell stands for; null where its dims are neither. */
+function marksOf(dims: readonly DimSpec[]): ((cells: readonly number[]) => TimeMark[]) | null {
+  const isTime = (d: DimSpec) => d.k === 'bin' && (d.key === K.time || d.key === K.matchTime);
+  const isMatch = (d: DimSpec) => d.k === 'cat' && d.key === K.session;
+  if (!dims.some((d) => isTime(d) || isMatch(d))) return null;
+  const by: { d: DimSpec; mult: number; size: number }[] = [];
+  let mult = 1;
+  for (const d of dims) {
+    const size = d.k === 'cat' ? d.size : d.count;
+    if (isTime(d) || isMatch(d)) by.push({ d, mult, size });
+    mult *= size;
+  }
+  const mark = (cell: number): TimeMark => {
+    const out: TimeMark = {};
+    for (const { d, mult: m, size } of by) {
+      const i = Math.floor(cell / m) % size;
+      if (d.k === 'bin') out.time = { lo: d.lo + i * d.step, hi: d.lo + (i + 1) * d.step, match: d.key === K.matchTime };
+      else out.session = i;
+    }
+    return out;
+  };
+  // A total is of a million cells, of a few matches and stretches: each of those once.
+  return (cells) => [...new Set(cells.map((c) => by.reduce((s, x) => s + (Math.floor(c / x.mult) % x.size) * x.mult, 0)))].map(mark);
+}
+
+function minutesByCell(cat: Catalog, shown: Shown, dims: readonly DimSpec[]): TilePlan['minutesOf'] {
+  const marks = marksOf(dims);
+  if (!marks) return undefined;
+  const played = playedOf(cat);
+  return (cells) => minutesOfMarks(played, shown, marks(cells));
+}
+
+/** The time a tile's filters leave of each match: those on the match, the time and the time into it, the view's, a picked mark's. */
+export function shownBy(cat: Catalog, clauses: readonly Clause[]): Shown {
+  const played = playedOf(cat);
+  let shown: Shown = played.map((p) => [p]);
+  const all: Stretch[] = [[-Infinity, Infinity]];
+  const only = (test: (m: number) => boolean) => (shown = cutShown(shown, (m) => (test(m) ? all : [])));
+  for (const c of clauses) {
+    if (c.k === 'in' && c.key === K.session) only((m) => c.values.includes(m) !== !!c.out);
+    else if (c.k === 'range' && c.key === K.time) shown = cutShown(shown, () => [[c.lo, c.hi]]);
+    else if (c.k === 'range' && c.key === K.matchTime) shown = cutShown(shown, (m) => [[played[m][0] + c.lo, played[m][0] + c.hi]]);
+    else if (c.k === 'view') {
+      const s = c.scope;
+      shown = cutShown(shown, () => [s.lifetimeNow !== null ? [s.lifetimeNow - s.defaultLifetime, s.lifetimeNow] : [s.timeLo, s.timeHi]]);
+      if (s.session >= 0 && played.length > 1) only((m) => m === s.session);
+    } else if (c.k === 'tuples') {
+      const marks = marksOf(c.dims)?.(c.cells);
+      if (!marks) continue;
+      shown = cutShown(shown, (m) => {
+        const mine = marks.filter((k) => k.session === undefined || k.session === m);
+        if (mine.some((k) => !k.time)) return all;
+        const from = new Map(mine.map((k) => [k.time!.lo, k.time!]));
+        return [...from.values()].map((t) => (t.match ? [played[m][0] + t.lo, played[m][0] + t.hi] : [t.lo, t.hi]) as Stretch);
+      });
+    }
+  }
+  return shown;
 }
 
 /** Each acc's sum over the cells (for shares). */

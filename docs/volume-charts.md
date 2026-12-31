@@ -78,7 +78,7 @@ The same is in the command palette (Ctrl+K): **Add chart to volume: *name***, on
 |---|---|
 | **Count** | Rows. |
 | **Share** | The group's share of the series' rows (of the bar's in a stacked bar, of every cell's in a matrix). |
-| **Per minute** | Rows per minute of the time shown, summed over the matches it covers. |
+| **Per minute** | Rows per minute of the time shown, summed over the matches it covers. A bar for one match, or a point along the time, is counted over its own minutes. |
 | **Mean / Median / Percentile of a column** | Of a numeric column (**Column**, **Percentile** 1-99). Medians and percentiles are read from 256 fine bins over the column's range, so they are exact to a bin's width. |
 | **Won share** | Of the rows whose side's outcome is known ([outcome columns](data-formats.md#outcome-columns)), the share whose side won. Rows, not rounds: the Volumes statistics' **Win rate** counts each player's round once. |
 | **Kills per death** | Kill events over death events, from the event column. |

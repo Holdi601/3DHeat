@@ -16,6 +16,7 @@
 
 import { PERSON_FILTER_COLUMN } from '../render/filterTables';
 import type { ActiveFilter } from '../render/types';
+import { cutShown, minutesOfMarks, playedTime, type TimeMark } from './minutes';
 import type { ChartData, ChartEntity, ChartSpec, GroupKey, MarkFilter, ValueFormat } from './types';
 
 export interface RowTable {
@@ -48,6 +49,8 @@ export interface AggMeta {
   sessions: string[];
   /** Each match's first second; null without matches. */
   sessionStart: number[] | null;
+  /** And its last; absent: not known. */
+  sessionEnd?: number[] | null;
   timeRange: [number, number];
   /** The longest match, seconds: the span of match time. */
   matchSpan: number;
@@ -788,8 +791,32 @@ export function histQuantile(h: Float64Array, off: number, fine: number, lo: num
   return lo + fine / k;
 }
 
+/** The minutes some cells stand for; null: every cell for all the time shown (`scope.minutes`). */
+type Minutes = ((cells: number[]) => number) | null;
+
+/** Groups or series that are a match or a stretch of time each have minutes of their own. */
+function minutesOf(a: Agg, scope: AggScope): Minutes {
+  if (a.spec.measure.kind !== 'perMin') return null;
+  const mark = (k: number): TimeMark => {
+    const out: TimeMark = {};
+    for (const f of [a.g.entity(k % a.G).filter, a.s.entity(Math.floor(k / a.G)).filter])
+      if (f?.kind === 'session') out.session = f.index;
+      else if (f?.kind === 'time') out.time = f;
+    return out;
+  };
+  const one = mark(0);
+  if (one.session === undefined && !one.time) return null;
+  const { sessionStart, sessionEnd, timeRange } = a.meta;
+  // Matches of unknown end: nothing better than all of it.
+  if (sessionStart?.length && !sessionEnd?.length) return null;
+  const played = playedTime(sessionStart, sessionEnd, timeRange);
+  const [lo, hi] = scope.lifetimeNow !== null ? [scope.lifetimeNow - scope.defaultLifetime, scope.lifetimeNow] : [scope.timeLo, scope.timeHi];
+  const shown = cutShown(played.map((p) => [p]), (m) => (scope.session >= 0 && m !== scope.session && played.length > 1 ? [] : [[lo, hi]]));
+  return (cells) => minutesOfMarks(played, shown, cells.map(mark));
+}
+
 /** The measure of one cell, or of several merged (the "Other" group). */
-function measureOf(a: Agg, cells: number[], scope: AggScope, seriesTotal: number): number {
+function measureOf(a: Agg, cells: number[], scope: AggScope, seriesTotal: number, minutes: Minutes): number {
   const m = a.spec.measure.kind;
   let c = 0;
   for (const x of cells) c += a.count[x];
@@ -798,8 +825,10 @@ function measureOf(a: Agg, cells: number[], scope: AggScope, seriesTotal: number
       return c;
     case 'share':
       return seriesTotal > 0 ? c / seriesTotal : NaN;
-    case 'perMin':
-      return scope.minutes > 0 ? c / scope.minutes : NaN;
+    case 'perMin': {
+      const min = minutes ? minutes(cells) : scope.minutes;
+      return min > 0 ? c / min : NaN;
+    }
     case 'mean': {
       let s = 0;
       let n = 0;
@@ -920,6 +949,7 @@ export function finishAgg(a: Agg, scope: AggScope): ChartData {
   // A share is of the series' rows; in a stacked bar of the bar's, in a matrix of every cell's.
   let allRows = 0;
   for (let k = 0; k < a.S; k++) allRows += rowsS(k);
+  const minutes = minutesOf(a, scope);
   for (const ss of seriesSets) {
     let seriesTotal = 0;
     for (const s of ss) seriesTotal += rowsS(s);
@@ -934,7 +964,7 @@ export function finishAgg(a: Agg, scope: AggScope): ChartData {
         denom = 0;
         for (const g of gs) denom += rowsG(g);
       }
-      row.push(measureOf(a, cells, scope, denom));
+      row.push(measureOf(a, cells, scope, denom, minutes));
       let c = 0;
       for (const x of cells) c += a.count[x];
       crow.push(c);

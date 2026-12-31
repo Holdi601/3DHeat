@@ -156,9 +156,13 @@ const sizeOf = (d: PlannedDim) => (d.dim.k === 'cat' ? d.dim.size : d.dim.count)
 
 /** One cell's accumulators summed over several cells (Other, a group over its legend). */
 export function combine(m: Merged, accs: readonly AccSpec[], cells: readonly number[]): Merged {
-  const out: Merged = { id: m.id, cells: 1, rows: 0, accs: [] };
+  const out: Merged = { id: m.id, cells: 1, rows: 0, accs: [], of: m, from: cells };
   accs.forEach((a, i) => {
     const src = m.accs[i];
+    if (a.k === 'distinct') {
+      out.accs.push(Float64Array.of(m.distinct ? m.distinct(i, cells) : NaN));
+      return;
+    }
     const w = a.k === 'sum' ? 2 : a.k === 'hist' ? a.bins : 1;
     const o = new Float64Array(w).fill(a.k === 'min' ? Infinity : a.k === 'max' ? -Infinity : 0);
     for (const c of cells)
@@ -174,7 +178,7 @@ export function combine(m: Merged, accs: readonly AccSpec[], cells: readonly num
 }
 
 export function ctxOf(plan: TilePlan, m: Merged, weight = 1): MeasureCtx {
-  return { totals: totalsOf(m), minutes: plan.minutes, weight };
+  return { totals: totalsOf(m), minutes: plan.minutes, minutesOf: plan.minutesOf, weight };
 }
 
 export function ciInfo(m: MeasureOut | undefined): CiInfo | null {
@@ -265,7 +269,7 @@ export function finishTile(cat: Catalog, tile: Tile, plan: TilePlan, results: Ma
     const spark = results.get(`${tile.id}:spark`);
     let sparkVals: number[] | null = null;
     if (spark && plan.spark) {
-      const sctx = { totals: totalsOf(spark), minutes: plan.minutes / 24 };
+      const sctx: MeasureCtx = { totals: totalsOf(spark), minutes: plan.minutes / 24, minutesOf: plan.sparkMinutesOf };
       sparkVals = Array.from({ length: spark.cells }, (_, c) => plan.spark!.value(spark, c, sctx));
     }
     const mode = tile.opts?.compare ?? 'baseline';
@@ -276,8 +280,9 @@ export function finishTile(cat: Catalog, tile: Tile, plan: TilePlan, results: Ma
       name: meas.name,
       value,
       format: meas.format,
-      additive: meas.additive,
-      compare: cmp ? { value: meas.value(cmp, 0, ctxOf(plan, cmp, weight)), label: mode === 'set' ? (tile.opts?.compareLabel || 'dash.kpi.vsSet') : 'dash.kpi.vsBaseline' } : null,
+      // Two rates over different times are not a part and its whole.
+      additive: meas.additive && plan.cmpMinutes === plan.minutes,
+      compare: cmp ? { value: meas.value(cmp, 0, { ...ctxOf(plan, cmp, weight), minutes: plan.cmpMinutes }), label: mode === 'set' ? (tile.opts?.compareLabel || 'dash.kpi.vsSet') : 'dash.kpi.vsBaseline' } : null,
       spark: sparkVals,
       rows: m.rows,
       ...(info ? { ci: civ ? { ...info, ...civ } : null } : {}),

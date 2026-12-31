@@ -7,6 +7,7 @@ const meta: AggMeta = {
   persons: ['a', 'b', 'c'],
   sessions: ['m1', 'm2'],
   sessionStart: [0, 100],
+  sessionEnd: [100, 200],
   timeRange: [0, 200],
   matchSpan: 100,
   columns: [
@@ -129,6 +130,22 @@ describe('chart aggregation', () => {
     expect(s.values.length).toBe(10);
     expect(s.values[3][3]).toBe(10);
     expect(s.values[3][4]).toBe(0);
+  });
+
+  it('a rate a minute is over the match or the stretch of time a bar stands for', () => {
+    // Two matches of 100 s, 50 rows each.
+    const whole = { ...ALL_SCOPE, minutes: 200 / 60 };
+    const perMin = { kind: 'perMin' as const };
+    expect(aggregate(meta, spec({ kind: 'bar', group: 'session', measure: perMin }), [src()], whole).values[0]).toEqual([30, 30]);
+    // One of them shown to its middle.
+    const half = { ...whole, timeHi: 149, minutes: 149 / 60 };
+    const h = aggregate(meta, spec({ kind: 'bar', group: 'session', measure: perMin, sort: 'natural' }), [src()], half).values[0];
+    expect(h[0]).toBeCloseTo(30, 6);
+    expect(h[1]).toBeCloseTo(25 / (49 / 60), 6);
+    // Along the match, both together: ten seconds of each, five rows of each.
+    const line = aggregate(meta, spec({ kind: 'line', bins: 10, measure: perMin, time: 'match' }), [src()], whole);
+    for (const v of line.values[0]) expect(v).toBeCloseTo(30, 6);
+    expect(aggregate(meta, spec({ kind: 'bar', group: 'team', measure: perMin }), [src()], whole).values[0][0]).toBeCloseTo(15, 6);
   });
 
   it('follows the window forward and agrees with a fresh pass', () => {

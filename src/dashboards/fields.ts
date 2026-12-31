@@ -52,6 +52,7 @@ export interface Catalog {
   timeRange: [number, number];
   matchSpan: number;
   sessionStart: number[] | null;
+  sessionEnd: number[] | null;
   epochMs: number | null;
   rows: number;
 }
@@ -174,6 +175,7 @@ export function catalogOf(ds: Dataset, dash: Pick<Dashboard, 'columns' | 'bins' 
     timeRange: [ds.timeRange[0], ds.timeRange[1]],
     matchSpan: span,
     sessionStart: ds.sessionStart ? Array.from(ds.sessionStart) : null,
+    sessionEnd: ds.sessionEnd ? Array.from(ds.sessionEnd) : null,
     epochMs: ds.epochMs ?? null,
     rows: ds.count,
   };

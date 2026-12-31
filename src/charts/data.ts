@@ -43,6 +43,7 @@ export function metaOf(ds: Dataset): AggMeta {
     persons: ds.personId ? ds.personLabels.slice() : [],
     sessions: ds.sessionId ? ds.sessionLabels.slice() : [],
     sessionStart: ds.sessionId && ds.sessionStart ? Array.from(ds.sessionStart) : null,
+    sessionEnd: ds.sessionId && ds.sessionEnd ? Array.from(ds.sessionEnd) : null,
     timeRange: [ds.timeRange[0], ds.timeRange[1]],
     matchSpan: span > 0 ? span : Math.max(1, ds.timeRange[1] - ds.timeRange[0]),
     columns: ds.attrs.map((a) => ({ name: a.name, kind: a.kind === 'category' ? 'category' : 'number', labels: a.categories?.slice(), min: a.min, max: a.max })),
