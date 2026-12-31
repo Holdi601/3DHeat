@@ -608,7 +608,7 @@ async function loadSharedPack(p: SharedHits): Promise<void> {
   useSharedHits.setState({ loading: p, error: null });
   try {
     const { fetchVerified } = await import('../../session/assets');
-    const buf = await fetchVerified(p.hash);
+    const buf = await (await fetchVerified(p.hash)).arrayBuffer();
     if (useSharedHits.getState().loading?.hash !== p.hash) return;
     loadGen++;
     loaded = [];

@@ -21,7 +21,8 @@ import { readCarPack, type CarPack } from '../race/carPack';
 import { useRaceStore } from '../state/raceStore';
 import type { CatalogUnit, UnitCatalogIndex } from '../figures/unitcatalog';
 import { releaseFigures } from '../figures/packModels';
-import { sha256Hex, sharedHash, sharedPath } from './assets';
+import { sharedHash, sharedPath } from './assets';
+import { fileSha256 } from './fileHash';
 import { heldUrl, holdFile } from './sessionFiles';
 
 /** Where the workers read a file from: its own address, held from now on. */
@@ -77,7 +78,7 @@ export async function modelPackOf(game: string, files: File[]): Promise<ModelPac
     if (!e || typeof e.file !== 'string' || /[\\]|\.\./.test(e.file)) continue;
     const f = byPath.get(e.file);
     if (!f) continue;
-    const hash = sharedHash(f) ?? (await sha256Hex(await f.arrayBuffer()));
+    const hash = sharedHash(f) ?? (await fileSha256(f));
     // The unit as the servers' own index has it (`packIndexUnit`: its looks, a person's joints), so a member draws and
     // moves it as the host does.
     units[id.toLowerCase()] = { tag: hash.slice(0, 16), at: `shared:${hash}:${scale}${heldAt(hash, f)}`, ...packIndexUnit(e as PackFileEntry) };
@@ -98,7 +99,7 @@ export async function figurePackOf(files: File[]): Promise<FigurePackIndex | nul
     const m = /^figures\/([^/]+)\.json$/.exec(sharedPath(x));
     if (!m) continue;
     const name = decodeURIComponent(m[1]);
-    const hash = sharedHash(x) ?? (await sha256Hex(await x.arrayBuffer()));
+    const hash = sharedHash(x) ?? (await fileSha256(x));
     out.figures[name] = hash.slice(0, 16);
     out.at[name] = `shared-figure:${hash}${heldAt(hash, x)}`;
   }
@@ -114,7 +115,7 @@ async function installCars(item: string, files: File[]): Promise<boolean> {
   if (list) {
     const index = carIndexOf(await list.text());
     if (!index) return false;
-    const pieces = await Promise.all(files.filter((f) => /\.h3dcar$/i.test(f.name)).map(async (f) => ({ blob: f as Blob, tag: sharedHash(f) ?? (await sha256Hex(await f.arrayBuffer())) })));
+    const pieces = await Promise.all(files.filter((f) => /\.h3dcar$/i.test(f.name)).map(async (f) => ({ blob: f as Blob, tag: sharedHash(f) ?? (await fileSha256(f)) })));
     if (!pieces.length) return false;
     const had = held(index.game);
     pack = await carPackOfPieces(index, pieces, had?.shared ? had : undefined);

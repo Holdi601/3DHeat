@@ -120,7 +120,7 @@ export async function publishLaps(name: string): Promise<boolean> {
 
 /** A member takes the host's laps in place of its own: the list by its hash, then every file of it. */
 export async function loadPublishedLaps(manifest: string, onProgress?: (p: DataProgress) => void): Promise<void> {
-  const list = readDataManifest(await fetchVerified(manifest), 'laps');
+  const list = readDataManifest(await (await fetchVerified(manifest)).arrayBuffer(), 'laps');
   if (!list) throw new Error('manifest');
   const laps: LapTrace[] = [];
   for (const blob of await fetchFiles(list.files, onProgress)) laps.push(...(await decodeLaps(new Uint8Array(await blob.arrayBuffer()))));

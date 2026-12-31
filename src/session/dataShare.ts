@@ -19,7 +19,8 @@
 import { create } from 'zustand';
 import type { PickedFile } from '../data/filePick';
 import { linkId, type Link } from '../samematch/links';
-import { base, CACHE, cacheKey, fetchVerified, sha256Hex } from './assets';
+import { base, CACHE, cacheKey, fetchVerified, fromCache } from './assets';
+import { FileHash, fileSha256 } from './fileHash';
 import { session } from './client';
 import { handData, handPicked, loadedData } from './dataRefs';
 import { useSessionStore } from './store';
@@ -102,9 +103,12 @@ export function safePath(p: string, fallback: string): string {
   return parts.join('/') || fallback;
 }
 
+/** A list's largest size, bytes. */
+const LIST_MOST = 16 << 20;
+
 /** The list of a host's data, or null when `buf` is not one (a single file a server was started with). */
 export function readDataManifest(buf: ArrayBuffer, kind: DataManifest['kind'] = 'data'): DataManifest | null {
-  if (buf.byteLength > 16 << 20 || buf.byteLength < 2) return null;
+  if (buf.byteLength > LIST_MOST || buf.byteLength < 2) return null;
   const head = new Uint8Array(buf, 0, 1)[0];
   if (head !== 0x7b) return null;
   let o: Partial<DataManifest>;
@@ -241,22 +245,6 @@ export async function shareRegrouped(): Promise<void> {
 
 // ------------------------------------------------------------ a member
 
-/** A file from this browser's cache, when it is there and still that hash. */
-async function cachedBlob(hash: string): Promise<Blob | null> {
-  if (typeof caches === 'undefined') return null;
-  try {
-    const c = await caches.open(CACHE);
-    const hit = await c.match(cacheKey(hash));
-    if (!hit) return null;
-    const blob = await hit.blob();
-    if ((await sha256Hex(await blob.arrayBuffer())) === hash) return blob;
-    await c.delete(cacheKey(hash));
-  } catch {
-    /* no cache in this browser (a private window): fetched again */
-  }
-  return null;
-}
-
 /** Keeps a checked file in the cache; the cache's copy is handed on (kept on disk rather than in memory). */
 async function keep(hash: string, blob: Blob): Promise<Blob> {
   if (typeof caches === 'undefined') return blob;
@@ -281,12 +269,13 @@ class Refused extends Error {}
  */
 export async function fetchResumable(hash: string, size: number, onBytes: (n: number) => void, onRetry: (on: boolean) => void, signal?: AbortSignal): Promise<Blob> {
   if (!HEX64.test(hash)) throw new Error('hash');
-  const cached = await cachedBlob(hash);
+  const cached = await fromCache(hash);
   if (cached) {
     onBytes(cached.size);
     return cached;
   }
   const parts: Blob[] = [];
+  let sum = new FileHash();
   let got = 0;
   let restarted = false;
   let lastByte = Date.now();
@@ -295,7 +284,11 @@ export async function fetchResumable(hash: string, size: number, onBytes: (n: nu
     let chunks: Uint8Array[] = [];
     let held = 0;
     const flush = () => {
-      if (chunks.length) parts.push(new Blob(chunks as BlobPart[]));
+      if (chunks.length) {
+        const piece = new Blob(chunks as BlobPart[]);
+        parts.push(piece);
+        sum.add(piece);
+      }
       chunks = [];
       held = 0;
     };
@@ -311,6 +304,8 @@ export async function fetchResumable(hash: string, size: number, onBytes: (n: nu
         onBytes(-got);
         parts.length = 0;
         got = 0;
+        sum.drop();
+        sum = new FileHash();
       }
       onRetry(false);
       const reader = res.body.getReader();
@@ -328,19 +323,22 @@ export async function fetchResumable(hash: string, size: number, onBytes: (n: nu
       flush();
       if (got < size) throw new Error('short');
       const blob = new Blob(parts);
-      if ((await sha256Hex(await blob.arrayBuffer())) !== hash) {
+      if ((await sum.hex().catch(() => '')) !== hash) {
         // Pieces that do not fit together (the file changed under a resume): once more from the start.
         if (restarted) throw new Refused('hash');
         restarted = true;
         onBytes(-got);
         parts.length = 0;
         got = 0;
+        sum.drop();
+        sum = new FileHash();
         continue;
       }
       return await keep(hash, blob);
     } catch (e) {
       // What arrived before the drop is kept: the next request asks for the rest.
       flush();
+      if (e instanceof Refused || signal?.aborted || Date.now() - lastByte > STALL_MS) sum.drop();
       if (e instanceof Refused) throw e;
       if (signal?.aborted) throw new Refused('stopped');
       if (Date.now() - lastByte > STALL_MS) throw e;
@@ -358,7 +356,7 @@ export async function fetchResumable(hash: string, size: number, onBytes: (n: nu
  */
 export async function loadPublishedData(d: { name: string; hash: string }, onProgress?: (p: DataProgress) => void): Promise<void> {
   const head = await fetchVerified(d.hash);
-  const manifest = readDataManifest(head);
+  const manifest = head.size <= LIST_MOST ? readDataManifest(await head.arrayBuffer()) : null;
   if (!manifest) {
     handData([new File([head], d.name)], true);
     return;
@@ -378,8 +376,8 @@ async function ownCopies(files: readonly DataManifestFile[]): Promise<Map<number
   const have = loadedData().picked;
   for (const [i, f] of files.entries()) {
     const p = have.find((x) => x.file.size === f.size && x.file.name === f.path.split('/').pop());
-    // Read whole to be sure it is the same: not worth it for a huge one.
-    if (p && f.size <= 512 << 20 && (await p.file.arrayBuffer().then(sha256Hex).catch(() => '')) === f.hash) out.set(i, p.file);
+    // Read whole to be sure it is the same.
+    if (p && (await fileSha256(p.file).catch(() => '')) === f.hash) out.set(i, p.file);
   }
   return out;
 }

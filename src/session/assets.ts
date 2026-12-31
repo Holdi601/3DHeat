@@ -18,6 +18,7 @@
 
 import { create } from 'zustand';
 import { session } from './client';
+import { arrive, fileSha256 } from './fileHash';
 import { heldFile, holdFile, noteTaken } from './sessionFiles';
 
 export type ShareKind = 'level' | 'course' | 'layouts' | 'ranges' | 'cars' | 'catalog' | 'figure-pack' | 'model-pack' | 'other';
@@ -93,11 +94,6 @@ export function base(): string {
 }
 
 const HEX64 = /^[0-9a-f]{64}$/;
-
-export async function sha256Hex(data: ArrayBuffer): Promise<string> {
-  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
-  return [...d].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
 
 // ------------------------------------------------------------ the host
 
@@ -183,14 +179,15 @@ export async function sharedNow(): Promise<SharedItem[] | null> {
 export const CACHE = 'heat3d-data-v1';
 export const cacheKey = (hash: string) => `https://heat3d.invalid/a/${hash}`;
 
-async function fromCache(hash: string): Promise<ArrayBuffer | null> {
+/** A file from this browser's cache, when it is there and still that hash. */
+export async function fromCache(hash: string): Promise<Blob | null> {
   if (typeof caches === 'undefined') return null;
   try {
     const c = await caches.open(CACHE);
     const hit = await c.match(cacheKey(hash));
     if (!hit) return null;
-    const buf = await hit.arrayBuffer();
-    if ((await sha256Hex(buf)) === hash) return buf;
+    const file = await hit.blob();
+    if ((await fileSha256(file)) === hash) return file;
     await c.delete(cacheKey(hash));
   } catch {
     /* no cache in this browser (private window): fetched again */
@@ -198,46 +195,46 @@ async function fromCache(hash: string): Promise<ArrayBuffer | null> {
   return null;
 }
 
-async function toCache(hash: string, buf: ArrayBuffer): Promise<void> {
+async function toCache(hash: string, file: Blob): Promise<void> {
   if (typeof caches === 'undefined') return;
   try {
     const c = await caches.open(CACHE);
-    await c.put(cacheKey(hash), new Response(buf, { headers: { 'content-type': 'application/octet-stream' } }));
+    await c.put(cacheKey(hash), new Response(file, { headers: { 'content-type': 'application/octet-stream' } }));
   } catch {
     /* full or not allowed: it still loads this time */
   }
 }
 
 /** One file by its hash: from the cache when it is there and still that hash, else from the host; checked either way. */
-export async function fetchVerified(hash: string): Promise<ArrayBuffer> {
+export async function fetchVerified(hash: string): Promise<Blob> {
   if (!HEX64.test(hash)) throw new Error('hash');
   const cached = await fromCache(hash);
   if (cached) return cached;
   const res = await fetch(`${base()}/a/${hash}`, { headers: { Authorization: `Bearer ${session.token()}` } });
   if (!res.ok) throw new Error(String(res.status));
-  const buf = await res.arrayBuffer();
-  if ((await sha256Hex(buf)) !== hash) throw new Error('hash');
-  await toCache(hash, buf);
-  return buf;
+  const got = await arrive(res);
+  if (got.hash !== hash) throw new Error('hash');
+  await toCache(hash, got.file);
+  return got.file;
 }
 
 /** One file of a shared map or model by its hash: held already, else from the host, checked, and held from now on. */
-async function fetchAsset(hash: string): Promise<ArrayBuffer> {
+async function fetchAsset(hash: string): Promise<Blob> {
   if (!HEX64.test(hash)) throw new Error('hash');
   const here = heldFile(hash);
-  if (here) return here.arrayBuffer();
+  if (here) return here;
   // Not kept by the browser either: it is let go when the host stops sharing it.
   const res = await fetch(`${base()}/a/${hash}`, { headers: { Authorization: `Bearer ${session.token()}` }, cache: 'no-store' });
   if (!res.ok) throw new Error(String(res.status));
-  const buf = await res.arrayBuffer();
-  if ((await sha256Hex(buf)) !== hash) throw new Error('hash');
-  holdFile(hash, new Blob([buf]));
-  return buf;
+  const got = await arrive(res);
+  if (got.hash !== hash) throw new Error('hash');
+  holdFile(hash, got.file);
+  return got.file;
 }
 
 /** Whether every file of a shared map or model is held here already: loading it then fetches nothing. */
 export function isHeld(item: SharedItem): Promise<boolean> {
-  return allThere(item, async (h) => (await heldFile(h)?.arrayBuffer()) ?? null, async (h) => !!heldFile(h));
+  return allThere(item, async (h) => heldFile(h), async (h) => !!heldFile(h));
 }
 
 /** Whether every file of the host's data is in this browser's cache already (its list checked by hash). */
@@ -246,11 +243,11 @@ export async function inCache(item: SharedItem): Promise<boolean> {
   return allThere(item, fromCache, async (h) => !!(await (await caches.open(CACHE)).match(cacheKey(h))));
 }
 
-async function allThere(item: SharedItem, read: (hash: string) => Promise<ArrayBuffer | null>, has: (hash: string) => Promise<boolean>): Promise<boolean> {
+async function allThere(item: SharedItem, read: (hash: string) => Promise<Blob | null>, has: (hash: string) => Promise<boolean>): Promise<boolean> {
   try {
     const m = await read(item.manifest);
     if (!m) return false;
-    const man = JSON.parse(new TextDecoder().decode(m)) as Manifest;
+    const man = JSON.parse(await m.text()) as Manifest;
     if (!Array.isArray(man.files)) return false;
     for (const f of man.files) if (!HEX64.test(f.hash) || !(await has(f.hash))) return false;
     return true;
@@ -271,17 +268,17 @@ export async function loadHostData(d: { name: string; hash: string }, onProgress
 
 /** A shared item's files, each checked: its manifest first, then every file it names. */
 export async function fetchShared(item: SharedItem, onProgress?: (done: number, all: number) => void, own = false): Promise<{ manifest: Manifest; files: File[] }> {
-  const m = JSON.parse(new TextDecoder().decode(await fetchAsset(item.manifest))) as Manifest;
+  const m = JSON.parse(await (await fetchAsset(item.manifest)).text()) as Manifest;
   if (m.format !== '3dheat-share' || !Array.isArray(m.files)) throw new Error('manifest');
   // Noted before the first file comes: a share that ends half way leaves nothing behind.
   if (!own) noteTaken(item.manifest, m, m.files.map((f) => f.hash));
   const files: File[] = [];
   for (const [i, f] of m.files.entries()) {
     if (!HEX64.test(f.hash) || typeof f.path !== 'string') throw new Error('manifest');
-    const buf = await fetchAsset(f.hash);
+    const held = await fetchAsset(f.hash);
     // The name only: a pack's folders stay in the file's relative path, never a path of the host's.
     const leaf = f.path.split('/').pop() || 'file';
-    const file = new File([buf], leaf);
+    const file = new File([held], leaf);
     // Its place in the item (a pack's `units/t_80ud.glb`), under the item only.
     Object.defineProperty(file, 'sharedPath', { value: f.path.split('\\').join('/').replace(/^\/+/, '') });
     Object.defineProperty(file, 'sharedHash', { value: f.hash });
