@@ -18,6 +18,8 @@ import { t, useLang } from "../../i18n";
 import { appInvoke, inApp } from "../../appHost";
 import { Dialog } from "../shell/kit";
 import { useStore } from "../../state/store";
+import { useRaceStore } from "../../state/raceStore";
+import { useSessionStore } from "../../session/store";
 import { useGames } from "../../plugins/gamesStore";
 import { welcomeDue } from "../../plugins/plugins";
 
@@ -158,7 +160,8 @@ export async function choose(path: string): Promise<boolean> {
 
 /** The page takes its maps from the folder in use now. */
 function useIt(): void {
-  const hadData = !!useStore.getState().dataset;
+  // Laps on the Race tab and a session are open work too: a new start would lose them.
+  const hadData = !!useStore.getState().dataset || useRaceStore.getState().laps.length > 0 || useSessionStore.getState().state !== "off";
   useLevels.setState({ dialog: null, lost: null, restart: hadData });
   // Nothing open yet: the page starts again, so the maps and unit models all come from the new folder.
   if (!hadData) globalThis.location?.reload();
