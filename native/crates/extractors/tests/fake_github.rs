@@ -199,6 +199,38 @@ async fn install_check_run_update_remove() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The Library converts with an installed extractor's program: an update beside it leaves the version that runs whole
+/// (its parts are read as it goes) and takes it away once it is through.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_update_leaves_a_version_that_still_converts_alone() {
+    let program = fake::fake_exe();
+    let dir = std::env::temp_dir().join(format!("heat3d-extractors-inuse-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let releases: fake::Shared = Arc::new(Mutex::new(Default::default()));
+    releases.lock().unwrap().by_repo.insert("Holdi601/Fake-heat3d-a".into(), fake::release("heat3d-a", "1.0.0", &program));
+    let addr = fake::serve(releases.clone()).await;
+    let m = manager(format!("http://{addr}"), &dir);
+    m.install_now("heat3d-a").await.unwrap();
+    let old = exe_at(&dir, "heat3d-a", "1.0.0");
+    let part = old.with_file_name("a-part.dat");
+    std::fs::write(&part, "read later").unwrap();
+    let mut works = std::process::Command::new(&old).args(["sleep", "60"]).spawn().unwrap();
+
+    releases.lock().unwrap().by_repo.insert("Holdi601/Fake-heat3d-a".into(), fake::release("heat3d-a", "1.1.0", &program));
+    m.latest("heat3d-a", true).await.unwrap();
+    m.install_now("heat3d-a").await.unwrap();
+    assert_eq!(m.installed("heat3d-a").as_deref(), Some("1.1.0"));
+    assert!(part.is_file(), "the running version keeps its parts");
+    assert!(m.state()["extractors"][0]["installed"] == "1.1.0" && part.is_file());
+    assert!(m.remove("heat3d-a").is_err() && part.is_file(), "nor is it deleted while it converts");
+
+    works.kill().unwrap();
+    works.wait().unwrap();
+    until("the old version to go", || !m.state().is_null() && !old.parent().unwrap().parent().unwrap().exists()).await;
+    m.remove("heat3d-a").unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A release that asks for a newer 3DHeat stays away from this one (version 1.0.0): the newest that
 /// works here is offered and installed, and the state says what waits for which 3DHeat.
 #[tokio::test(flavor = "multi_thread")]

@@ -423,3 +423,31 @@ fn converted_folders_are_listed_by_themselves() {
     lib.remove_root(again[0]).unwrap();
     assert!(lib.list_converted().unwrap().is_empty(), "the user took them out");
 }
+
+/// The extractors' own update puts a new version in place and takes the old one away while replays wait: they are
+/// converted with the new one.
+#[test]
+fn a_converter_updated_meanwhile_is_the_one_that_runs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (files, data) = setup(tmp.path(), "0.1.0");
+    let list = |version: &str| {
+        let exe = data.join(format!("extractors/{version}/fake-converter{}", std::env::consts::EXE_SUFFIX));
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::copy(env!("CARGO_BIN_EXE_fake-converter"), &exe).unwrap();
+        write(&data.join("extractors/installed.json"), json!({ "extractors": [{ "id": "heat3d-warthunder", "version": version, "command": [exe], "produces": ["fake-converter"] }] }).to_string().as_bytes());
+    };
+    list("0.1.0");
+    let lib = Library::start(&data).unwrap();
+    lib.set_settings(Settings { output_dir: tmp.path().join("converted"), library_dir: tmp.path().join("library"), levels_dir: Some(data.join("levels")), max_jobs: 1, ..Default::default() }).unwrap();
+    let root = lib.add_root(&files, true).unwrap();
+    lib.scan_now(root).unwrap();
+    list("0.2.0");
+    std::fs::remove_dir_all(data.join("extractors/0.1.0")).unwrap();
+
+    let good = find(&lib, "#2026.01.02 10.00.00.wrpl");
+    jobs::queue_convert(&lib, &[good], false).unwrap();
+    wait_jobs(&lib);
+    let g = detail(&lib, good);
+    assert_eq!(g["jobs"][0]["state"], "done", "{}", g["jobs"][0]);
+    assert!(lib.extractors().iter().any(|x| x.id == "heat3d-warthunder" && x.version.as_deref() == Some("0.2.0")));
+}

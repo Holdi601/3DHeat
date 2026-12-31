@@ -384,6 +384,12 @@ fn run_process(lib: &Library, job: &Job, x: &Extractor, args: &[String], cwd: Op
 }
 
 fn run(lib: &Library, job: &Job) -> Result<usize> {
+    // Updated since the list was read (by itself, or in the Extractors panel): the version in place now, not the one
+    // that was taken away.
+    let of = |all: &[Extractor]| all.iter().find(|x| x.id == job.extractor).map(|x| (x.version.clone(), x.command.clone()));
+    if of(&extractors::load(&lib.data_dir)) != of(&lib.extractors()) {
+        lib.reload_extractors()?;
+    }
     let all = lib.extractors();
     let x = all.iter().find(|x| x.id == job.extractor).cloned().ok_or_else(|| anyhow!("not installed: {}", job.extractor))?;
     if !x.installed || x.command.is_empty() {

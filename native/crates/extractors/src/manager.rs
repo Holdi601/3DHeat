@@ -661,15 +661,20 @@ impl Manager {
     }
 
     /// Everything in the extractor's folder but `current` and the version it names (older versions, leftovers).
-    /// A file still in use (Windows: an old version's check or status still running) stays, and
+    /// A version a program still runs from (the Library converting with it, its check or status) stays whole, and
     /// the extractor is cleaned again when the state is next read.
     fn clean(&self, id: &str) {
         let keep = self.installed(id);
         let mut left = false;
+        let mut running = None;
         if let Ok(dir) = std::fs::read_dir(self.root(id)) {
             for d in dir.flatten() {
                 let n = d.file_name().to_string_lossy().to_string();
                 if n == "current" || Some(&n) == keep.as_ref() {
+                    continue;
+                }
+                if running.get_or_insert_with(crate::content_watch::processes).exes.iter().any(|e| crate::content_watch::under(e, &d.path())) {
+                    left = true;
                     continue;
                 }
                 let gone = if d.path().is_dir() { std::fs::remove_dir_all(d.path()) } else { std::fs::remove_file(d.path()) };
@@ -747,6 +752,9 @@ impl Manager {
         }
         let root = self.root(id);
         if root.exists() {
+            if crate::content_watch::processes().exes.iter().any(|e| crate::content_watch::under(e, &root)) {
+                return Err("it is busy".into());
+            }
             std::fs::remove_dir_all(&root).map_err(|err| format!("cannot delete {}: {err}", root.display()))?;
         }
         let mut inner = self.inner.lock().unwrap();
