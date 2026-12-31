@@ -4,16 +4,11 @@
  * come to: nothing here remembers the last frame.
  */
 
+import { actionPose, IN_S, type ClipAction } from './actionClips';
 import { CLIP_KIND, POSE_ROW, POSE_WORDS, type BakedClip, type PoseSet } from './clipFigure';
 import { POSE_MARK, STANCE_MARK, type TeamTint } from './personRig';
 
-/** An action a figure has a clip for, going off at `time`; `until`: it lasts to there (a state, a channel). */
-export interface ClipAction {
-  kind: 'stun' | 'attack' | 'cast' | 'channel';
-  time: number;
-  until?: number;
-  ability?: string;
-}
+export type { ClipAction };
 
 export interface ClipState {
   time: number;
@@ -42,9 +37,6 @@ export interface ClipPoses {
   wc: number;
 }
 
-/** Seconds an action comes in and goes out over. */
-const IN_S = 0.12;
-const OUT_S = 0.2;
 /** A run whose clip does not say what speed it was made for, m/s. */
 const RUN_SPEED = 3;
 /** A crawl whose clip does not say it, m/s. */
@@ -137,39 +129,18 @@ export function clipPoses(set: PoseSet, s: ClipState): ClipPoses | null {
   if (Number.isFinite(s.dead)) {
     const death = has(set, 'death');
     const t = s.time - s.dead;
-    if (!death || ((death.end === 'stands' || death.end === 'sinks') && t >= death.seconds)) return null;
+    // Sunk into the ground it stays there, held in its last pose; one whose clip ends standing lies down as built.
+    if (!death || (death.end === 'stands' && t >= death.seconds)) return null;
     out.c = keyAt(death, t, false);
     out.wc = ease(t / IN_S);
     return out;
   }
-  // The latest of what outranks the rest: a stunned hero does nothing else, and a cast hides a strike.
-  let rank = 0;
-  for (const x of s.actions) {
-    const clip = x.kind === 'stun' ? has(set, 'stun') : x.kind === 'attack' ? has(set, 'attack') : clipOf(set, x);
-    if (!clip) continue;
-    const lasts = x.until !== undefined;
-    const from = lasts ? x.time : x.time - (clip.eventAt ?? 0);
-    const to = lasts ? x.until! : from + clip.seconds;
-    if (s.time < from || s.time > to) continue;
-    const r = x.kind === 'stun' ? 3 : x.kind === 'attack' ? 1 : 2;
-    if (r < rank) continue;
-    rank = r;
-    const loops = lasts && (clip.loop || to - from > clip.seconds);
-    out.c = keyAt(clip, s.time - from, loops);
-    const span = to - from;
-    out.wc = Math.min(ease((s.time - from) / Math.min(IN_S, span / 2)), ease((to - s.time) / Math.min(OUT_S, span / 2)));
+  const does = actionPose(set, s.actions, s.time);
+  if (does) {
+    out.c = keyAt(does.clip, does.at, does.loops);
+    out.wc = does.share;
   }
   return out;
-}
-
-/** An ability's own clip, else the figure's general one. */
-function clipOf(set: PoseSet, x: ClipAction): BakedClip | null {
-  const order = x.kind === 'channel' ? [`channel:${x.ability}`, 'channel', `cast:${x.ability}`, 'cast'] : [`cast:${x.ability}`, 'cast'];
-  for (const name of order) {
-    const c = has(set, name);
-    if (c) return c;
-  }
-  return null;
 }
 
 /** An instance's words: the up axis (the set's place in the pose texture, the second and third pose), the yaw slot (the first), the elevation slot (side and shares). */

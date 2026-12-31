@@ -97,7 +97,7 @@ async function heroes(width) {
     return off || b.width > 420 || b.right > innerWidth ? `${Math.round(b.x)},${Math.round(b.y)} ${Math.round(b.width)}x${Math.round(b.height)}, covered at ${off}` : '';
   });
   check('its four parts stand in a small card on top, under the arrow', !whole, whole);
-  check('the arrow opens four ticks', (await p.locator(`${id('ability-pop')} input[type="checkbox"]`).count()) === 4);
+  check('the arrow opens five ticks', (await p.locator(`${id('ability-pop')} input[type="checkbox"]`).count()) === 5);
   await shot('ticks');
   await p.click(`${id('ability-names')} input`);
   await wait(200);

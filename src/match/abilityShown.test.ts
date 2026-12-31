@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { atLevel, READ_S, shownAt, useTimes, type AbilityFacts } from './abilityShown';
+import { atLevel, READ_S, shownAt, useTimes, wordsOfId, type AbilityFacts } from './abilityShown';
 import type { Use } from './abilityUses';
 
 const use = (u: Partial<Use>): Use => ({ person: 0, row: 0, time: 10, start: null, ability: 'ember_ring', kind: 'ability', level: 2, target: '', placeRow: -1, ...u });
@@ -12,7 +12,7 @@ describe('abilities on show', () => {
   });
   it('draws no circle without a place or without a radius', () => {
     expect(shownAt([use({})], 11, facts)[0].radius).toBeNull();
-    expect(shownAt([use({ ability: 'lamp_oil', placeRow: 5 })], 11, facts)[0]).toMatchObject({ name: 'lamp oil', radius: null, lengthKnown: false });
+    expect(shownAt([use({ ability: 'lamp_oil', placeRow: 5 })], 11, facts)[0]).toMatchObject({ name: 'Lamp Oil', radius: null, lengthKnown: false });
   });
   it('shows the start only where an order was found, and ends on time', () => {
     expect(shownAt([use({ start: 9 })], 9.5, facts)[0]).toMatchObject({ phase: 'start', progress: 0.5 });
@@ -31,6 +31,9 @@ describe('abilities on show', () => {
   it("marks one hero's abilities on the timeline, without jumps", () => {
     const all = [use({ time: 1, row: 4 }), use({ time: 2, row: 5, person: 1 }), use({ time: 3, row: 6, kind: 'movement' })];
     expect(useTimes(all, (p) => p === 0)).toEqual([{ time: 1, row: 4 }]);
+  });
+  it('reads an id no catalogue names', () => {
+    expect(['ability_capture', 'citadel_ability_melee', 'item_blink', 'Reinforce Wall', 'ability'].map(wordsOfId)).toEqual(['Capture', 'Melee', 'Blink', 'Reinforce Wall', 'Ability']);
   });
   it('takes the last number for a level past the list', () => {
     expect([atLevel([1, 2], 9), atLevel([1, 2], 0), atLevel(0, 1), atLevel(undefined, 1)]).toEqual([2, 1, null, null]);

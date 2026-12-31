@@ -54,13 +54,13 @@ describe('what operators do', () => {
 
   it('shows a panel from when its work began, where the row says so', () => {
     const u = abilityUses(table([{ time: 20, event: 'reinforce', detail: '{"from": 14.5}' }, { time: 40, event: 'barricade' }, { time: 60, event: 'reinforce', detail: '{"from": "?"}' }]));
-    expect(u.map((x) => [x.ability, x.start])).toEqual([['reinforce', 14.5], ['barricade', null], ['reinforce', null]]);
+    expect(u.map((x) => [x.ability, x.start])).toEqual([['Reinforce Wall', 14.5], ['Barricade', null], ['Reinforce Wall', null]]);
     expect(shownAt(u, 15, () => null)[0]).toMatchObject({ phase: 'start' });
   });
 
   it('keeps the doubt: worked out rows and joined names', () => {
     const u = abilityUses(table([{ time: 1, event: 'reinforce', inferred: 1 }, { time: 2, event: 'ability_use', item: 'Lamp Oil / Wick' }, { time: 2.2, event: 'ability_use', item: 'Wick' }]));
-    expect(shownAt(u, 2.3, () => null).map((s) => s.name)).toEqual(['reinforce ?', 'Lamp Oil / Wick ?', 'Wick']);
+    expect(shownAt(u, 2.3, () => null).map((s) => s.name)).toEqual(['Reinforce Wall ?', 'Lamp Oil / Wick ?', 'Wick']);
   });
 
   it('kneels to put things up: a panel from its recorded beginning, a gadget about its moment, nothing where it is not said', () => {

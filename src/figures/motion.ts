@@ -39,6 +39,7 @@ import type { Frame3, Vec3 } from '../race/geometry';
 import { poseFrame } from './kit';
 import { markSlicePending, sliced, type SliceJob } from '../data/slices';
 import { heightsSettling } from '../state/lineage';
+import { bodiesSoon, bodyAt, type Bodies } from '../data/bodies';
 import { GAP_MIN_S, gapFade, markGaps } from '../data/gaps';
 import { retime } from '../data/retime';
 import { rowReader } from '../data/packed';
@@ -148,6 +149,8 @@ export class MotionModel {
    * (a World of Warships ship firing from out of view), and fades out as across a gap (`fadeAt`).
    */
   heard!: Float64Array;
+  /** Who lies dead where (`data/bodies.ts`), once worked out. */
+  bodies: Bodies | null = null;
   /** Whether the rows say which are positions (an event column): a person with none is no moving thing. */
   hasEvents!: boolean;
 
@@ -668,7 +671,9 @@ export class MotionModel {
     const k = this.unseenKnot(p, t);
     if (k < 0) return 1;
     const before = k > this.start[p] && !this.end[k - 1] ? this.times[k] - this.times[k - 1] : NaN;
-    return gapFade(t - this.times[k], before);
+    // Nothing more of them because they died: the body lies there a while (`data/bodies.ts`).
+    this.bodies ??= bodiesSoon(this.d);
+    return Math.max(gapFade(t - this.times[k], before), this.bodies ? bodyAt(this.bodies, p, t) : 0);
   }
 
   /**

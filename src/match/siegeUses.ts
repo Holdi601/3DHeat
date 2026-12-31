@@ -7,13 +7,15 @@
  * names joined by " / ") stays marked as such.
  */
 
-import { toWorld } from './objectives';
+import type { SliceJob } from '../data/slices';
 import type { Dataset } from '../state/types';
+import { abilityColumnsHere } from './abilityColumns';
+import { toWorld } from './objectives';
 import type { Use } from './abilityUses';
 import { cell, rowReader } from '../data/packed';
 
 /** The rows of an operator's own doing; the last two stand at the moment they are done. */
-const DOES: Record<string, string> = { ability_use: '', gadget_deploy: '', reinforce: 'reinforce', barricade: 'barricade' };
+const DOES: Record<string, string> = { ability_use: '', gadget_deploy: '', reinforce: 'Reinforce Wall', barricade: 'Barricade' };
 
 const STEP_ROWS = 1 << 15;
 
@@ -24,8 +26,9 @@ export function hasSiegeUses(d: Dataset): boolean {
 }
 
 /** The uses, not in order yet, in steps for work spread over frames (`abilityUsesSteps` sorts them). */
-export function* siegeUsesSteps(d: Dataset): Generator<void, Use[], void> {
+export function* siegeUsesSteps(d: Dataset): SliceJob<Use[]> {
   if (!hasSiegeUses(d)) return [];
+  yield* abilityColumnsHere(d);
   const col = (name: string) => d.attrs.find((a) => a.name.trim().toLowerCase() === name);
   const event = col('event');
   const item = col('item');

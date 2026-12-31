@@ -11,15 +11,6 @@ export type Project = (x: number, y: number, z: number) => { x: number; y: numbe
 
 type Vec3 = readonly [number, number, number];
 
-/** A circle on the ground as points in the world. `part`: 0..1 of it, from its far side; whole, its end is its start. */
-export function circlePoints(at: Vec3, radius: number, part = 1, corners = CORNERS): [number, number, number][] {
-  const n = Math.max(1, Math.round(corners * Math.min(1, part)));
-  return Array.from({ length: n + 1 }, (_, i) => {
-    const a = (i / corners) * 2 * Math.PI;
-    return [at[0] + Math.sin(a) * radius, at[1], at[2] - Math.cos(a) * radius];
-  });
-}
-
 /** A line through points as an SVG path; '' where a part of it is behind the camera. */
 export function linePath(project: Project, points: readonly Vec3[]): string {
   let d = '';

@@ -46,8 +46,8 @@ export const SIDE_LABELS = ['1', '2'] as const;
 
 const UNASSIGNED = new Set(['0', '', 'none', 'unknown', 'null', '-1']);
 const DATE = /\d{4}[-_.]\d{2}[-_.]\d{2}/;
-/** Team names that are a side already: a Counter-Strike side, attack or defence, a coalition. */
-const SIDE_NAME = /^(ct|t|counter[- _]?terrorists?|terrorists?|attack(ers?)?|defen[cs]e|defenders?|red|blue)$/i;
+/** Team names that are a side already: a Counter-Strike side, attack or defence, a coalition, a team of Dota or Deadlock (each has its half of the map). */
+const SIDE_NAME = /^(ct|t|counter[- _]?terrorists?|terrorists?|attack(ers?)?|defen[cs]e|defenders?|red|blue|radiant|dire|amber|sapphire)$/i;
 /** A round number column (`breakdown/breakdownRun.ts` reads it so too). */
 export const ROUND_COLUMN = /^(round|round.?num(ber)?|round.?index|round.?no)$/i;
 

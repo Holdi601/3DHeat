@@ -1,5 +1,7 @@
 /**
- * What a hero suffers or is protected by, from the table's own rows: `modifier` begins an effect on the row's hero,
+ * What a hero suffers or is protected by, from the table's own rows. `status` begins a state as the game itself
+ * holds it, `status_end` ends it, `text` its word; `transform` / `transform_end` another form, `text` its name. Such a
+ * table's effects' names are only read for what the states do not cover (a slow, a shield). Else `modifier` begins an effect on the row's hero,
  * `modifier_end` ends it, `text` its name. Only effects with a recorded end are signs, and only where the state is
  * the name's last word: a leap called `..._shield_jump` is no shield.
  */
@@ -7,10 +9,13 @@
 import { personRowsSteps } from '../data/flight';
 import { sliced, type SliceJob } from '../data/slices';
 import { rowsOf } from '../state/lineage';
+import { abilityColumnsHere } from './abilityColumns';
 import type { Dataset } from '../state/types';
 import { rowReader } from '../data/packed';
 
-export type Status = 'stunned' | 'silenced' | 'rooted' | 'disarmed' | 'slowed' | 'shielded' | 'immune' | 'invisible';
+export type Status = 'stunned' | 'silenced' | 'rooted' | 'disarmed' | 'slowed' | 'shielded' | 'immune' | 'invisible' | 'muted' | 'hexed' | 'feared' | 'taunted' | 'asleep' | 'blind' | 'invulnerable' | 'unstoppable' | 'transformed';
+/** The words of `status` rows. */
+const WORDS: ReadonlySet<string> = new Set<Status>(['stunned', 'silenced', 'rooted', 'disarmed', 'slowed', 'shielded', 'immune', 'invisible', 'muted', 'hexed', 'feared', 'taunted', 'asleep', 'blind', 'invulnerable', 'unstoppable']);
 
 const LAST: readonly [RegExp, Status][] = [
   [/_(stun|stunned|bash|bashed)$/, 'stunned'],
@@ -45,34 +50,43 @@ export function statusSpansSoon(d: Dataset): Map<number, Span[]> | null {
   return sliced(cache, jobs, rowsOf(d), () => statusSteps(d)) ?? null;
 }
 
-export function* statusSteps(d: Dataset): Generator<void, Map<number, Span[]>, void> {
+export function* statusSteps(d: Dataset): SliceJob<Map<number, Span[]>> {
   const hit = cache.get(rowsOf(d));
   if (hit) return hit;
+  yield* abilityColumnsHere(d);
   const out = new Map<number, Span[]>();
   cache.set(rowsOf(d), out);
   const col = (name: string) => d.attrs.find((a) => a.kind === 'category' && a.name.trim().toLowerCase() === name);
   const event = col('event');
   const text = col('text');
-  const on = event?.categories?.indexOf('modifier') ?? -1;
-  const off = event?.categories?.indexOf('modifier_end') ?? -1;
-  if (!event || !text?.categories || on < 0 || off < 0 || !d.time) return out;
-  const states = text.categories.map(statusOf);
+  /** Event -> whether it begins (1) or ends (-1) one, and which of the table's three ways. */
+  const ways = [['modifier', 'modifier_end'], ['status', 'status_end'], ['transform', 'transform_end']].map(([a, b]) => [event?.categories?.indexOf(a) ?? -1, event?.categories?.indexOf(b) ?? -1]);
+  if (!event || !text?.categories || !ways.some(([a, b]) => a >= 0 && b >= 0) || !d.time) return out;
   cache.delete(rowsOf(d));
-  const idx = yield* personRowsSteps(d);
+  const said = new Set<string>();
+  const words = text.categories.map((c): Status | null => (WORDS.has(c.trim()) ? (c.trim() as Status) : null));
   const ev = rowReader(event);
   const tx = rowReader(text);
+  if (ways[1][0] >= 0) for (let r = 0; r < d.count; r++) {
+    if (r % STEP_ROWS === STEP_ROWS - 1) yield;
+    if (ev(r) === ways[1][0]) said.add(words[tx(r)] ?? '');
+  }
+  const states = [text.categories.map(statusOf).map((s) => (s && ways[1][0] >= 0 && s !== 'slowed' && s !== 'shielded' ? null : s && said.has(s) ? null : s)), words, text.categories.map((): Status => 'transformed')];
+  const idx = yield* personRowsSteps(d);
   let walked = 0;
   for (let p = 0; idx && p + 1 < idx.start.length; p++) {
-    const open = new Map<number, Span[]>();
+    const open = new Map<string, Span[]>();
     const spans: Span[] = [];
     for (let k: number = idx.start[p]; k < idx.start[p + 1]; k++) {
       if (++walked % STEP_ROWS === 0) yield;
       const row = idx.rows[k];
-      const status = states[tx(row)];
+      const way = ways.findIndex(([a, b]) => ev(row) === a || ev(row) === b);
+      const status = way < 0 ? null : states[way][tx(row)];
       if (!status) continue;
-      if (ev(row) === on) open.set(tx(row), [...(open.get(tx(row)) ?? []), { status, from: d.time[row], to: NaN, row }]);
-      else if (ev(row) === off) {
-        const s = open.get(tx(row))?.shift();
+      const key = `${way}|${tx(row)}`;
+      if (ev(row) === ways[way][0]) open.set(key, [...(open.get(key) ?? []), { status, from: d.time[row], to: NaN, row }]);
+      else {
+        const s = open.get(key)?.shift();
         if (s) spans.push({ ...s, to: d.time[row] });
       }
     }

@@ -609,17 +609,45 @@ const FACT_KINDS: [&str; 6] = ["ammo", "magazine", "vest", "helmet", "uniform", 
 const KEEP: [&str; 9] = ["id", "name", "kind", "class", "nation", "key", "domain", "unit", "folder"];
 
 /// An ability's numbers the replay's ability layer draws from (packIndexFiles.ts, `ABILITY_NUMBERS`).
-const ABILITY_NUMBERS: [&str; 4] = ["radius", "duration", "channelTime", "castPoint"];
+const ABILITY_NUMBERS: [&str; 7] = ["radius", "duration", "channelTime", "castPoint", "castRange", "speed", "delay"];
 
 /// Those of `ABILITY_NUMBERS` an ability has: one number, or one a level.
 fn ability_numbers(it: &Value) -> Option<Map<String, Value>> {
-    if it.get("kind").and_then(Value::as_str) != Some("ability") {
+    if !is_ability(it) {
         return None;
     }
-    let all = it.get("numbers")?.as_object()?;
-    let fits = |v: &Value| v.is_number() || v.as_array().is_some_and(|a| !a.is_empty() && a.iter().all(Value::is_number));
-    let kept: Map<String, Value> = ABILITY_NUMBERS.iter().filter_map(|k| all.get(*k).filter(|v| fits(v)).map(|v| (k.to_string(), v.clone()))).collect();
+    let kept = leveled(it.get("numbers")?.as_object()?, &ABILITY_NUMBERS);
     (!kept.is_empty()).then_some(kept)
+}
+
+/// An ability, or an item, which is used like one.
+fn is_ability(it: &Value) -> bool {
+    matches!(it.get("kind").and_then(Value::as_str), Some("ability" | "item"))
+}
+
+/// Those of `keys` that are a number, or a list of one a level.
+fn leveled(all: &Map<String, Value>, keys: &[&str]) -> Map<String, Value> {
+    let fits = |v: &Value| v.is_number() || v.as_array().is_some_and(|a| !a.is_empty() && a.iter().all(Value::is_number));
+    keys.iter().filter_map(|k| all.get(*k).filter(|v| fits(v)).map(|v| (k.to_string(), v.clone()))).collect()
+}
+
+/// The ground an ability covers: its shape, where it lies, its lengths, how it grows (packIndexFiles.ts, `abilityArea`).
+fn ability_area(it: &Value) -> Option<Map<String, Value>> {
+    let a = it.get("area")?.as_object()?;
+    let word = |k: &str, of: &[&str]| a.get(k).and_then(Value::as_str).filter(|w| of.contains(w)).map(|w| Value::from(w.to_string()));
+    let shape = word("shape", &["circle", "line", "cone", "ring", "wall"])?;
+    let at = word("at", &["point", "self", "target"])?;
+    let mut o = leveled(a, &["radius", "inner", "width", "widthEnd", "length", "angle"]);
+    if o.is_empty() {
+        return None;
+    }
+    o.insert("shape".into(), shape);
+    o.insert("at".into(), at);
+    let grows = a.get("grows").and_then(Value::as_object).map(|g| leveled(g, &["to", "seconds", "by", "every"])).unwrap_or_default();
+    if !grows.is_empty() {
+        o.insert("grows".into(), Value::Object(grows));
+    }
+    Some(o)
 }
 
 /// A game's catalogue cut to what the viewer uses (vite.config.ts, `unitCatalogs`).
@@ -663,8 +691,16 @@ fn read_catalog(path: &Path, folder: &str) -> Option<(String, Vec<Value>)> {
                     o.insert("br".into(), Value::Object(br));
                 }
             }
-            if let Some(n) = ability_numbers(it) {
-                o.insert("numbers".into(), Value::Object(n));
+            if is_ability(it) {
+                if let Some(n) = ability_numbers(it) {
+                    o.insert("numbers".into(), Value::Object(n));
+                }
+                if let Some(a) = ability_area(it) {
+                    o.insert("area".into(), Value::Object(a));
+                }
+                if it.get("behaviour").and_then(Value::as_array).is_some_and(|b| b.iter().any(|w| w == "no_target")) {
+                    o.insert("noTarget".into(), true.into());
+                }
             }
             Value::Object(o)
         })
@@ -821,6 +857,16 @@ mod tests {
         assert_eq!(n(json!({ "kind": "ability", "numbers": { "radius": [200, 300], "duration": 4, "manaCost": 50 } })), Some(json!({ "radius": [200, 300], "duration": 4 })));
         assert_eq!(n(json!({ "kind": "ability", "numbers": { "radius": "wide", "duration": [] } })), None);
         assert_eq!(n(json!({ "kind": "hero", "numbers": { "radius": 200 } })), None);
+    }
+
+    #[test]
+    fn an_ability_keeps_the_ground_it_covers() {
+        let a = |v: Value| ability_area(&json!({ "kind": "ability", "area": v })).map(Value::Object);
+        let grows = json!({ "shape": "circle", "at": "self", "radius": [2, 3], "grows": { "to": 30, "seconds": 0.6 } });
+        assert_eq!(a(grows.clone()), Some(grows));
+        assert_eq!(a(json!({ "shape": "line", "at": "self", "width": 2, "length": 20, "keys": { "width": "w" } })), Some(json!({ "shape": "line", "at": "self", "width": 2, "length": 20 })));
+        assert_eq!(a(json!({ "shape": "blob", "at": "self", "radius": 2 })), None);
+        assert_eq!(a(json!({ "shape": "circle", "at": "self" })), None);
     }
 
     #[test]

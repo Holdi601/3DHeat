@@ -1,6 +1,6 @@
 /**
- * Abilities in the new layout (DELTA4.md, 5): the four parts of the one switch as ticks - the ability's name over
- * its hero, the line to what it hit, the ground it covers, the heroes' states - under the small arrow beside the
+ * Abilities in the new layout (DELTA4.md, 5): the parts of the one switch as ticks - the ability's name over
+ * its hero, the line to what it hit, the ground it covers, what it leaves in the world, the heroes' states - under the small arrow beside the
  * switch in the row "On the map", and on the Display page with a sentence and the heat map of abilities. A part
  * the recording cannot fill is grey and says so. Rainbow Six says "Gadgets" for the same switch and parts.
  */
@@ -10,7 +10,7 @@ import { t, useLang } from '../../i18n';
 import { useAbilityHeat } from '../../state/abilityHeatStore';
 import { useStore, type TeamSettings } from '../../state/store';
 import type { Dataset } from '../../state/types';
-import { Check, Section } from '../controls';
+import { Check, Section, Segmented } from '../controls';
 import { useRowsDataset } from '../replay/hooks';
 import { abilityParts } from '../replay/AbilityHeat';
 import { useShell } from '../shell/shellStore';
@@ -19,11 +19,11 @@ import { openAbilityFilter } from './Filters';
 import { CloseX } from '../shell/wayBack';
 import { usePopover, useUnder } from './TimeParts';
 
-export const ABILITY_PARTS = ['names', 'targets', 'rings', 'signs'] as const;
+export const ABILITY_PARTS = ['names', 'targets', 'rings', 'effects', 'signs'] as const;
 export type AbilityPart = (typeof ABILITY_PARTS)[number];
 
 /** The setting of each part (`state/store.ts`): shown unless false. */
-export const PART_FIELD: Record<AbilityPart, keyof TeamSettings> = { names: 'abilityNames', targets: 'abilityTargets', rings: 'abilityRings', signs: 'abilitySigns' };
+export const PART_FIELD: Record<AbilityPart, keyof TeamSettings> = { names: 'abilityNames', targets: 'abilityTargets', rings: 'abilityRings', effects: 'abilityEffects', signs: 'abilitySigns' };
 
 /** Rainbow Six's words where they differ: "Gadgets" for "Abilities". */
 export const abilityWord = (d: Dataset | null, key: string): string => t(abilityGame(d) === 'siege' ? `${key}Siege` : key);
@@ -40,7 +40,7 @@ function useParts(d: Dataset | null) {
   return parts;
 }
 
-/** The four ticks; a part the recording cannot fill is grey and says "not in this recording". */
+/** The ticks; a part the recording cannot fill is grey and says "not in this recording". */
 export function AbilityTicks({ d }: { d: Dataset | null }) {
   useLang();
   const team = useStore((s) => s.team);
@@ -49,7 +49,7 @@ export function AbilityTicks({ d }: { d: Dataset | null }) {
   const off = team.abilities === false;
   return (
     <div className="ticks ability-ticks" role="group" aria-label={abilityWord(d, 'docks.abilities.parts')} data-testid="ability-ticks">
-      {(['names', 'targets', 'rings', 'signs'] as const).map((p) => {
+      {ABILITY_PARTS.map((p) => {
         const can = parts[p];
         return (
           <label key={p} className={`tick${can ? '' : ' cannot'}`} title={can ? t(`docks.abilities.${p}Title`) : t('docks.abilities.notHere')} data-testid={`ability-${p}`}>
@@ -63,7 +63,7 @@ export function AbilityTicks({ d }: { d: Dataset | null }) {
   );
 }
 
-/** The 18 px arrow beside the switch in the row: its four ticks, open while ticking. */
+/** The 18 px arrow beside the switch in the row: its ticks, open while ticking. */
 export function AbilityArrow({ d }: { d: Dataset }) {
   useLang();
   const [open, setOpen] = useState(false);
@@ -98,7 +98,30 @@ export function AbilityArrow({ d }: { d: Dataset }) {
   );
 }
 
-/** Display › Abilities: the same switch as over the view, its four ticks, what each is, and the heat map. */
+/** Whose cast ranges are drawn while they cast: nobody's, the followed hero's, everybody's. Only where the game's files name any. */
+export function CastRange({ d }: { d: Dataset | null }) {
+  useLang();
+  const team = useStore((s) => s.team);
+  const patchTeam = useStore((s) => s.patchTeam);
+  const parts = useParts(d);
+  if (!parts.ranges) return null;
+  return (
+    <div className="field" title={t('docks.abilities.rangeTitle')} data-testid="ability-range">
+      <div className="label">{t('docks.abilities.range')}</div>
+      <Segmented
+        value={team.abilityRanges ?? 'followed'}
+        options={[
+          { value: 'off', label: t('docks.abilities.rangeOff'), disabled: team.abilities === false },
+          { value: 'followed', label: t('docks.abilities.rangeFollowed'), title: t('docks.abilities.rangeFollowedTitle'), disabled: team.abilities === false },
+          { value: 'all', label: t('docks.abilities.rangeAll'), title: t('docks.abilities.rangeAllTitle'), disabled: team.abilities === false },
+        ]}
+        onChange={(abilityRanges) => patchTeam({ abilityRanges })}
+      />
+    </div>
+  );
+}
+
+/** Display › Abilities: the same switch as over the view, its ticks, whose cast ranges are drawn, what each is, and the heat map. */
 export function AbilitiesPanel() {
   useLang();
   const d = useRowsDataset();
@@ -119,6 +142,7 @@ export function AbilitiesPanel() {
         onChange={(v) => useStore.getState().patchTeam(abilitiesPatch(d, v))}
       />
       <AbilityTicks d={standing?.loaded ?? d} />
+      <CastRange d={standing?.loaded ?? d} />
       <div className="hint">{hero ? t('docks.abilities.say') : t('docks.abilities.saySiege')}</div>
       <button type="button" className="small" data-usage="panel:abilityHeat" data-testid="ability-heat-open" onClick={openAbilityFilter}>
         {hero ? t('docks.abilities.heat') : t('docks.abilities.heatSiege')}

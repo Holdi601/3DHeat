@@ -14,6 +14,7 @@
 import { EVERY_COLUMN, DatasetBuilder, type BlockAttr, type SourceBlock } from '../data/builder';
 import { say } from '../data/msg';
 import type { Dataset } from '../state/types';
+import { sessionsAreLives } from '../data/sessions';
 import { matchColumn } from './matches';
 import { deriveFrom } from '../state/lineage';
 import { constantColumn, keptColumn, rowReader } from '../data/packed';
@@ -73,9 +74,10 @@ export function overlayGroupsKnown(d: Dataset): boolean {
 export function* overlayGroupSteps(d: Dataset): Steps<OverlayGroups | null> {
   if (groupCache.has(d)) return groupCache.get(d)!;
   let out: OverlayGroups | null = null;
-  const column = d.sessionId && d.sessionLabels.length > 1 ? null : matchColumn(d);
-  const ids = d.sessionId && d.sessionLabels.length > 1 ? d.sessionId : column ? (d.attrs.find((a) => a.name === column)!.data as Uint32Array) : null;
-  const labels = d.sessionId && d.sessionLabels.length > 1 ? d.sessionLabels : column ? d.attrs.find((a) => a.name === column)!.categories! : null;
+  const bySession = d.sessionId && d.sessionLabels.length > 1 && !sessionsAreLives(d);
+  const column = bySession ? null : matchColumn(d);
+  const ids = bySession ? d.sessionId : column ? (d.attrs.find((a) => a.name === column)!.data as Uint32Array) : null;
+  const labels = bySession ? d.sessionLabels : column ? d.attrs.find((a) => a.name === column)!.categories! : null;
   if (ids && labels && d.time) {
     const phase = d.attrs.find((a) => /^phase$/i.test(a.name) && a.kind === 'category');
     const phaseIds = phase ? (phase.data as Uint32Array) : null;

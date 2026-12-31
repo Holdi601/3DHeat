@@ -1,18 +1,20 @@
 /** Abilities: whether the replay shows them (`AbilityShowControl`), and a heat map of them (`AbilityHeat`). */
 
 import { useEffect, useMemo } from 'react';
-import { catalogName } from '../../figures/unitcatalog';
+import { catalogItem, catalogName } from '../../figures/unitcatalog';
 import { int, t, useLang } from '../../i18n';
 import { abilitiesUsed, castsOf, chosen, type CastChoice, type Place } from '../../match/abilityHeat';
 import { hasSiegeUses } from '../../match/siegeUses';
-import { abilityUsesSoon } from '../../match/abilityUses';
-import { SHOWN_KINDS } from '../../match/abilityShown';
+import { abilityUsesSoon, abilityUsesSteps } from '../../match/abilityUses';
+import { factsOf, SHOWN_KINDS, wordsOfId } from '../../match/abilityShown';
+import { doingsSoon } from '../../match/doings';
 import { statusSpansSoon } from '../../match/statusSigns';
 import { ANY, keepAbilityHeat, useAbilityHeat } from '../../state/abilityHeatStore';
 import { useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
 import type { Dataset } from '../../state/types';
 import { Check, Segmented, Select } from '../controls';
+import { useSoon } from '../useSoon';
 
 /** Whether a table has abilities at all: nobody else sees these controls. */
 export function hasAbilities(d: Dataset | null): boolean {
@@ -25,6 +27,10 @@ export interface AbilityParts {
   names: boolean;
   targets: boolean;
   rings: boolean;
+  /** What abilities threw or left in the world (`match/doings.ts`). */
+  effects: boolean;
+  /** Whether the game's files say how far any of them can be cast. */
+  ranges: boolean;
   signs: boolean;
   ready: boolean;
 }
@@ -37,14 +43,15 @@ const partsMemo = new WeakMap<Dataset, AbilityParts>();
  * true, `ready` false. A Siege recording, for one, has no targets and no signs.
  */
 export function abilityParts(d: Dataset | null): AbilityParts {
-  if (!d || !hasAbilities(d)) return { names: false, targets: false, rings: false, signs: false, ready: true };
+  if (!d || !hasAbilities(d)) return { names: false, targets: false, rings: false, effects: false, ranges: false, signs: false, ready: true };
   const hit = partsMemo.get(d);
   if (hit) return hit;
   const uses = abilityUsesSoon(d);
   const spans = statusSpansSoon(d);
-  if (!uses || !spans) return { names: true, targets: true, rings: true, signs: true, ready: false };
+  const doings = doingsSoon(d);
+  if (!uses || !spans || !doings) return { names: true, targets: true, rings: true, effects: true, ranges: true, signs: true, ready: false };
   const shown = uses.filter((u) => SHOWN_KINDS.has(u.kind));
-  const out = { names: shown.length > 0, targets: shown.some((u) => u.target !== ''), rings: shown.some((u) => !!u.at || u.placeRow >= 0), signs: spans.size > 0, ready: true };
+  const out = { names: shown.length > 0, targets: shown.some((u) => u.target !== ''), rings: shown.some((u) => !!u.at || u.placeRow >= 0 || factsOf(catalogItem(u.ability))?.area?.at === 'self'), effects: doings.objects.length > 0, ranges: shown.some((u) => catalogItem(u.ability)?.numbers?.castRange !== undefined), signs: spans.size > 0, ready: true };
   partsMemo.set(d, out);
   return out;
 }
@@ -66,7 +73,7 @@ export function AbilityShowControl() {
   return <Check label={t('effects.abilities.show')} title={t('effects.abilities.showTitle')} checked={on} onChange={(abilities) => patchTeam({ abilities })} />;
 }
 
-const readable = (id: string) => catalogName(id) || id.replace(/_/g, ' ');
+const readable = (id: string) => catalogName(id) || wordsOfId(id);
 
 export function AbilityHeat() {
   useLang();
@@ -74,7 +81,9 @@ export function AbilityHeat() {
   const { choice, place, standing, count, without, show, back } = useAbilityHeat();
   const loaded = standing?.loaded ?? dataset;
   const has = hasAbilities(loaded);
-  const casts = useMemo(() => (has && loaded ? castsOf(loaded) : []), [has, loaded]);
+  // Worked out between frames, its columns fetched; then the casts are the same list with what each hit.
+  const uses = useSoon(abilityUsesSteps, has ? loaded : null);
+  const casts = useMemo(() => (uses && loaded ? castsOf(loaded) : []), [uses, loaded]);
   const lists = useMemo(() => {
     const heroes = [...new Set(casts.map((c) => c.person))].map((p) => ({ value: String(p), label: loaded?.personLabels[p] ?? String(p) }));
     return { heroes: heroes.sort((a, b) => a.label.localeCompare(b.label)) };

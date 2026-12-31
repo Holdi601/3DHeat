@@ -6,7 +6,10 @@
  * known radius is a mark; an ability without a place is its name over the hero.
  */
 
+import { atLevel, radiusAt, type AbilityArea } from './abilityArea';
 import type { Use, UseKind } from './abilityUses';
+
+export { atLevel };
 
 /** An ability's numbers from the game's catalogue; a list is one a level. */
 export interface AbilityFacts {
@@ -14,13 +17,20 @@ export interface AbilityFacts {
   radius?: number | number[];
   duration?: number | number[];
   channelTime?: number | number[];
+  castRange?: number | number[];
+  /** Seconds after it went off until its area strikes. */
+  delay?: number | number[];
+  /** The ground it covers, where the game's files say its shape. */
+  area?: AbilityArea;
 }
 
 /** The numbers a catalogue entry holds for an ability; null: it is not catalogued. */
-export function factsOf(item: { name: string; numbers?: Record<string, number | number[]> } | undefined): AbilityFacts | null {
+export function factsOf(item: { name: string; numbers?: Record<string, number | number[]>; area?: AbilityArea; noTarget?: boolean } | undefined): AbilityFacts | null {
   if (!item) return null;
   const n = item.numbers ?? {};
-  return { name: item.name, radius: n.radius, duration: n.duration, channelTime: n.channelTime };
+  // A catalogue without shapes has radii: round the point aimed at, round the hero where it is cast at nothing.
+  const area = item.area ?? (n.radius !== undefined ? { shape: 'circle' as const, at: item.noTarget ? ('self' as const) : ('point' as const), radius: n.radius } : undefined);
+  return { name: item.name, radius: n.radius, duration: n.duration, channelTime: n.channelTime, castRange: n.castRange, delay: n.delay, ...(area ? { area } : {}) };
 }
 
 export interface Shown {
@@ -29,8 +39,14 @@ export interface Shown {
   phase: 'start' | 'cast' | 'channel';
   /** 0..1 through what is shown. */
   progress: number;
-  /** The game's radius in the data's units; null: not known, no circle. */
+  /** The game's radius now, in the game's units; null: not known, or the table names no place for it. */
   radius: number | null;
+  /** The ground it covers; null: its shape is not known. */
+  area: AbilityArea | null;
+  /** How far it can be cast, in the game's units; null: not known, or no such limit. */
+  range: number | null;
+  /** Seconds since it went off (below 0: still being cast). */
+  since: number;
   /** Whether the length shown is the game's own number, or only long enough to be read. */
   lengthKnown: boolean;
 }
@@ -42,15 +58,18 @@ export const LONGEST_S = 30;
 /** Jumps and dashes are left out unless asked for: in one Deadlock match they are 8,744 of 10,102 rows. */
 export const SHOWN_KINDS: ReadonlySet<UseKind> = new Set(['ability', 'item']);
 
-/** The number at a level (1 = first); a level past the list takes its last. Null: none, or not above 0. */
-export function atLevel(v: number | number[] | undefined, level: number): number | null {
-  const n = Array.isArray(v) ? v[Math.min(Math.max(level, 1), v.length) - 1] : v;
-  return n !== undefined && Number.isFinite(n) && n > 0 ? n : null;
-}
-
 /** When the persons `mine` says yes to used an ability (jumps and dashes left out), in time order: the timeline's marks. */
 export function useTimes(uses: readonly Use[], mine: (person: number) => boolean, kinds: ReadonlySet<UseKind> = SHOWN_KINDS): { time: number; row: number }[] {
   return uses.filter((u) => kinds.has(u.kind) && mine(u.person)).map((u) => ({ time: u.time, row: u.row }));
+}
+
+/**
+ * An ability the catalogue does not name, readable: the game's id without what every id has in front of it
+ * (`citadel_ability_melee` is Melee), each word written large.
+ */
+export function wordsOfId(id: string): string {
+  const bare = id.replace(/^(citadel_)?(ability|item|upgrade|modifier)_(?=\w)/i, '');
+  return bare.replace(/_+/g, ' ').trim().replace(/(^|\s)\p{Ll}/gu, (c) => c.toUpperCase());
 }
 
 /** The uses on show at `t`, oldest first. `uses` in time order. */
@@ -68,14 +87,15 @@ export function shownAt(uses: readonly Use[], t: number, facts: (ability: string
     const use = uses[i];
     if (!kinds.has(use.kind)) continue;
     const f = facts(use.ability);
-    const at = { use, name: (f?.name || use.ability.replace(/_/g, ' ')) + (use.unsure ? ' ?' : ''), radius: use.at || use.placeRow >= 0 ? atLevel(f?.radius, use.level) : null };
+    const at = { use, name: (f?.name || wordsOfId(use.ability)) + (use.unsure ? ' ?' : ''), radius: use.at || use.placeRow >= 0 ? (f?.area ? radiusAt(f.area, use.level, t - use.time) : atLevel(f?.radius, use.level)) : null, area: f?.area ?? null, range: atLevel(f?.castRange, use.level), since: t - use.time };
     if (t < use.time) {
       if (use.start === null || t < use.start) continue;
       out.push({ ...at, phase: 'start', progress: (t - use.start) / (use.time - use.start), lengthKnown: true });
       continue;
     }
-    const channel = atLevel(f?.channelTime, use.level);
-    const length = channel ?? atLevel(f?.duration, use.level);
+    // Held for as long as it was recorded; the game's own length only where no end is.
+    const channel = use.until !== undefined ? use.until - use.time : atLevel(f?.channelTime, use.level);
+    const length = channel ?? (((atLevel(f?.duration, use.level) ?? 0) + (atLevel(f?.delay, use.level) ?? 0)) || null);
     const seconds = Math.min(LONGEST_S, Math.max(length ?? 0, READ_S));
     if (t - use.time >= seconds) continue;
     out.push({ ...at, phase: channel !== null && t - use.time < channel ? 'channel' : 'cast', progress: (t - use.time) / seconds, lengthKnown: length !== null });

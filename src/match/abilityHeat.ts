@@ -7,9 +7,12 @@
  * its row or by damage of that hero with that ability within `HIT_S`; else no hit is recorded.
  */
 
+import { columnsPending } from '../data/columnWant';
+import { sliceBudget } from '../data/slices';
 import { dataToWorld } from '../render/pose';
 import { deriveFrom } from '../state/lineage';
 import type { Dataset } from '../state/types';
+import { ABILITY_COLUMNS } from './abilityColumns';
 import { SHOWN_KINDS } from './abilityShown';
 import { abilityUses, placeOf, type Use } from './abilityUses';
 import { cell, rowReader } from '../data/packed';
@@ -33,6 +36,8 @@ const cache = new WeakMap<Dataset, Cast[]>();
 export function castsOf(d: Dataset): Cast[] {
   const known = cache.get(d);
   if (known) return known;
+  // Some of the columns still in the files (`abilityColumns.ts`): nothing yet, and nothing kept.
+  if (sliceBudget.ms !== Infinity && columnsPending(ABILITY_COLUMNS)) return [];
   const uses = abilityUses(d).filter((u) => SHOWN_KINDS.has(u.kind));
   const col = (name: string) => d.attrs.find((a) => a.name.trim().toLowerCase() === name);
   const numbers = (name: string) => {

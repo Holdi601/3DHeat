@@ -206,4 +206,4 @@ export function step(kind: RowKind, d: Dataset | null, scope: { scope: number; a
 }
 
 /** How many matches the data holds, for "all 10 matches". */
-export const matchesHeld = (d: Dataset): number => matchIds(d)?.labels.length ?? 1;
+export const matchesHeld = (d: Dataset): number => matchIds(d)?.labels.filter((l) => l.trim()).length || 1;

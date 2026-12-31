@@ -35,6 +35,7 @@ import {
 import { NO_GAME, savedMirror, saveMirror, type AxisMirror } from './axisMirror';
 import { savedSpeed } from './playbackSpeed';
 import { SettleContext } from './settle';
+import { sessionsAreLives } from '../data/sessions';
 import type { FarMode } from '../render/symbols/lod';
 import type { EffectScope } from '../match/together';
 import type { SymbolStyle } from '../render/symbols/affiliation';
@@ -383,6 +384,10 @@ export interface TeamSettings {
   abilityTargets?: boolean;
   abilityRings?: boolean;
   abilitySigns?: boolean;
+  /** What an ability throws or leaves in the world, where the recording has it; shown unless false. */
+  abilityEffects?: boolean;
+  /** How far an ability can be cast, round its hero while it is cast: of the followed one unless said otherwise. */
+  abilityRanges?: 'off' | 'followed' | 'all';
   /** Of those: the shots with their tracers and muzzle flashes; the explosions; and what is thrown or set (smoke, fire, a planted bomb: figures/effects.ts). */
   shots: boolean;
   explosions: boolean;
@@ -854,10 +859,10 @@ function near(a: number, b: number): boolean {
  */
 const DETECTED: Budgets = detectBudgets(null);
 
-/** The session with the most rows, or -1 when the data has no sessions. */
-function busiestSession(d: Dataset): number {
+/** The session with the most rows, or -1 when the data has no sessions, or only lives: they all play in one match. */
+export function busiestSession(d: Dataset): number {
   const rows = d.sessionRows;
-  if (!d.sessionId || !rows || rows.length === 0) return -1;
+  if (!d.sessionId || !rows || rows.length === 0 || sessionsAreLives(d)) return -1;
   let best = 0;
   for (let i = 1; i < rows.length; i++) if (rows[i] > rows[best]) best = i;
   return best;

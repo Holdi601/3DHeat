@@ -15,6 +15,7 @@
  * nothing changes.
  */
 
+import type { AbilityArea } from '../match/abilityArea';
 import type { ModelPackIndex } from './modelpack';
 import { VehicleNames, vehicleSide } from './vehiclenames';
 
@@ -41,6 +42,10 @@ export interface CatalogUnit {
   br?: Record<string, number>;
   /** The game's own numbers; a list is one a level (an ability's radius, duration, channel time ...). */
   numbers?: Record<string, number | number[]>;
+  /** The ground an ability covers (`match/abilityArea.ts`). */
+  area?: AbilityArea;
+  /** An ability cast at nothing: what it does, it does round its hero. */
+  noTarget?: boolean;
 }
 
 export interface UnitCatalogIndex {

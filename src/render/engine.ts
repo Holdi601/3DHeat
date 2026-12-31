@@ -133,6 +133,7 @@ import {
   type Level,
 } from './level';
 import { appendCross, buildOverlay, screenToPlane, type MeasureState } from './measure';
+import { bodiesSoon } from '../data/bodies';
 import { endsSoon } from '../data/despawn';
 import { deadAt, deathsSoon } from '../data/deaths';
 import { nextRoundAt } from '../data/rounds';
@@ -5692,6 +5693,7 @@ export class Engine {
           // Figures leave when their data does (`data/despawn.ts`).
           // Null for the few frames their rows are indexed in (`endsSoon`): the figures held as with no ends.
           s.team.figures && this.dataset ? endsSoon(this.dataset) : null,
+          s.team.figures && this.dataset ? bodiesSoon(this.dataset) : null,
         );
         cubes = live.data;
         cubeCount = live.count;

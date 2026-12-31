@@ -7,6 +7,7 @@
 import { personRowsSteps } from '../data/flight';
 import { sliced, type SliceJob } from '../data/slices';
 import { rowsOf } from '../state/lineage';
+import { abilityColumnsHere } from './abilityColumns';
 import type { Dataset } from '../state/types';
 import { rowReader } from '../data/packed';
 
@@ -36,7 +37,8 @@ export function modifierNames(d: Dataset): readonly string[] {
   return column(d, 'text')?.categories ?? [];
 }
 
-export function* modifierSteps(d: Dataset): Generator<void, Map<number, ModSpan[]>, void> {
+export function* modifierSteps(d: Dataset): SliceJob<Map<number, ModSpan[]>> {
+  yield* abilityColumnsHere(d);
   const out = new Map<number, ModSpan[]>();
   const event = column(d, 'event');
   const text = column(d, 'text');

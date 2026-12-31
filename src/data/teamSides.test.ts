@@ -125,6 +125,11 @@ describe('team sides', () => {
     const d = matches(['1', '2']);
     d.teamLabels = ['CT', 'T'];
     expect(withTeamSides(d, true)).toBeNull();
+    // A life with only one of the two on the map kept its name, the others became numbers: a hero changed colour.
+    for (const names of [['Radiant', 'Dire'], ['Amber', 'Sapphire']]) {
+      d.teamLabels = names;
+      expect(withTeamSides(d, true)).toBeNull();
+    }
   });
 
   it('finds which data team a layout’s spawn team stands for, by where people spawn', () => {

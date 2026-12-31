@@ -71,7 +71,7 @@ export function actionsOf(d: Dataset): PersonActions {
   }
 }
 
-function* actionsSteps(d: Dataset): Generator<void, PersonActions, void> {
+function* actionsSteps(d: Dataset): SliceJob<PersonActions> {
   const hit = cache.get(rowsOf(d));
   if (hit) return hit;
   const persons = Math.max(1, d.personLabels.length);

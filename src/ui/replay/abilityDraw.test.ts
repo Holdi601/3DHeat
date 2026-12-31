@@ -1,20 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import type { Dataset } from '../../state/types';
 import { factsOf } from '../../match/abilityShown';
-import { circlePoints, cornersFor, lineEnds, linePath, readable, targetPerson, videoLine } from './abilityDraw';
+import { circle } from '../../match/abilityArea';
+import { cornersFor, lineEnds, linePath, readable, targetPerson, videoLine } from './abilityDraw';
 import { labelsMessage, parseLabels } from '../../session/videoLabels';
 
 const top = (x: number, _y: number, z: number) => ({ x, y: z });
 
 describe('ability layer', () => {
   it("draws the circle at the game's radius", () => {
-    const ring = circlePoints([10, 3, 20], 5);
+    const ring = circle([10, 3, 20], 5, 48);
     for (const [x, y, z] of ring) {
       expect(Math.hypot(x - 10, z - 20)).toBeCloseTo(5, 6);
       expect(y).toBe(3);
     }
     expect(ring[48][0]).toBeCloseTo(ring[0][0]);
-    expect(circlePoints([0, 0, 0], 5, 0.5)).toHaveLength(25);
+    expect(circle([0, 0, 0], 5, 48, 0.5)).toHaveLength(25);
   });
   it('gives the page and the native viewport the same line', () => {
     const line = [[1, 2, 3], [4, 5, 6], [7, 8, 9]] as const;
@@ -24,17 +25,18 @@ describe('ability layer', () => {
   it('reaches the members watching as video with its colours', () => {
     const colour = 'rgb(200 60 40)';
     const name = { p: [1, 2, 3] as [number, number, number], t: 'Ember Ring', g: 'ability-overlay', k: 'ability-name', tf: 'translate(-50%, -260%)', st: { 'border-color': colour } };
-    const got = parseLabels(labelsMessage([name, ...videoLine(circlePoints([0, 0, 0], 5, 1, 16), colour), ...videoLine([[0, 0, 0], [1, 1, 1]], colour, '3 4')]))!;
+    const got = parseLabels(labelsMessage([name, ...videoLine(circle([0, 0, 0], 5, 16), colour), ...videoLine([[0, 0, 0], [1, 1, 1]], colour, '3 4')]))!;
     expect(got).toHaveLength(18);
     expect(got[0]).toMatchObject(name);
     expect(got[1]).toMatchObject({ q: expect.any(Array), st: { stroke: colour, width: '2' } });
     expect(got[17].st).toEqual({ stroke: colour, width: '2', dash: '3 4' });
   });
   it('draws none that reaches behind the camera', () => {
-    expect(linePath((x, y, z) => (z > 0 ? null : { x, y }), circlePoints([0, 0, 0], 5))).toBe('');
+    expect(linePath((x, y, z) => (z > 0 ? null : { x, y }), circle([0, 0, 0], 5, 48))).toBe('');
   });
   it('takes only numbers the catalogue has', () => {
-    expect(factsOf({ name: 'Ember Ring', numbers: { radius: [200, 300] } })).toEqual({ name: 'Ember Ring', radius: [200, 300], duration: undefined, channelTime: undefined });
+    expect(factsOf({ name: 'Ember Ring', numbers: { radius: [200, 300] } })).toEqual({ name: 'Ember Ring', radius: [200, 300], area: { shape: 'circle', at: 'point', radius: [200, 300] } });
+    expect(factsOf({ name: 'Ember Ring', numbers: { radius: 200 }, noTarget: true })!.area!.at).toBe('self');
     expect(factsOf(undefined)).toBeNull();
   });
   it('finds a target by hero, by its display name too, and none when two play it', () => {

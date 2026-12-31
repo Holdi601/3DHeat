@@ -1,6 +1,14 @@
 import type { Dataset, ViewMode } from '../state/types';
 
 /**
+ * Whether the data's sessions are lives (Dota, Deadlock: everybody's first, second ... one). They part a hero's track
+ * where it dies and are no matches: they all play in one.
+ */
+export function sessionsAreLives(d: Dataset): boolean {
+  return !!d.sessionId && /^li(fe|ves)(_?id)?$/i.test(d.roleColumns?.session?.trim() ?? '');
+}
+
+/**
  * The stretch of time the playhead should cover.
  *
  * The dataset's own range is the whole file, and for a pile of concatenated

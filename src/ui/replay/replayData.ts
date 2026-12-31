@@ -102,9 +102,10 @@ export function* eventKindsSteps(ev: EventRows): Generator<void, EventKinds, voi
 
 /**
  * Labels an event column uses for rows that are only samples (`unit`: a squadron's or torpedo's own sample, World of
- * Warships; `turret` and `aim`: where a gun points; `currency_3`: Deadlock's running count of a currency by its number, thousands a match).
+ * Warships; `turret` and `aim`: where a gun points; `currency_3`: Deadlock's running count of a currency by its number, thousands a match;
+ * `ability_object`: where something of an ability is).
  */
-const NOT_EVENTS = /^(position|positions|pos|sample|move|movement|tick|frame|state|alive|unit|turret|aim|currency_\d+|none|-)$/i;
+const NOT_EVENTS = /^(position|positions|pos|sample|move|movement|tick|frame|state|alive|unit|turret|aim|currency_\d+|ability_object|none|-)$/i;
 
 /**
  * An event label as its kind and its text: ACMI events read "Kind: text"
@@ -262,16 +263,19 @@ export function dropLinesOn(d: Dataset, setting: boolean | null): boolean {
  * chip away.
  */
 // An ACMI recording's Removed (every shell, flare and chaff leaving), Unplaced and Debug (Tacview shows those only when asked) too.
-const NOISY_EVENTS = /^(explosions?|flak|gun_?shots?|shots? ?fired|fire_?stop|reload(ed)?|bullet_?rearm|tracer|impact|smoke_?puff|removed|unplaced|debug|reward|after_?hit|unit_?(start|end)|salvo|near_?miss)$/i;
+const NOISY_EVENTS = /^(explosions?|flak|gun_?shots?|shots? ?fired|fire_?stop|reload(ed)?|bullet_?rearm|tracer|impact|smoke_?puff|removed|unplaced|debug|reward|after_?hit|unit_?(start|end)|salvo|near_?miss|cast_(start|stop)|channel_end|attack(_stop)?|ability_object_end|status(_end)?|modifier(_end)?|transform_end|order|xp|gold|heal(ed)?)$/i;
 
 /**
  * Kinds left out of the floating labels in the view whatever the list shows:
  * the weapons layer draws shots, launches, hits and blasts as tracers,
  * flashes and fireballs, and a word over each would bury the units. A squadron's or
  * torpedo's `unit_start` / `unit_end` is seen by it appearing and going. A `salvo` (World of Warships, one a volley)
- * is drawn by the aim layer (render/salvoLines.ts): its aim, ellipse and landings.
+ * is drawn by the aim layer (render/salvoLines.ts): its aim, ellipse and landings. What a hero does (casts, swings,
+ * states) is seen on the figure and said by the abilities' layer (`AbilityOverlay.tsx`); every click to walk, wound,
+ * coin and purchase of a hero game lay as a word on the ground, a hundred at once round a fight; so did every creep
+ * killed (`unit_kill`) and every helper of a kill (`assist`), who are in the kill's own line.
  */
-const DRAWN_EVENTS = /^(salvo|shots?|gun_?shots?|gun_?fire|explosions?|flak|launch(es)?|hit(_\w+)?|fire_?(start|stop)|reload(ed)?|repair(ed)?|rearm(ed)?|bullet_?rearm|impact|unit_?(start|end))$/i;
+const DRAWN_EVENTS = /^(salvo|shots?|gun_?shots?|gun_?fire|explosions?|flak|launch(es)?|hit(_\w+)?|fire_?(start|stop)|reload(ed)?|repair(ed)?|rearm(ed)?|bullet_?rearm|impact|unit_?(start|end)|cast_(start|stop)|channel_end|attack(_stop)?|ability(_(use|object_end))?|gadget_deploy|status(_end)?|modifier(_end)?|transform(_end)?|damaged?|hurt|heal(ed)?|order|xp|gold|souls|upgrade|item(_buy|_sell)?|purchase|unit_?kill|assist)$/i;
 
 /** Whether an event kind gets a floating label in the view. */
 export function markedInView(kind: string): boolean {

@@ -1,3 +1,4 @@
+import { abilityColumnsOf } from './abilityColumns';
 import { describe, expect, it } from 'vitest';
 import { autoMap, factorColumns, parseHints } from './automap';
 
@@ -229,6 +230,21 @@ describe('autoMap — a file that says how to read it', () => {
       expect(m.extraNumeric.duck).toBe(true);
       expect(m.extraNumeric.Stance).toBe(false);
     }
+  });
+
+  it('keeps where an ability was aimed, though the first rows have it empty (no thrown circle was drawn for Deadlock)', () => {
+    const cast = ['text', 'other', 'target', 'orderTime', 'toX', 'toY', 'toZ', 'inferred'];
+    const cols = [...columns, ...cast];
+    // All empty: words, as far as a look at the rows can tell.
+    const num = cols.map((_, i) => numeric[i] ?? false);
+    const rws = rows.map((r) => [...r, ...cast.map(() => '')]);
+    for (const m of [autoMap({ columns: cols, rows: rws, numeric: num, hints }), autoMap({ columns: cols, rows: rws, numeric: num })]) {
+      expect(m.extra).toEqual(expect.arrayContaining(cast));
+      expect([m.extraNumeric.toX, m.extraNumeric.orderTime, m.extraNumeric.target]).toEqual([true, true, false]);
+      expect(new Set(m.extra).size).toBe(m.extra.length);
+    }
+    expect(autoMap({ columns: cols, rows: rws, numeric: num, hints }).extra).not.toContain('dirX');
+    expect(abilityColumnsOf([...columns, 'text', 'target'])).toEqual([]);
   });
 
   it('ignores hints that do not parse', () => {

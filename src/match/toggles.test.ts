@@ -13,7 +13,7 @@ function table(rows: { p: number; t: number; event: string; text: string }[]): D
   return { id: 't', name: 't', count: n, px: new Float32Array(n), py: new Float32Array(n), pz: new Float32Array(n), time: Float32Array.from(rows, (r) => r.t), personId: Uint32Array.from(rows, (r) => r.p), personLabels: ['A', 'B'], attrs, timeSorted: true } as unknown as Dataset;
 }
 
-function drain<T>(g: Generator<void, T, void>): T {
+function drain<T>(g: Generator<unknown, T, void>): T {
   for (;;) {
     const r = g.next();
     if (r.done) return r.value;

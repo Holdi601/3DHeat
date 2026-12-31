@@ -77,6 +77,7 @@ When a unit would be smaller than **Smallest figure on screen**, it can become a
 
 - **Hit marks** sit on the surface the shot met. Each hole is the round's own calibre at the unit's true scale, whatever size the figure is drawn at (the figure-size setting, the least length on screen, a model pack's figure or a stand-in), so everyone in a session sees the same mark for the same data; only your own **Hit mark size** scales it, and the legend says by how much. Where the data gives no calibre, the tip says *not known* and the mark is drawn at a typical one: 20 mm on aircraft, 75 mm on ground units, 127 mm on ships, 9 mm on people. On a person a mark goes with the arm or leg it is on. Their look tells what happened: a hole (got through), a bright splash (did not get through), a gouge (glanced off), a soot star (explosive round). A coloured ring says what it did: killing shot, module destroyed, critical, severe, damage, no damage, hit. Hover a mark for the round's name.
 - A destroyed unit is drawn **charred** as a wreck from its death until it respawns or is removed; its symbol is crossed out.
+- Somebody who died on foot **lies where they fell**, also where the recording writes nothing more of them: until the round is over, and in games without rounds (Dota 2, Deadlock) for five seconds.
 - **Fires** burn on a unit from the moment it catches fire until it is put out.
 - **Turrets** turn to where the data says the gun points (or, without that, where the player looks). A ship's turrets each turn on their own (World of Warships, heat3d-wows 0.11 on): every main and secondary turret by its own `turret` rows, from the way it rests (an after turret rests facing aft), its guns raised as the rows say; a turret the rows say nothing of stays as built. A gun that fires (`gunfire` rows) flashes at the muzzle of the turret that fired, where that turret points it then; a hit mark on a turret turns with that turret.
 
@@ -91,6 +92,31 @@ With **Explosions and shots** on (Team viewer section): missiles, rockets, bombs
 - **Rainbow Six**: gadgets that go off (frag grenades, breaching charges, fire, stun and EMP grenades, smoke and gas) are a short burst in their own colour where they went off. The recording does not say how long a cloud stays or how far a blast reaches, so neither is shown.
 
 **Matches played together.** With many matches of a map loaded there is an explosion somewhere all the time. So as soon as you follow or click a unit, the view shows the explosions, shots, hits, grenade effects and fires of **one** match: that unit's. With nobody picked, up to three matches show theirs; when more play at once, none does. The units of every match stay, weapons in flight with their smoke too. A line at the bottom left says which, and **Show all** brings back the rest. The choice is **Explosions and shots: This match / All / Off** in the Team viewer section, and in the new layout **Explosions** in the row **On the map** over the view. This goes for every game, for overlaid rounds too (a planted bomb always shows).
+
+### Abilities and gadgets
+
+In Dota 2, Deadlock, League of Legends, VALORANT and Rainbow Six the switch **Abilities** (Rainbow Six: **Gadgets**) in the row *On the map* shows what each hero does. The arrow beside it opens the parts:
+
+- **Names**: the ability with its icon over its hero, from the start of the cast to its end;
+- **Target line**: to whom, or to where, it was aimed; whom it hurt is marked;
+- **Ring**: the ground the ability covers, at its true size for the level the hero had: a circle, a line, a cone or a wall;
+- **Effects**: what it throws or leaves in the world, on its recorded way and for its recorded time;
+- **Status signs**: who is stunned, silenced, hexed, invisible, in another form and the like;
+- **Cast range**: a dotted ring as far as the ability can be cast, apart from the filled ground it covers: *Off*, *Followed hero* or *Everyone*.
+
+The figure plays its hero's own animation for that ability, from the recorded start of the cast; a cast that is broken off stops there, and a channel lasts as long as it was held. Everything is worked out from the moment on the timeline, so seeking, slow motion and playing backwards show the same.
+
+The numbers are those of the game version the catalogue was made from, which can differ from the match's version after a balance patch. An ability whose size the game's files leave open has no ground drawn, and a direction the recording does not give is not guessed. What each recording holds:
+
+| Game | Cast | Target and direction | Effects in the world | Sizes and ranges |
+| --- | --- | --- | --- | --- |
+| Dota 2 | start, broken off, end of a channel | yes | projectiles and placed effects the recording names | area and cast range |
+| Deadlock | start and end | direction; who was hit | from the recording where it names them | area and cast range |
+| Rainbow Six | gadget used, by whom and when | no | the gadget where it lies | where the game's files say |
+| VALORANT | which ability, by whom, when and where | no | no | no |
+| League of Legends | none in the match data | no | no | cast range in the list of abilities |
+
+Recordings converted with an older extractor have only part of this; a part a recording cannot fill is grey. Convert it again to fill it.
 
 ### Aircraft, torpedoes and what is dropped
 

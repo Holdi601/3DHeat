@@ -11,6 +11,7 @@
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 import { rowsOf } from '../state/lineage';
 import type { Dataset } from '../state/types';
+import { sessionsAreLives } from '../data/sessions';
 import { matchColumn } from './matches';
 import { isOverlay } from './overlay';
 
@@ -34,13 +35,14 @@ export interface Together {
   ofPerson: Int32Array;
 }
 
-/** The column that says which match a row is of, as the replay plays them: sessions, an overlay's groups, a match column. */
+/** The column that says which match a row is of, as the replay plays them: sessions (that are no lives), an overlay's groups, a match column. */
 export function matchIds(d: Dataset): { ids: Uint32Array; labels: string[] } | null {
   // (Past a number of sessions their labels are not kept.)
-  if (d.sessionId && d.sessionLabels?.length !== 1) return { ids: d.sessionId, labels: d.sessionLabels ?? [] };
+  if (d.sessionId && d.sessionLabels?.length !== 1 && !sessionsAreLives(d)) return { ids: d.sessionId, labels: d.sessionLabels ?? [] };
   const name = isOverlay(d) && d.attrs.some((a) => a.name === 'session' && a.kind === 'category') ? 'session' : matchColumn(d);
   const a = name ? d.attrs.find((x) => x.name === name && x.kind === 'category') : undefined;
-  return a?.categories && a.categories.length > 1 ? { ids: a.data as Uint32Array, labels: a.categories } : null;
+  // The empty word every column of words has is no match.
+  return a?.categories && a.categories.filter((c) => c.trim()).length > 1 ? { ids: a.data as Uint32Array, labels: a.categories } : null;
 }
 
 const STEP = 1 << 17;

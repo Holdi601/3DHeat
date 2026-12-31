@@ -1,3 +1,4 @@
+import { abilityColumnsOf } from './abilityColumns';
 import { metresPerUnitOfHints } from './worldUnits';
 import { WINNER } from './outcome';
 import { lapCsvAxes, mirroredGame, rightHints } from './frames';
@@ -253,8 +254,12 @@ export function applyHints(
     // What the figures' stance is read from (a converter's list may predate them).
     for (const c of postureColumnsOf(columns)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
     for (const c of sideColumns(columns)) if (!roles.has(c) && !out.extra.includes(c) && !numeric[columns.indexOf(c)]) out.extra.push(c);
+    // Where a hero's ability was aimed: a converter's list names what to filter on, not this.
+    const cast = abilityColumnsOf(columns);
+    for (const { name } of cast) if (!roles.has(name) && !out.extra.includes(name)) out.extra.push(name);
     out.extraNumeric = {};
     for (const c of out.extra) out.extraNumeric[c] = !!numeric[columns.indexOf(c)];
+    for (const { name, number } of cast) if (number && out.extra.includes(name)) out.extraNumeric[name] = true;
   } else {
     // A column now playing a role is no longer a filter.
     out.extra = out.extra.filter((c) => !roles.has(c));
@@ -735,6 +740,13 @@ export function autoMap(input: AutoMapInput): ColumnMapping {
     if (used.has(c) || mapping.extra.includes(c)) continue;
     mapping.extra.push(c);
     mapping.extraNumeric[c] = !!numeric[columns.indexOf(c)];
+  }
+
+  // What a hero's abilities are read from (where it was aimed, at whom): empty in the first rows, so never picked above.
+  for (const { name: c, number } of abilityColumnsOf(columns)) {
+    if (used.has(c)) continue;
+    if (!mapping.extra.includes(c)) mapping.extra.push(c);
+    mapping.extraNumeric[c] = number ?? !!numeric[columns.indexOf(c)];
   }
 
   // Every other column that says a team, side or spawn, of few values: what the filters pick a side by.

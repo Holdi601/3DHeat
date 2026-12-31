@@ -75,6 +75,27 @@ describe('debrief', () => {
     expect(eventRows(d)!.labels).toEqual(['kill']);
   });
 
+  it("writes no word over a hero for what the figure and the abilities' layer show (casts, swings, states)", () => {
+    const names = ['ability_object', 'ability_object_end', 'cast_start', 'cast_stop', 'channel_end', 'attack', 'status', 'status_end', 'modifier', 'gadget_deploy', 'kill'];
+    const d = {
+      count: names.length,
+      time: new Float32Array(names.length),
+      personId: new Uint32Array(names.length),
+      attrs: [{ name: 'event', kind: 'category', data: Uint32Array.from(names, (_, i) => i), min: 0, max: names.length - 1, categories: names }],
+    } as unknown as Dataset;
+    const labels = eventRows(d)!.labels;
+    expect(labels).not.toContain('ability_object');
+    expect(labels.filter(markedInView)).toEqual(['kill']);
+    // No ticks for them on the timeline either; a gadget put down keeps its own.
+    expect(defaultEventKinds(labels)).toEqual(['gadget_deploy', 'kill']);
+  });
+
+  it('leaves the clicks, wounds, coins and purchases of a hero game out of the view; the clicks and coins out of the list too', () => {
+    const labels = ['order', 'xp', 'gold', 'heal', 'hurt', 'damage', 'damaged', 'Ability', 'item', 'purchase', 'death', 'tower_kill', 'unit_kill', 'assist'];
+    expect(labels.filter(markedInView)).toEqual(['death', 'tower_kill']);
+    expect(defaultEventKinds(labels)).toEqual(['hurt', 'damage', 'damaged', 'Ability', 'item', 'purchase', 'death', 'tower_kill', 'unit_kill', 'assist']);
+  });
+
   it("writes no word over a ship for a gun's aim or a squadron coming and going (World of Warships)", () => {
     const names = ['turret', 'aim', 'unit_start', 'unit_end', 'death'];
     expect(markedInView('gunfire')).toBe(false);

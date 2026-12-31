@@ -5,12 +5,14 @@
  */
 
 import { mapTitle } from '../../data/mapNames';
+import { sessionsAreLives } from '../../data/sessions';
 import { int, t, useLang } from '../../i18n';
 import { sessionsAreRounds } from '../../match/rounds';
 import { useStore } from '../../state/store';
 import type { Dataset } from '../../state/types';
 import { useAutoLevel } from '../panels/autoLevel';
 import { usePlaySpan } from '../Timeline';
+import { matchesHeld } from './mapRow';
 import { openPage } from './pages';
 
 /** The two words of the button: the map, and the match or how many there are. Either may be empty. */
@@ -29,8 +31,9 @@ export function Scope({ d, tab }: { d: Dataset; tab: 'heat' | 'match' }) {
   const { round } = usePlaySpan();
   const map = wanted?.map ? mapTitle(wanted.game ?? '', wanted.map) : level;
   const rounds = sessionsAreRounds(d);
-  const matches = rounds ? 1 : d.sessionLabels.length;
-  const one = round?.match || (!rounds && (tab === 'match' || matches === 1) && d.sessionLabels[session]) || (matches > 1 && tab === 'heat' ? '' : d.name);
+  const lives = sessionsAreLives(d);
+  const matches = rounds ? 1 : lives ? matchesHeld(d) : d.sessionLabels.length;
+  const one = round?.match || (!rounds && !lives && (tab === 'match' || matches === 1) && d.sessionLabels[session]) || (matches > 1 && tab === 'heat' ? '' : d.name);
   const [first, second] = scopeWords(map, one, matches);
   const whole = [first, second].filter(Boolean).join(' › ');
   return (

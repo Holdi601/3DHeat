@@ -1,6 +1,7 @@
 import { unitColor } from '../render/colors';
 import type { Dataset } from '../state/types';
 import { lowerBound, upperBound } from '../render/sampling';
+import { bodyAt, type Bodies } from './bodies';
 import { holdLimit, type Ends } from './despawn';
 import { sessionRowsFromIndex } from './sessionIndex';
 
@@ -347,7 +348,7 @@ export class TrackCursor {
    * stroboscope. Someone with no later sample is held for `staleSeconds` and
    * then dropped, so eliminated players don't linger forever - or, given
    * `ends` (`despawn.ts`), as the data says they end, or as long as their
-   * own sample rate says.
+   * own sample rate says; `bodies` (`bodies.ts`) lie longer.
    */
   buildCubes(
     t: number,
@@ -355,6 +356,7 @@ export class TrackCursor {
     staleSeconds: number,
     visible: (person: number) => boolean,
     ends: Ends | null = null,
+    bodies: Bodies | null = null,
   ): { data: Float32Array; count: number } {
     const {
       time,
@@ -425,7 +427,8 @@ export class TrackCursor {
         pt = pitch ? pitch[a] + (pitch[b] - pitch[a]) * f : 0;
       } else {
         // Past its data: held a few of its own sample intervals where asked (`despawn.ts`), never longer than the lifetime.
-        if (t - ta > (ends ? holdLimit(ends, p, staleSeconds) : staleSeconds)) continue;
+        // Somebody who died lies where they fell a while longer (`bodies.ts`).
+        if (t - ta > (ends ? holdLimit(ends, p, staleSeconds) : staleSeconds) && !(bodies && bodyAt(bodies, p, t) > 0)) continue;
         x = px[a];
         y = py[a];
         z = pz[a];

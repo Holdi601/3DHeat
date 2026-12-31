@@ -48,6 +48,14 @@ describe('ability uses', () => {
     expect(u.map((x) => [x.kind, x.target, x.level])).toEqual([['ability', 'hero_oskarine', 4], ['movement', '', 0], ['ability', '', 0]]);
   });
 
+  it("takes the hero's own heading for the way a cone or a line went: the table's look columns are that once loaded", () => {
+    const d = { ...table([[1, 0, 'ability', '', 'lamp_oil', 1, 0], [2, 0, 'ability', '', 'lamp_oil', 1, 0]]), yaw: Float32Array.from([Math.PI / 2, 0]), pitch: new Float32Array(2) } as Dataset;
+    const u = abilityUses(d);
+    expect(u[0].dir?.map((x) => Math.round(x * 1000) / 1000 + 0)).toEqual([1, 0, 0]);
+    // Nought both ways is a row that says none.
+    expect(u[1].dir).toBeUndefined();
+  });
+
   it('is empty for a table without abilities', () => {
     expect(abilityUses(table([[1, 0, 'shot', '', '', 0, 0]]))).toEqual([]);
   });

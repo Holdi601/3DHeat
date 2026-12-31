@@ -82,13 +82,32 @@ export const FACT_KINDS = new Set(['ammo', 'magazine', 'vest', 'helmet', 'unifor
 const KEEP = ['id', 'name', 'kind', 'class', 'nation', 'key', 'domain', 'unit', 'folder'] as const;
 
 /** An ability's numbers the replay's ability layer draws from (`match/abilityShown.ts`); one number or one a level. */
-export const ABILITY_NUMBERS = ['radius', 'duration', 'channelTime', 'castPoint'] as const;
+export const ABILITY_NUMBERS = ['radius', 'duration', 'channelTime', 'castPoint', 'castRange', 'speed', 'delay'] as const;
+const SHAPES = ['circle', 'line', 'cone', 'ring', 'wall'];
+const AREA_AT = ['point', 'self', 'target'];
+const AREA_NUMBERS = ['radius', 'inner', 'width', 'widthEnd', 'length', 'angle'];
 
 function abilityNumbers(x: unknown): Record<string, number | number[]> | null {
   if (!x || typeof x !== 'object') return null;
+  const kept = leveled(x as Record<string, unknown>, ABILITY_NUMBERS);
+  return Object.keys(kept).length ? kept : null;
+}
+
+/** Those of `keys` that are a number, or a list of one a level. */
+function leveled(x: Record<string, unknown>, keys: readonly string[]): Record<string, number | number[]> {
   const finite = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
-  const kept = ABILITY_NUMBERS.map((k) => [k, (x as Record<string, unknown>)[k]] as const).filter(([, v]) => finite(v) || (Array.isArray(v) && v.length > 0 && v.every(finite)));
-  return kept.length ? (Object.fromEntries(kept) as Record<string, number | number[]>) : null;
+  return Object.fromEntries(keys.filter((k) => finite(x[k]) || (Array.isArray(x[k]) && x[k].length > 0 && x[k].every(finite))).map((k) => [k, x[k] as number | number[]]));
+}
+
+/** The ground an ability covers (`match/abilityArea.ts`): its shape, where it lies, its lengths, how it grows. */
+function abilityArea(x: unknown): Record<string, unknown> | null {
+  if (!x || typeof x !== 'object') return null;
+  const a = x as Record<string, unknown>;
+  if (!SHAPES.includes(String(a.shape)) || !AREA_AT.includes(String(a.at))) return null;
+  const lengths = leveled(a, AREA_NUMBERS);
+  if (!Object.keys(lengths).length) return null;
+  const grows = a.grows && typeof a.grows === 'object' ? leveled(a.grows as Record<string, unknown>, ['to', 'seconds', 'by', 'every']) : {};
+  return { shape: a.shape, at: a.at, ...lengths, ...(Object.keys(grows).length ? { grows } : {}) };
 }
 
 /** A `catalog.json` item as the unit catalogue index lists it; null for one that is no unit. */
@@ -105,7 +124,13 @@ export function catalogIndexItem(it: Record<string, unknown> | null | undefined)
     const br = Object.fromEntries(Object.entries(it.br as Record<string, unknown>).filter(([, v]) => typeof v === 'number' && Number.isFinite(v)));
     if (Object.keys(br).length) out.br = br;
   }
-  const numbers = it.kind === 'ability' ? abilityNumbers(it.numbers) : null;
-  if (numbers) out.numbers = numbers;
+  if (it.kind === 'ability' || it.kind === 'item') {
+    const numbers = abilityNumbers(it.numbers);
+    if (numbers) out.numbers = numbers;
+    const area = abilityArea(it.area);
+    if (area) out.area = area;
+    // Cast at nothing: its area lies round the hero.
+    if (Array.isArray(it.behaviour) && it.behaviour.includes('no_target')) out.noTarget = true;
+  }
   return out as unknown as CatalogUnit;
 }

@@ -69,11 +69,11 @@ describe('abilities in the row "On the map"', () => {
   });
 });
 
-describe('the four ticks', () => {
+describe('the ticks', () => {
   it('a part the recording cannot fill is grey and says so', () => {
     const html = renderToStaticMarkup(<AbilityTicks d={table([{ p: 0, t: 1, event: 'kill' }])} />);
-    for (const p of ['names', 'targets', 'rings', 'signs']) expect(html).toContain(`data-testid="ability-${p}"`);
-    expect(html.match(/class="tick cannot"/g)?.length).toBe(4);
+    for (const p of ['names', 'targets', 'rings', 'effects', 'signs']) expect(html).toContain(`data-testid="ability-${p}"`);
+    expect(html.match(/class="tick cannot"/g)?.length).toBe(5);
     expect(html).toContain('not in this recording');
   });
 });
