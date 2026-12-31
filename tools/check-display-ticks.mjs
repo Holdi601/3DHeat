@@ -205,6 +205,13 @@ async function shooter(width) {
     );
     check(`no title or label cut off on ${pg}`, cut.length === 0, cut.join(' | '));
   }
+  // Nor a word on the transport row ("Ausgeschaltet" lost its end on the jump button at 1366, R3-4).
+  const transport = await p.evaluate(() =>
+    [...document.querySelectorAll('.dock-transport button span, .dock-transport button')]
+      .filter((e) => e.offsetParent && getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1)
+      .map((e) => e.textContent.trim().slice(0, 30)),
+  );
+  check('no word cut off on the transport row', transport.length === 0, transport.join(' | '));
   await page('display');
   // From 1600 px the cut ruler's steps carry their names (DESIGN.md R3-6).
   if (width >= 1600 && (await p.locator('.cut-storey').count())) check('the cut ruler names its steps', await p.locator('.cut-storey .long').first().isVisible());

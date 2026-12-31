@@ -786,7 +786,7 @@
   gap: 5px;
   height: 26px;
   min-width: 86px;
-  max-width: 150px;
+  max-width: 180px;
   padding: 0 6px;
   color: var(--text);
   font-size: 12.5px;
@@ -1067,8 +1067,9 @@
     gap: 7px;
   }
 
+  /* Room for the longest kind in every language (German "Ausgeschaltet" lost its end at 86 px, R3-4). */
   .dock-jump-kind {
-    max-width: 86px;
+    max-width: 164px;
   }
 
   .dock-showing .seg button {
