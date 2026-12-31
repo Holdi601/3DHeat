@@ -28,7 +28,9 @@ export type NoteSlot =
   /** The flag on a shot whose path met cover before the target ({m}). */
   | 'coverFlag'
   /** The summary's name for misses behind cover. */
-  | 'coverCause';
+  | 'coverCause'
+  /** Verdict: the shots were stopped on their way (a volley's `reason` cover). */
+  | 'stopped';
 
 const WOWS: Partial<Record<NoteSlot, string>> = {
   stock: 'salvo.stockNote',
@@ -38,6 +40,8 @@ const WOWS: Partial<Record<NoteSlot, string>> = {
   caption: 'salvo.boardCaption',
   explain: 'salvo.x.explain',
   luckModel: 'salvo.x.luckModel',
+  coverCause: 'salvo.wows.coverCause',
+  stopped: 'salvo.wows.stopped',
 };
 
 const OWN = (game: string): Partial<Record<NoteSlot, string>> => ({

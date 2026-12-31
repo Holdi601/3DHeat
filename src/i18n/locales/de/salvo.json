@@ -203,5 +203,10 @@
   "salvo.cs2.coverFlag": "Die Linie der Kugel traf {m} entfernt, vor dem Ziel, auf mehr Wand, als eine Kugel durchschlägt.",
   "salvo.cs2.coverCause": "Wand im Weg",
   "salvo.generic.coverFlag": "{m} entfernt, vor dem Ziel, war etwas im Weg.",
-  "salvo.generic.coverCause": "Etwas im Weg"
+  "salvo.generic.coverCause": "Etwas im Weg",
+  "salvo.hitsLineCover": "{hits} von {shells} trafen. Ohne Hindernis hätte dieses Zielen im Schnitt {expected} getroffen, perfektes Zielen {best}.",
+  "salvo.wows.coverCause": "Insel im Weg",
+  "salvo.wows.stopped": "Eine Insel war im Weg: Die Granaten schlugen vor dem Ziel auf Land ein. Von hier aus hätte kein Zielen getroffen.",
+  "salvo.say.targetSunk": "Das Ziel wurde von anderen versenkt, bevor deine Granaten einschlugen: Es war nichts mehr zu treffen.",
+  "salvo.hitsLineSunk": "{hits} von {shells} trafen. Wäre das Ziel noch da gewesen, hätte dieses Zielen im Schnitt {expected} getroffen, perfektes Zielen {best}."
 }

@@ -167,6 +167,26 @@ describe('the summary over volleys', () => {
     expect(s.heat.reduce((a, b) => a + b, 0)).toBe(12);
     expect(s.luck.reduce((a, b) => a + b, 0)).toBe(2);
   });
+  it('a volley stopped by an island adds nothing to what was to be expected, and is counted as cover', () => {
+    const v = base();
+    const island = { ...v, hits: 0, hitsExpected: 5.9, hitsBest: 6, missReason: 'cover', luckJudged: false };
+    expect(verdictOf(island).say).toBe('stopped');
+    const s = summarise([v, island]);
+    expect(s.judged).toBe(2);
+    expect(s.expected).toBeCloseTo(v.hitsExpected);
+    expect(s.best).toBeCloseTo(v.hitsBest);
+    expect(s.causes.cover).toBe(1);
+    expect(s.bands.reduce((a, b) => a + b.volleys, 0)).toBe(2);
+  });
+  it('a volley whose target sank before it came down is no miss of the aim and adds nothing expected', () => {
+    const v = base();
+    const gone = { ...v, hits: 0, hitsExpected: 0, hitsBest: 3.9, missReason: 'sunk', luckJudged: false, aimSide: 9, aimRange: -15 };
+    const w = verdictOf(gone);
+    expect(w.say).toBe('targetSunk');
+    expect(w.cause).toBe('none');
+    const s = summarise([v, gone]);
+    expect(s.best).toBeCloseTo(v.hitsBest);
+  });
 });
 
 describe('rings in the ellipse', () => {

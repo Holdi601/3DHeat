@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Dataset } from '../../state/types';
 import { list, t, useLang } from '../../i18n';
-import { EMPTY_INFLUENCES, influencesOf, shotInfluences, type InfluenceSet } from '../../influence/store';
+import { firstInfluences, influencesOf, shotInfluences, type InfluenceSet } from '../../influence/store';
 import type { InfluenceSpan } from '../../influence/types';
 import { effectWord, influenceName, spanChanges } from '../../influence/words';
 import '../../influence/rows';
@@ -18,12 +18,12 @@ const SETTLED_MS = 1000;
 
 /** The dataset's influences, asked while drawing: every frame while an adapter is still at work, then now and then. */
 export function useInfluences(d: Dataset | null): InfluenceSet {
-  const [set, setSet] = useState<InfluenceSet>(EMPTY_INFLUENCES);
+  // Before the first ask (the main thread may be busy for seconds after a load) the card waits, it does not say
+  // "nothing held" for a match whose side file is still being read.
+  const [set, setSet] = useState<InfluenceSet>(() => firstInfluences(d));
   useEffect(() => {
-    if (!d) {
-      setSet(EMPTY_INFLUENCES);
-      return;
-    }
+    setSet(firstInfluences(d));
+    if (!d) return;
     let raf = 0;
     let timer = 0;
     let alive = true;

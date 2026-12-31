@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import en from '../i18n/locales/en/salvo.json';
 import { GAME_NOTES, GENERIC_NOTES, gameNote, type NoteSlot } from './gameNotes';
 
-const SLOTS: NoteSlot[] = ['note', 'stock', 'near', 'noEnds', 'hitsUnknown', 'caption', 'explain', 'readingTitle', 'goodMiss', 'luckModel', 'coverFlag', 'coverCause'];
+const SLOTS: NoteSlot[] = ['note', 'stock', 'near', 'noEnds', 'hitsUnknown', 'caption', 'explain', 'readingTitle', 'goodMiss', 'luckModel', 'coverFlag', 'coverCause', 'stopped'];
 const GAMES = [...Object.keys(GAME_NOTES), 'arma', 'squad', null];
 
 describe("each game's notes", () => {

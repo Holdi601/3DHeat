@@ -18,6 +18,11 @@ export interface InfluenceSet {
 }
 
 export const EMPTY_INFLUENCES: InfluenceSet = { spans: [], byPerson: new Map(), partial: false };
+/** Not asked yet: a card says "loading", never "nothing held", until the adapters have answered. */
+export const PENDING_INFLUENCES: InfluenceSet = { spans: [], byPerson: new Map(), partial: true };
+
+/** What a view shows before its first ask: pending for a dataset (its side file may still be read), empty without. */
+export const firstInfluences = (d: object | null): InfluenceSet => (d ? PENDING_INFLUENCES : EMPTY_INFLUENCES);
 
 /** What an index is made of. */
 interface Parts {

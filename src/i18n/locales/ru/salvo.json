@@ -203,5 +203,10 @@
   "salvo.cs2.coverFlag": "The bullet's line met more wall than a bullet passes, {m} out, before the target.",
   "salvo.cs2.coverCause": "Wall in the way",
   "salvo.generic.coverFlag": "Something was in the way {m} out, before the target.",
-  "salvo.generic.coverCause": "Something in the way"
+  "salvo.generic.coverCause": "Something in the way",
+  "salvo.hitsLineCover": "{hits} of {shells} hit. With nothing in the way this aim would have hit {expected} on average, a perfect aim {best}.",
+  "salvo.wows.coverCause": "Island in the way",
+  "salvo.wows.stopped": "An island was in the way: the shells came down on land before the target. No aim from here could hit.",
+  "salvo.say.targetSunk": "The target sank to someone else's fire before your shells came down: nothing was left to hit.",
+  "salvo.hitsLineSunk": "{hits} of {shells} hit. Had the target still been there, this aim would have hit {expected} on average, a perfect aim {best}."
 }

@@ -259,7 +259,7 @@ function VolleysView({ volleys, now, seek }: { volleys: Volley[]; now: number; s
 export function sayWords(v: Volley, w: Verdict, game: string | null = null): string {
   if (isUpright(v) && w.say === 'noTarget') return t('salvo.noEnemyShort');
   if (w.say === 'goodMissShell') return note(game, 'goodMiss', sayValues(v, w));
-  if (w.say === 'stopped') return t('nearmiss.legend.cover');
+  if (w.say === 'stopped') return note(game, 'stopped') || t('nearmiss.legend.cover');
   const led = isUpright(v) && (w.say === 'ledLittle' || w.say === 'ledMuch');
   return t(`salvo.say.${led ? 'offSide' : w.say}`, sayValues(v, w));
 }
@@ -371,7 +371,14 @@ export function SalvoNotes({ v, game }: { v: Volley; game: string | null }) {
 export function causeRows(s: Summary, vs: readonly Volley[], game: string | null): { label: string; n: number; cls: string }[] {
   const shots = vs.length > 0 && vs.every(isUpright);
   const exact = shots && vs.some(isExact);
-  const causes = shots ? (exact ? (['aim', 'turn', 'luck', 'cover', 'none'] as const) : (['aim', 'turn', 'cover', 'none'] as const)) : (['aim', 'turn', 'luck', 'none'] as const);
+  // Volleys on the water list cover only where some were stopped (World of Warships: an island).
+  const causes = shots
+    ? exact
+      ? (['aim', 'turn', 'luck', 'cover', 'none'] as const)
+      : (['aim', 'turn', 'cover', 'none'] as const)
+    : s.causes.cover > 0
+      ? (['aim', 'turn', 'luck', 'cover', 'none'] as const)
+      : (['aim', 'turn', 'luck', 'none'] as const);
   return causes.map((c) => ({ label: c === 'cover' ? note(game, 'coverCause') : t(`salvo.cause.${c}`), n: s.causes[c], cls: `cause-${c}` }));
 }
 
@@ -401,7 +408,7 @@ function VolleyDetail({ v }: { v: Volley }) {
       {v.target && (
         <div className="salvo-line">
           {Number.isFinite(v.hits)
-            ? t('salvo.hitsLine', { hits: v.hits, shells: v.shells, expected: one(v.hitsExpected), best: one(v.hitsBest) })
+            ? t(w.say === 'stopped' ? 'salvo.hitsLineCover' : w.say === 'targetSunk' ? 'salvo.hitsLineSunk' : 'salvo.hitsLine', { hits: v.hits, shells: v.shells, expected: one(v.hitsExpected), best: one(v.hitsBest) })
             : note(game, 'hitsUnknown', { expected: one(v.hitsExpected), best: one(v.hitsBest) })}
         </div>
       )}

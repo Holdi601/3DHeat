@@ -98,6 +98,10 @@ export function verdictOf(v: Volley): Verdict {
   if (!v.target) {
     cause = 'unknown';
     say = 'noTarget';
+  } else if (v.missReason === 'sunk' && v.hits === 0) {
+    // Sunk by someone else while the shells flew: nothing was left to hit.
+    cause = 'none';
+    say = 'targetSunk';
   } else if (v.missReason === 'ground' && v.hits === 0) {
     cause = 'cover';
     say = 'ground';
@@ -256,16 +260,19 @@ export function summarise(vs: readonly Volley[], bandKm = 4, grid = 15): Summary
     if (!v.target || !fin(v.hits)) continue;
     s.judged++;
     s.hits += v.hits;
-    s.expected += fin(v.hitsExpected) ? v.hitsExpected : 0;
-    if (fin(v.hitsExpected) && v.shells > 0 && v.luckJudged !== false) {
+    // Stopped on the way (an island, a wall), or the target sunk before the shells came down, and none hit: no aim
+    // could hit, so it adds nothing to what was to be expected (its own card still says what the aim would have got with nothing in the way).
+    const counts = w.cause !== 'cover' && w.say !== 'targetSunk';
+    s.expected += counts && fin(v.hitsExpected) ? v.hitsExpected : 0;
+    if (counts && fin(v.hitsExpected) && v.shells > 0 && v.luckJudged !== false) {
       const n = v.shells;
       const p = Math.min(Math.max(v.hitsExpected / n, 0), 1);
       s.variance += n * p * (1 - p) * (1 + (n - 1) * (fin(v.luckRho) ? v.luckRho : LUCK_RHO));
       s.luckHits += v.hits;
       s.luckExpected += v.hitsExpected;
     }
-    s.best += fin(v.hitsBest) ? v.hitsBest : 0;
-    const u = v.luckJudged === false ? null : luckDraw(v);
+    s.best += counts && fin(v.hitsBest) ? v.hitsBest : 0;
+    const u = v.luckJudged === false || !counts ? null : luckDraw(v);
     if (u !== null) s.luck[Math.min(9, Math.floor(u * 10))]++;
     const b = Math.floor(rangeMetres(v) / 1000 / bandKm + 1e-9);
     if (!fin(b)) continue;
@@ -275,7 +282,7 @@ export function summarise(vs: readonly Volley[], bandKm = 4, grid = 15): Summary
     if (fin(w.offMetres)) e.off.push(w.offMetres);
     if (fin(w.quality)) e.q.push(w.quality);
     e.hits += v.hits;
-    e.expected += fin(v.hitsExpected) ? v.hitsExpected : 0;
+    e.expected += counts && fin(v.hitsExpected) ? v.hitsExpected : 0;
   }
   s.bands = [...bands.entries()]
     .sort((a, b) => a[0] - b[0])

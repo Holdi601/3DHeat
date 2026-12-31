@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { sliceBudget } from '../data/slices';
 import { datasetOf, type Row } from '../nearmiss/fixture';
 import { influenceRowSpans } from './rows';
-import { activeAt, influencesOf, shotInfluences, unitInfluencesAt } from './store';
+import { activeAt, firstInfluences, influencesOf, shotInfluences, unitInfluencesAt } from './store';
 import { registerInfluenceSource, type InfluenceSpan } from './types';
 import { cs2StateSpans } from './cs2States';
 import { changeText, effectWord, influenceName, spanChanges } from './words';
@@ -208,5 +208,13 @@ describe('CS2 states', () => {
 
   it('says nothing for another game', () => {
     expect(cs2StateSpans(datasetOf([r(0, 'P', 1, 0, 0)], { game: 'wows' } as never))).toBeNull();
+  });
+});
+
+describe('before the first ask', () => {
+  it('a dataset waits (loading), never shows "nothing held" while its side file may still be read', () => {
+    expect(firstInfluences({}).partial).toBe(true);
+    expect(firstInfluences(null).partial).toBe(false);
+    expect(firstInfluences({}).spans).toEqual([]);
   });
 });
