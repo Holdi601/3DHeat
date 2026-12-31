@@ -109,6 +109,9 @@ export function FolderDialog() {
   );
 }
 
+/** A Windows folder as Windows writes it: the plugins name theirs with `/`, and `C:/Games\X` was shown. */
+export const shownPath = (path: string): string => (/^[A-Za-z]:[\\/]/.test(path) ? path.replaceAll('/', '\\') : path);
+
 /** Where a game is, in its unfolded line: the folder, another one, and looking for it by itself again. */
 export function FolderOf({ p }: { p: Plugin }) {
   const busy = useAsking((s) => s.busy);
@@ -116,7 +119,7 @@ export function FolderOf({ p }: { p: Plugin }) {
   const mine = !!p.givenFolders?.length;
   return (
     <div className="game-where" data-testid={`games-where-${p.id}`}>
-      <span title={p.detected ?? ''}>{p.detected ? t(mine ? 'games.folder.yours' : 'games.folder.found', { folder: p.detected }) : t('games.line.off')}</span>
+      <span title={p.detected ?? ''}>{p.detected ? t(mine ? 'games.folder.yours' : 'games.folder.found', { folder: shownPath(p.detected) }) : t('games.line.off')}</span>
       <button type="button" disabled={busy} data-usage="games:folder" onClick={() => void chooseFolder(p)}>
         {t(p.detected ? 'games.folder.another' : 'games.step.where')}
       </button>

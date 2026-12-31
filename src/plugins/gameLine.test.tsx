@@ -184,7 +184,7 @@ describe('a game folder shown by hand', () => {
     expect(asked[0]).toEqual(['/plugins/folder', { path: 'D:/odd', plugin: 'tank' }]);
     expect(asked.map((a) => a[0])).toContain('/status/x-maps?fresh=1');
     const html = renderToStaticMarkup(<FolderOf p={now.plugins[0]} />);
-    expect(html).toContain('In the folder you chose: D:/odd/Tank');
+    expect(html).toContain('In the folder you chose: D:\\odd\\Tank');
     expect(html).toContain('Find it by itself again');
     expect(renderToStaticMarkup(<FolderOf p={game({})} />)).not.toContain('by itself again');
   });

@@ -95,6 +95,21 @@ export function layerOf(type: string): ObjectiveLayer {
   }
 }
 
+/** A zone's name of the game's own files, never on its screen: `conq_capture_area_03_hardcore`. */
+const FILE_NAME = /capture_?(area|zone|point)/i;
+
+/**
+ * What a zone is called on the screen: its letter, or where the file holds only its own name for it, the letter it
+ * has among the match's zones, in the order of those names (`letter` stays the key its captures are found by).
+ */
+export function zoneShown(letter: string, zones: readonly Pick<Objective, 'layer' | 'letter'>[]): string {
+  if (!FILE_NAME.test(letter)) return letter;
+  const all = [...new Set(zones.filter((z) => z.layer === 'zones').map((z) => z.letter))].filter((l) => FILE_NAME.test(l)).sort();
+  const taken = new Set(zones.map((z) => z.letter));
+  const free = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter((l) => !taken.has(l));
+  return free[all.indexOf(letter)] ?? letter;
+}
+
 /** The objectives of a match document's `objectives`; those without a place left out. */
 export function parseObjectives(list: unknown): Objective[] {
   if (!Array.isArray(list)) return [];

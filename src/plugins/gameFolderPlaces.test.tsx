@@ -25,7 +25,9 @@ describe('where a game is', () => {
   it('can be shown on its card', () => {
     const card = (p: Plugin, inside = false) => renderToStaticMarkup(<Card p={p} state={state(p)} inside={inside} />);
     expect(card(plugin())).toContain('Show where it is…');
-    expect(card(plugin({ detected: 'D:/Made Up' }))).toContain('Found in D:/Made Up');
+    expect(card(plugin({ detected: 'D:/Made Up' }))).toContain('Found in D:\\Made Up');
+    expect(card(plugin({ replayFolders: [{ path: 'C:/Games\\Made_Up\\replays' }] as never }))).toContain('C:\\Games\\Made_Up\\replays');
+    expect(card(plugin({ detected: '/home/me/made-up' }))).toContain('/home/me/made-up');
     // The docks' unfolded line has it already.
     expect(card(plugin(), true)).not.toContain('games-where-made-up');
     expect(card(plugin({ kind: 'tool' }))).not.toContain('games-where-made-up');

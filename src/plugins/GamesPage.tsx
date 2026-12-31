@@ -31,7 +31,7 @@ import {
   type PluginsState,
 } from './plugins';
 import { extractWords } from './extractWords';
-import { chooseFolder, FolderOf } from './GameFolder';
+import { chooseFolder, FolderOf, shownPath } from './GameFolder';
 import { GameLines, GameSide } from './GameLines';
 import { wholeGame } from './gameLine';
 import { askAllMaps, someMapsWords } from './getMap';
@@ -365,7 +365,7 @@ export function Card({ p, state, inside = false }: { p: Plugin; state: PluginsSt
           </button>
         </div>
       )}
-      {p.installed && p.replayFolders.length > 0 && <div className="hint games-folder">{t('games.replaysIn', { folder: p.replayFolders[0].path })}</div>}
+      {p.installed && p.replayFolders.length > 0 && <div className="hint games-folder">{t('games.replaysIn', { folder: shownPath(p.replayFolders[0].path) })}</div>}
       {!inside && <FolderOf p={p} />}
       {p.installed && p.retired.length > 0 && <div className="hint">{t('games.retired')}</div>}
       {p.installed && !busy && (

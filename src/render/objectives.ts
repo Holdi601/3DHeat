@@ -21,7 +21,7 @@ import type { Dataset, FilterSpec } from '../state/types';
 import type { GameMatch } from '../match/wtMatch';
 import { fileStem, isOfMatch, matchesOf, matchesSteps, pickedMatches, type MatchSet } from '../match/matches';
 import { SOURCE_COLUMN } from '../data/builder';
-import { OBJECTIVE_LAYERS as OBJECTIVE_LAYER_LIST, siteActive, toWorld, zoneAt, type Objective, type ObjectiveLayer, type ObjectiveTimeline, type Vec3 } from '../match/objectives';
+import { OBJECTIVE_LAYERS as OBJECTIVE_LAYER_LIST, siteActive, toWorld, zoneAt, zoneShown, type Objective, type ObjectiveLayer, type ObjectiveTimeline, type Vec3 } from '../match/objectives';
 import { ShapeUtils, Vector2 } from 'three';
 import { runSlice, soon, WAIT, type SliceJob } from '../data/slices';
 import { ZONE_PART, ZONE_STATE_FLOATS, ZONE_VERTEX_FLOATS } from './zoneShaders';
@@ -806,7 +806,7 @@ export class ObjectiveLayerDraw {
           y: p.anchor[1],
           z: p.anchor[2],
           kind: 'zone',
-          text: o.letter,
+          text: zoneShown(o.letter, f.sources.find((s) => s.objectives.includes(o))?.objectives ?? [o]),
           rgb,
           priority: 4,
           owner: st.owner,
@@ -1005,7 +1005,7 @@ export function captureMarks(d: Dataset, sources: ObjectiveSource[]): CaptureMar
       const w = o ? toWorld(o.position, d.axes) : [NaN, NaN, NaN];
       out.push({
         t: e.time - s.offset,
-        zone: e.zone,
+        zone: zoneShown(e.zone, s.objectives),
         team: e.team,
         ...(s.ownerLabels?.[e.team] ? { side: s.ownerLabels[e.team] } : {}),
         kind: e.kind,

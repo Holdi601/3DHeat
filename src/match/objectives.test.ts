@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { battleMode, buildTimeline, modeFromName, ownerLabelsOf, parseObjectives, toWorld, zoneAt } from './objectives';
+import { battleMode, buildTimeline, modeFromName, ownerLabelsOf, parseObjectives, toWorld, zoneAt, zoneShown } from './objectives';
 import { captureMarks, ObjectiveLayerDraw, objectiveSources } from '../render/objectives';
 import { fileStem, isOfMatch } from './matches';
 import type { Dataset } from '../state/types';
@@ -14,6 +14,22 @@ const zone = {
   radius: 140,
   ownerAtStart: 0,
 };
+
+describe('a zone on the screen', () => {
+  const zones = (...letters: string[]) => parseObjectives(letters.map((letter) => ({ ...zone, letter })));
+  // The label over the map read `conq_capture_area_03_hardcore` (2026-12-31).
+  it('has a letter, never the name of the game\'s files', () => {
+    const all = zones('dom_capture_area_02', 'dom_capture_area_01', 'dom_capture_area_03');
+    expect(all.map((o) => zoneShown(o.letter, all))).toEqual(['A', 'B', 'C']);
+    expect(zoneShown('conq_capture_area_03_hardcore', zones('conq_capture_area_03_hardcore'))).toBe('A');
+    // The key its captures are found by stays.
+    expect(all[0].letter).toBe('dom_capture_area_01');
+  });
+  it('keeps the name the game shows', () => {
+    const all = zones('A', 'Old Mill', 'B1');
+    expect(all.map((o) => zoneShown(o.letter, all)).sort()).toEqual(['A', 'B1', 'Old Mill']);
+  });
+});
 
 describe('objectives', () => {
   it('reads what a match document lists, by layer', () => {

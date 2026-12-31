@@ -14,8 +14,23 @@ import { askOlder } from './LibraryReplays';
 import { canPickFolder, pickFolder } from './pickFolder';
 import { refreshAll, useLibrary } from './store';
 
-/** Asked once a page load: "Not now" is no question again a minute later. */
+/** "Not now" is no question again a minute later, nor at the next start: Settings of the Library asks it any time. */
+const LATER = 'heat3d.library.setupLater';
 let asked = false;
+export function saidLater(s: Storage | null = typeof localStorage === 'undefined' ? null : localStorage): boolean {
+  try {
+    return s?.getItem(LATER) === '1';
+  } catch {
+    return false;
+  }
+}
+export function sayLater(s: Storage | null = typeof localStorage === 'undefined' ? null : localStorage): void {
+  try {
+    s?.setItem(LATER, '1');
+  } catch {
+    // Blocked storage: the next start asks again.
+  }
+}
 
 /** What to know about a chosen folder before going on; `bad`: it cannot be used. */
 export function checkWords(c: SetupCheck | null, suggested = false): Array<{ text: string; bad?: boolean; warn?: boolean }> {
@@ -146,7 +161,7 @@ export function LibrarySetup() {
   const switchedOn = useRef(false);
   // The first time the Library is shown: asked once, if it was never answered.
   useEffect(() => {
-    if (!shown || !available || asked) return;
+    if (!shown || !available || asked || saidLater()) return;
     asked = true;
     void lib
       .setup()
@@ -261,7 +276,7 @@ export function LibrarySetup() {
             </label>
             <div className="lib-hint">{t('library.setup.later')}</div>
             <div className="lib-modal-foot">
-              <button type="button" onClick={close}>
+              <button type="button" onClick={() => (sayLater(), close())}>
                 {t('library.setup.notNow')}
               </button>
               <button type="button" className="primary" disabled={busy || (mode === 'root' && (!check || Boolean(check.error)))} onClick={() => void go(mode === 'root' ? path : null)} data-usage="cmd:lib.setupOk">
