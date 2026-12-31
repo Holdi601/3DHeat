@@ -88,7 +88,7 @@ export function Thumb({ it, token }: { it: Item; token: string | undefined }) {
   );
 }
 
-const Card = memo(function Card({ it, index, selected, focused, token }: { it: Item; index: number; selected: boolean; focused: boolean; token: string | undefined }) {
+export const Card = memo(function Card({ it, index, selected, focused, token }: { it: Item; index: number; selected: boolean; focused: boolean; token: string | undefined }) {
   const title = it.title || it.name;
   return (
     <div
