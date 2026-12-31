@@ -214,13 +214,20 @@ export function painterOf(rep: TeamReport, upm: number, side: number): { at: (ro
   let last: { key: string; paint: Paint | null } | null = null;
   const rounds = new Map<number, { w: Watch; seen: Uint16Array | null; rooms: { t: number; room: number; order: Int32Array }[] }>();
   const orders = new Map<number, Int32Array>();
+  let floorOf: Map<number, number[]> | null = null;
   const orderOf = (room: number): Int32Array => {
-    let l = orders.get(room);
-    if (!l) {
-      const nodes: number[] = [];
-      for (let n = 0; n < p!.n; n++) if (p!.room[n] === room && !p!.over[n]) nodes.push(n);
-      orders.set(room, (l = inRows(p!, nodes)));
+    // One look at the floor for all rooms: one for each room held a frame.
+    if (!floorOf) {
+      floorOf = new Map();
+      for (let n = 0; n < p!.n; n++) {
+        if (p!.over[n]) continue;
+        const l = floorOf.get(p!.room[n]);
+        if (l) l.push(n);
+        else floorOf.set(p!.room[n], [n]);
+      }
     }
+    let l = orders.get(room);
+    if (!l) orders.set(room, (l = inRows(p!, floorOf.get(room) ?? [])));
     return l;
   };
   const roundOf = (round: number) => {
