@@ -293,6 +293,17 @@ describe('IL-2 mission reports', () => {
     expect(c.result[1]).toBe(R_KILL);
   });
 
+  it('a turret shot away is not the aircraft shot down', () => {
+    const lines = report.split('\n').filter((l) => !l.includes('AType:3'));
+    const got = (id: number) => {
+      const text = [...lines, 'T:13 AType:12 ID:102 TYPE:TurretYak1 COUNTRY:101 NAME:Turret PID:100', `T:5200 AType:3 AID:200 TID:${id} POS(1003.0,1980.0,3000.0)`].join('\n');
+      const c = il2ReportHits(text, il2Match(text, 'missionReport(2026-01-02_03-04-05)[0].txt', 0)).cols;
+      return Array.from(c.result.slice(0, c.n)).filter((r) => r === R_KILL).length;
+    };
+    expect(got(102)).toBe(0);
+    expect(got(100)).toBe(1);
+  });
+
   it('names the crew roles of aircraft and tanks', () => {
     expect(crewRole('BotPilot_Yak1')).toBe('pilot');
     expect(crewRole('BotGunner_He111')).toBe('gunner');
