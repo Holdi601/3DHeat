@@ -21,7 +21,7 @@
 
 import type { AttributeColumn, Dataset } from '../state/types';
 import type { Vec3 } from '../race/geometry';
-import { dataToWorld } from '../render/pose';
+import { dataToWorld, worldToData } from '../render/pose';
 import { gameUnitsPerMetreOf } from '../data/worldUnits';
 import { columnsPending, columnsRead } from '../data/columnWant';
 import { sliceBudget, sliced, WAIT, type SliceJob } from '../data/slices';
@@ -269,9 +269,13 @@ export function readNearMisses(d: Dataset): NearMissSet {
   const c = Object.fromEntries(NEARMISS_COLUMNS.map((n) => [n, num(d, n)])) as Record<string, Num>;
   const hasBurst = !!find(d, 'burst');
   const axes = d.axes;
-  const world = (x: number, y: number, z: number): Vec3 | null => {
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
-    const w = dataToWorld({ x, y, z }, axes);
+  const up = axes?.up ?? 'y';
+  // An old recording has places without heights (Arma 3 up to 2025): level with the one missed then, as all of it is drawn.
+  const world = (x: number, y: number, z: number, at: Vec3): Vec3 | null => {
+    const p = { x, y, z };
+    if (!Number.isFinite(p[up])) p[up] = worldToData({ x: at[0], y: at[1], z: at[2] }, axes)[up];
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return null;
+    const w = dataToWorld(p, axes);
     return [w.x, w.y, w.z];
   };
   // World units a metre: a data set says them at its load's scale already.
@@ -284,9 +288,9 @@ export function readNearMisses(d: Dataset): NearMissSet {
     const dist = c.missDistance(r);
     if (!Number.isFinite(dist)) continue;
     const at: Vec3 = [d.px[r], d.py[r], d.pz[r]];
-    const from = world(c.fromX(r), c.fromY(r), c.fromZ(r));
-    const impact = world(c.impactX(r), c.impactY(r), c.impactZ(r));
-    const close = world(c.closeX(r), c.closeY(r), c.closeZ(r));
+    const from = world(c.fromX(r), c.fromY(r), c.fromZ(r), at);
+    const impact = world(c.impactX(r), c.impactY(r), c.impactZ(r), at);
+    const close = world(c.closeX(r), c.closeY(r), c.closeZ(r), at);
     const f = c.missFwd(r), u = c.missUp(r), rt = c.missRight(r);
     const local: Vec3 | null = Number.isFinite(f) && Number.isFinite(u) && Number.isFinite(rt) ? [f, u, rt] : null;
     if (from) hasFrom = true;

@@ -8,7 +8,7 @@
  * figures and every analysis keep the victim's place.
  */
 
-import type { AttributeColumn, Dataset } from '../state/types';
+import type { AttributeColumn, Bounds, Dataset } from '../state/types';
 import type { HitSpots } from './hitSpots';
 import { closestMisses, type NearMissSet } from './model';
 
@@ -54,7 +54,8 @@ export interface MissWeights {
 }
 
 /**
- * Each row's weight and miss distance for the near-miss heat. Hits count once each (a hit is no burst); a near miss
+ * Each row's weight and miss distance for the near-miss heat. A row that adds nothing has no distance either: the
+ * filter drops it, and what is counted, clicked or read off the heat is what adds to it. Hits count once each (a hit is no burst); a near miss
  * once, or its situation's closest shot for all of them: so the distance slider stays a filter of the rows.
  */
 export function missWeights(d: Dataset, set: NearMissSet, o: { show: MissShow; count: MissCount; place: MissPlace; bystanders: boolean }, spots: HitSpots | null = null): MissWeights {
@@ -63,7 +64,8 @@ export function missWeights(d: Dataset, set: NearMissSet, o: { show: MissShow; c
   const eligible = set.misses.filter((m) => (o.bystanders || m.role !== 'bystander') && !(o.place === 'shooter' && !m.from) && !(o.place === 'impact' && !m.impact));
   const counted = o.count === 'situations' ? closestMisses(eligible) : null;
   for (const m of eligible) {
-    weight[m.row] = !counted || counted.has(m) ? 1 : 0;
+    if (counted && !counted.has(m)) continue;
+    weight[m.row] = 1;
     distance[m.row] = m.distance;
   }
   let hits = 0;
@@ -86,13 +88,34 @@ export const DISTANCE_COLUMN = '\u0000nearmiss.distance';
 export interface HeatView {
   /** The renderer's copy: the dataset with the rows placed and the two columns added. */
   view: Dataset;
-  /** The weight column's name this time (a new name each time the weights change: the renderer uploads columns by name). */
+  /** The two columns' names this time (new ones each time they change: the renderer uploads columns by name). */
   weightColumn: string;
   distanceColumn: string;
   misses: number;
   hits: number;
   /** Near misses that have no place of the kind asked for (no shooter place, no impact): left out. */
   unplaced: number;
+}
+
+/** The places the near-miss heat stands at with this distance, a call of `each` a row that adds to it. */
+export function eachPlace(h: HeatView, closer: number, each: (x: number, y: number, z: number) => void): void {
+  const at = h.view.attrs.find((a) => a.name === h.distanceColumn)?.data;
+  if (!at) return;
+  const { px, py, pz } = h.view;
+  for (let r = 0; r < at.length; r++) if (at[r] <= closer && Number.isFinite(px[r]) && Number.isFinite(py[r]) && Number.isFinite(pz[r])) each(px[r], py[r], pz[r]);
+}
+
+/** The box round those places, `least` world units wide and deep at least; null without any. */
+export function heatBox(h: HeatView, closer: number, least = 0): Bounds | null {
+  const b: Bounds = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  eachPlace(h, closer, (x, y, z) => {
+    b.minX = Math.min(b.minX, x); b.maxX = Math.max(b.maxX, x);
+    b.minY = Math.min(b.minY, y); b.maxY = Math.max(b.maxY, y);
+    b.minZ = Math.min(b.minZ, z); b.maxZ = Math.max(b.maxZ, z);
+  });
+  if (b.minX > b.maxX) return null;
+  const dx = Math.max(0, least - (b.maxX - b.minX)) / 2, dz = Math.max(0, least - (b.maxZ - b.minZ)) / 2;
+  return { ...b, minX: b.minX - dx, maxX: b.maxX + dx, minZ: b.minZ - dz, maxZ: b.maxZ + dz };
 }
 
 let serial = 0;
@@ -128,8 +151,8 @@ export function heatView(d: Dataset, set: NearMissSet, o: { show: MissShow; coun
     (view as Dataset & { [PLACE]?: string })[PLACE] = key;
   }
   const id = ++serial;
-  const weightColumn = `${WEIGHT_COLUMN}.${id}`;
-  const keep = view.attrs.filter((a) => !a.name.startsWith(WEIGHT_COLUMN) && a.name !== DISTANCE_COLUMN);
+  const weightColumn = `${WEIGHT_COLUMN}.${id}`, distanceColumn = `${DISTANCE_COLUMN}.${id}`;
+  const keep = view.attrs.filter((a) => !a.name.startsWith(WEIGHT_COLUMN) && !a.name.startsWith(DISTANCE_COLUMN));
   const num = (name: string, data: Float32Array): AttributeColumn => {
     let min = Infinity, max = -Infinity;
     for (let i = 0; i < data.length; i++) {
@@ -141,11 +164,11 @@ export function heatView(d: Dataset, set: NearMissSet, o: { show: MissShow; coun
     }
     return { name, kind: 'number', data, min: min === Infinity ? 0 : min, max: max === -Infinity ? 0 : max };
   };
-  keep.push(num(weightColumn, w.weight), num(DISTANCE_COLUMN, w.distance));
+  keep.push(num(weightColumn, w.weight), num(distanceColumn, w.distance));
   // The copy's own list: the dataset the app sees keeps its columns.
   view.attrs.length = 0;
   view.attrs.push(...keep);
-  return { view, weightColumn, distanceColumn: DISTANCE_COLUMN, misses: w.misses, hits: w.hits, unplaced };
+  return { view, weightColumn, distanceColumn, misses: w.misses, hits: w.hits, unplaced };
 }
 
 const PLACE = Symbol('nearmiss.place');

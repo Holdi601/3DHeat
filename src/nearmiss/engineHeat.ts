@@ -46,7 +46,7 @@ export function nearMissHeat(d: Dataset | null, s: NearMissState = useNearMiss.g
     view: hv.view,
     // A counted row weighs 1 (a situation's share less): the saturation that suited the rows suits this too.
     weight: { column: hv.weightColumn, scale: 1, signed: o.show === 'share' },
-    filter: { column: hv.distanceColumn, kind: 'range', min: 0, max: closer, mask: null, key: `nm:${closer}` },
+    filter: { column: hv.distanceColumn, kind: 'range', min: 0, max: closer, mask: null, key: `nm:${closer}:${hv.weightColumn}` },
     set,
     shown: hv,
     closer,

@@ -15,7 +15,7 @@ Shots from your own team never count.
 On the Heatmap tab, open the **Filter** page. The section **Narrowly missed** appears when the data holds near misses.
 
 - **Heat from near misses**: tick it and the heat shows only the near misses (and the hits, if you pick that below).
-  Untick it to see all rows again.
+  Untick it to see all rows again. When none of them is in view, the camera goes to them; **F** frames them while it is on.
 - **Show heat at**: **Target** (where the one who was missed stood), **Shooter** (where the shot came from), or
   **Impact** (where the shot landed: shots that hit the ground short of the target, or cover in the way).
 - **Closer than**: only misses that passed closer than this. It starts at the game's own "near" (the table below) and
@@ -91,7 +91,8 @@ The rows are marked as worked out and as not checked against walls. Vehicles are
 
 In an **Arma 3** recording the rows appear by themselves when you open it. A bullet carries no weapon there, so
 those rows name none (rockets, mortar shells and grenades do). Kneeling and lying are not recorded: a body counts as standing.
-Recordings of the first OCAP hold no heights, so they only tell the shots that came down near someone. Smoke, flares,
+Recordings of the first OCAP hold no heights, so they only tell the shots that came down near someone, and their lines are
+drawn level with the one missed. Smoke, flares,
 stun grenades and practice rounds are left out.
 
 ### Walls

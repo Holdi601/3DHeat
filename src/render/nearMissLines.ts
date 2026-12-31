@@ -75,17 +75,17 @@ export class NearMissLayer {
     for (const m of shown) {
       const age = t - m.time;
       const alpha = age > HOLD - FADE ? Math.max(0, (HOLD - age) / FADE) : 1;
-      this.miss(m, wpm, alpha);
+      this.miss(m, wpm, alpha, set.limits.near);
     }
     return { data: this.buf, count: this.n };
   }
 
   /** One near miss's lines (exported for the tests through `build`). */
-  private miss(m: NearMiss, wpm: number, alpha: number): void {
+  private miss(m: NearMiss, wpm: number, alpha: number, near: number): void {
     if ((m.kind === 'short' || m.kind === 'cover') && m.impact) {
       const p = m.impact;
       if (m.from) this.line(m.from, p, ORANGE, 0.7 * alpha);
-      const r = Math.max(0.3, m.distance * 0.25) * wpm;
+      const r = Math.min(near, Math.max(0.3, m.distance * 0.25)) * wpm;
       this.line([p[0] - r, p[1], p[2]], [p[0] + r, p[1], p[2]], YELLOW, alpha);
       this.line([p[0], p[1], p[2] - r], [p[0], p[1], p[2] + r], YELLOW, alpha);
       return;
@@ -94,7 +94,8 @@ export class NearMissLayer {
       // The converter's own closest point: the line ends there, a cross marks it.
       const p = m.close;
       if (m.from) this.line(m.from, p, ORANGE, 0.7 * alpha);
-      const r = Math.max(0.15, m.distance * 0.5) * wpm;
+      // Never wider than the game's "near": a rocket 40 m off drew a cross over the whole street.
+      const r = Math.min(near, Math.max(0.15, m.distance * 0.5)) * wpm;
       this.line([p[0] - r, p[1], p[2]], [p[0] + r, p[1], p[2]], YELLOW, alpha);
       this.line([p[0], p[1] - r, p[2]], [p[0], p[1] + r, p[2]], YELLOW, alpha);
       this.line([p[0], p[1], p[2] - r], [p[0], p[1], p[2] + r], YELLOW, alpha);

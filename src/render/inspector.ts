@@ -43,6 +43,8 @@ export interface PickContext {
   /** Size of one CSS pixel at distance t along the ray, world units. */
   worldPerPixel: (t: number) => number;
   dataset: Dataset | null;
+  /** The rows as the heat draws them, where that is a copy with places of its own (near misses); else `dataset`. */
+  rows?: Dataset | null;
   /** The heat rows drawn last frame; null when no heat is drawn. */
   drawn: DrawnRows | null;
   /** The box replay's boxes, when that is what is drawn. */
@@ -280,7 +282,7 @@ export class Inspector {
         store.setPick({ id, kind: 'pending', point: null, distance: 0, progress: null });
       }
       const r = await runSliced(
-        nearestDrawnRow(ds, ctx.drawn, ctx.screen, ctx.click, ctx.ray, ctx.worldPerPixel, PICK_RADIUS_PX),
+        nearestDrawnRow(ctx.rows ?? ds, ctx.drawn, ctx.screen, ctx.click, ctx.ray, ctx.worldPerPixel, PICK_RADIUS_PX),
         stale,
       );
       if (stale()) return;
@@ -361,7 +363,7 @@ export class Inspector {
 
   /** The rows whose sprites cover the click, and what they add up to (render/heatStack.ts). */
   private async readStack(id: number, ctx: PickContext, stale: () => boolean): Promise<void> {
-    const ds = ctx.dataset;
+    const ds = ctx.rows ?? ctx.dataset;
     if (!ds || !ctx.drawn || !ctx.heat || ctx.cubes || ctx.drawn.rowHi <= ctx.drawn.rowLo) return;
     const store = useInspectStore.getState();
     store.setStack({ pickId: id, progress: 0, stack: null });

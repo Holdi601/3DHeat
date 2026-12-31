@@ -19,19 +19,22 @@ fn cases() -> Vec<Value> {
     serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
 }
 
-/// Text alike, numbers to a micrometre (positions go through sin and cos, which may differ in the last place).
-fn same(got: &Column, r: usize, want: &Value) -> bool {
+/// Where on its way the shell was closest. The distance hardly changes along the way there, so the last digit of
+/// a position (it goes through sin and cos) moves the place by far more than itself, the distance not at all.
+const PLACE: [&str; 6] = ["missRight", "missUp", "missFwd", "closeX", "closeY", "closeZ"];
+
+/// How far the value is from the page's: text alike or not at all, numbers by their difference.
+fn off(got: &Column, r: usize, want: &Value) -> f64 {
+    let alike = |yes: bool| if yes { 0.0 } else { f64::INFINITY };
     match got {
-        Column::Text(d) => want.as_str() == Some(d.labels[d.ids[r] as usize].as_str()),
-        Column::Num(v) => match want.as_f64() {
-            None => !v[r].is_finite(),
-            Some(w) => (v[r] - w).abs() <= 1e-6,
-        },
+        Column::Text(d) => alike(want.as_str() == Some(d.labels[d.ids[r] as usize].as_str())),
+        Column::Num(v) => want.as_f64().map_or(alike(!v[r].is_finite()), |w| (v[r] - w).abs()),
     }
 }
 
 #[test]
 fn the_core_finds_the_pages_near_misses() {
+    let mut worst = HashMap::new();
     for (n, c) in cases().iter().enumerate() {
         let mut t = parse_acmi(c["text"].as_str().unwrap(), "made-up");
         let near = add_near_misses(&mut t).unwrap();
@@ -46,12 +49,17 @@ fn the_core_finds_the_pages_near_misses() {
             assert_eq!(a["at"].as_u64(), Some(at as u64), "case {n}");
             for (name, want) in c["columns"].as_array().unwrap().iter().zip(a["values"].as_array().unwrap()) {
                 let name = name.as_str().unwrap();
-                assert!(same(&columns[name], at as usize, want), "case {n}, row {at}, {name}: not {want}");
+                let off = off(&columns[name], at as usize, want);
+                let most = if PLACE.contains(&name) { 1e-3 } else { 1e-6 };
+                assert!(off <= most, "case {n}, row {at}, {name}: {off:e} from {want}");
+                let w = worst.entry(name.to_string()).or_insert(0.0f64);
+                *w = w.max(off);
             }
         }
         let Column::Text(objects) = &columns["Object"] else { panic!() };
         assert_eq!(objects.labels, c["objects"].as_array().unwrap().iter().map(|l| l.as_str().unwrap()).collect::<Vec<_>>(), "case {n}");
     }
+    println!("largest differences: {worst:?}");
 }
 
 #[test]

@@ -5,6 +5,7 @@ import { useColumnStore } from '../../data/columnStore';
 import { hasNearMisses, nearMissesOf, type NearMissSet } from '../../nearmiss/model';
 import { closerOf } from '../../nearmiss/engineHeat';
 import { countedOf, filterMisses, sentenceOf, summarize, type MissSummary } from '../../nearmiss/stats';
+import { useEngine } from '../EngineContext';
 import { Check, Section, Segmented, Slider } from '../controls';
 import { int, num, t } from '../../i18n';
 
@@ -18,6 +19,12 @@ const metres = (v: number) => t('nearmiss.unit.m', { n: num(v, v < 10 ? 1 : 0) }
 export function NearMissPanel() {
   const dataset = useStore((s) => s.dataset);
   const nm = useNearMiss();
+  const engine = useEngine();
+  // Turned on, they are brought into view when none is (they may be far from where the camera was).
+  const turn = (p: Parameters<typeof nm.set>[0]) => {
+    nm.set(p);
+    if (p.on && !nm.on) engine?.showNearMisses();
+  };
   // Read again once columns left in the files arrive.
   const columns = useColumnStore((c) => c.version);
   const set = useMemo(() => (dataset && hasNearMisses(dataset) ? nearMissesOf(dataset) : null), [dataset, columns]);
@@ -28,11 +35,11 @@ export function NearMissPanel() {
   return (
     <Section title={t('nearmiss.title')} defaultOpen={nm.on}>
       <div className="hint">{t('nearmiss.hint')}</div>
-      <Check label={t('nearmiss.on')} title={t('nearmiss.onTitle')} checked={nm.on} onChange={(on) => nm.set({ on })} />
+      <Check label={t('nearmiss.on')} title={t('nearmiss.onTitle')} checked={nm.on} onChange={(on) => turn({ on })} />
       <div className="label">{t('nearmiss.place.label')}</div>
       <Segmented
         value={nm.place}
-        onChange={(place) => nm.set({ place, on: true })}
+        onChange={(place) => turn({ place, on: true })}
         options={[
           { value: 'target', label: t('nearmiss.place.target'), title: t('nearmiss.place.targetTitle') },
           { value: 'shooter', label: t('nearmiss.place.shooter'), title: t('nearmiss.place.shooterTitle'), disabled: !set.hasFrom },
@@ -61,7 +68,7 @@ export function NearMissPanel() {
       <div className="label">{t('nearmiss.show.label')}</div>
       <Segmented
         value={nm.show}
-        onChange={(show) => nm.set({ show, on: true })}
+        onChange={(show) => turn({ show, on: true })}
         options={[
           { value: 'misses', label: t('nearmiss.show.misses'), title: t('nearmiss.show.missesTitle') },
           { value: 'underFire', label: t('nearmiss.show.underFire'), title: t('nearmiss.show.underFireTitle'), disabled: nm.place === 'impact' },

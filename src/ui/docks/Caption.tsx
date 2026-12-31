@@ -11,7 +11,9 @@ import { countBetween } from '../../cut/heights';
 import { int, num, t, useLang } from '../../i18n';
 import { roundsOfSplit } from '../../match/roundSplit';
 import { SCOPE_ALL } from '../../match/together';
+import { hasNearMisses } from '../../nearmiss/model';
 import { rowsOf } from '../../state/lineage';
+import { useNearMiss } from '../../state/nearMissStore';
 import { useObjectivesStore } from '../../state/objectivesStore';
 import { useRaceStore } from '../../state/raceStore';
 import { useReplayStore } from '../../state/replayStore';
@@ -143,7 +145,10 @@ function Counting({ d }: { d: Dataset }) {
   const [over, setOver] = useState<Counted | null>(null);
   const choices = held ? countedIn(held) : [];
   const now = held ? countedNow(filters, held) : (['all'] as Counted[]);
-  const what = now ? now.map((c, i) => t(i ? `docks.counted.${c}Also` : `docks.counted.${c}`)).join(', ') : t('docks.counted.some');
+  const counts = now ? now.map((c, i) => t(i ? `docks.counted.${c}Also` : `docks.counted.${c}`)).join(', ') : t('docks.counted.some');
+  // The near-miss heat (docs/near-misses.md) draws near misses alone, or with the hits: "Where players were" would be untrue.
+  const near = useNearMiss((s) => (s.on ? s.show : null));
+  const what = near && d.px.length === d.count && hasNearMisses(d) ? t(near === 'misses' ? 'nearmiss.title' : `nearmiss.show.${near}`) : counts;
   const matches = matchesHeld(d);
   const of = session >= 0 && d.sessionLabels[session] ? d.sessionLabels[session] : matches > 1 ? t('docks.counted.matches', { count: matches }) : d.name;
   // Who the picture leaves out is said: only these players, only that team.

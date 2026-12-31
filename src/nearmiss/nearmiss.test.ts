@@ -7,7 +7,12 @@ import { nearMissColumns } from '../data/automap';
 import { closestMisses, dirOf, gameOf, hasNearMisses, isNearMissLabel, kindOf, limitsOf, nearMissRows, readNearMisses, situationsOf, type NearMiss } from './model';
 import { hitSpotsSoon } from './hitSpots';
 import { bandIndex, countedOf, filterMisses, groupMisses, sentenceOf, summarize, HIST_BINS } from './stats';
-import { heatView, missWeights, placedPositions, WEIGHT_COLUMN } from './place';
+import { eachPlace, heatBox, heatView, missWeights, placedPositions, WEIGHT_COLUMN, type MissCount } from './place';
+import { nearMissHeat } from './engineHeat';
+import { useNearMiss } from '../state/nearMissStore';
+import { heightSteps, type HeightCounts } from '../cut/heights';
+import type { DrawnRows } from '../render/pick';
+import type { ActiveFilter } from '../render/types';
 import { missesAt, NearMissLayer } from '../render/nearMissLines';
 import { kindsOfEvent } from '../ui/docks/jump';
 import { summarisePlace } from '../ui/heatInspect/placeSummary';
@@ -312,6 +317,31 @@ describe('the closest point', () => {
   });
 });
 
+describe('the cross of a far miss', () => {
+  it('is never wider than the game\'s near', () => {
+    const row = { time: 10, event: 'nearmiss', who: 'V', x: 0, y: 0, z: 0, other: 'S', missKind: 'beside', missDistance: 40, missNear: 1, fromX: 900, fromY: 1, fromZ: 0, closeX: 0, closeY: 1, closeZ: 40 };
+    const d = datasetOf([row, { ...row, time: 90, missDistance: 0.5, closeZ: 0.5 }]);
+    const near = readNearMisses(d).limits.near;
+    const out = new NearMissLayer().build(d, 10.5, -1, null, 0)!;
+    // The path first, then the cross's first arm along x.
+    expect(out.data[21] - out.data[14]).toBeCloseTo(2 * near, 4);
+    expect(near).toBeLessThan(20);
+  });
+});
+
+describe('a recording without heights', () => {
+  it('has its shooters level with the one missed: a line to draw, a range over the ground', () => {
+    const d = datasetOf(tankRows(3).map((r) => (r.event === 'nearmiss' ? { ...r, fromY: NaN, impactY: NaN } : r)));
+    const { misses } = readNearMisses(d);
+    const m = misses[misses.length - 1];
+    expect(m.from).not.toBeNull();
+    expect(m.from![1]).toBe(m.at[1]);
+    expect(m.range).toBeGreaterThan(100);
+    // Nothing written at all stays unknown.
+    expect(readNearMisses(datasetOf(tankRows(3).map((r) => ({ ...r, fromX: NaN, fromY: NaN, fromZ: NaN })))).misses[0].from).toBeNull();
+  });
+});
+
 describe('a converted Tacview recording', () => {
   it('names the one missed by its Name, and has range bands of an air battle', () => {
     const rows = tankRows(3).map((r) => {
@@ -324,6 +354,42 @@ describe('a converted Tacview recording', () => {
     // Past the threshold a share stays 1: those rows do not move it.
     expect(limitsOf('dcs', [{ distance: 40, near: 0.8 }, { distance: 180, near: 1 }, { distance: 190, near: 1 }])).toMatchObject({ near: 50, bands: [1000, 3000, 8000] });
     expect(readNearMisses(datasetOf(tankRows(3))).misses[0].vehicle).not.toBe('F-16C_50');
+  });
+});
+
+describe('what is drawn, counted and clicked', () => {
+  it('are the same rows: the ones that add to the heat, at the places it draws them', () => {
+    const d = datasetOf(tankRows(9));
+    const set = readNearMisses(d);
+    const drawnOf = (filters: ActiveFilter[]): DrawnRows => ({ rowLo: 0, rowHi: d.count, filters, teamSign: null, useSign: false, splitMode: 0, splitColumn: null, splitSign: null, splitPositive: [0, 0], splitNegative: [0, 0], lifetime: null, cull: null, clip: null, groundY: null });
+    const heat = (count: MissCount) => nearMissHeat(d, { ...useNearMiss.getState(), on: true, count, place: 'shooter', closer: set.limits.far })!;
+    nearMissesOf(d);
+    const counted = (count: MissCount) => {
+      const h = heat(count);
+      let last: HeightCounts | undefined;
+      const steps = heightSteps({ ...h.view, bounds: { minX: 0, maxX: 1, minY: 0, maxY: 10, minZ: 0, maxZ: 1 } }, drawnOf([h.filter]), 1);
+      for (let s = steps.next(); ; s = steps.next()) if (s.done) { last = s.value; break; }
+      return { n: last.total, key: h.filter.key, places: h.view.pz };
+    };
+    const shots = counted('shots'), situations = counted('situations');
+    expect(shots.n).toBe(9);
+    expect(situations.n).toBe(set.situations);
+    expect(situations.key).not.toBe(shots.key);
+    expect(shots.places[set.misses[0].row]).toBe(set.misses[0].from![2]);
+  });
+});
+
+describe('framing the near-miss heat', () => {
+  it('goes round the places it draws and no others', () => {
+    // Far from the rest of the match: a load's camera shows none of them.
+    const d = datasetOf([{ time: 0, event: '', who: 'V', x: 0 }, ...[5000, 5200].map((x, i) => ({ time: 10 + 20 * i, event: 'nearmiss', who: 'V', x, y: 3, other: 'S', missKind: 'beside', missDistance: 0.4, fromX: 1, fromY: 1, fromZ: 1 })), { time: 90, event: 'nearmiss', who: 'V', x: 9000, y: 3, other: 'S', missKind: 'beside', missDistance: 4, fromX: 1, fromY: 1, fromZ: 1 }]);
+    const h = heatView(d, readNearMisses(d), { show: 'misses', count: 'situations', place: 'target', bystanders: true }, null);
+    let n = 0;
+    eachPlace(h, 1, () => n++);
+    expect(n).toBe(2);
+    expect(heatBox(h, 1)).toMatchObject({ minX: 5000, maxX: 5200, minY: 3, maxY: 3 });
+    expect(heatBox(h, 1, 1000)).toMatchObject({ minX: 4600, maxX: 5600, minZ: -500, maxZ: 500 });
+    expect(heatBox(h, 0.1)).toBeNull();
   });
 });
 

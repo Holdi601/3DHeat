@@ -193,6 +193,7 @@ import { frameEnd } from './frameEnd';
 import { nativeLabels } from './native/labels/layer';
 import { heightsOnly, sameData } from '../state/lineage';
 import { nearMissHeat, releaseNearMissHeat } from '../nearmiss/engineHeat';
+import { eachPlace, heatBox } from '../nearmiss/place';
 import { liveSwap } from '../live/liveData';
 
 /** A camera put aside while another world has the view (`Engine.stashCamera`). */
@@ -811,6 +812,10 @@ export class Engine {
   rowsDrawn(): DrawnRows | null {
     const d = this.drawn;
     return d && { ...d };
+  }
+  /** The rows as the heat draws them: the dataset, or the near-miss heat's copy of it (its own places, two more columns). */
+  rowsDrawnOf(): Dataset | null {
+    return this.heatRows ?? this.dataset;
   }
   /** The same as long as the same rows are drawn, wherever the cut is. */
   rowsKey(): string {
@@ -2425,8 +2430,9 @@ export class Engine {
       smooth: h.smoothRamp,
       curve: h.useCurve ? h.curve : null,
     };
-    const vw = valueWeight(this.dataset, h.weightBy);
-    const col = vw ? this.dataset.attrs.find((a) => a.name === vw.column) : null;
+    const near = nearMissHeat(this.dataset);
+    const vw = near ? near.weight : valueWeight(this.dataset, h.weightBy);
+    const col = vw ? (near?.view ?? this.dataset).attrs.find((a) => a.name === vw.column) : null;
     return { kernel, weight: vw && col ? { data: col.data, scale: vw.scale } : null };
   }
 
@@ -2439,7 +2445,7 @@ export class Engine {
     if (!k || !this.drawn || !this.dataset) return null;
     const d = this.drawn;
     return {
-      dataset: this.dataset,
+      dataset: this.heatRows ?? this.dataset,
       drawn: { ...d },
       kernel: k.kernel,
       weight: k.weight,
@@ -2895,13 +2901,32 @@ export class Engine {
       return;
     }
     if (this.dataset) {
-      const box = everything ? this.dataset.bounds : actionBounds(this.dataset);
+      // With the heat of near misses on, the action is where they are: they may be far from the rest.
+      const near = everything || snapshot().mode === 'team' ? null : nearMissHeat(this.dataset);
+      const box = everything ? this.dataset.bounds : ((near && heatBox(near.shown, near.closer, snapshot().heat.radius * 16)) ?? actionBounds(this.dataset));
       this.camera.frame(this.toDisplay(box), snapshot().camera.fov, keepOrientation, inset);
       return;
     }
     // A level and no data: where its triangles are (`levelFocus`), not every far piece of scenery; all of it on Shift+F.
     const level = snapshot().level;
     if (level?.kind === 'model') this.camera.frame(this.toDisplay(everything ? level.bounds : levelFocus(level)), snapshot().camera.fov, keepOrientation, inset);
+  }
+
+  /**
+   * The heat of near misses was turned on: with none of them in view the map would just look empty, so the camera
+   * goes to them. With any in view it stays where it is.
+   */
+  showNearMisses(): void {
+    const near = snapshot().mode === 'team' ? null : nearMissHeat(this.dataset);
+    if (!near) return;
+    const m = this.pickViewProj;
+    let any = false, seen = false;
+    eachPlace(near.shown, near.closer, (x, y, z) => {
+      any = true;
+      const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+      if (w > 0 && Math.abs(m[0] * x + m[4] * y + m[8] * z + m[12]) < w && Math.abs(m[1] * x + m[5] * y + m[9] * z + m[13]) < w) seen = true;
+    });
+    if (any && !seen) this.frameDataset(true);
   }
 
   /** The loaded level's `levelFocus`: the box its framing uses; null without a model level. */
@@ -4311,6 +4336,7 @@ export class Engine {
       screen: { viewProj: this.pickViewProj.slice(), width: w, height: hgt },
       worldPerPixel,
       dataset: this.dataset,
+      rows: this.heatRows,
       drawn,
       cubes: this.pickCubes,
       level: this.level,

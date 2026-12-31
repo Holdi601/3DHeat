@@ -452,7 +452,7 @@ function useCounts(): void {
       }
       busy = true;
       const mine = token;
-      void runSliced(heightSteps(d, drawn, unitsPerMetre(d), underOf(d)?.at ?? null, beside), () => mine !== token, undefined, 4, true).then((h) => {
+      void runSliced(heightSteps(engine.rowsDrawnOf() ?? d, drawn, unitsPerMetre(d), underOf(d)?.at ?? null, beside), () => mine !== token, undefined, 4, true).then((h) => {
         busy = false;
         last = performance.now();
         if (mine !== token || !h) return;
