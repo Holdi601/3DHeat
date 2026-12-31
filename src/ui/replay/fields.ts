@@ -25,6 +25,7 @@ import { declination } from '../../world/wmm';
 import { operatorLabel } from '../../figures/tactical';
 import { postureColumns, postureHeld, postureSign, type PostureColumns } from '../../figures/personMotion';
 import { rowReader } from '../../data/packed';
+import { gameUnitsPerMetreOf } from '../../data/worldUnits';
 
 /** Fields that are not flight parameters. */
 export const INFO_FIELDS = ['name', 'vehicle', 'stance', 'weapon', 'state', 'side', 'team', 'kind', 'range', 'bearing', 'relBearing', 'aspect', 'closure', 'losRate', 'altDiff', 'bullseye', 'position', 'mgrs', 'magHeading'] as const;
@@ -151,9 +152,9 @@ function relative(c: FieldContext, id: string): number {
   const them = seriesOf(c);
   const vel = (s: FlightSeries | null) => (s ? velocityOf(valueAt(s, 'gs', c.time), valueAt(s, 'course', c.time), valueAt(s, 'vs', c.time)) : null);
   return relativeValue(id, {
-    east: (b.x - a.x) / c.k,
-    north: -(b.z - a.z) / c.k,
-    up: (b.y - a.y) / c.k,
+    east: (b.x - a.x) / gameUnitsPerMetreOf(c.d),
+    north: -(b.z - a.z) / gameUnitsPerMetreOf(c.d),
+    up: (b.y - a.y) / gameUnitsPerMetreOf(c.d),
     heading: me ? valueAt(me, 'heading', c.time) : NaN,
     course: them ? valueAt(them, 'course', c.time) : NaN,
     va: vel(me),
@@ -267,7 +268,7 @@ export function fieldText(c: FieldContext, id: string, teamLabel: (team: number)
     }
     case 'bullseye': {
       // Bearing / range from the bullseye, as a controller calls it.
-      const b = fromBullseye(c.d, c.unit.team, c.pos, c.k);
+      const b = fromBullseye(c.d, c.unit.team, c.pos, gameUnitsPerMetreOf(c.d));
       return b ? `${formatValue('heading', b.bearing, c.units)} / ${formatValue('distance', b.range, c.units)}` : '';
     }
   }

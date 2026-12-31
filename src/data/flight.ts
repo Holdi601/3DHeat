@@ -16,12 +16,13 @@
  * divided by the data's units per metre.
  */
 
-import { unitsPerMetreOf } from './worldUnits';
+import { gameScaleOf, unitsPerMetreOf } from './worldUnits';
 import { keptReader, type RowRead } from './packed';
 import { sortByKeySteps } from './sortSteps';
 import type { Dataset } from '../state/types';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from './slices';
 import { rowsOf } from '../state/lineage';
+import { heldRows, positionRows } from './positionRows';
 
 export const G0 = 9.80665;
 const R_AIR = 287.053;
@@ -82,8 +83,11 @@ export function casOf(tas: number, h: number): number {
  * The least-squares slope of `v` over `t` at each sample, from the samples
  * within `half` seconds either side and within the sample's segment
  * (`seg[i]` the same). NaN values are skipped; fewer than two leave NaN.
+ *
+ * `span`: the shortest time the samples may cover. Two updates 0.03 s apart after a second without any say nothing of
+ * the speed (a destroyer read 235 km/h): the nearest samples around are taken in until they cover it.
  */
-export function windowSlope(t: ArrayLike<number>, v: ArrayLike<number>, half: number, seg?: ArrayLike<number>): Float64Array {
+export function windowSlope(t: ArrayLike<number>, v: ArrayLike<number>, half: number, seg?: ArrayLike<number>, span = 0): Float64Array {
   const n = t.length;
   const out = new Float64Array(n).fill(NaN);
   let lo = 0;
@@ -92,10 +96,30 @@ export function windowSlope(t: ArrayLike<number>, v: ArrayLike<number>, half: nu
     while (lo < i && (t[i] - t[lo] > half || (seg && seg[lo] !== seg[i]))) lo++;
     if (hi < i) hi = i;
     while (hi + 1 < n && t[hi + 1] - t[i] <= half && (!seg || seg[hi + 1] === seg[i])) hi++;
+    let a = lo;
+    let b = hi;
+    if (span) {
+      // From the first to the last sample with a value.
+      while (a < b && !Number.isFinite(v[a])) a++;
+      while (b > a && !Number.isFinite(v[b])) b--;
+      while (t[b] - t[a] < span) {
+        let p = a - 1;
+        while (p >= 0 && (!seg || seg[p] === seg[i]) && !Number.isFinite(v[p])) p--;
+        let q = b + 1;
+        while (q < n && (!seg || seg[q] === seg[i]) && !Number.isFinite(v[q])) q++;
+        const before = p >= 0 && (!seg || seg[p] === seg[i]) ? t[i] - t[p] : Infinity;
+        const after = q < n && (!seg || seg[q] === seg[i]) ? t[q] - t[i] : Infinity;
+        if (before === Infinity && after === Infinity) break;
+        if (before < after) a = p;
+        else b = q;
+      }
+      // All there is of the segment, and still too short for a speed.
+      if (t[b] - t[a] < span / 4) continue;
+    }
     let sn = 0;
     let st = 0;
     let sv = 0;
-    for (let j = lo; j <= hi; j++) {
+    for (let j = a; j <= b; j++) {
       if (!Number.isFinite(v[j])) continue;
       sn++;
       st += t[j];
@@ -106,7 +130,7 @@ export function windowSlope(t: ArrayLike<number>, v: ArrayLike<number>, half: nu
     const vm = sv / sn;
     let num = 0;
     let den = 0;
-    for (let j = lo; j <= hi; j++) {
+    for (let j = a; j <= b; j++) {
       if (!Number.isFinite(v[j])) continue;
       const dt = t[j] - tm;
       num += dt * (v[j] - vm);
@@ -122,6 +146,84 @@ export function segmentsOf(t: ArrayLike<number>, gap: number): Int32Array {
   const s = new Int32Array(t.length);
   for (let i = 1; i < t.length; i++) s[i] = s[i - 1] + (t[i] - t[i - 1] > gap ? 1 : 0);
   return s;
+}
+
+/** Longest gap between two of a track's own places, s, across which a row that is none is placed in between. */
+const PLACE_GAP_S = 5;
+/** Steps on either side a jump is told from (`splitAtJumps`). */
+const JUMP_NEIGHBOURS = 5;
+/** Nothing tracked is faster, m/s (a body flung off by a game's physics): such a speed is left out. */
+const FASTEST = 3000;
+/** Shortest jump, m. */
+const JUMP_MIN_M = 5;
+/** The same for a ship given in steps of the map's grid (`SHIP_WINDOW_S`): four of them. */
+const GRID_JUMP_M = 150;
+
+/**
+ * Segments split where the thing was put somewhere else rather than going there (a respawn, a teleport, a late update
+ * from out of sight): a step both over 30 m/s and five times faster than most steps before it and most after it. Taken
+ * for a move, a respawn across the map read as a few samples at thousands of km/h.
+ */
+export function splitAtJumps(seg: Int32Array, t: ArrayLike<number>, x: ArrayLike<number>, y: ArrayLike<number>, z: ArrayLike<number>, least = JUMP_MIN_M): Int32Array {
+  const n = t.length;
+  // Speed of the step into each sample; NaN where there is none.
+  const v = new Float64Array(n).fill(NaN);
+  const jump: number[] = [];
+  const step = new Float64Array(n);
+  // From the last place to this one: a row without a place (`gatherTrackSteps`) is stepped over.
+  for (let i = 0, p = -1; i < n; i++) {
+    if (Number.isNaN(x[i])) continue;
+    if (p >= 0 && seg[i] === seg[p] && t[i] > t[p]) {
+      step[i] = Math.hypot(x[i] - x[p], y[i] - y[p], z[i] - z[p]);
+      v[i] = step[i] / (t[i] - t[p]);
+    }
+    p = i;
+  }
+  /** Of the steps next to step `i` on one side: how many are far slower, how many there are. */
+  const slower = (i: number, dir: 1 | -1, limit: number): number => {
+    let all = 0;
+    let slow = 0;
+    for (let j = i + dir; all < JUMP_NEIGHBOURS && j > 0 && j < n && Math.abs(j - i) < 40; j += dir) {
+      if (Number.isNaN(v[j])) continue;
+      all++;
+      if (v[j] < limit) slow++;
+    }
+    return all ? slow / all : -1;
+  };
+  for (let i = 1; i < n; i++) {
+    if (!(v[i] > 30) || step[i] < least) continue;
+    const limit = (v[i] - 30) / 5;
+    const a = slower(i, -1, limit);
+    const b = slower(i, 1, limit);
+    if ((a > 0.5 && (b > 0.5 || b < 0)) || (a < 0 && b > 0.5)) jump.push(i);
+  }
+  if (!jump.length) return seg;
+  const out = new Int32Array(n);
+  for (let i = 0, j = 0; i < n; i++) {
+    while (j < jump.length && jump[j] <= i) j++;
+    out[i] = seg[i] + j;
+  }
+  return out;
+}
+
+/**
+ * Rows without a place of their own (NaN: a hit taken, a shell's impact), put between the two places round them; at the
+ * place before where the thing was put somewhere else after it, and left without one where neither is near in time.
+ */
+export function fillPlaces(seg: ArrayLike<number>, t: ArrayLike<number>, ...axes: Float64Array[]): void {
+  const n = t.length;
+  const x = axes[0];
+  for (let i = 0; i < n; i++) {
+    if (!Number.isNaN(x[i])) continue;
+    const a = i - 1;
+    let b = i;
+    while (b < n && Number.isNaN(x[b])) b++;
+    const near = a >= 0 && b < n && t[b] - t[a] <= PLACE_GAP_S;
+    if (near)
+      for (const v of axes)
+        for (let j = i; j < b; j++) v[j] = seg[a] === seg[b] ? v[a] + (v[b] - v[a]) * ((t[j] - t[a]) / (t[b] - t[a])) : v[a];
+    i = b;
+  }
 }
 
 function median(values: number[]): number {
@@ -393,6 +495,10 @@ export interface TrackInput {
   /** The look yaw and pitch as stored (radians), where the data has them. */
   yaw: Float64Array | null;
   pitch: Float64Array | null;
+  /** A game that shows other speeds and distances than its world's (`gameScaleOf`). */
+  scale?: { speed: number; length: number } | null;
+  /** Half the time its speeds are taken over, s, where the default is too short (`SHIP_WINDOW_S`). */
+  window?: number;
 }
 
 /** A dataset's columns behind each parameter, found once (names compared case-insensitively). */
@@ -422,6 +528,19 @@ function columnsOf(d: Dataset): { id: string; cols: RowRead[]; sum: boolean }[] 
  */
 export const GATHER_STEP = 4096;
 
+/**
+ * World of Warships gives a ship out of sight in steps of its map's grid (2.4 units, 37 m of its hull), one or two a
+ * second: over half a second a ship at 30 kt read 190. A ship changes speed over many seconds, so its speeds are taken
+ * over this long to either side; its aircraft and torpedoes keep the short window.
+ */
+const SHIP_WINDOW_S = 2.5;
+
+/** Whether a row is an aircraft's or a torpedo's that a ship sent out (`data/unitTracks.ts`). */
+function ofUnit(d: Dataset, row: number): boolean {
+  const a = d.attrs.find((x) => x.kind === 'category' && x.name === 'unitKind');
+  return !!a?.categories && (a.categories[keptReader(a)(row)] ?? '').trim() !== '';
+}
+
 /** A track's samples and the recording's values at them (`TrackInput`); null without any. */
 export function gatherTrack(d: Dataset, idx: { start: Uint32Array; rows: Uint32Array }, person: number, session: number): TrackInput | null {
   const g = gatherTrackSteps(d, idx, person, session);
@@ -445,7 +564,11 @@ export function* gatherTrackSteps(
   if (!time || person < 0 || person + 1 >= idx.start.length) return null;
   const all = idx.rows.subarray(idx.start[person], idx.start[person + 1]);
   const sid = session >= 0 && d.sessionId ? d.sessionId : null;
-  // One sample per instant: an event row at a sample's time repeats its position.
+  // One sample per instant: an event row at a sample's time repeats its position, or is somewhere else (a shell's
+  // impact stands on its shooter's rows): the position row is the one kept.
+  const { own, ids } = positionRows(d);
+  const held = heldRows(d);
+  const placed = (r: number) => (!own || !ids || own[ids(r)] === 1) && !held?.(r);
   const keep = new Uint32Array(all.length);
   let n = 0;
   for (let k = 0; k < all.length; k++) {
@@ -454,7 +577,10 @@ export function* gatherTrackSteps(
     if ((k & (GATHER_STEP - 1)) === GATHER_STEP - 1) yield;
     const r = all[k];
     if (sid && sid[r] !== session) continue;
-    if (n && time[keep[n - 1]] === time[r]) continue;
+    if (n && time[keep[n - 1]] === time[r]) {
+      if (own && !placed(keep[n - 1]) && placed(r)) keep[n - 1] = r;
+      continue;
+    }
     keep[n++] = r;
   }
   if (n === 0) return null;
@@ -466,15 +592,21 @@ export function* gatherTrackSteps(
   const y = new Float64Array(n);
   const z = new Float64Array(n);
   const py = d.pyTrue ?? d.py;
+  // Rows that are not places of its own.
+  const gaps: number[] = [];
   for (let i = 0; i < n; i++) {
     const r = rows[i];
     times[i] = time[r];
+    if ((own || held) && !placed(r)) gaps.push(i);
     x[i] = d.px[r] / k;
     // As recorded, not as drawn on the level's ground (`Dataset.pyTrue`).
     y[i] = py[r] / k;
     z[i] = d.pz[r] / k;
     if ((i & (GATHER_STEP - 1)) === GATHER_STEP - 1) yield;
   }
+  // Between the two places round them (`fillPlaces`); a ship that was only ever heard firing has none. A table that
+  // holds no places at all but where things were fired keeps those.
+  if (gaps.length < n || own?.includes(1)) for (const i of gaps) x[i] = y[i] = z[i] = NaN;
   function* fromColumn(col: RowRead): Generator<void, Float64Array, void> {
     const out = new Float64Array(n);
     for (let i = 0; i < n; i++) {
@@ -513,6 +645,8 @@ export function* gatherTrackSteps(
     altitude: altCol ? yield* fromColumn(altCol) : null,
     yaw: d.yaw ? yield* fromColumn((r) => d.yaw![r]) : null,
     pitch: d.pitch ? yield* fromColumn((r) => d.pitch![r]) : null,
+    scale: gameScaleOf(d),
+    window: gameScaleOf(d) && !ofUnit(d, rows[0]) ? SHIP_WINDOW_S : undefined,
   };
 }
 
@@ -656,23 +790,25 @@ export function deriveSeries(inp: TrackInput): FlightSeries {
   const source: Record<string, Source> = {};
   for (const id of Object.keys(values)) source[id] = 'data';
 
+  const gaps: number[] = [];
+  for (let i = 1; i < n; i++) gaps.push(time[i] - time[i - 1]);
+  const md = median(gaps.filter((g) => g > 0)) || 1;
+  const seg = splitAtJumps(segmentsOf(time, Math.max(5, md * 8)), time, x, y, z, inp.window ? GRID_JUMP_M : undefined);
+  fillPlaces(seg, time, x, y, z);
+
   // ---- kinematics, in east-north-up metres
   const E = x;
   const N = new Float64Array(n);
   for (let i = 0; i < n; i++) N[i] = -z[i];
   const U = y;
-  const gaps: number[] = [];
-  for (let i = 1; i < n; i++) gaps.push(time[i] - time[i - 1]);
-  const md = median(gaps.filter((g) => g > 0)) || 1;
-  const seg = segmentsOf(time, Math.max(5, md * 8));
-  const hv = Math.max(0.5, md * 2.01);
-  const ha = Math.max(0.75, md * 3.01);
-  const vE = windowSlope(time, E, hv, seg);
-  const vN = windowSlope(time, N, hv, seg);
-  const vU = windowSlope(time, U, hv, seg);
-  const aE = windowSlope(time, vE, ha, seg);
-  const aN = windowSlope(time, vN, ha, seg);
-  const aU = windowSlope(time, vU, ha, seg);
+  const hv = Math.max(0.5, md * 2.01, inp.window ?? 0);
+  const ha = Math.max(0.75, md * 3.01, inp.window ?? 0);
+  const vE = windowSlope(time, E, hv, seg, hv / 2);
+  const vN = windowSlope(time, N, hv, seg, hv / 2);
+  const vU = windowSlope(time, U, hv, seg, hv / 2);
+  const aE = windowSlope(time, vE, ha, seg, ha / 2);
+  const aN = windowSlope(time, vN, ha, seg, ha / 2);
+  const aU = windowSlope(time, vU, ha, seg, ha / 2);
 
   const put = (id: string, v: Float64Array, src: Source) => {
     if (values[id]) return;
@@ -691,7 +827,7 @@ export function deriveSeries(inp: TrackInput): FlightSeries {
   const vs = arr();
   const course = arr();
   for (let i = 0; i < n; i++) {
-    if (!Number.isFinite(vE[i])) continue;
+    if (!Number.isFinite(vE[i]) || Math.hypot(vE[i], vN[i], vU[i]) > FASTEST) continue;
     gs[i] = Math.hypot(vE[i], vN[i]);
     speed3[i] = Math.hypot(vE[i], vN[i], vU[i]);
     vs[i] = vU[i];
@@ -809,6 +945,14 @@ export function deriveSeries(inp: TrackInput): FlightSeries {
   }
   put('energy', energy, 'derived');
   put('energyRate', windowSlope(time, energy, ha, seg), 'derived');
+  if (inp.scale) {
+    const by = (id: string, f: number) => {
+      const v = values[id];
+      if (v && source[id] === 'derived') for (let i = 0; i < n; i++) v[i] *= f;
+    };
+    for (const id of ['gs', 'tas', 'vs']) by(id, inp.scale.speed);
+    by('turnRadius', inp.scale.length);
+  }
   return { person, rows, time, x, y, z, values, source, rollSign };
 }
 

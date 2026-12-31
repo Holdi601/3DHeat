@@ -21,7 +21,7 @@
 
 import type { AttributeColumn, Dataset } from '../state/types';
 import { personRowsSteps } from './flight';
-import { positionRows } from '../figures/motion';
+import { positionRows } from './positionRows';
 import { matchColumn } from './matchColumn';
 import { rowsOf } from '../state/lineage';
 import { sliced, type SliceJob } from './slices';

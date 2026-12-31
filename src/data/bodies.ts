@@ -10,7 +10,7 @@
 import type { Dataset } from '../state/types';
 import { deathsOf, deathsSoon, type Deaths } from './deaths';
 import { personRows } from './flight';
-import { positionRows } from '../figures/motion';
+import { positionRows } from './positionRows';
 import { unitsPerMetreOf } from './worldUnits';
 
 /** Seconds a body lies in data without rounds: the longest falls of the games' own clips and a look at it. */

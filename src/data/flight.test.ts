@@ -65,6 +65,71 @@ describe('flight data', () => {
     expect(Math.abs(j[2] - 3)).toBeLessThan(0.5);
   });
 
+  it('takes no speed from two samples a moment apart', () => {
+    // A destroyer at 10 m/s, an update a second and now and then two 0.02 s apart, the second a little off.
+    const t = [0, 1, 2, 2.02, 3, 4, 5];
+    const v = t.map((x) => 10 * x);
+    v[3] += 1.3;
+    const s = windowSlope(t, v, 0.5, segmentsOf(t, 5), 0.25);
+    for (const x of s) expect(Math.abs(x - 10)).toBeLessThan(1.5);
+    // Nothing else in the segment: no speed rather than a wrong one.
+    expect(windowSlope([0, 0.02], [0, 1.5], 0.5, undefined, 0.25)[0]).toBeNaN();
+  });
+
+  /** A ship's or a man's track along x at `speed` with an event column: `events[i]` labels, places given. */
+  const withEvents = (rows: { t: number; x: number; e: string }[], extra: Partial<Dataset> = {}, more: string[] = []): Dataset => {
+    const d = track(rows.map((r) => ({ t: r.t, x: r.x, y: 0, z: 0 })));
+    const labels = [...new Set(rows.map((r) => r.e))];
+    d.attrs.push({ name: 'event', kind: 'category', categories: labels, data: Uint32Array.from(rows.map((r) => labels.indexOf(r.e))), min: 0, max: labels.length } as never);
+    for (const m of more) d.attrs.push({ name: m, kind: 'number', data: new Float32Array(rows.length), min: 0, max: 0 } as never);
+    return Object.assign(d, extra);
+  };
+
+  it("leaves a shell's impact on its shooter's rows out of the shooter's speed", () => {
+    // A tank at 10 m/s whose shells land 3 km off; the impact at 2 s stands before the position row of that instant.
+    const rows: { t: number; x: number; e: string }[] = [];
+    for (let i = 0; i < 40; i++) {
+      const t = i * 0.25;
+      if (i === 8) rows.push({ t, x: 3000, e: 'impact' });
+      rows.push({ t, x: 10 * t, e: 'position' });
+      if (i % 7 === 3) rows.push({ t: t + 0.1, x: 3000, e: 'impact' });
+    }
+    const s = flightSeries(withEvents(rows), 0)!;
+    for (let i = 0; i < s.time.length; i++) {
+      expect(s.values.gs![i]).toBeCloseTo(10, 1);
+      // The row's place on the track is the shooter's then, not where its shell landed.
+      expect(s.x[i]).toBeCloseTo(10 * s.time[i], 1);
+    }
+    // One only ever heard firing has no speed.
+    const heard = withEvents([{ t: 0, x: 0, e: 'position' }, { t: 1, x: 10, e: 'shot' }, { t: 2, x: 900, e: 'impact' }, { t: 3, x: 20, e: 'shot' }]);
+    heard.personId!.set([0, 1, 1, 1]);
+    heard.personLabels.push('b');
+    expect([...flightSeries(heard, 1)!.values.gs!].every(Number.isNaN)).toBe(true);
+  });
+
+  it('takes a respawn for no move', () => {
+    const rows = Array.from({ length: 60 }, (_, i) => ({ t: i * 0.1, x: i < 30 ? 0.5 * i : 4000 + 0.5 * i, e: 'position' }));
+    rows.splice(30, 0, { t: 2.95, x: 15, e: 'damage' });
+    const gs = flightSeries(withEvents(rows), 0)!.values.gs!;
+    for (const v of gs) expect(v).toBeCloseTo(5, 0);
+    // A missile that leaves the rail is one: it gets faster step by step.
+    const boost = flightSeries(track(Array.from({ length: 40 }, (_, i) => ({ t: i * 0.1, x: 0.5 * 300 * (i * 0.1) ** 2, y: 0, z: 0 }))), 0)!.values.gs!;
+    expect(boost[30]).toBeCloseTo(900, -1);
+  });
+
+  it("reads a World of Warships ship's speed in the game's knots, out of sight too", () => {
+    // 30 kt is 2.685 units a second: a battle's sailing is sped up 5.22 times over the game's 30 m a unit.
+    const v = 30 / 11.1715;
+    const seen = Array.from({ length: 80 }, (_, i) => ({ t: i * 0.25, x: v * i * 0.25, e: 'position' }));
+    const at = { metresPerUnit: 15 } as Partial<Dataset>;
+    const s = flightSeries(withEvents(seen, at, ['battleTime']), 0)!;
+    expect(valueAt(s, 'gs', 10) / 0.514444).toBeCloseTo(30, 0);
+    // Known only to its map's grid square, a step of 2.44 units at a time.
+    const grid = seen.map((r) => ({ ...r, x: Math.round(r.x / 2.4426) * 2.4426 }));
+    const g = flightSeries(withEvents(grid, at, ['battleTime']), 0)!;
+    for (let t = 4; t < 16; t += 0.5) expect(Math.abs(valueAt(g, 'gs', t) / 0.514444 - 30)).toBeLessThan(9);
+  });
+
   it('builds body axes from heading, pitch and roll', () => {
     const a = bodyAxes(Math.PI / 2, 0, 0);
     expect(a.fwd[0]).toBeCloseTo(1);

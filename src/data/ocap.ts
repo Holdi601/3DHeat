@@ -243,12 +243,24 @@ function trackOf(e: RawEntity, upY = false): Track {
   return { e, unit, upY, entries, from, to };
 }
 
+/**
+ * Farthest a place can be from the map's corner, m: Arma's biggest terrains are 82 km. The engine's physics can fling a
+ * body hundreds of kilometres off in a few seconds (one recording has it 375 km away), which stretched the whole
+ * mission's extent; such an entry counts as broken.
+ */
+const FARTHEST_M = 100_000;
+const broken = (r: unknown, upY: boolean): boolean => {
+  if (!Array.isArray(r) || !Array.isArray(r[0])) return true;
+  const p = r[0] as unknown[];
+  return Math.abs(numOr(p[0], 0)) > FARTHEST_M || Math.abs(numOr(p[upY ? 2 : 1], 0)) > FARTHEST_M;
+};
+
 /** Entry i's state; an empty or broken entry repeats the one before. `prev` carries a unit's last name. */
 function decode(t: Track, i: number, prev: State | null): State | null {
   let r = t.entries[i];
   // An empty entry repeats the last one that is not.
-  while ((!Array.isArray(r) || r.length === 0 || !Array.isArray(r[0])) && i > 0) r = t.entries[--i];
-  if (!Array.isArray(r) || !Array.isArray(r[0])) return null;
+  while (broken(r, t.upY) && i > 0) r = t.entries[--i];
+  if (broken(r, t.upY) || !Array.isArray(r)) return null;
   const p = r[0] as unknown[];
   const x = numOr(p[0], NaN);
   const y = numOr(p[t.upY ? 2 : 1], NaN);

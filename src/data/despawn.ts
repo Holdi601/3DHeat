@@ -26,7 +26,7 @@
 import type { Dataset } from '../state/types';
 import { personRows, personRowsSteps } from './flight';
 import { soon } from './slices';
-import { positionRows } from '../figures/motion';
+import { positionRows } from './positionRows';
 import { cell, rowReader } from './packed';
 
 /** Seconds a thing is held past its last sample: bounds and how many of its intervals. */

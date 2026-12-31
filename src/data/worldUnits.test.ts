@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyHints, type MappingHints } from './automap';
 import { emptyColumnMapping } from '../state/types';
-import { metresPerUnitOfHints, rulerMetresPerUnit, unitsPerMetreOf, WOWS_METRES_PER_UNIT } from './worldUnits';
+import { gameScaleOf, gameUnitsPerMetreOf, metresPerUnitOfHints, rulerMetresPerUnit, unitsPerMetreOf, WOWS_METRES_PER_UNIT, wargamingGameOf } from './worldUnits';
 import { leanSpec } from '../overlay/lean/spec';
 
 // A World of Warships table said `entity.size` 12 (a ship, 180 m) where the size is a person's (0.8 m): 15 units a
@@ -41,6 +41,19 @@ describe('metres a world unit is', () => {
     for (const f of ['src/ui/panels/MeasurePanel.tsx', 'src/ui/PickCard.tsx'])
       for (const said of readFileSync(f, 'utf8').match(/formatLength\((?!\w+,$).*\)/g) ?? []) expect(said, f).toMatch(/formatLength\(k \*|rulerMetresPerUnit\(dataset\)/);
     expect(readFileSync('src/session/client.ts', 'utf8')).toContain('points: pts, u: 1 / rulerMetresPerUnit(');
+  });
+  it('tells World of Warships from World of Tanks: only the ships are sped up and at half scale', () => {
+    const attrs = [{ name: 'battleTime' }];
+    expect(wargamingGameOf({ metresPerUnit: 15, attrs })).toBe('wows');
+    expect(wargamingGameOf({ metresPerUnit: 1, attrs })).toBe('wot');
+    expect(wargamingGameOf({ attrs, axes: { game: 'World of Tanks' } })).toBe('wot');
+    expect(wargamingGameOf({ metresPerUnit: 15, attrs: [] })).toBeNull();
+    // A tank's metres are metres; a ship's speed in the figures' metres is 2 / 5.22 of the game's.
+    expect(gameUnitsPerMetreOf({ metresPerUnit: 1, attrs })).toBe(1);
+    expect(gameScaleOf({ metresPerUnit: 1, attrs })).toBeNull();
+    const s = gameScaleOf({ metresPerUnit: 15, attrs })!;
+    expect(s.length).toBe(2);
+    expect((1 * 15 * s.speed) / 0.514444).toBeCloseTo(11.17, 2);
   });
   it('the overlay load sizes the figures by it too (scaled coordinates: a unit that many times smaller)', () => {
     const rows = [['1', '0', '2', '0', 'a'], ['2', '0', '3', '1', 'a']];

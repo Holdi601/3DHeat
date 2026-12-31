@@ -96,6 +96,17 @@ describe('OCAP', () => {
   const col = <T extends Float64Array | string[]>(name: string) => t.data[t.columns.indexOf(name)] as T;
   const rowsOf = (object: string) => [...col<string[]>('Object').keys()].filter((i) => col<string[]>('Object')[i] === object && !col<string[]>('Event')[i]);
 
+  it("leaves a body where it lay when the game's physics flings it off the map", () => {
+    const rec = structuredClone(REC) as unknown as { entities: { positions: unknown[] }[] };
+    rec.entities[1].positions.push([[-172040, -187501], 0, 1, 0, 'Ivan', 0]);
+    const table = parseOcap(JSON.stringify(rec));
+    const plain = parseOcap(JSON.stringify(REC));
+    const far = (t: unknown) => /-1(72|87)\d{3}/.test(JSON.stringify(t));
+    expect(far(table)).toBe(false);
+    expect(far(plain)).toBe(false);
+    expect(far(rec)).toBe(true);
+  });
+
   it('knows its files by name and by content', async () => {
     expect(isOcapName('2026_11_07__20_00_Test.json')).toBe(true);
     expect(isOcapName('mission.json.gz')).toBe(true);

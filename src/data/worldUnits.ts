@@ -38,10 +38,25 @@ export const WOWS_METRES_PER_UNIT = 15;
  */
 export const WOWS_GAME_METRES_PER_UNIT = 30;
 
-/** Whether a table is a World of Warships replay's (the converter's `battleTime` column, as `damage/read.ts` tells it). */
-function isWowsTable(d: { attrs?: readonly { name: string }[] }): boolean {
-  return !!d.attrs?.some((a) => a.name === 'battleTime');
+/**
+ * How much faster a World of Warships ship covers the game's own metres than the knots the game shows it at: a battle's
+ * sailing is sped up. Measured on 70 matches (2026-12-31): every torpedo's speed comes out as the whole knots the game
+ * lists at 5.22 (289 speeds), and 1,504 ships' full speeds as their own (or 5 % above, the speed flag).
+ */
+export const WOWS_SPEED_UP = 5.22;
+
+type UnitsOf = { entitySize?: number; metresPerUnit?: number; axes?: { game?: string } | null; attrs?: readonly { name: string }[] };
+
+/**
+ * Whether a table is a World of Warships or a World of Tanks replay's: both converters write `battleTime`. A World of
+ * Tanks unit is a metre (`metresPerUnitOfHints`), never a World of Warships one: read as the other its tanks drove at a
+ * third of their speed.
+ */
+export function wargamingGameOf(d: UnitsOf): 'wows' | 'wot' | null {
+  if (!d.attrs?.some((a) => a.name === 'battleTime')) return null;
+  return d.metresPerUnit === 1 || /tanks|^wot$/i.test(d.axes?.game ?? '') ? 'wot' : 'wows';
 }
+const isWowsTable = (d: UnitsOf): boolean => wargamingGameOf(d) === 'wows';
 
 /** A Source engine unit (CS2, Deadlock: the converters' `entity.size` 32, a player's hull) is an inch. */
 export const SOURCE_UNITS_PER_METRE = 1 / 0.0254;
@@ -52,7 +67,7 @@ export const SOURCE_UNITS_PER_METRE = 1 / 0.0254;
  * Source engine's tables the exact inch (a weapon's 8,192 units are 208.1 m: at the figures' rounded 40 units a
  * metre its range came out 1.6 % too far).
  */
-export function gameUnitsPerMetreOf(d: { entitySize?: number; metresPerUnit?: number; attrs?: readonly { name: string }[] }): number {
+export function gameUnitsPerMetreOf(d: UnitsOf): number {
   const k = unitsPerMetreOf(d);
   if (isWowsTable(d) && d.metresPerUnit) return (k * WOWS_METRES_PER_UNIT) / WOWS_GAME_METRES_PER_UNIT;
   if (!d.metresPerUnit && d.entitySize === 32) return SOURCE_UNITS_PER_METRE;
@@ -62,4 +77,14 @@ export function gameUnitsPerMetreOf(d: { entitySize?: number; metresPerUnit?: nu
 /** Metres a world unit is, as a ruler on the map says them (the game's own distances); 1 without data. */
 export function rulerMetresPerUnit(d: Parameters<typeof gameUnitsPerMetreOf>[0] | null | undefined): number {
   return d ? 1 / gameUnitsPerMetreOf(d) : 1;
+}
+
+/**
+ * What speeds and distances worked out from the figures' metres (`unitsPerMetreOf`) are multiplied by to read as the
+ * game shows them; null where they already do.
+ */
+export function gameScaleOf(d: UnitsOf): { speed: number; length: number } | null {
+  if (!isWowsTable(d) || !d.metresPerUnit) return null;
+  const length = WOWS_GAME_METRES_PER_UNIT / WOWS_METRES_PER_UNIT;
+  return { speed: length / WOWS_SPEED_UP, length };
 }

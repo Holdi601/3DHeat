@@ -12,6 +12,7 @@ import { useSoon } from '../useSoon';
 import { rowsOf } from '../../state/lineage';
 import { unitShape, type ObjectShape } from './objectType';
 import { unitsPerMetre } from './replayData';
+import { gameUnitsPerMetreOf } from '../../data/worldUnits';
 import { autoBookmarks } from './bookmarks';
 import { selectAndFollow } from './ReplayOverlay';
 import { bullseyes } from './fields';
@@ -255,6 +256,8 @@ export function TacticalMap() {
     engine.askAllTracks();
     const tracks = engine.liveTracks;
     const k = unitsPerMetre(dataset);
+    // The game's distances (World of Warships: twice its models' scale), for the scale bar and the rings.
+    const kd = gameUnitsPerMetreOf(dataset);
     const b = dataset.bounds;
     if (!view.current) view.current = frameBox(b.minX, b.maxX, b.minZ, b.maxZ, w, h);
     const followed = r.follow !== null ? tracks.find((tr) => tr.person === r.follow) : undefined;
@@ -268,8 +271,8 @@ export function TacticalMap() {
     g.fillRect(0, 0, w, h);
 
     // ---- a grid at the scale bar's spacing
-    const bar = niceBar((w * 0.3 * v.upp) / k, unitPrefs());
-    const step = bar * k;
+    const bar = niceBar((w * 0.3 * v.upp) / kd, unitPrefs());
+    const step = bar * kd;
     if (step / v.upp > 12) {
       g.strokeStyle = 'rgba(255,255,255,0.06)';
       g.lineWidth = 1;
@@ -304,7 +307,7 @@ export function TacticalMap() {
       g.lineWidth = 1;
       for (let i = 1; i <= 4; i++) {
         g.beginPath();
-        g.arc(bx, by, (bar * i * k) / v.upp, 0, Math.PI * 2);
+        g.arc(bx, by, (bar * i * kd) / v.upp, 0, Math.PI * 2);
         g.stroke();
       }
       g.globalAlpha = 1;
@@ -324,7 +327,7 @@ export function TacticalMap() {
       g.fillStyle = 'rgba(111,182,255,0.7)';
       g.font = '10px system-ui, sans-serif';
       for (let i = 1; i <= 3; i++) {
-        const rr = (bar * i * k) / v.upp;
+        const rr = (bar * i * kd) / v.upp;
         g.beginPath();
         g.arc(fx, fy, rr, 0, Math.PI * 2);
         g.stroke();
@@ -450,7 +453,7 @@ export function TacticalMap() {
     }
 
     // ---- scale bar and north
-    const len = (bar * k) / v.upp;
+    const len = (bar * kd) / v.upp;
     g.strokeStyle = '#e8eaee';
     g.fillStyle = '#e8eaee';
     g.lineWidth = 2;
