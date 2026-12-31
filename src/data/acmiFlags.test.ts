@@ -210,3 +210,11 @@ describe("the recording's own properties", () => {
     expect(recordingInfo(d, -1)).toEqual({ Title: 'Test', Briefing: 'Fly north', Comments: 'after' });
   });
 });
+
+it('who one recording hides is there in the other one on the same clock', () => {
+  const d = dataset([0, 1, 2, 3].flatMap((t) => [{ p: 0, t, visible: t < 1 ? 1 : 0, info: 'a' }, { p: 0, t: t + 0.5, visible: 1, info: 'b' }]), 1);
+  d.attrs.push({ ...d.attrs.find((a) => a.name === 'RecordingInfo')!, name: 'match' });
+  const [a, b] = ['a', 'b'].map((m) => d.attrs.find((x) => x.name === 'match')!.categories!.indexOf(m));
+  expect([0.7, 1.2, 1.7, 9].map((t) => hiddenAt(d, 0, t, a))).toEqual([false, true, true, true]);
+  expect([0.7, 1.2, 1.7, 9].map((t) => hiddenAt(d, 0, t, b))).toEqual([false, false, false, false]);
+});

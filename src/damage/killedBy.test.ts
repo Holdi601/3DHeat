@@ -57,6 +57,13 @@ describe('what killed a unit, in one sentence', () => {
     expect(killedBy(damageLogOf(d), d, person(d, 'B'), 91)).toMatchObject({ range: null, after: 34, parts: ['engine_dm'] });
   });
 
+  it('the distance is that of the match they died in, of several on one clock', () => {
+    const kill = [...base, shot(60, { hitOutcome: 'kill', damagedParts: 'engine_dm', damagedHealth: '0' }), { time: 60.1, event: 'death', ...B, other: 'Alpha' }].map((r) => ({ ...r, match: 'one' }));
+    const other = [59.95, 60.02, 60.1].flatMap((time) => [{ time, at: 300, event: 'position', ...A, match: 'two' }, { time, at: 0, event: 'position', ...B, match: 'two' }]);
+    const d = placed([...kill, ...other].sort((a, b) => a.time - b.time));
+    expect(killedBy(damageLogOf(d), d, person(d, 'B'), 61)).toMatchObject({ range: 1200 });
+  });
+
   it('World of Warships: burned out by the fire the file names, not by the shell of the second before', () => {
     const S = { who: 'S', player: 'Sierra', vehicle: 'PUSC014-Dunedin' };
     const d = placed([
