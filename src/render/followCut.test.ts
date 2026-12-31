@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   FOLLOW_CUT_LANES,
+  FOLLOW_CUT_MAX_M,
   FOLLOW_CUT_MIN_M,
   FOLLOW_CUT_SHARE,
   NO_FOLLOW_CUT,
@@ -40,6 +41,18 @@ describe('the follow cut', () => {
     for (const z of [-0.5, 0, 0.5, 1, 1.5]) expect(followCutAway(c, eye, 0, 0, z)).toBe(false);
   });
 
+  it('never opens the ground before the unit, from any distance and height (a Dota hero seen from 22 m stood on a black hole)', () => {
+    for (const up of [1, -1]) for (const d of [3, 8, 22, 60, 300]) for (const pitch of [2, 10, 32, 60, 85]) {
+      const a = (pitch * Math.PI) / 180;
+      const from = [0, up * d * Math.sin(a), d * Math.cos(a)];
+      if (d * Math.sin(a) < 0.2) continue;
+      const c = followCutFor(from, unit, 1, 1, new Float32Array(FOLLOW_CUT_LANES), up)!;
+      for (let k = 0; k <= 40; k++) for (const x of [0, 0.1 * d]) expect(followCutAway(c, from, x, 0, (k / 40) * from[2]), `${d} m, ${pitch} degrees, ${k}`).toBe(false);
+      // A wall two metres before them still opens at their chest.
+      if (d >= 8 && pitch <= 32) expect(followCutAway(c, from, 0, up * (0.9 + 2 * Math.tan(a)), 2)).toBe(true);
+    }
+  });
+
   it('cuts nothing beyond the person, nor behind the camera', () => {
     const c = cut();
     // The wall right behind them, and anything further on along the line of sight.
@@ -73,11 +86,16 @@ describe('the follow cut', () => {
     expect(c[3] / d).toBeGreaterThan(0);
   });
 
-  it('is at least shoulders wide at the person, and wider further off', () => {
+  it('is at least shoulders wide at the person, and wider further off, up to the size of what is followed', () => {
     const near = followCutFor(eye, unit, 1, 1, new Float32Array(4))!;
     const far = followCutFor([0, 10, 40], unit, 1, 1, new Float32Array(4))!;
     expect(near[3]).toBeGreaterThan(FOLLOW_CUT_MIN_M * 0.5);
-    expect(far[3]).toBeGreaterThan(FOLLOW_CUT_SHARE * 40 * 0.5);
+    expect(far[3]).toBeGreaterThan(near[3] * 2);
+    expect(far[3]).toBeLessThanOrEqual(FOLLOW_CUT_MAX_M);
+    // A tank (five metres of its own).
+    const tank = followCutFor([0, 10, 40], unit, 1, 1, new Float32Array(4), 1, 5)!;
+    expect(tank[3]).toBeGreaterThan(5);
+    expect(tank[3]).toBeLessThan(FOLLOW_CUT_SHARE * 42);
     // A jet's figure at ten times true size, in centimetres: all of it scales.
     const big = followCutFor([0, 120 * 100, 400 * 100], unit, 10, 100, new Float32Array(4))!;
     expect(big[3]).toBeGreaterThan(FOLLOW_CUT_MIN_M * 10 * 100 * 0.5);

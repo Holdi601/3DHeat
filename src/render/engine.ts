@@ -7079,7 +7079,7 @@ export class Engine {
 
   /** The follow cut this frame (`FrameParams.followCut`): from the camera to the unit followed; null while nobody is, and in a parallel view. */
   private followCutNow(): Float32Array | null {
-    return frameFollowCut(this.followAimSize, this.camera.projection === 'orthographic', this.camPos, this.followAim, this.mirror[1], this.followCutLanes);
+    return frameFollowCut(this.followAimSize, this.camera.projection === 'orthographic', this.camPos, this.followAim, this.mirror[1], this.followCutLanes, this.followClear);
   }
 
   /** The scene's scale for the tactical display: the level's bounds where it has a model, else the data's. */

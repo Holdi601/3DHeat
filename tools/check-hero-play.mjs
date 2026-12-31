@@ -127,7 +127,8 @@ try {
     for (const u of uses) {
       const a = items.get(u.ability)?.area;
       if (hero && !u.ability.includes(hero)) continue;
-      const placed = !!u.at || !!u.target;
+      // (A creep or a tower has no place in a recording of heroes.)
+      const placed = !!u.at || (!!u.target && !/^(creep|neutral|goodguys|badguys|roshan|courier|ward|unit|lantern|miniboss|#)/i.test(u.target));
       const s = u.begun ? 1 : 0;
       if (a?.shape && a.shape !== 'circle' && (placed || (u.dir && a.shape !== 'wall'))) offer(a.shape, u, s);
       if (a?.shape === 'circle' && a.at === 'self') offer('round', u, s);
