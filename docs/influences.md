@@ -87,7 +87,10 @@ Shared ids for states without a game id: `moving`, `airborne`, `crouched`, `pron
 `tyre-temp`, `tyre-pressure`, `tyre-wear`, `track-grip`.
 
 - Write only what the file says, or what follows from it plus the game's own values. Leave out anything unknown.
-- An empty `inflTo` means the state was still on when the unit died or the file ended.
+- An empty `inflTo` means the state was still on when the unit died or the file ended. The viewer ends it at the
+  unit's death: a soldier who dies crouched is not crouched after the respawn. Only fitted and learnt kinds
+  (`upgrade`, `skill`, `signal`, `equipment`) stay over a death and into the match's later rounds; every other kind
+  ends with the life or the round.
 - One item that changes several things gets one row per thing, all with the same `inflId` and span. The viewer joins
   them into one line.
 - Fitted items (upgrades, signals, skills) get one row per item per unit, from the match start, with `inflTo` empty.

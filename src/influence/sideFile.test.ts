@@ -132,7 +132,7 @@ describe('influence side file', () => {
     d.sessionStart = new Float32Array([0, 100, 200]);
     setSideReader(async () => ({ status: 'ok', version: '4', rows: [
       { time: 212, name: 'A', inflId: 'flash', inflName: 'Flashed', inflKind: 'status', inflEffect: -1, inflWhat: 'sight', inflFrom: 212, inflTo: 215, inflOn: 'own', inflSource: 'recorded' },
-      { time: 105, name: 'B', inflId: 'buff', inflEffect: 1, inflFrom: 105, inflOn: 'own', inflSource: 'recorded' },
+      { time: 105, name: 'B', inflId: 'buff', inflKind: 'skill', inflEffect: 1, inflFrom: 105, inflOn: 'own', inflSource: 'recorded' },
     ] }));
     registerInfluenceFiles([file('m1.3dheat')]);
     influenceSideSpans(d);

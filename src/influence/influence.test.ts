@@ -85,16 +85,35 @@ describe('influence rows', () => {
   it("keeps a round's span in its round, and a match-long one in the later rounds of the same match only", () => {
     const at = (time: number, match: string, extra: Partial<Row> = {}) => ({ time, who: 'A', event: 'position', match, ...extra });
     const rounds = datasetOf([
-      at(0, 'm1', { event: 'influence', inflId: 'fit', inflEffect: 1, inflFrom: 0 }),
+      at(0, 'm1', { event: 'influence', inflId: 'fit', inflKind: 'upgrade', inflEffect: 1, inflFrom: 0 }),
+      at(0, 'm1', { event: 'influence', inflId: 'crouched', inflKind: 'stance', inflEffect: 0, inflFrom: 0 }),
       at(1, 'm1'), at(10, 'm1'), at(20, 'm2'), at(30, 'm2'),
     ]);
-    rounds.sessionId = new Uint32Array([0, 0, 1, 2, 3]);
+    rounds.sessionId = new Uint32Array([0, 0, 0, 1, 2, 3]);
     rounds.sessionLabels = ['1', '2', '3', '4'];
     rounds.sessionStart = new Float32Array([0, 10, 20, 30]);
     const set = influencesOf(rounds);
     const A = rounds.personLabels.indexOf('A');
     expect(shotInfluences(set, 1, A, -1, 12).own.map((s) => s.id)).toEqual(['fit']);
+    // A stance never passes the round's end.
+    expect(shotInfluences(set, 0, A, -1, 5).own.map((s) => s.id).sort()).toEqual(['crouched', 'fit']);
     expect(shotInfluences(set, 2, A, -1, 22).own).toEqual([]);
+  });
+
+  it('ends an open state at the death of its unit, and keeps what is fitted', () => {
+    const life = datasetOf([
+      { time: 1, who: 'A', event: 'position' },
+      { time: 2, who: 'A', event: 'influence', inflId: 'crouched', inflKind: 'stance', inflEffect: 0, inflFrom: 100 },
+      { time: 2, who: 'A', event: 'influence', inflId: 'fit', inflKind: 'upgrade', inflEffect: 1, inflFrom: 0 },
+      { time: 110, who: 'A', event: 'death' },
+      { time: 130, who: 'A', event: 'spawn' },
+      { time: 200, who: 'A', event: 'shot' },
+    ]);
+    const A = life.personLabels.indexOf('A');
+    const ids = (t: number) => unitInfluencesAt(influencesOf(life), A, -1, t).map((s) => s.id).sort();
+    expect(ids(105)).toEqual(['crouched', 'fit']);
+    expect(ids(115)).toEqual(['fit']);
+    expect(ids(200)).toEqual(['fit']);
   });
 
   it('runs an open span to the end', () => {
