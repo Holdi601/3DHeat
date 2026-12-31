@@ -17,7 +17,7 @@ import { useDamageUi } from '../damage/DamagePanel';
 import { hasVolleys, volleyLogSteps, type Volley, type VolleyLog } from '../../salvo/volleys';
 import { KEEP_MAX, KEEP_MIN, type EndKind } from '../../salvo/aimLines';
 import { END_COLOURS } from '../../render/salvoLines';
-import { isUpright, luckOfMany, ringRadius, shotBandKm, summarise, turnedKey, upLiftOf, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
+import { isExact, isUpright, luckOfMany, ringRadius, shotBandKm, summarise, turnedKey, upLiftOf, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
 import { InfluenceSign, ShotInfluences, useInfluences } from '../influence/ShotInfluences';
 import { measuredSpread, spreadWith } from '../../influence/spread';
 import { compareVolleys, FEW_VOLLEYS, volleysWith, type InfluenceCompare } from '../../influence/compare';
@@ -259,6 +259,7 @@ function VolleysView({ volleys, now, seek }: { volleys: Volley[]; now: number; s
 export function sayWords(v: Volley, w: Verdict, game: string | null = null): string {
   if (isUpright(v) && w.say === 'noTarget') return t('salvo.noEnemyShort');
   if (w.say === 'goodMissShell') return note(game, 'goodMiss', sayValues(v, w));
+  if (w.say === 'stopped') return t('nearmiss.legend.cover');
   const led = isUpright(v) && (w.say === 'ledLittle' || w.say === 'ledMuch');
   return t(`salvo.say.${led ? 'offSide' : w.say}`, sayValues(v, w));
 }
@@ -359,6 +360,21 @@ function VolleySpread({ v, dataset }: { v: Volley; dataset: ReturnType<typeof ro
   );
 }
 
+/** What stood in the way before the target: the ground (War Thunder), or a wall, said for a miss only. */
+export function SalvoNotes({ v, game }: { v: Volley; game: string | null }) {
+  const u = useUnits();
+  if (!v.cover || (isExact(v) && v.hits > 0)) return null;
+  return <div className="salvo-flag">{note(game, 'coverFlag', { m: formatDistance(v.coverAt * v.unitMetres, u, 0) })}</div>;
+}
+
+/** What the misses came from, a bar each: single shots have bad luck only where their spread is known, and walls or the ground. */
+export function causeRows(s: Summary, vs: readonly Volley[], game: string | null): { label: string; n: number; cls: string }[] {
+  const shots = vs.length > 0 && vs.every(isUpright);
+  const exact = shots && vs.some(isExact);
+  const causes = shots ? (exact ? (['aim', 'turn', 'luck', 'cover', 'none'] as const) : (['aim', 'turn', 'cover', 'none'] as const)) : (['aim', 'turn', 'luck', 'none'] as const);
+  return causes.map((c) => ({ label: c === 'cover' ? note(game, 'coverCause') : t(`salvo.cause.${c}`), n: s.causes[c], cls: `cause-${c}` }));
+}
+
 function VolleyDetail({ v }: { v: Volley }) {
   const u = useUnits();
   const game = useGame();
@@ -393,7 +409,7 @@ function VolleyDetail({ v }: { v: Volley }) {
       {v.turned && v.target && <div className="salvo-flag">{t(turnedKey(v), { deg: vals.deg, speed: pct(v.speedChange) })}</div>}
       {v.close && <div className="salvo-flag">{t('salvo.closeFlag')}</div>}
       {v.target && !v.luckJudged && !upright && note(game, 'near') && <div className="salvo-note">{note(game, 'near')}</div>}
-      {v.cover && <div className="salvo-flag">{note(game, 'coverFlag', { m: formatDistance(v.coverAt * v.unitMetres, u, 0) })}</div>}
+      <SalvoNotes v={v} game={game} />
       {v.target && v.endsSeen === 0 && Number.isFinite(v.hits) && <div className="salvo-note">{note(game, 'noEnds')}</div>}
       <VolleyInfluences v={v} />
       {upright ? <ShellBoard v={v} /> : <TargetBoard v={v} />}
@@ -408,7 +424,7 @@ function VolleyDetail({ v }: { v: Volley }) {
             <tr title={t('salvo.x.leadTitle')}><th>{t('salvo.x.lead')}</th><td>{upright ? side1(v.leadSide) : err(v.leadSide, v.leadRange)}</td></tr>
             <tr title={t('salvo.x.turnTitle')}><th>{t('salvo.x.turn')}</th><td>{upright ? side1(v.turnSide) : err(v.turnSide, v.turnRange)}</td></tr>
             {upright ? (
-              <tr title={note(game, 'readingTitle')}><th>{t('salvo.x.reading')}</th><td>{Number.isFinite(v.dispH) ? `Â± ${formatDistance(v.dispH, u, 1)} Â· Â± ${formatDistance(v.dispV, u, 1)}` : 'â€”'}</td></tr>
+              <tr title={note(game, 'readingTitle')}><th>{t(isExact(v) ? 'salvo.x.ellipse' : 'salvo.x.reading')}</th><td>{Number.isFinite(v.dispH) ? `± ${formatDistance(v.dispH, u, 1)} · ± ${formatDistance(v.dispV, u, 1)}` : '—'}</td></tr>
             ) : (
               <>
                 <tr title={t('salvo.x.sideErrTitle')}><th>{t('salvo.x.sideErr')}</th><td>Â± {formatDistance(v.aimSideError, u, 0)}</td></tr>
@@ -596,11 +612,7 @@ function SummaryView({ log, mine }: { log: VolleyLog; mine: Volley[] }) {
           />
           <h4>{t(shellsOnly ? 'salvo.sum.causesShots' : 'salvo.sum.causes')}</h4>
           <Bars
-            rows={(shellsOnly ? (['aim', 'turn', 'cover', 'none'] as const) : (['aim', 'turn', 'luck', 'none'] as const)).map((c) => ({
-              label: c === 'cover' ? note(game, 'coverCause') : t(`salvo.cause.${c}`),
-              n: s.causes[c],
-              cls: `cause-${c}`,
-            }))}
+            rows={causeRows(s, vs, game)}
           />
           {!shellsOnly && (
             <>

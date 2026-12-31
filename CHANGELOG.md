@@ -94,6 +94,8 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 - **Back to the data's map** works on maps with tiled terrain too, and a map you pick while another is still loading is the one you get.
 - **What stands out** forgets the findings of a file when you open the next one.
 - **Sessions:** members reach only what the host shares.
+- **Aim & shells in CS2** calls a wall a wall: such a shot was said to have gone into the ground, or not to be known
+  well enough. Bad luck is in the summary of single shots, and War Thunder's notes on rough gun angles stay with it.
 
 ## 0.3.0
 

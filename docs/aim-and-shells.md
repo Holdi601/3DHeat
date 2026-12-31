@@ -113,7 +113,9 @@ A CS2 demo holds each shot's aim and the seed the game moved the bullet off it w
 the window shows where you aimed (+), where the bullet really went (dot) and the weapon's spread round the aim
 (dashed ring), against the target's body. The verdict tells the aim from the spread: *your aim was on the
 target; the weapon's spread pushed the bullet off* is bad luck, *the spread carried it onto the target* good luck.
-A bullet on target with no hit met a wall, another player or the server's lag correction: walls are not checked.
+With the map's walls at hand (your own CS2's), the converter checks them too: *Stopped by cover* is a shot at a target
+no part of which was open to the shooter, or a bullet on its line that a wall took. Without them, a bullet on target with
+no hit met a wall, another player or the server's lag correction.
 The converter's [Aim and spread](https://holdi601.github.io/3DHeat-CS2/aim.html) page has the measured numbers.
 
 **How wide the spread was** (CS2 converter 1.16.0 or later): the shot's card shows the spread the server drew the
@@ -166,7 +168,7 @@ nothing is drawn.
 | Game | Narrow misses | Landed short, over, beside | Line from the aimed place to the landing |
 |---|---|---|---|
 | World of Warships, World of Tanks, War Thunder (ground) | yes | yes | yes (World of Tanks: the recording player's shots) |
-| CS2 | yes | walls are not checked | aim and bullet, in the window |
+| CS2 | yes | stopped by cover, where the converter had the map's walls | aim and bullet, in the window |
 | DCS (Tacview), DCS and IL-2 (own recorders) | yes | yes | no |
 | Arma 3 (OCAP) | yes | yes | no |
 | Squad | yes (bots' shots only where the way was open) | players' shots | no |

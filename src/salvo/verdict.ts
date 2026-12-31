@@ -12,7 +12,8 @@
  * - A single shell judged in the upright plane at the target (War Thunder, `aimUp`): high or low instead of short
  *   or long, only past `UP_OFF` (the replay's gun pitch is rough); a path into the ground (`missReason` "ground")
  *   is the ground's doing; a miss with the aim on is said plainly to be unexplained (a building, the target's
- *   shape, luck: the replay cannot tell).
+ *   shape, luck: the replay cannot tell). A wall between a shooter and the whole target (CS2: `cover`, and `wall`
+ *   where the bullet's line was on it) is the wall's doing: no aim from there could hit.
  */
 
 import type { Volley } from './volleys';
@@ -100,6 +101,13 @@ export function verdictOf(v: Volley): Verdict {
   } else if (v.missReason === 'ground' && v.hits === 0) {
     cause = 'cover';
     say = 'ground';
+  } else if ((v.missReason === 'cover' || v.missReason === 'wall') && v.hits === 0) {
+    cause = 'cover';
+    say = 'stopped';
+  } else if (v.cover && v.hits > 0 && grade === 'unknown') {
+    // Through the wall.
+    cause = 'none';
+    say = 'goodHitShell';
   } else if (v.missReason === 'luck' && v.hits === 0) {
     // The bullet's own spread is known (CS2: the shot's seed): the aim was on, the spread took it off.
     cause = 'luck';
@@ -157,6 +165,9 @@ export function verdictOf(v: Volley): Verdict {
 export function upLiftOf(v: Pick<Volley, 'upLift' | 'unitMetres'>): number {
   return Number.isFinite(v.upLift) ? v.upLift : UP_LIFT / (v.unitMetres || 1);
 }
+
+/** Whether the converter knows the gun's line and spread exactly (CS2, World of Tanks), not from rough angles (War Thunder). */
+export const isExact = (v: Pick<Volley, 'upLift'>): boolean => Number.isFinite(v.upLift);
 
 /**
  * A single shell judged in the upright plane at its target (War Thunder, CS2), not a volley on the water: it has

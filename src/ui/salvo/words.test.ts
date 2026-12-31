@@ -1,10 +1,12 @@
 /** What the Aim and shells window writes of single shots: a CS2 match counts in inches, and misses by a hand's width. */
 import { beforeAll, describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { setLanguage } from '../../i18n';
 import { shotBandKm, summarise, verdictOf } from '../../salvo/verdict';
 import type { Volley } from '../../salvo/volleys';
 import { fixWords, formatOff } from './SalvoLabels';
-import { bandWords, sayWords } from './SalvoPanel';
+import { bandWords, causeRows, sayWords, SalvoNotes } from './SalvoPanel';
 import { PRESET_UNITS } from '../../units/units';
 
 const INCH = 0.0254;
@@ -32,6 +34,31 @@ describe('single shots in words and numbers', () => {
     const v = shot(12, 14);
     expect(sayWords(v, verdictOf(v))).toBe('Your aim was off by 0.36 m (too far right).');
     expect(fixWords({ to: [0, 0, 0], side: -0.36, range: 0, up: 0, lead: false }, (m) => formatOff(m, PRESET_UNITS.metric))).toBe('Aim 0.36 m further left');
+  });
+
+  it('a wall in the way is a wall: not the ground, not "not enough is known"', () => {
+    // As the CS2 converter writes it: no part of the target could be hit from there, so no aim is judged.
+    const walled = (extra: Partial<Volley>) => shot(12, 4, { cover: true, coverAt: 200, hitsExpected: 0, hitsBest: 0, missReason: 'cover', ...extra });
+    for (const missReason of ['cover', 'wall']) {
+      const v = walled({ missReason });
+      expect(verdictOf(v)).toMatchObject({ cause: 'cover', say: 'stopped' });
+      expect(sayWords(v, verdictOf(v))).toBe('Stopped by cover');
+    }
+    const through = walled({ missReason: '', hits: 1 });
+    expect(sayWords(through, verdictOf(through))).toBe('Good aim, and it hit.');
+    const html = renderToStaticMarkup(createElement(SalvoNotes, { v: walled({}), game: 'cs2' }));
+    expect(html).toMatch(/wall/);
+    expect(html).not.toMatch(/ground/i);
+    expect(renderToStaticMarkup(createElement(SalvoNotes, { v: through, game: 'cs2' }))).toBe('');
+    // A tank's shell as before.
+    expect(renderToStaticMarkup(createElement(SalvoNotes, { v: walled({ upLift: NaN, unitMetres: 1 }), game: 'warthunder' }))).toContain('went into the ground 200 m out');
+  });
+
+  it("the summary of single shots has the spread's bad luck, and calls walls walls", () => {
+    const vs = [shot(12, 0, { missReason: 'luck' }), shot(12, 4, { cover: true, missReason: 'cover' }), shot(12, 14, { hitsExpected: 0.1 })];
+    expect(causeRows(summarise(vs, 0.01), vs, 'cs2').map((r) => [r.label, r.n])).toEqual([['Aim', 1], ['Target turned', 0], ['Bad luck', 1], ['Wall in the way', 1], ['Nothing wrong', 0]]);
+    const tank = [shot(0, 0, { distance: 300, unitMetres: 1, upLift: NaN, cover: true, missReason: 'ground' })];
+    expect(causeRows(summarise(tank, 0.5), tank, 'warthunder').map((r) => r.label)).toEqual(['Aim', 'Target turned', 'Ground in the way', 'Nothing wrong']);
   });
 
   it('speaks of no ship where none is', () => {
