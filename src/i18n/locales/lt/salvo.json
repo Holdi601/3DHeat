@@ -164,6 +164,7 @@
   "salvo.legend.freeTitle": "No enemy was near the aim",
   "salvo.legend.solid": "Solid lines: from the aim point to where each shell really ended",
   "salvo.legend.dashed": "Dashed: worked out - the spread, where the target was heading, and the arrow to where the aim should have been",
+  "salvo.legend.spreadWith": "Violet dashed ellipse: the spread with what was on at the time (upgrades, commander skills, consumables, and on the target's side e.g. Concealment System Modification 1). Worked out from the game's own factors, not measured; only where something changes the spread",
   "salvo.keep": "Volleys kept in the view",
   "salvo.keepShots": "Shots kept in the view",
   "salvo.keepTitle": "How many of each unit's last volleys stay drawn in the 3D view"

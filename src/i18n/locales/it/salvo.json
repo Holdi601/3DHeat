@@ -164,6 +164,7 @@
   "salvo.legend.freeTitle": "Non c'erano nemici vicino al punto di mira",
   "salvo.legend.solid": "Linee continue: dal punto di mira a dove ogni proiettile è finito davvero",
   "salvo.legend.dashed": "Tratteggiate: calcolate - la dispersione, dove andava il bersaglio e la freccia verso dove avrebbe dovuto essere la mira",
+  "salvo.legend.spreadWith": "Violet dashed ellipse: the spread with what was on at the time (upgrades, commander skills, consumables, and on the target's side e.g. Concealment System Modification 1). Worked out from the game's own factors, not measured; only where something changes the spread",
   "salvo.keep": "Salve mantenute nella vista",
   "salvo.keepShots": "Colpi mantenuti nella vista",
   "salvo.keepTitle": "Quante delle ultime salve di ogni unità restano disegnate nella vista 3D"

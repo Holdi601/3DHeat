@@ -164,6 +164,7 @@
   "salvo.legend.freeTitle": "Kein Gegner war in der Nähe des Zielpunkts",
   "salvo.legend.solid": "Durchgezogene Linien: vom Zielpunkt dorthin, wo jede Granate wirklich endete",
   "salvo.legend.dashed": "Gestrichelt: berechnet - die Streuung, wohin das Ziel fuhr, und der Pfeil dorthin, wo hätte gezielt werden sollen",
+  "salvo.legend.spreadWith": "Violett gestrichelte Ellipse: die Streuung mit dem, was gerade aktiv war (Modernisierungen, Kommandantenfertigkeiten, Verbrauchsmaterial und auf der Seite des Ziels etwa Tarnsystem-Modifikation 1). Berechnet aus den Faktoren des Spiels, nicht gemessen; nur wo etwas die Streuung ändert",
   "salvo.keep": "Salven in der Ansicht behalten",
   "salvo.keepShots": "Schüsse in der Ansicht behalten",
   "salvo.keepTitle": "Wie viele der letzten Salven jeder Einheit in der 3D-Ansicht gezeichnet bleiben"

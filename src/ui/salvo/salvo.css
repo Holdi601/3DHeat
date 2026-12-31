@@ -307,6 +307,10 @@
 .salvo-legend-line i.dashed {
   border-top: 2px dashed rgb(102, 217, 255);
 }
+/* The spread with what was on: salvoLines.ts VIOLET. */
+.salvo-legend-line i.violet {
+  border-top: 2px dashed rgb(199, 158, 255);
+}
 .salvo-keep {
   display: inline-flex;
   align-items: center;

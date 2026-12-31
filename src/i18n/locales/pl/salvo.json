@@ -164,6 +164,7 @@
   "salvo.legend.freeTitle": "Żaden wróg nie był blisko punktu celowania",
   "salvo.legend.solid": "Linie ciągłe: od punktu celowania do miejsca, gdzie naprawdę wylądował każdy pocisk",
   "salvo.legend.dashed": "Kreskowane: obliczone – rozrzut, kierunek ruchu celu i strzałka wskazująca, gdzie trzeba było celować",
+  "salvo.legend.spreadWith": "Violet dashed ellipse: the spread with what was on at the time (upgrades, commander skills, consumables, and on the target's side e.g. Concealment System Modification 1). Worked out from the game's own factors, not measured; only where something changes the spread",
   "salvo.keep": "Salwy widoczne w podglądzie",
   "salvo.keepShots": "Strzały widoczne w podglądzie",
   "salvo.keepTitle": "Ile ostatnich salw każdej jednostki pozostaje narysowanych w widoku 3D"

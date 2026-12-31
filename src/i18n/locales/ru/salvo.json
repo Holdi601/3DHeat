@@ -164,6 +164,7 @@
   "salvo.legend.freeTitle": "Рядом с прицелом не было врага",
   "salvo.legend.solid": "Сплошные линии: от точки прицела до места, куда реально упал каждый снаряд",
   "salvo.legend.dashed": "Пунктир: расчёт — разброс, куда летела цель и стрелка к месту, где надо было целиться",
+  "salvo.legend.spreadWith": "Violet dashed ellipse: the spread with what was on at the time (upgrades, commander skills, consumables, and on the target's side e.g. Concealment System Modification 1). Worked out from the game's own factors, not measured; only where something changes the spread",
   "salvo.keep": "Залпы в поле зрения",
   "salvo.keepShots": "Выстрелы в поле зрения",
   "salvo.keepTitle": "Сколько последних залпов каждого юнита остаётся нарисованным в 3D-виде"

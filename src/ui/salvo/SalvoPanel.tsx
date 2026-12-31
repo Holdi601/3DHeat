@@ -163,6 +163,11 @@ function Legend({ shells }: { shells: boolean }) {
       <div className="salvo-legend-line">
         <i className="dashed" /> {t('salvo.legend.dashed')}
       </div>
+      {!shells && (
+        <div className="salvo-legend-line" data-legend="spread-with">
+          <i className="violet" /> {t('salvo.legend.spreadWith')}
+        </div>
+      )}
       <label className="salvo-keep" title={t('salvo.keepTitle')}>
         {t(shells ? 'salvo.keepShots' : 'salvo.keep')}{' '}
         <select value={keep} onChange={(e) => useReplayStore.getState().setAids({ salvoKeep: Number(e.target.value) })}>

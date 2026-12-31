@@ -164,6 +164,7 @@
   "salvo.legend.freeTitle": "No había ningún enemigo cerca de la mira",
   "salvo.legend.solid": "Líneas continuas: desde el punto de mira hasta donde cayó cada proyectil",
   "salvo.legend.dashed": "Discontinuas: calculadas - la dispersión, hacia dónde iba el objetivo y la flecha a donde debía apuntar",
+  "salvo.legend.spreadWith": "Violet dashed ellipse: the spread with what was on at the time (upgrades, commander skills, consumables, and on the target's side e.g. Concealment System Modification 1). Worked out from the game's own factors, not measured; only where something changes the spread",
   "salvo.keep": "Salvas guardadas en la vista",
   "salvo.keepShots": "Disparos guardados en la vista",
   "salvo.keepTitle": "Cuántas de las últimas salvas de cada unidad se mantienen dibujadas en la vista 3D"

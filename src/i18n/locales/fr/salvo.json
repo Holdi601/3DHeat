@@ -164,6 +164,7 @@
   "salvo.legend.freeTitle": "Aucun ennemi près du point visé",
   "salvo.legend.solid": "Traits pleins : du point visé à l’endroit réel où chaque obus est tombé",
   "salvo.legend.dashed": "Tirets : calculé – la dispersion, la direction de la cible et la flèche vers le point visé idéal",
+  "salvo.legend.spreadWith": "Violet dashed ellipse: the spread with what was on at the time (upgrades, commander skills, consumables, and on the target's side e.g. Concealment System Modification 1). Worked out from the game's own factors, not measured; only where something changes the spread",
   "salvo.keep": "Salves affichées",
   "salvo.keepShots": "Tirs affichés",
   "salvo.keepTitle": "Nombre des dernières salves de chaque unité restant affichées dans la vue 3D"
