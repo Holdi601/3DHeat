@@ -87,6 +87,8 @@ The wheel zooms toward what is under the pointer. That is the level's surface wh
 
 A recording's full extent is often the wrong thing to show first. A War Thunder ground battle reaches out to airfields 15 to 20 km from the fight, and framed whole the battle is a dot. So the first view of a load, **F**, **Frame the action** and the preset views frame the *action*. The ground is cut into a 64 × 64 grid, and the busiest cells are taken until they hold nine tenths of the rows. Small dense clusters far from the main one, like an airfield where aircraft stand, are dropped. The box is drawn round the rows that remain, with its height set by their 2nd to 98th percentile. Where the data has the canonical **Event type** column, the fights alone (hits, damage, kills, deaths) decide where the action is. **Shift+F** and **Frame everything** frame the full extent.
 
+With a level loaded and no data, **F** and the preset views frame where the level's triangles are: the box that holds 99 % of them, placed copies counted by their triangles. A racing course's horizon ring tens of kilometres across, or a landmark far out on a city's skyline, would make the play area a speck in the middle of the picture. **Shift+F** frames the whole level. Nothing is cut off: the whole level is drawn either way.
+
 A mode switch keeps the camera. The figure overlay, a team line-up and a time shift replace the loaded data with data made from it, and the view stays where it was. Only a new load frames again. Each workspace keeps its own camera too: the vehicle turntable and the race tab's laps no longer leave the heat view's camera beside a figure or a car.
 
 ## Camera & scene panel

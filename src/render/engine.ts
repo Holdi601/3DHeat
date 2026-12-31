@@ -185,6 +185,7 @@ import { unitCategory } from '../ui/replay/objectType';
 import { unitsOf, unitsSoon } from '../ui/replay/units';
 import { setViewElement, viewKey } from '../ui/viewKeys';
 import { actionBounds, actionBoundsJob, cachedActionBounds } from './actionFrame';
+import { levelFocus } from './levelFocus';
 import { frameEnd } from './frameEnd';
 import { nativeLabels } from './native/labels/layer';
 import { heightsOnly, sameData } from '../state/lineage';
@@ -2801,7 +2802,7 @@ export class Engine {
       const quad = level?.kind === 'image' ? mapQuadFromAnchors(level) : null;
       const fallback =
         level?.kind === 'model'
-          ? level.bounds
+          ? levelFocus(level)
           : quad && !quad.degenerate
             ? { minX: quad.minX, maxX: quad.maxX, minY: quad.y, maxY: quad.y + 1, minZ: quad.minZ, maxZ: quad.maxZ }
             : (this.dataset?.bounds ?? null);
@@ -2812,7 +2813,17 @@ export class Engine {
     if (this.dataset) {
       const box = everything ? this.dataset.bounds : actionBounds(this.dataset);
       this.camera.frame(this.toDisplay(box), snapshot().camera.fov, keepOrientation, inset);
+      return;
     }
+    // A level and no data: where its triangles are (`levelFocus`), not every far piece of scenery; all of it on Shift+F.
+    const level = snapshot().level;
+    if (level?.kind === 'model') this.camera.frame(this.toDisplay(everything ? level.bounds : levelFocus(level)), snapshot().camera.fov, keepOrientation, inset);
+  }
+
+  /** The loaded level's `levelFocus`: the box its framing uses; null without a model level. */
+  levelFocusBox(): Bounds | null {
+    const level = snapshot().level;
+    return level?.kind === 'model' ? levelFocus(level) : null;
   }
 
   /**
@@ -4135,10 +4146,10 @@ export class Engine {
     c.speed = Math.min(c.speed, Math.max(MIN_FLY_SPEED, d));
   }
 
-  /** The horizontal size of what is loaded: the level when there is one, the data otherwise. */
+  /** The horizontal size of what is loaded: the level's focus (`levelFocus`) when there is one, the data otherwise. */
   private sceneExtent(): number {
     const s = snapshot();
-    const b = s.level?.kind === 'model' ? s.level.bounds : (s.dataset?.bounds ?? null);
+    const b = s.level?.kind === 'model' ? levelFocus(s.level) : (s.dataset?.bounds ?? null);
     if (!b) return 1000;
     const e = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
     return Number.isFinite(e) && e > 0 ? e : 1000;
