@@ -30,7 +30,7 @@
 
 import { accBuffers, accOf, type AggMeta, type AggScope, type RowTable } from '../../charts/aggregate';
 import { compiled, compiledContains, type CompiledVolume, type Volume } from '../volume';
-import { chunkViews, type ChunkField, type FromWorker, type SignJob, type ToMerge, type ToWorker } from './protocol';
+import { chunkViews, jobKey, type ChunkField, type FromWorker, type SignJob, type ToMerge, type ToWorker } from './protocol';
 import { feedsOf, scopeId, SignAgg, Slot, updateSteps, type Feed, type KeptTable } from './scan';
 
 type Arr = Float32Array | Uint32Array | Uint16Array | Uint8Array;
@@ -273,10 +273,12 @@ function nextJob(): typeof job {
       if (work[0].sign.last.how === 'full') fulls += work.length;
       // Each sign's share, or word that it is as before.
       for (const { r, sign } of work) {
-        if (r.sent && sign.last.how === 'same') toMerge({ type: 'partial', build: b, seq: s, id: r.job.id, acc: null });
+        // Changed or gone meanwhile: nobody waits for this share.
+        if (runs.get(r.job.id) !== r) continue;
+        if (r.sent && sign.last.how === 'same') toMerge({ type: 'partial', build: b, seq: s, id: r.job.id, key: jobKey(r.job), acc: null });
         else {
           const acc = accOf(sign.agg!);
-          toMerge({ type: 'partial', build: b, seq: s, id: r.job.id, acc }, accBuffers(acc));
+          toMerge({ type: 'partial', build: b, seq: s, id: r.job.id, key: jobKey(r.job), acc }, accBuffers(acc));
           r.sent = true;
         }
       }
@@ -401,6 +403,8 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
     case 'meta':
       meta = m.meta;
       job = null;
+      // Other data: its rows come with the next build, and what is here is counted no more.
+      slots = null;
       fresh = true;
       for (const r of runs.values()) {
         r.agg = null;

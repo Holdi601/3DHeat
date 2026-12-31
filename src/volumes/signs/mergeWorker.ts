@@ -12,7 +12,7 @@
  */
 
 import { addAcc, clearAcc, createAgg, finishAgg, settlePlayers, type Agg, type AggAcc, type AggMeta, type AggScope } from '../../charts/aggregate';
-import type { FromMerger, SignJob, ToMerge, ToMerger } from './protocol';
+import { jobKey, type FromMerger, type SignJob, type ToMerge, type ToMerger } from './protocol';
 
 let meta: AggMeta | null = null;
 let build = 0;
@@ -23,6 +23,7 @@ let latest = 0;
 
 interface Merge {
   job: SignJob;
+  key: string;
   agg: Agg | null;
   /** Per row worker: the scope its last share was for, and the share. */
   seq: number[];
@@ -34,13 +35,18 @@ interface Merge {
 const merges = new Map<string, Merge>();
 /** Per row worker: the scope it last finished every sign for, and what that took. */
 let idle: ({ seq: number; ms: number; scan: number; folded: number; full: number } | undefined)[] = [];
-/** Shares of signs not known here yet (their job is on its way from the page). */
-const early = new Map<string, { k: number; m: Extract<ToMerge, { type: 'partial' }> }[]>();
+type Share = Extract<ToMerge, { type: 'partial' }>;
+/**
+ * Shares of charts not known here (their job is on its way from the page, or a row worker was still at the chart as it
+ * was before it was changed), by sign the last of each row worker; of so many signs.
+ */
+const early = new Map<string, (Share | undefined)[]>();
+const EARLY = 64;
 
 const post = (m: FromMerger) => (self as unknown as Worker).postMessage(m);
 
 function fresh(job: SignJob): Merge {
-  return { job, agg: null, seq: new Array(shards).fill(-1), acc: new Array(shards).fill(null), merged: -1, last: '' };
+  return { job, key: jobKey(job), agg: null, seq: new Array(shards).fill(-1), acc: new Array(shards).fill(null), merged: -1, last: '' };
 }
 
 /** Every row worker's share for one scope in: add them up and say the chart. */
@@ -67,14 +73,18 @@ function onShard(k: number, m: ToMerge): void {
   if (m.build !== build) return;
   if (m.type === 'partial') {
     const g = merges.get(m.id);
-    if (!g) {
-      const list = early.get(m.id) ?? [];
-      if (list.length < 64) list.push({ k, m });
+    const list = early.get(m.id) ?? [];
+    const before = list[k];
+    const share: Share = !m.acc && before?.key === m.key ? { ...m, acc: before.acc } : m;
+    if (g?.key !== m.key) {
+      list[k] = share;
       early.set(m.id, list);
+      if (early.size > EARLY) early.delete(early.keys().next().value!);
       return;
     }
-    g.seq[k] = m.seq;
-    if (m.acc) g.acc[k] = m.acc;
+    list[k] = undefined;
+    g.seq[k] = share.seq;
+    if (share.acc) g.acc[k] = share.acc;
     tryMerge(g);
     return;
   }
@@ -127,10 +137,9 @@ self.onmessage = (e: MessageEvent<ToMerger>) => {
       merges.clear();
       for (const [k, v] of next) merges.set(k, v);
       // Shares that came before their sign did.
-      for (const [id, list] of early) {
-        early.delete(id);
-        for (const { k, m: p } of list) onShard(k, p);
-      }
+      const waiting = [...early.values()];
+      early.clear();
+      for (const list of waiting) list.forEach((p, k) => p && onShard(k, p));
       break;
     }
     case 'scope':

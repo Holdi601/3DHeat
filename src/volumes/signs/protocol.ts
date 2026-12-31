@@ -16,6 +16,9 @@ export interface SignJob {
   upToNow: boolean;
 }
 
+/** What a sign's share is a share of: another chart, volume or kind of rows is another key. */
+export const jobKey = (j: SignJob): string => JSON.stringify([j.volumeId, j.spec, j.upToNow]);
+
 /** A column a chunk carries: the position, a core column, or an attribute (`c:<name>`). */
 export interface ChunkField {
   key: string;
@@ -64,9 +67,9 @@ export interface KeptInfo {
 /** A row worker to the page. */
 export type FromWorker = { type: 'ack'; build: number; buf: ArrayBuffer } | { type: 'ready'; build: number; rows: Record<string, number>; kept: KeptInfo };
 
-/** A row worker to the merging worker: a sign's share (unchanged since the last: no `acc`), and when it has done every sign for a scope. */
+/** A row worker to the merging worker: a sign's share (unchanged since the last: no `acc`; `key` its `jobKey`), and when it has done every sign for a scope. */
 export type ToMerge =
-  | { type: 'partial'; build: number; seq: number; id: string; acc: AggAcc | null }
+  | { type: 'partial'; build: number; seq: number; id: string; key: string; acc: AggAcc | null }
   | { type: 'idle'; build: number; seq: number; ms: number; scan: number; folded: number; full: number };
 
 /** The page to the merging worker. */
