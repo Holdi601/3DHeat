@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { acmiPieces } from './acmi';
 import { acmiTable, parseAcmi } from './acmiTable';
 import { ingestAcmi, previewAcmi } from './ingestAcmi';
-import { NumbersBuilder, Words, WordsBuilder } from './words';
+import { FewNumbers, NumbersBuilder, Words, WordsBuilder, inserted } from './words';
 import type { ColumnMapping } from '../state/types';
 import { DEFAULT_AXIS_MAPPING } from '../state/types';
 
@@ -123,6 +123,24 @@ describe('columns built a row at a time', () => {
 
   it('hands ids over in the order the texts first come', () => {
     expect(new Words(new Uint8Array([2, 2, 0, 3]), ['a', 'unused', 'c', 'd']).inOrder()).toEqual({ ids: new Uint32Array([0, 0, 1, 2]), labels: ['c', 'a', 'd'] });
+  });
+
+  it('puts rows in where they belong, wider numbers when the new texts need them', () => {
+    expect([...inserted(Float64Array.of(1, 2, 3), new Float64Array(7), Uint32Array.of(0, 2, 2, 3), [9, 8, 7, 6])]).toEqual([9, 1, 2, 8, 7, 3, 6]);
+    const words = Array.from({ length: 256 }, (_, i) => `w${i}`);
+    const full = new Words(Uint8Array.of(0, 255), words);
+    const known = full.inserted(Uint32Array.of(1), ['w7']);
+    expect([known.ids.BYTES_PER_ELEMENT, known.all()]).toEqual([1, ['w0', 'w7', 'w255']]);
+    const more = full.inserted(Uint32Array.of(0, 2), ['new', 'new']);
+    expect([more.ids.BYTES_PER_ELEMENT, more.all()]).toEqual([2, ['new', 'w0', 'w255', 'new']]);
+    expect(words).toHaveLength(256);
+  });
+
+  it('keeps a column hardly any row has at the size of those rows', () => {
+    const few = new FewNumbers(5, Uint32Array.of(1, 4), Float64Array.of(2.5, 3));
+    expect([0, 1, 2, 3, 4].map((i) => few.at(i))).toEqual([NaN, 2.5, NaN, NaN, 3]);
+    expect([...few.all()]).toEqual([NaN, 2.5, NaN, NaN, 3]);
+    expect(Words.few(4, Uint32Array.of(1, 3), ['a', '']).all()).toEqual(['', 'a', '', '']);
   });
 
   it('puts numbers together with none before the column began', () => {

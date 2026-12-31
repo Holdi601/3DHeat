@@ -7,8 +7,7 @@
 //! sin and cos fdlibm's, and every search walks its candidates in the page's order. Held to the page by
 //! `native/vectors/nearmiss` (tests/nearmiss_vectors.rs, src/data/native/nearMissVectors.test.ts).
 //!
-//! The page leaves recordings past four million rows alone, for its own memory. Here a near miss's columns are kept
-//! by row (`Added`) and written out only when asked for, so every recording gets them.
+//! A near miss's columns are kept by row (`Added`) and written out only when asked for.
 
 use std::collections::{BTreeMap, HashMap};
 

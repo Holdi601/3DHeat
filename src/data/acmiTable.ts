@@ -238,6 +238,6 @@ export function parseAcmi(text: string, name = 'recording'): AcmiTable & { data:
     asText = b.again();
     if (asText) continue;
     const t = b.finish();
-    return { ...t, data: t.data.map((d) => (d instanceof Words ? d.all() : d)) };
+    return { ...t, data: t.data.map((d) => (d instanceof Float64Array || Array.isArray(d) ? d : d.all())) };
   }
 }

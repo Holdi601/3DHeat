@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { AcmiTable } from './acmi';
+import type { BlockAttr } from './builder';
 import { parseAcmi } from './acmiTable';
-import { Words } from './words';
+import { valueAt, type FewNumbers, type Words } from './words';
 import { withAcmiNearMisses } from './acmiTableNearMisses';
+import { previewTable, tableToBlock } from './tableIngest';
+import { DEFAULT_AXIS_MAPPING, type ColumnMapping } from '../state/types';
 
 /** A made-up recording: a red gun, a blue tank 900 m north of it and one beside that, shells every 0.25 s. */
 function recording(shells: { id: string; x: number; from: number; removed?: boolean }[]): string {
@@ -24,11 +27,11 @@ function recording(shells: { id: string; x: number; from: number; removed?: bool
 }
 
 const rowsOf = (t: AcmiTable) => Array.from({ length: t.rows }, (_, r) => Object.fromEntries(t.columns.map((c, i) => [c, valueAt(t.data[i], r)])));
-const valueAt = (d: AcmiTable['data'][number], r: number) => (d instanceof Words ? d.at(r) : d[r]);
 
 describe('near misses of a Tacview recording as it is opened', () => {
   it('adds a row at each unit a shell passed, in its place in time', () => {
     const plain = parseAcmi(recording([{ id: 'c1', x: 8, from: 1 }]), 'x');
+    const before = rowsOf(plain);
     const t = withAcmiNearMisses(plain);
     const rows = rowsOf(t);
     const near = rows.filter((r) => r.Event === 'nearmiss');
@@ -40,11 +43,30 @@ describe('near misses of a Tacview recording as it is opened', () => {
     expect(one).toMatchObject({ other: 'Red-1 (Gun-A) #a1', Weapon: 'Shell-A', WeaponType: 'Projectile+Shell', Name: 'Tank-B', Coalition: 'Allies', missCalc: 0 });
     expect(one.fromY as number).toBeCloseTo(0, 0);
     expect(rows.every((r, i) => !i || (r.Time as number) >= (rows[i - 1].Time as number))).toBe(true);
-    expect(t.rows).toBe(plain.rows + 2);
+    expect(t.rows).toBe(before.length + 2);
     // The other rows stay as they were, the new columns empty.
     const others = rows.filter((r) => r.Event !== 'nearmiss');
-    expect(others.map((r) => [r.Time, r.X, r.Object])).toEqual(rowsOf(plain).map((r) => [r.Time, r.X, r.Object]));
+    expect(others.map((r) => [r.Time, r.X, r.Object])).toEqual(before.map((r) => [r.Time, r.X, r.Object]));
     expect(others.every((r) => r.missKind === '' && Number.isNaN(r.missDistance as number))).toBe(true);
+  });
+
+  it('holds the columns only a near miss has at the size of the near misses, and reaches a block with them', () => {
+    const t = withAcmiNearMisses(parseAcmi(recording([{ id: 'c1', x: 8, from: 1 }]), 'x'));
+    const col = (name: string) => t.data[t.columns.indexOf(name)];
+    expect((col('missDistance') as FewNumbers).values).toHaveLength(2);
+    expect((col('missKind') as Words).ids.BYTES_PER_ELEMENT).toBe(1);
+    const mapping: ColumnMapping = {
+      x: 'X', y: 'Y', z: 'Altitude', lookMode: 'none', yaw: null, pitch: null, dirX: null, dirY: null, dirZ: null,
+      angleUnit: 'degrees', personId: 'Object', teamId: null, sessionId: null, time: 'Time', timeUnit: 'seconds',
+      extra: ['missDistance', 'missKind'], extraNumeric: {}, delimiter: ',', axes: { ...DEFAULT_AXIS_MAPPING },
+    };
+    const b = tableToBlock(t, new File([], 'a.acmi'), mapping, () => {});
+    const at = [...(col('missDistance') as FewNumbers).rows];
+    const [distance, kind] = b.attrs;
+    expect(distance.data).toHaveLength(t.rows);
+    expect(Array.from(distance.data).flatMap((v, i) => (Number.isNaN(v) ? [] : [i]))).toEqual(at);
+    expect(at.map((i) => (kind as BlockAttr & { categories: string[] }).categories[kind.data[i]])).toEqual(['beside', 'beside']);
+    expect(previewTable(t, {}).rows[0][t.columns.indexOf('missDistance')]).toBe('');
   });
 
   it('leaves a recording without any as it is', () => {

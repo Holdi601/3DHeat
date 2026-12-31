@@ -8,14 +8,12 @@ import { AcmiEventFinder } from './acmiEvents';
 import { Launchers, sideOf, type Props } from './acmiLaunchers';
 import { AcmiNearMissFinder, type AcmiMiss } from './acmiNearMiss';
 import type { AcmiTable } from './acmi';
-import { Words, WordsBuilder } from './words';
+import { FewNumbers, Words, inserted } from './words';
 import type { Vec } from '../nearmiss/pass';
 
 const TEXT = ['other', 'missKind', 'missRole', 'Weapon', 'WeaponType'] as const;
 const NUM = ['missDistance', 'missRight', 'missUp', 'missFwd', 'missPassUp', 'missCalc', 'missNear', 'burst', 'fromX', 'fromY', 'fromZ', 'impactX', 'impactY', 'impactZ', 'closeX', 'closeY', 'closeZ', 'missLevel'] as const;
 const NOWHERE: Vec = [NaN, NaN, NaN];
-/** Past this many rows the added columns would weigh more than a browser tab has to give: the converter does those. */
-export const MOST_ROWS = 4_000_000;
 
 interface Info {
   /** The object's last row. */
@@ -24,10 +22,10 @@ interface Info {
   muzzle: Vec | null;
 }
 
-/** The table with a `nearmiss` row for each unit a weapon narrowly missed, or the table itself where there is none. */
+/** The table, a `nearmiss` row put into it for each unit a weapon narrowly missed. */
 export function withAcmiNearMisses(t: AcmiTable): AcmiTable {
   const at = (name: string) => t.columns.indexOf(name);
-  if (t.rows > MOST_ROWS || [...TEXT, ...NUM].some((c) => at(c) >= 0)) return t;
+  if ([...TEXT, ...NUM].some((c) => at(c) >= 0)) return t;
   const num = (name: string) => t.data[at(name)] as Float64Array;
   const text = (name: string) => textOf(t.data[at(name)]);
   const time = num('Time'), X = num('X'), Y = num('Y'), Z = num('Altitude');
@@ -85,16 +83,24 @@ const idOf = (label: string): string => {
 };
 const finite = (v: number) => (Number.isFinite(v) ? v : 0);
 
-/** The table with the rows in their place in time: each a copy of its unit's last row, at the moment it was missed. */
+/**
+ * The rows put into the table in their place in time: each a copy of its unit's last row, at the moment it was missed. A
+ * column at a time, the one before let go, so that a long recording is not there twice.
+ */
 function added(t: AcmiTable, found: AcmiMiss<string, Info>[], t0: number): AcmiTable {
   found.sort((a, b) => a.t - b.t);
   const time = t.data[t.columns.indexOf('Time')] as Float64Array;
-  const n = t.rows + found.length;
-  // Per new row: the table's row, or -1 - the near miss's index.
-  const from = new Int32Array(n);
-  let k = 0;
+  /** Per new row the table's row it comes before, and the row it has itself then. */
+  const before = new Uint32Array(found.length);
   let r = 0;
-  for (let i = 0; i < n; i++) from[i] = k < found.length && (r >= t.rows || found[k].t + t0 < time[r]) ? -1 - k++ : r++;
+  found.forEach((m, k) => {
+    while (r < t.rows && !(m.t + t0 < time[r])) r++;
+    before[k] = r;
+  });
+  const rows = before.map((b, k) => b + k);
+  const n = t.rows + found.length;
+  const name = textOf(t.data[t.columns.indexOf('Name')]), type = textOf(t.data[t.columns.indexOf('Type')]);
+  const texts = found.map((m) => [m.shooter, m.miss.kind, m.role, name(m.weaponInfo.row), type(m.weaponInfo.row)]);
   const own: Record<string, (m: AcmiMiss<string, Info>) => number | string> = {
     Time: (m) => m.t + t0,
     X: (m) => m.at[0],
@@ -103,45 +109,33 @@ function added(t: AcmiTable, found: AcmiMiss<string, Info>[], t0: number): AcmiT
     Event: () => 'nearmiss',
     EventObjects: () => '',
   };
-  const data = t.data.map((d, c) => {
+  for (let c = 0; c < t.data.length; c++) {
+    const held = t.data[c];
+    const d = held instanceof FewNumbers ? held.all() : held;
     const set = own[t.columns[c]];
-    if (d instanceof Words) {
-      // The same texts, and the new rows' own.
-      const out = new WordsBuilder();
-      for (const w of d.words) out.id(w);
-      for (let i = 0; i < n; i++) {
-        const s = from[i];
-        const m = s < 0 ? found[-1 - s] : null;
-        out.push(m ? (set ? out.id(String(set(m))) : d.ids[m.victimInfo.row]) : d.ids[s]);
+    const values = found.map((m) => (set ? set(m) : d instanceof Words ? d.at(m.victimInfo.row) : d[m.victimInfo.row]));
+    if (d instanceof Words) t.data[c] = d.inserted(before, values.map(String));
+    else if (d instanceof Float64Array) t.data[c] = inserted(d, new Float64Array(n), before, values as number[]);
+    else {
+      const out: string[] = [];
+      for (let i = 0, k = 0; i <= d.length; i++) {
+        for (; before[k] === i; k++) out.push(String(values[k]));
+        if (i < d.length) out.push(d[i]);
       }
-      return out.finish();
+      t.data[c] = out;
     }
-    const out: Float64Array | string[] = d instanceof Float64Array ? new Float64Array(n) : new Array<string>(n);
-    for (let i = 0; i < n; i++) {
-      const s = from[i];
-      const m = s < 0 ? found[-1 - s] : null;
-      (out as (number | string)[])[i] = m ? (set ? set(m) : d[m.victimInfo.row]) : d[s];
-    }
-    return out;
-  });
-  const texts = TEXT.map(() => new WordsBuilder());
-  const nums = NUM.map(() => new Float64Array(n).fill(NaN));
-  const col = (name: string) => textOf(t.data[t.columns.indexOf(name)]);
-  const names = col('Name'), types = col('Type');
-  for (let i = 0; i < n; i++) {
-    if (from[i] >= 0) {
-      for (const w of texts) w.push(w.id(''));
-      continue;
-    }
-    const m = found[-1 - from[i]];
-    [m.shooter, m.miss.kind, m.role, names(m.weaponInfo.row), types(m.weaponInfo.row)].forEach((v, c) => texts[c].push(texts[c].id(v)));
-    [m.miss.distance, m.miss.right, m.miss.up, m.miss.fwd, m.miss.passUp, m.calc ? 1 : 0, m.near, m.burst, ...m.from, ...(m.impact ?? NOWHERE), ...(m.close ?? NOWHERE), m.unchecked ? 0 : NaN].forEach((v, c) => (nums[c][i] = v));
   }
-  return {
-    ...t,
-    columns: [...t.columns, ...TEXT, ...NUM],
-    data: [...data, ...texts.map((w) => w.finish()), ...nums],
-    numeric: [...t.numeric, ...TEXT.map(() => false), ...NUM.map(() => true)],
-    rows: n,
-  };
+  const numbers = found.map((m) => [m.miss.distance, m.miss.right, m.miss.up, m.miss.fwd, m.miss.passUp, m.calc ? 1 : 0, m.near, m.burst, ...m.from, ...(m.impact ?? NOWHERE), ...(m.close ?? NOWHERE), m.unchecked ? 0 : NaN]);
+  TEXT.forEach((c, i) => {
+    t.columns.push(c);
+    t.data.push(Words.few(n, rows, texts.map((w) => w[i])));
+    t.numeric.push(false);
+  });
+  NUM.forEach((c, i) => {
+    t.columns.push(c);
+    t.data.push(new FewNumbers(n, rows, Float64Array.from(numbers, (v) => v[i])));
+    t.numeric.push(true);
+  });
+  t.rows = n;
+  return t;
 }

@@ -10,8 +10,10 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseAcmi, type AcmiTable } from '../acmi';
+import type { AcmiTable } from '../acmi';
+import { parseAcmi } from '../acmiTable';
 import { withAcmiNearMisses } from '../acmiTableNearMisses';
+import { valueAt } from '../words';
 
 const path = join(__dirname, '..', '..', '..', 'native', 'vectors', 'nearmiss', 'cases.json');
 
@@ -100,11 +102,12 @@ function recording(seed: number): string {
 
 function caseOf(text: string): Case {
   const t: AcmiTable = withAcmiNearMisses(parseAcmi(text, 'made-up'));
-  const event = t.data[t.columns.indexOf('Event')];
+  const column = (name: string) => Array.from({ length: t.rows }, (_, r) => valueAt(t.data[t.columns.indexOf(name)], r));
+  const event = column('Event');
   const added: Case['added'] = [];
   for (let r = 0; r < t.rows; r++)
-    if (event[r] === 'nearmiss') added.push({ at: r, values: t.data.map((d) => (typeof d[r] === 'number' && !Number.isFinite(d[r]) ? null : d[r])) });
-  return { text, rows: t.rows, columns: t.columns, added, objects: [...new Set(t.data[t.columns.indexOf('Object')] as string[])] };
+    if (event[r] === 'nearmiss') added.push({ at: r, values: t.data.map((d) => valueAt(d, r)).map((v) => (typeof v === 'number' && !Number.isFinite(v) ? null : v)) });
+  return { text, rows: t.rows, columns: t.columns, added, objects: [...new Set(column('Object') as string[])] };
 }
 
 describe('the near misses of a Tacview recording, as the core must find them', () => {

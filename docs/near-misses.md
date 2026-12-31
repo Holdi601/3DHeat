@@ -81,8 +81,7 @@ Each converter writes misses up to its far limit and states the smallest distanc
 
 In a **DCS** recording a shell "came down" where its last sample stands; one that vanished at a unit struck it. The
 recording says nothing of trees or buildings. The rows come from the converter (`tools/acmi-to-parquet.mjs`), and the same
-ones appear when you open an `.acmi` file as it is (in the browser up to four million rows; the desktop app's heat tiles of any
-length have them too).
+ones appear when you open an `.acmi` file as it is.
 
 A **Squad** demo holds no walls, and about half of what bots fire ends in cover. A bot's near miss is therefore written only
 where its way was open: people walked along all of it during that match, or the same bot wounded that person within the same

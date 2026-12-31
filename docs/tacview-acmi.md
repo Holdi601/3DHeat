@@ -54,7 +54,7 @@ A shell that came down is no hit, however near a unit it lies: its last sample s
 
 ### Near misses
 
-The converter, and an `.acmi` file opened as it is (up to four million rows), also has a `nearmiss` row for every shell, bomb, rocket and missile that passed or came down near an enemy without striking it, at the one missed: which side, how far, short, over or beside, and from where ([Near misses](near-misses.md)). Shells up to 50 m, the others up to 200 m from the airframe or vehicle (its size by its kind: aircraft, helicopter, vehicle, ship). Both paths are joined between their samples, so a distance is good to about 5 m, and nothing nearer is claimed. The recording holds no trees and no buildings in the way.
+The converter, and an `.acmi` file opened as it is, also has a `nearmiss` row for every shell, bomb, rocket and missile that passed or came down near an enemy without striking it, at the one missed: which side, how far, short, over or beside, and from where ([Near misses](near-misses.md)). Shells up to 50 m, the others up to 200 m from the airframe or vehicle (its size by its kind: aircraft, helicopter, vehicle, ship). Both paths are joined between their samples, so a distance is good to about 5 m, and nothing nearer is claimed. The recording holds no trees and no buildings in the way.
 
 ## DCS servers: who won, and how each sortie ended
 

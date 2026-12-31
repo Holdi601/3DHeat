@@ -6,6 +6,9 @@
 
 import { ownText } from './ownText';
 
+/** Room for `n` ids of `words` texts, in as few bytes as those need. */
+const idsFor = (words: number, n: number) => (words <= 256 ? new Uint8Array(n) : words <= 65_536 ? new Uint16Array(n) : new Uint32Array(n));
+
 export class Words {
   constructor(
     readonly ids: Uint8Array | Uint16Array | Uint32Array,
@@ -18,6 +21,25 @@ export class Words {
 
   at(i: number): string {
     return this.words[this.ids[i]];
+  }
+
+  /** `n` rows, `texts` on the rows named and '' on the others. */
+  static few(n: number, rows: Uint32Array, texts: readonly string[]): Words {
+    const words = [...new Set(['', ...texts])];
+    const id = new Map(words.map((w, i) => [w, i]));
+    const ids = idsFor(words.length, n);
+    rows.forEach((r, k) => (ids[r] = id.get(texts[k])!));
+    return new Words(ids, words);
+  }
+
+  /** The column with `texts` put in, each before the row `before` names (going up). */
+  inserted(before: Uint32Array, texts: readonly string[]): Words {
+    const wanted = new Set(texts);
+    const id = new Map<string, number>();
+    const words = this.words.slice();
+    words.forEach((w, i) => wanted.has(w) && id.set(w, i));
+    for (const w of wanted) if (!id.has(w)) id.set(w, words.push(w) - 1);
+    return new Words(inserted(this.ids, idsFor(words.length, this.length + before.length), before, texts.map((w) => id.get(w)!)), words);
   }
 
   /** A string per row, for a small table. */
@@ -42,6 +64,48 @@ export class Words {
     }
     return { ids, labels };
   }
+}
+
+/** A column of numbers most rows have none of: the rows that have one, going up, and theirs. The others read NaN. */
+export class FewNumbers {
+  constructor(
+    readonly length: number,
+    readonly rows: Uint32Array,
+    readonly values: Float64Array,
+  ) {}
+
+  at(i: number): number {
+    let a = 0;
+    let b = this.rows.length;
+    while (a < b) {
+      const m = (a + b) >> 1;
+      if (this.rows[m] < i) a = m + 1;
+      else b = m;
+    }
+    return this.rows[a] === i ? this.values[a] : NaN;
+  }
+
+  /** The column with a number for every row. */
+  all(): Float64Array {
+    const out = new Float64Array(this.length).fill(NaN);
+    this.rows.forEach((r, k) => (out[r] = this.values[k]));
+    return out;
+  }
+}
+
+/** What a column of a table has on a row. */
+export const valueAt = (d: Float64Array | readonly string[] | Words | FewNumbers, i: number): number | string => (d instanceof Words || d instanceof FewNumbers ? d.at(i) : d[i]);
+
+/** `from` with `values` put in, each before the row of `from` that `before` names (going up), written to `into`. */
+export function inserted<T extends Float64Array | Uint8Array | Uint16Array | Uint32Array>(from: Float64Array | Uint8Array | Uint16Array | Uint32Array, into: T, before: Uint32Array, values: ArrayLike<number>): T {
+  let at = 0;
+  for (let k = 0; k <= before.length; k++) {
+    const to = k < before.length ? before[k] : from.length;
+    into.set(from.subarray(at, to), at + k);
+    if (k < before.length) into[to + k] = values[k];
+    at = to;
+  }
+  return into;
 }
 
 /** Rows in one piece of a column being built. */

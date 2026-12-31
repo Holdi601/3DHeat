@@ -46,7 +46,7 @@
  * not). `completeness` counts the file's lines by kind.
  */
 
-import type { Words } from './words';
+import type { FewNumbers, Words } from './words';
 
 const EARTH = 6378137;
 const F = 1 / 298.257223563;
@@ -55,7 +55,7 @@ const E2 = F * (2 - F);
 export interface AcmiTable {
   columns: string[];
   /** Per column: numbers (NaN for absent) or texts. */
-  data: (Float64Array | string[] | Words)[];
+  data: (Float64Array | string[] | Words | FewNumbers)[];
   numeric: boolean[];
   rows: number;
   /** The recording's title, or the file's name. */
