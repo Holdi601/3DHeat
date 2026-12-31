@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PickedFile } from '../data/filePick';
 import { loadedData, noteDataFiles, useDataHandoff } from './dataRefs';
-import { dataKey, dataName, loadPublishedData, publishLoadedData, readDataManifest, safePath, type DataProgress } from './dataShare';
+import { dataKey, dataName, loadPublishedData, publishLoadedData, readDataManifest, safePath, shareRegrouped, type DataProgress } from './dataShare';
 import { hostRoom } from './room';
 import { useSessionStore } from './store';
 
@@ -206,6 +206,53 @@ describe('sharing many matches', () => {
     expect(seen.length).toBe(after);
     // Nothing handed to the data panel.
     expect(useDataHandoff.getState().nonce).toBe(nonce);
+  });
+
+  it('two recordings shown as one: the members get that with the files, their own is not fetched, and showing them apart sends no file again', async () => {
+    const server = fakeServer();
+    vi.stubGlobal('fetch', server.fetchFn);
+    const lists = () => [...server.store.entries()].filter(([, b]) => b[0] === 0x7b).map(([h]) => h);
+    const says = (hash: string, size: number) => useSessionStore.setState({ info: { name: '', waitingRoom: false, passwordSet: false, tls: false, exposed: false, maxClients: 8, dataset: { name: 'wt-matches', hash, size, levelName: '', levelHash: '', published: true } } });
+    const p = pick(2);
+    const size = p.reduce((n, x) => n + x.file.size, 0);
+    const link = { keys: ['k1', 'k2'], hand: { k2: 12.5 } };
+    noteDataFiles(p.map((x) => x.file), p, [link]);
+    const asOne = hostRoom().needs.find((n) => n.kind === 'data')!.id;
+    await publishLoadedData();
+    const [first] = lists();
+    says(first, size);
+    expect(hostRoom().offers.find((o) => o.kind === 'data')).toMatchObject({ need: asOne, manifest: first });
+    // A member with the second recording already loaded: its own copy is taken.
+    noteDataFiles([p[1].file], [p[1]]);
+    await loadPublishedData({ name: 'x', hash: first });
+    expect(server.stats().fetches).toBe(2);
+    expect(useDataHandoff.getState().links).toEqual([link]);
+    expect(useDataHandoff.getState().picked).toHaveLength(2);
+    // Loaded so, it has what the host needs of it; the same files apart are not that.
+    noteDataFiles(p.map((x) => x.file), p, [link]);
+    expect(hostRoom().needs.find((n) => n.kind === 'data')!.id).toBe(asOne);
+    noteDataFiles(p.map((x) => x.file), p, []);
+    expect(hostRoom().needs.find((n) => n.kind === 'data')!.id).not.toBe(asOne);
+    // The host shows them apart: a new list, the files are there already.
+    const stored = server.store.size;
+    const posts = () => server.fetchFn.mock.calls.filter(([, init]) => init?.method === 'POST').length;
+    const before = posts();
+    await shareRegrouped();
+    expect(server.store.size).toBe(stored + 1);
+    expect(posts()).toBe(before + 1);
+    const second = lists().find((h) => h !== first)!;
+    says(second, size);
+    await loadPublishedData({ name: 'x', hash: second });
+    expect(useDataHandoff.getState().links).toEqual([]);
+    // Nothing changed since: nothing is sent.
+    await shareRegrouped();
+    expect(server.store.size).toBe(stored + 1);
+  });
+
+  it('a list with made-up links of no sense is read without them', () => {
+    const enc = (merges: unknown) => new TextEncoder().encode(JSON.stringify({ format: '3dheat-share', version: 1, kind: 'data', name: 'n', files: [{ path: 'a', hash: 'a'.repeat(64), size: 3 }], merges })).buffer as ArrayBuffer;
+    for (const bad of ['x', [null], [{ keys: ['one'] }], [{ keys: [1, 2] }], [{ keys: Array.from({ length: 40 }, (_, i) => `k${i}`) }]]) expect(readDataManifest(enc(bad))).not.toHaveProperty('merges');
+    expect(readDataManifest(enc([{ keys: ['a', 'b'], hand: { a: 0, b: 'x', c: 3 } }]))?.merges).toEqual([{ keys: ['a', 'b'], hand: { a: 0 } }]);
   });
 
   it('a server started with one file still hands that file over', async () => {
