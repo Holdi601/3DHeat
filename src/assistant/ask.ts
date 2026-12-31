@@ -26,7 +26,7 @@ import { forModel, goesWith, Runner, type Step } from '../commands/runner';
 import { checkArgs } from '../commands/schema';
 import { CommandError, type Args, type DataInfo, type Host, type Json } from '../commands/types';
 import { Labels } from './labels';
-import { cite, Counted, linesOf, numbersIn, parts, unbacked, withoutUnbacked, type Part } from './numbers';
+import { backing, Counted, linesOf, numbersIn, parts, unbacked, withoutUnbacked, type Part } from './numbers';
 
 const MOST_TURNS = 12;
 const MOST_STEPS = 24;
@@ -212,7 +212,7 @@ export class Talk {
 
   /** What was said is an answer, not a word before the next step: it has a number the program counted. */
   private answers(text: string): boolean {
-    return numbersIn(text).some((n) => cite(n.value, n.digits, text, this.known)?.from.length) && !unbacked(text, this.known).length && !/[:…]\s*$/.test(text);
+    return numbersIn(text).some((n) => backing(n, text, this.known)?.from.length) && !unbacked(text, this.known).length && !/[:…]\s*$/.test(text);
   }
 
   async ask(question: string, on: AskEvents = {}, signal?: AbortSignal): Promise<Answer> {

@@ -348,6 +348,16 @@ describe('numbers in an answer', () => {
     expect(unbacked('300 of 1,200, so 25%, 4 times fewer, 900 more; 42.7%', known)).toEqual([]);
     expect(unbacked('It is 77% and 8123.', known)).toEqual(['77', '8123']);
   });
+  it('with three places after the point are decimals too, as the counts give them', () => {
+    const known = new Counted();
+    known.result([
+      { label: 'bow', kd: 1.125, winRate: 0.583, kills: 9 },
+      { label: 'axe', kd: 0.75, winRate: 0.417, kills: 6 },
+    ]);
+    for (const say of ['The bow has a K/D of 1.125.', 'The bow won 0.583 of its rounds.', 'Der Bogen: K/D 1,125.']) expect([say, unbacked(say, known)]).toEqual([say, []]);
+    expect(unbacked('The bow has a K/D of 2.125.', known)).toEqual(['2.125']);
+    expect(parts('The bow has a K/D of 1.125.', known).find((p) => p.cite)?.cite?.from[0]).toMatchObject({ n: 1.125, label: 'bow' });
+  });
   it('are not backed by two that have nothing to do with each other', () => {
     const known = new Counted();
     known.result({ total: 1200, places: [{ x: 987, z: 1000, radius: 26, count: 300 }] });

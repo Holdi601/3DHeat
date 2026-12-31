@@ -10,6 +10,8 @@ export interface Said {
   digits: number;
   text: string;
   at: number;
+  /** The other reading of one separator before three digits: 1.125 as a decimal, three places. */
+  also?: number;
 }
 
 export function numbersIn(s: string): Said[] {
@@ -23,10 +25,10 @@ export function numbersIn(s: string): Said[] {
     }
     const plain = text.replace(/[\u00a0\u202f]/g, '');
     // A separator before exactly three digits groups thousands; any other is the decimal point.
-    const grouped = /^\d{1,3}([.,]\d{3})+$/.test(plain);
-    const reads = grouped ? [plain.replace(/[.,]/g, ''), ...(plain.match(/[.,]/g)!.length === 1 ? [plain.replace(',', '.')] : [])] : [plain.replace(/[.,](?=\d{3}(?:[.,]|$))/g, '').replace(',', '.')];
-    const v = Number(reads[0]);
-    if (Number.isFinite(v)) out.push({ value: v, digits: grouped ? 0 : (reads[0].split('.')[1]?.length ?? 0), text, at: m.index });
+    const grouped = /^[1-9]\d{0,2}([.,]\d{3})+$/.test(plain);
+    const read = grouped ? plain.replace(/[.,]/g, '') : /^0[.,]\d+$/.test(plain) ? plain.replace(',', '.') : plain.replace(/[.,](?=\d{3}(?:[.,]|$))/g, '').replace(',', '.');
+    const v = Number(read);
+    if (Number.isFinite(v)) out.push({ value: v, digits: grouped ? 0 : (read.split('.')[1]?.length ?? 0), text, at: m.index, ...(grouped && plain.match(/[.,]/g)!.length === 1 ? { also: Number(plain.replace(',', '.')) } : {}) });
   }
   return out;
 }
@@ -154,10 +156,13 @@ export function cite(value: number, digits: number, sentence: string, known: Cou
   return others ? { from: direct, whose: direct[0].label! } : { from: direct };
 }
 
+/** What backs a number as it is written: as a decimal too, where 1.125 may be one. */
+export const backing = (n: Said, sentence: string, known: Counted): Cite | null => cite(n.value, n.digits, sentence, known) ?? (n.also === undefined ? null : cite(n.also, 3, sentence, known));
+
 /** The numbers of `answer` that nothing in `known` backs, as written. */
 export function unbacked(answer: string, known: Counted): string[] {
   return numbersIn(answer)
-    .filter(({ value, digits }) => !word(value, digits) && !cite(value, digits, answer, known))
+    .filter((n) => !word(n.value, n.digits) && !backing(n, answer, known))
     .map((n) => n.text);
 }
 
@@ -182,7 +187,7 @@ export function parts(answer: string, known: Counted): Part[] {
   for (const sentence of sentences(answer)) {
     let at = 0;
     for (const n of numbersIn(sentence)) {
-      const c = cite(n.value, n.digits, sentence, known);
+      const c = backing(n, sentence, known);
       if (!c?.from.length) continue;
       if (n.at > at || words) out.push({ text: words + sentence.slice(at, n.at) });
       words = '';
