@@ -9,7 +9,7 @@
  */
 
 import { personStateColumns, stateAt, statesOffered } from '../../person/personStates';
-import { domainOfWord, isVehicleField, rowAtTime, VEHICLE_FIELDS, vehicleFieldText } from './kindFields';
+import { domainOf, domainOfWord, isVehicleField, rowAtTime, VEHICLE_FIELDS, vehicleFieldText } from './kindFields';
 import { flightSeries, flightSeriesSoon, PARAM_BY_ID, paramKindIn, PARAMS, valueAt, type FlightSeries, type ParamKind } from '../../data/flight';
 import { num, t } from '../../i18n';
 import { rowsOf } from '../../state/lineage';
@@ -323,6 +323,26 @@ function posturesOf(d: Dataset): PostureColumns | null {
   let c = postures.get(d);
   if (c === undefined) postures.set(d, (c = postureColumns(d)));
   return c;
+}
+
+/**
+ * Whether person `p` is shown standing at `row` only because their recording never says how people hold themselves
+ * (VALORANT's match data, Arma 3): soldiers crouch and lie down, so the figure's stance is a guess. A MOBA's heroes only stand.
+ */
+export function stanceAssumed(d: Dataset, p: number, row: number): boolean {
+  const c = posturesOf(d);
+  if (postureHeld(c).held.some((w) => w === 'crouch' || w === 'prone')) return false;
+  if (d.attrs.some((a) => /^(hero|champion)$/i.test(a.name.trim())) || domainOf(d, p) !== 'person') return false;
+  // Knocked out is said.
+  return !(c?.downed && row >= 0 && c.downed[row] > 0);
+}
+
+/** Whether any of the first tracks is such a person: what the Display page says of the whole recording. */
+export function stancesAssumed(d: Dataset): boolean {
+  if (!d.personId) return false;
+  const n = Math.min(64, d.personLabels?.length ?? 0);
+  for (let p = 0; p < n; p++) if (stanceAssumed(d, p, -1)) return true;
+  return false;
 }
 
 const driving = new WeakMap<Dataset, boolean>();

@@ -4,7 +4,7 @@ import { TrackGraph } from './TrackGraph';
 import { useStore } from '../../state/store';
 import { FOLLOW_MODES, LABEL_CATEGORIES, labelFieldsFor, useReplayStore, type FollowMode, type LabelCategory } from '../../state/replayStore';
 import { dropLinesOn } from './replayData';
-import { datasetFields, inFieldOrder } from './fields';
+import { datasetFields, inFieldOrder, stancesAssumed } from './fields';
 import { FieldPicker } from './FieldPicker';
 import { personAt, vehicleOf, unitsSteps } from './units';
 import { useSoon } from '../useSoon';
@@ -336,6 +336,7 @@ function PeoplePanel() {
   const dataset = useRowsDataset();
   const docks = useShell((st) => st.layout === 'docks');
   const held = useMemo(() => (dataset ? postureHeld(postureColumns(dataset)) : null), [dataset]);
+  const assumed = useMemo(() => !!dataset && stancesAssumed(dataset), [dataset]);
   // Also where the recording says only how weapons are held, what became of people or whose side (person/personStates.ts).
   const states = !!dataset && !!personStateColumns(dataset);
   const moves = usePeopleMove((st) => st.on);
@@ -351,6 +352,7 @@ function PeoplePanel() {
           {held.missing.length > 0 && ` ${t('docks.people.missing', { missing: words(held.missing) })}`}
         </div>
       )}
+      {!held?.held.length && assumed && <div className="hint" data-testid="people-none">{t('docks.people.none')}</div>}
       <PeopleStates d={dataset} />
     </Section>
   );

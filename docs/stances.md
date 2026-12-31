@@ -59,7 +59,7 @@ One set for every game. 3DHeat's own converters write these names, and your own 
 | DCS and other Tacview files | none for infantry | | |
 | VALORANT (published match data) | knocked down; no crouch | `downed` | VALORANT reader |
 
-People whose files say no stance still walk and run by their speed, turn, fall when killed and act by their events.
+People whose files say no stance still walk and run by their speed, turn, fall when killed and act by their events. They are shown standing, and the unit card says so: **standing (assumed, not recorded)**. Where a file has a place only every second or so (Arma 3, Arma Reforger), people move along a smooth curve between the places and the legs turn with it.
 
 ## Weapon held, state and side
 

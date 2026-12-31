@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Dataset } from '../../state/types';
-import { datasetFields, fieldText, type FieldContext } from './fields';
+import { datasetFields, fieldText, stanceAssumed, stancesAssumed, type FieldContext } from './fields';
 import { everydayValues } from './ReplayPanel';
 
 describe('the Labels part of the new layout', () => {
@@ -40,6 +40,27 @@ describe('Stance as a label value', () => {
     const c = (time: number) => ({ d, unit: { name: 'A', team: -1 }, person: 0, time, session: -1, units: 'metric', pos: { x: 0, y: 0, z: 0 }, k: 1, ref: null }) as unknown as FieldContext;
     expect(fieldText(c(0.5), 'stance', () => '')).toBe('');
     expect(fieldText(c(1.5), 'stance', () => '')).toBe('crouched');
+  });
+});
+
+describe('A stance the recording never says', () => {
+  const made = (attrs: unknown[]): Dataset =>
+    ({
+      id: `sa${Math.random()}`, name: 'sa', count: 3, px: new Float32Array(3), py: new Float32Array(3), pz: new Float32Array(3),
+      time: Float32Array.from([0, 1, 2]), personId: new Uint32Array(3), personLabels: ['A'], teamLabels: [], timeSorted: true, attrs,
+    }) as unknown as Dataset;
+  const word = (name: string, ...categories: string[]) => ({ name, kind: 'category', categories, data: Uint32Array.from([0, 0, categories.length - 1]), min: 0, max: 1 });
+
+  it('is called assumed for a soldier, not where it is said, for a hero or a tank', () => {
+    const agent = word('agent', 'Jett');
+    const downed = { name: 'downed', kind: 'number', data: Float32Array.from([0, 0, 1]), min: 0, max: 1 };
+    expect(stanceAssumed(made([agent, downed]), 0, 0)).toBe(true);
+    // Knocked out is said.
+    expect(stanceAssumed(made([agent, downed]), 0, 2)).toBe(false);
+    expect(stancesAssumed(made([agent]))).toBe(true);
+    expect(stancesAssumed(made([agent, word('stance', 'stand', 'crouch')]))).toBe(false);
+    expect(stancesAssumed(made([word('hero', 'axe')]))).toBe(false);
+    expect(stancesAssumed(made([word('kind', 'tank')]))).toBe(false);
   });
 });
 

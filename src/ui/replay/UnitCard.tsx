@@ -6,7 +6,7 @@ import { rgbToCss, teamBaseColor } from '../../render/colors';
 import type { Engine } from '../../render/engine';
 import { t, useLang } from '../../i18n';
 import { useAnimationFrame, useEngine } from '../EngineContext';
-import { datasetFields, fieldName, fieldShort, fieldText, inFieldOrder } from './fields';
+import { datasetFields, fieldName, fieldShort, fieldText, inFieldOrder, stanceAssumed } from './fields';
 import { FieldPicker } from './FieldPicker';
 import { personAt, vehicleOf, type Unit, unitsSteps } from './units';
 import { postureColumns, postureSign } from '../../figures/personMotion';
@@ -180,15 +180,17 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
     if (status.current) {
       // Tacview's Visible 0 and Disabled 1 at the unit's row now: hidden or out of combat, not destroyed.
       const at = tr ? tr.row : rowAt(dataset, personAt(unit, now), now);
+      const guessed = !!tr && stanceAssumed(dataset, tr.person, at);
       const s =
         at >= 0 && flagAt(dataset, 'Visible', at) < 0.5
           ? t('replay.card.hidden')
           : at >= 0 && flagAt(dataset, 'Disabled', at) >= 0.5
             ? t('replay.card.disabled')
             : tr
-              ? ((sign) => (sign ? t(`docks.stance.${sign}`) : ''))(postureSign(postures, at))
+              ? ((sign) => (sign ? t(`docks.stance.${sign}`) : guessed ? t('docks.stance.assumed') : ''))(postureSign(postures, at))
               : t(now < unit.spans[0][0] ? 'replay.card.notYet' : 'replay.card.gone');
       if (status.current.textContent !== s) status.current.textContent = s;
+      status.current.classList.toggle('uc-guess', guessed && s === t('docks.stance.assumed'));
     }
     if (burning.current) {
       // Its fires and floods now, each on its part: never counted as hits (`data/fires.ts`).

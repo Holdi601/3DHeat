@@ -355,6 +355,10 @@
   color: var(--warm);
   margin-bottom: 3px;
 }
+/* What the recording does not say, only assumed: no warning. */
+.unit-card .uc-status.uc-guess {
+  color: var(--text-dim);
+}
 /* Fires and floods now: fire's and flooding's colours as the damage overview's, apart from the hits. */
 .unit-card .uc-burning:empty {
   display: none;
