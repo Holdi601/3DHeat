@@ -399,7 +399,7 @@ export async function nativeBuild(o: NativeBuildOptions): Promise<Dataset> {
     clearInterval(poll);
   }
   const t1 = performance.now();
-  const failures = built.files.flatMap((f, i) => (f.failureKey || f.failureText ? [{ file: files[i].name, why: failureMsg(f, files[i].name) }] : []));
+  const failures = built.files.flatMap((f, i) => (f.failureKey || f.failureText ? [{ file: files[i].name, at: i, why: failureMsg(f, files[i].name) }] : []));
   // The files' place on the earth and their time label, merged as the page's build merges them.
   let geo: GeoReference | null | undefined = undefined;
   let timeLabel: string | null | undefined = undefined;
@@ -500,7 +500,7 @@ export async function finishBlockBuild(o: FinishBlockOptions): Promise<Dataset> 
   }
   const t1 = performance.now();
   // A file that failed alone fails the load, as in the page's build (`ingestFiles`).
-  const failures = load.failures.map((f) => ({ file: f.file, why: f.why }));
+  const failures = load.failures.map((f) => ({ file: f.file, at: f.at, why: f.why }));
   return datasetOfBuilt({ ...o, refs: [] }, built, { t0, t1, failures, geo: load.geo, timeLabel: load.timeLabel, filtered: load.filtered, derive });
 }
 
@@ -526,7 +526,7 @@ export async function finishMadeBlocks(o: {
 interface BuiltContext {
   t0: number;
   t1: number;
-  failures: Array<{ file: string; why: Msg | string }>;
+  failures: Array<{ file: string; at: number; why: Msg | string }>;
   geo: GeoReference | null | undefined;
   timeLabel: string | null | undefined;
   filtered: { files: number; rows: number; kept: number; groups: number; groupsSkipped: number };

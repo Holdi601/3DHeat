@@ -113,16 +113,34 @@ async function apart(host, v) {
   if (v.label === 'older version' && a.replay && b.replay) delete a.replay.labelFields;
   // They say a filter's values in their own data's order.
   if (v.label === 'older version') for (const [i, f] of (a.filters?.filters ?? []).entries()) {
+    // Since 2026-12-21 a match's aircraft and torpedoes are among its people; before, only the players were: an older
+    // version says exactly the players of the filter, every one of them (`olderKnows` has checked who they are).
+    if (players && f.by === 'person' && f.values) f.values = f.values.filter((n) => players.has(n));
     // How they differ, in numbers: the values are people's names.
     const [x, y] = [f.values, b.filters?.filters?.[i]?.values];
     if (x && y && new Set([...x, ...y]).size !== Math.min(new Set(x).size, new Set(y).size)) console.log(`  filter ${i + 1}: ${x.length} values (${new Set(x).size} different) and ${y.length} (${new Set(y).size}), ${x.filter((n) => !y.includes(n)).length} only in the first, ${y.filter((n) => !x.includes(n)).length} only in the second`);
-    // Since 2026-12-21 a match's own units (aircraft, torpedoes) are its "who" where the file names them; before, only the
-    // players: an older version then says fewer of the same names.
-    if (x && y?.length && a.filters.filters[i].by === 'person' && y.every((n) => x.includes(n))) f.values = y;
   }
   if (v.label === 'older version') for (const s of [a, b]) for (const f of s.filters?.filters ?? []) f.values?.sort();
   for (const k of Object.keys(a)) if (k in b) diff(a[k], b[k], k, k.endsWith('play'));
   return out;
+}
+/** The match's players by name, without the units a ship sent out; null until `olderKnows` has looked. */
+let players = null;
+/** Before any filter: the older version has every player of the match, and what it has not are aircraft and torpedoes only. */
+async function olderKnows(host, old) {
+  const people = await use(host, ['state/store.ts', 'data/unitGroups.ts'], (m) => {
+    const d = m.useStore.getState().dataset;
+    return d.personLabels.map((n, p) => [n, m.unitGroupOfPerson(d, p)]);
+  });
+  const known = await use(old, ['state/store.ts'], (m) => m.useStore.getState().dataset.personLabels);
+  players = new Set(people.filter(([, g]) => !g).map(([n]) => n));
+  const kinds = {};
+  for (const [n, g] of people) if (!known.includes(n)) kinds[g ?? 'player'] = (kinds[g ?? 'player'] ?? 0) + 1;
+  check(
+    'the older version knows every player, and lacks aircraft and torpedoes at most',
+    players.size > 0 && known.length === players.size && known.every((n) => players.has(n)) && !kinds.player,
+    `${known.length} of ${players.size} players; lacking: ${Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join(', ') || 'none'}`,
+  );
 }
 /** Everyone reads every part as the host does, within `ms`. */
 async function same(what, host, others, ms = 9000) {
@@ -225,6 +243,9 @@ async function session(files) {
       m.useReplayStore.setState({ labelFields: ['name', 'health'], roofs: 'closed', aids: { ...s.aids, salvos: 'all', salvoKeep: 5, vectors: 'all' } });
     });
     await same('labels, roofs and aim lines (by a member)', host, now);
+    const older = now.find((v) => v.label === 'older version');
+    players = null;
+    if (older) await olderKnows(host, older);
     // Everyone's third player and a text column's values: by name, some of its columns still in the files.
     const filtered = await use(host, ['state/store.ts', 'data/columnStore.ts'], async (m) => {
       const st = m.useStore.getState();

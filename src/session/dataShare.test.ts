@@ -141,6 +141,32 @@ describe('sharing many matches', () => {
     expect(offer).toMatchObject({ need: need.id, files: 47, manifest: ds[0] });
   });
 
+  it('a folder with other files in it: what travels are its matches and what is read beside them', async () => {
+    const server = fakeServer();
+    vi.stubGlobal('fetch', server.fetchFn);
+    const f = (path: string) => ({ file: new File([`of ${path}`], path.split('/').pop()!), relativePath: path });
+    const tables = [f('m/a.parquet'), f('m/b.parquet')];
+    const beside = [f('m/a.match.json'), f('m/a.influences.parquet'), f('m/b.objectives.parquet'), f('m/B.view.parquet')];
+    const other = ['m/a.messages.parquet', 'm/c.match.json', 'm/c.influences.parquet', 'm/town.glb', 'm/town.layouts.json', 'm/notes.txt', 'm/letter.docx', 'm/a.txt', 'm/more/list.csv'].map(f);
+    const p = [...other.slice(0, 4), ...tables, ...beside, ...other.slice(4)];
+    noteDataFiles(tables.map((x) => x.file), p);
+    expect(loadedData().source).toHaveLength(p.length);
+    const need = hostRoom().needs.find((n) => n.kind === 'data')!;
+    expect(need).toMatchObject({ files: 6 });
+    await publishLoadedData();
+    const sent = [...server.store.values()].map((b) => new TextDecoder().decode(b)).filter((s) => s.startsWith('of '));
+    expect(sent.sort()).toEqual([...tables, ...beside].map((x) => `of ${x.relativePath}`).sort());
+    const list = readDataManifest([...server.store.values()].find((b) => b[0] === 0x7b)!.slice().buffer as ArrayBuffer)!;
+    expect(list.files.map((x) => x.path).sort()).toEqual([...tables, ...beside].map((x) => x.relativePath).sort());
+    // Some matches of many loaded: the others of the pick go along, as before.
+    noteDataFiles([tables[0].file], p, [], tables.map((x) => x.file));
+    expect(hostRoom().needs.find((n) => n.kind === 'data')!.id).toBe(need.id);
+    // The member that loads what came has it.
+    const got = [...tables, ...beside];
+    noteDataFiles(tables.map((x) => x.file), got);
+    expect(hostRoom().needs.find((n) => n.kind === 'data')!.id).toBe(need.id);
+  });
+
   it('new data loaded after a publish: no offer until it is published (the old list never answers the new need)', async () => {
     const server = fakeServer();
     vi.stubGlobal('fetch', server.fetchFn);

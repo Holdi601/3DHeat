@@ -10,7 +10,7 @@
  */
 
 import { create } from 'zustand';
-import { isContainer, openContainer } from '../data/container';
+import { isContainer, memberOf, openContainer } from '../data/container';
 import type { PickedFile } from '../data/filePick';
 import type { Link } from '../samematch/links';
 
@@ -41,16 +41,32 @@ interface Loaded {
   files: File[];
   refs: DataRef[];
   /**
-   * The files as picked (containers, match documents, layouts beside them,
-   * with their paths under a picked folder): what the host shares, so a
-   * member gets the same pick - every match of it - and the same match list.
+   * Of the files as picked, those of the matches (`ofMatches`: containers, tables and what is read beside them, with
+   * their paths under a picked folder): what the host shares, so a member gets the same pick - every match of it - and
+   * the same match list.
    */
   picked: PickedFile[];
+  /** The files as picked, all of them (kept for the next start). */
+  source: PickedFile[];
   /** Recordings of the pick shown as one match (docs/same-match.md): the members lay them together the same. */
   links: Link[];
 }
 
-let loaded: Loaded = { files: [], refs: [], picked: [], links: [] };
+let loaded: Loaded = { files: [], refs: [], picked: [], source: [], links: [] };
+
+/** What is read beside a match's table, by the match's name. */
+const BESIDE = /\.(match\.json|(objectives|view|influences)\.(parquet|pq))$/i;
+const nameOf = (file: File) => file.name.toLowerCase();
+
+/**
+ * Of a pick, the files of its matches: the containers and tables `tables` came out of or are, and what is read beside
+ * them by the match's name. A level picked with them is not among them: it has a card of its own in the session.
+ */
+export function ofMatches(source: readonly PickedFile[], tables: readonly File[]): PickedFile[] {
+  const own = new Set(tables.map((t) => memberOf(t)?.container ?? t));
+  const names = new Set([...own].map((f) => nameOf(f).replace(/\.[^.]*$/, '')));
+  return source.filter((p) => own.has(p.file) || (BESIDE.test(p.file.name) && names.has(nameOf(p.file).replace(BESIDE, ''))));
+}
 
 /**
  * Counts each change of the loaded data whose references are known, so what
@@ -58,13 +74,17 @@ let loaded: Loaded = { files: [], refs: [], picked: [], links: [] };
  */
 export const useLoadedRefs = create<{ version: number }>(() => ({ version: 0 }));
 
-/** The data panel loaded these files (out of `picked`, the files as picked): their references, worked out in the background. */
-export function noteDataFiles(files: File[], picked?: PickedFile[], links: Link[] = []): void {
-  const mine = { files, refs: [] as DataRef[], picked: picked?.length ? picked : files.map((file) => ({ file, relativePath: file.name })), links };
+/**
+ * The data panel loaded these files (out of `source`, the files as picked): their references, worked out in the background.
+ * `tables`: every table of the pick, those not loaded too (some matches of many).
+ */
+export function noteDataFiles(files: File[], source?: PickedFile[], links: Link[] = [], tables: readonly File[] = files): void {
+  const all = source?.length ? source : files.map((file) => ({ file, relativePath: file.name }));
+  const mine = { files, refs: [] as DataRef[], picked: ofMatches(all, tables), source: all, links };
   loaded = mine;
   // The app keeps the files' paths for the next page (a reload or a restart puts them back, FB12-R2).
   // A browser keeps the handles they came from (File System Access), for the same.
-  void import('./workspaceKeep').then((w) => Promise.all([w.keepAppFiles(mine.picked), w.keepBrowserFiles(mine.picked)])).catch(() => {});
+  void import('./workspaceKeep').then((w) => Promise.all([w.keepAppFiles(mine.source), w.keepBrowserFiles(mine.source)])).catch(() => {});
   void Promise.all(files.map(async (f) => ({ name: f.name, size: f.size, fingerprint: await fingerprint(f).catch(() => '') }))).then((refs) => {
     if (loaded !== mine) return;
     mine.refs = refs;

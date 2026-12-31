@@ -138,7 +138,7 @@ export interface StreamedLoad {
   rows: number;
   /** Files that gave a block. */
   sources: number;
-  failures: Array<{ file: string; reason: string; why: Msg | string }>;
+  failures: Array<{ file: string; at: number; reason: string; why: Msg | string }>;
   filtered: { files: number; rows: number; kept: number; groups: number; groupsSkipped: number };
   /** As `DatasetBuilder` merges them: undefined before a block, null when blocks differ. */
   geo: GeoReference | null | undefined;

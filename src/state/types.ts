@@ -417,6 +417,8 @@ export interface Dataset {
    * without them; its `name` and `warnings` are then what they are.
    */
   said?: { name: Msg | string; notes: Msg[]; warnings: Msg[] };
+  /** Files of the load that could not be read, by their place in it. */
+  unread?: number[];
 
   bounds: Bounds;
   /** [min, max] of `time`, in seconds. */

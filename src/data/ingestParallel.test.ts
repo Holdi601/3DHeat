@@ -245,6 +245,7 @@ describe('ingestFiles with several parser threads', () => {
     expect(d.max()).toBe(3);
     expect(par.failures).toEqual(seq.failures);
     expect(par.failures.map((f) => f.file)).toEqual(['empty.csv']);
+    expect(par.dataset.unread!.map((i) => selection()[i].name)).toEqual(['empty.csv']);
     // Everything but the id, which is stamped with the time it was built.
     expect({ ...par.dataset, id: '' }).toEqual({ ...seq.dataset, id: '' });
     // Progress over several files in flight still only moves forward, within 0..1.

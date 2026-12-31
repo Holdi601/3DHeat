@@ -636,8 +636,9 @@ function haveLevel(n: Need): boolean {
 
 /** The host's data is here: the same files loaded (shared before, or this member's own copy of them). */
 function haveData(n: Need): boolean {
-  const { picked, files, links } = loadedData();
-  if (picked.length && dataNeedId(picked, links) === n.id) return true;
+  const { picked, source, files, links } = loadedData();
+  // (An older host shares its pick whole: what came from it is that.)
+  if (picked.length && [picked, source].some((p) => dataNeedId(p, links) === n.id)) return true;
   // One file of the host's (a server started with it) loaded here among others.
   return !n.files && files.some((f) => f.name === n.name && f.size === n.size);
 }

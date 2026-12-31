@@ -104,7 +104,7 @@ export interface IngestFilesResult {
    * Files that could not be read, with the reason. Never silently dropped.
    * `why` is the reason as a message, for the main thread to say in its language.
    */
-  failures: Array<{ file: string; reason: string; why: Msg | string }>;
+  failures: Array<{ file: string; /** Its place in the list. */ at: number; reason: string; why: Msg | string }>;
 }
 
 /**
@@ -247,7 +247,7 @@ async function readInto(
     } catch (err) {
       if (err instanceof ParserCrash) throw err;
       const why = errorMsg(err);
-      failures.push({ file: file.name, reason: say(why), why });
+      failures.push({ file: file.name, at: i, reason: say(why), why });
       // A single-file load has nothing to fall back on, so surface it directly.
       if (total === 1) throw err;
     }
@@ -369,7 +369,10 @@ function finishIngest(
     );
   }
   if (stride > 1) said.notes.push(msg('data.ingestFiles.stride', { stride: { int: stride }, ord: { ordinal: stride } }));
-  if (failures.length > 0) said.notes.push(msg('data.ingestFiles.skipped', { count: failures.length }));
+  if (failures.length > 0) {
+    said.notes.push(msg('data.ingestFiles.skipped', { count: failures.length }));
+    dataset.unread = failures.map((f) => f.at);
+  }
   // Who won, worked out here and not in the page's hand-over (`deriveOutcome`).
   onProgress?.({ label: say(msg('data.ingestFiles.outcome')), msg: msg('data.ingestFiles.outcome'), fraction: null, rows: loaded });
   deriveOutcome(dataset);

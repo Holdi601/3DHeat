@@ -225,7 +225,7 @@ export function installCrashCapture(): void {
     const ds = s.dataset;
     if (s.level?.name) yield s.level.name;
     for (const f of loadedData().files) yield f.name;
-    for (const p of loadedData().picked) yield p.relativePath;
+    for (const p of loadedData().source) yield p.relativePath;
     if (!ds) return;
     yield ds.name;
     yield* ds.teamLabels;

@@ -200,3 +200,21 @@ describe('a member and a model pack shared in part', () => {
     expect(useMemberRoom.getState().status).toMatchObject({ [cat]: 'have', [mp]: 'have' });
   });
 });
+
+describe('a member and the host’s data', () => {
+  it('has it, whether the host names the matches’ files or, a version before 2026-12-31, the whole pick', async () => {
+    const { noteDataFiles } = await import('./dataRefs');
+    const { dataNeedId } = await import('./room');
+    const f = (name: string) => ({ file: new File([name], name), relativePath: `m/${name}` });
+    const table = f('a.parquet');
+    const whole = [table, f('a.match.json'), f('a.messages.parquet')];
+    noteDataFiles([table.file], whole);
+    for (const p of [whole, whole.slice(0, 2)]) {
+      const id = dataNeedId(p);
+      useRoom.setState({ doc: { level: '', needs: [{ id, kind: 'data', name: 'm', game: '', size: 1, files: p.length }], offers: [] } });
+      await check();
+      expect(useMemberRoom.getState().status[id]).toBe('have');
+    }
+    noteDataFiles([]);
+  });
+});
