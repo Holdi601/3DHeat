@@ -121,8 +121,7 @@ export async function openHere(ids: number[], how: OpenHow, prepared = false): P
   const notConverted = r.skipped.filter((s) => s.kind === 'replay');
   if (notConverted.length && !prepared) {
     const { openUnconverted } = await import('../open/openReplay');
-    const names = new Map(r.skipped.map((s) => [s.id, s.name]));
-    return openUnconverted(ids.map((id) => ({ id, name: names.get(id) ?? '' })), how);
+    return openUnconverted(notConverted, how, ids);
   }
   if (notConverted.length) toast(t('library.open.notConverted', { count: notConverted.length }), 'info', 5000);
   const missing = r.skipped.filter((s) => s.missing);

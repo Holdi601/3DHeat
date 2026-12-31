@@ -131,6 +131,22 @@ describe("a game's own replay, opened", () => {
     expect(now()?.step.is).toBe('noPath');
   });
 
+  it('does not keep the matches picked with it from being shown', async () => {
+    // Forty matches and one replay picked in the Library: without the replay's add-on, or where it could not be read, nothing opened at all.
+    const match = item('ready', { id: 8, name: 'm.3dheat' });
+    vi.spyOn(lib, 'bring').mockResolvedValueOnce({ items: [match, item('needs')] }).mockResolvedValue({ items: [match, item('converting')] });
+    queue([job('failed', { message: 'not a replay' })]);
+    for (let i = 0; i < 2; i++) await openUnconverted([{ id: 7, name: 'made-up.dem' }], 'view', [8, 7]);
+    expect(h.opened).toEqual([[[8, 7], 'view', true], [[8, 7], 'view', true]]);
+    expect(useToasts.getState().list.map((x) => x.text)).toEqual(['One replay could not be read. The Library says why.']);
+  });
+
+  it('counts the replays, not the matches picked with them', async () => {
+    vi.spyOn(lib, 'bring').mockResolvedValue({ items: [item('ready')] });
+    await openUnconverted([{ id: 1, name: 'a.dem' }], 'view', Array.from({ length: 300 }, (_, i) => i + 1));
+    expect(h.opened).toHaveLength(1);
+  });
+
   it('asks first when it is a whole evening of them', async () => {
     const bring = vi.spyOn(lib, 'bring').mockResolvedValue({ items: [item('ready')] });
     void openUnconverted(Array.from({ length: 300 }, (_, i) => ({ id: i + 1, name: `${i}.dem` })), 'view');

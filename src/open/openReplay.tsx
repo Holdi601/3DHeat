@@ -100,11 +100,11 @@ export async function openReplays(files: File[], how: OpenHow = 'view'): Promise
   await follow(r, () => lib.bring({ tokens }));
 }
 
-/** Opens items of the Library that are not converted yet. */
-export async function openUnconverted(items: ReadonlyArray<{ id: number; name: string }>, how: OpenHow): Promise<void> {
-  const r = begin(items.map((i) => i.name), items.map((i) => i.id), how);
+/** Opens items of the Library that are not converted yet, and the ones picked with them (`all`). */
+export async function openUnconverted(items: ReadonlyArray<{ id: number; name: string }>, how: OpenHow, all = items.map((i) => i.id)): Promise<void> {
+  const r = begin(items.map((i) => i.name), [...all], how);
   if (items.length > ASK_ABOVE && !(await agreed(r))) return;
-  await follow(r, () => lib.bring({ ids: items.map((i) => i.id) }));
+  await follow(r, () => lib.bring({ ids: [...all] }));
 }
 
 let answer: ((yes: boolean) => void) | null = null;
@@ -131,9 +131,11 @@ async function follow(r: number, ask: () => Promise<{ items: Brought[] }>): Prom
   const ids = items.map((i) => i.id);
   put(r, { ids });
   const missing = items.filter((i) => i.state === 'needs');
-  if (missing.length) return step(r, { is: 'needs', plugins: pluginsFor(missing[0]) });
-  if (!items.some((i) => i.state === 'ready' || i.state === 'converting')) return fail(r, t('opening.noConverter'));
-  if (items.some((i) => i.state === 'converting') && !(await converted(r, ids))) return;
+  const ready = items.some((i) => i.state === 'ready');
+  // What is a match already is shown whatever becomes of the replays picked with it; `openHere` counts those left out.
+  if (missing.length && !ready) return step(r, { is: 'needs', plugins: pluginsFor(missing[0]) });
+  if (!ready && !items.some((i) => i.state === 'converting')) return fail(r, t('opening.noConverter'));
+  if (items.some((i) => i.state === 'converting') && !(await converted(r, ids, ready))) return;
   if (!mine(r)) return;
   await show(r, ids);
 }
@@ -144,8 +146,8 @@ function pluginsFor(i: Brought): string[] {
   return i.game || !pluginsOfReplay(i.name).length ? own : [...pluginsOfReplay(i.name)];
 }
 
-/** Waits for the conversions of `ids`; false where there is nothing to show (it failed, or was stopped). */
-async function converted(r: number, ids: number[]): Promise<boolean> {
+/** Waits for the conversions of `ids`; false where there is nothing to show (they failed and no other is `ready`, or were stopped). */
+async function converted(r: number, ids: number[], ready: boolean): Promise<boolean> {
   for (;;) {
     let q: Awaited<ReturnType<typeof lib.jobs>>;
     try {
@@ -162,7 +164,7 @@ async function converted(r: number, ids: number[]): Promise<boolean> {
     const open = jobs.filter((j) => j.state === 'queued' || j.state === 'running');
     if (!open.length) {
       const bad = jobs.find((j) => j.state === 'failed');
-      if (jobs.some((j) => j.state === 'done') || !bad) {
+      if (ready || jobs.some((j) => j.state === 'done') || !bad) {
         if (bad) toast(t('opening.someFailed', { count: jobs.filter((j) => j.state === 'failed').length }), 'warn', 8000);
         // Stopped in the queue: nothing left to wait for.
         if (jobs.length && jobs.every((j) => j.state === 'cancelled')) return run++, useOpening.setState({ now: null }), false;
@@ -229,7 +231,7 @@ export async function addAndOpen(plugin: string): Promise<void> {
 /** From the top, after a failure. */
 function again(): void {
   const now = useOpening.getState().now;
-  if (now?.ids.length) void openUnconverted(now.ids.map((id, i) => ({ id, name: now.names[i] ?? now.names[0] })), now.how);
+  if (now?.ids.length) void openUnconverted(now.names.map((name, i) => ({ id: now.ids[i], name })), now.how, now.ids);
 }
 
 const nameOf = (id: string) => MANIFESTS.find((m) => m.id === id)?.name ?? id;
