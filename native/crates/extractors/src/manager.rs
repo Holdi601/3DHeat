@@ -77,7 +77,7 @@ pub fn default_data_dir() -> Option<PathBuf> {
     if let Some(d) = std::env::var_os("HEAT3D_DATA_DIR").filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(d));
     }
-    if cfg!(windows) {
+    let own = if cfg!(windows) {
         std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(|d| PathBuf::from(d).join("3DHeat"))
     } else if cfg!(target_os = "macos") {
         std::env::var_os("HOME").filter(|v| !v.is_empty()).map(|h| PathBuf::from(h).join("Library").join("Application Support").join("3DHeat"))
@@ -85,7 +85,8 @@ pub fn default_data_dir() -> Option<PathBuf> {
         let xdg = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()).map(PathBuf::from);
         xdg.or_else(|| std::env::var_os("HOME").filter(|v| !v.is_empty()).map(|h| PathBuf::from(h).join(".local").join("share")))
             .map(|d| d.join("3dheat"))
-    }
+    };
+    own.map(crate::own_folders::guarded)
 }
 
 /// Whether a URL names this machine (the only place a test may point the manager at).

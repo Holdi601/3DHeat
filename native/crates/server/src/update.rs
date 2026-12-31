@@ -77,7 +77,7 @@ fn cache_file() -> Option<PathBuf> {
         .map(|d| PathBuf::from(d).join("3DHeat"))
         .or_else(|| std::env::var_os("XDG_CACHE_HOME").map(|d| PathBuf::from(d).join("3dheat")))
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache").join("3dheat")))?;
-    Some(base.join("update-check-3DHeat.json"))
+    Some(crate::own_folders::guarded(base.join("update-check-3DHeat.json")))
 }
 
 /// An error with what caused it ("error sending request" alone says nothing).

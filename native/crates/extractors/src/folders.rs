@@ -79,7 +79,7 @@ fn tools_settings_dir() -> Option<PathBuf> {
     } else {
         var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| h.join(".local").join("share")))?.join("3dheat")
     };
-    Some(data.join("extractors").join("settings"))
+    Some(crate::own_folders::guarded(data.join("extractors").join("settings")))
 }
 
 /// An extractor's settings with some of its game folders set (or, with none, taken out); all else in them stays.

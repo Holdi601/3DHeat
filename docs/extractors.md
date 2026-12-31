@@ -115,6 +115,8 @@ German texts of its own jobs (`Spec.texts`, `app/lang.py`); the others stay Engl
 
 **For tests:** `HEAT3D_HIDDEN=1` puts all windows of a tool on a desktop of its own that is never shown (Windows).
 The kit's tests set it, and a test that would open a window on the user's screen fails (`app/hidden.py`).
+The same guard keeps the tests out of the user's own folders (`%LOCALAPPDATA%\3DHeat`, `%APPDATA%`): a test that tries to
+change something there fails the run. The viewer's tests have it too (`tools/own-folders-guard.mjs`).
 
 **The command line**, the same in every extractor:
 

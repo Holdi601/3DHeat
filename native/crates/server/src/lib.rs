@@ -19,6 +19,8 @@
 #[path = "../../say.rs"]
 #[macro_use]
 mod say;
+#[path = "../../own_folders.rs"]
+mod own_folders;
 
 pub mod acme;
 pub mod catalog;

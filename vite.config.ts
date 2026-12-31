@@ -1351,6 +1351,7 @@ export default defineConfig({
     // Half the cores, not all but one: a test file per core starved each other's seconds-long tests past their time
     // limits whenever the machine had other work, and the run takes hardly longer.
     maxWorkers: '50%',
+    setupFiles: ['./tools/own-folders-setup.mjs'],
   },
   build: {
     target: 'esnext',

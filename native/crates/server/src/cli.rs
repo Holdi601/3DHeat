@@ -475,9 +475,7 @@ fn state_dir() -> PathBuf {
         .or_else(|| std::env::var_os("XDG_STATE_HOME"))
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")));
-    base.unwrap_or_else(|| PathBuf::from("."))
-        .join("3dheat")
-        .join("serve")
+    crate::own_folders::guarded(base.unwrap_or_else(|| PathBuf::from(".")).join("3dheat").join("serve"))
 }
 
 fn web_root() -> Option<PathBuf> {

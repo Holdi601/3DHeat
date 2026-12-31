@@ -18,6 +18,8 @@
 
 pub mod content_watch;
 mod cut_off;
+#[path = "../../own_folders.rs"]
+mod own_folders;
 pub mod folders;
 mod front;
 pub mod leash;

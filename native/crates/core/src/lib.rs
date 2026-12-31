@@ -18,6 +18,8 @@
 #[path = "../../say.rs"]
 #[macro_use]
 mod say;
+#[path = "../../own_folders.rs"]
+mod own_folders;
 
 pub mod acmi;
 pub mod bricks;

@@ -46,6 +46,9 @@ use rusqlite::{params, Connection};
 
 pub use settings::Settings;
 
+#[path = "../../own_folders.rs"]
+mod own_folders;
+
 /// The app's own data folder: `%LOCALAPPDATA%\3DHeat`, `$XDG_DATA_HOME/3dheat` (or `~/.local/share/3dheat`).
 pub fn data_dir() -> PathBuf {
     if let Some(d) = std::env::var_os("HEAT3D_DATA_DIR") {
@@ -54,13 +57,13 @@ pub fn data_dir() -> PathBuf {
     #[cfg(windows)]
     {
         if let Some(l) = std::env::var_os("LOCALAPPDATA") {
-            return PathBuf::from(l).join("3DHeat");
+            return own_folders::guarded(PathBuf::from(l).join("3DHeat"));
         }
     }
     if let Some(x) = std::env::var_os("XDG_DATA_HOME") {
-        return PathBuf::from(x).join("3dheat");
+        return own_folders::guarded(PathBuf::from(x).join("3dheat"));
     }
-    std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share/3dheat")).unwrap_or_else(|| PathBuf::from("3dheat-data"))
+    std::env::var_os("HOME").map(|h| own_folders::guarded(PathBuf::from(h).join(".local/share/3dheat"))).unwrap_or_else(|| PathBuf::from("3dheat-data"))
 }
 
 pub struct Library {

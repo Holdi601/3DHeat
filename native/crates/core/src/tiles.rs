@@ -1765,7 +1765,7 @@ pub fn default_root() -> PathBuf {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
         .unwrap_or_else(std::env::temp_dir);
-    base.join("3DHeat").join("heat-tiles")
+    crate::own_folders::guarded(base.join("3DHeat").join("heat-tiles"))
 }
 
 impl TileStore {
