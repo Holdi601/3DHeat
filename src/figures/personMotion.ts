@@ -42,6 +42,9 @@ const DENSE_S = 0.35;
 const LEAN_S = 0.12;
 const LEGS_S = 0.15;
 const AIR_S = 0.1;
+/** Seconds between two looks at the legs' way where the rows are further apart, and the most looks between two rows. */
+const LEGS_STEP_S = 0.1;
+const LEGS_PARTS = 40;
 /** Half the time the speed at a moment is taken over. */
 export const SPEED_HALF_S = 0.2;
 /** Slower than this (m/s) a person stands: a recording's jitter is no walk; from `WALK_FROM` it is one, whole. */
@@ -489,8 +492,24 @@ export function* trackSteps(d: Dataset, c: PostureColumns | null, r: PathRows, l
         }
       }
       reversed[i] = back ? 1 : 0;
+      // Rows far apart: the body turns and the way bends between them, and the legs with them.
+      const parts = i && !broken(i - 1) ? Math.min(LEGS_PARTS, Math.ceil((t[i] - t[i - 1]) / LEGS_STEP_S)) : 1;
+      if (parts > 1) {
+        const h0 = yaw[row(i - 1)];
+        const turn = yaw[row(i)] - h0;
+        const round = turn - 2 * Math.PI * Math.round(turn / (2 * Math.PI));
+        const h = (t[i] - t[i - 1]) / parts;
+        for (let s = 1; s < parts; s++) {
+          const at = t[i - 1] + s * h;
+          if (!(out.speedAt(at) > WALK_FROM)) continue;
+          let off = out.headingAt(at) - (h0 + (round * s) / parts);
+          off -= 2 * Math.PI * Math.round(off / (2 * Math.PI));
+          if (back) off -= Math.sign(off) * Math.PI;
+          if (Number.isFinite(off)) follow(out.legs, at - h, at, Math.max(-WIDE, Math.min(WIDE, off)), LEGS_S);
+        }
+      }
       if (Number.isFinite(want)) {
-        if (i) follow(out.legs, t[i - 1], t[i], want, LEGS_S);
+        if (i) follow(out.legs, Math.max(t[i - 1], out.legs.t[out.legs.t.length - 1]), t[i], want, LEGS_S);
         else out.legs.v[0] = want;
       }
     }

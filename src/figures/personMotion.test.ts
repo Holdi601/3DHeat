@@ -177,6 +177,20 @@ describe('people: motion from the rows', () => {
     expect(strides(Math.PI)).toBeLessThan(-1);
   });
 
+  it('turns the legs with the body and the way between rows more than a second apart', () => {
+    // Straight on at 3 m/s, looking round to the right and back, a row every 1.2 s (an Arma 3 recording).
+    const look = (i: number) => (i % 2 ? 1.2 : 0);
+    const p = track(Array.from({ length: 20 }, (_, i) => ({ t: 1.2 * i, x: 0, z: -3.6 * i, yaw: look(i) })));
+    let worst = 0;
+    for (let t = 2; t < 20; t += 0.03) {
+      const f = t / 1.2 - Math.floor(t / 1.2);
+      const body = look(Math.floor(t / 1.2)) * (1 - f) + look(Math.floor(t / 1.2) + 1) * f;
+      worst = Math.max(worst, Math.abs(p.legs.at(t) + body));
+    }
+    // It was a right angle off before the last third of a second, then turned at once.
+    expect(worst).toBeLessThan(0.12);
+  });
+
   it('eases a stance said by a word, one on its way to another going on from where it is', () => {
     const p = track(span(0, 6, 10).map((t) => ({ t, x: 0, z: 0, stance: t < 1 ? 'standing' : t < 1.15 ? 'crouched' : t < 3 ? 'stand' : t < 5 ? 'prone' : 'stand' })));
     const level = (t: number) => p.at(t, NaN, NaN, personNow()).level;
