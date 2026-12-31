@@ -202,7 +202,7 @@ async fn member_process() {
         ("a drawing", batch("tactics")),
         ("the plan", batch("mission")),
         ("the host's own document", batch("host-room")),
-        ("a view change named a state", view(proto::ViewKind::ViewState, r#"{"k":"change"}"#)),
+        ("everyone's view", view(proto::ViewKind::ViewChange, "{}")),
     ];
     for (i, (what, body)) in acts.into_iter().enumerate() {
         let rid = 100 + i as u32;
