@@ -60,6 +60,7 @@ function presetLabel(name: string): string {
   }
 }
 import { useStore } from '../../state/store';
+import { rulerMetresPerUnit } from '../../data/worldUnits';
 import { Check, NumberField, Rich, Section, Segmented, Slider } from '../controls';
 import { useEngine } from '../EngineContext';
 import { toggleLockedFullscreen } from '../browserKeys';
@@ -75,6 +76,7 @@ export function CameraPanel() {
   useUnits();
   const engine = useEngine();
   const camera = useStore((s) => s.camera);
+  const metres = useStore((s) => rulerMetresPerUnit(s.dataset));
   const mirrorGame = useStore((s) => s.mirrorGame);
   const patchCamera = useStore((s) => s.patchCamera);
   const showGrid = useStore((s) => s.showGrid);
@@ -201,17 +203,18 @@ export function CameraPanel() {
       </div>
       <Slider
         label={t('heat.viewPanel.camera.flySpeed')}
-        value={camera.flySpeed}
+        // In metres a second, also on a map in centimetres.
+        value={camera.flySpeed * metres}
         // Down to the camera's own floor, which is slow enough to hold a
         // position against a doorway rather than merely to move slowly.
-        min={MIN_FLY_SPEED}
-        max={20000}
-        ceiling={200_000}
+        min={MIN_FLY_SPEED * metres}
+        max={20000 * metres}
+        ceiling={200_000 * metres}
         logarithmic
         // Five decades of useful range with fine control needed at both ends, so
         // the handle works in ratios: half as fast, not one metre slower.
         proportional
-        onChange={(flySpeed) => patchCamera({ flySpeed })}
+        onChange={(v) => patchCamera({ flySpeed: v / metres })}
         format={(v) => (unitPrefs().altitude === 'ft' ? t('units.v.fts', { v: num(v / 0.3048, v < 3 ? 3 : 0) }) : t('heat.viewPanel.camera.metresPerSecond', { value: num(v, v < 10 ? 3 : 0) }))}
         hint={t('heat.viewPanel.camera.flySpeedHint', { shift: 'Shift', alt: 'Alt' })}
       />
