@@ -9,7 +9,8 @@ import { articulate, INSTANCE_STRIDE, meshOf, MESH_STRIDE } from './instances';
 import { finish, LOCAL, newKit, type Template } from './kit';
 import { ACTION, gaitWord, poseParts, poseWord, SEAT, SITS, sitHeight, sitWord, stanceParts } from './personRig';
 import { FigureReplay } from './replay';
-import { ridePlace } from './ridePlace';
+import { figureFor } from './match';
+import { ridePlace, seatedTracks } from './ridePlace';
 import { namesOf } from '../ui/replay/ReplayOverlay';
 
 /** A made-up vehicle from boxes: ahead, right, up (its middle), length, width, height. */
@@ -63,6 +64,43 @@ describe('who in a vehicle can be seen, and where they sit', () => {
     expect(seatsOf(quad, 'quad').open).toHaveLength(2);
     expect(seatHeight(quad, 'quad', 0, 0, HIP, false)! + HIP).toBeCloseTo(0.9, 1);
     expect(seatHeight(CATALOG.motorcycle.build(), 'motorcycle', -0.1, 0, HIP, false)).toBeNull();
+  });
+
+  it('on a pickup\'s bed, too short for a second row; a gap between the cab and a box is no bed', () => {
+    const pickup = () => made([0, 0, 0.45, 5, 1.9, 0.9], [0.5, 0, 1.3, 3, 1.9, 1], [-1.75, -0.9, 1.1, 1.5, 0.08, 0.5], [-1.75, 0.9, 1.1, 1.5, 0.08, 0.5], [-2.45, 0, 1.1, 0.08, 1.9, 0.5]);
+    expect(seatsOf(pickup(), 'civilian-car')).toMatchObject({ cab: 2, open: { length: 3 } });
+    // One of a pickup with a gun is at the wheel, the next at the gun.
+    expect(seatsOf(pickup(), 'technical').cab).toBe(1);
+    const box = made([0, 0, 0.5, 6, 2.4, 1], [2, 0, 1.6, 2, 2.4, 1.2], [-1.4, 0, 1.8, 3.2, 2.4, 1.6]);
+    expect(seatsOf(box, 'truck').open).toEqual([]);
+  });
+
+  it('at both sides of a wide bed, not only in its middle', () => {
+    const t = openTruck();
+    const sides = new Set(seatsOf(t, 'truck').open.slice(0, 4).map(([, r]) => Math.sign(r)));
+    expect(sides).toEqual(new Set([-1, 1]));
+    for (const [, r] of seatsOf(t, 'truck').open.slice(0, 4)) expect(Math.abs(r)).toBeGreaterThan(0.6);
+  });
+
+  it('behind a gun on the ground, never on top of it, whatever place the file has', () => {
+    const gun = made([0, 0, 0.5, 1.4, 1, 1]);
+    const s = seatsOf(gun, 'emplacement-mg');
+    const p = ridePlace(at(gun), [100.3, 10, 50.4], 0, s, [0, 0])!;
+    expect(p[0]).toBeLessThan(gun.min[0]);
+    expect(seatHeight(gun, 'emplacement-mg', p[0], p[1], HIP, false)).toBeCloseTo(0, 5);
+  });
+
+  it('open vehicles by name: the cover off, and the gun a pickup\'s name says is on its bed', () => {
+    for (const name of ['MTVR Open (Desert)', 'M923A1 (Open)', 'Ural (Open)', 'KamAZ Transport (Open)', 'Land Rover 110 (Open)', 'UAZ-3151 (Open)', 'GAZ-66 (Open)', 'Hilux (Open)']) {
+      const k = figureFor([name], ['Car'])!;
+      expect(seatsOf(CATALOG[k].build(), CATALOG[k].cls ?? '').open.length, `${name}: ${k}`).toBeGreaterThan(2);
+    }
+    expect(figureFor(['MTVR (Desert)'], ['Car'])).toBe('mtvr');
+    expect(figureFor(['Datsun 620 Pickup (PKM)'], ['Car'])).toBe('technical-hmg');
+    expect(figureFor(['Pickup (ZU-23)'], ['Car'])).toBe('technical-zu-23');
+    expect(figureFor(['Pickup'], ['Car'])).toBe('pickup');
+    expect(figureFor(['M1165A1 GMV'], ['Car'])).toBe('m1043-hmmwv-mg');
+    expect(CATALOG[figureFor(['Panther CLV'], ['Car'])!].cls).toBe('mrap');
   });
 
   it('is worked out once a figure, also of one whose triangles stayed in the pack worker', () => {
@@ -195,6 +233,31 @@ describe('the match: in the vehicle or in its hull', () => {
       expect(Math.hypot(x[0] - 10, x[2] - 20)).toBeLessThan(3);
     }
     expect(fr.inside.get(person(d, 'Truck #1'))).toHaveLength(2);
+  });
+
+  it('nobody stands in the vehicle as a box while their own figure is still being made', () => {
+    const { d, rows, cubes } = match('madeup-open-truck', 3);
+    const fr = new FigureReplay();
+    const soon = (fr as unknown as { templateSoon(k: string): Template | null }).templateSoon.bind(fr);
+    (fr as unknown as { templateSoon(k: string): Template | null }).templateSoon = (k) => (k.includes('soldier') ? null : soon(k));
+    for (let k = 0; k < 40 && !fr.kindsDrawn[0]; k++) fr.build(d, cubes, rows.length, rows, { scale: 1, unknown: 'box', time: 5 });
+    // The one on foot alone is left as a box until then.
+    expect(fr.restCount).toBe(1);
+  });
+
+  it('their label is at their seat, that of one inside at the vehicle, however far their own row lags', () => {
+    const { d, fr } = draw('madeup-open-truck', 5);
+    const truck = person(d, 'Truck #1');
+    const tracks = d.personLabels.map((_, p) => ({ person: p, x: p === truck ? 10 : 3, y: 2, z: 20 }));
+    seatedTracks(tracks, fr.aboard);
+    const places = [0, 1, 2, 3, 4].map((n) => tracks[person(d, `P${n}`)]);
+    const open = places.filter((x) => x.y > 2.5);
+    expect(open).toHaveLength(3);
+    for (const x of places) expect(Math.hypot(x.x - 10, x.z - 20)).toBeLessThan(3);
+    expect(new Set(open.map((x) => `${x.x},${x.z}`)).size).toBe(3);
+    expect(tracks[person(d, 'Walker')].x).toBe(3);
+    fr.noFigures();
+    expect(fr.aboard.size + fr.inside.size).toBe(0);
   });
 
   it('the names at the vehicle: three, then how many more', () => {

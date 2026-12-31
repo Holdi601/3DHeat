@@ -34,6 +34,7 @@ import { hasFire } from '../tactics/fire';
 import { VehicleStage } from '../vehicle/stage';
 import { releaseVehicleView } from '../vehicle/view';
 import { FigureReplay, type FigureReplayOptions } from '../figures/replay';
+import { seatedTracks } from '../figures/ridePlace';
 import { buildMemberFigures, figureBuildSig, memberCamerasSig } from './memberFigures';
 import { buildMemberTris } from './memberEffects';
 import { LastKnownLayer, type LastKnownView } from '../figures/lastKnown';
@@ -6146,6 +6147,8 @@ export class Engine {
         const memberCams = renderer.memberCameras?.() ?? [];
         this.memberFigures = memberCams.length ? buildMemberFigures(fr, memberCams, this.dataset, cubes, cubeCount, this.cursor.cubeRows, figureOptions, useDetailDistance.getState().distance) : null;
         fr.build(this.dataset, cubes, cubeCount, this.cursor.cubeRows, figureOptions);
+        // Who sits in a vehicle is where they sit, for their label too, not where their own row lags behind it.
+        if (fr.aboard.size) seatedTracks(tracks, fr.aboard);
         this.noteDetailNow(figureOptions.fullPx ?? FULL_FROM_PX, performance.now());
         // What the events leave behind for a while, in the thrower's colour.
         const d = this.dataset;
@@ -6161,7 +6164,7 @@ export class Engine {
         if (this.pickCubes) this.pickCubes.figureHit = (o, dir) => fr.hit(o, dir);
         cubes = fr.rest;
         cubeCount = fr.restCount;
-      }
+      } else this.figureReplay.noFigures();
       // Weapons, shots, hits and kills, onto the figures' triangles (or their own without figures).
       if (s.team.weapons && this.dataset && !drawEverySample && liveCubes) {
         const d = this.dataset;
@@ -7146,6 +7149,13 @@ export class Engine {
       return { person, row: last?.row ?? -1, x: pose.x, y: pose.y, z: pose.z, yaw: Math.atan2(f[0], -f[2]), pitch: Math.asin(Math.max(-1, Math.min(1, f[1]))), q: null };
     }
     const m = s.team.interpolate && last ? MotionModel.of(d, s.team.session) : null;
+    // In a vehicle: with it at the playhead, as far from its place as they were drawn last.
+    const ride = this.figureReplay.aboard.get(person);
+    const on = m && ride && ride.carrier !== person ? this.liveTracks.find((x) => x.person === ride.carrier) : undefined;
+    if (m && last && ride && on && m.at(ride.carrier, this.playhead, s.team.session, this.followSample, matchOfRow(d, on.row))) {
+      const v = this.followSample;
+      return { ...last, x: v.x + ride.by[0], y: v.y + ride.by[1], z: v.z + ride.by[2] };
+    }
     if (!m || !last || !m.at(person, this.playhead, s.team.session, this.followSample, matchOfRow(d, last.row))) return last;
     const p = this.followSample;
     return { ...last, x: p.x, y: p.y, z: p.z };

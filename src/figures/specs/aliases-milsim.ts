@@ -339,6 +339,12 @@ const ALIASES: Record<string, string> = {
   'm1025a2 (m2/snorkel)': 'm1043-hmmwv-mg',
   'm1043a2 (mk19/snorkel)': 'm1043-hmmwv-mg',
   'm1167 m220a2 tow 2': 'm1045-hmmwv-tow',
+  'm1165': 'm1043-hmmwv-mg',
+  'm1114': 'm1025-humvee',
+  'm998': 'm1025-humvee',
+  // The British name of the Iveco LMV, no tank: the armoured 4x4 nearest in size and shape.
+  'panther clv': 'gaz-tigr',
+  'iveco lmv': 'gaz-tigr',
   'zsu-23-4v': 'zsu-23-4-shilka',
   'pbr mkii': 'pbr',
   'f-4c phantom ii': 'f-4b',

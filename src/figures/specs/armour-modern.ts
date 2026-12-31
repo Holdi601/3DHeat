@@ -3031,6 +3031,27 @@ G['technical-mortar'] = { cls: 'technical', ...PICKUP, bed: 'none', addOns: [
   ...[-0.3, 0.3].map((s) => rod([BED_M[0] + 0.42, s, BED_M[2]], [BED_M[0] + 0.15, 0, BED_M[2] + 0.72], 0.03, DARK)),
 ] };
 
+// Open bodies of the same vehicles, for a name that says so ("MTVR Open", "Land Rover 110 (Open)": `match.ts` OPEN_BODY):
+// the platform and its board sides without the canvas over them, so that the people on it can be seen.
+const openBed = (from: string, x0: number, x1: number, w: number, floor: number, more: AddOn[] = []): void => {
+  G[`${from}-open`] = { ...G[from], bed: 'none', addOns: [...more, ...cargo(x0, x1, w, floor, 0.55)] };
+};
+openBed('mtvr', -3.975, 0.4, 2.45, 1.45);
+openBed('m939', -3.95, 0.4, 2.45, 1.45);
+openBed('m35a2', -3.3, 0.35, 2.4, 1.35);
+openBed('m1083-fmtv', -3.5, 1.05, 2.44, 1.45);
+openBed('man-hx', -4.2, 1.75, 2.5, 1.55);
+openBed('kamaz-43101', -3.95, 1.35, 2.45, 1.5, [spare(1.55, 1.55, 0.55)]);
+openBed('gaz-66', -2.83, 0.98, 2.3, 1.3);
+G['zil-131-open'] = { cls: 'truck', ...ZIL_131, bed: 'none', addOns: cargo(-3.52, 0.22, 2.45, 1.4, 0.5) };
+// The jeeps with the top off: a flat floor between low sides behind the bonnet, the windscreen's frame standing at its end.
+const openJeep = (L: number, W: number, axleAt: number[], r: number, dash: number): GroundSpec => ({
+  ...car(L, W, [[-L / 2, 0.8], [dash, 0.8], [dash + 0.08, 1.2], [L / 2 - 0.2, 1.12], [L / 2, 0.98]], axleAt, r, 0.55),
+  addOns: [...cargo(-L / 2, dash, W - 0.04, 0.82, 0.38), hb(dash + 0.1, 0, 1.68, 0.05, W - 0.2, 0.06, DARK), ...[-1, 1].map((s) => rod([dash + 0.14, s * (W / 2 - 0.12), 1.1], [dash + 0.1, s * (W / 2 - 0.12), 1.7], 0.05, DARK))],
+});
+G['land-rover-109-open'] = { cls: 'jeep', ...openJeep(4.45, 1.69, [0.55, -0.68], 0.4, 0.5) };
+G['uaz-469-open'] = { cls: 'jeep', ...openJeep(4.03, 1.79, [0.6, -0.6], 0.4, 0.45) };
+
 export const ARMOUR_MODERN: SpecSet = { ground: G, aliases: ALIASES };
 
 // ---------------------------------------------------------------- round 54: ejection seats, the TOW and AGS-30 tripods, a scout car, a Wrangler, a kart

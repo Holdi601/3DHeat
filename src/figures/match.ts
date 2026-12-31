@@ -98,8 +98,46 @@ export function heroColumnName(value: string): string {
 /** Whether a column holds hero names (`heroColumnName`). */
 export const HERO_COLUMN = /^hero$/i;
 
-/** The catalogue figure a name stands for: exact, by alias, or by the longest known prefix of it. */
+/** Vehicles that also stand here without their cover, by their usual figure: for a name that says it is open. */
+const OPEN_BODY: Record<string, string> = {
+  mtvr: 'mtvr-open',
+  m939: 'm939-open',
+  m35a2: 'm35a2-open',
+  truck: 'm35a2-open',
+  'm1083-fmtv': 'm1083-fmtv-open',
+  'man-hx': 'man-hx-open',
+  'kamaz-43101': 'kamaz-43101-open',
+  'gaz-66': 'gaz-66-open',
+  'zil-131-kung': 'zil-131-open',
+  'zil-131-covered': 'zil-131-open',
+  'ural-4320': 'ural-4320-flatbed',
+  'land-rover-109': 'land-rover-109-open',
+  'uaz-469': 'uaz-469-open',
+};
+/** What a pickup's name says stands on its bed ("Datsun 620 Pickup (PKM)"). */
+const ON_THE_BED: [RegExp, string][] = [
+  [/zu-?23/i, 'technical-zu-23'],
+  [/mortar/i, 'technical-mortar'],
+  [/rocket|ub-?32|artillery/i, 'technical-rocket'],
+  [/\b(dshkm?|dhskm|pkm|nsv|kord|m2|m134|m240|hmg|gmg|mg|mk-?19|spg-?9|ags(-?30)?|9k38|metis|kornet|tow)\b/i, 'technical-hmg'],
+];
+
+/** The figure `f` of a name as the rest of the name says it is: its cover off, or a weapon on its bed. */
+function asNamed(label: string, f: string): string {
+  let better: string | undefined;
+  if (f === 'pickup') better = ON_THE_BED.find(([re]) => re.test(label))?.[1];
+  else if (OPEN_BODY[f] && /\bopen\b/i.test(label)) better = OPEN_BODY[f];
+  return better && CATALOG[better] ? better : f;
+}
+
+/** The catalogue figure a name stands for: exact, by alias, or by the longest known prefix of it, with an open body or a weapon where the name says so. */
 export function figureForName(label: string): string | null {
+  const f = label ? plainFigureForName(label) : null;
+  return f && asNamed(label, f);
+}
+
+/** The catalogue figure a name stands for: exact, by alias, or by the longest known prefix of it. */
+function plainFigureForName(label: string): string | null {
   if (!index) build();
   if (!label) return null;
   if (CATALOG[label]) return label;
@@ -129,7 +167,7 @@ export function figureForName(label: string): string | null {
   if (rest) return rest;
   // "Mil Mi-8 (Rockets)", "Land Rover HardTop FFR (Green)": a variant or colour in brackets names no other figure.
   const bare = label.replace(/\s*[([][^)\]]*[)\]]\s*/g, ' ').trim();
-  return bare && bare !== label ? figureForName(bare) : null;
+  return bare && bare !== label ? plainFigureForName(bare) : null;
 }
 
 /** A World of Tanks vehicle id: nation, a colon, the vehicle's code and name ("ussr:R04_T-34", "uk:GB01_Medium_Mark_I"). */

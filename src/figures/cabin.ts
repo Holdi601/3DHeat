@@ -104,8 +104,12 @@ export function topAt(m: Tops, x: number, z: number, r = 0): number {
   return h;
 }
 
-/** Classes whose crew sits under armour whatever the shape says. */
-const ARMOURED = /tank|mbt|ifv|apc|spaa|artillery|mlrs|\bsam\b|submarine|mrap|bomber|fighter/i;
+/** Classes whose crew sits under armour or a roof whatever the shape says. */
+const ARMOURED = /tank|mbt|ifv|apc|spaa|artillery|mlrs|\bsam\b|submarine|mrap|bomber|fighter|\bbus\b|\bradar\b/i;
+/** A gun, a mortar or a launcher on the ground: its crew is behind it, not on it. This far (metres), and from one to the next. */
+const CREWED = /emplacement|mortar|\btowed|manpads/i;
+const BEHIND = 0.4;
+const BESIDE = 0.8;
 /** Narrower than this (metres) somebody sits astride it, on what lies this high (metres): higher is a rider the figure has already, lower no seat. */
 const NARROW = 1.45;
 const SADDLE = [0.35, 1.15] as const;
@@ -113,9 +117,10 @@ const SADDLE = [0.35, 1.15] as const;
 const DECKED = 15;
 /** What they sit on lies under this share of the vehicle's height, or it is its roof. */
 const ROOF = 0.62;
-/** How much higher both sides are (metres), and how far out they are looked for. */
+/** How much higher both sides are (metres), and how far out they are looked for: across a wide vehicle over most of its width, a seat at one side of a truck's bed is far from the other. */
 const SIDE = 0.12;
 const REACH = 1.3;
+const ACROSS = 0.85;
 /** From the hips' joint down to what somebody sits on. */
 const SEATED = 0.1;
 /** How far out of a hatch somebody comes who the recording says looks out: the hips' joint this far under the rim. */
@@ -124,8 +129,9 @@ const HATCH = 0.42;
 /** Whether there is a seat at a place: low enough to be no roof, and enclosed: both sides higher, or before and behind it. */
 function openAt(m: Tops, t: Shape, s: number, ahead: number, right: number): boolean {
   if (!(s <= t.min[1] + ROOF * (t.max[1] - t.min[1]))) return false;
+  const wide = Math.max(REACH, ACROSS * (t.max[2] - t.min[2]));
   const higher = (dx: number, dz: number) => {
-    for (let d = 0.2; d <= REACH; d += m.cell) if (topAt(m, ahead + dx * d, right + dz * d) >= s + SIDE) return true;
+    for (let d = 0.2; d <= (dz ? wide : REACH); d += m.cell) if (topAt(m, ahead + dx * d, right + dz * d) >= s + SIDE) return true;
     return false;
   };
   return (higher(0, -1) && higher(0, 1)) || (higher(1, 0) && higher(-1, 0));
@@ -139,6 +145,7 @@ const closed = (t: Shape, cls: string) => ARMOURED.test(cls) || t.max[0] - t.min
  * them; null: they are inside, not to be seen. `out`: the recording says they look out of the hatch.
  */
 export function seatHeight(t: Shape, cls: string, ahead: number, right: number, hip: number, out: boolean): number | null {
+  if (CREWED.test(cls)) return t.min[1];
   const m = topsOf(t);
   if (!m) return null;
   const s = topAt(m, ahead, right, 0.12);
@@ -156,6 +163,8 @@ export function seatHeight(t: Shape, cls: string, ahead: number, right: number, 
 export interface Seats {
   cab: number;
   open: readonly (readonly [number, number])[];
+  /** Behind it, whatever place the recording has for them: a gun on the ground. */
+  behind?: true;
 }
 
 /** Metres from one seat to the next, along and across the vehicle; how much higher than its lowest open seat a roof is that has a cab under it, and its least size. */
@@ -173,6 +182,10 @@ const LOW = 0.58;
 /** Behind a cab a bed goes on: another row this near (metres), as high to this. A gap between the cab and a box is none. */
 const NEXT = 1.1;
 const EVEN = 0.15;
+/** A bed too short for a second row (a pickup's) is one by its even floor: at least this long (metres). A gap is shorter. */
+const SHORT_BED = 1.1;
+/** The second one aboard is at the gun on the bed, not beside the driver. */
+const GUNNED = /technical/i;
 const NO_SEATS: Seats = { cab: 0, open: [] };
 const seats = new WeakMap<Tops, Seats>();
 
@@ -182,11 +195,15 @@ export function seatsOf(t: Shape, cls: string): Seats {
   const m = topsOf(t);
   if (!m) return NO_SEATS;
   let l = seats.get(m);
-  if (!l) seats.set(m, (l = findSeats(t, m)));
+  if (!l && CREWED.test(cls)) {
+    const [x, z] = [t.min[0] - BEHIND, (t.max[2] + t.min[2]) / 2];
+    seats.set(m, (l = { cab: 0, open: [[x, z], [x, z + BESIDE], [x, z - BESIDE]], behind: true }));
+  }
+  if (!l) seats.set(m, (l = findSeats(t, m, GUNNED.test(cls))));
   return l;
 }
 
-function findSeats(t: Shape, m: Tops): Seats {
+function findSeats(t: Shape, m: Tops, gunned: boolean): Seats {
   const mid = (t.max[0] + t.min[0]) / 2;
   if (t.max[2] - t.min[2] < NARROW) return { cab: 0, open: [[mid - 0.1, (t.max[2] + t.min[2]) / 2], [mid - 0.6, (t.max[2] + t.min[2]) / 2]] };
   const side = (t.max[2] + t.min[2]) / 2;
@@ -221,8 +238,14 @@ function findSeats(t: Shape, m: Tops): Seats {
       if (wide >= CAB_WIDE) roof += m.cell;
     }
   }
-  const cab = roof >= CAB_LONG ? 2 : 0;
-  const bed = cab ? rows.filter((a) => rows.some((b) => b !== a && Math.abs(a.x - b.x) <= NEXT && Math.abs(a.y - b.y) <= EVEN)) : rows;
+  const cab = roof >= CAB_LONG ? (gunned ? 1 : 2) : 0;
+  // How far the floor goes on evenly, to the front and to the back of a row.
+  const floor = (r: { x: number; y: number; z: number[] }) => {
+    let long = m.cell;
+    for (const way of [-1, 1]) for (let x = r.x + way * m.cell; Math.abs(topAt(m, x, r.z[0]) - r.y) <= EVEN; x += way * m.cell) long += m.cell;
+    return long;
+  };
+  const bed = cab ? rows.filter((a) => rows.some((b) => b !== a && Math.abs(a.x - b.x) <= NEXT && Math.abs(a.y - b.y) <= EVEN) || floor(a) >= SHORT_BED) : rows;
   const at = (from: number, to: number) => bed.flatMap((r) => r.z.slice(from, to).map((z) => [r.x, z] as const));
   // One place alone is no bed, no boat and no jeep: something flat on what is closed.
   return bed.length > 1 || (bed[0]?.z.length ?? 0) > 1 ? { cab, open: [...at(0, 2), ...at(2, 9)] } : NO_SEATS;

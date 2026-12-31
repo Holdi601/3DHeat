@@ -992,6 +992,14 @@ export class FigureReplay {
   readonly inside = new Map<number, number[]>();
   /** The same the other way: in whose box each of them is. */
   readonly insideOf = new Map<number, number>();
+  /** Everybody drawn in a vehicle or inside it: in whose box, and how far from its place they are (world units; an inside one has none of their own). Their label and a following camera are there, not at their own row. */
+  readonly aboard = new Map<number, { carrier: number; by: Vec3 }>();
+  /** A frame without figures: nobody sits in one. */
+  noFigures(): void {
+    this.inside.clear();
+    this.insideOf.clear();
+    this.aboard.clear();
+  }
   private frameRiders: Riders | null = null;
   /** The box each person has this frame, where anybody rides. */
   private readonly boxOf = new Map<number, number>();
@@ -1005,7 +1013,7 @@ export class FigureReplay {
    * that of the one who drives it where only they have its places (Squad). Null: on foot, or the vehicle is not on show;
    * 'inside': it is closed there (`cabin.ts`) or its figure is still to come, they are not to be seen.
    */
-  private seatNow(d: Dataset, row: number, person: Template, cubes: Float32Array, rows: Int32Array, o: FigureReplayOptions): { at: Vec3; yaw: number; seat: SeatCode } | 'inside' | null {
+  private seatNow(d: Dataset, row: number, person: Template | null, cubes: Float32Array, rows: Int32Array, o: FigureReplayOptions): { at: Vec3; yaw: number; seat: SeatCode } | 'inside' | null {
     const riders = this.frameRiders;
     if (!riders || row < 0 || !d.personId || o.time === undefined) return null;
     const p = d.personId[row];
@@ -1022,9 +1030,10 @@ export class FigureReplay {
       if (l) l.push(p);
       else this.inside.set(carrier, [p]);
       this.insideOf.set(p, carrier);
+      this.aboard.set(p, { carrier, by: [0, 0, 0] });
       return 'inside' as const;
     };
-    if (!t || !person.rig) return hide();
+    if (!t || (person && !person.rig)) return hide();
     const c = box * CUBE_STRIDE;
     // A vehicle drawn larger than it is to be seen at all: nobody on it could be made out.
     if (o.minPixels && o.pixelSize && o.minPixels * o.pixelSize(cubes[c], cubes[c + 1], cubes[c + 2]) > longest(t) * o.scale) return hide();
@@ -1044,7 +1053,9 @@ export class FigureReplay {
     const up = seatHeight(t, cls, ahead, right, sitHeight(seat, USUAL_LEG_M), out);
     if (up === null) return hide();
     const k = o.scale;
-    return { at: [at[0] + (ahead * fr.f[0] + right * fr.r[0]) * k, at[1] + up * k, at[2] + (ahead * fr.f[2] + right * fr.r[2]) * k], yaw, seat };
+    const by: Vec3 = [(ahead * fr.f[0] + right * fr.r[0]) * k, up * k, (ahead * fr.f[2] + right * fr.r[2]) * k];
+    this.aboard.set(p, { carrier, by });
+    return { at: [at[0] + by[0], at[1] + by[1], at[2] + by[2]], yaw, seat };
   }
 
   /** Whether the person of the last `personWords` has just thrown what their row still names. */
@@ -1541,8 +1552,7 @@ export class FigureReplay {
     this.frameStill = !peopleMove();
     this.frameRiders = o.time !== undefined && d.personId ? ridersSoon(d) : null;
     this.boxOf.clear();
-    this.inside.clear();
-    this.insideOf.clear();
+    this.noFigures();
     if (this.frameRiders?.byRider.size) for (let i = 0; i < count; i++) if (rows[i] >= 0) this.boxOf.set(d.personId![rows[i]], i);
     this.said = !this.tactical && d.time && d.personId && this.names.length ? saidRowsSoon(d, this.names) : null;
     for (let i = 0; i < count; i++) {
@@ -1599,6 +1609,13 @@ export class FigureReplay {
       const deadBit = dead ? WORD_DEAD : 0;
       const t = kind ? this.templateSoon(kind) : null;
       this.kindsDrawn[i] = t ? kind! : '';
+      // Sitting in a vehicle on show: inside it, facing as it does. Asked before their own figure is here: nobody stands
+      // in the vehicle as a box or a symbol until then.
+      const seat = kind && CATALOG[kind]?.domain === 'person' ? this.seatNow(d, row, t, cubes, rows, o) : null;
+      if (seat === 'inside' || (seat && !t)) {
+        this.kindsDrawn[i] = '';
+        continue;
+      }
       if (!t && far === 2 && o.pixelSize && dom !== Domain.Marker) {
         const yaw = cubes[c + 6];
         this.glyph(cubes[c], cubes[c + 1], cubes[c + 2], glyphPx(dom, o.symbolPx ?? 28, far), [Math.sin(yaw), 0, -Math.cos(yaw)], 1, [0, 1, 0], shown, (word | deadBit) >>> 0);
@@ -1610,12 +1627,6 @@ export class FigureReplay {
         continue;
       }
       let yaw = cubes[c + 6];
-      // Sitting in a vehicle on show: inside it, facing as it does.
-      const seat = CATALOG[kind!]?.domain === 'person' ? this.seatNow(d, row, t, cubes, rows, o) : null;
-      if (seat === 'inside') {
-        this.kindsDrawn[i] = '';
-        continue;
-      }
       this.sits = seat ? seat.seat : -1;
       this.sitsFree = !!seat && !t.rig!.armed;
       if (seat) yaw = seat.yaw;
