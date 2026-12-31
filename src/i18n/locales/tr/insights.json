@@ -16,12 +16,8 @@
   "insights.volume": "Burada hacim",
   "insights.volumeTitle": "Bu yerin çevresine tam istatistikleri ve karşılaştırmaları için bir hacim çiz",
   "insights.effect": "Etki {value} (sayılan {raw}, %95 aralık {lo} ile {hi})",
-  "insights.test": "p {p}, q {q}, {tests} testte",
   "insights.samples": "{n} örnek",
   "insights.skipped": "Çalıştırılmadı: {list}",
-  "insights.conf.high": "Güçlü kanıt",
-  "insights.conf.medium": "İyi kanıt",
-  "insights.conf.low": "Bir miktar kanıt",
   "insights.det.power": "Güç konumları",
   "insights.det.zones": "Sıcak ve soğuk bölgeler",
   "insights.det.cover": "Açık alan ve siper",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

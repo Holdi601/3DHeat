@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Η ιστορία του αγώνα",
-  "insights.counted": "Μετρημένο",
   "analysis.ins.story.evidence": "Μετρημένο από το replay, και κάθε αριθμός ελέγχθηκε ξανά με τις γραμμές του.",
   "analysis.ins.story.result.what": "Νίκησε η {team}: έχασε {losses} {losses, plural, one {όχημα} other {οχήματα}}, η {other} έχασε {otherLosses}.",
   "analysis.ins.story.result.why": "Όποιος χάνει λιγότερα οχήματα κρατάει περισσότερους παίκτες στη μάχη για τις ζώνες.",

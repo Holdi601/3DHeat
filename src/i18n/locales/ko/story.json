@@ -1,6 +1,5 @@
 {
   "insights.det.story": "경기 이야기",
-  "insights.counted": "센 결과",
   "analysis.ins.story.evidence": "리플레이에서 세었고, 모든 숫자를 원래 데이터와 한 번 더 맞춰 봤습니다.",
   "analysis.ins.story.result.what": "{team} 승리: 잃은 차량은 {losses}{losses, plural, other {대}}, {other}은(는) {otherLosses}대를 잃었습니다.",
   "analysis.ins.story.result.why": "차량을 적게 잃을수록 거점 싸움에 남는 플레이어가 많아집니다.",

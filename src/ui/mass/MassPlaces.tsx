@@ -16,6 +16,7 @@ import type { PlaceFinding, PlaceShape } from '../../mass/scan';
 import type { MassDrill, MassFilter } from '../../mass/store';
 import { Check, Segmented } from '../controls';
 import { useEngine } from '../EngineContext';
+import { ExpertSwitch, SureCell, useExpert } from '../insights/Sure';
 import { SortControl, SortTh } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 
@@ -24,7 +25,6 @@ const PAGE = 40;
 let outlinedFor: unknown = null;
 const fmt = (v: number | null | undefined, d = 2) => (v === null || v === undefined || !Number.isFinite(v) ? '—' : num(v, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : d));
 const pct = (v: number) => `${num(v * 100, 0)}%`;
-const qText = (q: number) => (q < 0.001 ? '<0.001' : fmt(q, 3));
 
 /** A sentence's values as shown: a class by its name in the language. */
 export function sayMass(key: string, params: Record<string, number | string>): string {
@@ -57,6 +57,7 @@ function badge(f: PlaceFinding) {
 }
 
 export function PlacesTab() {
+  const experts = useExpert((s) => s.open);
   useLang();
   const engine = useEngine();
   const report = useMass((s) => s.report);
@@ -84,7 +85,7 @@ export function PlacesTab() {
       { id: 'observed', label: t('mass.places.col.obsExp'), key: (f) => f.observed, kind: 'number' },
       { id: 'held', label: t('mass.places.col.held'), key: (f) => (f.stability.seen ? f.stability.held / f.stability.seen : null), kind: 'number' },
       { id: 'folds', label: t('mass.places.col.folds'), key: (f) => (f.stability.folds ? f.stability.foldsAgree / f.stability.folds : null), kind: 'number' },
-      { id: 'q', label: t('mass.col.q'), key: (f) => f.q, kind: 'number', dir: 'asc' },
+      { id: 'q', label: t('mass.col.sure'), key: (f) => f.q, kind: 'number', dir: 'asc' },
       { id: 'obv', label: t('mass.places.col.obv'), key: (f) => f.obviousness, kind: 'number' },
     ],
     'importance',
@@ -111,7 +112,7 @@ export function PlacesTab() {
   const run = report?.places;
   return (
     <div>
-      <RunBar label={t('mass.places.find')} hint={t('mass.places.hint')} />
+      <RunBar label={t('mass.places.find')} hint={t('mass.places.intro')} />
       {error && (
         <div className="hint" style={{ color: 'var(--warm)' }}>
           {error}
@@ -162,7 +163,8 @@ export function PlacesTab() {
             )}
           </div>
           <div className="hint">
-            {t('mass.places.summary', {
+            {t('mass.places.found', { found: run.findings.length, maps: run.maps.length, hidden: run.findings.filter((f) => f.hidden).length })} <ExpertSwitch />
+            {experts && t('mass.places.summary', {
               found: run.findings.length,
               hidden: run.findings.filter((f) => f.hidden).length,
               maps: run.maps.length,
@@ -172,7 +174,7 @@ export function PlacesTab() {
             })}
           </div>
           {!list.length ? (
-            <div className="hint">{t('mass.places.none')}</div>
+            <div className="hint">{t('mass.places.noneFound')}</div>
           ) : (
             <>
             {list.length > 1 && <SortControl sort={sort} />}
@@ -186,7 +188,7 @@ export function PlacesTab() {
                   <SortTh sort={sort} id="observed">{t('mass.places.col.obsExp')}</SortTh>
                   <SortTh sort={sort} id="held" title={t('mass.places.col.heldTitle')}>{t('mass.places.col.held')}</SortTh>
                   <SortTh sort={sort} id="folds" title={t('mass.places.col.foldsTitle')}>{t('mass.places.col.folds')}</SortTh>
-                  <SortTh sort={sort} id="q" title={t('mass.col.qTitle')}>{t('mass.col.q')}</SortTh>
+                  <SortTh sort={sort} id="q" title={t('mass.col.sureTitle')}>{t('mass.col.sure')}</SortTh>
                   <SortTh sort={sort} id="obv" title={t('mass.places.col.obvTitle')}>{t('mass.places.col.obv')}</SortTh>
                   <th />
                 </tr>
@@ -214,7 +216,9 @@ export function PlacesTab() {
                       <td>
                         {f.stability.foldsAgree}/{f.stability.folds}
                       </td>
-                      <td>{qText(f.q)}</td>
+                      <td>
+                        <SureCell q={f.q} />
+                      </td>
                       <td>{pct(f.obviousness)}</td>
                       <td>
                         <button
@@ -333,7 +337,7 @@ function NicheRows({ rows, onRefine, onLoad }: { rows: NicheFinding[]; onRefine:
       { id: 'n', label: t('mass.niches.col.n'), key: (f) => f.n, kind: 'number' },
       { id: 'matches', label: t('mass.col.matches'), key: (f) => f.matches, kind: 'number' },
       { id: 'folds', label: t('mass.places.col.folds'), key: (f) => (f.folds ? f.foldsAgree / f.folds : null), kind: 'number' },
-      { id: 'q', label: t('mass.col.q'), key: (f) => f.q, kind: 'number', dir: 'asc' },
+      { id: 'q', label: t('mass.col.sure'), key: (f) => f.q, kind: 'number', dir: 'asc' },
     ],
     'importance',
   );
@@ -352,7 +356,7 @@ function NicheRows({ rows, onRefine, onLoad }: { rows: NicheFinding[]; onRefine:
             <SortTh sort={sort} id="n">{t('mass.niches.col.n')}</SortTh>
             <SortTh sort={sort} id="matches">{t('mass.col.matches')}</SortTh>
             <SortTh sort={sort} id="folds" title={t('mass.places.col.foldsTitle')}>{t('mass.places.col.folds')}</SortTh>
-            <SortTh sort={sort} id="q" title={t('mass.col.qTitle')}>{t('mass.col.q')}</SortTh>
+            <SortTh sort={sort} id="q" title={t('mass.col.sureTitle')}>{t('mass.col.sure')}</SortTh>
             <th />
           </tr>
         </thead>
@@ -376,7 +380,9 @@ function NicheRows({ rows, onRefine, onLoad }: { rows: NicheFinding[]; onRefine:
               <td>
                 {f.foldsAgree}/{f.folds}
               </td>
-              <td>{qText(f.q)}</td>
+              <td>
+                        <SureCell q={f.q} />
+                      </td>
               <td>
                 <button
                   className="small"
@@ -399,6 +405,7 @@ function NicheRows({ rows, onRefine, onLoad }: { rows: NicheFinding[]; onRefine:
 }
 
 export function NichesTab() {
+  const experts = useExpert((s) => s.open);
   useLang();
   const engine = useEngine();
   const report = useMass((s) => s.report);
@@ -444,7 +451,7 @@ export function NichesTab() {
   const refine = (f: NicheFinding) => setPath({ table: f.table, target: f.target, base: f.conds });
   return (
     <div>
-      <RunBar label={t('mass.niches.find')} hint={t('mass.niches.hint')} />
+      <RunBar label={t('mass.niches.find')} hint={t('mass.niches.intro')} />
       <div className="row brk-controls" style={{ flexWrap: 'wrap', marginBottom: 6 }}>
         <label className="brk-field">
           {t('mass.niches.table')}
@@ -501,7 +508,8 @@ export function NichesTab() {
       ) : !report?.niches ? null : (
         <>
           <div className="hint">
-            {t('mass.niches.summary', {
+            {t('mass.niches.found', { found: report.niches.findings.length })} <ExpertSwitch />
+            {experts && t('mass.niches.summary', {
               found: report.niches.findings.length,
               tests: report.niches.tests,
               fdr: report.fdr,

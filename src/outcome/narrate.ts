@@ -110,5 +110,5 @@ export function leadText(f: OutcomeFinding, rounds: boolean): string {
 }
 
 export function detailText(f: OutcomeFinding): string {
-  return t('outcome.detail', { adj: pts(f.adjDiff), diff: pts(f.diff), lo: pts(f.lo), hi: pts(f.hi), q: f.q < 0.001 ? '<0.001' : num(f.q, 3) });
+  return t('outcome.detail', { adj: pts(f.adjDiff), diff: pts(f.diff), lo: pts(f.lo), hi: pts(f.hi) });
 }

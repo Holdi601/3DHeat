@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Historia e ndeshjes",
-  "insights.counted": "E numëruar",
   "analysis.ins.story.evidence": "Numëruar nga riprodhimi, dhe çdo numër u kontrollua përsëri me rreshtat e vet.",
   "analysis.ins.story.result.what": "Fitoi {team}: humbi {losses} {losses, plural, one {mjet} other {mjete}}, {other} humbi {otherLosses}.",
   "analysis.ins.story.result.why": "Kur humbet më pak mjete, mban më shumë lojtarë në luftën për zonat.",

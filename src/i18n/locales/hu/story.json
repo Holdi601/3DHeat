@@ -1,6 +1,5 @@
 {
   "insights.det.story": "A meccs története",
-  "insights.counted": "Megszámolva",
   "analysis.ins.story.evidence": "A visszajátszásból számolva, és minden szám újra ellenőrizve a saját sorai alapján.",
   "analysis.ins.story.result.what": "Győztes: {team}. {losses} {losses, plural, one {járművet} other {járművet}} vesztett, {other} pedig {otherLosses} járművet.",
   "analysis.ins.story.result.why": "Aki kevesebb járművet veszít, annak több játékosa marad harcban a zónákért.",

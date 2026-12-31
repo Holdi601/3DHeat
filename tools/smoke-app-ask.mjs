@@ -3,19 +3,19 @@
  * match file opened as a user does, Ask set up with a made-up model server on this PC, the first question held until
  * the user has seen what goes out, the steps, the answer, a number clicked, everything taken back.
  *
- *   node tools/smoke-app-ask.mjs --exe <dir>/3dheat-app.exe [--dist DIR] [--out DIR] [--real]
+ *   node tools/smoke-app-ask.mjs --exe <dir>/3dheat-app.exe [--out DIR] [--real]
  *
- * --dist: the page from this built folder instead of the one inside the exe (a page newer than the app).
+ * A built page in `web/` beside the exe is used instead of the one inside it (a page newer than the app).
  * --real: afterwards three questions to the model server set up for this computer (`local_llm_url`,
  * `local_llm_model`, `local_llm_auth_token`); its address and token are never printed. No key is ever stored: the
  * made-up server needs none, and the computer's own is read by the app from the environment.
  *
  * The window is hidden. Windows; hold the GPU lock (agent rules).
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
-import { loadFiles, nativeHandle, processMemory, sleep, startApp } from './app-page.mjs';
+import { loadFiles, processMemory, sleep, startApp } from './app-page.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -23,7 +23,6 @@ const arg = (name, def) => {
 };
 const EXE = path.resolve(arg('exe', path.join(process.env.CARGO_TARGET_DIR ?? 'native/target', 'release', '3dheat-app.exe')));
 const OUT = path.resolve(arg('out', path.join(process.env.TEMP ?? '.', 'heat3d-app-ask')));
-const DIST = arg('dist', null);
 const REAL = process.argv.includes('--real');
 const MOST_MB = 8000;
 if (!existsSync(EXE)) throw new Error(`no app at ${EXE}`);
@@ -91,16 +90,6 @@ async function step(name, fn) {
 const expect = (cond, what) => {
   if (!cond) throw new Error(what);
 };
-const TYPES = {
-  '.js': 'text/javascript',
-  '.html': 'text/html',
-  '.css': 'text/css',
-  '.json': 'application/json',
-  '.wasm': 'application/wasm',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.webmanifest': 'application/json',
-};
 
 const errors = [];
 const app = await startApp({
@@ -122,26 +111,10 @@ const watch = setInterval(async () => {
 try {
   page = app.page;
   page.setDefaultTimeout(30_000);
-  if (DIST) {
-    const at = new URL(page.url()).origin;
-    await page.route(`${at}/**`, async (route) => {
-      const p = decodeURIComponent(new URL(route.request().url()).pathname);
-      const file = path.join(DIST, p === '/' ? 'index.html' : p);
-      if (!existsSync(file)) return route.fallback();
-      await route.fulfill({ status: 200, contentType: TYPES[path.extname(file)] ?? 'application/octet-stream', body: readFileSync(file) });
-    });
-    await page.reload();
-    await page.waitForFunction(() => !!globalThis.__3dheat_engine && !!globalThis.__heat3dNative, null, { timeout: 120_000 });
-    await page.evaluate(nativeHandle);
-    await page.evaluate(() => document.body.append(Object.assign(document.createElement('input'), { type: 'file', multiple: true, id: 'probe-files', hidden: true })));
-    const entry = /assets\/index-[\w-]+\.js/.exec(readFileSync(path.join(DIST, 'index.html'), 'utf8'))?.[0];
-    expect(entry && (await page.evaluate((e) => [...document.scripts].some((s) => s.src.includes(e)), entry)), 'the page is not the one of --dist');
-    await sleep(3000);
-  }
   const win = page.locator('.ask-window, .ask-page');
   const button = (name) => win.getByRole('button', { name, exact: true });
   const filters = () => page.evaluate(() => JSON.stringify(globalThis.__3dheat.useStore.getState().filters));
-  const shot = (name) => page.screenshot({ path: path.join(OUT, `${name}.png`) });
+  const shot = (name) => page.screenshot({ path: path.join(OUT, `${name}.png`) }).catch(() => console.log(`     no picture of ${name}`));
   const idle = async (ms = 60_000) => {
     await sleep(400);
     await button('Stop').waitFor({ state: 'detached', timeout: ms });
@@ -151,13 +124,14 @@ try {
     await win.locator('textarea').fill(q);
     await win.locator('textarea').press('Enter');
   };
-  const choose = async (preset) => {
-    await win.locator('.ins-ai-dialog select').first().selectOption(preset);
-    if (preset !== 'custom') return;
+  /** The service of this test, set by hand. */
+  const other = async () => {
+    await win.locator('.ins-ai-more > summary').click();
+    await win.locator('.ins-ai-dialog select').first().selectOption('custom');
     await win.locator('.ins-ai-dialog input[type=url]').fill(`http://127.0.0.1:${service.address().port}/v1`);
     await win.locator('.ins-ai-dialog input[list]').fill('made-up');
+    await win.getByTestId('ai-use').click();
   };
-  const closeSetup = () => win.locator('.ins-ai-dialog').getByRole('button', { name: 'Close', exact: true }).last().click();
 
   await step('made-up matches opened from a file', async () => (await loadFiles(page, [sample()], 120_000)).card.slice(0, 80));
   await step('Ask from "Find anything", switched off, set up', async () => {
@@ -166,11 +140,8 @@ try {
     await sleep(300);
     await page.keyboard.press('Enter');
     await win.waitFor();
-    await win.getByText('It is switched off.').waitFor();
-    await button('Set up').click();
-    await win.getByText('Use an external AI').click();
-    await choose('custom');
-    await closeSetup();
+    await button('Connect an assistant').click();
+    await other();
     await win.locator('textarea').waitFor();
     expect(!got.length, 'something went out');
   });
@@ -180,7 +151,7 @@ try {
   await step('the first question is held and holds no name', async () => {
     await ask('What does Zorblax1 do with his weapon?');
     await button('Send').waitFor();
-    const text = await win.locator('.ask-waiting pre').innerText();
+    const text = await win.locator('.ask-waiting pre').textContent();
     expect(text.includes('Data summary') && !/Zorblax/.test(text), text.slice(0, 200));
     expect(!got.length, 'it was sent already');
   });
@@ -208,36 +179,41 @@ try {
   if (REAL) {
     await step("the computer's own model server is offered", async () => {
       await win.locator('.ask-foot button').first().click();
-      await choose('computer');
-      await closeSetup();
+      await win.getByTestId('ai-own').click();
+      await win.getByTestId('ai-connect').click();
+      await win.locator('.ins-ai-dialog').waitFor({ state: 'detached' });
     });
-    const red = async () => {
-      const p = await page.evaluate(() => globalThis.__3dheat_engine.cameraPose());
-      return JSON.stringify(p.target ?? p.position);
+    // Where the camera looks on the ground, against the place the file was made with (its rows' x and z).
+    const looksAt = async (x, z) => {
+      await sleep(1500);
+      const { position: p, forward: f } = await page.evaluate(() => globalThis.__3dheat_engine.cameraPose());
+      const k = f.y < 0 ? p.y / -f.y : 0;
+      const off = Math.hypot(p.x + f.x * k - x, p.z + f.z * k - z);
+      expect(off < 40, `the camera looks ${off.toFixed(0)} away from the place`);
     };
     if (!failed)
       for (const [q, right] of [
-        ['Which weapon has the most kills, and how many?', (t) => /crossbow/i.test(t) && t.includes(String(kills.crossbow))],
-        ['Show me where the Red team dies most.', (t) => t.length > 0],
-        ['Wo macht die Armbrust (crossbow) ihre meisten Kills?', (t) => t.length > 0],
+        ['Which weapon has the most kills, and how many?', (t) => expect(/crossbow/i.test(t) && t.includes(String(kills.crossbow)), t)],
+        ['Show me where the Red team dies most.', () => looksAt(304, 303)],
+        ['Wo macht die Armbrust (crossbow) ihre meisten Kills?', () => looksAt(144, 123)],
       ])
         await step(`the real model: ${q}`, async () => {
           const t0 = Date.now();
           await ask(q);
-          if (
-            await button('Send')
-              .isVisible({ timeout: 1500 })
-              .catch(() => false)
-          )
-            await button('Send').click();
+          // Another service: the first question to it is held too.
+          const held = button('Send').waitFor({ timeout: 2000 });
+          if (await held.then(() => true).catch(() => false)) await button('Send').click();
+          await sleep(500);
           const one = win.locator('.ask-one').last();
           await one.locator('.ask-step').first().waitFor({ timeout: 120_000 });
           const first = (Date.now() - t0) / 1000;
           await idle(400_000);
           const text = await one.locator('.ask-text').innerText();
           await shot(`real-${q.split(' ')[0].toLowerCase()}`);
-          expect(right(text), text);
-          return `first step ${first.toFixed(1)} s, answer ${((Date.now() - t0) / 1000).toFixed(0)} s; ${text.replace(/\s+/g, ' ')}; camera ${await red()}`;
+          console.log(`     ${text.replace(/\s+/g, ' ')}`);
+          expect(text, 'no answer');
+          await right(text);
+          return `first step ${first.toFixed(1)} s, answer ${((Date.now() - t0) / 1000).toFixed(0)} s`;
         });
   }
   await step('no page errors', async () => expect(!errors.length, errors.slice(0, 5).join(' | ')));

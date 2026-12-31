@@ -16,12 +16,8 @@
   "insights.volume": "Vëllim këtu",
   "insights.volumeTitle": "Vizato një vëllim rreth këtij vendi, për statistikat dhe krahasimet e plota të tij",
   "insights.effect": "Efekti {value} (numëruar {raw}, interval 95 % nga {lo} deri {hi})",
-  "insights.test": "p {p}, q {q} mbi {tests} teste",
   "insights.samples": "{n} mostra",
   "insights.skipped": "Nuk u ekzekutua: {list}",
-  "insights.conf.high": "Dëshmi e fortë",
-  "insights.conf.medium": "Dëshmi e mirë",
-  "insights.conf.low": "Disa dëshmi",
   "insights.det.power": "Pozicione force",
   "insights.det.zones": "Zona të nxehta dhe të ftohta",
   "insights.det.cover": "Terren i hapur dhe mbulesë",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

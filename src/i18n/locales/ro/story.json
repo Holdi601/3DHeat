@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Povestea meciului",
-  "insights.counted": "Numărat",
   "analysis.ins.story.evidence": "Numărat din reluare, și fiecare număr verificat încă o dată pe rândurile lui.",
   "analysis.ins.story.result.what": "A câștigat {team}: a pierdut {losses} {losses, plural, one {vehicul} few {vehicule} other {de vehicule}}, {other} a pierdut {otherLosses}.",
   "analysis.ins.story.result.why": "Cine pierde mai puține vehicule ține mai mulți jucători în lupta pentru zone.",

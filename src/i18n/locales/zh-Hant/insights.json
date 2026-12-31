@@ -16,12 +16,8 @@
   "insights.volume": "此處體積",
   "insights.volumeTitle": "圍繞此地點繪製體積,檢視其完整統計和比較",
   "insights.effect": "效應 {value}(統計值 {raw},95% 區間 {lo} 至 {hi})",
-  "insights.test": "p {p},q {q},共 {tests} 項檢定",
   "insights.samples": "{n} 個樣本",
   "insights.skipped": "未執行:{list}",
-  "insights.conf.high": "證據充分",
-  "insights.conf.medium": "證據良好",
-  "insights.conf.low": "有一定證據",
   "insights.det.power": "強勢位置",
   "insights.det.zones": "熱區與冷區",
   "insights.det.cover": "開闊地與掩體",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

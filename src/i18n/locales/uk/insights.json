@@ -16,12 +16,8 @@
   "insights.volume": "Об'єм тут",
   "insights.volumeTitle": "Намалювати об'єм навколо цього місця для повної статистики та порівнянь",
   "insights.effect": "Ефект {value} (за підрахунком {raw}, 95 % інтервал від {lo} до {hi})",
-  "insights.test": "p {p}, q {q} за {tests} тестами",
   "insights.samples": "{n} вибірок",
   "insights.skipped": "Не виконано: {list}",
-  "insights.conf.high": "Сильні докази",
-  "insights.conf.medium": "Добрі докази",
-  "insights.conf.low": "Деякі докази",
   "insights.det.power": "Сильні позиції",
   "insights.det.zones": "Гарячі та холодні зони",
   "insights.det.cover": "Відкрита місцевість і укриття",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

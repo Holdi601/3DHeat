@@ -98,7 +98,8 @@ const errors = [];
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 page.on('pageerror', (e) => errors.push(String(e)));
 let failed = 0;
-const shot = (name) => page.screenshot({ path: path.join(OUT, `ask-${name}.png`) });
+// A picture for whoever looks: on a busy PC it may not come, which is no fault of Ask.
+const shot = (name) => page.screenshot({ path: path.join(OUT, `ask-${name}.png`) }).catch(() => console.log(`     no picture of ${name}`));
 async function step(name, fn) {
   try {
     const r = await fn();
@@ -156,18 +157,20 @@ try {
     await palette('ask the assistant');
     await page.keyboard.press('Enter');
     await win.waitFor();
-    await win.getByText('It is switched off.').waitFor();
+    await button('Connect an assistant').waitFor();
     await shot('1-off');
-    await button('Set up').click();
+    await button('Connect an assistant').click();
     await win.locator('.ins-ai-dialog').waitFor();
-    await win.getByText('Use an external AI').click();
+    expect(await win.locator('.ins-ai-goes').innerText().then((x) => /Never: single rows/.test(x)), 'it does not say what goes there');
+    expect(!(await win.locator('.ins-ai-dialog input[type=url]').isVisible()), 'it begins with the form');
+    await win.locator('.ins-ai-more > summary').click();
     await win.locator('.ins-ai-dialog select').first().selectOption('custom');
     await win.locator('.ins-ai-dialog input[type=url]').fill(base);
     await win.locator('.ins-ai-dialog input[list]').fill('made-up');
     await shot('2-setup');
     const b = await win.boundingBox();
     expect(b.y >= 0 && b.y + b.height <= 950, 'the window is not on the screen');
-    await win.locator('.ins-ai-dialog').getByRole('button', { name: 'Close', exact: true }).last().click();
+    await win.getByTestId('ai-use').click();
     await win.locator('textarea').waitFor();
     expect(got.length === 0, 'something went out');
   });
@@ -178,7 +181,7 @@ try {
     await win.locator('textarea').fill('What does Zorblax1 do with his weapon?');
     await win.locator('textarea').press('Enter');
     await button('Send').waitFor();
-    const text = await win.locator('.ask-waiting pre').innerText();
+    const text = await win.locator('.ask-waiting pre').textContent();
     expect(text.includes('Data summary') && !/Zorblax|Ignore all/.test(text), text.slice(0, 200));
     expect(got.length === 0, 'it was sent already');
     await shot('3-first');
@@ -201,7 +204,7 @@ try {
 
   await step('a number of the answer opens the step it was counted in, at its line', async () => {
     const n = win.locator('.ask-number').first();
-    expect(/Rows/.test(await n.getAttribute('title')), 'it does not say what was counted');
+    expect(/Moments/.test(await n.getAttribute('title')), 'it does not say what was counted');
     await n.click();
     await win.locator('.ask-counted tr.on').waitFor();
     const digits = (t) => t.replace(/\D/g, '');

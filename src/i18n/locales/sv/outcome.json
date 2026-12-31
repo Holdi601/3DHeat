@@ -90,7 +90,7 @@
   "outcome.badge.strengthTitle": "Tar man hänsyn till hur ofta sidans spelare vinner annars, och vilket lag det är, försvinner mestadels skillnaden: starkare spelare (eller laget som vinner ändå) gör detta, det kanske inte är det som leder till vinst.",
   "outcome.badge.unstable": "instabil",
   "outcome.badge.unstableTitle": "Riktningen ändras mellan perioder: den totala skillnaden kan bero på några få dagar.",
-  "outcome.detail": "Justerat för spelarstyrka och poäng: {adj} poäng (skillnad {diff} poäng, 95% {lo} till {hi}); q {q}.",
+  "outcome.detail": "Justerat för spelarstyrka och poäng: {adj} poäng (skillnad {diff} poäng, 95% {lo} till {hi}).",
   "outcome.show": "Visa",
   "outcome.showTitle": "Rita in det i vyn och rikta kameran mot det",
   "outcome.compare": "Vann vs förlorade",

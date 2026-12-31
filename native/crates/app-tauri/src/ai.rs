@@ -52,6 +52,12 @@ fn near(u: &Url) -> bool {
     }
 }
 
+/// Encrypted, or near. The model server set up for this computer goes as it is written there: whoever
+/// set it up knows its network, which may be a private one over the internet with addresses of its own.
+fn may_go(u: &Url, own: Option<&Url>) -> bool {
+    u.scheme() != "http" || near(u) || own == Some(u)
+}
+
 // ------------------------------------------------------------------ the system's key store
 
 #[cfg(windows)]
@@ -271,7 +277,7 @@ fn whole(buf: &mut Vec<u8>) -> String {
 pub async fn ai_send(ask: AiAsk, on: Channel<AiPiece>) -> Result<(), String> {
     let base = service(&ask.address)?;
     let to = target(&base, ask.anthropic, &ask.what)?;
-    if base.scheme() == "http" && !near(&base) {
+    if !may_go(&base, local().map(|(u, _, _)| u).as_ref()) {
         return Err("plain".into());
     }
     if ask.body.as_ref().is_some_and(|b| b.len() > BODY_MOST) {
@@ -375,6 +381,17 @@ mod tests {
         for s in ["http://example.com", "http://8.8.8.8", "http://localhost.example.com", "http://[2001:db8::1]"] {
             assert!(!near(&service(s).unwrap()), "{s}");
         }
+    }
+
+    #[test]
+    fn the_computers_own_server_goes_as_it_is_set_up() {
+        let u = |s: &str| service(s).unwrap();
+        let own = u("http://100.64.0.1:8000/v1");
+        assert!(may_go(&own, Some(&own)));
+        assert!(!may_go(&own, None));
+        assert!(!may_go(&u("http://100.64.0.2:8000/v1"), Some(&own)));
+        assert!(!may_go(&u("http://100.64.0.1:9000/v1"), Some(&own)));
+        assert!(may_go(&u("https://api.example.com/v1"), None));
     }
 
     #[test]

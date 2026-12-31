@@ -117,7 +117,7 @@ const frames = {
     }),
 };
 const button = (name) => page.getByRole('button', { name, exact: true });
-const find = () => page.locator('.ins').getByRole('button', { name: /^(Find what stands out|Count again)$/ });
+const find = () => page.locator('.ins').getByTestId('ins-run').first();
 const dist = (a, b) => Math.hypot(...['x', 'y', 'z'].map((k) => a.position[k] - b.position[k]));
 
 try {

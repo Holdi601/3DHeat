@@ -16,12 +16,8 @@
   "insights.volume": "Volumen her",
   "insights.volumeTitle": "Tegn en volumen rundt om stedet, for dets fulde statistik og sammenligninger",
   "insights.effect": "Effekt {value} (talt {raw}, 95 %-interval {lo} til {hi})",
-  "insights.test": "p {p}, q {q} over {tests} tests",
   "insights.samples": "{n} stikprøver",
   "insights.skipped": "Ikke kørt: {list}",
-  "insights.conf.high": "Stærke beviser",
-  "insights.conf.medium": "Gode beviser",
-  "insights.conf.low": "Nogle beviser",
   "insights.det.power": "Magtpositioner",
   "insights.det.zones": "Varme og kolde zoner",
   "insights.det.cover": "Åbent terræn og dækning",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

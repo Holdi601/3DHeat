@@ -125,6 +125,9 @@ export async function forgetKey(): Promise<void> {
 
 void lookHere();
 
+/** An address, a model and, where the service wants one, a key: a question can go out. */
+export const aiReady = (s: AiSettings): boolean => !!s.baseUrl.trim() && !!s.model.trim() && (!!s.key || s.kept || !PRESETS.find((p) => p.id === s.preset)?.key);
+
 export function aiConfig(s: AiSettings = useAi.getState()): AiConfig {
   return { kind: s.kind, baseUrl: s.baseUrl, model: s.model, key: s.key };
 }

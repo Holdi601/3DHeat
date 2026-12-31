@@ -1,6 +1,5 @@
 {
   "insights.det.story": "試合のストーリー",
-  "insights.counted": "数えた結果",
   "analysis.ins.story.evidence": "リプレイから数え、どの数字も元のデータともう一度照らし合わせました。",
   "analysis.ins.story.result.what": "勝ったのは{team}：失った車両は{losses}{losses, plural, other {台}}、{other}は{otherLosses}台を失いました。",
   "analysis.ins.story.result.why": "失う車両が少ないほど、ゾーンを取り合う戦いに多くのプレイヤーが残ります。",

@@ -16,12 +16,8 @@
   "insights.volume": "여기에 볼륨",
   "insights.volumeTitle": "이 장소 주위에 볼륨을 그려 전체 통계와 비교를 봅니다",
   "insights.effect": "효과 {value} (집계값 {raw}, 95% 구간 {lo} ~ {hi})",
-  "insights.test": "p {p}, q {q} ({tests}회 검정)",
   "insights.samples": "샘플 {n}개",
   "insights.skipped": "실행 안 됨: {list}",
-  "insights.conf.high": "강한 근거",
-  "insights.conf.medium": "충분한 근거",
-  "insights.conf.low": "약간의 근거",
   "insights.det.power": "파워 포지션",
   "insights.det.zones": "뜨거운 구역과 차가운 구역",
   "insights.det.cover": "개활지와 엄폐물",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

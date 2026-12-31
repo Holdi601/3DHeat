@@ -10,7 +10,7 @@
  * write their own; this one is the default and needs nothing but the report.
  */
 
-import { int, list, num, t } from '../i18n';
+import { int, list, t } from '../i18n';
 import type { LensPick } from './lens';
 import { lensParagraphs } from './lensNarrate';
 import { outcomeParagraphs } from './outcomeNarrate';
@@ -44,7 +44,7 @@ export function baseDebrief(r: InsightReport, say: (i: Insight) => string, lens:
   // Most useful first (`curate.ts`): the evidence, the place's scope, the kind, the events behind it.
   const ins = [...r.insights].sort((a, b) => (b.usefulness ?? b.strength) - (a.usefulness ?? a.strength));
   if (!ins.length) {
-    p(t('insights.debrief.nothing', { fdr: `${num(r.fdr * 100)}%` }));
+    p(t('insights.debrief.none'));
     for (const op of outcomeParagraphs(r)) p(op.text, op.cites);
     return finish(ps);
   }
@@ -53,7 +53,7 @@ export function baseDebrief(r: InsightReport, say: (i: Insight) => string, lens:
   const lead: Insight[] = [];
   const top = ins[0];
   lead.push(top);
-  p(t('insights.debrief.headline', { conf: t(`insights.conf.${top.confidence.level}`), text: sentence(top) }), [top.id]);
+  p(t('insights.debrief.headline', { conf: t(`insights.sure.${top.confidence.level}`), text: sentence(top) }), [top.id]);
   said.add(top.id);
   for (const [re, key] of [[TACTICS, 'insights.debrief.tactics'], [BALANCE, 'insights.debrief.balance']] as const) {
     const i = ins.find((x) => !said.has(x.id) && re.test(x.kind));

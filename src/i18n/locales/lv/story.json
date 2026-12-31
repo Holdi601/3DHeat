@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Mača stāsts",
-  "insights.counted": "Saskaitīts",
   "analysis.ins.story.evidence": "Saskaitīts no ieraksta, un katrs skaitlis vēlreiz pārbaudīts pēc tā rindām.",
   "analysis.ins.story.result.what": "Uzvarēja {team}: tā zaudēja {losses} {losses, plural, zero {mašīnas} one {mašīnu} other {mašīnas}}, {other} zaudēja {otherLosses}.",
   "analysis.ins.story.result.why": "Kas zaudē mazāk mašīnu, tam vairāk spēlētāju paliek cīņā par zonām.",

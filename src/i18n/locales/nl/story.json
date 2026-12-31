@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Het verhaal van de wedstrijd",
-  "insights.counted": "Geteld",
   "analysis.ins.story.evidence": "Geteld uit de replay, en elk getal nog eens nagekeken aan de rijen.",
   "analysis.ins.story.result.what": "Gewonnen door {team}: die verloor {losses} {losses, plural, one {voertuig} other {voertuigen}}, {other} verloor er {otherLosses}.",
   "analysis.ins.story.result.why": "Wie minder voertuigen verliest, houdt meer spelers in het gevecht om de zones.",

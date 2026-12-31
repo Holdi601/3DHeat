@@ -30,8 +30,7 @@ import {
 import { linesOf, type Cite } from '../../assistant/numbers';
 import { didChange, type Step } from '../../commands/runner';
 import { int, num, t, useLang } from '../../i18n';
-import { PRESETS } from '../../insights/ai/provider';
-import { useAi } from '../../insights/ai/settings';
+import { aiReady, useAi } from '../../insights/ai/settings';
 import { useStore } from '../../state/store';
 import { useEngine } from '../EngineContext';
 import { AiSettingsDialog } from '../insights/AiSettings';
@@ -77,8 +76,10 @@ export function AskBody() {
   useLang();
   const engine = useEngine();
   const on = useAi((s) => s.enabled);
-  const ready = useAi((s) => !!s.baseUrl.trim() && !!s.model.trim() && (!!s.key || s.kept || !PRESETS.find((p) => p.id === s.preset)?.key));
+  const ready = useAi(aiReady);
   const [setup, setSetup] = useState(false);
+  // Asked before there was anybody to ask: it goes out - or to the user's yes - once connected.
+  const [held, setHeld] = useState<string | null>(null);
   const model = useAi((s) => s.model);
   const baseUrl = useAi((s) => s.baseUrl);
   const names = useAi((s) => s.names);
@@ -104,21 +105,41 @@ export function AskBody() {
   // The newest line stays in sight as steps and words arrive.
   useEffect(() => void end.current?.scrollIntoView({ block: 'nearest' }), [list.length, last?.steps.length, last?.writing, last?.text, waiting]);
 
+  const can = on && ready;
+  useEffect(() => {
+    if (!can || setup || held === null) return;
+    ask(held);
+    setHeld(null);
+  }, [can, setup, held]);
+
   // In place of the page, whole: switching it on half way through leaves it open.
   if (setup)
     return (
       <div className="ask">
-        <AiSettingsDialog inline onClose={() => setSetup(false)} />
+        <AiSettingsDialog
+          inline
+          question={held ?? undefined}
+          onClose={() => {
+            setSetup(false);
+            if (!aiReady(useAi.getState()) || !useAi.getState().enabled) setHeld(null);
+          }}
+        />
       </div>
     );
-  if (!on || !ready)
+  if (!can)
     return (
       <div className="ask">
-        <p>{t(on ? 'assistant.notSet' : 'assistant.off')}</p>
-        <p className="hint">{t('assistant.offWhat')}</p>
+        <p>{t('assistant.start')}</p>
+        <Ideas
+          onPick={(q) => {
+            setHeld(q);
+            setSetup(true);
+          }}
+        />
         <button type="button" className="primary ask-setup" onClick={() => setSetup(true)}>
-          {t('assistant.setUp')}
+          {t('insights.ai.connect.title')}
         </button>
+        <p className="hint">{t('assistant.startSent')}</p>
       </div>
     );
   return (
@@ -126,15 +147,7 @@ export function AskBody() {
       {!list.length && !waiting && (
         <>
           <p className="hint">{t(data ? 'assistant.intro' : 'assistant.noData')}</p>
-          {data && (
-            <div className="ask-ideas">
-              {['where', 'sides', 'standouts'].map((k) => (
-                <button key={k} type="button" onClick={() => ask(t(`assistant.idea.${k}`))}>
-                  {t(`assistant.idea.${k}`)}
-                </button>
-              ))}
-            </div>
-          )}
+          {data && <Ideas onPick={ask} />}
         </>
       )}
       <div className="ask-list" aria-live="polite">
@@ -144,9 +157,13 @@ export function AskBody() {
         {waiting && (
           <div className="ask-waiting">
             <p className="ask-q">{waiting.question}</p>
-            <p>{t('assistant.first', { host: hostOf(baseUrl), model })}</p>
-            <pre tabIndex={0}>{waiting.text}</pre>
-            <p className="hint">{t(names ? 'assistant.firstNames' : 'assistant.firstNoNames')}</p>
+            <p>{t('assistant.firstTo', { host: hostOf(baseUrl) })}</p>
+            <p>{t('assistant.firstWhat')}</p>
+            <p>{t(names ? 'insights.ai.connect.neverNames' : 'insights.ai.connect.never')}</p>
+            <details>
+              <summary>{t('assistant.firstRaw')}</summary>
+              <pre tabIndex={0}>{waiting.text}</pre>
+            </details>
             <div className="ask-row">
               <button type="button" className="primary" onClick={agreeAndSend}>
                 {t('assistant.send')}
@@ -172,6 +189,19 @@ export function AskBody() {
         )}
       </div>
       {list.length > 0 && <Sent key={`${list.length}|${last?.steps.length}|${busy}`} />}
+    </div>
+  );
+}
+
+/** What it can answer, as questions that ask themselves. */
+function Ideas({ onPick }: { onPick: (q: string) => void }) {
+  return (
+    <div className="ask-ideas">
+      {['where', 'sides', 'standouts'].map((k) => (
+        <button key={k} type="button" onClick={() => onPick(t(`assistant.idea.${k}`))}>
+          {t(`assistant.idea.${k}`)}
+        </button>
+      ))}
     </div>
   );
 }
@@ -240,7 +270,7 @@ function One({ x, busy }: { x: Exchange; busy: boolean }) {
             {t('assistant.whose', { number: w.text, label: w.label })}
           </p>
         ))}
-      {x.left > 0 && <p className="hint">{t('assistant.left', { n: int(x.left) })}</p>}
+      {x.left > 0 && <p className="hint">{t('assistant.leftOut', { n: x.left })}</p>}
       {x.cut && <p className="hint">{t('assistant.cut')}</p>}
       {x.stopped && <p className="hint">{t('assistant.stopped')}</p>}
       {x.error !== null && (

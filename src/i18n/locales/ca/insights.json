@@ -16,12 +16,8 @@
   "insights.volume": "Volum aquí",
   "insights.volumeTitle": "Dibuixa un volum al voltant d'aquest lloc, per a les seves estadístiques completes i comparacions",
   "insights.effect": "Efecte {value} (comptat {raw}, interval del 95 % de {lo} a {hi})",
-  "insights.test": "p {p}, q {q} en {tests} proves",
   "insights.samples": "{n} mostres",
   "insights.skipped": "No executat: {list}",
-  "insights.conf.high": "Evidència sòlida",
-  "insights.conf.medium": "Bona evidència",
-  "insights.conf.low": "Una mica d'evidència",
   "insights.det.power": "Posicions de poder",
   "insights.det.zones": "Zones calentes i fredes",
   "insights.det.cover": "Terreny obert i cobertura",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

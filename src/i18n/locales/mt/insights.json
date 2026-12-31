@@ -16,12 +16,8 @@
   "insights.volume": "Volum hawn",
   "insights.volumeTitle": "Iddisinja volum madwar dan il-post għall-istatistiċi sħaħ u l-paraguni tiegħu",
   "insights.effect": "Effett {value} (magħdud {raw}, intervall ta' 95 % minn {lo} sa {hi})",
-  "insights.test": "p {p}, q {q} fuq {tests} testijiet",
   "insights.samples": "{n} kampjuni",
   "insights.skipped": "Ma ssirx: {list}",
-  "insights.conf.high": "Evidenza qawwija",
-  "insights.conf.medium": "Evidenza tajba",
-  "insights.conf.low": "Xi evidenza",
   "insights.det.power": "Pożizzjonijiet ta' poter",
   "insights.det.zones": "Żoni sħan u kesħin",
   "insights.det.cover": "Art miftuħa u kenn",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

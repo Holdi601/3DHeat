@@ -917,11 +917,6 @@
   "heat.legend.plus": "+ bando",
   "heat.legend.minus": "− bando",
   "heat.legend.teams": "{first} y {more} más",
-  "heat.legend.unit.rows": "filas por {area}, suavizado sobre el sprite",
-  "heat.legend.unit.share": "% de las filas del bando por {area}",
-  "heat.legend.unit.match": "filas por {area} en una partida del bando",
-  "heat.legend.unit.heat": "calor (pesos del sprite sumados)",
-  "heat.legend.unit.rate": "la parte del bando + de las filas en un lugar, comparada con su parte general",
   "heat.diffBar.compare": "Comparar",
   "heat.diffBar.teams": "Equipos",
   "heat.diffBar.teamsTitle": "Los equipos puestos en + y − en la lista de Equipos",
@@ -1013,5 +1008,10 @@
   "heat.filterPanel.col.crouch": "Crouched",
   "heat.filterPanel.col.eventRaw": "Event as recorded",
   "heat.softwareRenderingWarning.slow": "That makes 3DHeat slow.",
-  "heat.softwareRenderingWarning.fix": "How to fix it"
+  "heat.softwareRenderingWarning.fix": "How to fix it",
+  "heat.legend.per.rows": "moments per {area}",
+  "heat.legend.per.share": "% de las filas del bando por {area}",
+  "heat.legend.per.match": "moments per {area} in one match of the side",
+  "heat.legend.per.heat": "heat, added up",
+  "heat.legend.per.rate": "the + side's share of the moments at a place, around its share overall"
 }

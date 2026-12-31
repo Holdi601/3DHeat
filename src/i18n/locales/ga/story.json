@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Scéal an chluiche",
-  "insights.counted": "Comhairthe",
   "analysis.ins.story.evidence": "Comhairthe ón athimirt, agus gach uimhir seiceáilte arís in aghaidh a sraitheanna féin.",
   "analysis.ins.story.result.what": "Bhuaigh {team}: chaill siad {losses} {losses, plural, one {fheithicil} two {fheithicil} few {fheithicil} many {bhfeithicil} other {feithicil}}, chaill {other} {otherLosses}.",
   "analysis.ins.story.result.why": "Má chailleann tú níos lú feithiclí, fanann níos mó imreoirí sa troid ar son na gcriosanna.",

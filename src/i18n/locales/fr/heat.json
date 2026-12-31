@@ -940,11 +940,6 @@
   "heat.legend.plus": "+ camp",
   "heat.legend.minus": "− camp",
   "heat.legend.teams": "{first} et {more} autres",
-  "heat.legend.unit.rows": "lignes par {area}, lissées sur la figurine",
-  "heat.legend.unit.share": "% des lignes du camp par {area}",
-  "heat.legend.unit.match": "lignes par {area} dans un match du camp",
-  "heat.legend.unit.heat": "chaleur (poids des figurines additionnés)",
-  "heat.legend.unit.rate": "part des lignes du + camp à un endroit, autour de sa part globale",
   "heat.diffBar.compare": "Comparer",
   "heat.diffBar.teams": "Équipes",
   "heat.diffBar.teamsTitle": "Les équipes mises en + et − dans la liste Équipes",
@@ -1013,5 +1008,10 @@
   "heat.filterPanel.col.crouch": "Crouched",
   "heat.filterPanel.col.eventRaw": "Event as recorded",
   "heat.softwareRenderingWarning.slow": "That makes 3DHeat slow.",
-  "heat.softwareRenderingWarning.fix": "How to fix it"
+  "heat.softwareRenderingWarning.fix": "How to fix it",
+  "heat.legend.per.rows": "moments per {area}",
+  "heat.legend.per.share": "% des lignes du camp par {area}",
+  "heat.legend.per.match": "moments per {area} in one match of the side",
+  "heat.legend.per.heat": "heat, added up",
+  "heat.legend.per.rate": "the + side's share of the moments at a place, around its share overall"
 }

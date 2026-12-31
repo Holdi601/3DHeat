@@ -7,6 +7,8 @@
 
 import { useMemo } from 'react';
 import { num, t } from '../../i18n';
+import { sureOf } from '../../insights/sure';
+import { Sure } from '../insights/Sure';
 import { useMotionOn, useTween } from '../motion';
 import { BarChart, INK, Legend, niceTicks, PALETTE, useWidth, type ChartEvents, type Ent } from './charts';
 import { chartData, useVersus, type GEnt, type Model } from './VersusPanel';
@@ -387,7 +389,8 @@ function Cards({ model }: { model: Model }) {
                     </span>
                     <span className={`vs-delta${sig ? (good ? ' good' : ' bad') : ''}`} style={{ display: 'inline' }}>
                       {m.fmt(v)}
-                      {fin(d) ? ` (${d >= 0 ? '+' : '−'}${m.fmt(Math.abs(d))}${sig ? ' •' : ''})` : ''}
+                      {fin(d) ? ` (${d >= 0 ? '+' : '−'}${m.fmt(Math.abs(d))}) ` : ''}
+                      {fin(d) && ri >= 0 && fin(mo.q[ri]) && <Sure short level={sig ? sureOf(mo.q[ri]) : 'low'} />}
                     </span>
                   </div>
                 );

@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Historia meczu",
-  "insights.counted": "Policzone",
   "analysis.ins.story.evidence": "Policzone z powtórki, a każda liczba sprawdzona jeszcze raz z jej zapisami.",
   "analysis.ins.story.result.what": "Wygrała {team}: straciła {losses} {losses, plural, one {pojazd} few {pojazdy} many {pojazdów} other {pojazdu}}, a {other} straciła {otherLosses}.",
   "analysis.ins.story.result.why": "Kto traci mniej pojazdów, ma więcej graczy w walce o strefy.",

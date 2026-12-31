@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Spielverlauf",
-  "insights.counted": "Gezählt",
   "analysis.ins.story.evidence": "Aus dem Replay gezählt, und jede Zahl noch einmal an ihren Zeilen geprüft.",
   "analysis.ins.story.result.what": "Gewonnen hat {team}: Sie hat {losses} {losses, plural, one {Fahrzeug} other {Fahrzeuge}} verloren, {other} hat {otherLosses} verloren.",
   "analysis.ins.story.result.why": "Wer weniger Fahrzeuge verliert, hat mehr Spieler im Kampf um die Zonen.",

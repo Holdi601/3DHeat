@@ -780,14 +780,6 @@ button.icon-btn.on {
   font-size: var(--fs-xs);
 }
 
-.palette-group {
-  flex: none;
-  color: var(--text-faint);
-  font-size: var(--fs-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
 .palette-empty {
   padding: 18px;
   color: var(--text-faint);

@@ -919,11 +919,6 @@
   "heat.legend.teams": "{first} and {more} more",
   "heat.legend.area.km": "km²",
   "heat.legend.area.m100": "100 m²",
-  "heat.legend.unit.rows": "rows per {area}, smoothed over the sprite",
-  "heat.legend.unit.share": "% of the side's moments per {area}",
-  "heat.legend.unit.match": "rows per {area} in one match of the side",
-  "heat.legend.unit.heat": "heat (sprite weights added up)",
-  "heat.legend.unit.rate": "the + side's share of the rows at a place, around its share overall",
   "heat.diffBar.compare": "Compare",
   "heat.diffBar.teams": "Teams",
   "heat.diffBar.teamsTitle": "The teams set on + and − in the Teams list",
@@ -1016,5 +1011,10 @@
   "heat.filterPanel.col.crouch": "Crouched",
   "heat.filterPanel.col.eventRaw": "Event as recorded",
   "heat.softwareRenderingWarning.slow": "That makes 3DHeat slow.",
-  "heat.softwareRenderingWarning.fix": "How to fix it"
+  "heat.softwareRenderingWarning.fix": "How to fix it",
+  "heat.legend.per.rows": "moments per {area}",
+  "heat.legend.per.share": "% of the side's moments per {area}",
+  "heat.legend.per.match": "moments per {area} in one match of the side",
+  "heat.legend.per.heat": "heat, added up",
+  "heat.legend.per.rate": "the + side's share of the moments at a place, around its share overall"
 }

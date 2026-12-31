@@ -42,7 +42,7 @@ export const PRESETS: Preset[] = [
   { id: 'custom', kind: 'openai', baseUrl: '', model: '', key: false },
 ];
 
-export type AiErrorCode = 'config' | 'network' | 'noAnswer' | 'plain' | 'cors' | 'mixed' | 'auth' | 'notFound' | 'rate' | 'http' | 'refusal' | 'empty' | 'stream';
+export type AiErrorCode = 'config' | 'network' | 'noAnswer' | 'plain' | 'cors' | 'mixed' | 'auth' | 'notFound' | 'rate' | 'http' | 'refusal' | 'empty' | 'stream' | 'noneHere' | 'noModel';
 
 /** A failure said by its code (`insights.ai.err.<code>`) with the values its message needs. */
 export class AiError extends Error {

@@ -16,12 +16,8 @@
   "insights.volume": "Tilpums šeit",
   "insights.volumeTitle": "Uzzīmēt tilpumu ap šo vietu tās pilnai statistikai un salīdzinājumiem",
   "insights.effect": "Efekts {value} (saskaitīts {raw}, 95 % intervāls no {lo} līdz {hi})",
-  "insights.test": "p {p}, q {q} no {tests} testiem",
   "insights.samples": "{n} paraugi",
   "insights.skipped": "Nav palaists: {list}",
-  "insights.conf.high": "Spēcīgi pierādījumi",
-  "insights.conf.medium": "Labi pierādījumi",
-  "insights.conf.low": "Daži pierādījumi",
   "insights.det.power": "Spēka pozīcijas",
   "insights.det.zones": "Karstās un aukstās zonas",
   "insights.det.cover": "Atklāta vieta un segums",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

@@ -16,12 +16,8 @@
   "insights.volume": "ここにボリューム",
   "insights.volumeTitle": "この場所の周囲にボリュームを描き、詳細な統計と比較を見ます",
   "insights.effect": "効果 {value}(集計値 {raw}、95% 区間 {lo} ~ {hi})",
-  "insights.test": "p {p}、q {q}({tests} 回のテスト)",
   "insights.samples": "{n} サンプル",
   "insights.skipped": "未実行: {list}",
-  "insights.conf.high": "強い根拠",
-  "insights.conf.medium": "十分な根拠",
-  "insights.conf.low": "一定の根拠",
   "insights.det.power": "パワーポジション",
   "insights.det.zones": "ホットゾーンとコールドゾーン",
   "insights.det.cover": "開けた場所と遮蔽物",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

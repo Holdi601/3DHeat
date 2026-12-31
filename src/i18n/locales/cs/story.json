@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Příběh zápasu",
-  "insights.counted": "Spočítáno",
   "analysis.ins.story.evidence": "Spočítáno ze záznamu a každé číslo znovu ověřeno podle jeho řádků.",
   "analysis.ins.story.result.what": "Vyhrála {team}: přišla o {losses} {losses, plural, one {vozidlo} few {vozidla} other {vozidel}}, {other} o {otherLosses}.",
   "analysis.ins.story.result.why": "Kdo ztratí méně vozidel, má víc hráčů, kteří dál bojují o zóny.",

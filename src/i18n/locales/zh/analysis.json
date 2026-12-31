@@ -36,7 +36,6 @@
   "analysis.ins.evidenceNoCount": "{conf}。",
   "analysis.ins.why": "Why it matters",
   "analysis.ins.do": "What to do",
-  "analysis.ins.numbers": "The numbers",
   "analysis.ins.dropped": "{n} further findings left out as saying nothing: {list}.",
   "analysis.ins.dropped.wholeMap": "{n} covered most of the map",
   "analysis.ins.dropped.exposure": "{n} only reflected where everyone spends their time",

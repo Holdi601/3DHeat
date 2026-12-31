@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Zgodba tekme",
-  "insights.counted": "Prešteto",
   "analysis.ins.story.evidence": "Prešteto iz posnetka, vsaka številka pa je še enkrat preverjena po njegovih zapisih.",
   "analysis.ins.story.result.what": "Zmagala je {team}: izgubila je {losses} {losses, plural, one {vozilo} two {vozili} few {vozila} other {vozil}}, {other} pa je izgubila {otherLosses}.",
   "analysis.ins.story.result.why": "Kdor izgubi manj vozil, ima več igralcev v boju za cone.",

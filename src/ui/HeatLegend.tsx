@@ -50,7 +50,7 @@ export function legendNumber(v: number): string {
 /** The unit line under the scale. */
 function unitText(scale: HeatScale): string {
   const area = scale.area >= 1e6 ? 'km' : 'm100';
-  return t(`heat.legend.unit.${scale.unit}`, { area: t(`heat.legend.area.${area}`) });
+  return t(`heat.legend.per.${scale.unit}`, { area: t(`heat.legend.area.${area}`) });
 }
 
 /** The scale as the picture has it now, for the legend over the view and for the one in the docks' bar (docks/Scale.tsx). */
@@ -205,7 +205,7 @@ export function HeatLegend() {
         ))}
       </div>
       <div className="heat-legend-unit" data-testid="heat-legend-unit">
-        {rate ? t('heat.legend.unit.rate') : unitText(scale)}
+        {rate ? t('heat.legend.per.rate') : unitText(scale)}
         {locked && <> · {t('heat.legend.lockedAt', { value: legendNumber(heat.saturation) })}</>}
       </div>
       {bars && !rate && (

@@ -915,10 +915,6 @@
   "heat.legend.plus": "+ sida",
   "heat.legend.minus": "− sida",
   "heat.legend.teams": "{first} och {more} fler",
-  "heat.legend.unit.rows": "rader per {area}, utjämnat över spriten",
-  "heat.legend.unit.match": "rader per {area} i en match för sidan",
-  "heat.legend.unit.heat": "värme (spriktens vikter summerade)",
-  "heat.legend.unit.rate": "sidans andel av raderna på en plats, jämfört med dess totala andel",
   "heat.diffBar.compare": "Jämför",
   "heat.diffBar.teams": "Lag",
   "heat.diffBar.teamsTitle": "Lagen valda som + och − i Laglistan",
@@ -1009,5 +1005,10 @@
   "heat.filterPanel.col.crouch": "Crouched",
   "heat.filterPanel.col.eventRaw": "Event as recorded",
   "heat.softwareRenderingWarning.slow": "That makes 3DHeat slow.",
-  "heat.softwareRenderingWarning.fix": "How to fix it"
+  "heat.softwareRenderingWarning.fix": "How to fix it",
+  "heat.legend.per.rows": "moments per {area}",
+  "heat.legend.per.share": "% of the side's moments per {area}",
+  "heat.legend.per.match": "moments per {area} in one match of the side",
+  "heat.legend.per.heat": "heat, added up",
+  "heat.legend.per.rate": "the + side's share of the moments at a place, around its share overall"
 }

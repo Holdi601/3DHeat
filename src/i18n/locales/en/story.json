@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Match story",
-  "insights.counted": "Counted",
   "analysis.ins.story.evidence": "Counted from the replay, and every number checked again against its rows.",
   "analysis.ins.story.result.what": "Won by {team}: they lost {losses} {losses, plural, one {vehicle} other {vehicles}}, {other} lost {otherLosses}.",
   "analysis.ins.story.result.why": "Losing fewer vehicles keeps more players in the fight for the zones.",

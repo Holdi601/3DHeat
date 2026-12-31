@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Историята на мача",
-  "insights.counted": "Преброено",
   "analysis.ins.story.evidence": "Преброено от повторението, а всяко число е проверено още веднъж по неговите записи.",
   "analysis.ins.story.result.what": "Спечели {team}: загуби {losses} {losses, plural, one {машина} other {машини}}, а {other} загуби {otherLosses}.",
   "analysis.ins.story.result.why": "Който губи по-малко машини, има повече играчи в битката за зоните.",

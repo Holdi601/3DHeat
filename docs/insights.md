@@ -21,7 +21,7 @@ The section **What stands out** is in the sidebar of the Heatmap and Match tabs.
    - What is found so far is listed while it is still looking.
    - **Cancel** stops it and puts the list from before back.
    - Changing the filters while it looks starts it again for the new filters.
-2. Read the list. Every finding has a number, a bar for how much it is worth, what is different in one plain sentence with its count and size, and dots for how good the evidence is (*Strong*, *Good* or *Some evidence*; one dot is a lead to check, not a fact). The first ten are shown; **Show more** lists the rest, **Show fewer** folds them again. The chips over the list pick one kind: places, spawns, players, weapons and vehicles, times, wins. Totals of the [value columns](value-weighting.md) are folded under **Totals**. **Numbers on the map** puts each finding's number at its place in the view; click one to open it.
+2. Read the list. Every finding has a number, a bar for how much it is worth, what is different in one plain sentence with its count and size, and dots for how sure it is (three: *Very likely no coincidence*, two: *Likely no coincidence*, one: *May be chance*, a lead to check, not a fact). The first ten are shown; **Show more** lists the rest, **Show fewer** folds them again. The chips over the list pick one kind: places, spawns, players, weapons and vehicles, times, wins. **Numbers on the map** puts each finding's number at its place in the view, a little beside it where two would lie on each other; click one to open it. **More about this search** holds the totals of the [value columns](value-weighting.md), what was left out and why, and **Copy JSON**, which copies the whole report.
 3. **Click a finding**: the viewer applies its filters, jumps to the time and fits the place to the finding's own events (below). The place is outlined in the view - a ring at its floor and at its ceiling, joined at four corners, with a mast - a pulse runs out from its centre three times, each event it is about gets a small cross, and the camera frames it. The details open:
    - the comparison: how unusual it is and against what (*Players spent 0.2% of their time here, so about 0.7 would be expected...*), and which side makes most of it where one does (*Red makes 81% of the kills here.*);
    - **Why it matters** and **What to do**;
@@ -30,13 +30,13 @@ The section **What stands out** is in the sidebar of the Heatmap and Match tabs.
    - **Volume here**, which draws a [volume](volumes.md) fitted to the finding.
 
    Click the open finding's title again to close it and remove the outline.
-4. While a finding is shown, a bar at the top of the view says which (*Finding 2 of 6*) and steps to the one before or after. **Back to my view** there, or Esc, brings back the filters, the camera, the time and the match from before the first finding was shown. **Copy JSON** copies the whole report.
+4. While a finding is shown, a bar at the top of the view says which (*Finding 2 of 6*) and steps to the one before or after. **Back to my view** there, or Esc, brings back the filters, the camera, the time and the match from before the first finding was shown.
 
 When every difference in the data can be chance, the answer is *Nothing stands out*, and that is meant: see [How it keeps quiet](#how-it-keeps-quiet).
 
 ### The match story
 
-Where the data has kills and deaths, the list starts with the **match story**, counted from the kills and deaths themselves (tag *Counted*):
+Where the data has kills and deaths, the list starts with the **match story**, counted from the kills and deaths themselves:
 
 - **Who won**, and how many vehicles each side lost (*Won by side 1: they lost 26 vehicles, side 2 lost 45.*);
 - **Where the match turned**: the stretch where the gap opened most (*The match turned between 4:27 and 5:29: side 2 lost 10 vehicles there, side 1 only 1.*);
@@ -48,11 +48,11 @@ Every story finding has a **Watch it** list: each kill or loss it rests on with 
 
 ### Every number is checked
 
-Before a finding is shown, every number it states is counted again from the rows by separate code, and the finding is left out when a number does not hold, or when it states numbers there is no way to count again. A line under the list says how many were left out. One destruction is one death: War Thunder writes a `death` row and several `dead` rows for one destruction, and the wreck's position rows go on until it is removed; the extra rows count neither as deaths nor as time spent there ([`deaths.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/deaths.ts) `ghostRows`, [`validate.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/insights/validate.ts), [`story.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/insights/story.ts)).
+Before a finding is shown, every number it states is counted again from the rows by separate code, and the finding is left out when a number does not hold, or when it states numbers there is no way to count again. A line under **More about this search** says how many were left out. One destruction is one death: War Thunder writes a `death` row and several `dead` rows for one destruction, and the wreck's position rows go on until it is removed; the extra rows count neither as deaths nor as time spent there ([`deaths.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/deaths.ts) `ghostRows`, [`validate.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/insights/validate.ts), [`story.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/insights/story.ts)).
 
 A place as wide as the fighting itself (more than 30% of the area the kills and deaths cover) is left out as saying nothing.
 
-Counting uses the current filters, hidden groups and picked match over the whole time range. When you change the filters afterwards, a note says so; press **Count again**.
+Counting uses the current filters, hidden groups and picked match over the whole time range. When you change the filters afterwards, a note says so; press **Count again** (the round arrow over the list).
 
 The lines at the top of the list (for example the money totals) summarise the whole data before the findings.
 
@@ -164,11 +164,11 @@ The data needs rounds, kills and deaths with both sides, and the `won` column; n
 
 The **Debrief** tab writes the findings up as a short text: a lead, the clearest finding, one for tactics, one for balancing, then - where the data says who won - what decided the rounds, the rest grouped by detector, and how many rest on weaker evidence.
 
-What decided the rounds comes in four paragraphs: the score and where the win probabilities come from; the strongest factors with their numbers, interval and q (when none passes the false discovery rate the text says *none of it certain yet*, and still names the strongest); the three biggest turning points; and the players who added and cost the most win probability, with the places that gained the most. A made-up example:
+What decided the rounds comes in four paragraphs: the score and where the win probabilities come from; the strongest factors with their numbers, their interval and how sure they are (when none passes the false discovery rate the text says *none of it certain yet*, and still names the strongest); the three biggest turning points; and the players who added and cost the most win probability, with the places that gained the most. A made-up example:
 
 > T won 23 and CT won 17 of 40 rounds with a known result (T: 58%, 95% 42% to 72%). The win probabilities come from a model fitted to these rounds.
 >
-> What separated won from lost rounds: T won 79% of the 19 rounds it held Mid, against 24% of 21 without it (55 points, 95% 26 to 74) (q 0.004), ...
+> What separated won from lost rounds: T won 79% of the 19 rounds it held Mid, against 24% of 21 without it (55 points, 95% 26 to 74) (very likely no coincidence), ...
 >
 > Turning points: round 17 at 48 s, a kill by CT at B site moved its chance from 31% to 58%, and it took the round, ...
 
@@ -180,7 +180,7 @@ The built-in narrator works offline, in your language.
 
 ### External AI
 
-**AI settings** lets an AI model of your choice write the debrief instead. The same settings are for [Ask](assistant.md), which answers a question by using 3DHeat:
+**AI settings** connects an assistant that writes the debrief instead: a model on this computer, Claude or ChatGPT. It is the same connection as for [Ask](assistant.md#connect-an-assistant), which answers a question by using 3DHeat. Everything else is under **Advanced**:
 
 | Setting | Meaning |
 |---|---|
@@ -188,7 +188,6 @@ The built-in narrator works offline, in your language.
 | **Base URL**, **Model** | Filled in by the provider; **List models** asks the server |
 | **API key** | Sent only to the base URL. Never logged, never saved in views, exports or `.3dheat` files. Most local servers need none. |
 | **Remember the key in this browser** | Off by default: the key is forgotten when the page closes. In the app there is no such choice: the key goes into the system's key store (Windows Credential Manager, the desktop keyring on Linux) and the page cannot read it back; **Remove the key** deletes it there |
-| **Use an external AI** | Off by default |
 | **Send player names** | Off by default: players are sent as P1, P2 ... |
 
 Then type an optional question and press **Write with AI**. Only the findings and their numbers are sent - never the rows of your data. The answer streams in; cited findings become buttons. Where the data says who won, the model is told to lead with what decided the rounds, with each number's interval and q, and to say when a factor rests on few rounds or the win probabilities come from the prior model.

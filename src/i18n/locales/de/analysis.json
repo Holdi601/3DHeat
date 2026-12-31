@@ -36,7 +36,6 @@
   "analysis.ins.evidenceNoCount": "{conf}.",
   "analysis.ins.why": "Warum es wichtig ist",
   "analysis.ins.do": "Was zu tun ist",
-  "analysis.ins.numbers": "Die Zahlen",
   "analysis.ins.dropped": "{n} weitere Erkenntnisse weggelassen, weil sie nichts sagen: {list}.",
   "analysis.ins.dropped.wholeMap": "{n} deckten fast die ganze Karte ab",
   "analysis.ins.dropped.exposure": "{n} zeigten nur, wo alle ihre Zeit verbringen",

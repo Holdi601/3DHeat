@@ -16,12 +16,8 @@
   "insights.volume": "Volym här",
   "insights.volumeTitle": "Rita en volym runt platsen, för dess fulla statistik och jämförelser",
   "insights.effect": "Effekt {value} (räknat {raw}, 95 %-intervall {lo} till {hi})",
-  "insights.test": "p {p}, q {q} över {tests} tester",
   "insights.samples": "{n} urval",
   "insights.skipped": "Ej körd: {list}",
-  "insights.conf.high": "Starka belägg",
-  "insights.conf.medium": "Goda belägg",
-  "insights.conf.low": "Visst belägg",
   "insights.det.power": "Maktpositioner",
   "insights.det.zones": "Heta och kalla zoner",
   "insights.det.cover": "Öppen mark och skydd",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

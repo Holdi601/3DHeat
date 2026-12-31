@@ -15,7 +15,7 @@ import { labelOf } from './say';
 import { volumeFor } from '../../insights/apply';
 import { clearHighlight } from '../../insights/highlight';
 import { cancelSearch, searchKey, startSearch } from '../../insights/search';
-import { backToMyView, FINDING_GROUPS, groupOf, numbered, pickInsight, type FindingGroup } from './show';
+import { FINDING_GROUPS, groupOf, numbered, pickInsight, type FindingGroup } from './show';
 import { droppedLine, plainInsight, sessionUnit } from './plain';
 import { SEARCH_PARTS } from '../../insights/run';
 import { toggledSelection, useInsights } from '../../insights/store';
@@ -38,6 +38,8 @@ import { useSort, useSorted } from '../sort/useSort';
 import { NoteBadge } from '../notes/NoteBadge';
 import { insertBlock, noteAbout } from '../notes/actions';
 import { insightAnchor, insightBlock } from '../notes/from';
+import { Icon } from '../shell/Icon';
+import { Sure, useExpert } from './Sure';
 import './insights.css';
 import { SubsetNote } from '../panels/WholeMatches';
 
@@ -150,17 +152,18 @@ function InsightsBody() {
 
   const r = st.report;
   const stale = !!r && !st.running && st.key !== key && st.before === null;
+  // In the report's own order, most useful first: the numbers run down the list as they stand on the map.
+  const no = useMemo(() => numbered(r?.insights), [r]);
   const sort = useSort<Insight>(
     'insights.findings',
     [
-      { id: 'importance', label: t('ui.sort.importance'), key: (ins) => ins.usefulness ?? ins.strength, kind: 'number' },
+      { id: 'importance', label: t('ui.sort.importance'), key: (ins) => -(no.get(ins.id) ?? 0), kind: 'number' },
       { id: 'kind', label: t('ui.sort.kind'), key: (ins) => t(`insights.det.${ins.detector}`) },
       { id: 'vehicle', label: t('ui.sort.vehicle'), key: (ins) => (ins.subject.vehicleClass ? labelOf(CANON.vehicleClass, ins.subject.vehicleClass) : null) },
       { id: 'time', label: t('ui.sort.time'), key: (ins) => ins.time?.from, kind: 'number', dir: 'asc' },
     ],
     'importance',
   );
-  const no = useMemo(() => numbered(r?.insights), [r]);
   const [group, setGroup] = useState<FindingGroup | 'all'>('all');
   const groups = FINDING_GROUPS.filter((g) => r?.insights.some((i) => groupOf(i) === g));
   const only = groups.includes(group as FindingGroup) ? group : 'all';
@@ -180,32 +183,29 @@ function InsightsBody() {
 
   return (
     <div className="ins">
-      {!r && !st.running && <p className="ins-intro">{t('insights.intro')}</p>}
-      <div className="row wrap" style={{ gap: 6 }}>
-        {!st.running && (
-          <button className={r ? '' : 'primary'} onClick={() => void startSearch()} title={t('insights.runTitle')}>
-            {r ? t('insights.rerun') : t('insights.run')}
+      {!r && !st.running && (
+        <>
+          <p className="ins-intro">{t('insights.intro')}</p>
+          <button className="primary" onClick={() => void startSearch()} title={t('insights.runTitle')} data-testid="ins-run">
+            {t('insights.run')}
           </button>
-        )}
-        {st.before && (
-          <button onClick={() => backToMyView(engine)} title={t('insights.bar.backTitle')}>
-            {t('insights.bar.back')}
-          </button>
-        )}
-        {r && !st.running && (
-          <button className="link" onClick={copy} title={t('insights.copyTitle')}>
-            {t('insights.copy')}
-          </button>
-        )}
-      </div>
+        </>
+      )}
       {st.running && <Searching />}
       {st.error && <div className="hint" style={{ color: 'var(--warm)' }}>{t('insights.error', { error: st.error })}</div>}
-      {stale && <div className="hint" style={{ color: 'var(--warm)' }}>{t('insights.stale')}</div>}
+      {stale && (
+        <div className="hint ins-stale" style={{ color: 'var(--warm)' }}>
+          {t('insights.stale')} <button onClick={() => void startSearch()}>{t('insights.rerun')}</button>
+        </div>
+      )}
       {r && (
         <>
           {!st.running && (
-            <div className="hint">
-              {t('insights.summary', { n: int(r.insights.length), matches: int(r.dataset.matches), unit: sessionUnit(r) })}
+            <div className="ins-sum">
+              <span className="hint">{!r.insights.length ? t('insights.none') : t('insights.summary', { n: int(r.insights.length), matches: int(r.dataset.matches), unit: sessionUnit(r) })}</span>
+              <button className="ghost icon-btn" onClick={() => void startSearch()} title={t('insights.rerun')} aria-label={t('insights.rerun')} data-testid="ins-run">
+                <Icon name="sync" size={14} />
+              </button>
             </div>
           )}
           {groups.length > 1 && (
@@ -217,21 +217,6 @@ function InsightsBody() {
               ))}
             </div>
           )}
-          {!!r.values?.length && (
-            <details className="hint ins-totals">
-              <summary>{t('insights.totals', { n: int(r.values.length) })}</summary>
-              {r.values.map((v) => {
-                const col = parseValueColumn(v.column);
-                const top = v.topPlayers[0];
-                return col ? (
-                  <div key={v.column}>
-                    {t('value.insightTotal', { kind: valueColumnLabel(col), total: int(v.total), player: top?.person ?? '—', value: int(top?.value ?? 0) })}
-                  </div>
-                ) : null;
-              })}
-            </details>
-          )}
-          {r.insights.length === 0 && !st.running && <div className="hint">{t('insights.none')}</div>}
           {r.insights.length > 1 && <SortControl sort={sort} />}
           <ol className="ins-list">
             {shown.map((ins) => (
@@ -258,22 +243,40 @@ function InsightsBody() {
               <input type="checkbox" checked={st.marks} onChange={(e) => st.set({ marks: e.target.checked })} /> {t('insights.marks')}
             </label>
           )}
-          {droppedLine(r) && <div className="hint ins-dropped">{droppedLine(r)}</div>}
-          {!!r.rejected?.length && <div className="hint ins-dropped">{t('insights.left', { n: int(r.rejected.length) })}</div>}
-          <Skipped />
+          {!st.running && (
+            <details className="ins-more">
+              <summary>{t('insights.more')}</summary>
+              {!!r.values?.length && (
+                <details className="hint ins-totals">
+                  <summary>{t('insights.totals', { n: int(r.values.length) })}</summary>
+                  {r.values.map((v) => {
+                    const col = parseValueColumn(v.column);
+                    const top = v.topPlayers[0];
+                    return col ? (
+                      <div key={v.column}>
+                        {t('value.insightTotal', { kind: valueColumnLabel(col), total: int(v.total), player: top?.person ?? '—', value: int(top?.value ?? 0) })}
+                      </div>
+                    ) : null;
+                  })}
+                </details>
+              )}
+              {droppedLine(r) && <div className="hint ins-dropped">{droppedLine(r)}</div>}
+              {!!r.rejected?.length && <div className="hint ins-dropped">{t('insights.left', { n: int(r.rejected.length) })}</div>}
+              <Skipped />
+              <button className="link" onClick={copy} title={t('insights.copyTitle')}>
+                {t('insights.copy')}
+              </button>
+            </details>
+          )}
         </>
       )}
     </div>
   );
 }
 
-/** How sure: three dots and a word. */
-const DOTS = { high: 3, medium: 2, low: 1 } as const;
-
 function InsightRow({ no, ins, report, samples, open, onPick }: { no: number; ins: Insight; report: InsightReport; samples: boolean; open: boolean; onPick: () => void }) {
   const plain = plainInsight(ins, report, samples);
   const text = plain.what;
-  const c = ins.confidence;
   return (
     <li className={`ins-item${open ? ' open' : ''}`}>
       <button className="ins-head" onClick={onPick} title={t('insights.showTitle')} aria-expanded={open}>
@@ -282,16 +285,7 @@ function InsightRow({ no, ins, report, samples, open, onPick }: { no: number; in
           <span className="ins-text">{text}</span>
         </span>
         <span className="ins-tags">
-          {ins.detector === 'story' ? <span className="ins-conf high">{t('insights.counted')}</span> : (
-            <span className={`ins-conf ${c.level}`} title={c.level === 'low' ? t('insights.conf.lowTitle') : undefined}>
-              <span className="ins-dots" aria-hidden>
-                {[1, 2, 3].map((d) => (
-                  <i key={d} className={d <= DOTS[c.level] ? 'on' : ''} />
-                ))}
-              </span>
-              {t(`insights.conf.${c.level}`)}
-            </span>
-          )}
+          {ins.detector !== 'story' && <Sure level={ins.confidence.level} />}
           <span>{t(`insights.det.${ins.detector}`)}</span>
           {ins.subject.vehicleClass && <span>{labelOf(CANON.vehicleClass, ins.subject.vehicleClass)}</span>}
         </span>
@@ -307,8 +301,6 @@ const fmtP = (p: number) => (p <= 0 ? '< 1e-300' : p < 1e-4 ? p.toExponential(1)
 function Details({ ins, samples }: { ins: Insight; samples: boolean }) {
   const report = useInsights((s) => s.report);
   const engine = useEngine();
-  const e = ins.effect;
-  const c = ins.confidence;
   const plain = plainInsight(ins, report, samples);
   return (
     <div className="ins-details">
@@ -331,19 +323,7 @@ function Details({ ins, samples }: { ins: Insight; samples: boolean }) {
         {ins.place ? t('insights.legend', { n: int(legendCount(ins)) }) : t('insights.legendNoPlace')}
       </p>
       {!!ins.moments?.length && <Moments ins={ins} />}
-      {ins.detector !== 'story' && <details className="ins-numbers">
-        <summary>{t('analysis.ins.numbers')}</summary>
-      <div>{t('insights.effect', { value: fmtRatio(e.value), raw: fmtRatio(e.raw), lo: fmtRatio(e.lo), hi: fmtRatio(e.hi) })}</div>
-      <dl>
-        {Object.entries(ins.evidence).map(([k, v]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd>{typeof v === 'number' ? (Number.isInteger(v) ? int(v) : num(v, 2)) : v}</dd>
-          </div>
-        ))}
-      </dl>
-      </details>}
-      {ins.detector !== 'story' && <Expert p={c.p} q={c.q} tests={c.tests} />}
+      {ins.detector !== 'story' && <Expert ins={ins} />}
       {ins.place && (
         <button onClick={() => volumeFor(ins)} title={t('insights.volumeTitle')}>
           {t('insights.volume')}
@@ -362,14 +342,15 @@ function Details({ ins, samples }: { ins: Insight; samples: boolean }) {
   );
 }
 
-/** Whether the experts' fold is open: kept while the page is. */
-const useExpert = create<{ open: boolean }>(() => ({ open: false }));
-
-function Expert({ p, q, tests }: { p: number; q: number; tests: number }) {
+/** The numbers behind a finding, for those who ask: the size of the effect, the tests, the counts. */
+function Expert({ ins }: { ins: Insight }) {
   const open = useExpert((s) => s.open);
+  const e = ins.effect;
+  const { p, q, tests } = ins.confidence;
   return (
-    <details className="ins-numbers" open={open} onToggle={(e) => useExpert.setState({ open: e.currentTarget.open })}>
+    <details className="ins-numbers" open={open} onToggle={(ev) => useExpert.setState({ open: ev.currentTarget.open })}>
       <summary>{t('insights.expert')}</summary>
+      <div>{t('insights.effect', { value: fmtRatio(e.value), raw: fmtRatio(e.raw), lo: fmtRatio(e.lo), hi: fmtRatio(e.hi) })}</div>
       <dl className="ins-expert">
         <dt>p {fmtP(p)}</dt>
         <dd>{t('insights.expert.p')}</dd>
@@ -377,6 +358,14 @@ function Expert({ p, q, tests }: { p: number; q: number; tests: number }) {
         <dd>{t('insights.expert.q', { tests: int(tests) })}</dd>
         <dt>{t('insights.expert.false')}</dt>
         <dd>{t('insights.expert.falseLine')}</dd>
+      </dl>
+      <dl>
+        {Object.entries(ins.evidence).map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{typeof v === 'number' ? (Number.isInteger(v) ? int(v) : num(v, 2)) : v}</dd>
+          </div>
+        ))}
       </dl>
     </details>
   );

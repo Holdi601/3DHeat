@@ -1,6 +1,5 @@
 {
   "insights.det.story": "比赛经过",
-  "insights.counted": "统计结果",
   "analysis.ins.story.evidence": "从回放中统计，每个数字都和原始数据再核对了一遍。",
   "analysis.ins.story.result.what": "{team}获胜：他们损失了{losses}{losses, plural, other {辆载具}}，{other}损失了{otherLosses}辆。",
   "analysis.ins.story.result.why": "损失的载具越少，留在战场上争夺区域的玩家就越多。",

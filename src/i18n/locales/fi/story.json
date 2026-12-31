@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Ottelun tarina",
-  "insights.counted": "Laskettu",
   "analysis.ins.story.evidence": "Laskettu tallenteesta, ja jokainen luku tarkistettu vielä kerran omista riveistään.",
   "analysis.ins.story.result.what": "Voittaja: {team}. Se menetti {losses} {losses, plural, one {ajoneuvon} other {ajoneuvoa}}, {other} menetti {otherLosses}.",
   "analysis.ins.story.result.why": "Kun menettää vähemmän ajoneuvoja, enemmän pelaajia jää taistelemaan alueista.",

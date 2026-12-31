@@ -61,7 +61,7 @@
   "outcome.badge.strengthTitle": "Rechnet man ein, wie oft die Spieler woanders gewinnen, und welches Team es ist, verschwindet der Unterschied fast ganz: Stärkere Spieler (oder das ohnehin gewinnende Team) machen das so. Es führt vielleicht nicht zum Sieg.",
   "outcome.badge.unstable": "instabil",
   "outcome.badge.unstableTitle": "Die Richtung wechselt zwischen den Zeiträumen: Der Gesamtunterschied kann auf wenigen Tagen beruhen.",
-  "outcome.detail": "Eingerechnet Spielerstärke und Punktestand: {adj} Punkte (Unterschied {diff} Punkte, 95% {lo} bis {hi}); q {q}.",
+  "outcome.detail": "Eingerechnet Spielerstärke und Punktestand: {adj} Punkte (Unterschied {diff} Punkte, 95% {lo} bis {hi}).",
   "outcome.show": "Anzeigen",
   "outcome.showTitle": "In der Ansicht zeichnen und die Kamera darauf richten",
   "outcome.compare": "Gewonnen vs. verloren",

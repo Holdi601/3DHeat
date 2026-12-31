@@ -939,11 +939,6 @@
   "heat.legend.plus": "+ Seite",
   "heat.legend.minus": "− Seite",
   "heat.legend.teams": "{first} und {more} weitere",
-  "heat.legend.unit.rows": "Zeilen pro {area}, geglättet über den Sprite",
-  "heat.legend.unit.share": "% der Momente der Seite pro {area}",
-  "heat.legend.unit.match": "Zeilen pro {area} in einem Match der Seite",
-  "heat.legend.unit.heat": "Heat (Sprite-Gewichte addiert)",
-  "heat.legend.unit.rate": "Anteil der + Seite an den Zeilen an einer Stelle, im Vergleich zum Gesamtanteil",
   "heat.diffBar.compare": "Vergleichen",
   "heat.diffBar.teamsTitle": "Die Teams, die in der Team-Liste als + und − gesetzt sind",
   "heat.diffBar.won": "Gewonnen vs. verloren",
@@ -1011,5 +1006,10 @@
   "heat.filterPanel.col.crouch": "Geduckt",
   "heat.filterPanel.col.eventRaw": "Ereignis wie aufgezeichnet",
   "heat.softwareRenderingWarning.slow": "Deshalb ist 3DHeat langsam.",
-  "heat.softwareRenderingWarning.fix": "So behebst du es"
+  "heat.softwareRenderingWarning.fix": "So behebst du es",
+  "heat.legend.per.rows": "Momente pro {area}",
+  "heat.legend.per.share": "% der Momente der Seite pro {area}",
+  "heat.legend.per.match": "Momente pro {area} in einem Match der Seite",
+  "heat.legend.per.heat": "Heat, aufaddiert",
+  "heat.legend.per.rate": "Anteil der + Seite an den Momenten einer Stelle, im Vergleich zum Gesamtanteil"
 }

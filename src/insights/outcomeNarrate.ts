@@ -1,18 +1,18 @@
 /**
  * The built-in debrief's outcome paragraphs (`narrate.ts`): the score and
  * where the win probabilities come from, what separated won from lost rounds
- * (the strongest factors, each with its difference, interval and q, few rounds
+ * (the strongest factors, each with its difference, interval and how sure it is, few rounds
  * said as such, whether or not it passed the false discovery rate), the
  * turning points, and the players and places that added or cost the most.
  */
 
 import { int, list, num, t } from '../i18n';
 import type { CqbOutcome, OutcomeFactor } from './cqb/outcome';
+import { sureOf } from './sure';
 import type { InsightReport } from './types';
 
 const pct = (v: number) => `${num(v * 100, 0)}%`;
 const pts = (v: number) => num(v * 100, Math.abs(v) < 0.1 ? 1 : 0);
-const qText = (q: number) => (q < 0.001 ? '<0.001' : num(q, q < 0.01 ? 3 : 2));
 /** Factors said at most, and of them those weaker than this q only when nothing stronger is there. */
 const FACTORS = 3;
 
@@ -21,7 +21,7 @@ function factorText(f: OutcomeFactor): string {
     team: f.team, place: f.place ?? '', fastSecs: f.secs !== undefined ? `${num(f.secs, 0)} s` : '',
     withPct: pct(f.with.share), withoutPct: pct(f.without.share), n1: int(f.with.n), n2: int(f.without.n), diff: pts(f.diff), lo: pts(f.lo), hi: pts(f.hi),
   });
-  return `${said.replace(/[.!。]\s*$/, '')} (${t('insights.outcome.evidence', { q: qText(f.q), small: f.small ? 'yes' : 'no' })})`;
+  return `${said.replace(/[.!。]\s*$/, '')} (${t('insights.outcome.sure', { sure: t(`insights.sure.${sureOf(f.q)}`), small: f.small ? 'yes' : 'no' })})`;
 }
 
 export function outcomeParagraphs(r: InsightReport): { text: string; cites: string[] }[] {

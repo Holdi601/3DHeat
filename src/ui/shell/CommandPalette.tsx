@@ -174,7 +174,6 @@ function Palette() {
                 {c.label}
                 {c.hint && <span className="palette-hint">{c.hint}</span>}
               </span>
-              <span className="palette-group">{t(`shell.group.${c.group}`)}</span>
               {c.keys && <kbd>{c.keys}</kbd>}
             </div>
           ))}

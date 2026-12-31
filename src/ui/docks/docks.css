@@ -188,6 +188,7 @@
   flex-direction: column;
   min-height: 0;
   flex: 1 1 auto;
+  padding: 12px 14px;
 }
 
 .app.docks .sidebar[data-page='display'] :is(.section[data-page]:not([data-page='display']), .task-group:not([data-page='display']) > :not(.section, .task-group, .more)),

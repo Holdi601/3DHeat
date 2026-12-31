@@ -16,12 +16,8 @@
   "insights.volume": "Tilavuus tähän",
   "insights.volumeTitle": "Piirrä tilavuus tämän paikan ympärille sen täysiä tilastoja ja vertailuja varten",
   "insights.effect": "Vaikutus {value} (laskettu {raw}, 95 %:n luottamusväli {lo}–{hi})",
-  "insights.test": "p {p}, q {q} {tests} testissä",
   "insights.samples": "{n} otosta",
   "insights.skipped": "Ei ajettu: {list}",
-  "insights.conf.high": "Vahva näyttö",
-  "insights.conf.medium": "Hyvä näyttö",
-  "insights.conf.low": "Jonkin verran näyttöä",
   "insights.det.power": "Valta-asemat",
   "insights.det.zones": "Kuumat ja kylmät alueet",
   "insights.det.cover": "Avoin maasto ja suoja",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

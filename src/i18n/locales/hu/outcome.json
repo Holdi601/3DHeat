@@ -61,7 +61,7 @@
   "outcome.badge.strengthTitle": "Allowing for how often the side's players win elsewhere, and for which team it is, takes most of the difference away: stronger players (or the team that wins anyway) do this, it may not be what wins.",
   "outcome.badge.unstable": "unstable",
   "outcome.badge.unstableTitle": "The direction changes between periods: the overall difference may rest on a few days.",
-  "outcome.detail": "Allowed for player strength and the score: {adj} points (difference {diff} points, 95% {lo} to {hi}); q {q}.",
+  "outcome.detail": "Allowed for player strength and the score: {adj} points (difference {diff} points, 95% {lo} to {hi}).",
   "outcome.show": "Show",
   "outcome.showTitle": "Draw it in the view and put the camera on it",
   "outcome.compare": "Won vs lost",

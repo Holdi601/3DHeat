@@ -37,8 +37,10 @@ import { attrKey, buildSchema, prepare, runVersus, stillWaiting, type DimSetup, 
 import { currentScope, scopeKey } from '../../volumes/scope';
 import { downloadBlob } from '../../volumes/export';
 import { useVolumeStore } from '../../volumes/store';
+import { sureOf } from '../../insights/sure';
 import { Segmented } from '../controls';
 import { useEngine } from '../EngineContext';
+import { Sure } from '../insights/Sure';
 import { columnLabel, valueLabel } from '../panels/FilterPanel';
 import { BarChart, INK, Legend, LineChart, OTHER_COLOR, PALETTE, PieChart, Scatter, svgPng, svgText, type BarMode, type Cell, type ChartData, type ChartEvents, type Ent, type Point } from './charts';
 import { MoreChart, MORE_CHARTS, type MoreKind } from './chartsMore';
@@ -1309,7 +1311,7 @@ function ValueCell({ model, row: { g, s }, mi, onClick }: { model: Model; row: T
             {d > 0 ? '+' : '−'}
             {m.fmt(Math.abs(d))}
             {rv !== 0 && m.unit !== '%' ? ` (${d > 0 ? '+' : '−'}${num(Math.abs(d / rv) * 100, 0)}%)` : ''}
-            {sig ? ' •' : ''}
+            {known && <> <Sure short level={few ? 'low' : sureOf(mo.q[ri])} /></>}
           </span>
         )
       ) : (

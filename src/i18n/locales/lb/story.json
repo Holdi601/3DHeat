@@ -1,6 +1,5 @@
 {
   "insights.det.story": "D'Geschicht vum Match",
-  "insights.counted": "Gezielt",
   "analysis.ins.story.evidence": "Aus dem Replay gezielt, an all Zuel nach eng Kéier mat hire Reien nogekuckt.",
   "analysis.ins.story.result.what": "{team} huet gewonnen: si hunn {losses} {losses, plural, one {Gefier} other {Gefierer}} verluer, {other} huet {otherLosses} verluer.",
   "analysis.ins.story.result.why": "Wien manner Gefierer verléiert, huet méi Spiller am Kampf ëm d'Zonen.",

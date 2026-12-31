@@ -1,6 +1,5 @@
 {
   "insights.det.story": "比賽經過",
-  "insights.counted": "統計結果",
   "analysis.ins.story.evidence": "從重播中統計，每個數字都和原始資料再核對了一遍。",
   "analysis.ins.story.result.what": "{team}獲勝：他們損失了{losses}{losses, plural, other {輛載具}}，{other}損失了{otherLosses}輛。",
   "analysis.ins.story.result.why": "損失的載具越少，留在戰場上爭奪區域的玩家就越多。",

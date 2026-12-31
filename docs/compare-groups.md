@@ -110,7 +110,7 @@ A statistic is arithmetic over aggregates; a column on its own must sit inside o
 
 Each value in the table shows its difference from the reference group, in the statistic's unit and in per cent.
 
-- **•** and a colour mark a difference whose 95% interval does not include zero: green where it is better, red where it is worse (fewer deaths is better).
+- Three dots beside a difference mean it is very likely no coincidence, two that it is likely none, one that it may be chance or rests on few moments. Clear ones have a colour: green where it is better, red where it is worse (fewer deaths is better).
 - The interval comes from resampling the matches (or, with one match, the players) 200 times, the same draws for every group, so two groups of the same matches are compared pair by pair. A plain count without matches gets a Poisson interval, a win rate a Wilson interval.
 - Under each group's name stands how many matches it rests on. A warning mark there means fewer than 30 rows or fewer than 3 matches or players: the number is only a guess.
 - **–** in place of a difference means none is worked out; hover it for the reason.

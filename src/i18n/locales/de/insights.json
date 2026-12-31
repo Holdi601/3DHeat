@@ -16,12 +16,8 @@
   "insights.volume": "Volumen hier",
   "insights.volumeTitle": "Ein Volumen um diesen Ort zeichnen, für seine vollständigen Statistiken und Vergleiche",
   "insights.effect": "Effekt {value} (gezählt {raw}, 95-%-Intervall {lo} bis {hi})",
-  "insights.test": "p {p}, q {q} bei {tests} Tests",
   "insights.samples": "{n} Stichproben",
   "insights.skipped": "Nicht ausgeführt: {list}",
-  "insights.conf.high": "Starke Belege",
-  "insights.conf.medium": "Gute Belege",
-  "insights.conf.low": "Einige Belege",
   "insights.det.power": "Power-Positionen",
   "insights.det.zones": "Heiße und kalte Zonen",
   "insights.det.cover": "Offenes Gelände und Deckung",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} Kills und {deaths} Tode.",
   "insights.say.contrast.sideTime": "{team} machte {herePct} der Kills von {fromClock} bis {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} der Tode hier fallen zwischen {fromClock} und {toClock}.",
-  "insights.say.contrast.pace": "{hits} von {total} Toden fallen zwischen {fromClock} und {toClock}."
+  "insights.say.contrast.pace": "{hits} von {total} Toden fallen zwischen {fromClock} und {toClock}.",
+  "insights.sure.high": "Sehr wahrscheinlich kein Zufall",
+  "insights.sure.medium": "Wahrscheinlich kein Zufall",
+  "insights.sure.low": "Kann Zufall sein",
+  "insights.expertHide": "Zahlen für Experten ausblenden",
+  "insights.more": "Mehr zu dieser Suche"
 }

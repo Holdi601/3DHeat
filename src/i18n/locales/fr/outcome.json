@@ -61,7 +61,7 @@
   "outcome.badge.strengthTitle": "En tenant compte des victoires habituelles des joueurs et de l'équipe, la différence disparaît presque : ce sont souvent les meilleurs joueurs (ou l'équipe qui gagne déjà) qui font cela. Ce n'est peut-être pas ce qui fait gagner.",
   "outcome.badge.unstable": "instable",
   "outcome.badge.unstableTitle": "La tendance change selon les périodes : la différence globale repose peut-être sur quelques jours seulement.",
-  "outcome.detail": "En tenant compte de la force des joueurs et du score : {adj} points (différence de {diff} points, 95 % entre {lo} et {hi}) ; q {q}.",
+  "outcome.detail": "En tenant compte de la force des joueurs et du score : {adj} points (différence de {diff} points, 95 % entre {lo} et {hi}).",
   "outcome.show": "Afficher",
   "outcome.showTitle": "Le dessiner dans la vue et centrer la caméra dessus",
   "outcome.compare": "Gagné vs perdu",

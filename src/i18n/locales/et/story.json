@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Matši lugu",
-  "insights.counted": "Loetud",
   "analysis.ins.story.evidence": "Loetud kordusest kokku ja iga arv veel kord tema ridade järgi üle kontrollitud.",
   "analysis.ins.story.result.what": "Võitis {team}: nad kaotasid {losses} {losses, plural, one {sõiduki} other {sõidukit}}, {other} kaotas {otherLosses}.",
   "analysis.ins.story.result.why": "Kes kaotab vähem sõidukeid, sellel jääb rohkem mängijaid tsoonide eest võitlema.",

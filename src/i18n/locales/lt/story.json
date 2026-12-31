@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Rungtynių istorija",
-  "insights.counted": "Suskaičiuota",
   "analysis.ins.story.evidence": "Suskaičiuota iš įrašo, ir kiekvienas skaičius dar kartą patikrintas pagal jo eilutes.",
   "analysis.ins.story.result.what": "Laimėjo {team}: ji prarado {losses} {losses, plural, one {mašiną} few {mašinas} other {mašinų}}, {other} prarado {otherLosses}.",
   "analysis.ins.story.result.why": "Kas praranda mažiau mašinų, tas turi daugiau žaidėjų kovoje dėl zonų.",

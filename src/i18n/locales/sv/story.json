@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Matchens historia",
-  "insights.counted": "Räknat",
   "analysis.ins.story.evidence": "Räknat från repriset, och varje siffra kontrollerad igen mot sina rader.",
   "analysis.ins.story.result.what": "{team} vann: de förlorade {losses} {losses, plural, one {fordon} other {fordon}}, {other} förlorade {otherLosses}.",
   "analysis.ins.story.result.why": "Färre förlorade fordon betyder fler spelare kvar i kampen om zonerna.",

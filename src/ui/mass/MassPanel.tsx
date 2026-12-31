@@ -18,6 +18,7 @@ import { useSort, useSorted, type SortOption } from '../sort/useSort';
 import '../compare/compare.css';
 import '../breakdown/breakdown.css';
 import './mass.css';
+import { ExpertSwitch, qText, Sure, SureCell, useExpert } from '../insights/Sure';
 import { MassSubsetNote } from '../panels/WholeMatches';
 import { CloseX } from '../shell/wayBack';
 
@@ -386,7 +387,7 @@ function BalanceTab() {
       col('killsPerMin', t('mass.col.kpm'), (r) => r.killsPerMin),
       col('hits', t('mass.col.hits'), (r) => r.hits),
       col('earnPerMin', t('mass.col.earnPerMin'), (r) => r.earnPerMin),
-      col('q', t('mass.col.q'), (r) => r.q),
+      col('q', t('mass.col.sure'), (r) => r.q),
     ],
     'hours',
   );
@@ -418,7 +419,7 @@ function BalanceTab() {
           <input type="number" min={1} value={minUnits} onChange={(e) => setMin(Math.max(1, Number(e.target.value) || 1))} />
         </label>
         {by !== 'weapon' && <Check label={t('mass.playersOnly')} checked={players} onChange={setPlayers} />}
-        <span className="hint">{t('mass.balanceHint')}</span>
+        <span className="hint">{t('mass.balancePlain')}</span>
       </div>
       {!q.data ? (
         <div className="hint">{q.error ?? t('mass.working')}</div>
@@ -438,7 +439,7 @@ function BalanceTab() {
               {by !== 'weapon' && th('killsPerMin', t('mass.col.kpm'))}
               {th('hits', t('mass.col.hits'))}
               {by !== 'weapon' && th('earnPerMin', t('mass.col.earnPerMin'))}
-              {th('q', t('mass.col.q'), t('mass.col.qTitle'))}
+              {th('q', t('mass.col.sure'), t('mass.col.sureTitle'))}
             </tr>
           </thead>
           <tbody>
@@ -465,13 +466,16 @@ function BalanceTab() {
                 {by !== 'weapon' && <td>{fmt(r.killsPerMin, 3)}</td>}
                 <td>{num(r.hits, 0)}</td>
                 {by !== 'weapon' && <td>{fmt(r.earnPerMin, 1)}</td>}
-                <td>{r.q < 0.001 ? '<0.001' : fmt(r.q, 3)}</td>
+                <td>
+                  <SureCell q={r.q} />
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
       {rows.length > MAX_ROWS && <div className="hint">{t('mass.more', { n: rows.length - MAX_ROWS })}</div>}
+      <ExpertSwitch />
       <Took ms={q.ms} />
     </div>
   );
@@ -632,7 +636,7 @@ function SidesTab() {
       { id: 'win', label: t('mass.col.win'), key: (r) => r.win, kind: 'number' },
       { id: 'kills', label: t('ui.sort.kills'), key: (r) => r.kills, kind: 'number' },
       { id: 'deaths', label: t('ui.sort.deaths'), key: (r) => r.deaths, kind: 'number' },
-      { id: 'q', label: t('mass.col.q'), key: (r) => r.q, kind: 'number', dir: 'asc' },
+      { id: 'q', label: t('mass.col.sure'), key: (r) => r.q, kind: 'number', dir: 'asc' },
     ],
     'map',
   );
@@ -650,7 +654,7 @@ function SidesTab() {
             <SortTh sort={sort} id="win">{t('mass.col.win')}</SortTh>
             <SortTh sort={sort} id="kills">{t('mass.col.kills')}</SortTh>
             <SortTh sort={sort} id="deaths">{t('mass.col.deaths')}</SortTh>
-            <SortTh sort={sort} id="q">{t('mass.col.q')}</SortTh>
+            <SortTh sort={sort} id="q">{t('mass.col.sure')}</SortTh>
           </tr>
         </thead>
         <tbody>
@@ -664,11 +668,14 @@ function SidesTab() {
               </td>
               <td>{num(r.kills, 0)}</td>
               <td>{num(r.deaths, 0)}</td>
-              <td>{r.q < 0.001 ? '<0.001' : fmt(r.q, 3)}</td>
+              <td>
+                <SureCell q={r.q} />
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
+      <ExpertSwitch />
       <Took ms={q.ms} />
     </div>
   );
@@ -827,6 +834,7 @@ function MapTab() {
 
 function InsightsTab() {
   const engine = useEngine();
+  const experts = useExpert((s) => s.open);
   const [maps, setMaps] = useState(8);
   // The report is shared with the Places and Niches tabs (one run of every detector).
   const report = useMass((s) => s.report);
@@ -866,22 +874,24 @@ function InsightsTab() {
       {report && (
         <>
           <div className="hint">
-            {t('mass.reportLine', { n: report.insights.length, matches: report.dataset.matches, tests: report.detectors.reduce((s, d) => s + d.tests, 0), fdr: report.fdr })}
+            {t('mass.reportPlain', { n: report.insights.length, matches: report.dataset.matches })}{' '}
+            <ExpertSwitch />
+            {experts && t('mass.reportTests', { tests: report.detectors.reduce((s, d) => s + d.tests, 0), fdr: report.fdr })}
           </div>
           {insights.length > 1 && <SortControl sort={sort} />}
           <ol className="mass-insights">
             {insights.map((i) => (
               <li key={i.id}>
-                <span className={`mass-conf mass-conf-${i.confidence.level}`}>{t(`mass.conf.${i.confidence.level}`)}</span>
+                <Sure level={i.confidence.level} />
                 {i.region?.hidden && <span className="mass-badge mass-badge-hidden">{t('mass.places.badge.hidden')}</span>} {text(i)}
-                <span className="mass-dim"> q={i.confidence.q < 0.001 ? '<0.001' : fmt(i.confidence.q, 3)}</span>
+                {experts && <span className="ins-q"> q {qText(i.confidence.q)}</span>}
                 <button className="small" onClick={() => void drillDown(engine, { insight: i })}>
                   {t('mass.load')}
                 </button>
               </li>
             ))}
           </ol>
-          <div className="hint">
+          {experts && <div className="hint">
             {[...report.detectors
               .filter((d) => d.id !== 'grid.all')
               .reduce((m, d) => {
@@ -893,7 +903,7 @@ function InsightsTab() {
               .values()]
               .map((d) => `${d.id}: ${d.ran ? t('mass.detRan', { tests: d.tests, found: d.found }) : t(d.skipped && d.skipped.startsWith('mass.') ? d.skipped : 'mass.skip.other')}`)
               .join(' · ')}
-          </div>
+          </div>}
         </>
       )}
       <Took ms={ms} />

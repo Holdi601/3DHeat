@@ -36,7 +36,6 @@
   "analysis.ins.evidenceNoCount": "{conf}.",
   "analysis.ins.why": "Waarom het belangrijk is",
   "analysis.ins.do": "Wat je ermee kunt doen",
-  "analysis.ins.numbers": "De cijfers",
   "analysis.ins.dropped": "{n} andere bevindingen weggelaten omdat ze niets zeggen: {list}.",
   "analysis.ins.dropped.wholeMap": "{n} besloegen het grootste deel van de kaart",
   "analysis.ins.dropped.exposure": "{n} gaven alleen weer waar iedereen hun tijd doorbrengt",

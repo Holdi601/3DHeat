@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Le récit du match",
-  "insights.counted": "Compté",
   "analysis.ins.story.evidence": "Compté à partir du replay, et chaque nombre revérifié sur ses lignes.",
   "analysis.ins.story.result.what": "Victoire pour {team} : il a perdu {losses} {losses, plural, one {véhicule} other {véhicules}}, {other} en a perdu {otherLosses}.",
   "analysis.ins.story.result.why": "Perdre moins de véhicules garde plus de joueurs dans le combat pour les zones.",

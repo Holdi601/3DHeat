@@ -16,12 +16,8 @@
   "insights.volume": "Térfogat itt",
   "insights.volumeTitle": "Térfogat rajzolása e hely köré a teljes statisztikákhoz és összehasonlításokhoz",
   "insights.effect": "Hatás {value} (számolt {raw}, 95%-os intervallum {lo} és {hi} között)",
-  "insights.test": "p {p}, q {q}, {tests} teszten",
   "insights.samples": "{n} minta",
   "insights.skipped": "Nem futott: {list}",
-  "insights.conf.high": "Erős bizonyíték",
-  "insights.conf.medium": "Jó bizonyíték",
-  "insights.conf.low": "Némi bizonyíték",
   "insights.det.power": "Erőpozíciók",
   "insights.det.zones": "Forró és hideg zónák",
   "insights.det.cover": "Nyílt terep és fedezék",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

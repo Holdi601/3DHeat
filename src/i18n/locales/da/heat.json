@@ -913,10 +913,6 @@
   "heat.legend.won": "vundet",
   "heat.legend.lost": "tabt",
   "heat.legend.teams": "{first} og {more} flere",
-  "heat.legend.unit.rows": "rækker pr. {area}, udglattet over sprite",
-  "heat.legend.unit.match": "rækker pr. {area} i én kamp for siden",
-  "heat.legend.unit.heat": "varme (sprite-vægte lagt sammen)",
-  "heat.legend.unit.rate": "+-sidens andel af rækkerne på et sted, omkring dens andel samlet set",
   "heat.diffBar.compare": "Sammenlign",
   "heat.diffBar.teams": "Hold",
   "heat.diffBar.teamsTitle": "Holdene sat som + og − i Holdlisten",
@@ -1007,5 +1003,10 @@
   "heat.filterPanel.col.crouch": "Crouched",
   "heat.filterPanel.col.eventRaw": "Event as recorded",
   "heat.softwareRenderingWarning.slow": "That makes 3DHeat slow.",
-  "heat.softwareRenderingWarning.fix": "How to fix it"
+  "heat.softwareRenderingWarning.fix": "How to fix it",
+  "heat.legend.per.rows": "moments per {area}",
+  "heat.legend.per.share": "% of the side's moments per {area}",
+  "heat.legend.per.match": "moments per {area} in one match of the side",
+  "heat.legend.per.heat": "heat, added up",
+  "heat.legend.per.rate": "the + side's share of the moments at a place, around its share overall"
 }

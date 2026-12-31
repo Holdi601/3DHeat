@@ -24,10 +24,25 @@ const SHARE = 'One line says whether the map and models are shared, with "Share�
 const BACK = '"Back to my view" (insights.bar.back) brings the filters back, and the camera and the time with them.';
 const PAIR = 'Two groups on the map are "Show on the map" (versus.onMap, ui/versus/VersusPanel.tsx) and the bar under the view (ui/versus/PairBar.tsx), for any two groups.';
 const GRAPHS = 'The followed vehicle\'s curves are the first card of the Charts bar on Match (ui/chartsBar/ChartsBar.tsx); one button "Charts" opens it on every tab.';
+const SURE = 'Three dots and plain words, "very likely no coincidence" (insights.sure.*, ui/insights/Sure.tsx); the numbers are under "For experts".';
+const CONNECT = '"Connect an assistant" (ui/insights/AiSettings.tsx): connecting switches it on, "Disconnect" off; its X closes it.';
 const LEFT: Record<string, string> = {
   'control|heat.sourcePanel.title|session.report.findFolder': 'The same folder search is "Find it…" (session.report.findIt), one button under the one line that names the missing file (DESIGN.md RA-12).',
   'control||session.report.findFolder': 'Renamed "Find it…" (session.report.findIt), the same folder search (DESIGN.md RA-12).',
   'control|heat.sourcePanel.title|session.report.missing': 'The missing files are named in one line (session.report.needs); the full list with sizes is under More when there is more than one (DESIGN.md RA-12).',
+  'control|insights.title|analysis.ins.numbers': SURE,
+  'control|insights.title|insights.ai.close': CONNECT,
+  'control|insights.title|insights.ai.enable': CONNECT,
+  'control|insights.title|insights.conf.high': SURE,
+  'control|insights.title|insights.conf.low': SURE,
+  'control|insights.title|insights.conf.lowTitle': SURE,
+  'control|insights.title|insights.conf.medium': SURE,
+  'control|insights.title|insights.counted': SURE,
+  'control||analysis.ins.numbers': SURE,
+  'control||assistant.setUp': CONNECT,
+  'control||insights.ai.close': CONNECT,
+  'control||insights.ai.enable': CONNECT,
+  'control||mass.col.q': SURE,
   'control||replay.me.standsOut': 'The "You" row asks "What stands out for me?" (replay.me.q.standsOut, ui/docks/youQuestions.ts): filtered to you, the first finding on the map; the whole list stays one click away in Analyse\'s head row (docks.analyse.standsOut).',
   'control|insights.title|insights.reset': BACK,
   'control||insights.reset': BACK,

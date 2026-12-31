@@ -16,12 +16,8 @@
   "insights.volume": "Rúmmál hér",
   "insights.volumeTitle": "Teikna rúmmál utan um þennan stað fyrir fulla tölfræði hans og samanburð",
   "insights.effect": "Áhrif {value} (talið {raw}, 95 % bil {lo} til {hi})",
-  "insights.test": "p {p}, q {q} yfir {tests} próf",
   "insights.samples": "{n} úrtök",
   "insights.skipped": "Ekki keyrt: {list}",
-  "insights.conf.high": "Sterk sönnun",
-  "insights.conf.medium": "Góð sönnun",
-  "insights.conf.low": "Nokkur sönnun",
   "insights.det.power": "Valdastöður",
   "insights.det.zones": "Heit og köld svæði",
   "insights.det.cover": "Opið land og skjól",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

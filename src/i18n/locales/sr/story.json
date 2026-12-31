@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Прича меча",
-  "insights.counted": "Пребројано",
   "analysis.ins.story.evidence": "Пребројано из снимка, а сваки број је још једном проверен по његовим записима.",
   "analysis.ins.story.result.what": "Победила је {team}: изгубила је {losses} {losses, plural, one {возило} few {возила} other {возила}}, а {other} је изгубила {otherLosses}.",
   "analysis.ins.story.result.why": "Ко губи мање возила, има више играча у борби за зоне.",

@@ -90,7 +90,7 @@
   "outcome.badge.strengthTitle": "Se si considera quanto spesso i giocatori di questa squadra vincono altrove e quale squadra sia, la differenza si riduce molto: lo fanno giocatori (o squadre) più forti; potrebbe non essere ciò che porta alla vittoria.",
   "outcome.badge.unstable": "instabile",
   "outcome.badge.unstableTitle": "La direzione cambia tra i periodi: la differenza complessiva potrebbe dipendere da pochi giorni.",
-  "outcome.detail": "Considerando la forza dei giocatori e il punteggio: {adj} punti (differenza {diff} punti, 95% da {lo} a {hi}); q {q}.",
+  "outcome.detail": "Considerando la forza dei giocatori e il punteggio: {adj} punti (differenza {diff} punti, 95% da {lo} a {hi}).",
   "outcome.show": "Mostra",
   "outcome.showTitle": "Disegnalo nella vista e punta la telecamera su di esso",
   "outcome.compare": "Vinte vs perse",

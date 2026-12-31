@@ -90,7 +90,7 @@
   "outcome.badge.strengthTitle": "Uwzględnienie, jak często gracze strony wygrywają gdzie indziej, i tego, która to drużyna, usuwa większość różnicy: robią to silniejsi gracze (lub drużyna, która i tak wygrywa), więc to może nie być przyczyną zwycięstwa.",
   "outcome.badge.unstable": "niestabilne",
   "outcome.badge.unstableTitle": "Kierunek zmienia się między okresami: ogólna różnica może opierać się na kilku dniach.",
-  "outcome.detail": "Uwzględniono siłę graczy i wynik: {adj} pkt (różnica {diff} pkt, 95% od {lo} do {hi}); q {q}.",
+  "outcome.detail": "Uwzględniono siłę graczy i wynik: {adj} pkt (różnica {diff} pkt, 95% od {lo} do {hi}).",
   "outcome.show": "Pokaż",
   "outcome.showTitle": "Narysuj to w widoku i ustaw na tym kamerę",
   "outcome.compare": "Wygrane vs przegrane",

@@ -16,12 +16,8 @@
   "insights.volume": "Volum aici",
   "insights.volumeTitle": "Desenează un volum în jurul acestui loc, pentru statisticile și comparațiile complete",
   "insights.effect": "Efect {value} (numărat {raw}, interval de 95 % de la {lo} la {hi})",
-  "insights.test": "p {p}, q {q} din {tests} teste",
   "insights.samples": "{n} eșantioane",
   "insights.skipped": "Nerulat: {list}",
-  "insights.conf.high": "Dovezi puternice",
-  "insights.conf.medium": "Dovezi bune",
-  "insights.conf.low": "Unele dovezi",
   "insights.det.power": "Poziții de forță",
   "insights.det.zones": "Zone fierbinți și reci",
   "insights.det.cover": "Teren deschis și adăpost",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

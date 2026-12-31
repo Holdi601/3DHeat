@@ -16,12 +16,8 @@
   "insights.volume": "Volumen hei",
   "insights.volumeTitle": "E Volumen ronderëm dës Plaz zeechnen, fir seng voll Statistiken a Vergläicher",
   "insights.effect": "Effekt {value} (gezielt {raw}, 95-%-Intervall {lo} bis {hi})",
-  "insights.test": "p {p}, q {q} iwwer {tests} Tester",
   "insights.samples": "{n} Stichproben",
   "insights.skipped": "Net gelaf: {list}",
-  "insights.conf.high": "Staark Beweiser",
-  "insights.conf.medium": "Gutt Beweiser",
-  "insights.conf.low": "E puer Beweiser",
   "insights.det.power": "Power-Positiounen",
   "insights.det.zones": "Waarm a kal Zonen",
   "insights.det.cover": "Oppent Terrain an Deckung",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

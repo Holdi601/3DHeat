@@ -616,6 +616,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+.ins-viewmarks > i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  width: 1px;
+  height: 1px;
+  background: var(--text);
+  transform-origin: 0 0;
+}
+
 .ins-viewmarks > button.on {
   background: var(--accent);
   color: var(--bg);
@@ -644,4 +655,110 @@
 
 .ins-viewbar button {
   pointer-events: auto;
+}
+
+.ins-sum {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ins-more {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.ins-more > summary {
+  cursor: pointer;
+  color: var(--text-dim);
+}
+
+.ins-more > * + * {
+  margin-top: 6px;
+}
+
+.ins-q {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Connecting an assistant: three places to pick from, one field, what goes there. */
+.ins-ai-on {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ins-ai-on > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ins-ai-connect,
+.ins-ai-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ins-ai-connect > [role='radiogroup'] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ins-ai-connect > [role='radiogroup'] > label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.ins-ai-connect > [role='radiogroup'] > label.on {
+  border-color: var(--accent);
+}
+
+.ins-ai-connect > [role='radiogroup'] > label:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ins-ai-dialog input[type='radio'] {
+  flex: none;
+  width: auto;
+  margin: 3px 0 0;
+}
+
+.ins-ai-connect > [role='radiogroup'] b,
+.ins-ai-connect > [role='radiogroup'] .hint {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.ins-ai-goes {
+  padding: 8px;
+  border-left: 2px solid var(--line-soft);
+}
+
+.ins-ai-goes > p,
+.ins-ai-connect > p {
+  margin: 0;
+}
+
+.ins-ai-goes > p + p {
+  margin-top: 4px;
+}
+
+.ins-ai-connect > button.primary {
+  align-self: flex-start;
+}
+
+.ins-ai-more > summary {
+  cursor: pointer;
+  margin-bottom: 8px;
 }

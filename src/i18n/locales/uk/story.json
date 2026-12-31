@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Історія матчу",
-  "insights.counted": "Пораховано",
   "analysis.ins.story.evidence": "Пораховано за реплеєм, і кожне число ще раз перевірено за його записами.",
   "analysis.ins.story.result.what": "Перемогла {team}: вона втратила {losses} {losses, plural, one {машину} few {машини} many {машин} other {машини}}, а {other} втратила {otherLosses}.",
   "analysis.ins.story.result.why": "Хто втрачає менше машин, у того більше гравців лишається в бою за зони.",

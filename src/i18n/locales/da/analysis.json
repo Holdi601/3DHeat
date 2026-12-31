@@ -36,7 +36,6 @@
   "analysis.ins.evidenceNoCount": "{conf}.",
   "analysis.ins.why": "Hvorfor det betyder noget",
   "analysis.ins.do": "Hvad du skal gøre",
-  "analysis.ins.numbers": "Tallene",
   "analysis.ins.dropped": "{n} yderligere fund udeladt, da de ikke siger noget: {list}.",
   "analysis.ins.dropped.wholeMap": "{n} dækkede størstedelen af kortet",
   "analysis.ins.dropped.exposure": "{n} afspejlede kun, hvor alle bruger deres tid",

@@ -915,10 +915,6 @@
   "heat.legend.plus": "+ parte",
   "heat.legend.minus": "− parte",
   "heat.legend.teams": "{first} e altre {more}",
-  "heat.legend.unit.rows": "righe per {area}, smussate sul sprite",
-  "heat.legend.unit.match": "righe per {area} in una partita della parte",
-  "heat.legend.unit.heat": "calore (pesi degli sprite sommati)",
-  "heat.legend.unit.rate": "la quota di righe della parte + in un punto, rispetto alla sua quota totale",
   "heat.diffBar.compare": "Confronta",
   "heat.diffBar.teams": "Squadre",
   "heat.diffBar.teamsTitle": "Le squadre impostate su + e − nella lista Squadre",
@@ -1010,5 +1006,10 @@
   "heat.filterPanel.col.crouch": "Crouched",
   "heat.filterPanel.col.eventRaw": "Event as recorded",
   "heat.softwareRenderingWarning.slow": "That makes 3DHeat slow.",
-  "heat.softwareRenderingWarning.fix": "How to fix it"
+  "heat.softwareRenderingWarning.fix": "How to fix it",
+  "heat.legend.per.rows": "moments per {area}",
+  "heat.legend.per.share": "% of the side's moments per {area}",
+  "heat.legend.per.match": "moments per {area} in one match of the side",
+  "heat.legend.per.heat": "heat, added up",
+  "heat.legend.per.rate": "the + side's share of the moments at a place, around its share overall"
 }

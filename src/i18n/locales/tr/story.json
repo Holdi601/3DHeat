@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Maçın hikâyesi",
-  "insights.counted": "Sayıldı",
   "analysis.ins.story.evidence": "Tekrardan sayıldı ve her sayı kendi satırlarına göre bir kez daha kontrol edildi.",
   "analysis.ins.story.result.what": "Kazanan: {team}. {losses} {losses, plural, one {araç} other {araç}} kaybettiler, {other} ise {otherLosses} araç kaybetti.",
   "analysis.ins.story.result.why": "Daha az araç kaybeden takımın bölgeler için savaşan daha çok oyuncusu kalır.",

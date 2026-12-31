@@ -16,12 +16,8 @@
   "insights.volume": "Запремина овде",
   "insights.volumeTitle": "Нацртај запремину око овог места за његову пуну статистику и поређења",
   "insights.effect": "Ефекат {value} (избројано {raw}, 95 % интервал од {lo} до {hi})",
-  "insights.test": "p {p}, q {q} у {tests} тестова",
   "insights.samples": "{n} узорака",
   "insights.skipped": "Није покренуто: {list}",
-  "insights.conf.high": "Снажни докази",
-  "insights.conf.medium": "Добри докази",
-  "insights.conf.low": "Нешто доказа",
   "insights.det.power": "Јаке позиције",
   "insights.det.zones": "Вруће и хладне зоне",
   "insights.det.cover": "Отворени терен и заклон",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

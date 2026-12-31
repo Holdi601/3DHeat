@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Kampens historie",
-  "insights.counted": "Telt opp",
   "analysis.ins.story.evidence": "Telt opp fra reprisen, og hvert tall er sjekket på nytt mot radene sine.",
   "analysis.ins.story.result.what": "{team} vant: de mistet {losses} {losses, plural, one {kjøretøy} other {kjøretøy}}, {other} mistet {otherLosses}.",
   "analysis.ins.story.result.why": "Når du mister færre kjøretøy, er flere spillere igjen i kampen om sonene.",

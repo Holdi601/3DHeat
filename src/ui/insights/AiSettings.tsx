@@ -1,15 +1,17 @@
 /**
- * The external AI's settings: a provider preset (which fills the base URL and
- * the protocol), the base URL, the model - typed, picked from Claude's, or
- * from what the endpoint lists - the key, and whether names go along. The key
- * is a password field; it is kept as `settings.ts` says and nowhere else: in
- * the app by the system, which never shows it again.
+ * Connecting an assistant (docs/assistant.md): three places to pick from - the
+ * user's own computer or one of two services - with one field at most, what
+ * goes there in plain words, and a button. Address, model, protocol and any
+ * other service are under "Advanced". The key is a password field; it is kept
+ * as `settings.ts` says and nowhere else: in the app by the system, which
+ * never shows it again.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
+import { connect, keyKept, placeOf, PLACES, type Place } from '../../insights/ai/connect';
 import { AiError, ANTHROPIC_MODELS, listModels, PRESETS } from '../../insights/ai/provider';
-import { aiConfig, forgetKey, keepKey, lookHere, useAi } from '../../insights/ai/settings';
+import { aiConfig, aiReady, forgetKey, keepKey, lookHere, useAi } from '../../insights/ai/settings';
 import { Check } from '../controls';
 import { CloseX } from '../shell/wayBack';
 
@@ -33,14 +35,139 @@ export function AiSettingsButton() {
   );
 }
 
-/** `inline`: as a part of the page it is on, not over it. */
-export function AiSettingsDialog({ onClose, inline }: { onClose: () => void; inline?: boolean }) {
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+};
+
+/** `inline`: as a part of the page it is on, not over it. `question`: one that waits for the connection. */
+export function AiSettingsDialog({ onClose, inline, question }: { onClose: () => void; inline?: boolean; question?: string }) {
+  const s = useAi();
+  const on = s.enabled && aiReady(s);
+  useEffect(() => void lookHere(), []);
+  const title = t(on ? 'insights.ai.settings' : 'insights.ai.connect.title');
+  return (
+    <div className={inline ? 'ins-ai-dialog inline' : 'units-popover ins-ai-dialog'} role="dialog" aria-label={title}>
+      <div className="units-popover-title">
+        {title}
+        <CloseX way="ai" beside onClose={onClose} />
+      </div>
+      {question && <p className="ask-q">{question}</p>}
+      {on && (
+        <div className="ins-ai-on">
+          <span>{t('insights.ai.connect.on', { model: s.model, host: hostOf(s.baseUrl) })}</span>
+          <button type="button" onClick={() => s.set({ enabled: false })}>
+            {t('insights.ai.connect.off')}
+          </button>
+        </div>
+      )}
+      <Connect now={on ? placeOf(s.preset) : null} onDone={onClose} />
+      <details className="ins-ai-more">
+        <summary>{t('insights.ai.advanced')}</summary>
+        <Advanced />
+        {!on && (
+          <button type="button" data-testid="ai-use" disabled={!aiReady(s)} onClick={() => (s.set({ enabled: true }), onClose())}>
+            {t('insights.ai.connect.use')}
+          </button>
+        )}
+      </details>
+    </div>
+  );
+}
+
+/** Where the assistant runs, one field at most, what goes there, and the button that tries it. */
+function Connect({ now, onDone }: { now: Place | null; onDone: () => void }) {
+  const { local, names, vault } = useAi();
+  const [place, setPlace] = useState<Place>(now ?? 'own');
+  const [key, setKey] = useState('');
+  const [kept, setKept] = useState(false);
+  const [remember, setRemember] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ctl = useRef<AbortController | null>(null);
+  const group = useId();
+  useEffect(() => () => ctl.current?.abort(), []);
+  useEffect(() => {
+    let here = true;
+    setKept(false);
+    void keyKept(place).then((k) => here && setKept(k));
+    return () => void (here = false);
+  }, [place]);
+
+  const pick = (p: Place) => {
+    ctl.current?.abort();
+    setPlace(p);
+    setKey('');
+    setError(null);
+  };
+  const go = () => {
+    const c = new AbortController();
+    ctl.current = c;
+    setBusy(true);
+    setError(null);
+    connect(place, key, remember, c.signal)
+      .then(onDone)
+      .catch((e) => !c.signal.aborted && setError(aiErrorText(e)))
+      .finally(() => ctl.current === c && setBusy(false));
+  };
+  const service = place !== 'own';
+  const to = t(`insights.ai.connect.${place}`);
+  return (
+    <form
+      className="ins-ai-connect"
+      onSubmit={(e) => {
+        e.preventDefault();
+        go();
+      }}
+    >
+      <div role="radiogroup" aria-label={t('insights.ai.connect.where')}>
+        {PLACES.map((p) => (
+          <label key={p} className={p === place ? 'on' : ''} data-testid={`ai-${p}`}>
+            <input type="radio" name={group} checked={p === place} onChange={() => pick(p)} />
+            <span>
+              <b>{t(`insights.ai.connect.${p}`)}</b>
+              {p === place && <span className="hint">{p === 'own' && local ? t('insights.ai.connect.ownSet', { host: hostOf(local[0]) }) : t(`insights.ai.connect.${p}Hint`)}</span>}
+            </span>
+          </label>
+        ))}
+      </div>
+      {service && (
+        <>
+          <label className="field">
+            <span className="label">{t('insights.ai.connect.key', { name: to })}</span>
+            <input type="password" value={key} autoComplete="off" spellCheck={false} placeholder={kept ? t('insights.ai.connect.keyThere') : ''} onChange={(e) => setKey(e.target.value)} />
+          </label>
+          <div className="hint">{t(vault ? 'insights.ai.connect.keyApp' : 'insights.ai.connect.keyPage')}</div>
+          {!vault && <Check label={t('insights.ai.remember')} checked={remember} onChange={setRemember} />}
+        </>
+      )}
+      <div className="ins-ai-goes">
+        <p>{t('insights.ai.connect.goes', { service: service ? 'yes' : 'no', name: to })}</p>
+        <p>{t(names ? 'insights.ai.connect.neverNames' : 'insights.ai.connect.never')}</p>
+        <p>{t('insights.ai.connect.first')}</p>
+      </div>
+      {error && (
+        <p className="ins-err" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="submit" className="primary" data-testid="ai-connect" disabled={busy || (service && !kept && !key.trim())}>
+        {t(busy ? 'insights.ai.connect.trying' : 'insights.ai.connect.go')}
+      </button>
+    </form>
+  );
+}
+
+/** The fields themselves, for any other service or server. */
+function Advanced() {
   const s = useAi();
   const preset = PRESETS.find((p) => p.id === s.preset) ?? PRESETS[PRESETS.length - 1];
   const [listing, setListing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const ctl = useRef<AbortController | null>(null);
-  useEffect(() => void lookHere(), []);
   const own = s.local && s.preset === 'computer';
   const models = s.kind === 'anthropic' ? [...new Set([...ANTHROPIC_MODELS, ...s.models])] : s.models;
 
@@ -61,12 +188,7 @@ export function AiSettingsDialog({ onClose, inline }: { onClose: () => void; inl
   };
 
   return (
-    <div className={inline ? 'ins-ai-dialog inline' : 'units-popover ins-ai-dialog'} role="dialog" aria-label={t('insights.ai.settings')}>
-      <div className="units-popover-title">
-        {t('insights.ai.settings')}
-        <CloseX way="ai" beside onClose={onClose} />
-      </div>
-      <Check label={t('insights.ai.enable')} checked={s.enabled} onChange={(enabled) => s.set({ enabled })} />
+    <div className="ins-ai-fields">
       <label className="field">
         <span className="label">{t('insights.ai.provider')}</span>
         <select
@@ -119,19 +241,24 @@ export function AiSettingsDialog({ onClose, inline }: { onClose: () => void; inl
           <button onClick={() => void forgetKey()}>{t('insights.ai.keyForget')}</button>
         </div>
       ) : (
-      <>
-      <label className="field">
-        <span className="label">{preset.key ? t('insights.ai.key') : t('insights.ai.keyLocal')}</span>
-        <input type="password" value={s.key} autoComplete="off" spellCheck={false} onChange={(e) => s.set({ key: e.target.value })} onBlur={() => void keepKey()} onKeyDown={(e) => e.key === 'Enter' && void keepKey()} />
-      </label>
-      <div className="hint">{t(s.vault ? 'insights.ai.keyHintApp' : 'insights.ai.keyHint')}</div>
-      {!s.vault && <Check label={t('insights.ai.remember')} checked={s.remember} onChange={(remember) => s.set({ remember })} />}
-      </>
+        <>
+          <label className="field">
+            <span className="label">{preset.key ? t('insights.ai.key') : t('insights.ai.keyLocal')}</span>
+            <input
+              type="password"
+              value={s.key}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => s.set({ key: e.target.value })}
+              onBlur={() => void keepKey()}
+              onKeyDown={(e) => e.key === 'Enter' && void keepKey()}
+            />
+          </label>
+          <div className="hint">{t(s.vault ? 'insights.ai.keyHintApp' : 'insights.ai.keyHint')}</div>
+          {!s.vault && <Check label={t('insights.ai.remember')} checked={s.remember} onChange={(remember) => s.set({ remember })} />}
+        </>
       )}
       <Check label={t('insights.ai.names')} title={t('insights.ai.namesHint')} checked={s.names} onChange={(names) => s.set({ names })} />
-      <div className="row" style={{ justifyContent: 'flex-end', marginTop: 6 }}>
-        <button onClick={onClose}>{t('insights.ai.close')}</button>
-      </div>
     </div>
   );
 }

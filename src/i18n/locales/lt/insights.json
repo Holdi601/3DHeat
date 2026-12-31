@@ -16,12 +16,8 @@
   "insights.volume": "Tūris čia",
   "insights.volumeTitle": "Nupiešti tūrį aplink šią vietą visai jos statistikai ir palyginimams",
   "insights.effect": "Poveikis {value} (suskaičiuota {raw}, 95 % intervalas nuo {lo} iki {hi})",
-  "insights.test": "p {p}, q {q} iš {tests} testų",
   "insights.samples": "{n} imčių",
   "insights.skipped": "Nepaleista: {list}",
-  "insights.conf.high": "Stiprūs įrodymai",
-  "insights.conf.medium": "Geri įrodymai",
-  "insights.conf.low": "Šiek tiek įrodymų",
   "insights.det.power": "Galios pozicijos",
   "insights.det.zones": "Karštos ir šaltos zonos",
   "insights.det.cover": "Atvira vieta ir priedanga",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

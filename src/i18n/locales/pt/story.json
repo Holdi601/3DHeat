@@ -1,6 +1,5 @@
 {
   "insights.det.story": "A história da partida",
-  "insights.counted": "Contado",
   "analysis.ins.story.evidence": "Contado a partir do replay, e cada número conferido de novo nas suas linhas.",
   "analysis.ins.story.result.what": "Venceu {team}: perdeu {losses} {losses, plural, one {veículo} other {veículos}}, {other} perdeu {otherLosses}.",
   "analysis.ins.story.result.why": "Perder menos veículos mantém mais jogadores na luta pelas zonas.",

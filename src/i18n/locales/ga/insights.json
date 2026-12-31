@@ -16,12 +16,8 @@
   "insights.volume": "Toirt anseo",
   "insights.volumeTitle": "Tarraing toirt timpeall na háite seo, dá staitisticí agus dá comparáidí iomlána",
   "insights.effect": "Éifeacht {value} (comhairthe {raw}, eatramh 95 % {lo} go {hi})",
-  "insights.test": "p {p}, q {q} thar {tests} tástáil",
   "insights.samples": "{n} sampla",
   "insights.skipped": "Níor rith: {list}",
-  "insights.conf.high": "Fianaise láidir",
-  "insights.conf.medium": "Fianaise mhaith",
-  "insights.conf.low": "Roinnt fianaise",
   "insights.det.power": "Seasaimh chumhachta",
   "insights.det.zones": "Criosanna te agus fuara",
   "insights.det.cover": "Talamh oscailte agus foscadh",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

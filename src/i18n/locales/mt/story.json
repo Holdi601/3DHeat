@@ -1,6 +1,5 @@
 {
   "insights.det.story": "L-istorja tal-logħba",
-  "insights.counted": "Magħdud",
   "analysis.ins.story.evidence": "Magħdud mir-replay, u kull numru ċċekkjat mill-ġdid mar-ringieli tiegħu.",
   "analysis.ins.story.result.what": "Rebħet {team}: tilfet {losses} {losses, plural, one {vettura} two {vetturi} few {vetturi} many {vettura} other {vettura}}, {other} tilfet {otherLosses}.",
   "analysis.ins.story.result.why": "Min jitlef inqas vetturi jżomm aktar plejers fil-ġlieda għaż-żoni.",

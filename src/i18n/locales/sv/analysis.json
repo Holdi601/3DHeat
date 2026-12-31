@@ -36,7 +36,6 @@
   "analysis.ins.evidenceNoCount": "{conf}.",
   "analysis.ins.why": "Varför det spelar roll",
   "analysis.ins.do": "Vad du ska göra",
-  "analysis.ins.numbers": "Siffrorna",
   "analysis.ins.dropped": "{n} ytterligare fynd utelämnade eftersom de inte säger något: {list}.",
   "analysis.ins.dropped.wholeMap": "{n} täckte större delen av kartan",
   "analysis.ins.dropped.exposure": "{n} speglade bara var alla spenderar sin tid",

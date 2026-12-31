@@ -8,15 +8,18 @@ nav_order: 4
 
 **Ask** answers a question about the loaded data by using 3DHeat: it counts, sets filters, moves the camera and the time, draws an area, puts up a chart. You see each step as it happens and can take each one back. Then it says in two or three sentences what the view now shows.
 
-It is **off** until you switch it on, and it needs an AI model: one that runs on your computer or in your home network, or a service with your own key. The button **Find what stands out** on the same data needs no AI at all ([Insights](insights.md)).
+It works once you have **connected an assistant**: an AI model on your computer or in your home network, or a service with your own key. Until then nothing is sent. The button **Find what stands out** on the same data needs no AI at all ([Insights](insights.md)).
 
-## Switch it on
+## Connect an assistant
 
 1. Open **Ask**: **Ask** on the rail at the right, below **Views** (it takes the page's place; a page's button brings the page back), or `Ctrl+K`, type *ask the assistant*, `Enter`. In the classic layout Ask opens in a window of its own.
-2. Press **Set up**, tick **Use an external AI**, pick the **Provider** and the **Model**. The settings are the same ones the debrief uses ([External AI](insights.md#external-ai)).
-   - A model on this computer: Ollama, LM Studio, llama.cpp or any server that speaks the OpenAI-compatible protocol. In the app, a server set up for the whole computer (the environment variables `local_llm_url`, `local_llm_model` and `local_llm_auth_token`) is offered by itself.
-   - A service: your own **API key**. In the app it goes into the system's key store (Windows Credential Manager, the desktop keyring on Linux) as soon as you leave the field, and the page cannot read it back.
-3. Type a question and press `Enter`.
+2. It starts with questions it can answer. Click one, or **Connect an assistant**, and pick where it runs. What goes there, and what never does, stands above the button.
+   - **On this computer**: 3DHeat looks for Ollama, LM Studio and llama.cpp and takes the first that answers. In the app, a server set up for the whole computer (the environment variables `local_llm_url`, `local_llm_model` and `local_llm_auth_token`) is used instead.
+   - **Claude** or **ChatGPT**: type your own key. In the app it goes into the system's key store (Windows Credential Manager, the desktop keyring on Linux), and the page cannot read it back.
+   - **Advanced**: any other service or server with its address, model and key, and **Send player names**.
+3. Press **Connect**. That only asks which models there are; a wrong key is said at once and changes nothing. The question you clicked comes next.
+
+**AI settings** at the bottom shows what is connected and has **Disconnect**. The debrief uses the same connection ([External AI](insights.md#external-ai)).
 
 The model has to be able to call tools. Small local models often manage simple questions and get lost in long ones.
 
@@ -26,7 +29,7 @@ Anthropic keeps what is sent to Claude Opus 5.6, the preset for Claude, for 30 d
 
 ## What is sent, and what is not
 
-Before the first question goes to a service you see it word for word, with **Send** and **Don't send**. You are asked again when you pick another service or allow names. **What was sent**, at the bottom, shows everything that has gone out in this talk.
+Before the first question goes to a service you see where it goes and what goes with it, with **Send** and **Don't send**; **Show it word for word** opens the text itself. You are asked again when you pick another service or allow names. **What was sent**, at the bottom, shows everything that has gone out in this talk.
 
 | Goes out | Never goes out |
 |---|---|
@@ -48,7 +51,7 @@ Only what is in the list of [commands](commands.md), and each is something you c
 
 ## Can I believe the answer?
 
-The numbers come from 3DHeat's own counts. A sentence with a number that no count of this talk backs is asked for again once and then left out; a line says how many were.
+The numbers come from 3DHeat's own counts. A sentence with a number that no count of this talk backs is asked for again once and then left out; a line says so (*1 sentence left out: 3DHeat could not check its number.*).
 
 Each number in the answer is underlined: hover it to read what was counted (*bow: Kills 300*), click it to open the step it comes from, with the line marked. A share or a difference opens the two counts it was worked out from. If the sentence names one thing and the number was counted for another, the line below says so: *Careful: 245 was counted for dagger.* A step that counted something opens its whole list with a click.
 

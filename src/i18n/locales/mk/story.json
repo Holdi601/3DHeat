@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Приказната на мечот",
-  "insights.counted": "Избројано",
   "analysis.ins.story.evidence": "Избројано од повторувањето, а секој број е проверен уште еднаш според неговите записи.",
   "analysis.ins.story.result.what": "Победи {team}: изгуби {losses} {losses, plural, one {возило} other {возила}}, а {other} изгуби {otherLosses}.",
   "analysis.ins.story.result.why": "Кој губи помалку возила, има повеќе играчи во борбата за зоните.",

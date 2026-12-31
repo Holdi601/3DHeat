@@ -90,7 +90,7 @@
   "outcome.badge.strengthTitle": "Si se tiene en cuenta con qué frecuencia ganan los jugadores de este bando en otras partes y qué equipo es, casi toda la diferencia desaparece: esto lo hacen jugadores más fuertes (o el equipo que gana igualmente), puede que no sea lo que hace ganar.",
   "outcome.badge.unstable": "inestable",
   "outcome.badge.unstableTitle": "La dirección cambia entre periodos: la diferencia general podría depender de unos pocos días.",
-  "outcome.detail": "Teniendo en cuenta la fuerza del jugador y la puntuación: {adj} puntos (diferencia de {diff} puntos, 95% entre {lo} y {hi}); q {q}.",
+  "outcome.detail": "Teniendo en cuenta la fuerza del jugador y la puntuación: {adj} puntos (diferencia de {diff} puntos, 95% entre {lo} y {hi}).",
   "outcome.show": "Mostrar",
   "outcome.showTitle": "Dibujarlo en la vista y poner la cámara encima",
   "outcome.compare": "Ganadas vs perdidas",

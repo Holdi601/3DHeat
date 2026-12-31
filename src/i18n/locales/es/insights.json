@@ -16,12 +16,8 @@
   "insights.volume": "Volumen aquí",
   "insights.volumeTitle": "Dibujar un volumen alrededor de este lugar, para sus estadísticas completas y comparaciones",
   "insights.effect": "Efecto {value} (contado {raw}, intervalo del 95 % de {lo} a {hi})",
-  "insights.test": "p {p}, q {q} en {tests} pruebas",
   "insights.samples": "{n} muestras",
   "insights.skipped": "No ejecutado: {list}",
-  "insights.conf.high": "Evidencia sólida",
-  "insights.conf.medium": "Buena evidencia",
-  "insights.conf.low": "Algo de evidencia",
   "insights.det.power": "Posiciones de poder",
   "insights.det.zones": "Zonas calientes y frías",
   "insights.det.cover": "Terreno abierto y cobertura",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

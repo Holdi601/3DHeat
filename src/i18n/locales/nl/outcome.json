@@ -90,7 +90,7 @@
   "outcome.badge.strengthTitle": "Als je kijkt hoe vaak de spelers van deze kant elders winnen, en welk team het is, verdwijnt het grootste deel van het verschil: sterkere spelers (of het team dat toch wint) doen dit, maar misschien is dit niet wat wint.",
   "outcome.badge.unstable": "onstabiel",
   "outcome.badge.unstableTitle": "De richting verandert tussen periodes: het totale verschil kan afhangen van een paar dagen.",
-  "outcome.detail": "Gecorrigeerd voor spelerssterkte en stand: {adj} punten (verschil {diff} punten, 95% {lo} tot {hi}); q {q}.",
+  "outcome.detail": "Gecorrigeerd voor spelerssterkte en stand: {adj} punten (verschil {diff} punten, 95% {lo} tot {hi}).",
   "outcome.show": "Tonen",
   "outcome.showTitle": "Tekenen in de weergave en de camera erop zetten",
   "outcome.compare": "Gewonnen vs verloren",

@@ -1,6 +1,5 @@
 {
   "insights.det.story": "La història de la partida",
-  "insights.counted": "Comptat",
   "analysis.ins.story.evidence": "Comptat a partir de la repetició, i cada número revisat una altra vegada amb les seves files.",
   "analysis.ins.story.result.what": "Ha guanyat {team}: ha perdut {losses} {losses, plural, one {vehicle} other {vehicles}}, {other} n'ha perdut {otherLosses}.",
   "analysis.ins.story.result.why": "Perdre menys vehicles deixa més jugadors a la lluita per les zones.",

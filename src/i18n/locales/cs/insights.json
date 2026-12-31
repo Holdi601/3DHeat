@@ -16,12 +16,8 @@
   "insights.volume": "Objem zde",
   "insights.volumeTitle": "Nakreslit objem kolem tohoto místa pro jeho úplné statistiky a srovnání",
   "insights.effect": "Efekt {value} (napočteno {raw}, 95% interval {lo} až {hi})",
-  "insights.test": "p {p}, q {q} z {tests} testů",
   "insights.samples": "{n} vzorků",
   "insights.skipped": "Nespuštěno: {list}",
-  "insights.conf.high": "Silné důkazy",
-  "insights.conf.medium": "Dobré důkazy",
-  "insights.conf.low": "Určité důkazy",
   "insights.det.power": "Silné pozice",
   "insights.det.zones": "Horké a studené zóny",
   "insights.det.cover": "Otevřený terén a krytí",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

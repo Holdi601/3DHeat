@@ -61,7 +61,7 @@ Pick a folder (or files; **Add folder...** joins another). The window has the fi
 | Tab | What |
 |---|---|
 | Overview | matches, hours, players, lives, rows, dates; matches a day; by game, map, mode; event totals; economy by currency; when in the match things happen |
-| Balance | by vehicle, class, weapon or team, split by map, mode, tier or game: K/D with its ~95% interval, win rate (Wilson), survival, kills and hits a minute, earnings a minute, and q - the Benjamini-Hochberg false discovery rate of K/D and win against the rest of the split. **Fewest lives** hides rows with too few lives to trust; **Players only** leaves out what the mission's AI drove |
+| Balance | by vehicle, class, weapon or team, split by map, mode, tier or game: K/D with its ~95% interval, win rate (Wilson), survival, kills and hits a minute, earnings a minute, and in dots whether the difference may be chance; **For experts** adds its q, the Benjamini-Hochberg false discovery rate of K/D and win against the rest of the split. **Fewest lives** hides rows with too few lives to trust; **Players only** leaves out what the mission's AI drove |
 | Trends | use (share of presence), K/D or win rate of the top vehicles or classes a day, week or month |
 | Players | distinct players, matches a player, players a match, the most frequent players |
 | Sides | each side of each map: matches won against an even split |

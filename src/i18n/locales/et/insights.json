@@ -16,12 +16,8 @@
   "insights.volume": "Ruumala siin",
   "insights.volumeTitle": "Joonista ruumala selle koha ümber täielike statistikate ja võrdluste jaoks",
   "insights.effect": "Mõju {value} (loetud {raw}, 95 % vahemik {lo} kuni {hi})",
-  "insights.test": "p {p}, q {q} {tests} testi peal",
   "insights.samples": "{n} valimit",
   "insights.skipped": "Käivitamata: {list}",
-  "insights.conf.high": "Tugev tõendus",
-  "insights.conf.medium": "Hea tõendus",
-  "insights.conf.low": "Mõningane tõendus",
   "insights.det.power": "Võimupositsioonid",
   "insights.det.zones": "Kuumad ja külmad tsoonid",
   "insights.det.cover": "Lage maa ja kate",
@@ -108,5 +104,10 @@
   "insights.say.contrast.vehicle": "{vehicle}: {kills} kills and {deaths} deaths.",
   "insights.say.contrast.sideTime": "{team} made {herePct} of the kills from {fromClock} to {toClock}.",
   "insights.say.contrast.placeTime": "{herePct} of the deaths here fall between {fromClock} and {toClock}.",
-  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}."
+  "insights.say.contrast.pace": "{hits} of {total} deaths fall between {fromClock} and {toClock}.",
+  "insights.sure.high": "Very likely no coincidence",
+  "insights.sure.medium": "Likely no coincidence",
+  "insights.sure.low": "May be chance",
+  "insights.expertHide": "Hide the experts' numbers",
+  "insights.more": "More about this search"
 }

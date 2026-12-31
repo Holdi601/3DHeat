@@ -915,10 +915,6 @@
   "heat.legend.plus": "+ kant",
   "heat.legend.minus": "− kant",
   "heat.legend.teams": "{first} en {more} meer",
-  "heat.legend.unit.rows": "rijen per {area}, gladgestreken over de sprite",
-  "heat.legend.unit.match": "rijen per {area} in één wedstrijd van de kant",
-  "heat.legend.unit.heat": "warmte (sprite-gewichten opgeteld)",
-  "heat.legend.unit.rate": "het aandeel van de + kant in de rijen op een plek, vergeleken met hun totale aandeel",
   "heat.diffBar.compare": "Vergelijken",
   "heat.diffBar.teamsTitle": "De teams die je bij + en − hebt gekozen in de teamlijst",
   "heat.diffBar.won": "Gewonnen vs verloren",
@@ -1009,5 +1005,10 @@
   "heat.filterPanel.col.crouch": "Crouched",
   "heat.filterPanel.col.eventRaw": "Event as recorded",
   "heat.softwareRenderingWarning.slow": "That makes 3DHeat slow.",
-  "heat.softwareRenderingWarning.fix": "How to fix it"
+  "heat.softwareRenderingWarning.fix": "How to fix it",
+  "heat.legend.per.rows": "moments per {area}",
+  "heat.legend.per.share": "% of the side's moments per {area}",
+  "heat.legend.per.match": "moments per {area} in one match of the side",
+  "heat.legend.per.heat": "heat, added up",
+  "heat.legend.per.rate": "the + side's share of the moments at a place, around its share overall"
 }

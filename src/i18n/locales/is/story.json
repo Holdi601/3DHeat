@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Saga leiksins",
-  "insights.counted": "Talið",
   "analysis.ins.story.evidence": "Talið úr endursýningunni og hver tala athuguð aftur í röðunum sínum.",
   "analysis.ins.story.result.what": "{team} vann: það missti {losses} {losses, plural, one {ökutæki} other {ökutæki}}, {other} missti {otherLosses}.",
   "analysis.ins.story.result.why": "Þegar færri ökutæki tapast eru fleiri leikmenn eftir í baráttunni um svæðin.",

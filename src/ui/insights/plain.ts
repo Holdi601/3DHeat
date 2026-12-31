@@ -107,7 +107,7 @@ function values(ins: Insight, report: InsightReport | null, samples: boolean): R
   if (typeof e.mapDeathsPerCrossing === 'number') out.mapPer = pctText(e.mapDeathsPerCrossing);
   out.around = typeof e.aroundMean === 'number' && e.aroundMean > 0 ? formatParam('ratio', n(e, 'crossings') / e.aroundMean, samples) : '—';
   out.n = int(sampleSize(ins));
-  out.conf = t(`insights.conf.${ins.confidence.level}`);
+  out.conf = t(`insights.sure.${ins.confidence.level}`);
   out.tests = int(ins.confidence.tests);
   out.q = ins.confidence.q < 1e-4 ? ins.confidence.q.toExponential(0) : num(ins.confidence.q, 3);
   out.matches = int(Number(ins.sentence.params.matches ?? report?.dataset.matches ?? 1));

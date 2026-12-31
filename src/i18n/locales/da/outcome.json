@@ -90,7 +90,7 @@
   "outcome.badge.strengthTitle": "Tager man højde for, hvor ofte holdets spillere vinder andre steder, og hvilket hold det er, forsvinder mest af forskellen: Det er stærkere spillere (eller holdet der vinder alligevel), der gør dette. Det er måske ikke det, der fører til sejr.",
   "outcome.badge.unstable": "ustabil",
   "outcome.badge.unstableTitle": "Retningen ændrer sig mellem perioder: Den samlede forskel kan hvile på få dage.",
-  "outcome.detail": "Tager højde for spillerstyrke og score: {adj} point (forskel {diff} point, 95% {lo} til {hi}); q {q}.",
+  "outcome.detail": "Tager højde for spillerstyrke og score: {adj} point (forskel {diff} point, 95% {lo} til {hi}).",
   "outcome.show": "Vis",
   "outcome.showTitle": "Tegn det i visningen og ret kameraet mod det",
   "outcome.compare": "Vundet vs tabt",

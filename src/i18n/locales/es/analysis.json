@@ -36,7 +36,6 @@
   "analysis.ins.evidenceNoCount": "{conf}.",
   "analysis.ins.why": "Por qué importa",
   "analysis.ins.do": "Qué hacer",
-  "analysis.ins.numbers": "Los números",
   "analysis.ins.dropped": "{n} hallazgos más se dejaron fuera por no decir nada: {list}.",
   "analysis.ins.dropped.wholeMap": "{n} cubrían casi todo el mapa",
   "analysis.ins.dropped.exposure": "{n} solo reflejaban dónde pasa su tiempo todo el mundo",

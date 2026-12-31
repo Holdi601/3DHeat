@@ -1,6 +1,5 @@
 {
   "insights.det.story": "Гісторыя матчу",
-  "insights.counted": "Падлічана",
   "analysis.ins.story.evidence": "Падлічана па рэплеі, і кожны лік яшчэ раз правераны па яго запісах.",
   "analysis.ins.story.result.what": "Перамог {team}: ён страціў {losses} {losses, plural, one {машыну} few {машыны} many {машын} other {машыны}}, а {other} страціў {otherLosses}.",
   "analysis.ins.story.result.why": "Хто губляе менш машын, у таго больш гульцоў застаецца ў баі за зоны.",
