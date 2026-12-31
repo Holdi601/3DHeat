@@ -339,17 +339,17 @@ export function LineChart({ data, ev, area, stacked, height = 260 }: { data: Cha
       if (stacked) base[i] += v;
     });
     // Breaks where a value is missing.
-    let d = '';
-    let prev = -2;
+    const runs: (typeof pts)[] = [];
     for (const p of pts) {
-      d += `${p.i === prev + 1 ? 'L' : 'M'}${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`;
-      prev = p.i;
+      const run = runs[runs.length - 1];
+      if (run && run[run.length - 1].i === p.i - 1) run.push(p);
+      else runs.push([p]);
     }
-    let fill = '';
-    if (area && pts.length > 1) {
-      fill = `M${x(pts[0].i)},${y(pts[0].b)}` + pts.map((p) => `L${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join('') + [...pts].reverse().map((p) => `L${x(p.i).toFixed(1)},${y(p.b).toFixed(1)}`).join('') + 'Z';
-    }
-    return { s, d, fill, a, pts };
+    const at = (i: number, v: number) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+    const d = runs.map((r) => r.map((p, k) => `${k ? 'L' : 'M'}${at(p.i, p.v)}`).join('')).join('');
+    const fill = area ? runs.filter((r) => r.length > 1).map((r) => `M${at(r[0].i, r[0].b)}` + r.map((p) => `L${at(p.i, p.v)}`).join('') + [...r].reverse().map((p) => `L${at(p.i, p.b)}`).join('') + 'Z').join('') : '';
+    // A value with none beside it: no line goes through it.
+    return { s, d, fill, a, pts, alone: runs.filter((r) => r.length === 1).map((r) => r[0]) };
   });
   const every = Math.max(1, Math.ceil((cats.length * 48) / plotW));
   return (
@@ -395,6 +395,7 @@ export function LineChart({ data, ev, area, stacked, height = 260 }: { data: Cha
           // Drawn in: the dash's offset runs from the whole length to none.
           <path key={s.key} d={d} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - a} opacity={dimmed(ev.focus, s.key)} />
         ))}
+        {paths.map(({ s, a, alone }) => alone.map((p) => <circle key={`${s.key}|${p.i}`} cx={x(p.i)} cy={y(p.v)} r={3} fill={s.color} opacity={a * dimmed(ev.focus, s.key)} />))}
         {hover !== null && (
           <g pointerEvents="none">
             <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={pad.t + plotH} stroke={INK.faint} strokeDasharray="3 3" />
