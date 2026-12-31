@@ -2703,6 +2703,8 @@
     "heat.filterPanel.col.spent": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "heat.filterPanel.col.crouch": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "heat.filterPanel.col.eventRaw": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "heat.softwareRenderingWarning.slow": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "heat.softwareRenderingWarning.fix": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "heat.display.tipsHide": "cs el es et fi fr ga hr hu is ja ko lb lt lv mk mt no ro ru sk sl sq sr tr uk zh zh-Hant",
     "heat.display.tipsShow": "cs el es et fi fr ga hr hu is ja ko lb lt lv mk mt no ro ru sk sl sq sr tr uk zh zh-Hant",
     "heat.display.tipsHideTitle": "cs el es et fi fr ga hr hu is ja ko lb lt lv mk mt no ro ru sk sl sq sr tr uk zh zh-Hant",

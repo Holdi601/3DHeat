@@ -2018,3 +2018,26 @@
 .app.docks:has(> .sidebar[data-page='views']) .speed-hud {
   opacity: 1;
 }
+
+/* DESIGN.md RA-11: running without the graphics card, as a notice of the caption row (ui/SoftwareRenderingWarning.tsx). */
+.dock-caption .sw-notice {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--warm, #e0703a) 18%, var(--panel));
+  font-size: 12.5px;
+}
+
+.dock-caption .sw-notice > span {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+.dock-caption .sw-notice > p {
+  flex: 1 1 100%;
+  margin: 0 0 4px;
+  color: var(--text-dim);
+}

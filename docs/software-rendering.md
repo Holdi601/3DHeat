@@ -12,7 +12,7 @@ When a browser has hardware acceleration switched off, or its driver is blocklis
 
 ## The banner
 
-When the renderer is positively identified as software, a red box appears at the top of the sidebar (Heatmap and Match tabs), above the mode bar:
+When the renderer is positively identified as software, the new layout says so in one line in the row over the view, on every tab: *Running without the graphics card. That makes 3DHeat slow.* with **How to fix it**, which opens the text below (× puts it away until the next start). The classic layout shows it as a red box at the top of the sidebar (Heatmap and Match tabs), above the mode bar:
 
 ![The red banner: Running without the graphics card](assets/img/en/software-rendering-banner.webp)
 

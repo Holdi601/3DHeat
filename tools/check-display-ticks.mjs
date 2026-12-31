@@ -75,6 +75,21 @@ async function open(width, file) {
     wait: (ms) => p.waitForTimeout(ms),
     shot: (name) => (dir ? p.screenshot({ path: `${dir}/ticks-${name}-${width}-${lang}.png` }) : undefined),
     shown: (t) => p.locator(`${id(t)}:visible`).count(),
+    // Unit labels lying on each other, or cut by the view's edge (DESIGN.md RA-5): the pairs and the cut ones, named.
+    apart: () =>
+      p.evaluate(() => {
+        const view = document.querySelector('.stage')?.getBoundingClientRect();
+        const boxes = [...document.querySelectorAll('.replay-label')].filter((e) => e.offsetParent && getComputedStyle(e).display !== 'none').map((e) => ({ r: e.getBoundingClientRect(), t: e.textContent.trim().split('\n')[0].slice(0, 20) }));
+        const on = [];
+        for (let i = 0; i < boxes.length; i++)
+          for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i].r;
+            const b = boxes[j].r;
+            if (a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2) on.push(`${boxes[i].t} on ${boxes[j].t}`);
+          }
+        const cut = view ? boxes.filter((b) => b.r.left < view.left - 1 || b.r.right > view.right + 1).map((b) => `${b.t} cut`) : [];
+        return [...on, ...cut];
+      }),
     replay: (key) => p.evaluate((k) => window.__3dheat.modules['state/replayStore']().then((m) => m.useReplayStore.getState()[k]), key),
     page: async (name) => {
       await p.evaluate((n) => window.__3dheat.modules['ui/docks/pages']().then((m) => m.openPage(n)), name);
@@ -107,7 +122,7 @@ async function open(width, file) {
 
 async function air(width) {
   at = `${width} ${lang} aircraft`;
-  const { p, ctx, errors, id, wait, shot, shown, replay, page, part, card } = await open(width, 'air.parquet');
+  const { p, ctx, errors, id, wait, shot, shown, replay, page, part, card, apart } = await open(width, 'air.parquet');
   await p.evaluate(() => window.__3dheat.useStore.getState().seek(30));
   await page('display');
   await part('replay.aids.title');
@@ -129,6 +144,8 @@ async function air(width) {
   await wait(300);
   check('Display style: Tactical shows six ticks', (await p.locator(`${id('look-everyday')} input`).count()) === 6);
   await shot('look');
+  const lookApart = await apart();
+  check('no unit label on another or cut by the edge (tactical style)', lookApart.length === 0, lookApart.join(' | '));
   await look.locator('.seg button').first().click();
   await card();
   check('the card has "Right now", folded', (await shown('card-right-now')) === 1 && (await p.locator(`${id('card-right-now')}[aria-expanded="false"]`).count()) === 1 && (await p.locator('.unit-card .uc-grid').count()) === 0);
@@ -140,6 +157,8 @@ async function air(width) {
   const rows = await p.locator('.unit-card .uc-grid b').count();
   check('it opens to the values', rows >= 4, `${rows}`);
   await shot('card-open');
+  const cardApart = await apart();
+  check('no unit label on another or cut by the edge', cardApart.length === 0, cardApart.join(' | '));
   await p.click(id('card-right-now'));
   // The jump pop's tick is a small box beside its words (it was as wide as the pop).
   await p.click(id('jump-kind'));

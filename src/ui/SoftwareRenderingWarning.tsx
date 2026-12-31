@@ -1,6 +1,9 @@
 import { classifyRenderer, softwareRenderingAdvice } from '../render/gpuClass';
 import { useStore } from '../state/store';
-import { t } from '../i18n';
+import { useState } from 'react';
+import { t, useLang } from '../i18n';
+import { useShell } from './shell/shellStore';
+import { Icon } from './shell/Icon';
 
 /**
  * Says so when the page is not drawing on the graphics card.
@@ -24,13 +27,42 @@ import { t } from '../i18n';
  */
 export function SoftwareRenderingWarning() {
   const gpuName = useStore((s) => s.budgets.gpuName);
+  // In the new layout it is a notice of the caption row over the view (DESIGN.md RA-11), not a card inside a page.
+  const docks = useShell((s) => s.layout === 'docks');
   const advice = softwareRenderingAdvice(classifyRenderer(gpuName));
-  if (!advice) return null;
+  if (!advice || docks) return null;
   return (
     <div data-testid="software-rendering-warning" className="sw-warning" role="alert">
       <strong>{t('heat.softwareRenderingWarning.title')}</strong>
       <br />
       {advice}
+    </div>
+  );
+}
+
+/**
+ * The same warning as one line of the caption row in the new layout: what is wrong, and "How to fix it" with the long
+ * text behind it. Put away for this session with ×; the next start says it again while it is still so.
+ */
+export function SoftwareRenderingNotice() {
+  useLang();
+  const gpuName = useStore((s) => s.budgets.gpuName);
+  const advice = softwareRenderingAdvice(classifyRenderer(gpuName));
+  const [open, setOpen] = useState(false);
+  const [gone, setGone] = useState(false);
+  if (!advice || gone) return null;
+  return (
+    <div className="sw-notice" role="alert" data-testid="software-rendering-notice">
+      <span>
+        <strong>{t('heat.softwareRenderingWarning.title')}</strong> {t('heat.softwareRenderingWarning.slow')}
+      </span>
+      <button type="button" aria-expanded={open} data-testid="software-rendering-fix" onClick={() => setOpen(!open)}>
+        {t('heat.softwareRenderingWarning.fix')}
+      </button>
+      <button type="button" className="ghost icon-btn" aria-label={t('shell.close')} title={t('shell.close')} onClick={() => setGone(true)}>
+        <Icon name="close" size={13} />
+      </button>
+      {open && <p>{advice}</p>}
     </div>
   );
 }

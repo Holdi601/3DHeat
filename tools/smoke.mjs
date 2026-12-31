@@ -254,7 +254,9 @@ await step('the CPU rasteriser is reported as such', async () => {
     if (!gpuName) await page.waitForTimeout(50);
   }
   if (!gpuName) throw new Error('no renderer name reached the store');
-  const banner = page.locator('[data-testid="software-rendering-warning"]');
+  // The classic layout's card, or the new layout's caption notice with its long text behind "How to fix it".
+  const banner = page.locator('[data-testid="software-rendering-warning"], [data-testid="software-rendering-notice"]');
+  await page.locator('[data-testid="software-rendering-fix"]').click({ timeout: 1000 }).catch(() => {});
   if ((await banner.count()) === 0) {
     throw new Error(`software renderer ${gpuName} did not raise the banner`);
   }

@@ -1011,5 +1011,7 @@
   "heat.filterPanel.col.earned": "Money earned",
   "heat.filterPanel.col.spent": "Money spent",
   "heat.filterPanel.col.crouch": "Crouched",
-  "heat.filterPanel.col.eventRaw": "Event as recorded"
+  "heat.filterPanel.col.eventRaw": "Event as recorded",
+  "heat.softwareRenderingWarning.slow": "That makes 3DHeat slow.",
+  "heat.softwareRenderingWarning.fix": "How to fix it"
 }

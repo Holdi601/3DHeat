@@ -84,7 +84,7 @@ async function boot() {
   // The software-rendering warning, the camera readout and the frame-rate panel
   // (a software rasteriser's frame rate says nothing about the viewer) are hidden.
   await page.addStyleTag({
-    content: '[data-testid="software-rendering-warning"],.cam-readout,.stage .overlay:has(> .line){display:none!important}',
+    content: '[data-testid="software-rendering-warning"],[data-testid="software-rendering-notice"],.cam-readout,.stage .overlay:has(> .line){display:none!important}',
   });
   // the fly-speed box ("458 m/s - 26s to cross") is an unexplained distraction in a picture
   await page.evaluate((title) => { const st = document.createElement('style'); st.textContent = `[title="${title.replace(/"/g, '\\"')}"]{display:none!important}`; document.head.appendChild(st); }, L('heat.speedOverlay.title'));

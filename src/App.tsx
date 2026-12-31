@@ -69,7 +69,7 @@ import { Segmented } from './ui/controls';
 import { EngineContext } from './ui/EngineContext';
 import { applyBuildings } from './ui/replay/buildings';
 import { SessionPicker } from './ui/SessionPicker';
-import { SoftwareRenderingWarning } from './ui/SoftwareRenderingWarning';
+import { SoftwareRenderingNotice, SoftwareRenderingWarning } from './ui/SoftwareRenderingWarning';
 import { DevToolsPanel } from './ui/panels/DevToolsPanel';
 import { dropData, StartScreen } from './ui/panels/OpenData';
 import { LoadCard } from './ui/panels/LoadCard';
@@ -490,6 +490,7 @@ export function App() {
         {docks && (
           <div className="dock-caption">
             <CrashNotices />
+            <SoftwareRenderingNotice />
             <UpdateBanner />
             <AppUpdateBanner />
             <ShareStoppedLine />

@@ -1009,5 +1009,7 @@
   "heat.filterPanel.col.earned": "Geld verdient",
   "heat.filterPanel.col.spent": "Geld ausgegeben",
   "heat.filterPanel.col.crouch": "Geduckt",
-  "heat.filterPanel.col.eventRaw": "Ereignis wie aufgezeichnet"
+  "heat.filterPanel.col.eventRaw": "Ereignis wie aufgezeichnet",
+  "heat.softwareRenderingWarning.slow": "Deshalb ist 3DHeat langsam.",
+  "heat.softwareRenderingWarning.fix": "So behebst du es"
 }

@@ -260,7 +260,7 @@ export default (ctx) => {
           for (const st of document.querySelectorAll('style')) if (st.textContent.includes('software-rendering-warning')) st.remove();
           const n = document.createElement('style');
           // A software rasteriser's frame rate says nothing about the viewer: those two values stay blank.
-          n.textContent = '[data-testid="software-rendering-warning"],.cam-readout{display:none!important}.stage .overlay > .line:nth-child(2) b,.stage .overlay > .line:nth-child(3) b{font-size:0!important}.stage .overlay > .line:nth-child(2) b::after,.stage .overlay > .line:nth-child(3) b::after{content:"—";font-size:12px}';
+          n.textContent = '[data-testid="software-rendering-warning"],[data-testid="software-rendering-notice"],.cam-readout{display:none!important}.stage .overlay > .line:nth-child(2) b,.stage .overlay > .line:nth-child(3) b{font-size:0!important}.stage .overlay > .line:nth-child(2) b::after,.stage .overlay > .line:nth-child(3) b::after{content:"—";font-size:12px}';
           document.head.appendChild(n);
         });
       // All ten matches in the heatmap; sprites capped so the picture is still accumulating.
