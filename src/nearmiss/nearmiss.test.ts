@@ -14,6 +14,17 @@ import { summarisePlace } from '../ui/heatInspect/placeSummary';
 import { unitMisses } from './unit';
 
 describe('near-miss rows', () => {
+  it('say the same range in metres at any scale of the load', () => {
+    const rangeAt = (scale: number) => {
+      const d = datasetOf(cs2Rows().map((r) => ({ ...r, x: (r.x ?? 0) * scale, y: (r.y ?? 0) * scale, z: (r.z ?? 0) * scale })), { scale });
+      d.entitySize = 32 * scale;
+      return readNearMisses(d).misses.map((m) => m.range).find((r) => r) ?? 0;
+    };
+    expect(rangeAt(1)).toBeGreaterThan(1);
+    // Read in metres by hand (0.0254): a CS2 player is 0.8 m wide then (and 1.6 % of rounding in that size).
+    expect(rangeAt(0.0254) / rangeAt(1)).toBeCloseTo(1, 1);
+  });
+
   it('are a canonical event kind of their own', () => {
     expect(eventKindOf('nearmiss')).toBe('nearmiss');
     expect(eventKindOf('near_miss')).toBe('nearmiss');

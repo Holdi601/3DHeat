@@ -58,3 +58,8 @@ export function gameUnitsPerMetreOf(d: { entitySize?: number; metresPerUnit?: nu
   if (!d.metresPerUnit && d.entitySize === 32) return SOURCE_UNITS_PER_METRE;
   return k;
 }
+
+/** Metres a world unit is, as a ruler on the map says them (the game's own distances); 1 without data. */
+export function rulerMetresPerUnit(d: Parameters<typeof gameUnitsPerMetreOf>[0] | null | undefined): number {
+  return d ? 1 / gameUnitsPerMetreOf(d) : 1;
+}

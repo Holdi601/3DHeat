@@ -21,6 +21,8 @@ export interface MapCheck {
   inside: number | null;
   /** The data's span over the level's: about 1 fits, far over or far under is a unit or a wrong level. */
   ratio: number | null;
+  /** Both spans in metres, corner to corner. */
+  spans: { data: number; level: number } | null;
   verdict: { inside: 'ok' | 'bad' | null; scale: 'ok' | 'big' | 'small' | null };
 }
 
@@ -35,8 +37,8 @@ const BIG = 1.5;
 const SMALL = 0.02;
 
 /** Whether the data lies on the level: positions inside its box, and spans of about one size (DESIGN.md R3-14, first version). */
-export function mapCheck(px: Float32Array, pz: Float32Array, count: number, data: Bounds, box: ReturnType<typeof levelBox>): MapCheck {
-  if (!box || count === 0) return { level: !!box, inside: null, ratio: null, verdict: { inside: null, scale: null } };
+export function mapCheck(px: Float32Array, pz: Float32Array, count: number, data: Bounds, box: ReturnType<typeof levelBox>, unitsPerMetre = 1): MapCheck {
+  if (!box || count === 0) return { level: !!box, inside: null, ratio: null, spans: null, verdict: { inside: null, scale: null } };
   const w = box.maxX - box.minX;
   const d = box.maxZ - box.minZ;
   const mx = w * MARGIN;
@@ -59,6 +61,7 @@ export function mapCheck(px: Float32Array, pz: Float32Array, count: number, data
     level: true,
     inside,
     ratio,
+    spans: { data: span / unitsPerMetre, level: level / unitsPerMetre },
     verdict: {
       inside: inside === null ? null : inside >= ON ? 'ok' : 'bad',
       scale: ratio === null ? null : ratio > BIG ? 'big' : ratio < SMALL ? 'small' : 'ok',

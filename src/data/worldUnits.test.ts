@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyHints, type MappingHints } from './automap';
 import { emptyColumnMapping } from '../state/types';
-import { metresPerUnitOfHints, unitsPerMetreOf, WOWS_METRES_PER_UNIT } from './worldUnits';
+import { metresPerUnitOfHints, rulerMetresPerUnit, unitsPerMetreOf, WOWS_METRES_PER_UNIT } from './worldUnits';
 import { leanSpec } from '../overlay/lean/spec';
 
 // A World of Warships table said `entity.size` 12 (a ship, 180 m) where the size is a person's (0.8 m): 15 units a
@@ -31,6 +32,15 @@ describe('metres a world unit is', () => {
     for (const size of [0.5, 0.6, 0.8, 1]) expect(unitsPerMetreOf({ entitySize: size })).toBe(1);
     expect(metresPerUnitOfHints({ kind: 'wot-replay', entity: { size: 7 } })).toBe(1);
     expect(applyHints(emptyColumnMapping(), { entity: { size: 32 } }, columns, numeric).metresPerUnit).toBeUndefined();
+  });
+  it('a ruler on the map says real metres: an inch a CS2 unit, 30 m a World of Warships one, a metre where nothing says it', () => {
+    expect(1000 * rulerMetresPerUnit({ entitySize: 32 })).toBeCloseTo(25.4, 6);
+    expect(rulerMetresPerUnit({ metresPerUnit: 15, attrs: [{ name: 'battleTime' }] })).toBeCloseTo(30, 6);
+    expect([rulerMetresPerUnit({}), rulerMetresPerUnit(null)]).toEqual([1, 1]);
+    // Every length the ruler and the click's card say goes through it, and so does the ruler others see.
+    for (const f of ['src/ui/panels/MeasurePanel.tsx', 'src/ui/PickCard.tsx'])
+      for (const said of readFileSync(f, 'utf8').match(/formatLength\((?!\w+,$).*\)/g) ?? []) expect(said, f).toMatch(/formatLength\(k \*|rulerMetresPerUnit\(dataset\)/);
+    expect(readFileSync('src/session/client.ts', 'utf8')).toContain('points: pts, u: 1 / rulerMetresPerUnit(');
   });
   it('the overlay load sizes the figures by it too (scaled coordinates: a unit that many times smaller)', () => {
     const rows = [['1', '0', '2', '0', 'a'], ['2', '0', '3', '1', 'a']];

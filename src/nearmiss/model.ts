@@ -275,8 +275,8 @@ export function readNearMisses(d: Dataset): NearMissSet {
     const w = dataToWorld({ x, y, z }, axes);
     return [w.x, w.y, w.z];
   };
-  // Metres a world unit: the data's game metres at its scale (`worldUnits.ts`).
-  const worldPerMetre = gameUnitsPerMetreOf(d) * (axes?.scale || 1);
+  // World units a metre: a data set says them at its load's scale already.
+  const worldPerMetre = gameUnitsPerMetreOf(d);
   const misses: NearMiss[] = [];
   const bursts: string[] = [];
   let hasFrom = false, hasImpact = false, hasLocal = false;

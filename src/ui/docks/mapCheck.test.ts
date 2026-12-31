@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { levelBox, mapCheck } from './mapCheck';
 
@@ -17,6 +18,13 @@ describe('Map check, first version (R3-14)', () => {
     const pz = new Float32Array([10_000, 90_000]);
     const c = mapCheck(px, pz, 2, bounds(10_000, 10_000, 90_000, 90_000), box);
     expect(c.verdict).toEqual({ inside: 'bad', scale: 'big' });
+  });
+  it('says both sizes in metres, whatever the data counts in (a CS2 map of 4,000 units is about 100 m)', () => {
+    const c = mapCheck(new Float32Array([0, 3000]), new Float32Array([0, 4000]), 2, bounds(0, 0, 3000, 4000), { minX: 0, maxX: 6000, minZ: 0, maxZ: 8000 }, 40);
+    expect(c.spans).toEqual({ data: 125, level: 250 });
+    expect(c.ratio).toBe(0.5);
+    // The panel hands the data's own unit over.
+    expect(readFileSync('src/ui/docks/MapCheckPanel.tsx', 'utf8')).toMatch(/mapCheck\([^;]*gameUnitsPerMetreOf\(d\)\)/);
   });
   it('says nothing to check without a level', () => {
     const c = mapCheck(new Float32Array(1), new Float32Array(1), 1, bounds(0, 0, 1, 1), null);

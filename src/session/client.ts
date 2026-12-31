@@ -18,6 +18,7 @@ import type { Engine } from '../render/engine';
 import { playbackDriver } from '../state/playbackDriver';
 import { useRaceStore } from '../state/raceStore';
 import { useStore } from '../state/store';
+import { rulerMetresPerUnit } from '../data/worldUnits';
 import type { DocOp } from '../tactics/ops';
 import {
   AdminKind,
@@ -642,7 +643,7 @@ class SessionClient {
     const e = this.engine;
     if (e?.measureEnabled && e.measure.points.length) {
       const pts = e.measure.cursor ? [...e.measure.points, e.measure.cursor] : e.measure.points;
-      if (pts.length >= 2) return { points: pts, u: 1 };
+      if (pts.length >= 2) return { points: pts, u: 1 / rulerMetresPerUnit(useStore.getState().dataset) };
     }
     const b = usePlanStore.getState();
     if (b.tool === 'measure' && b.measure && b.measure.points.length >= 2) return { points: b.measure.points, u: planUnitsPerMetre(b.plan) };

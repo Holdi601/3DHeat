@@ -9,6 +9,7 @@ import { useStore } from '../state/store';
 import { useAnimationFrame, useEngine } from './EngineContext';
 import { coord, copyText, rowFields } from './inspectFormat';
 import { formatLength } from '../render/measure';
+import { rulerMetresPerUnit, unitsPerMetreOf } from '../data/worldUnits';
 import { useUnits } from '../state/unitsStore';
 import { DirectionSpot } from './DirectionSpot';
 import { BreakdownButton } from './breakdown/BreakdownPanel';
@@ -22,7 +23,7 @@ import { nativeLabels } from '../render/native/labels/layer';
 import { CloseX } from './shell/wayBack';
 
 /**
- * Eye height for "stand here" on a surface, in world units (metres): standing
+ * Eye height for "stand here" on a surface, in metres: standing
  * exactly on the ground puts the camera inside it.
  */
 const EYE_HEIGHT = 1.7;
@@ -112,7 +113,7 @@ export function PickCard() {
   const standHere = () => {
     if (!engine || !point) return;
     if (pick.kind === 'data') engine.jumpTo(point, 'stand', pick.look ?? null);
-    else engine.jumpTo({ ...point, y: point.y + EYE_HEIGHT }, 'stand');
+    else engine.jumpTo({ ...point, y: point.y + EYE_HEIGHT * (dataset ? unitsPerMetreOf(dataset) : 1) }, 'stand');
   };
 
   return (
@@ -175,7 +176,7 @@ export function PickCard() {
           )}
           <div className="line">
             <span>{t('heat.inspect.distance')}</span>
-            <b>{formatLength(pick.distance)}</b>
+            <b>{formatLength(pick.distance * rulerMetresPerUnit(dataset))}</b>
           </div>
         </div>
         <DirectionSpot />

@@ -9,6 +9,8 @@ import { Check, Section } from '../controls';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { num, t } from '../../i18n';
 import { useMarks } from '../../session/marks';
+import { rulerMetresPerUnit } from '../../data/worldUnits';
+import { useStore } from '../../state/store';
 
 /**
  * Ruler and heat probe.
@@ -46,21 +48,23 @@ export function MeasurePanel() {
 
     const pts = m.points;
     const live = m.cursor ? [...pts, m.cursor] : pts;
+    // The points are in the data's units: a CS2 unit is an inch, a World of Warships one 30 m.
+    const k = rulerMetresPerUnit(useStore.getState().dataset);
     if (totalRef.current) {
-      totalRef.current.textContent = live.length > 1 ? formatLength(pathLength(live)) : '—';
+      totalRef.current.textContent = live.length > 1 ? formatLength(k * pathLength(live)) : '—';
     }
     if (straightRef.current) {
       straightRef.current.textContent =
-        live.length > 1 ? formatLength(distance(live[0], live[live.length - 1])) : '—';
+        live.length > 1 ? formatLength(k * distance(live[0], live[live.length - 1])) : '—';
     }
     if (groundRef.current) {
       groundRef.current.textContent =
-        live.length > 1 ? formatLength(groundDistance(live[0], live[live.length - 1])) : '—';
+        live.length > 1 ? formatLength(k * groundDistance(live[0], live[live.length - 1])) : '—';
     }
     if (lastRef.current) {
       lastRef.current.textContent =
         live.length > 1
-          ? formatLength(distance(live[live.length - 2], live[live.length - 1]))
+          ? formatLength(k * distance(live[live.length - 2], live[live.length - 1]))
           : '—';
     }
   }, !!engine && enabled);

@@ -71,7 +71,7 @@ export class NearMissLayer {
       this.buf.set(base.subarray(0, baseCount * STRIDE));
       this.n = baseCount;
     }
-    const wpm = gameUnitsPerMetreOf(d) * (d.axes?.scale || 1);
+    const wpm = gameUnitsPerMetreOf(d);
     for (const m of shown) {
       const age = t - m.time;
       const alpha = age > HOLD - FADE ? Math.max(0, (HOLD - age) / FADE) : 1;

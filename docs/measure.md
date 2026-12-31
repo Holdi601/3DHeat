@@ -39,7 +39,7 @@ The camera keeps working while the ruler is on: dragging still looks around, key
 | **Ground only** | The same, on X and Z only. |
 | **Clear (N)** | Removes all points. |
 
-Distances are shown in centimetres below 1 unit, metres below 1,000, kilometres above - assuming one world unit is a metre ([Axes, units and time](axes-units-and-time.md#unit-scale)). Coordinates are world coordinates, including when an axis is [inverted for display](camera.md#invert-world-axis).
+Distances are shown in centimetres below 1 m, metres below 1,000, kilometres above. A converted match says how long its unit is (a Counter-Strike unit is an inch); in a file that does not say it, one world unit counts as a metre ([Axes, units and time](axes-units-and-time.md#unit-scale)). Coordinates are world coordinates, including when an axis is [inverted for display](camera.md#invert-world-axis).
 
 The points and the line between them are drawn as an overlay in the view, sized from the grid spacing. The ruler's points are not saved in views; they stay when you load other data.
 
