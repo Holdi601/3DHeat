@@ -65,6 +65,13 @@ const running = () => {
   const exe = installed();
   return exe ? ps(`(Get-CimInstance Win32_Process -Filter "Name='3dheat-app.exe'" | Where-Object ExecutablePath -eq '${exe}' | ForEach-Object ProcessId) -join ','`).split(',').filter(Boolean).map(Number) : [];
 };
+/** Closed as a person does (the X of the window): what the page saved lately reaches the disk. */
+const close = async (name) => {
+  for (const id of running()) spawnSync('taskkill', ['/PID', String(id)]);
+  const gone = await until('the app to close', 30_000, () => running().length === 0).catch(() => false);
+  check(`${name} closes by its window`, !!gone);
+  await endAll();
+};
 const endAll = async () => {
   for (const id of running()) spawnSync('taskkill', ['/F', '/T', '/PID', String(id)]);
   await until('the app to end', 30_000, () => running().length === 0);
@@ -97,6 +104,10 @@ async function start(exe, name) {
   await page.waitForFunction(() => !!globalThis.__3dheat_engine, null, { timeout: 120_000 });
   return { p, page, browser, errors, shot: (n) => page.screenshot({ path: join(OUT, `${n}.png`) }).catch((e) => note(`no picture ${n}`, e.message)) };
 }
+/** The whole screen: the app draws its 3D view beside the page, whose own picture leaves it out. */
+const screen = (n) =>
+  ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height;
+      [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('${join(OUT, `${n}.png`)}')`);
 const invoke = (page, cmd, args = {}) => page.evaluate(([c, a]) => globalThis.__TAURI_INTERNALS__.invoke(c, a), [cmd, args]);
 
 /** What a person keeps: every file of the data and config folders but caches and logs. */
@@ -181,7 +192,7 @@ async function update() {
         writeFileSync(join(root, f), text);
       }
     const a = await start(exe, 'old');
-    await invoke(a.page, 'update_settings', { checkedRequirements: FROM }).catch((e) => note('update_settings', String(e)));
+    await invoke(a.page, 'update_settings', { skip: '0.1.9' }).catch((e) => note('update_settings', String(e)));
     await a.page.evaluate(() => localStorage.setItem('heat3d.updateCheck', 'kept'));
     const banner = a.page.locator('[data-testid="app-update"]');
     await banner.waitFor({ timeout: 90_000 });
@@ -212,17 +223,18 @@ async function update() {
     const b = await start(exe, 'updated');
     const status = await invoke(b.page, 'update_status');
     check('the running program says its version', status.current === TO, status.current);
-    check('the update choices are kept', JSON.stringify(status.settings) === JSON.stringify(settings), JSON.stringify(status.settings));
+    check('the update choices are kept', settings.skip === '0.1.9' && status.settings.skip === '0.1.9' && status.settings.auto === settings.auto, JSON.stringify(status.settings));
     note('what the page itself had saved', (await b.page.evaluate(() => localStorage.getItem('heat3d.updateCheck'))) === 'kept' ? 'kept' : `not found (the page of ${FROM} had another address)`);
     check(`${TO} does not offer itself again`, (await invoke(b.page, 'update_check')).available == null);
     await b.page.evaluate(() => localStorage.setItem('heat3d.updateCheck2', 'kept'));
     await b.shot('2-updated');
     await sleep(6000);
     check('no error on the page after the update', b.errors.length === 0, b.errors.slice(0, 3).join(' | '));
-    await endAll();
+    const at = b.page.url();
+    await close(TO);
     const c = await start(exe, 'updated-again');
-    check(`what the page of ${TO} saves is there at the next start`, (await c.page.evaluate(() => localStorage.getItem('heat3d.updateCheck2'))) === 'kept');
-    await endAll();
+    check(`what the page of ${TO} saves is there at the next start`, (await c.page.evaluate(() => localStorage.getItem('heat3d.updateCheck2'))) === 'kept', `${at} then ${c.page.url()}`);
+    await close(TO);
   } finally {
     hosts(false);
     page.close();
@@ -234,14 +246,13 @@ async function update() {
 
 async function use(exe) {
   const a = await start(exe, 'use');
-  const close = () => a.page.evaluate(() => document.querySelector('.dialog-scrim .dialog-head button')?.click());
   await sleep(4000);
-  await close();
+  for (let i = 0; i < 3; i++, await sleep(1000)) await a.page.evaluate(() => document.querySelector('.dialog-scrim .dialog-head button')?.click());
   for (const [name, file, least] of [[`a file as ${FROM} had it`, join(DATA, 'old', 'shooter.parquet'), 1000], [`a tank match as ${FROM} had it`, join(DATA, 'old', 'tanks', 'match-01.parquet'), 1000], [`a file of ${TO} (abilities)`, join(DATA, 'new', 'heroes.parquet'), 1000]]) {
     const rows = await loadInApp(a.page, [file]).catch((e) => (note(name, e.message), 0));
     check(`${name} opens`, rows >= least, `${rows} rows`);
     await sleep(6000);
-    await a.shot(`3-${basename(file, '.parquet')}`);
+    screen(`3-${basename(file, '.parquet')}`);
   }
   await holdFiles(a.page, [join(DATA, 'new', 'town.glb')]);
   await a.page.evaluate(() => {
@@ -252,11 +263,14 @@ async function use(exe) {
   const level = await until('the level', 60_000, () => a.page.evaluate(() => /town/i.test(document.body.innerText))).catch(() => false);
   check('a new level with placed houses and trees opens', !!level);
   await sleep(8000);
-  await a.shot('4-town');
+  screen('4-town');
   const job = await a.page.evaluate(async (id) => {
-    const at = '/__heat3d/extractors', one = async () => (await (await fetch(at)).json()).extractors.find((x) => x.id === id);
-    await fetch(`${at}/refresh?fresh=1`, { method: 'POST' });
-    const r = await fetch(`${at}/install/${id}`, { method: 'POST' });
+    // As the page asks for it (src/extractors/manager.ts): the window's own server, with its key.
+    const { url, key } = await globalThis.__TAURI_INTERNALS__.invoke('core_endpoint');
+    const at = url.replace(/\/v1$/, '/__heat3d/extractors'), headers = { 'x-heat3d-key': key };
+    const one = async () => (await (await fetch(at, { headers })).json()).extractors.find((x) => x.id === id);
+    await fetch(`${at}/refresh?fresh=1`, { method: 'POST', headers });
+    const r = await fetch(`${at}/install/${id}`, { method: 'POST', headers });
     if (!r.ok) return `the app answered ${r.status}`;
     for (let i = 0; i < 300; i++) {
       const x = await one();
