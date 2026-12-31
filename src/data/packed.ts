@@ -510,12 +510,12 @@ export class ColumnParts {
     return this.n;
   }
 
-  /** `count` rows without a value of their own. */
-  pad(count: number): void {
+  /** `count` rows without a value of their own: all `value`. */
+  pad(count: number, value = 0): void {
     if (count <= 0) return;
     const last = this.parts[this.parts.length - 1];
-    if (last && last.form.kind === 'same' && last.form.value === 0) last.to += count;
-    else this.parts.push({ from: this.n, to: this.n + count, form: { kind: 'same', value: 0 } });
+    if (last && last.form.kind === 'same' && last.form.value === value) last.to += count;
+    else this.parts.push({ from: this.n, to: this.n + count, form: { kind: 'same', value } });
     this.n += count;
   }
 

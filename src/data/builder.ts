@@ -375,7 +375,7 @@ export class DatasetBuilder {
         let g = this.numberAttrs.get(attr.name);
         if (!g) {
           g = new ColumnParts(false);
-          g.pad(base);
+          g.pad(base, absentValue(attr.name));
           this.numberAttrs.set(attr.name, g);
         }
         g.add(attr.data, n);
@@ -403,7 +403,7 @@ export class DatasetBuilder {
       }
     }
     // Columns this file lacks still need their rows.
-    for (const [name, g] of this.numberAttrs) if (!seen.has(name)) g.pad(n);
+    for (const [name, g] of this.numberAttrs) if (!seen.has(name)) g.pad(n, absentValue(name));
     for (const [name, c] of this.categoryAttrs) if (!seen.has(name)) c.out.pad(n);
 
     this.rows = base + n;
@@ -1068,6 +1068,14 @@ function remapWithin(labels: string[], target: Dictionary, max: number): Uint32A
     if (target.size > max) return null;
   }
   return remap;
+}
+
+/**
+ * What the rows of a file without this column read, among files that have it: 0, but for the flags whose 0 takes a
+ * unit away. A recording that never says who is visible or alive has everyone so.
+ */
+function absentValue(column: string): number {
+  return /^(visible|alive)$/i.test(column) ? 1 : 0;
 }
 
 function appendF32(g: GrowableF32, src: Float32Array, n: number): void {

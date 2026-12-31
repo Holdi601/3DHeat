@@ -215,6 +215,20 @@ describe('DatasetBuilder', () => {
     expect(Array.from(hp.data)).toEqual([0, 0, 10, 20]);
   });
 
+  it('a file without the visible or alive flag has everyone visible and alive, before and after one with it', () => {
+    const b = new DatasetBuilder();
+    const flags = (v: number): SourceBlock['attrs'] => ['Visible', 'alive', 'speed'].map((name) => ({ name, kind: 'number' as const, data: new Float32Array([v, 0]) }));
+    b.append(block({ rows: 2 }));
+    b.append(block({ rows: 2, attrs: flags(1) }));
+    b.append(block({ rows: 2 }));
+    const ds = b.finish('mixed');
+    const col = (name: string) => Array.from(ds.attrs.find((a) => a.name === name)!.data);
+    expect(col('Visible')).toEqual([1, 1, 1, 0, 1, 1]);
+    expect(col('alive')).toEqual([1, 1, 1, 0, 1, 1]);
+    expect(col('speed')).toEqual([0, 0, 1, 0, 0, 0]);
+    expect(ds.attrs.find((a) => a.name === 'alive')).toMatchObject({ min: 0, max: 1 });
+  });
+
   it('keeps columns aligned when a later file lacks one', () => {
     const b = new DatasetBuilder();
     b.append(
