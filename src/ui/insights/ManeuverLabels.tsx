@@ -6,7 +6,8 @@
  */
 
 import { useRef } from 'react';
-import { useManeuverLines } from '../../insights/maneuver/lines';
+import { useManeuverLines, type ManeuverTag } from '../../insights/maneuver/lines';
+import { useTeamLines } from '../../teamwork/lines';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { labelsFrom, labelsWanted } from '../../session/videoLabels';
 import { useReplayStore } from '../../state/replayStore';
@@ -15,16 +16,28 @@ import { nativeLabels } from '../../render/native/labels/layer';
 
 const css = (rgb: [number, number, number]) => `rgb(${Math.round(rgb[0] * 255)},${Math.round(rgb[1] * 255)},${Math.round(rgb[2] * 255)})`;
 
+/** The maneuver's words and the team debrief's entry numbers, one list so they keep apart. */
+let both: { a: ManeuverTag[]; b: ManeuverTag[]; out: ManeuverTag[] } | null = null;
+function tagsNow(): ManeuverTag[] {
+  const a = useManeuverLines.getState().tags;
+  const b = useTeamLines.getState().tags;
+  if (!b.length) return a;
+  if (both?.a !== a || both.b !== b) both = { a, b, out: [...a, ...b] };
+  return both.out;
+}
+
 export function ManeuverLabels() {
   const engine = useEngine();
-  const on = useManeuverLines((s) => s.tags.length > 0);
+  const words = useManeuverLines((s) => s.tags.length > 0);
+  const numbers = useTeamLines((s) => s.tags.length > 0);
+  const on = words || numbers;
   const root = useRef<HTMLDivElement>(null);
   const pool = useRef<HTMLDivElement[]>([]);
 
   useAnimationFrame(() => {
     const host = root.current;
     if (!engine || !host) return;
-    const tags = useManeuverLines.getState().tags;
+    const tags = tagsNow();
     const W = engine.viewSize()[0];
     const H = engine.viewSize()[1];
     const k = useReplayStore.getState().labelScale;

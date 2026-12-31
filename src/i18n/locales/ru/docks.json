@@ -555,6 +555,7 @@
   "docks.abilities.chipUsedSiege": "Где использовали гаджеты",
   "docks.abilities.chipLanded": "Куда попали способности",
   "docks.abilities.chipLandedSiege": "Куда попали гаджеты",
+  "docks.jump.team": "Team moments",
   "docks.jump.abilities": "Способности",
   "docks.value.count": "{count, plural, one {# on} other {# on}}",
   "docks.stance.stand": "стоит",

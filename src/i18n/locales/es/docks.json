@@ -555,6 +555,7 @@
   "docks.abilities.chipUsedSiege": "Dónde se usaron artilugios",
   "docks.abilities.chipLanded": "Dónde cayeron habilidades",
   "docks.abilities.chipLandedSiege": "Dónde cayeron artilugios",
+  "docks.jump.team": "Team moments",
   "docks.jump.abilities": "Habilidades",
   "docks.value.count": "{count, plural, one {# on} other {# on}}",
   "docks.stance.stand": "de pie",

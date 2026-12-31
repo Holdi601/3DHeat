@@ -117,6 +117,8 @@ if (import.meta.env.DEV) {
       'vehicle/hits': () => import('./vehicle/hits'),
       'data/groundFitRun': () => import('./data/groundFitRun'),
       'ui/heatInspect/jump': () => import('./ui/heatInspect/jump'),
+      'teamwork/client': () => import('./teamwork/client'),
+      'teamwork/lines': () => import('./teamwork/lines'),
       'state/raceStore': () => import('./state/raceStore'),
       'render/figureSkins': () => import('./render/figureSkins'),
       'state/catalogSelection': () => import('./state/catalogSelection'),

@@ -14,6 +14,7 @@ import { rowsOf } from '../../state/lineage';
 import { useReplayStore } from '../../state/replayStore';
 import { useStore } from '../../state/store';
 import type { Dataset } from '../../state/types';
+import { momentsIn, useTeamMoments, type TeamMoments } from '../../teamwork/moments';
 import { mayHaveRounds } from '../../match/roundInfo';
 import { abilityUsesSteps } from '../../match/abilityUses';
 import { SHOWN_KINDS } from '../../match/abilityShown';
@@ -28,8 +29,8 @@ import { toast } from '../shell/kit';
 import { useEyeLevel } from './eyeLevel';
 import { isNearMissLabel } from '../../nearmiss/model';
 
-export type JumpKind = 'kills' | 'mine' | 'shots' | 'nearMiss' | 'objectives' | 'gadgets' | 'abilities' | 'bookmarks' | 'all';
-export const JUMP_KINDS: JumpKind[] = ['kills', 'mine', 'shots', 'nearMiss', 'objectives', 'gadgets', 'abilities', 'bookmarks', 'all'];
+export type JumpKind = 'kills' | 'mine' | 'shots' | 'nearMiss' | 'objectives' | 'gadgets' | 'abilities' | 'team' | 'bookmarks' | 'all';
+export const JUMP_KINDS: JumpKind[] = ['kills', 'mine', 'shots', 'nearMiss', 'objectives', 'gadgets', 'abilities', 'team', 'bookmarks', 'all'];
 /** Seconds before the event the time may land. */
 export const LEADS = [0, 3, 5, 10];
 
@@ -148,6 +149,7 @@ export function* jumpSteps(d: Dataset, session: number, mine: string | null, sho
     all: listOf(...out[4]),
     nearMiss: listOf(...out[5]),
     abilities: listOf([], []),
+    team: listOf([], []),
   };
   // A hero game's abilities, each use as the layer shows it (Rainbow Six's are its gadgets, above).
   if (time && hasAbilities(d) && !hasSiegeUses(d)) {
@@ -160,6 +162,9 @@ export function* jumpSteps(d: Dataset, session: number, mine: string | null, sho
   kept.set(rowsOf(d), { key, lists });
   return lists;
 }
+
+/** With the team debrief's moments, once it was measured (`src/teamwork`). */
+export const withTeam = (lists: JumpLists, m: TeamMoments | null, d: Dataset, session: number): JumpLists => ({ ...lists, team: momentsIn(m, d, session) });
 
 /** The viewer's bookmarks and the recording's own, one list. */
 export function bookmarkList(lists: JumpLists | null | undefined, own: readonly { time: number }[]): JumpList {
@@ -238,7 +243,7 @@ export async function jump(engine: Engine | null, forward: boolean): Promise<boo
   if (!d?.time) return false;
   const r = useReplayStore.getState();
   const g = jumpSteps(d, s0.team.session, r.followUnit ?? r.selected, r.eventKinds);
-  const lists = await inFrames(g, true);
+  const lists = withTeam(await inFrames(g, true), useTeamMoments.getState().moments, d, s0.team.session);
   const s = useStore.getState();
   if (s.dataset !== d) return false;
   const c = useJump.getState()[jumpTab(s.mode)];

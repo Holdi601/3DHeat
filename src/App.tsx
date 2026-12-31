@@ -94,6 +94,7 @@ import { ExtractorsPanel } from './ui/panels/ExtractorsPanel';
 import { MeasurePanel } from './ui/panels/MeasurePanel';
 import { VolumePanel } from './ui/panels/VolumePanel';
 import { InsightsPanel } from './ui/insights/InsightsPanel';
+import { TeamDebriefPanel } from './ui/teamwork/TeamDebriefPanel';
 import { SuspicionPanel } from './ui/suspicion/SuspicionPanel';
 import { PathPanel } from './ui/panels/PathPanel';
 import { SourceInWaiting } from './ui/panels/SourceInWaiting';
@@ -640,6 +641,7 @@ export function App() {
                   <VolumePanel />
                   <InsightsPanel />
                   <MapCheckPanel />
+                  <TeamDebriefPanel />
                   <SuspicionPanel />
                 </Staged>
               </TaskGroup>

@@ -555,6 +555,7 @@
   "docks.abilities.chipUsedSiege": "Où les gadgets ont été utilisés",
   "docks.abilities.chipLanded": "Où les capacités ont touché",
   "docks.abilities.chipLandedSiege": "Où les gadgets ont touché",
+  "docks.jump.team": "Team moments",
   "docks.jump.abilities": "Capacités",
   "docks.value.count": "{count, plural, one {# on} other {# on}}",
   "docks.stance.stand": "debout",

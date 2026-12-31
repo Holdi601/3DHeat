@@ -555,6 +555,7 @@
   "docks.abilities.chipUsedSiege": "Waar gadgets gebruikt zijn",
   "docks.abilities.chipLanded": "Waar vaardigheden geland zijn",
   "docks.abilities.chipLandedSiege": "Waar gadgets geland zijn",
+  "docks.jump.team": "Team moments",
   "docks.jump.abilities": "Vaardigheden",
   "docks.value.count": "{count, plural, one {# on} other {# on}}",
   "docks.stance.stand": "staand",

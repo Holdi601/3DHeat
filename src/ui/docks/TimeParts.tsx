@@ -16,8 +16,9 @@ import { Icon } from '../shell/Icon';
 import { toast } from '../shell/kit';
 import { keyText, runShortcut } from '../shell/shortcuts';
 import { CloseX, useWayBack } from '../shell/wayBack';
+import { useTeamMoments } from '../../teamwork/moments';
 import { useSoonWith } from '../useSoon';
-import { jumpList, jumpSteps, jumpTab, kindInForce, kindsThere, LEADS, useJump, type JumpChoice, type JumpKind, type RaceJump } from './jump';
+import { jumpList, jumpSteps, jumpTab, kindInForce, kindsThere, LEADS, useJump, withTeam, type JumpChoice, type JumpKind, type RaceJump } from './jump';
 
 /** A small card over the bar: closed by a press beside it and by `Esc` in its turn (`way`: its name in the row, null where its X has one). */
 export function usePopover(way: string | null, open: boolean, close: () => void): RefObject<HTMLDivElement | null> {
@@ -77,7 +78,9 @@ export function useJumpShown(on: boolean): JumpShown | null {
   useEffect(() => {
     useBookmarkStore.getState().open(d);
   }, [d]);
-  const lists = useSoonWith(() => (on && d?.time ? jumpSteps(d, session, mine, shown) : null), [on, d, session, mine, shown]);
+  const found = useSoonWith(() => (on && d?.time ? jumpSteps(d, session, mine, shown) : null), [on, d, session, mine, shown]);
+  const team = useTeamMoments((s) => s.moments);
+  const lists = useMemo(() => (found && d ? withTeam(found, team, d, session) : null), [found, team, d, session]);
   return useMemo(() => {
     if (!lists || !d) return null;
     const there = kindsThere(lists, own, mayHaveRounds(d)).map((kind) => ({ kind, count: jumpList(lists, kind, own).times.length }));

@@ -59,7 +59,7 @@ export const PAGE_MAP: Record<string, Pages> = {
         main: ['match.picker.title', 'match.picker.titleRounds', 'replay.units.title', 'docks.objectivesNow.title', 'replay.events.title', 'match.panel.scoreboard', 'match.panel.match', 'replay.bookmarks.title', 'match.matches.title', 'match.panel.across'],
         more: ['match.series.title', 'match.recording.section'],
       },
-      analyse: { main: ['replay.stats.title', 'volumes.title', 'insights.title', 'docks.mapCheck.title', 'suspicion.title', 'notes.title'] },
+      analyse: { main: ['replay.stats.title', 'teamwork.title', 'volumes.title', 'insights.title', 'docks.mapCheck.title', 'suspicion.title', 'notes.title'] },
       views: { main: ['replay.title', 'analysis.views.title', CAMERA, 'replay.geo.title', 'replay.media.title'] },
     },
   },

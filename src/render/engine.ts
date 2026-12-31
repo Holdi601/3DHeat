@@ -91,6 +91,7 @@ import { withPlaceLines } from '../mass/placeLines';
 import { withManeuverLines } from '../insights/maneuver/lines';
 import { withInsightLines } from '../insights/highlight';
 import { withSuspicionLines } from '../suspicion/lines';
+import { withTeamLines } from '../teamwork/lines';
 import { engagedTracks } from '../ui/replay/engagements';
 import { castTracks } from '../ui/insights/cinemaStore';
 import { DirectionController } from './directionController';
@@ -4207,7 +4208,7 @@ export class Engine {
   /** The top lines that change on a click, not a frame: the renderer uploads them only when their version moves. */
   private staticTop(): { data: Float32Array; count: number; version: number } | null {
     const rims = this.damageNow && this.rimsHow === 'over' ? this.rimsInSight() : null;
-    const lines = withSuspicionLines(withInsightLines(withManeuverLines(withPlaceLines(rims))));
+    const lines = withTeamLines(withSuspicionLines(withInsightLines(withManeuverLines(withPlaceLines(rims)))));
     const c = this.staticTopCache;
     if ((lines?.data ?? null) === c.lines) return c.out;
     c.lines = lines?.data ?? null;
@@ -7143,6 +7144,8 @@ export class Engine {
     return { ...last, x: p.x, y: p.y, z: p.z };
   }
 
+  /** The same as somebody else measured it, for until the level's index is there. */
+  floorHint: { d: Dataset; m: number } | null = null;
   private overFloor: { d: Dataset; level: unknown; m: number } | null = null;
 
   /** How far over the floor this recording's people points lie, m (`personEye.ts`), from those alive now; asked once a recording and level. */
@@ -7158,7 +7161,7 @@ export class Engine {
       return hit === null ? null : hit * 3 - 0.3;
     });
     if (m !== null) this.overFloor = { d, level, m };
-    return m;
+    return m ?? (this.floorHint?.d === d ? this.floorHint.m : null);
   }
 
   private followTrack(s: ReturnType<typeof snapshot>, dt: number): void {
