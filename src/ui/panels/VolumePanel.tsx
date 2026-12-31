@@ -374,7 +374,7 @@ function VolumeRow({ v, selected, dropped }: { v: Volume; selected: boolean; dro
       <input type="checkbox" checked={v.visible} title={t('volumes.row.visible')} onChange={(e) => vs.update(v.id, { visible: e.target.checked })} />
       <input type="color" value={v.color} title={t('volumes.row.color')} style={{ width: 22, height: 18, padding: 0, border: 0 }} onChange={(e) => vs.update(v.id, { color: e.target.value })} />
       <input type="text" value={v.name} style={{ flex: '1 1 80px', minWidth: 60, width: 'auto' }} onChange={(e) => vs.update(v.id, { name: e.target.value })} />
-      <select value={v.op} title={t('volumes.row.opTitle')} style={{ flex: '0 0 auto', width: 84 }} onChange={(e) => vs.update(v.id, { op: e.target.value === 'exclude' ? 'exclude' : 'include' })}>
+      <select value={v.op} title={t('volumes.row.opTitle')} style={{ flex: '0 0 auto', width: 'auto' }} onChange={(e) => vs.update(v.id, { op: e.target.value === 'exclude' ? 'exclude' : 'include' })}>
         <option value="include">{t('volumes.row.include')}</option>
         <option value="exclude">{t('volumes.row.exclude')}</option>
       </select>
