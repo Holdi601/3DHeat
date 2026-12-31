@@ -220,6 +220,25 @@ describe('bookmarks', () => {
     ]);
   });
 
+  it("marks a player's death in each of the matches loaded together, and every death where nobody is named", () => {
+    const deaths = (d: Partial<Dataset>) =>
+      autoBookmarks({
+        name: 'two',
+        count: 4,
+        px: new Float32Array(4),
+        py: new Float32Array(4),
+        pz: new Float32Array(4),
+        time: Float32Array.of(10, 11, 11.5, 40),
+        personId: Uint16Array.of(0, 0, 0, 0),
+        personLabels: ['A'],
+        attrs: [{ name: 'event', kind: 'category', data: Uint8Array.of(0, 0, 0, 0), categories: ['death'] }],
+        ...d,
+      } as unknown as Dataset).map((m) => m.row);
+    expect(deaths({})).toEqual([0, 3]);
+    expect(deaths({ sessionId: Uint16Array.of(0, 1, 0, 0), sessionLabels: ['one', 'two'] })).toEqual([0, 1, 3]);
+    expect(deaths({ personId: null, personLabels: [] })).toEqual([0, 1, 2, 3]);
+  });
+
   it('keeps bookmarks per recording and reads back only well-formed ones', () => {
     expect(bookmarkKey({ name: 'a.parquet', count: 10 })).toBe('heat3d.bookmarks.a.parquet|10');
     const list = parseBookmarks(

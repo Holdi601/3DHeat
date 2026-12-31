@@ -11,6 +11,7 @@ import type { Dataset } from '../../state/types';
 import type { FollowMode } from '../../state/replayStore';
 import { eventRowsSteps, wholeEvent } from './replayData';
 import { ghostRowsSteps } from '../../data/deaths';
+import { whoseRows } from '../../data/matchRows';
 import { FRAME_MARK, mirroredGame } from '../../data/frames';
 import { turnedBookmark } from '../../data/keptPlaces';
 import { rowsOf } from '../../state/lineage';
@@ -62,7 +63,8 @@ const autoCache = new WeakMap<Dataset, AutoBookmark[]>();
 
 /**
  * The recording's own marks, in time order. A unit's death written twice in
- * a moment (War Thunder's "dead" and "death") is one.
+ * a moment (War Thunder's "dead" and "death") is one; a player's in another
+ * match loaded with it is another, and so is everyone's where nobody is named.
  */
 export function autoBookmarks(d: Dataset): AutoBookmark[] {
   const g = autoBookmarksSteps(d);
@@ -86,6 +88,7 @@ export function* autoBookmarksSteps(d: Dataset): Generator<void, AutoBookmark[],
   if (ev && d.time) {
     const lastDeath = new Map<number, number>();
     const ghost = yield* ghostRowsSteps(d);
+    const whose = d.personId ? whoseRows(d).at : null;
     // A kind per label, worked out once: the labels are few, the events many.
     const kinds = new Map<string, AutoKind | null>();
     for (let i = 0; i < ev.rows.length; i++) {
@@ -98,10 +101,12 @@ export function* autoBookmarksSteps(d: Dataset): Generator<void, AutoBookmark[],
       const t = d.time[row];
       if (kind === 'death') {
         if (ghost && ghost[row]) continue;
-        const p = ev.persons[i];
-        const was = lastDeath.get(p);
-        if (was !== undefined && Math.abs(t - was) < 3) continue;
-        lastDeath.set(p, t);
+        if (whose) {
+          const p = whose(row);
+          const was = lastDeath.get(p);
+          if (was !== undefined && Math.abs(t - was) < 3) continue;
+          lastDeath.set(p, t);
+        }
       }
       out.push({ kind, time: t, row, label: wholeEvent(ev, i) });
     }
