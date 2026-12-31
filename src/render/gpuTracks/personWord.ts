@@ -23,13 +23,6 @@ export function packPerson(n: PersonNow, back: boolean, pitch: number, act = 0):
   return (phase | (level << 10) | (n.supine ? 1 << 17 : 0) | (back ? 1 << 18 : 0) | (n.air > 0.5 ? 1 << 19 : 0) | (lean << 20) | (aim << 25)) >>> 0;
 }
 
-/**
- * A key's stance where the person is in a vehicle that is on show (`data/riders.ts`): not drawn, or they stood in its
- * roof. The largest stance is 126 (`packPerson`).
- */
-export const KEY_ABOARD = 127 << 10;
-export const isAboard = (word: number): boolean => (word & KEY_ABOARD) === KEY_ABOARD;
-
 /** A person's legs where the figure is not known yet (the lean overlay), metres: a soldier's. */
 export const LEAN_LEG = 0.94;
 

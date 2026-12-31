@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../../state/types';
 import { personNow, PersonTrack, postureColumns, trackSteps } from '../../figures/personMotion';
 import { ACTION, AIM_STEP, GAIT_MARK, poseParts, SPEED_STEPS, stanceParts, WEAPON } from '../../figures/personRig';
-import { isAboard, KEY_ABOARD, KEY_ACT } from './personWord';
 import { emptyPose, evaluateTrack } from './evaluate';
+import { KEY_ACT } from './personWord';
 import { packPerson, PEOPLE_WGSL, personInstance, personWordsNow } from './people';
 import { FLAG_AIM, FLAG_PERSON, gpuTrackStore, RING_MESH, setDeadSpan, TRACK_U32, trackFloats } from './store';
 import { INSTANCE_STRIDE } from '../../figures/instances';
@@ -136,7 +136,7 @@ describe('GPU tracks: people', () => {
     expect(flying).toBeGreaterThan(10);
   });
 
-  it('has nobody in a vehicle standing in its roof: their keys aboard say so, and getting in is no jump of the stance', () => {
+  it('has nobody in a vehicle standing in its roof, and getting in is no jump of the stance', () => {
     const d = dataset();
     // The first person is in the truck from 5 s to 12 s.
     const inside = (i: number) => d.personId![i] === 0 && d.time![i] >= 5 && d.time![i] <= 12;
@@ -145,24 +145,13 @@ describe('GPU tracks: people', () => {
     const pose = emptyPose();
     const out = [0, 0, 0];
     const tracks = Array.from({ length: s.tracks }, (_, i) => i);
-    const aboard = (p: number, t: number) => tracks.filter((i) => s.personOf[i] === p && evaluateTrack(s, i, t, Infinity, pose)).map(() => isAboard(s.keysAim![pose.key]));
+    const aboard = (p: number, t: number) => tracks.filter((i) => s.personOf[i] === p && evaluateTrack(s, i, t, Infinity, pose)).map(() => pose.ride > 0);
     expect([2, 8, 15].map((t) => aboard(0, t)[0])).toEqual([false, true, false]);
     expect(aboard(1, 8)[0]).toBe(false);
-    // Another match loaded, where the same person walks at that moment: on foot in its keys.
-    const other = (i: number) => d.personId![i] === 0 && Math.round(d.time![i] * HZ) % 2 === 1;
-    const two = gpuTrackStore({ ...d, timeSorted: true, sessionId: Uint32Array.from({ length: d.count }, (_, i) => (other(i) ? 1 : 0)), sessionLabels: ['a', 'b'], attrs: [...d.attrs, { ...cat('RidingUnit', `u${PEOPLE}`), data: Uint32Array.from({ length: d.count }, (_, i) => (inside(i) && !other(i) ? 1 : 0)) }, { ...cat('Riding', 'Truck'), data: Uint32Array.from({ length: d.count }, (_, i) => (inside(i) && !other(i) ? 1 : 0)) }] } as Dataset, { maxKeys: 1 << 20 })!;
-    let seen = 0;
-    for (let k = 0; k < two.keyRow!.length; k++) {
-      const row = two.keyRow![k];
-      if (d.personId![row] !== 0) continue;
-      if (other(row)) seen++;
-      if (other(row) || inside(row)) expect(isAboard(two.keysAim![k]), `row ${row}`).toBe(!other(row));
-    }
-    expect(seen).toBeGreaterThan(0);
     const i = tracks.find((k) => s.personOf[k] === 0)!;
     for (let t = 4; t < 5; t += 0.05) {
       evaluateTrack(s, i, t, Infinity, pose);
-      if (isAboard(s.keysAim![pose.key])) continue;
+      if (pose.ride) continue;
       personInstance(s, i, t, pose, 1, NaN, out);
       expect(stanceParts(out[2]).level, `at ${t}`).toBeLessThan(0.05);
     }
@@ -171,7 +160,6 @@ describe('GPU tracks: people', () => {
     const near = (t: number) => nearFigures(s, { t, viewProj: view, camera: [0, 100, 0], focalPx: 0, orthoPx: 0.002, minPixels: 0, stale: Infinity, scale: 1, fullPx: 40, dartPx: 5, visible: null, noWeapons: false, farMode: 0 }).reduce((n, f) => n + (f.mesh.person ? f.count : 0), 0);
     expect(near(4)).toBe(PEOPLE);
     expect(near(8)).toBe(PEOPLE - 1);
-    for (const w of [PLACE_WGSL, PEOPLE_WGSL]) expect(w).toContain(`& ${KEY_ABOARD}u) == ${KEY_ABOARD}u`);
   });
 
   it('holds the arms as the rows say: the weapon state, hands up, cuffed (as the CPU figures)', () => {

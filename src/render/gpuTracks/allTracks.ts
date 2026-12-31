@@ -167,7 +167,8 @@ export class AllTracks {
         at[o + 5] = still ? 0 : pose.vz;
         at[o + 6] = t;
         const b = i * TRACK_U32;
-        at[o + 7] = keyTime(store, b, store.trackData[b] + store.trackData[b + 1] - 1);
+        // Who rides goes on with the vehicle, wherever their own keys end.
+        at[o + 7] = pose.ride ? Infinity : keyTime(store, b, store.trackData[b] + store.trackData[b + 1] - 1);
         rows[i] = rowOfKey(store, i, pose.key);
         // Heading and climb from the motion where it moves (as the pass turns a unit without attitude), else kept.
         const speed = Math.sqrt(pose.vx * pose.vx + pose.vy * pose.vy + pose.vz * pose.vz);

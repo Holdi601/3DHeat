@@ -197,8 +197,16 @@ function onAt(f: FlagSpans | null, t: number): string {
 }
 
 /** Words of shown bits in a store's visibility; the greyed bits (`withHidden`) follow as many again. */
-export function visWords(s: GpuTrackStore): number {
+export function visWords(s: Pick<GpuTrackStore, 'tracks'>): number {
   return Math.max(1, Math.ceil(s.tracks / 32));
+}
+
+/** `bits` of a store of `from` words (its shown bits, then the greyed) for a table of `to` words: the tracks past the store's have no row a filter could judge, they are not shown. */
+export function bitsFor(bits: Uint32Array, from: number, to: number): Uint32Array {
+  const out = new Uint32Array(bits.length > from ? 2 * to : to);
+  out.set(bits.subarray(0, from));
+  if (bits.length > from) out.set(bits.subarray(from, 2 * from), to);
+  return out;
 }
 
 /** Whether track `i` is greyed (ACMI Disabled: out of combat, not destroyed) in `bits` from `withHidden`. */

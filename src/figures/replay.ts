@@ -638,6 +638,19 @@ export class FigureReplay {
     return (this.names.length > 0 && !this.agentOnly) || this.types.length > 0 || !!this.tactical;
   }
 
+  /**
+   * Whether two rows name the same unit figure (`kindOf`), by the columns it is found by; null where the rows of a
+   * person are always one kind of thing (close quarters, agents, no names at all).
+   */
+  sameNamed(d: Dataset): ((a: number, b: number) => boolean) | null {
+    if (!this.knowsTypes(d) || this.tactical || this.agentOnly) return null;
+    const cols = [...new Set([...this.names, ...this.types, this.units?.kind, this.units?.type, this.units?.name, this.units?.calibre].filter((c): c is AttributeColumn => !!c))];
+    return (a, b) => {
+      for (const c of cols) if (cell(c, a) !== cell(c, b)) return false;
+      return true;
+    };
+  }
+
   /** Whether the data names what its units are at all (`knowsTypes`, or an agent column): the Unit models panel counts them. */
   namesUnits(d: Dataset): boolean {
     if (d !== this.dataset) this.attach(d);

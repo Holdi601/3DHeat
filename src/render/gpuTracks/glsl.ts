@@ -15,6 +15,7 @@
 
 import { CUT_GLSL } from '../../cut/draw';
 import { CHUNK_SHIFT, FLAG_GAPS, FLAG_NOSE } from './store';
+import { MORE_ALPHA, MORE_GLSL } from './moreWords';
 import { GAP_FADE_GLSL } from '../../data/gaps';
 import { WRECK_GREY, WRECK_TINT } from '../../figures/wreck';
 import { C_AGM, C_SAM, C_SHIP, D_BOMB, D_CHAFF, D_FLARE, D_GROUND, D_HELI, D_MARKER, D_MISC, D_MISSILE, D_ROCKET, D_SHELL, D_STATIC, FADE_FROM_F, FALLBACK_AIR, FALLBACK_GROUND, WEAPON_PX_F, WORD_BASE, WORD_DEAD, WORD_MOVING } from '../symbols/shaderConsts';
@@ -120,6 +121,7 @@ out vec4 oTeam;
 ivec2 at(int n) { return ivec2(n % uW, n / uW); }
 uvec4 trackTexel(int i, int k) { return texelFetch(uTracks, at(i * 4 + k), 0); }
 ${SPAN_GLSL}
+${MORE_GLSL}
 ${FAR_GLSL}
 vec4 unpackQ(uint v) {
   ivec4 b = ivec4(int(v << 24u) >> 24, int(v << 16u) >> 24, int(v << 8u) >> 24, int(v & 0x7fffffffu) >> 24);
@@ -187,7 +189,8 @@ void main() {
   uvec4 t3 = trackTexel(i, 3);
   int first = int(t0.x);
   int count = int(t0.y);
-  uint flags = t1.y;
+  // Another figure at times, or in a vehicle (\`moreWords.ts\`).
+  bool more = (t0.z >> 24u) == ${MORE_ALPHA}u;
   // Times are from the playhead.
   float t = 0.0;
   if (count == 0) return;
@@ -195,8 +198,7 @@ void main() {
     uint word = texelFetch(uVis, at(i >> 5), 0).x;
     if (((word >> uint(i & 31)) & 1u) == 0u) return;
   }
-  bool weapon = (flags & 4u) != 0u;
-  if (weapon && uOpt.x < 0.0) return;
+  if (uOpt.x < 0.0 && !more && (t1.y & 4u) != 0u) return;
   spanTrack = i * 4;
   spanFirst = first;
   spanChunks = int(t1.w) / 4;
@@ -210,6 +212,26 @@ void main() {
     if (timeAt(mid) <= t) lo = mid; else hi = mid;
   }
   int k = lo;
+  uint meshes = t0.w;
+  uint flags = t1.y;
+  float longest = uintBitsToFloat(t1.x);
+  // What it is (\`symbolClass.ts\`), below the gun's "as built": the dart's shape, the glyph, the streak's look.
+  uint word = t3.w;
+  if (more) {
+    // Who sits in a vehicle is drawn as a figure (on the CPU, \`near.ts\`) or not at all.
+    if (rides(i)) return;
+    spanTrack = i * 4;
+    spanFirst = first;
+    spanChunks = int(t1.w) / 4;
+    int l = lookOf(i, timeAt(k));
+    meshes = texelFetch(uTracks, at(l), 0).w;
+    uvec4 l1 = texelFetch(uTracks, at(l + 1), 0);
+    longest = uintBitsToFloat(l1.x);
+    flags = l1.y;
+    word = texelFetch(uTracks, at(l + 3), 0).w;
+  }
+  bool weapon = (flags & 4u) != 0u;
+  if (weapon && uOpt.x < 0.0) return;
   vec4 A0 = keyAt(k);
   vec3 P;
   vec3 V;
@@ -284,8 +306,6 @@ void main() {
     up = vec3(0.0, 1.0, 0.0);
   }
   uint c = t0.z;
-  // What it is (\`symbolClass.ts\`), below the gun's "as built": the dart's shape, the glyph, the streak's look.
-  uint word = t3.w;
   if (word == 0u) word = (flags & 1u) != 0u ? ${FALLBACK_AIR}u : ${FALLBACK_GROUND}u;
   uint dom = (word >> 16u) & 15u;
   uint cls = word & 255u;
@@ -329,8 +349,6 @@ void main() {
   vec2 ndc = clip.xy / clip.w;
   if (abs(ndc.x) > 1.3 || abs(ndc.y) > 1.3) return;
   float pxSize = uPx.x > 0.0 ? distance(P, uCam.xyz) / uPx.x : uPx.y;
-  float longest = uintBitsToFloat(t1.x);
-  uint meshes = t0.w;
   float trueLen = longest * uLod.y / pxSize;
   // How it is drawn (\`symbols/lod.ts\`): its model is placed on the CPU (\`near.ts\`); here its dart, or its glyph (scale < 0: the glyph's px).
   vec4 look = farLook(dom, trueLen, meshes != 0u);

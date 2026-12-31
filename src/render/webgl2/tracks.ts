@@ -281,6 +281,7 @@ export class GlTracks {
     gl.uniform1f(U.loc('uTLo'), p.t - Math.fround(p.t));
     gl.uniform4f(U.loc('uPx'), p.focalPx, p.orthoPx, p.minPixels, p.stale);
     gl.uniform4f(U.loc('uLod'), s.units, p.scale, p.fullPx, p.dartPx);
+    U.i1('uTrackCount', s.tracks);
     const words = visWords(s);
     gl.uniform4f(U.loc('uOpt'), weapons > 0 ? weapons : -1, visible ? 0 : 1, visible && visible.length > words ? 1 : 0, words);
     gl.uniform4f(U.loc('uSym'), p.farMode ?? 0, p.symbolThreshold ?? 36, p.symbolPx ?? 28, p.fogOff ? 1 : 0);

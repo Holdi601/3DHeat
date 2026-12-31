@@ -66,6 +66,7 @@ import { marksTakeUndo, plainLeft, toolTakesPress } from '../marks/press';
 import { poseHeld } from '../marks/hold';
 import { AllTracks } from './gpuTracks/allTracks';
 import { ridersInsideAt } from './gpuTracks/rides';
+import { ridesEver } from './gpuTracks/moreWords';
 import { isOverlay } from '../match/overlay';
 import { effectScopeOf, SCOPE_ALL, SCOPE_NONE, togetherSoon, type Together } from '../match/together';
 import { GPU_TRACKS_FROM, GPU_TRACKS_FROM_OVERLAY, gpuTracksForced } from './gpuTracks/forced';
@@ -3370,10 +3371,14 @@ export class Engine {
       const b = i * TRACK_U32;
       const n = T[b + 1];
       if (n === 0 || p.t < keyTime(st, b, T[b])) continue;
-      // Held past its last key as the drawing holds it: a still unit's one key for good.
-      if (p.t > keyTime(st, b, T[b] + n - 1) + heldFor(f32, b, p.stale)) continue;
-      if (!rayNearTrack(st, i, oa, da, fixed, perDistance)) continue;
-      if (!evaluateTrack(st, i, p.t, p.stale, pose)) continue;
+      // Who rides in a vehicle is where it is, whatever their own keys say.
+      if (!ridesEver(T, st.tracks, i)) {
+        // Held past its last key as the drawing holds it: a still unit's one key for good.
+        if (p.t > keyTime(st, b, T[b] + n - 1) + heldFor(f32, b, p.stale)) continue;
+        if (!rayNearTrack(st, i, oa, da, fixed, perDistance)) continue;
+      }
+      // Somebody inside a closed vehicle is not to be seen: the click is the vehicle's.
+      if (!evaluateTrack(st, i, p.t, p.stale, pose, undefined, false, !!p.fogOff, p.scale) || pose.inside) continue;
       const dx = pose.x - o.x;
       const dy = pose.y - o.y;
       const dz = pose.z - o.z;
@@ -3381,9 +3386,9 @@ export class Engine {
       if (along <= 0 || along > scan.bestT) continue;
       const off = Math.hypot(dx - dir.x * along, dy - dir.y * along, dz - dir.z * along);
       // Its drawn half length: true size, or the pixel minimum at that distance.
-      const longest = f32[b + 4];
+      const longest = f32[pose.look + 4];
       const px = p.focalPx > 0 ? along / p.focalPx : p.orthoPx;
-      const half = Math.max(longest * p.scale, p.minPixels * px) / 2;
+      const half = Math.max(longest * p.scale, pose.ride ? 0 : p.minPixels * px) / 2;
       if (off <= Math.max(half, 4 * px)) {
         scan.bestT = along;
         scan.best = i;
@@ -3903,7 +3908,7 @@ export class Engine {
         this.fireF32Of = store.trackData;
         this.fireF32 = new Float32Array(store.trackData.buffer, store.trackData.byteOffset, store.trackData.length);
       }
-      const longest = this.fireF32[i * TRACK_U32 + 4];
+      const longest = this.fireF32[pose.look + 4];
       const ps = this.fireView.pixelSize(pose.x, pose.y, pose.z);
       out.scale = Math.max(this.fireFigureScale, longest > 0 ? (this.fireMinPixels * ps) / (longest * this.fireView.units) : 0);
       out.length = longest > 0 ? longest : NaN;
@@ -3986,7 +3991,7 @@ export class Engine {
       u[1] = pose.u[1];
       u[2] = pose.u[2];
       // As the GPU tracks draw it: true size, or as big as it takes to stay `figurePixels` long on screen.
-      const longest = trackFloats(store.trackData)[i * TRACK_U32 + 4];
+      const longest = trackFloats(store.trackData)[pose.look + 4];
       const c = this.camPos;
       const h = this.cssSize()[1] || 1;
       const ps = this.camera.projection === 'orthographic' ? this.camera.orthoHeight / h : Math.hypot(x - c[0], y - c[1], z - c[2]) / Math.max(1e-6, h / (2 * Math.tan((useStore.getState().camera.fov * Math.PI) / 360)));

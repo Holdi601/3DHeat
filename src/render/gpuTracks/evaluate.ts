@@ -12,7 +12,7 @@
 
 import { decodeKey, keyTime, trackFloats, FLAG_AIR, FLAG_ATTITUDE, FLAG_GAPS, FLAG_NOSE, FLAG_PERSON, GAP_BIT, TRACK_U32, type GpuTrackStore } from './store';
 import { gapFade } from '../../data/gaps';
-import { ON_FOOT, RIDE_OPEN, RIDE_TRACKS, rideAtKey, UNSEEN } from './rideWords';
+import { headOf, moreAt, RIDE_OPEN, RIDE_TRACKS, SOON, type More } from './moreWords';
 
 export interface TrackPose {
   x: number;
@@ -30,14 +30,18 @@ export interface TrackPose {
   alpha: number;
   /** Held at a key (its last, or before a gap in its samples): it stands there, whatever `vx`..`vz` say. */
   held: boolean;
-  /** In a vehicle (`rideWords.ts`): where the ride is in `trackData`, `UNSEEN` for one without a place; 0 on foot. The place and the attitude are the vehicle's, at their seat. */
+  /** What it is drawn as at that key: where the words of its look are in `trackData` (`moreWords.ts`), its own or another's. */
+  look: number;
+  /** Whether the next key says the same of it: false where it is another thing by then, or gets into a vehicle. */
+  next: boolean;
+  /** In a vehicle: where the ride is in `trackData`; 0 on foot. The place and the attitude are the vehicle's, at their seat. */
   ride: number;
   /** In a vehicle and not to be seen from outside. */
   inside: boolean;
 }
 
 export function emptyPose(): TrackPose {
-  return { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, f: [1, 0, 0], u: [0, 1, 0], key: -1, alpha: 1, held: false, ride: 0, inside: false };
+  return { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, f: [1, 0, 0], u: [0, 1, 0], key: -1, alpha: 1, held: false, look: 0, next: true, ride: 0, inside: false };
 }
 
 const s8 = (v: number) => ((v & 0xff) << 24) >> 24;
@@ -138,18 +142,23 @@ export function evaluateTrack(s: GpuTrackStore, i: number, t: number, stale: num
   out.inside = false;
   const T = s.trackData;
   const b = i * TRACK_U32;
-  if (s.rides && s.keysAim && T[b + 5] & FLAG_PERSON && T[b + 1] && keyTime(s, b, T[b]) <= t) {
+  const h = headOf(T, s.tracks, i);
+  if (h && T[h + 2] && T[b + 1] && keyTime(s, b, T[b]) <= t) {
     const f32 = trackFloats(T);
     const last = T[b] + T[b + 1] - 1;
     const k = keyAtOrBefore(s, b, T[b], last, t, hint ? hint[i] : -1);
     if (hint) hint[i] = k;
-    const g = rideAtKey(T, f32, s.keysAim, k, t);
-    if (g !== ON_FOOT) {
-      out.ride = g;
-      out.inside = g === UNSEEN || !(T[g] & RIDE_OPEN);
-      // The vehicle's own place; where it is not there now, the person's.
-      if (g !== UNSEEN && ownTrack(s, T[g] % RIDE_TRACKS, t, stale, out, hint, true, fogOff)) {
+    moreAt(T, f32, h, b, keyTime(s, b, k), t, more);
+    const g = more.ride;
+    if (g) {
+      // The vehicle's own place; where it is not there now, or who drives it on foot, the person's.
+      if (ownTrack(s, T[g] % RIDE_TRACKS, t, stale, out, hint, true, fogOff) && !(T[out.look + 5] & FLAG_PERSON)) {
+        out.ride = g;
         out.key = k;
+        // Who sits is drawn as the person they are.
+        out.look = b;
+        out.next = false;
+        out.inside = !(T[g] & RIDE_OPEN);
         if (out.inside) return true;
         const ahead = f32[g + 1] * scale;
         const up = f32[g + 2] * scale;
@@ -160,11 +169,12 @@ export function evaluateTrack(s: GpuTrackStore, i: number, t: number, stale: num
         out.z += f[2] * ahead + u[2] * up + (f[0] * u[1] - f[1] * u[0]) * right;
         return true;
       }
-      out.inside = true;
     }
   }
   return ownTrack(s, i, t, stale, out, hint, attitude, fogOff);
 }
+
+const more: More = { look: 0, ride: 0, turns: Infinity };
 
 /** `evaluateTrack` by the track's own keys alone, whoever sits in what. */
 export function ownTrack(s: GpuTrackStore, i: number, t: number, stale: number, out: TrackPose, hint?: Int32Array, attitude = true, fogOff = false): boolean {
@@ -172,7 +182,6 @@ export function ownTrack(s: GpuTrackStore, i: number, t: number, stale: number, 
   const b = i * TRACK_U32;
   const first = T[b];
   const count = T[b + 1];
-  const flags = T[b + 5];
   const last = first + count - 1;
   if (count === 0) return false;
   const f32 = trackFloats(T);
@@ -182,6 +191,15 @@ export function ownTrack(s: GpuTrackStore, i: number, t: number, stale: number, 
   out.key = k;
   out.alpha = 1;
   out.held = false;
+  out.look = b;
+  out.next = true;
+  const h = headOf(T, s.tracks, i);
+  if (h) {
+    moreAt(T, f32, h, b, keyTime(s, b, k), t, more);
+    out.look = more.look;
+    out.next = k < last && keyTime(s, b, k + 1) + SOON < more.turns;
+  }
+  const flags = T[out.look + 5];
   decodeKey(s, b, k, K0);
   let sP = 0;
   const gaps = (flags & FLAG_GAPS) !== 0;

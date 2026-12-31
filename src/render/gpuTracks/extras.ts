@@ -134,7 +134,7 @@ export function wingTrack(lead: Float64Array, n: number, ways: (i: number, f: nu
  * The store's events: the table's shots, impacts and weapons' ends (`eventsSteps`), a flash at the muzzle of each gun
  * that fired (`gunfire` rows, `Mounts.shots`) with its turret where it pointed then, and where the drops come down.
  */
-export function* storeEvents(s: GpuTrackStore, drops: readonly DropPath[], mounts: Mounts | null, gunsOf: (track: number) => GunTable | null, kindOfRow: (row: number) => string | null, at: PlaceAt): SliceJob<TrackEvents | null> {
+export function* storeEvents(s: GpuTrackStore, drops: readonly DropPath[], mounts: Mounts | null, gunsOf: (track: number) => { guns: GunTable; on: ((t: number) => boolean) | null }[], kindOfRow: (row: number) => string | null, at: PlaceAt): SliceJob<TrackEvents | null> {
   const d = s.dataset;
   const units = s.units;
   const list = new EventList();
@@ -172,25 +172,29 @@ export function* storeEvents(s: GpuTrackStore, drops: readonly DropPath[], mount
     const now: GunNow = { yaw: NaN, pitch: NaN };
     const m = [0, 0, 0];
     for (let i = 0; i < s.tracks; i++) {
-      const g = gunsOf(i);
+      if (s.extraFrom !== undefined && i >= s.extraFrom) continue;
       const p = s.personOf[i];
-      if (!g || (s.extraFrom !== undefined && i >= s.extraFrom)) continue;
-      const radius = flashRadius(g.size);
-      for (let k = 0; k < g.keys.length; k++) {
-        const shots = g.keys[k] >= 0 ? mounts.shots(p, g.keys[k]) : null;
-        for (const row of shots ?? []) {
-          const t = d.time[row];
-          if (!evaluateTrack(s, i, t, 30, pose)) continue;
-          const has = mounts.at(p, g.keys[k], t, now);
-          muzzleOf(g.muzzles, k, g.rests[k], g.rests[k] + (has && Number.isFinite(now.yaw) ? now.yaw : 0), has ? now.pitch : NaN, m);
-          const { f, u } = pose;
-          const rx = f[1] * u[2] - f[2] * u[1];
-          const ry = f[2] * u[0] - f[0] * u[2];
-          const rz = f[0] * u[1] - f[1] * u[0];
-          list.add(pose.x, pose.y, pose.z, t, f[0] * m[0] + u[0] * m[1] + rx * m[2], f[1] * m[0] + u[1] * m[1] + ry * m[2], f[2] * m[0] + u[2] * m[1] + rz * m[2], FLASH_SECONDS, EV_FLASH, radius, match(row));
+      const all = gunsOf(i);
+      for (const { guns: g, on } of all) {
+        const radius = flashRadius(g.size);
+        for (let k = 0; k < g.keys.length; k++) {
+          const shots = g.keys[k] >= 0 ? mounts.shots(p, g.keys[k]) : null;
+          for (const row of shots ?? []) {
+            const t = d.time[row];
+            // Another tank of theirs fired then.
+            if (on && !on(t)) continue;
+            if (!evaluateTrack(s, i, t, 30, pose)) continue;
+            const has = mounts.at(p, g.keys[k], t, now);
+            muzzleOf(g.muzzles, k, g.rests[k], g.rests[k] + (has && Number.isFinite(now.yaw) ? now.yaw : 0), has ? now.pitch : NaN, m);
+            const { f, u } = pose;
+            const rx = f[1] * u[2] - f[2] * u[1];
+            const ry = f[2] * u[0] - f[0] * u[2];
+            const rz = f[0] * u[1] - f[1] * u[0];
+            list.add(pose.x, pose.y, pose.z, t, f[0] * m[0] + u[0] * m[1] + rx * m[2], f[1] * m[0] + u[1] * m[1] + ry * m[2], f[2] * m[0] + u[2] * m[1] + rz * m[2], FLASH_SECONDS, EV_FLASH, radius, match(row));
+          }
         }
       }
-      yield;
+      if (all.length) yield;
     }
   }
   return yield* list.sorted();

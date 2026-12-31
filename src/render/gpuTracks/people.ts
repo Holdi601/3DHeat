@@ -15,7 +15,7 @@ import { legSpeed, SPEED_HALF_S, STILL_BELOW, TOO_FAST, WALK_FROM } from '../../
 import type { TrackPose } from './evaluate';
 
 import { KEY_ACT, keyActArms } from './personWord';
-import { ownWord, RIDE_WGSL, sitWords, STANDS } from './rideWords';
+import { MORE_WGSL, sitWords, STANDS } from './moreWords';
 
 export { packPerson } from './personWord';
 
@@ -86,10 +86,9 @@ export function personInstance(s: GpuTrackStore, i: number, t: number, pose: Tra
   const k = pose.key;
   const last = s.trackData[b] + s.trackData[b + 1] - 1;
   const kb = pose.held || k >= last ? k : k + 1;
-  // Getting in or out before the next key (`rideWords.ts`): as the one key that says it, until then.
-  const own = ownWord(s.trackData, s.keysAim!, kb);
-  const wa = ownWord(s.trackData, s.keysAim!, k) || own || STANDS;
-  const wb = own || wa;
+  // Getting in, or another thing by the next key (`moreWords.ts`): as this key says it, until then.
+  const wa = s.keysAim![k] || STANDS;
+  const wb = pose.next ? s.keysAim![kb] || wa : wa;
   const leg = Math.min(TALLEST, trackFloats(s.trackData)[b + 4]) * LEG_OF_HEIGHT;
   let phase = ((wa >>> 4) & 63) / 64;
   let sP = 0;
@@ -146,11 +145,11 @@ export function personInstance(s: GpuTrackStore, i: number, t: number, pose: Tra
  */
 export function personWordsNow(s: GpuTrackStore, i: number, t: number, pose: TrackPose, out: number[], big: number, still: boolean): boolean {
   const b = i * TRACK_U32;
-  const flags = s.trackData[b + 5];
+  const flags = s.trackData[pose.look + 5];
   if (!(flags & FLAG_PERSON) || !s.keysAim || pose.key < 0) return false;
   const from = keyTime(s, b, s.trackData[b]);
   const span = Math.max(keyTime(s, b, s.trackData[b] + s.trackData[b + 1] - 1) - from, 1e-6);
-  const died = flags >>> 16;
+  const died = s.trackData[b + 5] >>> 16;
   const dead = died && trackDeadAt(s.trackData, i, (t - from) / span) ? t - from - ((died - 1) / 65534) * span : NaN;
   if (pose.ride && !(dead >= 0)) sitWords(s.trackData[pose.ride], 1, out);
   else personInstance(s, i, t, pose, 1, dead, out, big, still);
@@ -165,7 +164,7 @@ const f = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
  * `units` data units a metre, `tint` the team colour setting (bit 3: the living stand and glide), `dead` seconds since its death (below 0: alive), `big`
  * the figures' size over true size, `walk` its metres a second about now (`pathSpeed`, 0 where it is held).
  */
-export const PEOPLE_WGSL = /* wgsl */ `${RIDE_WGSL}
+export const PEOPLE_WGSL = /* wgsl */ `${MORE_WGSL}
 fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, P : vec3<f32>, V : vec3<f32>, fw : vec3<f32>, longest : f32, units : f32, tint : u32, dead : f32, big : f32, walk : f32) -> vec3<f32> {
   let leg = min(${f(TALLEST)}, longest) * ${f(LEG_OF_HEIGHT)};
   let back = ((wb >> 18u) & 1u) == 1u;

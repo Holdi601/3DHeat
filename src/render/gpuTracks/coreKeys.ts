@@ -23,6 +23,7 @@ import { gearColumnNames } from '../../figures/gearstate';
 import { Domain } from '../../figures/symbolClass';
 import { postureRequest } from '../../figures/personMotion';
 import { trackLeg } from './store';
+import { HEAD_U32, headOf, LOOK_U32, pointerWords } from './moreWords';
 
 /** Words a person's entry takes in the core's answer: first key, count, chunk (u32), span (6 x f32), t0, t1 (f32), flags. */
 export const PERSON_U32 = 12;
@@ -54,6 +55,8 @@ export interface CoreKeys {
   aim: boolean;
   /** `PERSON_U32` a person. */
   persons: Uint32Array;
+  /** Tracks in the table made for them (`coreTrackTable`): the page's, and those it has no row of. */
+  tracks?: number;
 }
 
 /** The request for dataset `d`: its units, events column (own positions only) and roll column, as `buildSteps` reads them. */
@@ -85,6 +88,12 @@ function coreAimRequest(d: Dataset, s?: GpuTrackStore): Pick<CoreTracksRequest, 
       const dom = (s.trackData[i * TRACK_U32 + 15] >>> 16) & 15;
       if (dom === Domain.Air) flying[s.personOf[i]] = 1;
       else if (dom === Domain.Heli) flying[s.personOf[i]] = 2;
+    }
+    // One whose other tank or plane flies (`looks.ts`); a player on foot at times has a person's words at every key.
+    for (let n = 0; s.looks && n < s.looks.words.length; n++) {
+      const i = s.looks.track[n];
+      const dom = (s.trackData[s.looks.words[n] + 15] >>> 16) & 15;
+      if (!flying[s.personOf[i]] && (dom === Domain.Air || dom === Domain.Heli) && !(s.trackData[i * TRACK_U32 + 5] & FLAG_PERSON)) flying[s.personOf[i]] = dom === Domain.Air ? 1 : 2;
     }
     if (flying.some((v) => v)) out.gear = { ...g, flying };
   }
@@ -120,8 +129,28 @@ export interface CoreTable {
   extra: number;
 }
 
+/** The page's words from `from` on into `out` at `to`, for `tracks` tracks, everything in them that names a place in the table moved along. */
+function moved(s: GpuTrackStore, from: number, out: Uint32Array, tracks: number, to: number): void {
+  const by = to - from;
+  out.set(s.trackData.subarray(from), to);
+  for (let i = 0; i < s.tracks; i++) {
+    const h = headOf(s.trackData, s.tracks, i);
+    if (!h) continue;
+    const at = h + by;
+    out[tracks * TRACK_U32 + i] = at;
+    const looks = out[at];
+    out[at + 1] = at + HEAD_U32;
+    if (out[at + 2]) out[at + 3] += by;
+    for (let n = 0; n < looks; n++) {
+      const o = at + HEAD_U32 + n * LOOK_U32 + 1;
+      // A look that is the track's own words is where it was: the page's tracks are the first.
+      if (out[o] >= from) out[o] += by;
+    }
+  }
+}
+
 /**
- * The track table (tracks only, `TRACK_U32` a track, at least one) for the core's keys: the
+ * The track table (the tracks, `TRACK_U32` a track, at least one) for the core's keys: the
  * page's store's with each track's key range, chunk offset (its spans follow the table in the
  * viewport's buffer), span, gap flag, hold and dead span from the core's entry for its person;
  * then a track for each person with keys the page has no track for.
@@ -135,9 +164,15 @@ export function coreTrackTable(s: GpuTrackStore, k: CoreKeys): CoreTable {
   const ends = endsOf(d);
   for (let p = 0; p < persons; p++) if (e[p * PERSON_U32 + 1] > 0 && !(s.trackOf[p] >= 0) && ends.unit[p] !== 0) missing.push(p);
   const tracks = s.tracks + missing.length;
-  const head = Math.max(1, tracks) * TRACK_U32;
+  // What the tracks are besides (`moreWords.ts`) goes with them: the pointers, and everything after the page's chunks.
+  const words = Math.max(1, tracks) * TRACK_U32;
+  const from = s.looks ? s.looks.words[0] : s.rides ? s.rides.at : s.trackData.length;
+  const more = from < s.trackData.length;
+  const to = words + (more ? pointerWords(Math.max(1, tracks)) : 0);
+  const head = (to + s.trackData.length - from + 7) & ~7;
   const out = new Uint32Array(head);
   out.set(s.trackData.subarray(0, Math.max(1, s.tracks) * TRACK_U32));
+  if (more) moved(s, from, out, tracks, to);
   const f = new Float32Array(out.buffer);
   const ef = new Float32Array(e.buffer, e.byteOffset, e.length);
   const meshTracks = s.meshTracks.slice();
@@ -169,6 +204,11 @@ export function coreTrackTable(s: GpuTrackStore, k: CoreKeys): CoreTable {
     f[o + 14] = hold === Infinity ? HOLD_ON : hold + 1;
     const span = deaths.any ? lastDeadSpan(deaths, p) : null;
     setDeadSpan(out, o, span ? packDeadSpan(span[0], span[1], t0, t1) : 0);
+  }
+  for (let n = 0; s.looks && n < s.looks.words.length; n++) {
+    const o = s.looks.words[n] - from + to;
+    const own = out[s.looks.track[n] * TRACK_U32 + 5];
+    out[o + 5] = ((out[o + 5] & ~(FLAG_GAPS | FLAG_AIM)) | (own & (FLAG_GAPS | FLAG_AIM))) >>> 0;
   }
   return { table: out, tracks, meshTracks, extra: missing.length };
 }

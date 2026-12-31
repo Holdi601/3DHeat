@@ -8,11 +8,9 @@ import { match, noVehicles, RIDERS, vehicles } from './testRiders';
 import { emptyPose, evaluateTrack } from './evaluate';
 import { nearFigures } from './near';
 import { personWordsNow } from './people';
-import { isAboard } from './personWord';
 import { ridersInsideAt, seatRides, type ShapeOfTrack } from './rides';
 import { shapeOf } from '../../figures/cabin';
 import { CATALOG } from '../../figures/catalog';
-import { aboardPlace, aboardWord, RIDE_PLACES } from './rideWords';
 import { gpuTrackStore, TRACK_U32, type GpuTrackStore } from './store';
 
 const view = Float32Array.of(1e-4, 0, 0, 0, 0, 1e-4, 0, 0, 0, 0, 1e-4, 0, 0, 0, 0, 1);
@@ -27,13 +25,6 @@ const sitting = (l: number[][]) => l.filter((x) => stanceParts(x[8]).sit >= 0);
 describe('people in vehicles, placed by the graphics card', () => {
   beforeAll(vehicles);
   afterAll(noVehicles);
-
-  it('a key names any place in the table', () => {
-    for (const p of [0, 1, 1023, 1024, 0x12345, RIDE_PLACES - 1]) {
-      expect(isAboard(aboardWord(p))).toBe(true);
-      expect(aboardPlace(aboardWord(p))).toBe(p);
-    }
-  });
 
   it('sit where the small match shows them, the same way', () => {
     const d = match('madeup-open-truck');

@@ -61,29 +61,42 @@ fn gapFade(since : f32, before : f32) -> f32 {
 }
 
 
-fn aboard(w : u32) -> bool { return (w & 130048u) == 130048u; }
-fn aboardPlace(w : u32) -> u32 { return (w & 0x3ffu) | ((w >> 17u) << 10u); }
-fn ownWord(k : u32) -> u32 {
-  let w = tracks[u.x.y + k];
-  if (!aboard(w)) { return w; }
-  let h = aboardPlace(w);
-  if (h == 0u) { return 0u; }
-  return tracks[h];
-}
-// 0 on foot, 1 in a vehicle nobody knows the place of, else where the ride is in tracks.
-fn rideAtKey(k : u32) -> u32 {
-  let w = tracks[u.x.y + k];
-  if (!aboard(w)) { return 0u; }
-  let h = aboardPlace(w);
-  if (h == 0u) { return 1u; }
-  var g = tracks[h + 1u];
-  for (var n = 0u; n < 64u; n = n + 1u) {
-    if ((bitcast<f32>(tracks[g + 4u]) - u.cam.w) - tLo > 0.0) { return 0u; }
-    if ((bitcast<f32>(tracks[g + 5u]) - u.cam.w) - tLo >= 0.0) { return g; }
-    if ((tracks[g] & 2147483648u) == 0u) { return 0u; }
-    g = g + 6u;
+var<private> moreLook : u32;
+var<private> moreRide : u32;
+var<private> moreTurns : f32;
+fn hasMore(b : u32) -> bool { return (tracks[b + 2u] >> 24u) == 254u; }
+fn fromNow(o : u32) -> f32 { return (bitcast<f32>(tracks[o]) - u.cam.w) - tLo; }
+fn lastBefore(at : u32, n : u32, size : u32, t : f32) -> u32 {
+  // One more than the last entry whose second is at or before t; 0: none.
+  var lo = 0u;
+  var hi = n + 1u;
+  loop {
+    if (hi - lo <= 1u) { break; }
+    let mid = (lo + hi) >> 1u;
+    if (fromNow(at + (mid - 1u) * size) <= t) { lo = mid; } else { hi = mid; }
   }
-  return 0u;
+  return lo;
+}
+fn moreAt(i : u32, tk : f32) {
+  moreLook = i * 16u;
+  moreRide = 0u;
+  moreTurns = 1e30;
+  if (!hasMore(moreLook)) { return; }
+  let h = tracks[u.n.x * 16u + i];
+  let looks = tracks[h];
+  if (looks != 0u) {
+    let at = tracks[h + 1u];
+    let n = lastBefore(at, looks, 2u, tk + 0.002);
+    if (n != 0u) { moreLook = tracks[at + (n - 1u) * 2u + 1u]; }
+    if (n < looks) { moreTurns = fromNow(at + n * 2u); }
+  }
+  let rides = tracks[h + 2u];
+  if (rides != 0u) {
+    let at = tracks[h + 3u];
+    let n = lastBefore(at + 4u, rides, 6u, 0.0);
+    if (n != 0u && fromNow(at + (n - 1u) * 6u + 5u) >= 0.0) { moreRide = at + (n - 1u) * 6u; }
+    if (n < rides) { moreTurns = min(moreTurns, fromNow(at + n * 6u + 4u)); }
+  }
 }
 fn sitWords(ride : u32, tint : u32) -> vec3<f32> {
   let arms = select(0u, 770048u, (ride & 134217728u) != 0u);
@@ -420,6 +433,21 @@ fn keyBefore(first : u32, last : u32) -> u32 {
   return lo;
 }
 
+// Whether a track (at b) is past its last key for longer than it is held there (slot 14, plus one; the stale seconds else).
+fn gone(k : u32, last : u32, b : u32) -> bool {
+  let hold = bitcast<f32>(tracks[b + 14u]);
+  return k == last && hold < 1e8 && -timeAt(k) > select(u.px.w, min(u.px.w, hold - 1.0), hold > 0.5);
+}
+
+// How much of it shows at key k: fading in a gap in its samples after it (`data/gaps.ts`), whole with the fog off
+// (`TeamSettings.fogMode`, bit 1 of u.m.z: held where last seen until seen again).
+fn gapLeft(k : u32, first : u32, last : u32, flags : u32) -> f32 {
+  if ((flags & 16u) == 0u || k >= last || (u.m.z & 2u) != 0u || !gapAfter(k)) { return 1.0; }
+  var before = -1.0;
+  if (k > first && !gapAfter(k - 1u)) { before = timeAt(k) - timeAt(k - 1u); }
+  return gapFade(-timeAt(k), before);
+}
+
 @compute @workgroup_size(64)
 fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nwg : vec3<u32>) {
   // More than 65535 groups of 64 go in rows of them.
@@ -428,16 +456,13 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   let b = i * TRACK_U32;
   let first = tracks[b];
   let count = tracks[b + 1u];
-  let flags = tracks[b + 5u];
-  let meshes = tracks[b + 3u];
   var placedBy = b;
   // Times are from the playhead.
   let t = 0.0;
   if (count == 0u) { return; }
   // Hidden by a team toggle or a filter; a weapon while weapons are off.
   if (u.m.y == 0u && ((vis[i >> 5u] >> (i & 31u)) & 1u) == 0u) { return; }
-  let weapon = (flags & 4u) != 0u;
-  if (weapon && u.trail.y < 0.0) { return; }
+  if (u.trail.y < 0.0 && (tracks[b + 5u] & 4u) != 0u && !hasMore(b)) { return; }
   spanTrack = b;
   spanFirst = first;
   spanChunks = tracks[b + 7u];
@@ -445,26 +470,54 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   if (timeAt(first) > t) { return; }
   let last = first + count - 1u;
   let k = keyBefore(first, last);
-  // Somebody in a vehicle (`rideWords.ts`): placed by the vehicle's keys, at their seat. Not to be seen in a closed one,
-  // nor where the vehicle is hidden.
-  var ride = 0u;
-  if ((flags & 128u) != 0u && u.x.y + k < arrayLength(&tracks)) { ride = rideAtKey(k); }
+  // What it is at that key (`moreWords.ts`): its own words, or another figure's. The next key's word is of use where it
+  // is the same thing then, and in no vehicle.
+  moreAt(i, timeAt(k));
+  var lk = moreLook;
+  var ride = moreRide;
+  var kw = k;
+  if (k < last && timeAt(k + 1u) + 0.002 < moreTurns) { kw = k + 1u; }
+  // Somebody in a vehicle: placed by the vehicle's keys, at their seat. Not to be seen in a closed one, nor where the
+  // vehicle is hidden. Where it is not there now, or who drives it on foot, they are where their own keys say.
+  var pk = k;
+  var pl = lk;
   if (ride != 0u) {
-    if (ride == 1u || (tracks[ride] & 1073741824u) == 0u || meshes == 0u) { return; }
     let v = tracks[ride] & 0xffffffu;
-    if (u.m.y == 0u && ((vis[v >> 5u] >> (v & 31u)) & 1u) == 0u) { return; }
     placedBy = v * TRACK_U32;
     spanTrack = placedBy;
     spanFirst = tracks[placedBy];
     spanChunks = tracks[placedBy + 7u];
-    if (tracks[placedBy + 1u] == 0u || timeAt(spanFirst) > t) { return; }
+    let n = tracks[placedBy + 1u];
+    var there = n != 0u && timeAt(spanFirst) <= t;
+    if (there) {
+      let vLast = spanFirst + n - 1u;
+      pk = keyBefore(spanFirst, vLast);
+      moreAt(v, timeAt(pk));
+      pl = moreLook;
+      there = (tracks[pl + 5u] & 128u) == 0u && !gone(pk, vLast, placedBy) && gapLeft(pk, spanFirst, vLast, tracks[pl + 5u]) > 0.0;
+    }
+    if (there) {
+      lk = b;
+      if ((tracks[ride] & 1073741824u) == 0u || tracks[b + 3u] == 0u) { return; }
+      if (u.m.y == 0u && ((vis[v >> 5u] >> (v & 31u)) & 1u) == 0u) { return; }
+    } else {
+      ride = 0u;
+      placedBy = b;
+      pk = k;
+      pl = lk;
+      spanTrack = b;
+      spanFirst = first;
+      spanChunks = tracks[b + 7u];
+    }
   }
+  let flags = tracks[lk + 5u];
+  let meshes = tracks[lk + 3u];
+  let weapon = (flags & 4u) != 0u;
+  if (weapon && u.trail.y < 0.0) { return; }
   // The track the place comes from: its own, or the vehicle's.
-  let pFlags = tracks[placedBy + 5u];
+  let pFlags = tracks[pl + 5u];
   let pFirst = spanFirst;
   let pLast = pFirst + tracks[placedBy + 1u] - 1u;
-  var pk = k;
-  if (ride != 0u) { pk = keyBefore(pFirst, pLast); }
   let A0 = keyAt(pk);
   var P : vec3<f32>;
   var V : vec3<f32>;
@@ -474,20 +527,13 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   // A gap in its samples after this key (`data/gaps.ts`): held there, faded out once its next update is late, then hidden.
   let gaps = (pFlags & 16u) != 0u;
   let inGap = gaps && pk < pLast && gapAfter(pk);
-  var gapA = 1.0;
-  // The fog off (`TeamSettings.fogMode`, bit 1 of u.m.z): held where last seen, whole, until seen again.
-  if (inGap && (u.m.z & 2u) == 0u) {
-    var before = -1.0;
-    if (pk > pFirst && !gapAfter(pk - 1u)) { before = A0.w - timeAt(pk - 1u); }
-    gapA = gapFade(t - A0.w, before);
-    if (gapA <= 0.0) { return; }
-  }
+  let gapA = gapLeft(pk, pFirst, pLast, pFlags);
+  if (gapA <= 0.0) { return; }
   if (inGap) {
     P = A0.xyz;
     V = vel(pk, pFirst, pLast, true);
   } else if (pk == pLast) {
-    let hold = bitcast<f32>(tracks[placedBy + 14u]);
-    if (hold < 1e8 && t - A0.w > select(u.px.w, min(u.px.w, hold - 1.0), hold > 0.5)) { return; }
+    if (gone(pk, pLast, placedBy)) { return; }
     P = A0.xyz;
     V = vel(pk, pFirst, pLast, gaps);
   } else {
@@ -566,20 +612,21 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   if (ride != 0u) {
     var vPx = u.px.y;
     if (u.px.x > 0.0) { vPx = distance(P, u.cam.xyz) / u.px.x; }
-    if (u.px.z * vPx > bitcast<f32>(tracks[placedBy + 4u]) * u.lod.y) { return; }
+    if (u.px.z * vPx > bitcast<f32>(tracks[pl + 4u]) * u.lod.y) { return; }
     P = P + (f * bitcast<f32>(tracks[ride + 1u]) + up * bitcast<f32>(tracks[ride + 2u]) + cross(f, up) * bitcast<f32>(tracks[ride + 3u])) * u.lod.y;
     spanTrack = b;
     spanFirst = first;
     spanChunks = tracks[b + 7u];
   }
   let kb = select(pkb, k, ride != 0u);
+  kw = min(kw, kb);
 
   // How big on screen at true size, and so how it is drawn (`symbols/lod.ts`): its model, its domain's dart, its glyph or symbol.
   var pxSize = u.px.y;
   if (u.px.x > 0.0) { pxSize = distance(P, u.cam.xyz) / u.px.x; }
-  let longest = bitcast<f32>(tracks[b + 4u]);
+  let longest = bitcast<f32>(tracks[lk + 4u]);
   let trueLen = longest * u.lod.y / pxSize;
-  var word = tracks[b + 15u];
+  var word = tracks[lk + 15u];
   if (word == 0u) { word = select(393216u, 65537u, (flags & 1u) != 0u); }
   let dom = (word >> 16u) & 15u;
   let cls = word & 255u;
@@ -617,7 +664,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     let drawnLen = longest * scale / pxSize;
     var mesh = meshes & 0xffffu;
     let coarseMesh = meshes >> 16u;
-    let farMesh = tracks[b + 6u] & 0xffffu;
+    let farMesh = tracks[lk + 6u] & 0xffffu;
     if (drawnLen < u.lod.z) { mesh = coarseMesh; }
     // The far build from a third of that, or higher where the coarse build is heavy (its own threshold, `farBelowPx`).
     let farPx = f32((flags >> 8u) & 255u);
@@ -636,10 +683,9 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
       if (person) {
         // A person: the gait, pose and stance words from the keys either side (`people.ts`).
         let held = select(V, vec3<f32>(0.0), kb == k);
-        // Getting in or out before the next key: as the one key that says it, until then.
-        let own = ownWord(kb);
-        var wa = ownWord(k);
-        if (wa == 0u) { wa = select(own, 2129657856u, own == 0u); }
+        let ka = tracks[u.x.y + k];
+        let wa = select(ka, 2129657856u, ka == 0u);
+        let own = tracks[u.x.y + kw];
         var w = personInstance(wa, select(own, wa, own == 0u), A0, K1, sP, P, held, f, longest, u.lod.x, u.m.z >> 2u, deadFor, u.lod.y / u.lod.x, select(pathSpeed(k, first, last, gaps), 0.0, kb == k));
         if (ride != 0u && deadFor < 0.0) { w = sitWords(tracks[ride], (u.m.z >> 2u) & 3u); }
         tYaw = w.x;
@@ -647,7 +693,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
         upx = vec3<f32>(w.z, 1.0, 0.0);
       } else if ((flags & 8u) != 0u) {
         let ia = u.x.y + k;
-        let ib = u.x.y + kb;
+        let ib = u.x.y + kw;
         if (ib < arrayLength(&tracks)) {
           let wa = tracks[ia];
           let wb = tracks[ib];

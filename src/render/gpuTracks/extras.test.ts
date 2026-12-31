@@ -224,7 +224,7 @@ describe('shots and flashes in the GPU tracks', () => {
     const guns: GunTable = { keys: Int32Array.of(0, 1), rests: Float32Array.of(0, Math.PI), muzzles: new Float32Array(16), size: 100 };
     guns.muzzles.set([10, 2, 0, 5, 0, 0, 10, 0], 0);
     guns.muzzles.set([-10, 2, 0, 5, Math.PI, 0, -10, 0], 8);
-    const e = run(storeEvents(st, [], mountsOf(d), () => guns, () => null, () => false))!;
+    const e = run(storeEvents(st, [], mountsOf(d), () => [{ guns, on: null }], () => null, () => false))!;
     expect(e.count).toBe(1);
     const r = Array.from(e.data.subarray(0, EVENT_F32));
     expect(r[3]).toBeCloseTo(5);

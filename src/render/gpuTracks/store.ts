@@ -75,7 +75,9 @@ import { eventsOnPage, hasEvents, type TrackEvents } from './events';
 import { gunWords } from './guns';
 import { packPerson } from './people';
 import { ridersSteps } from '../../data/riders';
-import { ridesSteps, seatRides, type StoreRides } from './rides';
+import { ownPlaces, ridesSteps, seatRides, type StoreRides } from './rides';
+import { eachStretch, LooksBuilder, type LookRows, type StoreLooks } from './looks';
+import { EVER, lookAt, markMore, pointerWords, RIDE_U32, TRACK_U32, writeHeads, type TrackMore } from './moreWords';
 import { shapeOf, type Shape } from '../../figures/cabin';
 import { legWord } from '../../figures/meshVertices';
 import { personNow, POSTURE_COLUMNS, postureColumns, trackSteps } from '../../figures/personMotion';
@@ -85,7 +87,7 @@ import { CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../../data/postureColumns';
 
 export { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32, encodeChunk } from './chunks';
 
-export const TRACK_U32 = 16;
+export { TRACK_U32 } from './moreWords';
 export const KEY_U32 = 2;
 /**
  * Keys one GPU buffer of x, y, z, t holds (8 bytes each, just under the 2 GB
@@ -204,6 +206,8 @@ export interface GpuTrackStore {
   readonly keysAim?: Uint32Array | null;
   /** Who sits in what (`rides.ts`), behind the tracks and their chunks in `trackData`; absent: nobody. */
   readonly rides?: StoreRides | null;
+  /** What a track is besides its own words, by time (`looks.ts`), behind the tracks and their chunks too; absent: every one is one thing. */
+  readonly looks?: StoreLooks | null;
   /** The row standing for each track, where keys have no rows of their own (the lean overlay). */
   readonly trackRow?: Int32Array;
   /** Deaths to mark, where the data has them. */
@@ -646,11 +650,16 @@ export function prioritiseLateKinds(s: GpuTrackStore, t: number, viewProj: Array
     const start = f32[o + 12];
     const alive = start <= t && start + f32[o + 13] * 65535 >= t;
     const extra = i >= from ? l?.extraKinds[i - from] : undefined;
-    const kind = extra === undefined || extra === null ? fr.kindAt(s.keyRow[s.trackData[o]]) : extra;
+    const kind = extra === undefined || extra === null ? fr.kindAt(kindRow(s, i)) : extra;
     if (!kind || !kindQueue.has(kind)) continue;
     let w = alive ? 1 : 0.01;
     if (alive && viewProj && inView(viewProj, f32[o + 8], f32[o + 9], f32[o + 10])) w *= 4;
     want.set(kind, (want.get(kind) ?? 0) + w);
+  }
+  // The other things they are at times, by whether they are it now.
+  for (let n = 0; s.looks && n < s.looks.row.length; n++) {
+    const kind = fr.kindAt(s.looks.row[n]);
+    if (kind && kindQueue.has(kind)) want.set(kind, (want.get(kind) ?? 0) + (lookAt(s.trackData, f32, s.tracks, s.looks.track[n], t) === s.looks.words[n] ? 1 : 0.01));
   }
   // The rest keep the order they were asked in, behind every one the view wants.
   for (const [k, p] of kindQueue) kindQueue.set(k, want.get(k) ?? Math.min(0, p));
@@ -753,6 +762,12 @@ export class TrackFigures {
     const k = this.fr.kindOf(this.d, row) ?? (this.knows ? null : this.fr.soldierKind(this.d, row));
     // A pack's person with the item they hold most (`heldItems.ts`): one figure a track.
     return k && row >= 0 ? this.fr.heldKind(this.d, row, k) : k;
+  }
+
+  /** How a track's rows are told apart for what they are drawn as (`looks.ts`); null: a track is one thing. */
+  lookRows(): LookRows | null {
+    const same = this.fr.sameNamed(this.d);
+    return same && { same, kind: (r) => this.kindAt(r), person: (k) => CATALOG[k.replace(/@.*$/, '')]?.domain === 'person' || CATALOG[k]?.domain === 'person' };
   }
 
   /** The arm codes a row with empty hands marked (`heldItems.ts`), where the data says what each person holds. */
@@ -1026,14 +1041,16 @@ function* fillSteps(d: Dataset, was: GpuTrackStore): SliceJob<GpuTrackStore | nu
   for (let i = 0; i < was.tracks; i++) {
     if ((i & 255) === 255) yield;
     const o8 = i * TRACK_U32;
-    const row = was.keyRow![table[o8]];
+    const row = kindRow(was, i);
     const only = i < from ? undefined : l.extraKinds[i - from];
     const kind = only === undefined ? figures.kindAt(row) : only;
     if (!kind || !came.has(kind)) continue;
     const keep = table[o8 + 5] & (FLAG_GAPS | FLAG_AIM | FLAG_GUNS | FLAG_PERSON);
+    const more = table[o8 + 2] >>> 24;
     figures.recount(table, o8);
     if (only === undefined) figures.place(table, f32, o8, was.personOf[i], row, !!d.yaw);
     else figures.place(table, f32, o8, was.personOf[i], row, true, null, true, only);
+    if (more !== 255) markMore(table, o8);
     table[o8 + 5] |= keep | (only === undefined ? 0 : FLAG_AIR);
     // Its keys' words say what its kind promised, a person's or a turret's; where the model is the other, all of it anew.
     const m = table[o8 + 3];
@@ -1044,6 +1061,20 @@ function* fillSteps(d: Dataset, was: GpuTrackStore): SliceJob<GpuTrackStore | nu
     if (i >= from) {
       if (only === undefined) l.rebuild = true;
     } else if (was.guns?.[1 + i] && figures.gunsOf(kind)) {
+      table[o8 + 5] |= FLAG_GUNS;
+      l.rebuild = true;
+    }
+  }
+  for (let c = 0; was.looks && c < was.looks.row.length; c++) {
+    if ((c & 255) === 255) yield;
+    const kind = figures.kindAt(was.looks.row[c]);
+    if (!kind || !came.has(kind)) continue;
+    const o8 = was.looks.words[c];
+    const keep = table[o8 + 5] & (FLAG_GAPS | FLAG_AIM | FLAG_GUNS);
+    figures.recount(table, o8);
+    figures.place(table, f32, o8, was.personOf[was.looks.track[c]], was.looks.row[c], !!d.yaw);
+    table[o8 + 5] |= keep;
+    if (was.guns?.[1 + was.looks.track[c]] && figures.gunsOf(kind)) {
       table[o8 + 5] |= FLAG_GUNS;
       l.rebuild = true;
     }
@@ -1283,6 +1314,8 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
   const q: [number, number, number, number] = [0, 0, 0, 1];
   let tracks = 0;
   let key = 0;
+  const rowsOfLooks = figures.lookRows();
+  const looks = rowsOfLooks && new LooksBuilder(rowsOfLooks);
   let meshesBefore = figures.meshes.length;
   let since = 0;
   for (let p = 0; p < persons; p++) {
@@ -1364,13 +1397,15 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
         }
       }
     }
-    // The figure, from the track's first own row.
+    // The figure, from the track's first own row; one that is a person at times by a row that says so (`looks.ts`).
+    const own = looks ? yield* looks.add(tracks, first, key, keyRow) : -1;
+    const kindOfTrack = own >= 0 ? own : rows[a];
     const o8 = tracks * TRACK_U32;
     trackData[o8] = first;
     trackData[o8 + 1] = key - first;
     trackData[o8 + 7] = firstChunk + 1;
-    yield* figures.prepare(figures.kindAt(rows[a]));
-    figures.place(trackData, f32, o8, p, rows[a], !!d.yaw);
+    yield* figures.prepare(figures.kindAt(kindOfTrack));
+    figures.place(trackData, f32, o8, p, kindOfTrack, !!d.yaw);
     if (gaps) trackData[o8 + 5] |= FLAG_GAPS;
     f32[o8 + 8] = x0;
     f32[o8 + 9] = y0;
@@ -1476,19 +1511,40 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
     tracks++;
   }
 
-  // The chunk spans after the tracks: slot 7 from an index into them (plus one) to where they are.
-  const head = Math.max(1, tracks) * TRACK_U32;
-  const table = new Uint32Array(head + chunkAt);
-  table.set(trackData.subarray(0, head));
+  // The chunk spans after the tracks (and a word a track for what they are besides, `moreWords.ts`, where any is):
+  // slot 7 from an index into them (plus one) to where they are. Then the words of their other looks.
+  const riders = yield* ridersSteps(d);
+  const ownWords = Math.max(1, tracks) * TRACK_U32;
+  const head = ownWords + (looks?.size || riders?.byRider.size ? pointerWords(Math.max(1, tracks)) : 0);
+  const other = looks?.done(tracks, head + chunkAt) ?? null;
+  const table = new Uint32Array(head + chunkAt + (looks?.size ?? 0));
+  const tableF = new Float32Array(table.buffer);
+  table.set(trackData.subarray(0, ownWords));
   table.set(chunkData.subarray(0, chunkAt), head);
   for (let i = 0; i < tracks; i++) table[i * TRACK_U32 + 7] += head - 1;
   yield;
-  const keysAim = yield* aimKeys(d, keyRow.subarray(0, key), table, tracks, units, figures.meshes, extraFrom, figures.heldCodes());
+  if (other) {
+    // Asked for together, so the workers build them side by side.
+    for (const r of other.row) figures.request(figures.kindAt(r));
+    for (let n = 0; n < other.row.length; n++) {
+      if ((n & 255) === 255) yield;
+      yield* figures.prepare(figures.kindAt(other.row[n]));
+      const i = other.track[n];
+      figures.place(table, tableF, other.words[n], personOf[i], other.row[n], !!d.yaw);
+      table[other.words[n] + 5] |= table[i * TRACK_U32 + 5] & FLAG_GAPS;
+    }
+  }
+  const keysAim = yield* aimKeys(d, keyRow.subarray(0, key), table, tracks, units, figures.meshes, extraFrom, other, figures.heldCodes());
   // Every turret by its own rows, where the figure's turrets name their guns.
   const mounts: Mounts | null = whole ? yield* mountsSteps(d) : null;
   const guns = mounts ? yield* gunWords(mounts, trackOf, tracks) : null;
-  const gunsOf = (i: number) => figures.gunsOf(figures.kindAt(keyRow[table[i * TRACK_U32]]));
-  if (guns) for (let i = 0; i < extraFrom; i++) if (guns[1 + i] && gunsOf(i)) table[i * TRACK_U32 + 5] |= FLAG_GUNS;
+  /** The guns of what a track is, by where the words of its look are. */
+  const gunsAt = (row: number) => figures.gunsOf(figures.kindAt(row));
+  const ownRow = (i: number) => (other && other.baseRow[i] >= 0 ? other.baseRow[i] : keyRow[table[i * TRACK_U32]]);
+  if (guns) {
+    for (let i = 0; i < extraFrom; i++) if (guns[1 + i] && gunsAt(ownRow(i))) table[i * TRACK_U32 + 5] |= FLAG_GUNS;
+    if (other) for (let n = 0; n < other.row.length; n++) if (guns[1 + other.track[n]] && gunsAt(other.row[n])) table[other.words[n] + 5] |= FLAG_GUNS;
+  }
   const alone: GpuTrackStore = {
     dataset: d,
     tracks,
@@ -1512,19 +1568,22 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
     ...(tracks > extraFrom ? { extraFrom, extraGroup: extraGroup.subarray(0, tracks - extraFrom) } : {}),
     guns,
   };
-  // Who sits in what: where, and in their keys (`rides.ts`).
-  const riding = alone.keysAim ? yield* ridesSteps(d, alone, yield* ridersSteps(d)) : null;
+  // Who sits in what (`rides.ts`), then what every track is by when (`moreWords.ts`).
+  const riding = alone.keysAim ? yield* ridesSteps(d, alone, riders, table.length) : null;
   let store = alone;
-  if (riding) {
-    const all = new Uint32Array(table.length + riding.words.length);
+  if (riding || other) {
+    const heads = writeHeads(table, tracks, moreOf(alone, other, riding?.rides ?? null), table.length + (riding?.words.length ?? 0));
+    const all = new Uint32Array(table.length + (riding?.words.length ?? 0) + heads.length);
     all.set(table);
-    all.set(riding.words, table.length);
-    store = { ...alone, trackData: all, rides: riding.rides, bytes: alone.bytes + riding.words.byteLength };
+    if (riding) all.set(riding.words, table.length);
+    all.set(heads, all.length - heads.length);
+    store = { ...alone, trackData: all, looks: other, rides: riding?.rides ?? null, bytes: alone.bytes + (all.length - table.length) * 4 };
+    if (riding) yield* ownPlaces(d, store, riding.rides);
     yield* seatsOfRides(store, figures);
   }
   if (figures.late.size) lateKinds.set(d, { kinds: new Set(figures.late), at: performance.now(), figures, extraKinds, rebuild: false });
   else lateKinds.delete(d);
-  const events = whole ? yield* storeEvents(store, drops, mounts, gunsOf, (row) => figures.kindAt(row), placeAt) : null;
+  const events = whole ? yield* storeEvents(store, drops, mounts, (i) => gunsOfTrack(store, figures, i), (row) => figures.kindAt(row), placeAt) : null;
   columnsRead(wanted);
   return { ...store, events, bytes: store.bytes + (events?.data.byteLength ?? 0), buildMs: performance.now() - t0 };
 }
@@ -1532,8 +1591,69 @@ function* buildSteps(d: Dataset, o: BuildOptions): SliceJob<GpuTrackStore | null
 /** Where everybody in a vehicle sits, by the figures that are here (`rides.ts`). */
 function* seatsOfRides(s: GpuTrackStore, figures: TrackFigures): SliceJob<void> {
   if (!s.rides) return;
-  const kind = (i: number) => figures.kindAt(s.keyRow![s.trackData[i * TRACK_U32]]);
-  yield* seatRides(s.trackData, s.rides, (i) => figures.shapeOf(kind(i)), (i) => figures.letsGo(kind(i)));
+  const f32 = trackFloats(s.trackData);
+  // The vehicle by what its track is then: a driver's is who drives it before and after.
+  const looks = s.looks && new Map(Array.from(s.looks.words, (w, n) => [w, s.looks!.row[n]]));
+  const shape = (i: number, t: number) => {
+    const row = looks?.get(lookAt(s.trackData, f32, s.tracks, i, t));
+    return figures.shapeOf(figures.kindAt(row ?? kindRow(s, i)));
+  };
+  yield* seatRides(s.trackData, s.rides, shape, (i) => figures.letsGo(figures.kindAt(kindRow(s, i))));
+}
+
+/** The row a track's own words are for (`looks.ts` baseRow), else its first key's. */
+export function kindRow(s: GpuTrackStore, i: number): number {
+  const own = s.looks ? s.looks.baseRow[i] : -1;
+  return own >= 0 ? own : s.keyRow![s.trackData[i * TRACK_U32]];
+}
+
+/** What a track's guns are, and when each are its: a player's tanks one after another. */
+function gunsOfTrack(s: GpuTrackStore, figures: TrackFigures, i: number): { guns: GunTable; on: ((t: number) => boolean) | null }[] {
+  const out: { guns: GunTable; on: ((t: number) => boolean) | null }[] = [];
+  const add = (row: number, words: number, only: boolean) => {
+    const guns = figures.gunsOf(figures.kindAt(row));
+    if (guns) out.push({ guns, on: only ? (t) => lookAt(s.trackData, trackFloats(s.trackData), s.tracks, i, t) === words : null });
+  };
+  const others = s.looks ? othersOf(s.looks).get(i) : undefined;
+  add(kindRow(s, i), i * TRACK_U32, !!others);
+  for (const n of others ?? []) add(s.looks!.row[n], s.looks!.words[n], true);
+  return out;
+}
+
+const others = new WeakMap<StoreLooks, Map<number, number[]>>();
+/** The looks of each track that has any (their places in `StoreLooks.row`). */
+function othersOf(l: StoreLooks): Map<number, number[]> {
+  let m = others.get(l);
+  if (!m) {
+    others.set(l, (m = new Map()));
+    l.track.forEach((i, n) => {
+      const had = m!.get(i);
+      if (had) had.push(n);
+      else m!.set(i, [n]);
+    });
+  }
+  return m;
+}
+
+/** What the tracks with more than their own words are, for their heads (`writeHeads`): their looks by the second, and their rides. */
+function moreOf(s: GpuTrackStore, l: StoreLooks | null, r: StoreRides | null): TrackMore[] {
+  const by = new Map<number, TrackMore>();
+  const of = (track: number) => {
+    let m = by.get(track);
+    if (!m) by.set(track, (m = { track, looks: [], rides: { n: 0, at: 0 } }));
+    return m;
+  };
+  if (l)
+    eachStretch(l, s.trackData, (i, look, from) => {
+      const m = of(i);
+      const o = i * TRACK_U32;
+      m.looks.push({ from: from === s.trackData[o] ? EVER : keyTime(s, o, from), words: look < 0 ? o : l.words[look] });
+    });
+  for (let n = 0; r && n < r.count; n++) {
+    const m = of(r.rider[n]);
+    if (!m.rides.n++) m.rides.at = r.at + n * RIDE_U32;
+  }
+  return [...by.values()].sort((a, b) => a.track - b.track);
 }
 
 /** Whether `b` is `a` with other models or colours: everything but the tracks' table and the mesh list is the same arrays. */
@@ -1567,15 +1687,29 @@ export const trackLeg = (trackData: Uint32Array, o: number, meshes: readonly Fig
  * The turret and gun at each key, where the data has them, and an aircraft's landing gear up where it is
  * (`GEAR_UP_WORD` on a key with no aim); a person's stride and stance (`people.ts`); marks the tracks that have them.
  */
-function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks: number, units: number, meshes: readonly FigureMesh[], extraFrom: number, held: Uint8Array | null = null): SliceJob<Uint32Array | null> {
+function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks: number, units: number, meshes: readonly FigureMesh[], extraFrom: number, looks: StoreLooks | null = null, held: Uint8Array | null = null): SliceJob<Uint32Array | null> {
   const aim = yield* aimSteps(d);
   if (!d.time) return null;
   const gc = gearColumns(d);
   // Gear only for the aircraft and helicopters among the tracks.
-  const flying: number[] = [];
+  const flying: { first: number; n: number; heli: boolean }[] = [];
+  const flies = (words: number, first: number, n: number) => {
+    const dom = (trackData[words + 15] >>> 16) & 15;
+    if (dom === Domain.Air || dom === Domain.Heli) flying.push({ first, n, heli: dom === Domain.Heli });
+  };
+  // Tracks that are another thing at times (`looks.ts`): the keys each look has.
+  const parts = new Map<number, { look: number; from: number; to: number }[]>();
+  if (looks)
+    eachStretch(looks, trackData, (i, look, from, to) => {
+      const l = parts.get(i);
+      if (l) l.push({ look, from, to });
+      else parts.set(i, [{ look, from, to }]);
+    });
   for (let i = 0; gc && i < tracks; i++) {
-    const dom = (trackData[i * TRACK_U32 + 15] >>> 16) & 15;
-    if (dom === Domain.Air || dom === Domain.Heli) flying.push(i);
+    const o = i * TRACK_U32;
+    const p = parts.get(i);
+    if (p) for (const x of p) flies(x.look < 0 ? o : looks!.words[x.look], x.from, x.to - x.from);
+    else flies(o, trackData[o], trackData[o + 1]);
   }
   // The people whose figures have joints, and those whose figures are not here (late, on a busy computer): left out,
   // they stood stiff on no ring from then on, as only the table goes again with the models (2026-12-31).
@@ -1601,19 +1735,17 @@ function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks
   if (gc && flying.length) {
     const up = new Uint8Array(keyRow.length);
     let since = 0;
-    for (const i of flying) {
-      if ((since += trackData[i * TRACK_U32 + 1]) > 0x4000) {
+    for (const { first, n, heli } of flying) {
+      if ((since += n) > 0x4000) {
         since = 0;
         yield;
       }
-      const first = trackData[i * TRACK_U32];
-      const n = trackData[i * TRACK_U32 + 1];
-      const heli = ((trackData[i * TRACK_U32 + 15] >>> 16) & 15) === Domain.Heli;
       gearUpKeys(d, gc, keyRow.subarray(first, first + n), units, heli, up, first);
     }
     for (let k = 0; k < keyRow.length; k++) if (up[k] && out[k] === 0xffffffff) out[k] = GEAR_UP_WORD;
   }
   for (let i = 0; i < tracks; i++) trackData[i * TRACK_U32 + 5] |= FLAG_AIM;
+  if (looks) for (const w of looks.words) trackData[w + 5] |= FLAG_AIM;
   // A person's keys say their stride, stance and the like in place of a turret (`people.ts`).
   if (people.length) {
     const cols = postureColumns(d);
@@ -1636,7 +1768,9 @@ function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks
         yield;
       }
       const tr = yield* trackSteps(d, cols, { rows: keyRow, from: first, to: first + count }, leg, i);
-      for (let k = 0; k < count; k++) {
+      // Only the keys they are on foot at: the others say how a vehicle's turret points.
+      const mine = parts.get(i)?.filter((x) => x.look < 0) ?? [{ from: first, to: first + count }];
+      for (const part of mine) for (let k = part.from - first; k < part.to - first; k++) {
         const r = keyRow[first + k];
         tr.at(time[r], NaN, NaN, n);
         const pitch = aim ? (aim.at(r, time[r], now), now.pitch) : NaN;

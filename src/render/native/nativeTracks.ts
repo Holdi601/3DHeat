@@ -34,7 +34,7 @@ import { INSTANCE_STRIDE, type FigureMesh } from '../../figures/instances';
 import { KEY_U32, KEYS_PER_BUFFER, sameKeys, sameRows, type GpuTrackStore } from '../gpuTracks/store';
 import { personMeshes, TRACKS_UNIFORM_BYTES, trackRuns, writeTracksUniform } from '../gpuTracks/gpuLayout';
 import { firstTrailRoom, TRAIL_TOLERANCE_PX, TRAIL_VERTEX_BYTES } from '../gpuTracks/trailWalk';
-import { visWords } from '../gpuTracks/visibility';
+import { bitsFor, visWords } from '../gpuTracks/visibility';
 import { nativeMeshId, SECTION, type PacketWriter } from './framePacket';
 import { coreTracksRequest, coreTrackTable, parseCoreKeys, type CoreKeys, type CoreTracksRequest } from '../gpuTracks/coreKeys';
 import type { FrameParams } from '../types';
@@ -324,6 +324,7 @@ export class NativeTracks {
       arrays[0] = [ct.table];
       arrays[1] = arrays[2] = arrays[3] = [];
       laid = { ...s, tracks: ct.tracks, meshTracks: ct.meshTracks };
+      k.tracks = ct.tracks;
       this.coreAimAt = ct.table.length + k.chunkU32;
       if (this.coreInfo) this.coreInfo.extra = ct.extra;
     }
@@ -525,15 +526,23 @@ export class NativeTracks {
     for (let m = 0; m < s.meshes.length; m++) if (runRoom[m] > 0) meshFor(s.meshes[m]);
     writeTracksUniform(this.u, g, p.viewProj, p.cameraPos, { trailRoom: 0 /* the viewport's own (`tracks.rs`) */, trailTolerance: TRAIL_TOLERANCE_PX, marks: (s.markers?.count ?? 0) > 0 });
     // Drawn from the core's keys: its aim keys follow its chunk spans after the table (`tracks.rs`).
-    if (core) new Uint32Array(this.u)[41] = coreAimAt;
+    const tracks = core?.tracks ?? s.tracks;
+    if (core) {
+      const ui = new Uint32Array(this.u);
+      ui[41] = coreAimAt;
+      // With the tracks the page has no row of: they were in the table and never drawn.
+      ui[28] = tracks;
+      if (ui[42]) ui[42] = visWords({ tracks });
+    }
     w.open(SECTION.tracks);
     w.word(id);
     w.words(new Uint32Array(this.u));
     const vis = g.visible ?? null;
     if (vis && vis !== visSent) {
-      const n = Math.min(vis.length, 2 * visWords(s));
+      const bits = tracks === s.tracks ? vis : bitsFor(vis, visWords(s), visWords({ tracks }));
+      const n = Math.min(bits.length, 2 * visWords({ tracks }));
       w.word(n);
-      w.words(vis, n);
+      w.words(bits, n);
     } else {
       w.word(0);
     }
