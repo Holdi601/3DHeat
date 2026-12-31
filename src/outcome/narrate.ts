@@ -14,9 +14,10 @@ const pts = (v: number) => num(v * 100, Math.abs(v) < 0.1 ? 1 : 0);
 
 /** Seconds as m:ss (or s under a minute). */
 export function clockText(s: number): string {
-  if (s < 60) return `${num(s, 0)} s`;
-  const m = Math.floor(s / 60);
-  const r = Math.round(s - m * 60);
+  const whole = Math.round(s);
+  if (whole < 60) return `${num(s, 0)} s`;
+  const m = Math.floor(whole / 60);
+  const r = whole - m * 60;
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 

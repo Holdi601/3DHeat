@@ -25,7 +25,8 @@ import { hitDetailRows } from '../../vehicle/hitText';
 import { MissLegend } from '../nearmiss/UnitMisses';
 
 /** mm:ss.s from the start of the recording. */
-function clock(s: number): string {
+function clock(at: number): string {
+  const s = Math.round(at * 10) / 10;
   const m = Math.floor(s / 60);
   const r = s - m * 60;
   return `${m}:${r < 10 ? '0' : ''}${r.toFixed(1)}`;

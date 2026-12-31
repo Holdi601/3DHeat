@@ -374,10 +374,12 @@ export function inputWindow(
 ): InputWindow {
   const time = lap.channels.time;
   const from = Math.max(0, t - seconds);
-  const [a] = locate(time, from);
+  const [first] = locate(time, from);
   const [b] = locate(time, t);
+  const stride = Math.max(1, Math.ceil((b - first + 1) / points));
+  // Always the same samples of the lap: starting from wherever the window does, the trace took others every frame and flickered.
+  const a = first - (first % stride);
   const span = b - a + 1;
-  const stride = Math.max(1, Math.ceil(span / points));
   const n = Math.ceil(span / stride) + 1;
   const present = names.filter((name) => lap.channels[name]);
   const out: InputWindow = { at: new Float32Array(n), values: {}, count: 0 };

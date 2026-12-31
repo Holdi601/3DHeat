@@ -178,8 +178,10 @@ export function forzaClass(code: number | undefined): string | undefined {
 /** A lap time, "1:29.616", with the language's decimal separator. */
 export function formatLapTime(seconds: number): string {
   if (!Number.isFinite(seconds)) return '--';
-  const m = Math.floor(seconds / 60);
-  const s = seconds - m * 60;
+  // Rounded first: 119.9996 s is 2:00.000, not 1:60.000.
+  const ms = Math.round(seconds * 1000);
+  const m = Math.floor(ms / 60_000);
+  const s = (ms - m * 60_000) / 1000;
   return m > 0 ? `${m}:${num(s, 3).padStart(6, '0')}` : num(s, 3);
 }
 
