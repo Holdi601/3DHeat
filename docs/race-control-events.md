@@ -69,13 +69,36 @@ A section of its own under **Car control**: the focused lap beside the one it is
 | Less than 1 s behind a car | `CarDistAhead` (iRacing), or worked out from where the other cars were, in a session file that holds them (`carAhead`) | the car ahead is nearer than one second at this speed, over 15 m/s |
 | Car damaged | `damageFront`, `damageRear`, `damageLeft`, `damageRight`, `damageCentre` (Assetto Corsa) | any is over 0, from there to the end of the lap |
 | Rear wing open (DRS) | `drs`, or iRacing's `DRS_Status` at 3 | open |
+| Push to pass on | iRacing's `P2P_Status` | on |
+| Track wet | iRacing's `TrackWetness`; ACC's `trackGripStatus` | 3 (very lightly wet) or more, up to 7; ACC: 4 (damp) or more, up to 6 |
 | Pit speed limiter on | `pitLimiter` | on |
 | ABS, traction control acting | `absActive`, `tcActive` | acting |
 | Fuel at the start | `fuel` | - |
-| Tyre temperature, pressure | `tireTemp.<W>`, `tirePressure.<W>` | mean over the lap, front and rear |
+| Tyre temperature, pressure | `tireTemp.<W>`, `tirePressure.<W>` | mean over the lap, front and rear; a value that never moves during the lap was not measured on it and is left out |
 | Tyres worn at the end | `tireWear.<W>` | - |
 
 A stretch shorter than 0.1 s is left out. What none of the laps recorded is named under the table: "not recorded" is not "did not happen". A car close ahead makes the straights faster and the corners slower, so it is neither good nor bad here. No row carries a time: what fuel, tyre temperature or track grip cost in seconds only [a lap simulation](race-best-lap.md) can say, and it says so beside its best lap.
+
+### Which game records what
+
+What each source writes today. *next* is written by the next version of the recorder: laps recorded before it do not have it, and still open.
+
+| Source | ABS / traction control | Car ahead | Water, wet track | Fuel | Tyre temperature / pressure | Tyre wear | Damage | Extra power, rear wing |
+|---|---|---|---|---|---|---|---|---|
+| Assetto Corsa, recorded | no: the game sends their settings only | no | the game has no rain | next | yes / yes | next | next | rear wing |
+| Assetto Corsa, a replay file | no | yes | the game has no rain | no: a figure without a known unit | no | no | no | no |
+| Assetto Corsa Competizione | yes / yes | yes | next: wet track | next | yes / yes | no: the game leaves it empty | next | the cars have neither |
+| AC EVO | yes / yes | yes | no | no | yes / yes | no | no | no |
+| AC Rally | yes / yes | no | no | no | yes / yes | no | no | no |
+| MoTeC logs | where the log has them | no | no | yes | yes / yes | no | no | rear wing |
+| iRacing | ABS yes, traction control no: its setting only | yes, where logged | wet track | yes | where they move during the lap | where it moves during the lap | no | both |
+| Forza Horizon | no | no | standing water, per wheel | the tank never empties | yes / no | no | no | no |
+| Forza Motorsport (2023) | no | no | standing water, per wheel | yes, a share of the tank | yes / no | yes | no | no |
+| FH Companion's lap file without its `.tele.gz` | no | no | standing water | no | no | no | no | no |
+| BeamNG.drive | yes / yes | no | no | no | no | no | no | no |
+| EA SPORTS WRC, DiRT, Richard Burns Rally, Trackmania | no | no | no | no | no | no | no | no |
+
+One unit each, whatever the game: fuel in litres (Forza a share of the tank), pressure and temperature in your own units, wear from 0 % for a new tyre to 100 %. Damage is said without a number: the games count it differently.
 
 Code: `src/race/influences.ts`, `src/ui/race/InfluencesSection.tsx`.
 

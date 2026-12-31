@@ -70,8 +70,12 @@ export function aboutTheCar(m: Coach['missing'][number]): string {
   return t('race.ui.coach.missing.parts', { parts: parts.join(', '), seconds });
 }
 
-/** What the car carried or drove on, and what it cost the best lap. */
+/** What the car carried or drove on, and what it cost the best lap. Says so when no real lap confirmed the time. */
 export function influenceSentence(i: Coach['influences'][number]): string {
+  return i.checked ? influenceCost(i) : `${influenceCost(i)} ${t('race.ui.coach.influence.unchecked')}`;
+}
+
+function influenceCost(i: Coach['influences'][number]): string {
   const seconds = num(i.seconds, 2);
   const less = num((1 - (i.factor ?? 1)) * 100, 1);
   if (i.id === 'fuel') return t('race.ui.coach.influence.fuel', { litres: num(i.level ?? 0, 0), seconds });

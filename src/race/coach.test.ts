@@ -64,8 +64,8 @@ describe('a simulated best lap', () => {
     // a hole in the recording: the corners it left out, never one that is there
     expect(read(coachedLap({}, { unsure: { missing: [{ kind: 'gap', seconds: 0, corners: [7, 1, 'x', 9] }, { kind: 'gap', corners: [1] }] } }))!.missing).toEqual([{ kind: 'gap', seconds: 0, corners: [7, 9] }]);
     // what helped or hindered: only what has a size and a time
-    const infl = [{ inflId: 'fuel', inflLevel: 40, inflSeconds: 0.8 }, { inflId: 'tyre-temp', inflSeconds: 0.4 }, { inflId: 'track-grip', inflFactor: 0.98, inflSeconds: 0.5 }, { inflId: 'luck', inflSeconds: 1 }, { inflId: 'fuel', inflLevel: 3, inflSeconds: 0 }];
-    expect(read(coachedLap({}, { influences: infl }))!.influences).toEqual([{ id: 'fuel', seconds: 0.8, level: 40 }, { id: 'track-grip', seconds: 0.5, factor: 0.98 }]);
+    const infl = [{ inflId: 'fuel', inflLevel: 40, inflSeconds: 0.8 }, { inflId: 'tyre-temp', inflSeconds: 0.4 }, { inflId: 'track-grip', inflFactor: 0.98, inflSeconds: 0.5, inflChecked: true }, { inflId: 'luck', inflSeconds: 1 }, { inflId: 'fuel', inflLevel: 3, inflSeconds: 0 }];
+    expect(read(coachedLap({}, { influences: infl }))!.influences).toEqual([{ id: 'fuel', seconds: 0.8, level: 40 }, { id: 'track-grip', seconds: 0.5, factor: 0.98, checked: true }]);
     // near a recorded lap and still unsure: then it is what is not known
     expect(certaintySentence({ ...c.corners[0], certainty: 'low', closest: { name: 'Bo', seconds: 0.01 } })).toBe(en['race.ui.coach.sure.doubt']);
   });

@@ -13,9 +13,11 @@ import { secs } from './RacePanel';
 
 const spans = (): [InfluenceId, string][] => [
   ['standing-water', t('race.ui.influences.water')],
+  ['wet-track', t('race.ui.influences.wet')],
   ['car-ahead', t('race.ui.influences.carAhead')],
   ['damage', t('race.ui.influences.damage')],
   ['drs', t('race.ui.influences.drs')],
+  ['push-to-pass', t('race.ui.influences.pushToPass')],
   ['pit-limiter', t('race.ui.influences.pitLimiter')],
   ['abs', t('race.ui.control.rows.abs')],
   ['tc', t('race.ui.control.rows.tc')],

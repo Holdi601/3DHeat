@@ -20,8 +20,8 @@ describe('what a rally recording leaves open', () => {
 });
 
 it('says what the fuel and the tyres cost the best lap', () => {
-  expect(influenceSentence({ id: 'fuel', level: 41.5, seconds: 0.832 })).toBe('The 42 l of fuel on board cost 0.83 s in the best lap.');
-  expect(influenceSentence({ id: 'tyre-temp', factor: 0.971, seconds: 0.9 })).toBe('The tyres were not at their best temperature: 2.9% less grip, 0.90 s in the best lap.');
+  expect(influenceSentence({ id: 'fuel', level: 41.5, seconds: 0.832 })).toBe('The 42 l of fuel on board cost 0.83 s in the best lap. (Calculated, not checked against real laps.)');
+  expect(influenceSentence({ id: 'tyre-temp', factor: 0.971, seconds: 0.9, checked: true })).toBe('The tyres were not at their best temperature: 2.9% less grip, 0.90 s in the best lap.');
 });
 
 it('a gap in the recording names the corners it leaves out', () => {

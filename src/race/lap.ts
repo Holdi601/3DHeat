@@ -46,6 +46,8 @@ export interface LapMeta {
   surface?: Surface;
   /** Circuit laps, rally stages, or an arcade racer with its own physics. */
   discipline?: Discipline;
+  /** `replay`: read from the game's own replay file, which holds less than its telemetry. */
+  source?: string;
 }
 
 export type Surface = 'tarmac' | 'loose' | 'snow' | 'ice' | 'mixed';

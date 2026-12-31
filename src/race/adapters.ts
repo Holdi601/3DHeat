@@ -126,6 +126,9 @@ function fromHeat3dLap(doc: Record<string, unknown>, source: string): LapTrace {
   }, doc.frame);
 }
 
+/** What a session may say once for all its laps (`constants`: a log's channels that never changed), and a lap is asked for. */
+const STEADY = new Set(['fuel', 'absActive', 'tcActive', 'drs', 'pitLimiter']);
+
 /**
  * A whole session in one file (`heat3d-session`: the Assetto Corsa recorders,
  * the AC replay reader): every lap in it, and the other cars, cut into laps
@@ -133,6 +136,7 @@ function fromHeat3dLap(doc: Record<string, unknown>, source: string): LapTrace {
  * runs when the session has no complete lap).
  */
 function fromHeat3dSession(doc: Record<string, unknown>, source: string): LapTrace[] {
+  const constants = Object.entries((doc.constants ?? {}) as Record<string, unknown>).filter((e): e is [string, number] => STEADY.has(e[0]) && Number.isFinite(e[1]));
   const shared: Record<string, unknown> = { game: doc.game, track: doc.track, layout: doc.layout, car: doc.car, ...(doc.frame === undefined ? {} : { frame: doc.frame }) };
   const laps: LapTrace[] = [];
   const list = Array.isArray(doc.laps) ? doc.laps : [];
@@ -140,7 +144,9 @@ function fromHeat3dSession(doc: Record<string, unknown>, source: string): LapTra
     if (!raw || typeof raw !== 'object') return;
     const merged: Record<string, unknown> = { ...shared, ...(raw as Record<string, unknown>) };
     for (const key of ['game', 'track', 'layout', 'car']) merged[key] ??= shared[key];
-    laps.push(Object.assign(fromHeat3dLap(merged, list.length > 1 ? `${source} #${i + 1}` : source), { place: i + 1 }));
+    const read = fromHeat3dLap(merged, list.length > 1 ? `${source} #${i + 1}` : source);
+    for (const [name, value] of constants) read.channels[name] ??= new Float32Array(read.count).fill(value);
+    laps.push(Object.assign(read, { place: i + 1 }));
   });
   const line = startLine(laps);
   const own = laps.slice();

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readLaps } from './adapters';
 import { align } from './align';
 import { lapInfluences, lapState, notRecorded } from './influences';
 import type { LapTrace } from './lap';
@@ -34,6 +35,20 @@ describe('what helped or hindered a lap', () => {
     expect(got.map((s) => [s.id, s.effect, Math.round(s.from), Math.round(s.to!), s.level])).toEqual([['car-ahead', 0, 10, 12, 40]]);
   });
 
+  it('knows push to pass and a wet track where the game says so', () => {
+    const got = spans(lap({ P2P_Status: within(2, 4), TrackWetness: within(10, 15, 4, 1) }));
+    expect(got.map((s) => [s.id, s.effect, s.level])).toEqual([['push-to-pass', 1, null], ['wet-track', -1, 4]]);
+    expect(spans(lap({ trackGripStatus: within(3, 9, 5, 2) })).map((s) => [s.id, s.level])).toEqual([['wet-track', 5]]);
+  });
+
+  it('a value the session says once counts for every lap', () => {
+    const line = Array.from({ length: 50 }, (_, i) => i);
+    const laps = readLaps(JSON.stringify({ format: 'heat3d-session', version: 1, game: 'assetto-corsa', constants: { fuel: 30, absActive: 0, 'Road Temp': 34 }, laps: [{ lap: { seconds: 49 }, channels: { time: line, x: line, z: line } }] }), 's.json');
+    expect(lapState(laps[0]).fuel).toBe(30);
+    expect(notRecorded(laps)).not.toContain('abs');
+    expect(laps[0].channels['Road Temp']).toBeUndefined();
+  });
+
   it('damage lasts to the end of the lap', () => {
     const got = spans(lap({ damageFront: () => 0, damageLeft: within(4, 6, 12) }));
     expect(got.map((s) => [s.id, s.kind, s.effect, Math.round(s.from), s.to, s.level, s.changes])).toEqual([['damage', 'damage', -1, 4, null, 12, []]]);
@@ -46,13 +61,19 @@ describe('what helped or hindered a lap', () => {
   });
 
   it('reads the state of the lap, and says what is not there', () => {
-    const wheels = (name: string, f: number, r: number) => Object.fromEntries(['FL', 'FR', 'RL', 'RR'].map((w) => [`${name}.${w}`, () => (w[0] === 'F' ? f : r)]));
+    const wheels = (name: string, f: number, r: number, moves = f ? 1 : 0) => Object.fromEntries(['FL', 'FR', 'RL', 'RR'].map((w) => [`${name}.${w}`, (at: number) => (w[0] === 'F' ? f : r) + moves * (at / 10 - 1)]));
     const l = lap({ fuel: (t) => 40 - t / 10, absActive: () => 0, ...wheels('tireTemp', 80, 90), ...wheels('tirePressure', 0, 0), ...wheels('tireWear', 0, 0) });
     const s = lapState(l);
-    expect([s.fuel, s.fuelShare, ...s.tyreTemp, ...s.tyreWear]).toEqual([40, false, 80, 90, 0, 0]);
+    expect([s.fuel, s.fuelShare, ...s.tyreTemp.map(Math.round), ...s.tyreWear]).toEqual([40, false, 80, 90, 0, 0]);
     expect(s.tyrePressure[0]).toBeNaN();
     // ABS never cut in: recorded, and never. A pressure of nothing is none.
     expect(notRecorded([l])).toEqual(['tc', 'standing-water', 'car-ahead', 'damage', 'tyre-pressure']);
     expect(lapState(lap({ fuel: () => 0.5 }, 'forza-horizon')).fuelShare).toBe(true);
+    // The same number all the way round is from the last pit stop, not from this lap.
+    const old = lapState(lap({ ...wheels('tireTemp', 80, 90, 0), ...wheels('tireWear', 0.2, 0.3, 0) }));
+    expect([old.tyreTemp[0], old.tyreWear[0]]).toEqual([NaN, NaN]);
+    // Assetto Corsa's replays count their fuel in nobody knows what.
+    expect(lapState({ ...lap({ fuel: () => 95 }, 'assetto-corsa'), meta: { source: 'replay' } }).fuel).toBeNaN();
+    expect(lapState(lap({ fuel: () => 30 }, 'assetto-corsa')).fuel).toBe(30);
   });
 });

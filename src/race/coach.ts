@@ -79,8 +79,8 @@ export interface Coach {
   order: number[];
   /** What is not known, and how far each can move the best lap (s); 0 where nobody can say. */
   missing: { kind: CoachMissing; seconds: number; parts?: CoachPart[]; corners?: number[] }[];
-  /** What the car carried or drove on that cost the best lap time (s), worked out with the game's own values. */
-  influences: { id: CoachInfluence; seconds: number; level?: number; factor?: number }[];
+  /** What the car carried or drove on that cost the best lap time (s), worked out with the game's own values; `checked` when real laps confirmed the size. */
+  influences: { id: CoachInfluence; seconds: number; level?: number; factor?: number; checked?: boolean }[];
   setup?: { known: boolean; guessed: boolean; gain: number; changes: CoachSetupChange[] };
 }
 
@@ -177,7 +177,7 @@ export function readCoach(v: unknown): Coach | undefined {
       const id = INFLUENCES.find((k) => k === (o.inflId ?? o.id));
       const [sec, level, factor] = [fin(o.inflSeconds ?? o.seconds), fin(o.inflLevel ?? o.level), fin(o.inflFactor ?? o.factor)];
       if (!id || sec === undefined || sec < 0.01 || (id === 'fuel' ? level === undefined : factor === undefined)) return [];
-      return [{ id, seconds: sec, ...(level !== undefined ? { level } : {}), ...(factor !== undefined ? { factor } : {}) }];
+      return [{ id, seconds: sec, ...(level !== undefined ? { level } : {}), ...(factor !== undefined ? { factor } : {}), ...(o.inflChecked === true || o.checked === true ? { checked: true } : {}) }];
     }),
     ...(c.setup ? { setup: { known: s.known === true, guessed: s.guessed === true || s.from === 'guessed', gain: fin(s.gain) ?? 0, changes } } : {}),
   };

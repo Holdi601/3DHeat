@@ -13,7 +13,7 @@ import { runs } from './control';
 import type { LapTrace } from './lap';
 import { WHEELS } from './schema';
 
-export type InfluenceId = 'abs' | 'tc' | 'drs' | 'pit-limiter' | 'standing-water' | 'car-ahead' | 'damage';
+export type InfluenceId = 'abs' | 'tc' | 'drs' | 'push-to-pass' | 'wet-track' | 'pit-limiter' | 'standing-water' | 'car-ahead' | 'damage';
 
 interface Source {
   id: InfluenceId;
@@ -42,6 +42,11 @@ const SOURCES: Source[] = [
   // iRacing's own: 3 is open, 1 and 2 are "you may open it".
   { id: 'drs', effect: 1, what: 'speed', channels: ['drs'], on: (v) => v > 0.5 },
   { id: 'drs', effect: 1, what: 'speed', channels: ['DRS_Status'], on: (v) => v > 2.5 },
+  { id: 'push-to-pass', effect: 1, what: 'drive', channels: ['P2P_Status'], on: (v) => v > 0.5 },
+  // iRacing's steps: 1 dry, 2 mostly dry, 3 very lightly wet, up to 7 under water.
+  { id: 'wet-track', effect: -1, what: 'grip', channels: ['TrackWetness'], on: (v) => v > 2.5, level: '' },
+  // Assetto Corsa Competizione's: 3 greasy, 4 damp, 5 wet, 6 flooded.
+  { id: 'wet-track', effect: -1, what: 'grip', channels: ['trackGripStatus'], on: (v) => v > 3.5, level: '' },
   { id: 'pit-limiter', effect: -1, what: 'speed', channels: ['pitLimiter'], on: (v) => v > 0.5 },
   { id: 'standing-water', effect: -1, what: 'grip', channels: ['puddle', ...WHEELS.map((w) => `puddle.${w}`)], any: true, on: (v) => v > 0.01, level: '' },
   // Assetto Corsa's five zones of the body, 0 for whole. What it costs depends on what is bent, which nobody says.
@@ -102,9 +107,13 @@ export interface LapState {
   tyreWear: [number, number];
 }
 
-/** Over the lap, or its last value; a channel that never leaves zero is one the game does not fill. */
+/**
+ * Over the lap, or its last value; a channel that never leaves zero is one the game does not fill. One that holds the same
+ * number all the way round was not measured on this lap (a game that sends it at a pit stop only): no number is better than an
+ * old one. `zeroSays`: standing at zero is an answer.
+ */
 function axle(lap: LapTrace, name: string, last: boolean, wheels: readonly string[], zeroSays = false): number {
-  const of = wheels.map((w) => lap.channels[`${name}.${w}`]).filter((v) => v?.length && (zeroSays || v.some((x) => x !== 0)));
+  const of = wheels.map((w) => lap.channels[`${name}.${w}`]).filter((v) => v?.length && ((zeroSays && v.every((x) => x === 0)) || v.some((x) => x !== v[0])));
   if (of.length < wheels.length) return Number.NaN;
   let sum = 0;
   let n = 0;
@@ -119,7 +128,8 @@ function axle(lap: LapTrace, name: string, last: boolean, wheels: readonly strin
 
 export function lapState(lap: LapTrace): LapState {
   const pair = (name: string): [number, number] => [axle(lap, name, false, ['FL', 'FR']), axle(lap, name, false, ['RL', 'RR'])];
-  const fuel = lap.channels.fuel;
+  // Assetto Corsa's replays hold a fuel figure in a unit nobody documents: 95 in a car whose tank takes 40 litres.
+  const fuel = /^assetto-corsa/.test(lap.game) && lap.meta?.source === 'replay' ? undefined : lap.channels.fuel;
   return {
     fuel: fuel?.some((x) => x > 0) ? fuel[0] : Number.NaN,
     fuelShare: /^forza/i.test(lap.game),
