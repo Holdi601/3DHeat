@@ -43,8 +43,19 @@ function missingText(kind: CoachMissing): string {
     case 'air':
       return t('race.ui.coach.missing.air');
     case 'driver':
+    case 'car':
+    case 'parts':
       return '';
   }
+}
+
+/** What it is about the simulation, not the recording: a sentence of its own. */
+function aboutTheCar(m: Coach['missing'][number]): string {
+  const seconds = num(m.seconds, 2);
+  if (m.kind === 'driver') return t('race.ui.coach.missing.driver', { seconds });
+  if (m.kind === 'car') return t('race.ui.coach.missing.car', { seconds });
+  const parts = (m.parts ?? []).map((p) => (p === 'hybrid' ? t('race.ui.coach.missing.parts.hybrid') : p === 'drs' ? t('race.ui.coach.missing.parts.drs') : t('race.ui.coach.missing.parts.movingWings')));
+  return t('race.ui.coach.missing.parts', { parts: parts.join(', '), seconds });
 }
 
 /** In a list: the driver, or the lap's number. */
@@ -103,8 +114,8 @@ export function CoachSection() {
   const driver = coach.corners.reduce((s, k) => s + k.driver, 0);
   const line = coach.corners.reduce((s, k) => s + k.line, 0);
   const next = coach.corners.reduce((s, k) => s + (k.next?.gain ?? 0), 0);
-  const missing = coach.missing.filter((m) => m.kind !== 'driver');
-  const others = coach.missing.find((m) => m.kind === 'driver');
+  const missing = coach.missing.filter((m) => missingText(m.kind));
+  const others = coach.missing.filter((m) => !missingText(m.kind));
   const show = (k: CoachCorner) => {
     setOpen(open === k.corner ? null : k.corner);
     if (open === k.corner) return;
@@ -152,7 +163,11 @@ export function CoachSection() {
           {t('race.ui.coach.missing', { items: missing.map((m) => missingText(m.kind)).join(', '), seconds: num(Math.hypot(...missing.map((m) => m.seconds)), 2) })}
         </div>
       )}
-      {others && <div className="hint">{t('race.ui.coach.missing.driver', { seconds: num(others.seconds, 2) })}</div>}
+      {others.map((m) => (
+        <div key={m.kind} className="hint">
+          {aboutTheCar(m)}
+        </div>
+      ))}
       <div className="hint">
         {coach.best - coach.paper >= 0.05 && <>{t('race.ui.coach.paper', { seconds: num(coach.best - coach.paper, 2) })} </>}
         {t('race.ui.coach.checked')}

@@ -57,7 +57,10 @@ export interface CoachSetupChange {
 
 /** What a recording leaves open. */
 export type CoachMissing = (typeof MISSING)[number];
-const MISSING = ['setup', 'setupGuessed', 'fuel', 'tyres', 'trackGrip', 'air', 'driver'] as const;
+const MISSING = ['setup', 'setupGuessed', 'fuel', 'tyres', 'trackGrip', 'air', 'driver', 'car', 'parts'] as const;
+/** Parts of a car a simulation may leave out. */
+export type CoachPart = (typeof PARTS)[number];
+const PARTS = ['hybrid', 'drs', 'movingWings'] as const;
 
 export interface Coach {
   /** Whose lap was judged, and its time (s). */
@@ -73,7 +76,7 @@ export interface Coach {
   /** Corner numbers, the biggest next step first. */
   order: number[];
   /** What is not known, and how far each can move the best lap (s). */
-  missing: { kind: CoachMissing; seconds: number }[];
+  missing: { kind: CoachMissing; seconds: number; parts?: CoachPart[] }[];
   setup?: { known: boolean; guessed: boolean; gain: number; changes: CoachSetupChange[] };
 }
 
@@ -154,7 +157,8 @@ export function readCoach(v: unknown): Coach | undefined {
       const o = obj(x);
       const kind = MISSING.find((k) => k === o.kind);
       const sec = fin(o.seconds);
-      return kind && sec !== undefined && sec > 0 ? [{ kind, seconds: sec }] : [];
+      const parts = PARTS.filter((k) => list(o.parts).includes(k));
+      return kind && sec !== undefined && sec > 0 && (kind !== 'parts' || parts.length) ? [{ kind, seconds: sec, ...(kind === 'parts' ? { parts } : {}) }] : [];
     }),
     ...(c.setup ? { setup: { known: s.known === true, guessed: s.guessed === true || s.from === 'guessed', gain: fin(s.gain) ?? 0, changes } } : {}),
   };

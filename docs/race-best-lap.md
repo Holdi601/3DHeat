@@ -57,7 +57,7 @@ An ordinary `heat3d-lap` file ([file formats](race-loading-laps.md#file-formats)
 | `laps` | every lap it was checked against: `name`, `level` (how good the driver is, in words), `seconds` |
 | `corners` | one entry per corner, see below |
 | `order` | corner numbers, biggest next step first |
-| `unsure` | what the recording does not say: `missing`, a list of `kind` (`setup`, `setupGuessed`, `fuel`, `tyres`, `trackGrip`, `air`, `driver`) and `seconds` (how far it can move the best lap) |
+| `unsure` | what the recording does not say: `missing`, a list of `kind` (`setup`, `setupGuessed`, `fuel`, `tyres`, `trackGrip`, `air`, `driver`, `car`: a car not checked against fast drivers yet, `parts`: parts of the car the simulation leaves out, with `parts` one or more of `hybrid`, `drs`, `movingWings`) and `seconds` (how far it can move the best lap) |
 | `setup` | `known` (whether the driven setup was known), `from` (`given`, `guessed`: the one saved last before the drive, `standard`), `gain` in seconds, `changes`: `kind` (`wing`, `antiRollFront`, `antiRollRear`, `brakeBias`, `finalDrive`), `from`, `to`, `unit` |
 
 A corner: `corner` (its number), `direction`, `start` / `middle` / `end` (positions `[x, y, z]` in the lap's own world), `seconds` and `best` (the two laps' times), `driver` and `line` (the two parts of the gap), `unproven` (what the paper lap has on the best lap), `unsure` (seconds what is not known can move this corner), `certainty` (`high`, `medium`, `low`), `closest` (`[name, seconds]`: the recorded lap nearest to the best lap here), and `next`: `gain` in seconds, `shownIn` (a corner where the driver already did it) and `change`, one of

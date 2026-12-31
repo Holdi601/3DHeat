@@ -55,8 +55,8 @@ describe('a simulated best lap', () => {
   });
 
   it('keeps what the recording does not say, and nothing it does not know', () => {
-    const c = read(coachedLap({}, { unsure: { seconds: 0.5, missing: [{ kind: 'fuel', seconds: 0.3 }, { kind: 'moon', seconds: 1 }, { kind: 'air' }] }, setup: { known: false, from: 'guessed', gain: 0.1, changes: [] } }))!;
-    expect(c.missing).toEqual([{ kind: 'fuel', seconds: 0.3 }]);
+    const c = read(coachedLap({}, { unsure: { seconds: 0.5, missing: [{ kind: 'fuel', seconds: 0.3 }, { kind: 'moon', seconds: 1 }, { kind: 'air' }, { kind: 'parts', seconds: 0.4, parts: ['hybrid', 'rocket'] }, { kind: 'parts', seconds: 0.4, parts: ['rocket'] }] }, setup: { known: false, from: 'guessed', gain: 0.1, changes: [] } }))!;
+    expect(c.missing).toEqual([{ kind: 'fuel', seconds: 0.3 }, { kind: 'parts', seconds: 0.4, parts: ['hybrid'] }]);
     expect(c.setup!.guessed).toBe(true);
     expect(read(coachedLap())!.missing).toEqual([]);
     // near a recorded lap and still unsure: then it is what is not known
