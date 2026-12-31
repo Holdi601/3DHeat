@@ -62,8 +62,15 @@ export interface InfluenceSpan {
   secondsSource?: '' | 'simulated';
 }
 
-/** Makes the spans of one dataset from rows it already holds. Returns null when the dataset has none of its rows. */
-export type InfluenceAdapter = (dataset: Dataset) => InfluenceSpan[] | null;
+/**
+ * Makes the spans of one dataset from rows it already holds. Returns null when the dataset has none of its rows, and
+ * undefined while it is still working them out (a slice a frame, columns still loading): the view asks again on a
+ * later frame and keeps nothing from an undefined. The view asks while it draws, never inside a load.
+ *
+ * An adapter returns the same array while nothing changed and a new one when it did (sizes from a catalogue that
+ * arrived later): the view compares by identity and rebuilds only then.
+ */
+export type InfluenceAdapter = (dataset: Dataset) => readonly InfluenceSpan[] | null | undefined;
 
 const adapters = new Map<string, InfluenceAdapter>();
 
