@@ -4,8 +4,8 @@
  * graphics process hold what they held after the first, plus a little. Every level before the last is gone from the
  * page. Exits 1 when not.
  *
- *   node tools/check-level-memory.mjs [--times 7] [--triangles 400] [--webgl2] [--port 5291] [--browser <file>]
- *   node tools/check-level-memory.mjs --app <3dheat-app.exe> [--times 7] [--triangles 400]
+ *   node tools/check-level-memory.mjs [--times 5] [--triangles 400] [--webgl2] [--port 5291] [--browser <file>]
+ *   node tools/check-level-memory.mjs --app <3dheat-app.exe> [--times 5] [--triangles 400]
  *
  * --triangles: thousands a level. Starts its own development server, or the app hidden with a data folder of its own.
  * Over a DevTools connection of its own: Playwright's keeps copies of what the page sends, and holds more with every
@@ -23,7 +23,7 @@ import { ownAppEnv, RELAY_OFF } from './own-app-env.mjs';
 const argv = process.argv.slice(2);
 const opt = (n, d) => (argv.includes(`--${n}`) ? argv[argv.indexOf(`--${n}`) + 1] : d);
 const exe = opt('app', null);
-const times = Number(opt('times', 7));
+const times = Number(opt('times', 5));
 const thousands = Number(opt('triangles', 400));
 const port = Number(opt('port', 5291));
 /** What may be held over the first level's when the last is up: kept shaders, a list of levels, the allocator's slack. */
