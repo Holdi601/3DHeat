@@ -358,6 +358,33 @@ fn run(lib: &Library, job: &Job) -> Result<usize> {
     }
 }
 
+/// Held while a job's folder under `.staging` is made and while `.staging` is taken away: Windows refuses
+/// ("Access is denied") a new folder in one that is being deleted, and a job that ended took it from under the next.
+static STAGING: Mutex<()> = Mutex::new(());
+
+/// A job's own new folder under `.staging`; what earlier tries of the job left there goes.
+fn enter_staging(out_root: &Path, job: i64) -> Result<PathBuf> {
+    let all = out_root.join(".staging");
+    let staging = all.join(format!("job-{job}-{}", now_ms()));
+    let old: Vec<PathBuf> = {
+        let _held = STAGING.lock().unwrap_or_else(|e| e.into_inner());
+        let old = std::fs::read_dir(&all).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&format!("job-{job}-"))).map(|e| e.path()).collect();
+        crate::sys::patiently(|| std::fs::create_dir_all(&staging)).with_context(|| format!("creating {}", staging.display()))?;
+        old
+    };
+    for p in old {
+        let _ = std::fs::remove_dir_all(p);
+    }
+    Ok(staging)
+}
+
+/// Takes a job's folder away, and `.staging` with the last one.
+fn leave_staging(out_root: &Path, staging: &Path) {
+    let _ = crate::sys::patiently(|| if staging.exists() { std::fs::remove_dir_all(staging) } else { Ok(()) });
+    let _held = STAGING.lock().unwrap_or_else(|e| e.into_inner());
+    let _ = std::fs::remove_dir(out_root.join(".staging"));
+}
+
 fn convert(lib: &Library, job: &Job, x: &Extractor) -> Result<usize> {
     if x.convert.is_empty() {
         return Err(anyhow!("{} does not convert replays", x.id));
@@ -372,16 +399,11 @@ fn convert(lib: &Library, job: &Job, x: &Extractor) -> Result<usize> {
     let game = game.or_else(|| job.game.clone()).unwrap_or_else(|| "other".into());
     let out_root = lib.settings().matches_of(&game);
     // A folder of its own for each try: the converter of a program that crashed may still write into the last one.
-    let staging = out_root.join(".staging").join(format!("job-{}-{}", job.id, now_ms()));
-    for old in std::fs::read_dir(out_root.join(".staging")).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&format!("job-{}-", job.id))) {
-        let _ = std::fs::remove_dir_all(old.path());
-    }
-    std::fs::create_dir_all(&staging).with_context(|| format!("creating {}", staging.display()))?;
+    let staging = enter_staging(&out_root, job.id)?;
     let args = extractors::fill(&x.convert, Some(&input), Some(&staging.to_string_lossy()), &[], Some(&lib.levels_dir().to_string_lossy()));
     let r = run_process(lib, job, x, &args, Some(&staging));
     let moved = r.and_then(|_| finish(lib, job, x, &game, Path::new(&input), &staging)).and_then(|_| move_outputs(lib, item, Path::new(&input), &staging, &out_root));
-    let _ = std::fs::remove_dir_all(&staging);
-    let _ = std::fs::remove_dir(out_root.join(".staging"));
+    leave_staging(&out_root, &staging);
     let moved = moved?;
     if moved.is_empty() {
         return Err(anyhow!("the converter wrote nothing"));
@@ -692,5 +714,23 @@ mod tests {
         assert_eq!(m.len(), 3);
         assert_eq!(m[1], ("avg_b".into(), "changed".into(), Some("warthunder".into()), Some("B".into())));
         assert_eq!(m[2].1, "current");
+    }
+
+    #[test]
+    fn jobs_that_end_do_not_take_the_staging_folder_from_those_that_begin() {
+        let t = tempfile::tempdir().unwrap();
+        std::thread::scope(|s| {
+            for job in 0..4 {
+                let root = t.path();
+                s.spawn(move || {
+                    for _ in 0..500 {
+                        let mine = enter_staging(root, job).unwrap();
+                        std::fs::write(mine.join("match"), "x").unwrap();
+                        leave_staging(root, &mine);
+                    }
+                });
+            }
+        });
+        assert!(!t.path().join(".staging").exists());
     }
 }

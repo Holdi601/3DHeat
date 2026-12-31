@@ -366,9 +366,44 @@ pub fn copy_checked(src: &Path, dest: &Path) -> Result<()> {
     done.with_context(|| format!("writing {}", dest.display()))
 }
 
+/// Does `f` again for up to two seconds while Windows says "Access is denied" or that the folder is gone: a virus
+/// scanner, an indexer or another program with the same library holds a fresh file or folder for a moment, and a
+/// folder being deleted refuses everything until the last one lets it go.
+pub fn patiently<T>(mut f: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    use std::io::ErrorKind;
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let mut wait = 5;
+    loop {
+        match f() {
+            // 32: another program has it open.
+            Err(e) if (matches!(e.kind(), ErrorKind::PermissionDenied | ErrorKind::NotFound) || (cfg!(windows) && e.raw_os_error() == Some(32))) && std::time::Instant::now() < until => {
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+                wait = (wait * 2).min(100);
+            }
+            r => return r,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_held_for_a_moment_is_tried_again() {
+        let denied = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let mut n = 0;
+        let r = patiently(|| {
+            n += 1;
+            if n < 4 { Err(denied()) } else { Ok(n) }
+        });
+        assert_eq!(r.unwrap(), 4);
+        // Anything else at once, and a real refusal in the end.
+        let mut n = 0;
+        assert!(patiently(|| -> std::io::Result<()> { n += 1; Err(std::io::ErrorKind::AlreadyExists.into()) }).is_err());
+        assert_eq!(n, 1);
+        assert_eq!(patiently(|| -> std::io::Result<()> { Err(denied()) }).unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
+    }
 
     #[test]
     fn a_file_held_for_writing_is_seen() {
