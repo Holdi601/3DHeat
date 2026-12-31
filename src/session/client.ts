@@ -57,7 +57,8 @@ import type { Dataset } from '../state/types';
 import { clearLiveFeed, liveFeedTick, receiveLiveAsk, receiveLiveFeed } from './liveFeed';
 import { markLiveTick, receiveMarkLive } from './markLive';
 import { clearLiveRulers, measureLiveTick, receiveMeasureLive, rulerGone, useLiveRulers, type Ruler } from './measureLive';
-import { clearGlobeLive, globeLiveGone, globeLiveTick, onGlobe, receiveGlobeLive, setGlobeClock } from './globeLive';
+import { clearGlobeLive, globeLiveGone, globeLiveTick, onGlobe, receiveGlobeLive } from './globeLive';
+import { globeClock } from './globeClock';
 import { globeInSession } from './viewSlicesGlobe';
 import { clearFollowLive, followLiveGone, followLiveTick, myCamFollow, receiveFollowLive, releaseMirror, useLiveFollows } from './followLive';
 import { usePlanStore } from '../state/planStore';
@@ -401,7 +402,7 @@ class SessionClient {
   constructor() {
     setPresenceClock(() => this.clock.now());
     setLiveClock(() => this.clock.now());
-    setGlobeClock(() => this.clock.now());
+    globeClock.now = () => this.clock.now();
     globeInSession(
       () => {
         const st = useSessionStore.getState();

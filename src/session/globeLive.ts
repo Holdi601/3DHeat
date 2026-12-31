@@ -27,6 +27,7 @@ import { useGlobeLayers } from '../globe/layerStore';
 import { useGlobeUnits } from '../globe/unitsStore';
 import { globeView, type GlobeLead, type GlobePointer } from '../globe/viewShare';
 import { FOLLOW_MODES, useReplayStore, type FollowMode } from '../state/replayStore';
+import { globeClock } from './globeClock';
 import { mayGoOut, nothingOut } from './goesOut';
 import { useStore } from '../state/store';
 import { TimedTrack } from './timedTrack';
@@ -182,10 +183,6 @@ interface Peer {
   pointed: number;
 }
 const peers = new Map<number, Peer>();
-let serverNow: () => number = () => Date.now();
-export const setGlobeClock = (f: () => number): void => {
-  serverNow = f;
-};
 
 export function receiveGlobeLive(from: number, json: string, now = performance.now()): boolean {
   const s = readGlobe(json);
@@ -205,7 +202,7 @@ export function receiveGlobeLive(from: number, json: string, now = performance.n
   if (s.held) s.cam = p.said.cam;
   p.said = s;
   // A clock that is off by so much is none: later tellings must not be held back by it.
-  const server = serverNow();
+  const server = globeClock.now();
   if (Math.abs(s.t - server) > 30_000) return true;
   if (s.cam.length) p.cam.push(s.t, s.cam, server);
   if (s.pointer) p.pointer.push(s.t, s.pointer, server);
@@ -241,7 +238,7 @@ export function globePointers(now: number, who: (id: number) => { name: string; 
   const out: GlobePointer[] = [];
   for (const [id, p] of peers) {
     if (!p.said.pointer || now - p.pointed > POINTER_MS) continue;
-    const q = p.pointer.shown(serverNow(), now);
+    const q = p.pointer.shown(globeClock.now(), now);
     if (q) out.push({ lat: q[0], lon: q[1], height: q[2], ...who(id) });
   }
   return out;
@@ -269,10 +266,10 @@ export function mirrorGlobe(id: number, since: number): boolean {
   globeView.leadSince = since;
   globeView.lead ??= (now) => {
     const q = peers.get(id);
-    const c = q?.cam.shown(serverNow(), now);
+    const c = q?.cam.shown(globeClock.now(), now);
     if (!q || !c) return null;
     const cam: GlobeLead['cam'] = { lat: Math.max(-90, Math.min(90, c[0])), lon: ((((c[1] + 180) % 360) + 360) % 360) - 180, height: c[2], range: Math.exp(c[3]), heading: c[4], tilt: c[5] };
-    const l = mirrored ? q.look?.track.shown(serverNow(), now) : null;
+    const l = mirrored ? q.look?.track.shown(globeClock.now(), now) : null;
     return { cam, look: l ? ([Math.exp(l[0]), ...l.slice(1)] as unknown as FollowLook) : null };
   };
   const { on } = p.said;
