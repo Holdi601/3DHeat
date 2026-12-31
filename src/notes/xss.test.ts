@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { workMs } from '../../tools/work-ms.mjs';
 import { checkHtml, DOCUMENT, MARKDOWN, SVG, safeHref, tags } from '../../tools/html-allowlist.ts';
 import { exprChartSvg } from '../charts/exprSvg';
 import { csvField } from '../ui/replay/stats';
@@ -264,9 +265,9 @@ describe('the Markdown reader', () => {
     ];
     for (const s of slow) {
       for (const f of [() => markdownToHtml(s), () => inline(s.slice(0, 8000)), () => plainText(s), () => outline(s), () => blockRefs(s)]) {
-        const t0 = performance.now();
+        const t0 = workMs();
         f();
-        expect(performance.now() - t0, JSON.stringify(s.slice(0, 12))).toBeLessThan(400);
+        expect(workMs() - t0, JSON.stringify(s.slice(0, 12))).toBeLessThan(400);
       }
     }
   });

@@ -64,5 +64,5 @@ describe("restore on start", () => {
     expect(await keep.restoreWorkspace({} as never)).toBe("none");
     expect(keep.useRestored.getState().what).toBeNull();
     vi.unstubAllGlobals();
-  }, 60_000);
+  });
 });

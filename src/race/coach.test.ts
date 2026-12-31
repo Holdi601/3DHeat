@@ -59,6 +59,8 @@ describe('a simulated best lap', () => {
     expect(c.missing).toEqual([{ kind: 'fuel', seconds: 0.3 }, { kind: 'parts', seconds: 0.4, parts: ['hybrid'] }]);
     expect(c.setup!.guessed).toBe(true);
     expect(read(coachedLap())!.missing).toEqual([]);
+    // a rally run: damage has no number, the others need one
+    expect(read(coachedLap({}, { unsure: { missing: [{ kind: 'crew', seconds: 0.4 }, { kind: 'damage' }, { kind: 'wet', seconds: 9 }, { kind: 'compound' }] } }))!.missing).toEqual([{ kind: 'crew', seconds: 0.4 }, { kind: 'damage', seconds: 0 }, { kind: 'wet', seconds: 9 }]);
     // near a recorded lap and still unsure: then it is what is not known
     expect(certaintySentence({ ...c.corners[0], certainty: 'low', closest: { name: 'Bo', seconds: 0.01 } })).toBe(en['race.ui.coach.sure.doubt']);
   });

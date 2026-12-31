@@ -122,7 +122,7 @@ describe('the data worker', () => {
     const f = await host.on.filter({ filter: { set: 'countries', regions: ['FIN'], lat: null, lon: null, ring: null }, column: 0 });
     expect(Math.round(f.kept.sum)).toBe(Math.round(fin));
     expect(f.all.sum).toBe(m.columns[0].tally.sum);
-  }, 60_000);
+  });
 
   it('adds every cell size up to the same total', async () => {
     await host.on.filter({ filter: { set: 'countries', regions: [], lat: null, lon: null, ring: null }, column: 0 });
@@ -135,7 +135,7 @@ describe('the data worker', () => {
       expect(transfers('level', a).length).toBe(4);
     }
     for (const s of sums) expect(Math.abs(s / sums[0] - 1)).toBeLessThan(1e-6);
-  }, 60_000);
+  });
 
   it('reads a table, says how many rows had no place, and names what is under a cell', async () => {
     const m = await host.on.file({ file: file('a.csv', 'lat,lon,value\n60.17,24.94,3\n60.17,24.94,4\nx,y,1\n'), lang: 'en' });
@@ -160,7 +160,7 @@ describe('the data worker', () => {
     expect(await host.on.pick({ set: 'countries', lat: 52.5, lon: 13.4, reach: 0 })).toBe('DEU');
     const p = await host.on.regions({ set: 'provinces', lang: 'en' });
     expect(findRegions(p, 'bavaria')[0].name).toBe('Bavaria');
-  }, 60_000);
+  });
 
   it('answers with the shapes of a file, and its cells never lose their own country', async () => {
     const g = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { name: 'Box', value: 5 }, geometry: { type: 'Polygon', coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]] } }] };

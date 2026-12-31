@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { workMs } from '../../tools/work-ms.mjs';
 import { geodeticToEcef, WGS84 } from './geodesy';
 import { RaisedTops, topGrid } from './raisedTops';
 import { COAST_REACH, decodeRegions, inflateRaw, RegionIndex } from './regions';
@@ -8,9 +9,9 @@ import { COAST_REACH, decodeRegions, inflateRaw, RegionIndex } from './regions';
 describe('names on raised countries', async () => {
   const b = readFileSync(resolve(__dirname, '../assets/globe/countries-10m.bin'));
   const set = decodeRegions(await inflateRaw(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer));
-  const t0 = performance.now();
+  const t0 = workMs();
   const grid = topGrid(new RegionIndex(set), COAST_REACH);
-  const took = performance.now() - t0;
+  const took = workMs() - t0;
   const height = new Float32Array(set.regions.length);
   const of = (id: string) => set.regions.findIndex((r) => r.id === id);
   height[of('IND')] = 500_000;

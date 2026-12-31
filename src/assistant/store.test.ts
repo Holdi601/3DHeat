@@ -37,7 +37,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 // The modules are read once before the clock of a test runs.
-beforeAll(async () => void (await load()), 60000);
+beforeAll(async () => void (await load()));
 
 describe('asking', () => {
   it('sends nothing while the AI is switched off', async () => {

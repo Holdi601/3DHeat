@@ -120,7 +120,7 @@ describe.runIf(RUN)('figure overlay memory', () => {
     })!;
     const kept = arrayBytes() - a0;
     process.stdout.write(`\nworker: blocks appended ${(appended / ROWS).toFixed(1)} B/row; peak at a phase ${(peak / ROWS).toFixed(1)} B/row; the overlay ${(kept / ROWS).toFixed(1)} B/row (${out.count} rows)\n  ${at.join(' | ')}\n`);
-  }, 600_000);
+  });
 
   it(`bytes a row at ${ROWS / 1e6}M rows`, async () => {
     const d = loaded(ROWS);
@@ -163,5 +163,5 @@ describe.runIf(RUN)('figure overlay memory', () => {
       const v8 = await import('node:v8');
       process.stdout.write(`snapshot ${v8.writeHeapSnapshot(process.env.OVERLAY_MEMORY_SNAP)}\n`);
     }
-  }, 600_000);
+  });
 });

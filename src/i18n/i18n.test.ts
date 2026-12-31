@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { sourceFiles } from '../../tools/source-files.mjs';
 import { int, keyOf, list, num, setLanguage, t, warmKeyOf, WARM_KEYS } from '.';
 import { detect, LANGUAGES } from './languages';
 import { argumentNames, formatMessage, messageParts } from './message';
@@ -120,26 +121,18 @@ describe('messages', () => {
   });
 });
 
-describe('the catalogs', { timeout: 30_000 }, () => {
+describe('the catalogs', () => {
   afterAll(() => setLanguage('en'));
 
   it('have every message the code asks for, in English', () => {
     const missing: string[] = [];
-    const walk = (dir: string) => {
-      for (const name of readdirSync(dir)) {
-        const p = join(dir, name);
-        if (statSync(p).isDirectory()) walk(p);
-        else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name)) {
-          const text = readFileSync(p, 'utf8');
-          for (const m of text.matchAll(/\bt\(\s*'([a-z][\w.-]*)'/g)) if (!(m[1] in english)) missing.push(`${name}: ${m[1]}`);
-          // Keys kept in tables and handed to t() later.
-          for (const m of text.matchAll(/'((?:app|common|data|heat|match|race|render|state|ui)\.[\w-]+(?:\.[\w-]+)+)'/g)) {
-            if (!(m[1] in english)) missing.push(`${name}: ${m[1]}`);
-          }
-        }
+    for (const { rel, text } of sourceFiles()) {
+      for (const m of text.matchAll(/\bt\(\s*'([a-z][\w.-]*)'/g)) if (!(m[1] in english)) missing.push(`${rel}: ${m[1]}`);
+      // Keys kept in tables and handed to t() later.
+      for (const m of text.matchAll(/'((?:app|common|data|heat|match|race|render|state|ui)\.[\w-]+(?:\.[\w-]+)+)'/g)) {
+        if (!(m[1] in english)) missing.push(`${rel}: ${m[1]}`);
       }
-    };
-    walk(join(__dirname, '..'));
+    }
     expect(missing).toEqual([]);
   });
 

@@ -84,7 +84,7 @@ const OPTS: OverlayOptions[] = [
 
 // Capacity benchmark 2026-12-13: building the overlay held the page about 2 s per 20 million rows (48 s at 200
 // million). It is built in steps now, the page having its turn between them, and sorted in a worker.
-describe('figure overlay built without holding the page', { timeout: 30_000 }, () => {
+describe('figure overlay built without holding the page', () => {
   it('builds the same overlay in steps, here or through the worker, as in one go', async () => {
     const d = synth(5000);
     for (const opts of OPTS) {

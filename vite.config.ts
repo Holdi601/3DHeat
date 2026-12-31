@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { execFile, execFileSync } from 'node:child_process';
 import os from 'node:os';
-import { appendFileSync, closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
 import { encodePackFigure, PACK_FIGURE_FORMAT, type PackFigure } from './src/figures/figurepackBin.ts';
@@ -15,6 +15,7 @@ import { packPlaces, type LevelsPack } from './src/figures/packPlaces.ts';
 import { catalogIndexItem, FACT_KINDS, packEntryServable, packGameName, packIndexUnit, type PackFileEntry } from './src/figures/packIndexFiles.ts';
 import { classify, glbExtras, jsonExtras, LEVEL_IMAGE, linkLayouts, linkThumbs, TERRAIN_BIN, type CatalogIndex, type CatalogItem } from './src/data/catalogIndex.ts';
 import { buildCommandIndex } from './tools/commandIndex.ts';
+import { jsonFromDisk } from './tools/json-from-disk.mjs';
 import { checkBatch, LIMITS } from './src/usage/schema.ts';
 
 /**
@@ -690,6 +691,35 @@ function levelsRoot(): string | null {
  * first asks for it, and again after a component or a message changes, so a
  * new panel is in Ctrl+K without a step anyone has to remember.
  */
+/**
+ * The command index of the last test run, while no source it is read from has changed: reading them all takes seconds,
+ * on a busy computer many, inside the time limit of whichever test asks first.
+ */
+function keptBetweenRuns(root: string, build: () => string): string {
+  const key = createHash('sha256').update(readFileSync(`${root}/tools/commandIndex.ts`));
+  for (const dir of ['src', 'src/i18n/locales/en'])
+    for (const e of readdirSync(`${root}/${dir}`, { recursive: dir === 'src', withFileTypes: true })) {
+      if (!e.isFile() || !(dir === 'src' ? /\.tsx?$/ : /\.json$/).test(e.name)) continue;
+      const s = statSync(`${e.parentPath}/${e.name}`);
+      key.update(`${e.parentPath}/${e.name} ${s.mtimeMs} ${s.size}\n`);
+    }
+  const file = `${root}/node_modules/.cache/heat3d-command-index/${key.digest('hex')}.json`;
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    // Not kept yet.
+  }
+  const text = build();
+  const dir = file.slice(0, file.lastIndexOf('/'));
+  mkdirSync(dir, { recursive: true });
+  for (const old of readdirSync(dir)) if (Date.now() - statSync(`${dir}/${old}`).mtimeMs > 86_400_000) unlinkSync(`${dir}/${old}`);
+  // Whole or not at all: another run may be looking.
+  const part = `${file}.${process.pid}`;
+  writeFileSync(part, text);
+  renameSync(part, file);
+  return text;
+}
+
 function commandIndex(): Plugin {
   const ID = 'virtual:command-index';
   const RESOLVED = `\0${ID}`;
@@ -699,8 +729,11 @@ function commandIndex(): Plugin {
     resolveId: (id) => (id === ID ? RESOLVED : null),
     load(id) {
       if (id !== RESOLVED) return null;
-      cached ??= JSON.stringify({ entries: buildCommandIndex(fileURLToPath(new URL('.', import.meta.url))) });
-      return `export default ${cached};`;
+      const root = fileURLToPath(new URL('.', import.meta.url));
+      const build = () => JSON.stringify({ entries: buildCommandIndex(root) });
+      cached ??= process.env.VITEST ? keptBetweenRuns(root, build) : build();
+      // Text for the tests: as code, two megabytes of it were gone through again for every test file.
+      return process.env.VITEST ? `export default JSON.parse(${JSON.stringify(cached)});` : `export default ${cached};`;
     },
     configureServer(server) {
       const stale = (file: string) => {
@@ -1298,7 +1331,7 @@ function buildVersion(): string {
 
 export default defineConfig({
   define: { __HEAT3D_VERSION__: JSON.stringify(buildVersion()) },
-  plugins: [react(), noReactTracks(), commandIndex(), usageStats(), hostMemory(), selfUpdate(), figurePack(), modelPack(), unitCatalogs(), catalogFacts(), localRanges(), levelLayouts(), catalogFolder(), campaignFiles()],
+  plugins: [react(), noReactTracks(), jsonFromDisk(), commandIndex(), usageStats(), hostMemory(), selfUpdate(), figurePack(), modelPack(), unitCatalogs(), catalogFacts(), localRanges(), levelLayouts(), catalogFolder(), campaignFiles()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -1365,10 +1398,11 @@ export default defineConfig({
     // Half the cores, not all but one: a test file per core starved each other's seconds-long tests past their time
     // limits whenever the machine had other work, and the run takes hardly longer.
     maxWorkers: '50%',
+    // One limit for all, only there to end a test that hangs. What a test takes depends on what else the PC does: with
+    // short limits a dozen sound tests failed in every full run beside a game (tools/test-limits.test.mjs).
+    testTimeout: 600_000,
+    hookTimeout: 600_000,
     setupFiles: ['./tools/own-folders-setup.mjs'],
-    // Five seconds failed right tests whenever other builds ran beside them; a test that hangs still fails.
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
   },
   build: {
     target: 'esnext',

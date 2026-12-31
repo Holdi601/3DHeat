@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
+import { getPriority } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { chromium, guardProcess, treeOf } from './browser-guard.mjs';
@@ -54,7 +55,26 @@ describe('the memory guard of a test browser', () => {
     expect(g.processes).toBeGreaterThanOrEqual(2);
     expect(await until(() => !alive(browser.pid) && !alive(child), 10_000)).toBe(true);
     expect(alive(other.pid)).toBe(true);
-  }, 90_000);
+  });
+
+  it.runIf(process.platform === 'win32')('puts a graphics process that draws with the processor behind everything else, and no other', async () => {
+    const mark = (of) => `--guard-test-${of}-${process.pid}`;
+    const high = "require('os').setPriority(-7); console.log(process.pid); setInterval(() => {}, 1000)";
+    const kid = (...args) => `require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(high)}, '--', ...${JSON.stringify(args)}], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true }).stdout.on('data', (d) => console.log(String(d).trim()));`;
+    const soft = run(`${kid('--use-angle=swiftshader-webgl')} setInterval(() => {}, 1000)`, '--', mark('soft'));
+    const card = run(`${kid('--use-angle=d3d11')} setInterval(() => {}, 1000)`, '--', mark('card'));
+    const [a, b] = [Number(await line(soft)), Number(await line(card))];
+    guardProcess(mark('soft'), { onEnd: () => {} });
+    const g = guardProcess(mark('card'), { onEnd: () => {} });
+    try {
+      expect(await until(() => getPriority(a) > 0)).toBe(true);
+      expect(await until(() => g.processes >= 2)).toBe(true);
+      await new Promise((r) => setTimeout(r, 3000));
+      expect(getPriority(b)).toBeLessThan(0);
+    } finally {
+      for (const pid of [a, b]) process.kill(pid);
+    }
+  });
 
   it.runIf(process.platform === 'win32')("finds the app by its window's DevTools port and ends it whole; another's app is left alone", async () => {
     const listen = "const s = require('net').createServer().listen(0, '127.0.0.1', () => console.log(s.address().port)); globalThis.a = Buffer.alloc(300 * 2 ** 20, 1)";
@@ -72,7 +92,7 @@ describe('the memory guard of a test browser', () => {
     expect(await until(() => g.gone)).toBe(true);
     expect(said).toHaveLength(1);
     s.close();
-  }, 120_000);
+  });
 
   it('does not take a connection it could not guard', async () => {
     await expect(chromium.connectOverCDP({ send() {}, close() {} })).rejects.toThrow(/guardPort/);

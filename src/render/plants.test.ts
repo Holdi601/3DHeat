@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { workMs } from '../../tools/work-ms.mjs';
 import { parseGlb } from '../data/modelParse';
 import { frustumPlanes } from './worldTiles';
 import {
@@ -295,9 +296,9 @@ describe('plants: a frame', () => {
   it('is cheap: a frame looks at patches, not trees', () => {
     const v = view([2000, 30, -50], [2000, 0, 2000]);
     const plan = new PlantPlan();
-    const t0 = performance.now();
+    const t0 = workMs();
     for (let i = 0; i < 100; i++) plan.plan(plants, v.planes, { camera: v.eye, ...plantPixels(v.proj, 1000, true) });
-    expect((performance.now() - t0) / 100).toBeLessThan(2);
+    expect((workMs() - t0) / 100).toBeLessThan(2);
   });
 });
 

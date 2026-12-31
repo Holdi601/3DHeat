@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { workMs } from '../../tools/work-ms.mjs';
 import { paramKindIn, aeroAngles, bodyAxes, casOf, deriveSeries, flightSeries, flightSeriesReady, flightSeriesSoon, G0, GATHER_STEP, gatherTrack, gatherTrackSteps, isa, loadFactor, machOf, personRows, personRowsSteps, segmentsOf, valueAt, windowSlope } from './flight';
 import { sliceBudget, sliceFrame } from './slices';
 import type { Dataset } from '../state/types';
@@ -278,12 +279,12 @@ describe('flight data', () => {
     sliceBudget.ms = 5;
     try {
       sliceFrame();
-      const start = performance.now();
+      const start = workMs();
       let shown = 0;
       for (let p = 0; p < persons; p++) if (flightSeriesSoon(d, p)) shown++;
       // A frame's share: a few tracks, not all forty (worked out whole, the frame took a quarter of a second).
       expect(shown).toBeLessThan(persons);
-      expect(performance.now() - start).toBeLessThan(150);
+      expect(workMs() - start).toBeLessThan(150);
       for (let frame = 0; frame < 400 && !flightSeriesReady(d, persons - 1); frame++) {
         sliceFrame();
         for (let p = 0; p < persons; p++) flightSeriesSoon(d, p);

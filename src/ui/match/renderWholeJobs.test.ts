@@ -1,6 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { sourceFiles } from '../../../tools/source-files.mjs';
 
 /**
  * The Match tab's panels take the matches' spans and the unit index from the frames' jobs (`useSoon`), never by
@@ -21,22 +20,13 @@ const ALLOWED: Record<string, number> = {
   'TacticalLabels.tsx': 1,
 };
 
-function tsx(dir: string): string[] {
-  const out: string[] = [];
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name);
-    if (e.isDirectory()) out.push(...tsx(p));
-    else if (e.name.endsWith('.tsx')) out.push(p);
-  }
-  return out;
-}
-
 describe('whole jobs in the panels’ render', () => {
   it('no matchesOf(dataset) or unitsOf(dataset) in a component of the Match tab', () => {
     const bad: string[] = [];
-    for (const f of tsx(join(__dirname, '..'))) {
-      const name = f.split(/[\\/]/).pop()!;
-      const hits = readFileSync(f, 'utf8')
+    for (const { rel, text } of sourceFiles({ tests: true })) {
+      if (!rel.startsWith('ui/') || !rel.endsWith('.tsx')) continue;
+      const name = rel.split('/').pop()!;
+      const hits = text
         .split(/\r?\n/)
         .map((line, i) => (WHOLE.test(line) && !/^\s*(\/\/|\*|\/\*)/.test(line) ? `${name}:${i + 1}: ${line.trim()}` : ''))
         .filter(Boolean);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { workMs } from '../../tools/work-ms.mjs';
 import type { AttributeColumn, Dataset } from '../state/types';
 import type { Template } from './kit';
 import { aimOf, lerpAngle, PERSON_STEP } from './aim';
@@ -280,12 +281,12 @@ describe('aim from the data', () => {
       let frames = 0;
       let longest = 0;
       for (; stepped.personsBuilt < persons && frames < 1000; frames++) {
-        const t0 = performance.now();
-        sliceFrame(t0);
+        const t0 = workMs();
+        sliceFrame();
         // Every person's figure asks in the same frame.
         for (let p = 0; p < persons; p++) stepped.at(p + persons * 100, 100, a);
         sliceFrameEnd();
-        longest = Math.max(longest, performance.now() - t0);
+        longest = Math.max(longest, workMs() - t0);
       }
       expect(frames).toBeGreaterThan(2);
       expect(stepped.personsBuilt).toBe(persons);

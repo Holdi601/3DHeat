@@ -19,7 +19,6 @@ vi.mock('../data/native/build', async (real) => ({
     return { name, kind: 'category', categories: ['south', 'east', 'north'], data: Float32Array.from({ length: match().count }, (_x, i) => i % 3), min: 0, max: 2 };
   },
 }));
-vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 const match = (): Dataset => synthRounds('cs2', [{ name: 'A', rounds: Array.from({ length: 4 }, (_, i) => ({ won: (i % 2) as 0 | 1, reason: 'x', kills: [[0, 5], [6, 1]] as [number, number][] })) }]);
 
@@ -244,7 +243,7 @@ describe('several viewers in one session on a bad line', () => {
     await vi.waitFor(async () => {
       await w.run(100);
       expect(anna.columns.useColumnStore.getState().entries.Zone.state).toBe('resident');
-    }, 30_000);
+    });
     await w.run(4000);
     for (const v of w.viewers) {
       expect(zones(v).sort(), v.name).toEqual(['east', 'north']);

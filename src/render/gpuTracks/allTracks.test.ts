@@ -216,7 +216,7 @@ describe('every unit on the CPU while the GPU places the figures', () => {
   });
 
   // By hand: ALL_TRACKS_PERF=1 prints the milliseconds a frame at 3,000, 10,000 and 50,000 units.
-  it.runIf(!!process.env.ALL_TRACKS_PERF)('milliseconds a frame by units', { timeout: 300_000 }, () => {
+  it.runIf(!!process.env.ALL_TRACKS_PERF)('milliseconds a frame by units', () => {
     for (const n of [3000, 10000, 50000]) {
       const d = walkers(n, n > 10000 ? 10 : 30);
       const s = gpuTrackStore(d, { maxKeys: 1e9 })!;

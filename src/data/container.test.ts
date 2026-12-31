@@ -66,15 +66,14 @@ async function fileOf(p: string): Promise<File> {
   return new File([readFileSync(p)], path.basename(p));
 }
 
-// The CLI's processes can take seconds each while the whole suite runs in parallel: these tests get room for them.
-describe('.3dheat containers', { timeout: 60_000 }, () => {
+describe('.3dheat containers', () => {
   // Packed once for the tests that only read a container; a test that changes one works on its own.
   let A: { dir: string; file: string } | undefined;
   let B: { dir: string; file: string } | undefined;
   beforeAll(() => {
     A = packed(false);
     B = packed(true);
-  }, 120_000);
+  });
   afterAll(() => {
     for (const x of [A, B]) if (x) rmSync(x.dir, { recursive: true, force: true });
   });

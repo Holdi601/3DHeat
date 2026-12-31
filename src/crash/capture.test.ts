@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The tests load the modules themselves, half the viewer on a busy machine: more than vitest's 5 s.
-vi.setConfig({ testTimeout: 90_000 });
-
 // FB12-R3: every problem becomes a report of its kind; the same one once a page load; noise never.
 beforeEach(() => {
   vi.resetModules();
@@ -26,8 +23,7 @@ describe('reportProblem', () => {
     expect(kept.report.actions?.[0]).toMatch(/click panel:settings$/);
     expect(kept.report.log).toMatch(/warn something/);
     expect(kept.report.appVersion).toMatch(/^\d+\.\d+\.\d+/);
-    // The first import of the whole page's modules: slow on a busy machine.
-  }, 30_000);
+  });
 
   it('an allocation that failed is a memory report; browser noise is none', async () => {
     const cap = await import('./capture');

@@ -56,5 +56,5 @@ describe('the figure overlay shown', () => {
     const shown = useStore.getState().dataset!;
     expect(isOverlay(shown)).toBe(true);
     expect(unitsReady(shown)).not.toBeNull();
-  }, 30_000);
+  });
 });

@@ -43,4 +43,4 @@ it('a search brings the players worth a look along, however often it is run agai
   useSuspicion.setState({ results: matches('another match') });
   await startSearch();
   expect(useInsights.getState().report!.insights).toHaveLength(2);
-}, 60_000);
+});

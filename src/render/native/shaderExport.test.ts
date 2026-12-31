@@ -33,7 +33,7 @@ describe('native viewport shaders', () => {
   it('match the engine', () => {
     for (const [name, text] of Object.entries(nativeShaders())) same(join(crate, 'wgsl', name), text);
     same(join(crate, 'src', 'generated.rs'), nativeConstants());
-  }, 30_000);
+  });
 
   it("leave a segment's cap corners early in the splat, not in the world heat's compute pass", () => {
     // A compute invocation is a whole segment (corner 0): the early leave there would drop every segment

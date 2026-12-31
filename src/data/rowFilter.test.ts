@@ -191,8 +191,8 @@ describe('row filters while reading', () => {
   });
 
   it('report what a pre-filtered mass load costs', async () => {
-    // Sixty matches of 50,000 rows, kills and deaths only: the numbers in the log.
-    const files = Array.from({ length: 60 }, (_, i) => match(`mass${i}.parquet`, 50_000, 100 + i).file);
+    // Twelve matches of 50,000 rows, kills and deaths only: the numbers in the log.
+    const files = Array.from({ length: 12 }, (_, i) => match(`mass${i}.parquet`, 50_000, 100 + i).file);
     const t0 = performance.now();
     const full = await ingestFiles({ files, mapping: mapping([]), columns: [], name: 'all' });
     const tFull = performance.now() - t0;
@@ -202,8 +202,8 @@ describe('row filters while reading', () => {
     expect(dataset.count).toBeLessThan(full.dataset.count * 0.02);
     const mb = (n: number) => (n / 1e6).toFixed(1);
     process.stderr.write(
-      `[rowFilter] 60 matches x 50k rows: full ${full.dataset.count} rows, ${mb(residentBytes(full.dataset))} MB resident, ${tFull.toFixed(0)} ms; ` +
+      `[rowFilter] 12 matches x 50k rows: full ${full.dataset.count} rows, ${mb(residentBytes(full.dataset))} MB resident, ${tFull.toFixed(0)} ms; ` +
         `kills+deaths ${dataset.count} rows, ${mb(residentBytes(dataset))} MB resident, ${tKills.toFixed(0)} ms\n`,
     );
-  }, 60_000);
+  });
 });

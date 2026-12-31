@@ -28,5 +28,5 @@ describe.skipIf(!VIEW || !TABLE)('probe', () => {
       const r = analyseMatch(inject(input, who, kind, 7));
       console.log(kind, JSON.stringify(summary(r)));
     }
-  }, 600_000);
+  });
 });

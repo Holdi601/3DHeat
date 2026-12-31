@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { workMs } from '../../tools/work-ms.mjs';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { deadAt, deadInSpan, deathsOf, deathsSoon, deathsSteps, ghostRows, ghostRowsSteps, lastDeadSpan, packDeadSpan } from './deaths';
 import { sliceBudget, sliceFrame } from './slices';
@@ -161,9 +162,9 @@ describe('deaths', () => {
     sliceBudget.ms = 2;
     try {
       sliceFrame();
-      const t0 = performance.now();
+      const t0 = workMs();
       expect(deathsSoon(d)).toBeNull();
-      expect(performance.now() - t0).toBeLessThan(40);
+      expect(workMs() - t0).toBeLessThan(40);
       let got = null;
       for (let frame = 0; frame < 2000 && !got; frame++) {
         sliceFrame();

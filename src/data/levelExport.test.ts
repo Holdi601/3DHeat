@@ -117,7 +117,7 @@ suite('exported Unreal levels', { timeout: PARSE_BUDGET }, () => {
     // meshoptimizer earns its time on millions of triangles. The default timeout
     // turned a passing test into a failing one purely because the exporter got
     // better.
-    it(`${name} survives the import-time decimation`, { timeout: 180_000 }, async () => {
+    it(`${name} survives the import-time decimation`, async () => {
       // The viewer decimates again on import — an exported level must be
       // something meshoptimizer can actually work on, not a triangle soup of
       // degenerate slivers that collapses to nothing.

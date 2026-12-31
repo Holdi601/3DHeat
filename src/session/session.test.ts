@@ -222,7 +222,7 @@ describe('the session file', () => {
     const data = new File([new Uint8Array(3000).map((_, i) => i % 251)], 'match.parquet');
     noteDataFiles([data]);
     // The fingerprint is worked out in the background: waited for, not for a fixed 50 ms a busy machine can overrun.
-    await vi.waitFor(() => expect(loadedData().refs).toHaveLength(1), { timeout: 10_000 });
+    await vi.waitFor(() => expect(loadedData().refs).toHaveLength(1));
     const blob = await sessionBlob(captureSession(null), true);
     const { file, packed } = await readSessionBlob(blob);
     expect(file.data).toHaveLength(1);
@@ -275,7 +275,7 @@ describe('opening a session file whose data is not loaded', () => {
     expect(report.viewMissing).toEqual([]);
     expect(useSessionOpen.getState().missing).toHaveLength(1);
     noteDataFiles([data]);
-    await vi.waitFor(() => expect(useSessionOpen.getState().missing).toHaveLength(0), { timeout: 10_000 });
+    await vi.waitFor(() => expect(useSessionOpen.getState().missing).toHaveLength(0));
   });
 });
 

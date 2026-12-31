@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { workMs } from '../../../tools/work-ms.mjs';
 import { arcSolve, flatFire, shellFor, shellKind, solveFlight, type Shell } from './ballistics';
 import { descentOf, dirAtRest, effectiveThickness, impactAngle, nearestTriangle, triNormal } from './geometry';
 import { extractHits, olderThan, type ScanColumns } from './scan';
@@ -53,7 +54,7 @@ describe('ballistics', () => {
   });
 
   it('solves hits from the air quickly: each is a flight of its own (a match of them held a load for minutes)', () => {
-    const t0 = performance.now();
+    const t0 = workMs();
     let solved = 0;
     for (let i = 0; i < 400; i++) {
       const s = shellFor(i % 2 ? 'AP' : 'APHE', i % 2 ? 12.7 : 75, null)!;
@@ -61,7 +62,7 @@ describe('ballistics', () => {
     }
     expect(solved).toBe(400);
     // 60 ms on a quiet PC; seconds before.
-    expect(performance.now() - t0).toBeLessThan(1500);
+    expect(workMs() - t0).toBeLessThan(1500);
   });
 
   it('reads the round kinds as the converter writes them', () => {

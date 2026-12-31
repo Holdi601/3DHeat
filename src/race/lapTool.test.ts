@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readLaps } from './adapters';
-import { cancelLapTool, keepFile, runLapTool, toolFor, useLapTools, type LapToolJob } from './lapTool';
+import { cancelLapTool, drawnLaps, fromLaps, keepFile, runLapTool, toolFor, useLapTools, type LapToolJob } from './lapTool';
 
 const tool = { id: 'made-up', name: 'Made up', games: ['some-game'] };
 const lapOf = (over: Record<string, unknown> = {}) =>
@@ -46,13 +46,39 @@ describe('the lap tool of this computer', () => {
     expect(toolFor(run, [tool])).toBe(tool);
   });
 
+  it('is offered for any game by a tool that needs only how the lap was driven, and gets the laps of that car and course', async () => {
+    const any = { ...tool, id: 'any', games: ['another'], anyGame: true };
+    const driven = { time: [0, 5, 10, 20], x: [0, 50, 100, 0], y: [0, 0, 0, 0], z: [0, 50, 0, 0], throttle: [1, 0, 1, 1], brake: [0, 1, 0, 0] };
+    const make = (seconds: number, over = {}) => lapOf({ lap: { seconds, complete: true, number: 7 }, channels: driven, ...over });
+    const mine = make(20);
+    expect(toolFor(lapOf(), [any])).toBeUndefined(); // no pedals in it
+    expect(toolFor(make(20, { lap: { seconds: 20, complete: false } }), [any])).toBeUndefined();
+    expect(toolFor(mine, [tool, any])).toBe(any);
+    expect(fromLaps(any, mine)).toBe(true);
+    const all = [make(22), make(18, { car: { name: 'Other' } }), make(21), make(19, { track: 'square' }), mine];
+    // No name, another start; no name, the same start, another way.
+    const away = make(17, { channels: { ...driven, x: driven.x.map((v) => v + 500) } });
+    const longer = make(16, { channels: { ...driven, z: [0, 50, 90, 0] } });
+    all.push(away, longer);
+    const said = JSON.parse(await drawnLaps(mine, all).text());
+    expect(said).toMatchObject({ format: 'heat3d-session', game: 'some-game', track: 'circle', frame: 'right-handed' });
+    expect(said.laps.map((l: { lap: { seconds: number } }) => l.lap.seconds)).toEqual([20, 21, 22]);
+    expect(said.laps[0].lap.number).toBe(1);
+    expect(said.laps[0].channels).toMatchObject(driven);
+    // Its number in the file it came from says nothing about its place in what is handed on.
+    const calls = app([{ state: 'done' }]);
+    expect(await runLapTool(any, mine, all, 0)).toBe('the best lap');
+    expect(calls[0]).toBe('POST /extractors/lap-tool/start/any?lap=1');
+  });
+
   it('gets the recording and the lap number, and gives back what the tool wrote', async () => {
     const calls = app([{ state: 'running', progress: 0.5, step: 'lines' }, null, { state: 'done', progress: 1 }]);
     const lap = lapOf();
     keepFile(lap, new Blob(['x']));
     const seen: number[] = [];
     const off = useLapTools.subscribe((s) => void (s.job && seen.push(s.job.progress)));
-    expect(await runLapTool(tool, lap, 0)).toBe('the best lap');
+    expect(fromLaps(tool, lap)).toBe(false);
+    expect(await runLapTool(tool, lap, [], 0)).toBe('the best lap');
     off();
     expect(calls[0]).toBe('POST /extractors/lap-tool/start/made-up?lap=4');
     expect(seen).toContain(0.5);
@@ -65,12 +91,12 @@ describe('the lap tool of this computer', () => {
     const calls = app([{ state: 'cancelled' }]);
     await cancelLapTool();
     expect(calls).toEqual(['POST /extractors/lap-tool/cancel']);
-    expect(await runLapTool(tool, lap, 0)).toBeNull();
+    expect(await runLapTool(tool, lap, [], 0)).toBeNull();
     app([{ state: 'failed', error: { code: 'noCar', text: 'no car' } }]);
-    expect(await runLapTool(tool, lap, 0)).toBeNull();
+    expect(await runLapTool(tool, lap, [], 0)).toBeNull();
     expect(useLapTools.getState().job!.error!.code).toBe('noCar');
     app([null], 409);
-    expect(await runLapTool(tool, lap, 0)).toBeNull();
+    expect(await runLapTool(tool, lap, [], 0)).toBeNull();
     expect(useLapTools.getState().job).toMatchObject({ state: 'failed', error: { text: 'busy' } });
   });
 
@@ -78,7 +104,7 @@ describe('the lap tool of this computer', () => {
     app([null]);
     const lap = lapOf();
     keepFile(lap, new Blob(['x']));
-    expect(await runLapTool(tool, lap, 0)).toBeNull();
+    expect(await runLapTool(tool, lap, [], 0)).toBeNull();
     expect(useLapTools.getState().job!.error!.code).toBe('broke');
   });
 });

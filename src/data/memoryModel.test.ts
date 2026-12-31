@@ -104,5 +104,5 @@ describe('memory model', () => {
     expect(held).toBeGreaterThanOrEqual(model - derivedColumns(m) * 4);
     const fp = estimateFootprint(m, dataset.count, files.length);
     expect(fp.steadyBytes).toBeGreaterThanOrEqual(held * dataset.count);
-  }, 60_000);
+  });
 });

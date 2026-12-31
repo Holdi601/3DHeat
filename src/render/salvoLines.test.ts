@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { workMs } from '../../tools/work-ms.mjs';
 import type { Volley } from '../salvo/volleys';
 import { END_COLOURS, SalvoLayer } from './salvoLines';
 
@@ -58,15 +59,10 @@ describe('the aim lines of a volley', () => {
       for (const v of vs) layer.volley(v, 160, 1, 1, v.time === 135);
     };
     run();
-    const times: number[] = [];
-    for (let i = 0; i < 15; i++) {
-      const a = performance.now();
-      run();
-      times.push(performance.now() - a);
-    }
-    times.sort((a, b) => a - b);
-    // Measured 1.1 ms (median) on the user's PC; generous for a loaded CI runner.
-    expect(times[7]).toBeLessThan(15);
+    const t0 = workMs();
+    for (let i = 0; i < 15; i++) run();
+    // Measured 1.1 ms on the user's PC; generous for a loaded CI runner.
+    expect((workMs() - t0) / 15).toBeLessThan(15);
     expect(layer.labels).toHaveLength(24);
   });
 });

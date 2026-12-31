@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { workMs } from '../../tools/work-ms.mjs';
 import de from '../i18n/locales/de/library.json';
 import en from '../i18n/locales/en/library.json';
 import type { Group } from './api';
@@ -43,9 +44,9 @@ describe('the lines of the table', () => {
   it('30,000 matches on 100 maps: worked out in a moment, and only the rows in sight are named', () => {
     const groups = Array.from({ length: 100 }, (_, m) => ['A', 'B'].flatMap((mode) => ['x', 'y', 'z'].map((type) => group(`map ${m}`, mode, type, 50)))).flat();
     const maps = byMap(groups);
-    const at = performance.now();
+    const at = workMs();
     const { lines, total } = layOut(maps, NONE);
-    expect(performance.now() - at).toBeLessThan(50);
+    expect(workMs() - at).toBeLessThan(50);
     expect([total, lines.length]).toEqual([30_000, 100]);
     const one = layOut(byMap([group('m', 'A', 'x', 5000)]), { ...NONE, by: { [typeKey(group('m', 'A', 'x', 0))]: true } }).lines;
     const top = 2000 * HEIGHT.row;

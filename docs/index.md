@@ -78,7 +78,7 @@ No game data comes with any of it: levels, maps and recordings are made on your 
 | `npm run build` | Type check (`tsc --noEmit`) and a production bundle into `dist/`. |
 | `npm run preview` | Serves the production bundle. |
 | `npm run typecheck` | The type check alone. |
-| `npm test` / `npm run test:watch` | Unit and integration tests (vitest). |
+| `npm test` / `npm run test:watch` | Unit and integration tests (vitest). One time limit for all of them, in `vite.config.ts`, ends a test that hangs; a test that says how long something may take counts its own work (`tools/work-ms.mjs`), not the clock, and one that looks through all of the code takes it from `tools/source-files.mjs`. |
 | `npm run smoke` | Drives the real app in headless Chromium and checks that the canvas has data-coloured pixels; screenshots go to `tools/.smoke/`. Expects the dev server to be running. |
 | `npm run smoke:f16` | The same suite with `?heat=f16`, forcing the half-float accumulation path (see [Half-float accumulation](half-float-accumulation.md)). |
 | `npm run bench` | Ingest benchmark, writes `tools/.smoke/ingest-bench.json`. |

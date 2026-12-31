@@ -57,7 +57,7 @@ export interface CoachSetupChange {
 
 /** What a recording leaves open. */
 export type CoachMissing = (typeof MISSING)[number];
-const MISSING = ['setup', 'setupGuessed', 'fuel', 'tyres', 'trackGrip', 'air', 'driver', 'car', 'parts'] as const;
+const MISSING = ['setup', 'setupGuessed', 'fuel', 'tyres', 'compound', 'crew', 'trackGrip', 'air', 'driver', 'car', 'parts', 'wet', 'damage', 'ownLaps'] as const;
 /** Parts of a car a simulation may leave out. */
 export type CoachPart = (typeof PARTS)[number];
 const PARTS = ['hybrid', 'drs', 'movingWings'] as const;
@@ -75,7 +75,7 @@ export interface Coach {
   corners: CoachCorner[];
   /** Corner numbers, the biggest next step first. */
   order: number[];
-  /** What is not known, and how far each can move the best lap (s). */
+  /** What is not known, and how far each can move the best lap (s); 0 where nobody can say. */
   missing: { kind: CoachMissing; seconds: number; parts?: CoachPart[] }[];
   setup?: { known: boolean; guessed: boolean; gain: number; changes: CoachSetupChange[] };
 }
@@ -153,11 +153,13 @@ export function readCoach(v: unknown): Coach | undefined {
     }),
     corners,
     order: [...new Set(list(c.order).filter((k): k is number => has.has(k as number)))],
-    missing: list(c.missing ?? obj(c.unsure).missing).flatMap((x) => {
+    missing: list(c.missing ?? obj(c.unsure).missing).flatMap((x): Coach['missing'] => {
       const o = obj(x);
       const kind = MISSING.find((k) => k === o.kind);
       const sec = fin(o.seconds);
       const parts = PARTS.filter((k) => list(o.parts).includes(k));
+      // How much damage costs depends on what broke: said without a number.
+      if (kind === 'damage') return [{ kind, seconds: 0 }];
       return kind && sec !== undefined && sec > 0 && (kind !== 'parts' || parts.length) ? [{ kind, seconds: sec, ...(kind === 'parts' ? { parts } : {}) }] : [];
     }),
     ...(c.setup ? { setup: { known: s.known === true, guessed: s.guessed === true || s.from === 'guessed', gain: fin(s.gain) ?? 0, changes } } : {}),

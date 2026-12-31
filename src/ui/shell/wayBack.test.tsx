@@ -6,11 +6,12 @@
  * page cannot forget it.
  */
 
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseAst } from 'rolldown/parseAst';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sourceFiles } from '../../../tools/source-files.mjs';
 import { useMarks } from '../../session/marks';
 import { installShellKeys, shellKeyDown } from './keys';
 import { Dialog } from './kit';
@@ -92,12 +93,6 @@ const OWN_KEYS = new Set(['ui/shell/RadialWheel.tsx']);
 
 const SRC = join(__dirname, '..', '..');
 
-function files(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.tsx') && !e.name.includes('.test.') ? [join(dir, e.name)] : [],
-  );
-}
-
 type Node = { type: string; [k: string]: unknown };
 
 /** The nodes directly under one. */
@@ -120,9 +115,8 @@ interface Found {
 /** Every element with a role of `dialog` or `menu`, with the close buttons drawn inside it. */
 function walk(): Found[] {
   const out: Found[] = [];
-  for (const path of files(SRC)) {
-    const source = readFileSync(path, 'utf8');
-    if (!/role="(alert)?dialog"|role="menu"/.test(source)) continue;
+  for (const { rel, text: source } of sourceFiles()) {
+    if (!rel.endsWith('.tsx') || !/role="(alert)?dialog"|role="menu"/.test(source)) continue;
     const attr = (open: Node, name: string) => {
       const a = (open.attributes as Node[]).find((x) => x.type === 'JSXAttribute' && (x.name as Node).name === name);
       const v = a?.value as Node | null | undefined;
@@ -136,7 +130,7 @@ function walk(): Found[] {
       if (n.type === 'JSXElement') {
         const role = attr(n.openingElement as Node, 'role');
         if (role === 'dialog' || role === 'alertdialog' || role === 'menu')
-          out.push({ file: relative(SRC, path).replace(/\\/g, '/'), role, ways: closers(n), source, line: source.slice(0, n.start as number).split('\n').length });
+          out.push({ file: rel, role, ways: closers(n), source, line: source.slice(0, n.start as number).split('\n').length });
       }
       below(n).forEach(visit);
     };

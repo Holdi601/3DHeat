@@ -34,7 +34,7 @@ describe('the bad line', () => {
     expect(line.stats.lost + line.stats.bursts).toBeGreaterThan(0);
     await line.close();
     server.close();
-  }, 30_000);
+  });
 
   it('caps the bandwidth', async () => {
     const data = randomBytes(1 << 20);
@@ -47,7 +47,7 @@ describe('the bad line', () => {
     expect(sha(got)).toBe(sha(data));
     await line.close();
     server.close();
-  }, 30_000);
+  });
 
   it('drops every connection and refuses new ones for a while', async () => {
     const server = net.createServer(() => undefined);
@@ -67,5 +67,5 @@ describe('the bad line', () => {
     expect(refused).toBe(true);
     await line.close();
     server.close();
-  }, 30_000);
+  });
 });

@@ -58,5 +58,5 @@ describe('ship gun joints', () => {
       expect(t.joints?.length ?? 0, name).toBeLessThan(255);
     }
     // Builds every ship of the catalogue: real work, given room while the whole suite runs.
-  }, 30_000);
+  });
 });

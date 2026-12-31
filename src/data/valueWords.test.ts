@@ -1,17 +1,13 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { sourceFiles } from '../../tools/source-files.mjs';
 import { localizeChart } from '../charts/format';
 import type { ChartData } from '../charts/types';
 import { CANON } from './canonical';
 import { lineWidthOf, LINE_WIDTHS } from '../ui/panels/VolumePanel';
 
 const SRC = join(import.meta.dirname, '..');
-const files = (dir: string): string[] =>
-  readdirSync(dir).flatMap((f) => {
-    const p = join(dir, f);
-    return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(f) && !/\.test\./.test(f) ? [p] : [];
-  });
 
 describe('words and numbers in the chosen language (DESIGN.md RA-14)', () => {
   it('says class values from the data through the word list in charts', () => {
@@ -36,12 +32,11 @@ describe('words and numbers in the chosen language (DESIGN.md RA-14)', () => {
   it("never writes numbers or times the browser's way instead of the chosen language's", () => {
     // The host speaker (data/msg.ts) speaks before any language is chosen; the globe's distance label is the globe's.
     const left = new Set(['data/msg.ts', 'ui/globe/GlobeView.tsx']);
-    const bad = files(SRC)
-      .map((p) => [p.slice(SRC.length + 1).replace(/\\/g, '/'), readFileSync(p, 'utf8')] as const)
-      .filter(([rel, s]) => !left.has(rel) && /\.toLocale(Date|Time)?String\(\)/.test(s))
-      .map(([rel]) => rel);
+    const bad = sourceFiles()
+      .filter(({ rel, text }) => !left.has(rel) && /\.toLocale(Date|Time)?String\(\)/.test(text))
+      .map(({ rel }) => rel);
     expect(bad).toEqual([]);
-  }, 60_000);
+  });
 
   it('gives the size of a marked area in metres in every language', () => {
     const dir = join(SRC, 'i18n', 'locales');

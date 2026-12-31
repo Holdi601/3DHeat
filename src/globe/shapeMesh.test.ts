@@ -53,7 +53,7 @@ describe('countries as prisms', async () => {
   const set = await load('countries-50m.bin');
   const m = buildShapeMesh(set);
 
-  it('are closed: every edge met from both sides, so a fill never leaks', { timeout: 60_000 }, () => {
+  it('are closed: every edge met from both sides, so a fill never leaks', () => {
     for (let r = 0; r < set.regions.length; r++) expect(openEdges(m, r), set.regions[r].id).toBe(0);
   });
 

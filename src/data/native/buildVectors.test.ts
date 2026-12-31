@@ -193,7 +193,7 @@ describe('the dataset build vectors', () => {
     expect(JSON.parse(JSON.stringify(got))).toEqual(expected);
     const wrote = JSON.parse(readFileSync(blocksPath, 'utf8')) as Record<string, unknown>;
     expect(JSON.parse(JSON.stringify(blocks))).toEqual(wrote);
-  }, 120_000);
+  });
 
   it('cover every format the page parses for the core', () => {
     const formats = new Set(cases.filter((c) => c.blocks).flatMap((c) => c.files.map((f) => detectFormat(f))));

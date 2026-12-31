@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { workMs } from "../../tools/work-ms.mjs";
 import { CATALOG } from "./catalog";
 import { EDGE_AT, MESH_STRIDE, markEdges, meshOf } from "./instances";
 
@@ -120,9 +121,9 @@ describe("feature edges", () => {
 
   it("marks the edges of a tank in a few milliseconds", () => {
     const t = CATALOG["leopard-2a4m-can"].build();
-    const t0 = performance.now();
+    const t0 = workMs();
     const m = meshOf(t);
-    const ms = performance.now() - t0;
+    const ms = workMs() - t0;
     let coded = 0;
     for (let v = 0; v < m.count; v++)
       if (m.data[v * MESH_STRIDE + EDGE_AT] > 0) coded++;

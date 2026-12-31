@@ -198,5 +198,5 @@ describe.runIf(files.length)('real matches of this PC', () => {
     const { dataset: d } = await ingestFiles({ files: [tables[0]], mapping, columns: p.columns, name: 'x' });
     const line = speedsOver(d).map((o) => `${o.kind} ${((100 * o.over) / Math.max(1, o.seconds)).toFixed(2)} % of ${o.seconds} s over ${LIMIT[o.kind]} (${o.who.size} units), fastest ${o.most.toFixed(0)} km/h`);
     if (process.env.HEAT3D_SPEED_OUT) appendFileSync(process.env.HEAT3D_SPEED_OUT, `${basename(f)}\n  ${line.join('\n  ') || 'no speeds'}\n`);
-  }, 600_000);
+  });
 });

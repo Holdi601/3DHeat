@@ -30,17 +30,36 @@ const HZ = 8;
 /** `rounds` rounds as one row slice, time-ordered, rounds as sessions; team 0 and 1, persons 0-4 and 5-9. */
 export function synthRounds(rounds: number, fx: SynthEffects, seed = 1): CqbRows {
   const R = rng(seed);
-  const rows: { t: number; x: number; z: number; yaw: number; p: number; team: number; s: number; k: number; o: number; pl: number; won: number }[] = [];
+  // Columns, not an object a row: the tests make a hundred of these sets.
+  const c = { t: [] as number[], x: [] as number[], z: [] as number[], yaw: [] as number[], p: [] as number[], team: [] as number[], s: [] as number[], k: [] as number[], o: [] as number[], pl: [] as number[], won: [] as number[] };
+  const row = (t: number, x: number, z: number, yaw: number, p: number, team: number, s: number, k: number, o: number, pl: number) => {
+    c.t.push(t);
+    c.x.push(x);
+    c.z.push(z);
+    c.yaw.push(yaw);
+    c.p.push(p);
+    c.team.push(team);
+    c.s.push(s);
+    c.k.push(k);
+    c.o.push(o);
+    c.pl.push(pl);
+    c.won.push(NaN);
+  };
   let clock = 0;
   for (let s = 0; s < rounds; s++) {
     const start = clock;
     const alive = new Array(10).fill(true);
     const home = Array.from({ length: 10 }, (_, p) => ({ x: (p % 5) * 60 + (p < 5 ? 0 : 1000), z: p < 5 ? 0 : 400 }));
     const pos = home.map((h) => ({ ...h, yaw: 0 }));
-    const out: typeof rows = [];
-    const emit = (t: number, p: number, k: number, o = -1, at?: { x: number; z: number; yaw?: number }) => {
-      const q = at ?? pos[p];
-      out.push({ t, x: q.x, z: q.z, yaw: q.yaw ?? pos[p].yaw, p, team: p < 5 ? 0 : 1, s, k, o, pl: (q as { pl?: number }).pl ?? placeOf[p], won: NaN });
+    const from = c.t.length;
+    /** A row of a player where he stands. */
+    const emit = (t: number, p: number, k: number, o = -1) => row(t, pos[p].x, pos[p].z, pos[p].yaw, p, p < 5 ? 0 : 1, s, k, o, placeOf[p]);
+    const move = (t: number, p: number, x: number, z: number, yaw: number) => {
+      const q = pos[p];
+      q.x = x;
+      q.z = z;
+      q.yaw = yaw;
+      emit(t, p, K_POS);
     };
     const placeOf = new Array(10).fill(0);
     let t = start + 1;
@@ -95,23 +114,18 @@ export function synthRounds(rounds: number, fx: SynthEffects, seed = 1): CqbRows
             const yaw = bearing(pp, { x: hx, z: hz }) + (fx.aim ? (W === P ? 0.05 : 0.6) : (R() - 0.5) * 0.8) * (R() < 0.5 ? 1 : -1);
             // Into the stage's place as the stage begins: every entry is a peek, wherever it is.
             placeOf[p] = place;
-            emit(tt, p, K_POS, -1, { ...pp, yaw });
-            pos[p] = { ...pp, yaw };
+            move(tt, p, pp.x, pp.z, yaw);
           } else if (p === H) {
             const yaw = bearing({ x: hx, z: hz }, pp) + (fx.aim ? (W === H ? 0.05 : 0.6) : (R() - 0.5) * 0.8) * (R() < 0.5 ? 1 : -1);
-            emit(tt, p, K_POS, -1, { x: hx, z: hz, yaw });
-            pos[p] = { x: hx, z: hz, yaw };
+            move(tt, p, hx, hz, yaw);
           } else if (p === C) {
-            emit(tt, p, K_POS, -1, { ...cpos, yaw: bearing(cpos, end) });
-            pos[p] = { ...cpos, yaw: bearing(cpos, end) };
+            move(tt, p, cpos.x, cpos.z, bearing(cpos, end));
           } else {
             // Off-stage players far away, still.
-            const h = home[p];
-            emit(tt, p, K_POS, -1, { x: h.x + 2000, z: h.z + 2000, yaw: 0 });
-            pos[p] = { x: h.x + 2000, z: h.z + 2000, yaw: 0 };
+            move(tt, p, home[p].x + 2000, home[p].z + 2000, 0);
           }
         }
-        if (flash && Math.abs(tt - (T - 1)) < 1e-6) out.push({ t: tt, x: end.x, z: end.z, yaw: NaN, p: P, team: peekTeam, s, k: K_FLASH, o: -1, pl: 0, won: NaN });
+        if (flash && Math.abs(tt - (T - 1)) < 1e-6) row(tt, end.x, end.z, NaN, P, peekTeam, s, K_FLASH, -1, 0);
       }
       emit(T, L, K_DEATH, W);
       emit(T, W, K_KILL, L);
@@ -128,27 +142,32 @@ export function synthRounds(rounds: number, fx: SynthEffects, seed = 1): CqbRows
     const a1 = alive.slice(5).filter(Boolean).length;
     const win0 = a0 > a1 || (a0 === a1 && R() < 0.5);
     for (let p = 0; p < 10; p++) emit(t, p, 10);
-    for (const r of out) if (r.k === 10) r.won = (r.team === 0) === win0 ? 1 : 0;
-    rows.push(...out);
+    for (let i = from; i < c.k.length; i++) if (c.k[i] === 10) c.won[i] = (c.team[i] === 0) === win0 ? 1 : 0;
     clock = t + 5;
   }
-  rows.sort((a, b) => a.t - b.t);
-  const n = rows.length;
+  const n = c.t.length;
+  const order = Uint32Array.from({ length: n }, (_, i) => i);
+  // The rounds follow one another: only the rows of a moment can be out of turn.
+  if (c.t.some((t, i) => i > 0 && t < c.t[i - 1])) order.sort((a, b) => c.t[a] - c.t[b] || a - b);
+  const col = <T extends { [i: number]: number }>(to: T, of: number[]): T => {
+    for (let i = 0; i < n; i++) to[i] = of[order[i]];
+    return to;
+  };
   return {
     n,
-    t: Float64Array.from(rows, (r) => r.t),
-    x: Float32Array.from(rows, (r) => r.x),
+    t: col(new Float64Array(n), c.t),
+    x: col(new Float32Array(n), c.x),
     y: new Float32Array(n),
-    z: Float32Array.from(rows, (r) => r.z),
-    yaw: Float32Array.from(rows, (r) => r.yaw),
-    person: Int32Array.from(rows, (r) => r.p),
-    team: Int32Array.from(rows, (r) => r.team),
-    session: Int32Array.from(rows, (r) => r.s),
-    kind: Int8Array.from(rows, (r) => r.k),
-    other: Int32Array.from(rows, (r) => r.o),
-    place: Int32Array.from(rows, (r) => r.pl),
+    z: col(new Float32Array(n), c.z),
+    yaw: col(new Float32Array(n), c.yaw),
+    person: col(new Int32Array(n), c.p),
+    team: col(new Int32Array(n), c.team),
+    session: col(new Int32Array(n), c.s),
+    kind: col(new Int8Array(n), c.k),
+    other: col(new Int32Array(n), c.o),
+    place: col(new Int32Array(n), c.pl),
     weapon: new Int32Array(n).fill(-1),
-    won: Float32Array.from(rows, (r) => r.won),
+    won: col(new Float32Array(n), c.won),
     flashed: null,
     buy: null,
   };

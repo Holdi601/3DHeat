@@ -18,6 +18,8 @@ In the app, with a [lap tool](#lap-tools) for your game on this computer, there 
 2. Under **Best possible lap (simulated)**, pick the lap you want to improve (your quickest one is picked already) and press **Find my best lap**.
 3. Go on working. It takes a few minutes, longer while the computer is busy: the tool steps back behind the programs you use. **Cancel** ends it. When it is done, its lap is loaded by itself.
 
+Some tools know a game's cars and need the game on this computer. Others learn from your laps alone what you and the car can do, and work for every racing game whose laps hold the pedals and the way driven. Load a few laps of the same car on the same track for those: the more you load, the better they know the car. The result then shows what you can already do, put together in one lap. The car itself may have more in it.
+
 Without such a tool, or in a plain browser, there is no button. A lap that was not driven from line to line cannot be used.
 
 ## With a file
@@ -59,7 +61,7 @@ An ordinary `heat3d-lap` file ([file formats](race-loading-laps.md#file-formats)
 | `laps` | every lap it was checked against: `name`, `level` (how good the driver is, in words), `seconds` |
 | `corners` | one entry per corner, see below |
 | `order` | corner numbers, biggest next step first |
-| `unsure` | what the recording does not say: `missing`, a list of `kind` (`setup`, `setupGuessed`, `fuel`, `tyres`, `trackGrip`, `air`, `driver`, `car`: a car not checked against fast drivers yet, `parts`: parts of the car the simulation leaves out, with `parts` one or more of `hybrid`, `drs`, `movingWings`) and `seconds` (how far it can move the best lap) |
+| `unsure` | what the recording does not say: `missing`, a list of `kind` (`setup`, `setupGuessed`, `fuel`, `tyres`: how warm they were, `compound`: which ones were fitted, `crew`: the weight of the people on board, `trackGrip`, `air`, `driver`, `car`: a car not checked against fast drivers yet, `parts`: parts of the car the simulation leaves out, with `parts` one or more of `hybrid`, `drs`, `movingWings`, `wet`: a wet road, slower only, `damage`: not counted, without a number, `ownLaps`: worked out from recorded laps alone) and `seconds` (how far it can move the best lap) |
 | `setup` | `known` (whether the driven setup was known), `from` (`given`, `guessed`: the one saved last before the drive, `standard`), `gain` in seconds, `changes`: `kind` (`wing`, `antiRollFront`, `antiRollRear`, `brakeBias`, `finalDrive`), `from`, `to`, `unit` |
 
 A corner: `corner` (its number), `direction`, `start` / `middle` / `end` (positions `[x, y, z]` in the lap's own world), `seconds` and `best` (the two laps' times), `driver` and `line` (the two parts of the gap), `unproven` (what the paper lap has on the best lap), `unsure` (seconds what is not known can move this corner), `certainty` (`high`, `medium`, `low`), `closest` (`[name, seconds]`: the recorded lap nearest to the best lap here), and `next`: `gain` in seconds, `shownIn` (a corner where the driver already did it) and `change`, one of
@@ -86,6 +88,7 @@ A lap tool is a program on your computer that takes a recorded lap and writes th
 ```
 
 - `games`: the `game` of the recordings it takes.
+- `"anyGame": true` (optional): it needs nothing of the game but how the laps were driven, and is offered for whole laps of every other game too. It then gets a `heat3d-session` the viewer writes: the picked lap as number 1 and up to seven more of the same car and course that are loaded, quickest first, with `time`, `x`, `y`, `z`, `speed`, `throttle`, `brake` and `gear`.
 - `{in}` is the recording as it was loaded, `{out}` the file to write, `{threads}` how many threads it may use (half of the computer's, at most 8). `lapArgs` are added when the recording numbers its laps.
 - On standard output, one JSON object per line: `{"progress": 0.4, "step": "lines"}` (steps with words of their own: `reading`, `track`, `lines`, `setups`), or `{"error": "noCar", "text": "..."}` where it cannot go on (codes with words of their own: `noGame`, `noCar`, `noTrack`, `noLap`, `holes`).
 

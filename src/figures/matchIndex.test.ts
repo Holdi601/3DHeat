@@ -19,7 +19,7 @@ describe('the figure catalogue index', () => {
     expect(a.next().done).toBe(true);
     // A later warm-up step finds it built.
     expect(matchIndexSteps().next().done).toBe(true);
-  }, 60_000);
+  });
 
   it('is warmed at startup, before any data comes', async () => {
     const { matchIndexBuilt } = await import('./match');
@@ -31,7 +31,7 @@ describe('the figure catalogue index', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(matchIndexBuilt()).toBe(true);
     off();
-  }, 60_000);
+  });
 
   it("looks a name's beginning up in one short list, not in every name", async () => {
     const { figureForName } = await import('./match');
@@ -44,5 +44,5 @@ describe('the figure catalogue index', () => {
     expect(calls).toBeLessThan(200);
     // The shortest name that begins with it, as before.
     expect(figureForName('Mi-24P')).toBe('mi-24p-hind');
-  }, 60_000);
+  });
 });

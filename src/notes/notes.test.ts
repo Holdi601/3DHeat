@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { workMs } from '../../tools/work-ms.mjs';
 import type { Dataset } from '../state/types';
 import { CANON } from '../data/canonical';
 import { exprChartSync } from '../charts/exprRun';
@@ -349,13 +350,13 @@ describe('pins', () => {
   it('build a thousand pins once, and the same frame again for nothing', () => {
     const notes = Array.from({ length: 1000 }, (_, i) => note(`n${i}`, i % 2 ? rowAnchor(ds, i % ds.count) : { kind: 'unit', key: `#${i % 4}`, name: 'x', t: i % 120 }));
     const layer = new NotePinLayer();
-    const t0 = performance.now();
+    const t0 = workMs();
     layer.resolve(notes, 1, ds);
-    const resolveMs = performance.now() - t0;
+    const resolveMs = workMs() - t0;
     const a = layer.build(notes, 1, ds, 50.4);
-    const t1 = performance.now();
+    const t1 = workMs();
     for (let f = 0; f < 600; f++) layer.build(notes, 1, ds, 50.4 + (f % 2) * 1e-3);
-    const frameMs = (performance.now() - t1) / 600;
+    const frameMs = (workMs() - t1) / 600;
     expect(layer.pins).toHaveLength(1000);
     expect(a && a.count).toBeGreaterThan(0);
     expect(layer.build(notes, 1, ds, 50.4)).toBe(a);

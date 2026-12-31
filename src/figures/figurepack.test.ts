@@ -231,5 +231,5 @@ describe('the local figure pack', () => {
     expect(grep.status === 0 || grep.status === 1, `git grep: status ${grep.status}, ${grep.error ?? ''} ${grep.stderr}`).toBe(true);
     expect(grep.stdout.split('\n').filter(Boolean)).toEqual([]);
     // Two git processes: room for them while the whole suite runs.
-  }, 30_000);
+  });
 });

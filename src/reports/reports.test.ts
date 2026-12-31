@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { workMs } from '../../tools/work-ms.mjs';
 import { inflateRawSync } from 'node:zlib';
 import { FakeRelay } from './fakeRelay';
 import { plainState, redactor } from './redact';
@@ -31,7 +32,7 @@ async function fresh() {
 }
 
 // The first import brings half the viewer with it.
-beforeAll(async () => void (await fresh(), await import('./kit')), 60_000);
+beforeAll(async () => void (await fresh(), await import('./kit')));
 
 beforeEach(() => {
   store.clear();
@@ -39,7 +40,6 @@ beforeEach(() => {
   relay = new FakeRelay();
   vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
 });
-vi.setConfig({ testTimeout: 30_000 });
 
 afterEach(() => {
   vi.useRealTimers();
@@ -195,9 +195,9 @@ describe('what goes into the ZIP', () => {
     expect(clean('nothing here')).toBe('nothing here');
     const many = redactor(Array.from({ length: 30_000 }, (_, i) => `player-${i}-x`));
     const long = 'a line of a log with nothing in it player-29999-x\n'.repeat(40_000);
-    const t0 = performance.now();
+    const t0 = workMs();
     expect(many(long)).not.toContain('player-29999-x');
-    expect(performance.now() - t0).toBeLessThan(5000);
+    expect(workMs() - t0).toBeLessThan(5000);
   });
 
   it('settings and state keep switches, numbers and plain words only', () => {

@@ -209,7 +209,7 @@ describe('place scan: win rate', () => {
     const hit = run.findings.find((f) => f.event === 'win' && f.team === 'a' && f.dir === 1 && f.z < 20 * CELL && f.x < 44 * CELL);
     expect(hit, JSON.stringify(run.findings.map((f) => [f.measure, f.dir, Math.round(f.x / CELL), Math.round(f.z / CELL), f.q]))).toBeTruthy();
     expect(hit!.q).toBeLessThan(0.05);
-  }, 120_000);
+  });
 
   it('holds the false discovery rate where lanes do not matter (many seeds)', async () => {
     let withAny = 0;
@@ -224,7 +224,7 @@ describe('place scan: win rate', () => {
     // Under the complete null the FDR is the chance of any finding: 5% nominal, binomial slack over 20 runs.
     expect(withAny).toBeLessThanOrEqual(3);
     expect(total).toBeLessThanOrEqual(5);
-  }, 300_000);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -280,7 +280,7 @@ describe('rounds niches', () => {
     expect(hit!.matchIds!.length).toBeGreaterThan(0);
     expect(hit!.rounds!.length).toBeGreaterThan(0);
     expect(hit!.wracc).toBeGreaterThan(0);
-  }, 120_000);
+  });
 
   it('hold the false discovery rate on shuffled-free null data (many seeds)', () => {
     let withAny = 0;
@@ -295,5 +295,5 @@ describe('rounds niches', () => {
     // Under the complete null the FDR is the chance of any finding: 5% nominal, binomial slack over 30 runs.
     expect(withAny).toBeLessThanOrEqual(3);
     expect(total).toBeLessThanOrEqual(5);
-  }, 300_000);
+  });
 });

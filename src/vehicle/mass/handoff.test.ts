@@ -27,10 +27,9 @@ class FakeWorker {
 }
 
 describe('hit load hand-off', () => {
-  // The first import reads the whole client: on a busy PC that alone passed a test's 5 s.
   beforeAll(async () => {
     await import('./client');
-  }, 60_000);
+  });
   beforeEach(() => {
     posted.length = 0;
     tasks.length = 0;

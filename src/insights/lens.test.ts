@@ -206,7 +206,7 @@ describe('lens statistics', () => {
 });
 
 // The first test to read a battle set pays for its simulation and analysis: legitimately heavy, given room.
-describe('lens metrics on simulated battles', { timeout: 30_000 }, () => {
+describe('lens metrics on simulated battles', () => {
   it('measures attrition, force ratios, trades, initiative and key terrain on the ground', () => {
     const rep = battleReport(60, 'ground');
     const L = rep.lens!;

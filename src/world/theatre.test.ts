@@ -124,8 +124,7 @@ describe('a theatre backdrop', () => {
     expect(s.runways).toBe(1);
     expect(r.credits).toEqual(['openfreemap', 'terrarium', 'ourairports']);
     expect(urls).toContain(OURAIRPORTS_RUNWAYS);
-    // Two terrain levels over 120 km: real meshing work, seconds while the whole suite runs.
-  }, 30_000);
+  });
 
   it('builds the whole theatre coarsely when no area is picked', async () => {
     const r = await buildBackdrop({ geo: theatreGeo(caucasus), axes: ACMI_AXES, context }, fakeIo());
@@ -133,7 +132,7 @@ describe('a theatre backdrop', () => {
     expect(r.stats.vectorZoom).toBeNull();
     expect(r.mesh.indices.length).toBeGreaterThan(0);
     expect(r.mesh.structureIndices.length).toBe(0);
-  }, 30_000);
+  });
 
   it('takes only cached map tiles once a build has downloaded its share', async () => {
     const io = fakeIo();
@@ -154,7 +153,7 @@ describe('a theatre backdrop', () => {
     expect(r.stats.vectorTiles - r.stats.deferred).toBeLessThanOrEqual(1000 + 4);
     expect(r.stats.deferred).toBeGreaterThan(0);
     expect(r.notes.some((n) => n.key === 'heat.world.note.deferred')).toBe(true);
-  }, 60_000);
+  });
 });
 
 describe('moving a backdrop to another plane', () => {

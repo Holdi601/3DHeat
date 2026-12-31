@@ -203,7 +203,7 @@ describe('insights', () => {
     expect(r.dataset.hasLevel).toBe(true);
     expect(r.detectors.find((d) => d.id === 'cover')!.tests).toBe(2);
     // Every event's cover read against 31,000 level vertices: real work, given room while the whole suite runs.
-  }, 30_000);
+  });
 
   it('says in how many matches a place holds, and leaves out what one match made', () => {
     const r = insightsSync(synth(true, 30, 7, true), FULL_SCOPE);

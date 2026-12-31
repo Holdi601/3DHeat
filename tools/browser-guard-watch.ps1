@@ -4,6 +4,8 @@
 # ENDED <bytes>, or GONE when the program is no longer there. Ends by itself.
 # With HEAT3D_GUARD_PORT instead of the mark (the app's window, whose DevTools port that is): the program the script
 # started that the port's owner belongs to; NOTOURS when it is somebody else's, which is left alone.
+# A graphics process that draws with the processor instead of the graphics card takes ten cores, and Chrome puts it above
+# everything else on the PC: tests beside it ran into their time limits. It gets what the others leave.
 $ErrorActionPreference = 'SilentlyContinue'
 $parent = [int]$env:HEAT3D_GUARD_PARENT
 $mark = $env:HEAT3D_GUARD_MARK
@@ -54,6 +56,10 @@ while ($true) {
       }
       if ($tree.Count -eq 0) { [Console]::WriteLine('GONE'); exit 0 }
       $known = $tree
+      foreach ($id in @($tree.Keys)) {
+        $p = Get-Process -Id $id
+        if ($p.PriorityClass -in 'AboveNormal', 'High' -and (Get-CimInstance -Query "SELECT CommandLine FROM Win32_Process WHERE ProcessId = $id").CommandLine -like '*--use-angle=swiftshader*') { $p.PriorityClass = 'BelowNormal' }
+      }
       [Console]::WriteLine("HELD $([long]$bytes) $($tree.Count)")
       if ($bytes -gt $limit) {
         # Said first: the script learns why before its browser is gone.

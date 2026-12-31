@@ -1,6 +1,7 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { sourceFiles } from '../../../tools/source-files.mjs';
 
 /**
  * Step 9 of DESIGN.md (the new layout as the default): everything the classic layout has must be reachable in the new
@@ -33,20 +34,12 @@ const HOMES: Record<string, [string, string, string]> = {
   'ui/replay/UnitCard.tsx|(': ['The fields of a label: the Labels part of the Display page', 'ui/replay/ReplayPanel.tsx', 'replay.labels.declutter'],
 };
 
-function files(dir: string): string[] {
-  return readdirSync(dir).flatMap((n) => {
-    const p = join(dir, n);
-    if (statSync(p).isDirectory()) return files(p);
-    return n.endsWith('.tsx') && !n.includes('.test.') ? [p] : [];
-  });
-}
-
 /** Each classic-only place: the file and the first word after the guard. */
 function classicOnly(): string[] {
   const out = new Set<string>();
-  for (const f of files(SRC)) {
-    const rel = f.slice(SRC.length).replace(/\\/g, '/').replace(/^\//, '');
-    for (const line of readFileSync(f, 'utf8').split('\n')) {
+  for (const { rel, text } of sourceFiles()) {
+    if (!rel.endsWith('.tsx')) continue;
+    for (const line of text.split('\n')) {
       const m = /!docks (?:&&|\?)(?: [^&]*&&)? (<\w+ \/>|[\w!]+(?: && \()?|\(|matchView === 'heat')/.exec(line);
       if (m) out.add(`${rel}|${m[1].trim()}`);
     }

@@ -31,7 +31,7 @@ describe('figure geometry', () => {
       }
     }
     expect(bad).toEqual([]);
-  }, 300_000);
+  });
 
   it('keeps the T-72, T-90 and Leopard 2 add-ons on their hull or turret, the turret turned or not', () => {
     for (const name of FAMILIES) {

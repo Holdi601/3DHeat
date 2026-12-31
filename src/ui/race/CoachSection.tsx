@@ -38,6 +38,10 @@ function missingText(kind: CoachMissing): string {
       return t('race.ui.coach.missing.fuel');
     case 'tyres':
       return t('race.ui.coach.missing.tyres');
+    case 'compound':
+      return t('race.ui.coach.missing.compound');
+    case 'crew':
+      return t('race.ui.coach.missing.crew');
     case 'trackGrip':
       return t('race.ui.coach.missing.trackGrip');
     case 'air':
@@ -45,15 +49,21 @@ function missingText(kind: CoachMissing): string {
     case 'driver':
     case 'car':
     case 'parts':
+    case 'wet':
+    case 'damage':
+    case 'ownLaps':
       return '';
   }
 }
 
-/** What it is about the simulation, not the recording: a sentence of its own. */
-function aboutTheCar(m: Coach['missing'][number]): string {
+/** What is about the simulation, or moves the best lap one way only: a sentence of its own. */
+export function aboutTheCar(m: Coach['missing'][number]): string {
   const seconds = num(m.seconds, 2);
   if (m.kind === 'driver') return t('race.ui.coach.missing.driver', { seconds });
   if (m.kind === 'car') return t('race.ui.coach.missing.car', { seconds });
+  if (m.kind === 'wet') return t('race.ui.coach.missing.wet', { seconds });
+  if (m.kind === 'damage') return t('race.ui.coach.missing.damage');
+  if (m.kind === 'ownLaps') return t('race.ui.coach.missing.ownLaps', { seconds });
   const parts = (m.parts ?? []).map((p) => (p === 'hybrid' ? t('race.ui.coach.missing.parts.hybrid') : p === 'drs' ? t('race.ui.coach.missing.parts.drs') : t('race.ui.coach.missing.parts.movingWings')));
   return t('race.ui.coach.missing.parts', { parts: parts.join(', '), seconds });
 }

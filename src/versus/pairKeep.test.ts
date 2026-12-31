@@ -41,4 +41,4 @@ it('two groups by a column that still waits in the files are worked out once it 
   await vi.waitFor(() => expect(pairOf(ds, split.column)?.codes).toEqual(Uint8Array.from([1, 2, 1])), 20_000);
   expect(usePair.getState()).toEqual({ progress: null, error: null });
   setColumnAsk(null);
-}, 45_000);
+});

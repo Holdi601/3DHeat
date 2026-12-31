@@ -182,5 +182,5 @@ describe('a dropped folder of thousands of matches', () => {
     const got = await filesFromDataTransfer(dt);
     expect(got.length).toBe(FILES);
     expect(got[FILES - 1].relativePath).toBe(`matches/m${FILES - 1}.parquet`);
-  }, 60_000);
+  });
 });

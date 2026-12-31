@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatLapTime } from '../../race/lap';
-import { cancelLapTool, lookForLapTools, runLapTool, toolFor, useLapTools, type LapToolJob } from '../../race/lapTool';
+import { cancelLapTool, fromLaps, lookForLapTools, runLapTool, toolFor, useLapTools, type LapToolJob } from '../../race/lapTool';
 import { useRaceStore } from '../../state/raceStore';
 import { num, t } from '../../i18n';
 import { loadLapFiles } from './actions';
@@ -56,7 +56,7 @@ export function FindBestLap() {
   const lap = can.find((l) => l.id === picked) ?? can.find((l) => l.id === focusId && l.seconds < 1.07 * can[0].seconds) ?? can[0];
   if (!lap) return null;
   const run = async () => {
-    const text = await runLapTool(toolFor(lap, tools)!, lap);
+    const text = await runLapTool(toolFor(lap, tools)!, lap, laps);
     if (!text) return;
     // A newer answer takes the place of an older one.
     const store = useRaceStore.getState();
@@ -76,7 +76,10 @@ export function FindBestLap() {
     );
   return (
     <div className="find-lap">
-      <div className="hint">{t('race.ui.coach.find.intro')}</div>
+      <div className="hint">
+        {t('race.ui.coach.find.intro')}
+        {fromLaps(toolFor(lap, tools)!, lap) && <> {t('race.ui.coach.find.fromLaps')}</>}
+      </div>
       <div className="row">
         <select value={lap.id} aria-label={t('race.ui.coach.find.lap')} onChange={(e) => setPicked(e.target.value)}>
           {can.map((l) => (

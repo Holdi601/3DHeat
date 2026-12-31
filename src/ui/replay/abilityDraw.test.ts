@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { workMs } from '../../../tools/work-ms.mjs';
 import type { Dataset } from '../../state/types';
 import { factsOf } from '../../match/abilityShown';
 import { circle } from '../../match/abilityArea';
@@ -71,9 +72,9 @@ describe('ability layer', () => {
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const many = Array.from({ length: 6000 }, (_, i) => ({ key: i, x: rnd() * 2100 - 90, y: rnd() * 1200 - 60, w: 20 + rnd() * 200, h: 12 + rnd() * 30, far: rnd() * 1000 }));
-    const t0 = performance.now();
+    const t0 = workMs();
     const got = readable(many, 1920, 1080, new Set());
-    const ms = performance.now() - t0;
+    const ms = workMs() - t0;
     // The plain way: each against every one written before.
     const over = (a: (typeof many)[number], b: (typeof many)[number]) => Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;
     const want: { item: (typeof many)[number]; more: number }[] = [];

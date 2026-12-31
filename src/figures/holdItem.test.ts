@@ -410,7 +410,7 @@ describe('a held item in the shaders', () => {
       });
       expect(away.filter(Boolean).length).toBeGreaterThan(10);
       expect(worst).toBeLessThan(2e-3);
-    }, 30_000);
+    });
   }
 });
 

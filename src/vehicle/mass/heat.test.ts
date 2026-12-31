@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { workMs } from '../../../tools/work-ms.mjs';
 import { CH_HITS, CH_KNOWN, CH_THROUGH, CHANNELS, edgeFor, meshOf, nearHits, platesArea, scaleOf, splat, surfaceOf, valuesOf, type HeatHits, planOf, splatPlan } from './heat';
 import { MESH_STRIDE } from '../../figures/instances';
 
@@ -174,9 +175,9 @@ describe('surface heat', () => {
       nrm.push([1, 0, 0]);
     }
     const h = hitsAt(pts, nrm);
-    const t0 = performance.now();
+    const t0 = workMs();
     splat(s, h, 0.05);
-    expect(performance.now() - t0).toBeLessThan(1500);
+    expect(workMs() - t0).toBeLessThan(1500);
   });
 
   it('gives a rate where enough hits with a result are near, and compares two sets by their shares', () => {

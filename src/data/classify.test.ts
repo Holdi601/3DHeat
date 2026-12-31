@@ -302,5 +302,5 @@ describe('buildWireframe', () => {
     const e = buildWireframe(idx);
     // Each new triangle adds two edges and reuses one from its predecessor.
     expect(e.length / 2).toBe(triangles * 2 + 1);
-  }, 60_000);
+  });
 });

@@ -1,6 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { sourceFiles } from '../../tools/source-files.mjs';
 import type { ColumnMapping } from '../state/types';
 import { onDemandEligible } from './columnSource';
 import { coreColumnsPerRow } from './memory';
@@ -32,20 +31,14 @@ describe('columns a very large load leaves in the files', () => {
   });
 
   it('names no column that the viewer reads by name', () => {
-    let src = '';
-    const walk = (dir: string) => {
-      for (const e of readdirSync(dir, { withFileTypes: true })) {
-        const p = path.join(dir, e.name);
-        if (e.isDirectory()) {
-          // src/samematch reads every column from the files themselves, before a load: nothing of a page's.
-          if (e.name !== 'i18n' && e.name !== 'samematch') walk(p);
-        } else if (/\.tsx?$/.test(e.name) && !/\.test\./.test(e.name) && e.name !== 'pageColumns.ts') src += readFileSync(p, 'utf8').toLowerCase();
-      }
-    };
-    walk(path.resolve(__dirname, '..'));
+    const src = sourceFiles()
+      // src/samematch reads every column from the files themselves, before a load: nothing of a page's.
+      .filter(({ rel }) => !/^(i18n|samematch)\//.test(rel) && rel !== 'data/pageColumns.ts')
+      .map(({ text }) => text)
+      .join('\n')
+      .toLowerCase();
     const named = UNREAD_COLUMNS.filter((c) => new RegExp(`['"\`]${c.toLowerCase()}['"\`]`).test(src));
     expect(named).toEqual([]);
     expect(UNREAD_COLUMNS.filter((c) => !onDemandEligible(c))).toEqual([]);
-    // Reads every source file: slow on a busy disk.
-  }, 30_000);
+  });
 });

@@ -22,8 +22,7 @@ describe('a folded part says its value on its header', () => {
     shell.layout = 'classic';
     expect(renderToStaticMarkup(<TacticalLookPanel />)).not.toContain('sec-value');
     shell.layout = was;
-    // The panel pulls in the figures' settings now: its first import takes seconds on a loaded machine.
-  }, 30_000);
+  });
 });
 
 describe('the small map in the new layout', () => {

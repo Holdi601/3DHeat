@@ -7,6 +7,8 @@
 //! {"format": "3dheat-lap-tool", "version": 1, "name": "My lap tool", "games": ["some-game"],
 //!  "program": "tool.exe", "args": ["--in", "{in}", "--out", "{out}"], "lapArgs": ["--lap", "{lap}"]}
 //! ```
+//! `"anyGame": true` beside `games`: it also takes laps of any other game, as a `heat3d-session` the viewer
+//! writes of the loaded laps (`src/race/lapTool.ts`).
 //! `{in}` is the recording, `{out}` where the result goes, `{threads}` how many threads it may use (at
 //! most eight, and never more than half of the computer's). `lapArgs` come on top when a lap was chosen.
 //! The program says how far it is as one JSON object per line on its standard output,
@@ -44,6 +46,8 @@ struct ToolFile {
     args: Vec<String>,
     #[serde(default)]
     lap_args: Vec<String>,
+    #[serde(default)]
+    any_game: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -114,7 +118,7 @@ impl Manager {
     }
 
     pub fn lap_tools(&self) -> Value {
-        let tools: Vec<Value> = tools(&self.config().data).iter().map(|t| json!({ "id": t.id, "name": clip(&t.file.name, 80), "games": t.file.games })).collect();
+        let tools: Vec<Value> = tools(&self.config().data).iter().map(|t| json!({ "id": t.id, "name": clip(&t.file.name, 80), "games": t.file.games, "anyGame": t.file.any_game })).collect();
         json!({ "tools": tools, "job": *self.lap.job.lock().unwrap() })
     }
 

@@ -95,5 +95,5 @@ describe('Dota 2 hero figures', () => {
       }
     }
     expect(alike).toEqual([]);
-  }, 120_000);
+  });
 });

@@ -73,7 +73,7 @@ describe('the memory of a wide load', () => {
     made = [];
     expandStats.onMade = (name) => made.push(name);
     o = (await buildOverlayAsync(d, { groups: null, colour: 'team', only: null }, { worker: false, yieldToPage: async () => {} }))!;
-  }, 60_000);
+  });
 
   it('150 columns take a third of four bytes a row each', () => {
     expect(d.attrs.length).toBeGreaterThan(150);
@@ -101,7 +101,7 @@ describe('the memory of a wide load', () => {
     expect(until(() => gpuTrackStoreSliced(o, { maxKeys: 2 ** 28 }))).not.toBeNull();
     expandStats.onMade = null;
     expect(made).toEqual([]);
-  }, 60_000);
+  });
 });
 
 /** What a job of steps comes to. */
@@ -138,7 +138,7 @@ describe('who holds a column for as long as the data is loaded', () => {
     d = b.finish('held');
     made = [];
     expandStats.onMade = (name) => made.push(name);
-  }, 60_000);
+  });
   afterAll(() => {
     expandStats.onMade = null;
   });

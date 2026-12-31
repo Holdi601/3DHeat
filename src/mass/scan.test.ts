@@ -91,13 +91,20 @@ function synth(seed: number, plant: Plant): SummaryGrid {
     fz: number[] = [],
     e: number[] = [];
   const ts: number[] = [];
-  const tsCount = new Map<string, number>();
+  const tsCount = new Map<number, number>();
   const tsAdd = (cx: number, cz: number, minute: number, kind: number, v: number) => {
-    const key = `${cx},${cz},${minute},${kind}`;
+    const key = ((cx * 16 + cz) * 20 + minute) * (K + 1) + kind;
     tsCount.set(key, (tsCount.get(key) ?? 0) + v);
   };
   const shares = [0.6, 0.25, 0, 0, 0, 0.15, 0, 0];
-  const duration = 1200;
+  // Deaths by band: the band's presence share, the planted band weighted up.
+  const bw = shares.map((s, b) => s * (plant.band && plant.band.b === b ? plant.band.mult : 1));
+  const bsum = bw.reduce((a, b) => a + b, 0);
+  const inBand = (i: number, b: number, kind: number, n: number, x: number, z: number) => {
+    if (!n) return;
+    e.push(i, kind, r() < 0.5 ? 0 : 1, TANK, b, n);
+    for (let j = 0; j < n; j++) tsAdd(x >> 3, z >> 3, Math.floor(r() * 20), kind, 1);
+  };
   for (let c = 0; c < G * G; c++) {
     if (p[c] < 0.5) continue;
     const x = c % G,
@@ -126,21 +133,12 @@ function synth(seed: number, plant: Plant): SummaryGrid {
       const t = Math.max(0, Math.min(1, ((x - co.x0) * vx + (z - co.z0) * vz) / (vx * vx + vz * vz)));
       if (Math.hypot(x - co.x0 - t * vx, z - co.z0 - t * vz) <= co.w / 2) mK *= co.mult;
     }
-    // Deaths by band: the band's presence share, the planted band weighted up.
-    const bw = shares.map((s, b) => s * (plant.band && plant.band.b === b ? plant.band.mult : 1));
-    const bsum = bw.reduce((a, b) => a + b, 0);
     for (let b = 0; b < BANDS; b++) {
       if (!bw[b]) continue;
       const nd = poisson(r, ((pres * rate * mD * bw[b]) / bsum) * (bsum / 1));
       const nk = poisson(r, pres * rate * mK * shares[b]);
-      for (const [kind, n] of [
-        [DEATH, nd],
-        [KILL, nk],
-      ] as const) {
-        if (!n) continue;
-        e.push(i, kind, r() < 0.5 ? 0 : 1, TANK, b, n);
-        for (let j = 0; j < n; j++) tsAdd(x >> 3, z >> 3, Math.floor(r() * 20), kind, 1);
-      }
+      inBand(i, b, DEATH, nd, x, z);
+      inBand(i, b, KILL, nk, x, z);
     }
     const tp = plant.time;
     if (tp && (x - tp.x) ** 2 + (z - tp.z) ** 2 < tp.r * tp.r) {
@@ -153,10 +151,9 @@ function synth(seed: number, plant: Plant): SummaryGrid {
     if (pres > 0) tsAdd(x >> 3, z >> 3, Math.floor(r() * 20), K, pres);
   }
   for (const [key, v] of tsCount) {
-    const [cx, cz, m, k] = key.split(',').map(Number);
-    ts.push(cx, cz, m, k, v);
+    const [k, m, at] = [key % (K + 1), Math.floor(key / (K + 1)) % 20, Math.floor(key / (K + 1) / 20)];
+    ts.push(at >> 4, at & 15, m, k, v);
   }
-  void duration;
   return {
     cell: 8,
     ix,
@@ -226,7 +223,7 @@ describe('place scan', () => {
     const time = f.find((p) => p.shape === 'time' && p.event === 'death' && p.phase![0] <= 0.6 && p.phase![1] >= 0.8 && near(p.x, p.z, 96, 100, 12));
     expect(time).toBeTruthy();
     expect(run.tests).toBeGreaterThan(10000);
-  }, 120_000);
+  });
 
   it('holds the false discovery rate on matches with nothing planted', async () => {
     let withAny = 0,
@@ -239,5 +236,5 @@ describe('place scan', () => {
     // Under the complete null every finding is false: the FDR is the chance of any, held to 5% (a margin for 8 runs).
     expect(withAny).toBeLessThanOrEqual(1);
     expect(total).toBeLessThanOrEqual(3);
-  }, 120_000);
+  });
 });

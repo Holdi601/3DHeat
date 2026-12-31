@@ -1296,11 +1296,27 @@ function finishFieldsOfFire(job: LensJob, ins: InsightJob, range: number): Field
   }
   const mf = g.f * MID;
   const R = Math.max(6, Math.min(96, Math.round(range / mf)));
-  const visited = (c: number) => ins.mPres[c] > 0;
+  const pres = ins.mPres;
+  const visited = (c: number) => pres[c] > 0;
   const stamp = new Uint32Array(M);
   let stampN = 0;
   // Enough rays that the ring at full range is sampled cell by cell.
   const RAYS = Math.min(720, Math.max(72, Math.ceil(2 * Math.PI * R)));
+  // The cells each ray comes through, half a cell a step, from the cell it starts in: worked out once, not for every
+  // cell looked from. The little added is what a sum with the cell's own number loses: a ray along an edge stays on its side.
+  const STEPS = 2 * R;
+  const rayX = new Int8Array(RAYS * STEPS);
+  const rayZ = new Int8Array(RAYS * STEPS);
+  for (let r = 0; r < RAYS; r++) {
+    const a = (r / RAYS) * Math.PI * 2;
+    for (let i = 0; i < STEPS; i++) {
+      rayX[r * STEPS + i] = Math.floor(0.5 + (Math.cos(a) * (i + 1)) / 2 + 1e-14);
+      rayZ[r * STEPS + i] = Math.floor(0.5 + (Math.sin(a) * (i + 1)) / 2 + 1e-14);
+    }
+  }
+  const far = Float64Array.from({ length: STEPS }, (_, i) => ((i + 1) / 2) * mf);
+  // What stands in a cell to be seen, where anybody came; nothing elsewhere.
+  const target = Float64Array.from({ length: M }, (_, q) => (visited(q) ? (ground[q] === ground[q] ? ground[q] : obst[q]) + eye * 0.5 : NaN));
   const view = (c0: number): number => {
     const cx = c0 % W;
     const cz = Math.floor(c0 / W);
@@ -1309,25 +1325,18 @@ function finishFieldsOfFire(job: LensJob, ins: InsightJob, range: number): Field
     stampN++;
     let seen = 0;
     for (let r = 0; r < RAYS; r++) {
-      const a = (r / RAYS) * Math.PI * 2;
-      const dx = Math.cos(a);
-      const dz = Math.sin(a);
       let maxSlope = -Infinity;
-      for (let s = 0.5; s <= R; s += 0.5) {
-        const x = Math.floor(cx + 0.5 + dx * s);
-        const z = Math.floor(cz + 0.5 + dz * s);
+      for (let i = 0, k = r * STEPS; i < STEPS; i++, k++) {
+        const x = cx + rayX[k];
+        const z = cz + rayZ[k];
         if (x < 0 || z < 0 || x >= W || z >= H) break;
         const q = z * W + x;
-        if (q === c0) continue;
         const o = obst[q];
-        if (!(o === o)) continue;
-        const dist = s * mf;
-        if (visited(q) && stamp[q] !== stampN) {
-          const tY = (ground[q] === ground[q] ? ground[q] : o) + eye * 0.5;
-          if ((tY - eyeY) / dist >= maxSlope) {
-            stamp[q] = stampN;
-            seen++;
-          }
+        if (!(o === o) || q === c0) continue;
+        const dist = far[i];
+        if ((target[q] - eyeY) / dist >= maxSlope && stamp[q] !== stampN) {
+          stamp[q] = stampN;
+          seen++;
         }
         const sl = (o - eyeY) / dist;
         if (sl > maxSlope) maxSlope = sl;

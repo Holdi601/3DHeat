@@ -105,8 +105,7 @@ describe('close-quarters statistics', () => {
     expect(shows.get('lens.cqbPeek')!.patterns['peeker-advantage']).toBe(1);
     expect(shows.get('lens.cqbFunnel')!.why).toMatch(/p3/);
     expect(shows.get('lens.cqbWinProb')!.why).toMatch(/Brier/);
-    // 500 simulated rounds and the model fitted on them: seconds of real work while the whole suite runs.
-  }, 30_000);
+  });
 
   it('keeps the false discovery rate over 100 null datasets', () => {
     // Every effect off: the tests of planted effects are true nulls. The others (the value of an
@@ -137,7 +136,7 @@ describe('close-quarters statistics', () => {
     // Nominal 5%, with a band for 100 datasets.
     expect(fdp / SEEDS).toBeLessThanOrEqual(0.05 + 0.03);
     expect(any / SEEDS).toBeLessThanOrEqual(0.15);
-  }, 180_000);
+  });
 
   it('has knowledge entries for every CQB pattern, with resolving references', () => {
     const cqb = PATTERNS.filter((p) => ['fatal-funnel', 'crossfire', 'peeker-advantage', 'entry', 'utility-support', 'man-advantage', 'clutch', 'action-value', 'lurk', 'rotation'].includes(p.id));

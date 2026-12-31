@@ -244,25 +244,38 @@ function clustersBySquares<T>(items: T[], at: (t: T) => [number, number], near: 
 }
 
 /** Greedy clusters of points within `near` of a centre, biggest first, each at least `min` points. */
-function clusters<T>(items: T[], at: (t: T) => [number, number], near: number, min: number): T[][] {
+export function clusters<T>(items: T[], at: (t: T) => [number, number], near: number, min: number): T[][] {
   if (items.length > MANY_POINTS) return clustersBySquares(items, at, near, min);
-  const left = new Set(items.map((_, i) => i));
+  const n = items.length;
+  const x = new Float64Array(n);
+  const z = new Float64Array(n);
+  items.forEach((it, i) => ([x[i], z[i]] = at(it)));
+  const close = (i: number, j: number) => {
+    const dx = x[i] - x[j];
+    const dz = z[i] - z[j];
+    return Math.sqrt(dx * dx + dz * dz) <= near;
+  };
+  // How many each one has around it, itself with them: counted once, and taken off as points go into a cluster.
+  const around = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (close(i, i)) around[i]++;
+    for (let j = i + 1; j < n; j++)
+      if (close(i, j)) {
+        around[i]++;
+        around[j]++;
+      }
+  }
+  const gone = new Uint8Array(n);
   const out: T[][] = [];
   for (;;) {
     let best = -1;
-    let bestMembers: number[] = [];
-    for (const i of left) {
-      const [x, z] = at(items[i]);
-      const members: number[] = [];
-      for (const j of left) {
-        const [x2, z2] = at(items[j]);
-        if (Math.hypot(x - x2, z - z2) <= near) members.push(j);
-      }
-      if (members.length > bestMembers.length) [best, bestMembers] = [i, members];
-    }
-    if (best < 0 || bestMembers.length < min) return out;
-    out.push(bestMembers.map((j) => items[j]));
-    for (const j of bestMembers) left.delete(j);
+    for (let i = 0; i < n; i++) if (!gone[i] && around[i] > (best < 0 ? 0 : around[best])) best = i;
+    if (best < 0 || around[best] < min) return out;
+    const members: number[] = [];
+    for (let j = 0; j < n; j++) if (!gone[j] && close(best, j)) members.push(j);
+    out.push(members.map((j) => items[j]));
+    for (const j of members) gone[j] = 1;
+    for (const j of members) for (let i = 0; i < n; i++) if (!gone[i] && close(i, j)) around[i]--;
   }
 }
 

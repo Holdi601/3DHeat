@@ -58,10 +58,11 @@ async fn a_lap_goes_in_and_its_answer_comes_out() {
     assert_eq!(m.lap_tools(), json!({ "tools": [], "job": null }), "none here: nothing to offer");
 
     put(&dir, "good", |_| {});
+    put(&dir, "laps-only", |v| v["anyGame"] = json!(true));
     // Not one of ours, or a program outside its folder: not offered.
     put(&dir, "other", |v| v["format"] = json!("something-else"));
     put(&dir, "outside", |v| v["program"] = json!("../good/tool"));
-    assert_eq!(m.lap_tools()["tools"], json!([{ "id": "good", "name": "A tool", "games": ["some-game"] }]));
+    assert_eq!(m.lap_tools()["tools"], json!([{ "id": "good", "name": "A tool", "games": ["some-game"], "anyGame": false }, { "id": "laps-only", "name": "A tool", "games": ["some-game"], "anyGame": true }]));
 
     assert!(m.lap_start("outside", None, Body::from("{}")).await.is_err());
     m.lap_start("good", Some(7), Body::from("a recording")).await.unwrap();
