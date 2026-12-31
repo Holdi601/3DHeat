@@ -690,7 +690,7 @@ export class TacticalLayer {
       if (s === 'selected') return selected.has(tr.person) || (!!u && u.key === r.selected);
       return !!u && unitCategory(d, u) === s;
     };
-    const motion = motionAids ? MotionModel.of(d) : null;
+    const motion = motionAids ? MotionModel.of(d, session) : null;
     const rec = recordedColumns(d);
     const s = this.sample;
     const white = [0.92, 0.94, 0.97];

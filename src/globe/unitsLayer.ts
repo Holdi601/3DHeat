@@ -193,7 +193,7 @@ export class UnitsLayer {
     this.tips.count = 0;
     if (s.trail < 0) return false;
     if (!this.trails) {
-      const model = MotionModel.of(d);
+      const model = MotionModel.of(d, s.session);
       if (!model) return true;
       const u = this.units!;
       this.job ??= Trails.make(model, u.place, s.session, (p) => u.trail(model, p));
@@ -329,7 +329,7 @@ export class UnitsLayer {
     const row = u.rows[i];
     const name = (person >= 0 && u.d.personLabels[person]) || '';
     const type = row >= 0 ? u.figures.typeText(u.d, row).split('+').filter(Boolean).join(' · ') : '';
-    const m = MotionModel.of(u.d);
+    const m = MotionModel.of(u.d, this.session);
     const v = this.sample;
     const known = !!m && person >= 0 && m.at(person, this.clock, this.session, v);
     return { person, name: name || type, type: type === name ? '' : type, height: u.heights[i], speed: known ? Math.hypot(v.vx, v.vy, v.vz) / u.units : NaN };
@@ -355,7 +355,7 @@ export class UnitsLayer {
     const s = useGlobeUnits.getState();
     const u = this.units;
     if (!unitsShown(s) || !u || !s.follow || s.picked === null || this.session !== s.session) return null;
-    const m = MotionModel.of(u.d);
+    const m = MotionModel.of(u.d, s.session);
     if (!m) return null;
     // Where it will be when this frame is drawn, not where the last one had it: else the view trails a frame behind it.
     const t = s.playing ? Math.min(s.recording!.to, this.clock + Math.min(0.1, Math.max(0, (now - this.lastStep) / 1000)) * s.speed) : this.clock;

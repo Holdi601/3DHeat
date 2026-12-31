@@ -144,7 +144,12 @@ describe.runIf(RUN)('what a wide load holds', () => {
       add(`${name}: units`, until(() => unitsSoon(x)));
       add(`${name}: ends`, until(() => endsSoon(x)));
     }
-    add('overlay: motion model', until(() => MotionModel.of(o)));
+    // The Match tab plays one battle of the load: its model alone, then of them all.
+    for (const [name, session] of [['one match', BATTLES - 1], ['all', -1]] as const) {
+      const from = performance.now();
+      const m = until(() => MotionModel.of(d, session));
+      add(`load: motion model, ${name} (${(performance.now() - from).toFixed(0)} ms)`, m);
+    }
     add('overlay: matches', whole(matchesSteps(o)));
     add('overlay: together', whole(togetherSteps(o)));
     add('overlay: rounds', whole(roundPlanSteps(o)));

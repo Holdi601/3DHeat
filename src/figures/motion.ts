@@ -39,6 +39,7 @@ import type { Frame3, Vec3 } from '../race/geometry';
 import { poseFrame } from './kit';
 import { markSlicePending, sliced, type SliceJob } from '../data/slices';
 import { heightsSettling } from '../state/lineage';
+import { sessionIndexSteps } from '../data/sessionIndex';
 import { bodiesSoon, bodyAt, type Bodies } from '../data/bodies';
 import { GAP_MIN_S, gapFade, markGaps } from '../data/gaps';
 import { retime } from '../data/retime';
@@ -47,8 +48,6 @@ import { HELD_S, heldRows, positionRows, type RowValue } from '../data/positionR
 
 export { heldRows, positionRows };
 
-/** Above this many rows nothing is precomputed: the cursor's straight lines are used. */
-const ROW_LIMIT = 8_000_000;
 /** Event labels that end a thing: after one it is gone, not out of sight. */
 const END_EVENT = /^(death|dead|died|destroyed|sunk|sinking|crash(ed)?|killed|removed?|despawn(ed)?|deleted?|left|leave|left_?area|disconnect(ed)?|gone|end_of_life|eol|wreck(ed)?|unit_end)$/i;
 export interface MotionSample {
@@ -74,8 +73,41 @@ const ROWS_A_STEP = 1 << 15;
 /** A trail's straight pieces leave the curve by no more than this (`bends`). */
 const TRAIL_TOLERANCE_M = 0.03;
 
-const cache = new WeakMap<Dataset, MotionModel | null>();
-const jobs = new WeakMap<Dataset, SliceJob<MotionModel | null>>();
+/**
+ * What a model is of: a dataset, whole (`session` -1) or one match of it. Of many matches loaded together the Match tab
+ * plays one: a model of them all held 42 bytes of every row and took a minute of frames to work out at 13 million, and
+ * past 8 million rows there was none, units going straight from sample to sample.
+ */
+interface Scope {
+  d: Dataset;
+  session: number;
+}
+const cache = new WeakMap<Scope, MotionModel | null>();
+const jobs = new WeakMap<Scope, SliceJob<MotionModel | null>>();
+/** The scopes asked for of a dataset, the last asked last: the whole one is kept, of the matches the last few. */
+const scopes = new WeakMap<Dataset, { of: Map<number, Scope>; last: Scope | null }>();
+const MATCHES_KEPT = 3;
+
+function scopeOf(d: Dataset, session: number): Scope {
+  let held = scopes.get(d);
+  if (!held) scopes.set(d, (held = { of: new Map(), last: null }));
+  const { of, last } = held;
+  const whole = of.get(-1);
+  const s = session >= 0 && d.sessionId && d.sessionLabels.length > 1 && !(whole && cache.has(whole)) ? session : -1;
+  if (last?.session === s) return last;
+  const hit = of.get(s) ?? { d, session: s };
+  of.delete(s);
+  of.set(s, hit);
+  let over = of.size - (of.has(-1) ? 1 : 0) - MATCHES_KEPT;
+  for (const k of over > 0 ? [...of.keys()] : []) if (k >= 0 && over-- > 0) of.delete(k);
+  return (held.last = hit);
+}
+
+/** An attitude's parts are kept in 16 bits each: a turn of 0.004 degrees. */
+const QUAT = 32767;
+
+/** The velocities of a curve's two ends, for the one being evaluated. */
+const VEL = new Float64Array(6);
 
 export class MotionModel {
   /** Kept sample rows, grouped by person, in time order within each. */
@@ -90,10 +122,8 @@ export class MotionModel {
   gap!: Uint8Array;
   /** How many gaps there are. */
   gapCount!: number;
-  /** Velocity at each knot, data units a second. */
-  vel!: Float32Array;
-  /** Attitude at each knot, x y z w; null without a heading in the data. */
-  quat!: Float32Array | null;
+  /** Attitude at each knot, x y z w times `QUAT`; null without a heading in the data. */
+  quat!: Int16Array | null;
   /** -1 when the data's roll counts left wing down. */
   rollSign!: number;
   /** How many samples were left out as dead reckoning. */
@@ -117,30 +147,35 @@ export class MotionModel {
   /** Whether the rows say which are positions (an event column): a person with none is no moving thing. */
   hasEvents!: boolean;
 
-  /** Whether the model is worked out (or known to be none) for `d`. */
-  static ready(d: Dataset): boolean {
-    return cache.has(d);
+  /** Whether the model is worked out (or known to be none) for `d`, or for its match `session`. */
+  static ready(d: Dataset, session = -1): boolean {
+    return cache.has(scopeOf(d, session));
   }
 
-  static of(d: Dataset): MotionModel | null {
-    if (cache.has(d)) return cache.get(d)!;
-    if (!(d.time && d.personId && d.count > 1 && d.count <= ROW_LIMIT)) {
-      cache.set(d, null);
+  /** The model of the match `session` of `d` (nothing else has a knot in it), or of all of `d` with -1. */
+  static of(d: Dataset, session = -1): MotionModel | null {
+    const scope = scopeOf(d, session);
+    const hit = cache.get(scope);
+    if (hit !== undefined) return hit;
+    if (!(d.time && d.personId && d.count > 1)) {
+      cache.set(scope, null);
       return null;
     }
     // Heights the ground fit may still hand over as a new dataset (`heightsSettling`): the model reads them, so it
     // waits for them rather than being made twice. Linear motion meanwhile, as while it is made.
-    if (!jobs.has(d) && heightsSettling(d)) {
+    if (!jobs.has(scope) && heightsSettling(d)) {
       markSlicePending();
       return null;
     }
     // A slice a frame in the viewer (`data/slices.ts`): null - linear motion - until it is ready.
-    return sliced(cache, jobs, d, () => MotionModel.steps(d)) ?? null;
+    return sliced(cache, jobs, scope, () => MotionModel.steps(scope)) ?? null;
   }
 
-  private static *steps(d: Dataset): Generator<void, MotionModel | null, void> {
-    const m = new MotionModel(d, true);
-    yield* m.fill();
+  private static *steps(scope: Scope): SliceJob<MotionModel | null> {
+    const m = new MotionModel(scope.d, true);
+    const by = scope.session < 0 ? null : yield* sessionIndexSteps(scope.d);
+    const of = by && scope.session + 1 < by.start.length ? by.rows.subarray(by.start[scope.session], by.start[scope.session + 1]) : null;
+    yield* m.fill(of);
     return m;
   }
 
@@ -153,10 +188,12 @@ export class MotionModel {
     while (!g.next().done);
   }
 
-  /** Works the model out, yielding now and then so it can go a slice a frame. */
-  private *fill(): Generator<void, void, void> {
+  /** Works the model out of the rows `of` (all without), yielding now and then so it can go a slice a frame. */
+  private *fill(of: Int32Array | null = null): Generator<void, void, void> {
     const d = this.d;
-    const { time, personId, px, py, pz, count } = d;
+    const { time, personId, px, py, pz } = d;
+    const count = of ? of.length : d.count;
+    const rowAt = of ? (i: number) => of[i] : (i: number) => i;
     const t = time!;
     const pid = personId!;
     this.units = unitsPerMetreOf(d);
@@ -169,15 +206,17 @@ export class MotionModel {
 
     // Rows per person, in time order (the rows are in time order already).
     const counts = new Int32Array(persons + 1);
-    for (let r = 0; r < count; r++) {
-      if ((r & 0xffff) === 0) yield;
+    for (let i = 0; i < count; i++) {
+      if ((i & 0xffff) === 0) yield;
+      const r = rowAt(i);
       if (take(r)) counts[pid[r] + 1]++;
     }
     for (let p = 0; p < persons; p++) counts[p + 1] += counts[p];
     const raw = new Int32Array(counts[persons]);
     const fill = counts.slice(0, persons);
-    for (let r = 0; r < count; r++) {
-      if ((r & 0xffff) === 0) yield;
+    for (let i = 0; i < count; i++) {
+      if ((i & 0xffff) === 0) yield;
+      const r = rowAt(i);
       if (take(r)) raw[fill[pid[r]]++] = r;
     }
 
@@ -475,45 +514,6 @@ export class MotionModel {
     this.gap = gap;
     this.gapCount = gaps;
 
-    // Velocity at each knot: the three-point estimate where both neighbours join, else the one step there is.
-    const vel = new Float32Array(n * 3);
-    for (let k = 0; k < n; k++) {
-      if ((k & 0x7fff) === 0) yield;
-      const r = knots[k];
-      const before = k > 0 && !end[k - 1] && pid[knots[k - 1]] === pid[r];
-      const after = !end[k];
-      let vx = 0;
-      let vy = 0;
-      let vz = 0;
-      if (before && after) {
-        const r0 = knots[k - 1];
-        const r2 = knots[k + 1];
-        const h0 = times[k] - times[k - 1];
-        const h1 = times[k + 1] - times[k];
-        const w0 = h1 / (h0 + h1);
-        const w1 = h0 / (h0 + h1);
-        vx = ((px[r] - px[r0]) / h0) * w0 + ((px[r2] - px[r]) / h1) * w1;
-        vy = ((py[r] - py[r0]) / h0) * w0 + ((py[r2] - py[r]) / h1) * w1;
-        vz = ((pz[r] - pz[r0]) / h0) * w0 + ((pz[r2] - pz[r]) / h1) * w1;
-      } else if (after) {
-        const r2 = knots[k + 1];
-        const h = times[k + 1] - times[k];
-        vx = (px[r2] - px[r]) / h;
-        vy = (py[r2] - py[r]) / h;
-        vz = (pz[r2] - pz[r]) / h;
-      } else if (before) {
-        const r0 = knots[k - 1];
-        const h = times[k] - times[k - 1];
-        vx = (px[r] - px[r0]) / h;
-        vy = (py[r] - py[r0]) / h;
-        vz = (pz[r] - pz[r0]) / h;
-      }
-      vel[k * 3] = vx;
-      vel[k * 3 + 1] = vy;
-      vel[k * 3 + 2] = vz;
-    }
-    this.vel = vel;
-
     // When the same unit goes on as another track (a converter cuts a unit's life into tracks), the
     // track before ends there: it is not held at its last place beside its successor.
     const next = new Float64Array(persons).fill(Infinity);
@@ -551,8 +551,9 @@ export class MotionModel {
     if (own && ids) {
       const evCol = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim()));
       const ending = evCol ? evCol.categories!.map((c) => END_EVENT.test(c.trim())) : [];
-      for (let r = 0; r < count; r++) {
-        if ((r & 0xffff) === 0) yield;
+      for (let i = 0; i < count; i++) {
+        if ((i & 0xffff) === 0) yield;
+        const r = rowAt(i);
         const e = ids(r);
         if (own[e] || ending[e]) continue;
         const p = pid[r];
@@ -568,7 +569,7 @@ export class MotionModel {
 
     let glitches = 0;
     if (d.yaw) {
-      const quat = new Float32Array(n * 4);
+      const quat = new Int16Array(n * 4);
       const q: [number, number, number, number] = [0, 0, 0, 1];
       for (let k = 0; k < n; k++) {
         if ((k & 0x7ff) === 0) yield;
@@ -581,11 +582,11 @@ export class MotionModel {
           const o = (k - 1) * 4;
           if (quat[o] * q[0] + quat[o + 1] * q[1] + quat[o + 2] * q[2] + quat[o + 3] * q[3] < 0) for (let i = 0; i < 4; i++) q[i] = -q[i];
         }
-        quat.set(q, k * 4);
+        for (let i = 0; i < 4; i++) quat[k * 4 + i] = Math.round(q[i] * QUAT);
       }
       // One sample's attitude far off the way between its neighbours, turned to it faster than any
       // aircraft rolls (400 deg/s): a glitch (a roll of -38, -172, -118), put between them.
-      const angle = (a: number, b: number) => 2 * Math.acos(Math.min(1, Math.abs(quat[a] * quat[b] + quat[a + 1] * quat[b + 1] + quat[a + 2] * quat[b + 2] + quat[a + 3] * quat[b + 3])));
+      const angle = (a: number, b: number) => 2 * Math.acos(Math.min(1, Math.abs(quat[a] * quat[b] + quat[a + 1] * quat[b + 1] + quat[a + 2] * quat[b + 2] + quat[a + 3] * quat[b + 3]) / (QUAT * QUAT)));
       const fastest = (400 * Math.PI) / 180;
       const off = (60 * Math.PI) / 180;
       const mid = new Float32Array(4);
@@ -601,15 +602,49 @@ export class MotionModel {
         if (!(angle(a, b) / h0 > fastest || angle(b, c) / h1 > fastest)) continue;
         slerp(quat, a, c, h0 / (h0 + h1), q);
         mid.set(q);
-        const dev = 2 * Math.acos(Math.min(1, Math.abs(mid[0] * quat[b] + mid[1] * quat[b + 1] + mid[2] * quat[b + 2] + mid[3] * quat[b + 3])));
+        const dev = 2 * Math.acos(Math.min(1, Math.abs(mid[0] * quat[b] + mid[1] * quat[b + 1] + mid[2] * quat[b + 2] + mid[3] * quat[b + 3]) / QUAT));
         if (dev < off) continue;
         const sign = quat[a] * q[0] + quat[a + 1] * q[1] + quat[a + 2] * q[2] + quat[a + 3] * q[3] < 0 ? -1 : 1;
-        for (let i = 0; i < 4; i++) quat[b + i] = sign * q[i];
+        for (let i = 0; i < 4; i++) quat[b + i] = Math.round(sign * q[i] * QUAT);
         glitches++;
       }
       this.quat = quat;
     } else this.quat = null;
     this.glitches = glitches;
+  }
+
+  /**
+   * Velocity at knot `k`, data units a second: the three-point estimate where both neighbours join, else the one step
+   * there is. Worked out when asked, by the two or three knots a unit is drawn from: kept for all, 12 bytes a knot.
+   */
+  velocity(k: number, out: Float64Array, o = 0): void {
+    const { knots, times, end } = this;
+    const { px, py, pz } = this.d;
+    const r = knots[k];
+    // The last knot of a person ends its track, so the one before is of the same.
+    const before = k > 0 && !end[k - 1];
+    const after = !end[k];
+    let w0 = 0;
+    let w1 = 0;
+    let r0 = r;
+    let r2 = r;
+    if (before) {
+      r0 = knots[k - 1];
+      w0 = 1 / (times[k] - times[k - 1]);
+    }
+    if (after) {
+      r2 = knots[k + 1];
+      w1 = 1 / (times[k + 1] - times[k]);
+    }
+    if (before && after) {
+      const h0 = times[k] - times[k - 1];
+      const h1 = times[k + 1] - times[k];
+      w0 *= h1 / (h0 + h1);
+      w1 *= h0 / (h0 + h1);
+    }
+    out[o] = (px[r] - px[r0]) * w0 + (px[r2] - px[r]) * w1;
+    out[o + 1] = (py[r] - py[r0]) * w0 + (py[r2] - py[r]) * w1;
+    out[o + 2] = (pz[r] - pz[r0]) * w0 + (pz[r2] - pz[r]) * w1;
   }
 
   /** The person's last knot at or before `t`, or -1 when it has none yet. */
@@ -670,14 +705,15 @@ export class MotionModel {
   evaluate(k: number, t: number, out: MotionSample): void {
     const { px, py, pz } = this.d;
     const r0 = this.knots[k];
-    const vel = this.vel;
+    const vel = VEL;
+    this.velocity(k, vel);
     if (this.end[k] || t <= this.times[k]) {
       out.x = px[r0];
       out.y = py[r0];
       out.z = pz[r0];
-      out.vx = vel[k * 3];
-      out.vy = vel[k * 3 + 1];
-      out.vz = vel[k * 3 + 2];
+      out.vx = vel[0];
+      out.vy = vel[1];
+      out.vz = vel[2];
       this.attitude(k, k, 0, out);
       return;
     }
@@ -689,12 +725,13 @@ export class MotionModel {
     const cz = pz[r1] - pz[r0];
     const chord = Math.hypot(cx, cy, cz);
     // Tangents, in units of the step, held to 1.5 chords.
-    let m0x = vel[k * 3] * h;
-    let m0y = vel[k * 3 + 1] * h;
-    let m0z = vel[k * 3 + 2] * h;
-    let m1x = vel[k * 3 + 3] * h;
-    let m1y = vel[k * 3 + 4] * h;
-    let m1z = vel[k * 3 + 5] * h;
+    this.velocity(k + 1, vel, 3);
+    let m0x = vel[0] * h;
+    let m0y = vel[1] * h;
+    let m0z = vel[2] * h;
+    let m1x = vel[3] * h;
+    let m1y = vel[4] * h;
+    let m1z = vel[5] * h;
     const l0 = Math.hypot(m0x, m0y, m0z);
     const l1 = Math.hypot(m1x, m1y, m1z);
     const cap = 1.5 * chord;
@@ -780,7 +817,7 @@ export class MotionModel {
    */
   bends(k: number): number {
     const { px, py, pz } = this.d;
-    const vel = this.vel;
+    const vel = VEL;
     const r0 = this.knots[k];
     const r1 = this.knots[k + 1];
     const cx = px[r1] - px[r0];
@@ -792,7 +829,9 @@ export class MotionModel {
     if (chord * 2.5 <= tol) return 1;
     const h = this.times[k + 1] - this.times[k];
     let off = 0;
-    for (let o = k * 3; o <= k * 3 + 3; o += 3) {
+    this.velocity(k, vel);
+    this.velocity(k + 1, vel, 3);
+    for (let o = 0; o <= 3; o += 3) {
       const x = vel[o] * h;
       const y = vel[o + 1] * h;
       const z = vel[o + 2] * h;
@@ -824,7 +863,8 @@ export class MotionModel {
  * bank is into the turn. Too few such samples: +1.
  */
 function* rollSignOf(m: MotionModel, roll: RowValue): Generator<void, number, void> {
-  const { knots, vel, end } = m;
+  const { knots, end } = m;
+  const v = new Float64Array(9);
   const fast = 40 * m.units;
   let agree = 0;
   let n = 0;
@@ -835,15 +875,18 @@ function* rollSignOf(m: MotionModel, roll: RowValue): Generator<void, number, vo
     const r = knots[k];
     const rl = roll(r);
     if (!(Math.abs(rl) > 25 && Math.abs(rl) < 85)) continue;
-    const vx = vel[k * 3];
-    const vz = vel[k * 3 + 2];
+    m.velocity(k, v);
+    const vx = v[0];
+    const vz = v[2];
     const sp = Math.hypot(vx, vz);
     if (sp < fast) continue;
     // Turn rate from the velocities either side: + is clockwise seen from above, the right-hand turn in this world.
-    const ax = vel[(k - 1) * 3];
-    const az = vel[(k - 1) * 3 + 2];
-    const bx = vel[(k + 1) * 3];
-    const bz = vel[(k + 1) * 3 + 2];
+    m.velocity(k - 1, v, 3);
+    m.velocity(k + 1, v, 6);
+    const ax = v[3];
+    const az = v[5];
+    const bx = v[6];
+    const bz = v[8];
     const dt = m.times[k + 1] - m.times[k - 1];
     const turn = Math.atan2(ax * bz - az * bx, ax * bx + az * bz);
     // With forward (sin y, -cos y) and right (cos y, sin y), a right turn makes a.x b.z - a.z b.x positive.
@@ -904,11 +947,11 @@ export function frameOfQuat(q: ArrayLike<number>, o: Vec3): Frame3 {
   return { o, f: rotate(q, [1, 0, 0]), u: rotate(q, [0, 1, 0]), r: rotate(q, [0, 0, 1]) };
 }
 
-/** Shortest-arc slerp between quaternions at offsets `a` and `b` of `q`. */
-function slerp(q: Float32Array, a: number, b: number, s: number, out: [number, number, number, number]): void {
+/** Shortest-arc slerp between quaternions at offsets `a` and `b` of `q` (times `QUAT`). */
+function slerp(q: ArrayLike<number>, a: number, b: number, s: number, out: [number, number, number, number]): void {
   let bx = q[b], by = q[b + 1], bz = q[b + 2], bw = q[b + 3];
   const ax = q[a], ay = q[a + 1], az = q[a + 2], aw = q[a + 3];
-  let cos = ax * bx + ay * by + az * bz + aw * bw;
+  let cos = (ax * bx + ay * by + az * bz + aw * bw) / (QUAT * QUAT);
   if (cos < 0) {
     cos = -cos;
     bx = -bx;
@@ -1013,7 +1056,7 @@ export class MotionRefiner {
     }
     this.posed.fill(0, 0, count);
     this.count = count;
-    const m = MotionModel.of(d);
+    const m = MotionModel.of(d, session);
     if (!m || !d.personId) return m;
     const s = this.s;
     // A "track" with no position of its own - a converter's row of moments (explosions, flak) under one

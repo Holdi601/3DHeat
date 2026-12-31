@@ -99,8 +99,9 @@ function film(engine: Engine, d: Dataset, shot: Shot, fly: { shot: Shot | null; 
     if (r.follow !== null) useReplayStore.setState({ follow: null, followUnit: null });
     if (fly.shot !== shot) {
       // Ahead of the unit and off to its side, a little above: it comes at the camera and sweeps past.
-      const m = MotionModel.of(d);
-      const ok = m && m.at(shot.person, engine.live.playhead, useStore.getState().team.session, sample);
+      const session = useStore.getState().team.session;
+      const m = MotionModel.of(d, session);
+      const ok = m && m.at(shot.person, engine.live.playhead, session, sample);
       let vx = ok ? sample.vx : -Math.sin(tr.yaw);
       let vz = ok ? sample.vz : Math.cos(tr.yaw);
       const vy = ok ? sample.vy : 0;
@@ -237,8 +238,8 @@ export function TacticalHud() {
     if (look.director && !rs.directorHeld) {
       if (wall - timing.current.eval > 250 || !shotRef.current) {
         timing.current.eval = wall;
-        const m = MotionModel.of(dataset);
         const session = useStore.getState().team.session;
+        const m = MotionModel.of(dataset, session);
         const units = engine.liveTracks.map((x) => {
           const flies = air(x.person);
           const ok = m && flies && m.at(x.person, now, session, sample);

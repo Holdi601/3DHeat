@@ -717,6 +717,8 @@ export class PersonMotions {
 
   constructor(
     readonly d: Dataset,
+    /** The match they are of; -1: all of the dataset. */
+    readonly session: number,
     /** Whether the columns were all in memory: made again once they are. */
     public whole: boolean,
   ) {
@@ -768,7 +770,20 @@ export class PersonMotions {
   /** Every row of person `p`, also those its path leaves out: what their columns say. Null while the index is worked out. */
   everyRowOf(p: number): PathRows | null {
     const by = this.indexed();
-    return by ? { rows: by.rows, from: by.start[p], to: by.start[p + 1] } : null;
+    if (!by) return null;
+    let from = by.start[p];
+    let to = by.start[p + 1];
+    const sid = this.session >= 0 ? this.d.sessionId : null;
+    if (sid) {
+      while (from < to && sid[by.rows[from]] !== this.session) from++;
+      while (from < to && sid[by.rows[to - 1]] !== this.session) to--;
+      // Another match's rows among them (two that ran at once under one name).
+      if (by.rows.subarray(from, to).some((r) => sid[r] !== this.session)) {
+        const own = by.rows.subarray(from, to).filter((r) => sid[r] === this.session);
+        return { rows: own, from: 0, to: own.length };
+      }
+    }
+    return { rows: by.rows, from, to };
   }
 
   private readonly fallen = new Map<number, Fall[]>();
@@ -807,14 +822,14 @@ export class PersonMotions {
 
   /** The rows person `p`'s path goes by; null while they are worked out. */
   rowsOf(p: number): PathRows | null {
-    const m = (this.model ??= MotionModel.of(this.d));
+    const m = (this.model ??= MotionModel.of(this.d, this.session));
     if (m) return { rows: m.knots, times: m.times, broken: m.end, from: m.start[p], to: m.start[p + 1] };
-    if (!MotionModel.ready(this.d)) return null;
-    const by = this.indexed();
+    if (!MotionModel.ready(this.d, this.session)) return null;
+    const by = this.everyRowOf(p);
     if (!by) return null;
     const { own, ids } = positionRows(this.d);
     const rows: number[] = [];
-    for (let k = by.start[p]; k < by.start[p + 1]; k++) {
+    for (let k = by.from; k < by.to; k++) {
       const r = by.rows[k];
       if ((!own || own[ids!(r)]) && Number.isFinite(this.d.px[r]) && (!rows.length || this.d.time![r] - this.d.time![rows[rows.length - 1]] > 1e-3)) rows.push(r);
     }
@@ -825,14 +840,15 @@ export class PersonMotions {
 const motions = new WeakMap<object, PersonMotions>();
 
 /** The people of `d` (`PersonMotions`), its posture columns asked for where they wait in the files. */
-export function personMotions(d: Dataset): PersonMotions | null {
+export function personMotions(d: Dataset, session = -1): PersonMotions | null {
   if (!d.time || !d.personId) return null;
   const here = !columnsPending(POSTURE_COLUMNS);
   const key = rowsOf(d);
   let m = motions.get(key);
   // Another table of the same rows (a column came) is another only where one of what this reads is.
+  if (m && d.sessionId && m.session !== session) m = undefined;
   if (m && (m.d !== d || (here && !m.whole)) && !m.same(d)) m = undefined;
-  if (!m) motions.set(key, (m = new PersonMotions(d, here)));
+  if (!m) motions.set(key, (m = new PersonMotions(d, d.sessionId ? session : -1, here)));
   else m.whole ||= here;
   return m;
 }

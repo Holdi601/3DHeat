@@ -3457,8 +3457,8 @@ export class Engine {
 
   /** The last-known marks (`figures/lastKnown.ts`) onto this frame's triangles, from this view's camera. */
   private drawLastKnown(s: ReturnType<typeof snapshot>, d: Dataset): void {
-    if (!MotionModel.ready(d)) return;
-    const m = MotionModel.of(d);
+    if (!MotionModel.ready(d, s.team.session)) return;
+    const m = MotionModel.of(d, s.team.session);
     if (!m) return;
     const eye: [number, number, number] = [this.camPos[0], this.camPos[1], this.camPos[2]];
     const hgt = Math.max(1, this.cssSize()[1]);
@@ -3830,7 +3830,7 @@ export class Engine {
         scale = e.scale / units;
       } else {
         // Not drawn as a figure now (gone, or figures off): on its motion curve, held at its last sample.
-        const m = MotionModel.of(d);
+        const m = MotionModel.of(d, team.session);
         const p = this.unitFrameSample;
         if (!m || !m.at(person, this.playhead, -1, p)) return false;
         x = p.x;
@@ -5983,7 +5983,7 @@ export class Engine {
           explosions: s.team.explosions !== false,
           eye,
           pixelSize,
-          motion: motion ?? MotionModel.of(d),
+          motion: motion ?? MotionModel.of(d, s.team.session),
           kindOfRow: (row) => fr.kindOf(d, row),
           colorOfPerson: (p) => this.cursor!.personColor(p),
           ground: (a, dir, len) => {
@@ -6938,7 +6938,7 @@ export class Engine {
       const f = pose.f;
       return { person, row: last?.row ?? -1, x: pose.x, y: pose.y, z: pose.z, yaw: Math.atan2(f[0], -f[2]), pitch: Math.asin(Math.max(-1, Math.min(1, f[1]))), q: null };
     }
-    const m = s.team.interpolate && last ? MotionModel.of(d) : null;
+    const m = s.team.interpolate && last ? MotionModel.of(d, s.team.session) : null;
     if (!m || !last || !m.at(person, this.playhead, s.team.session, this.followSample)) return last;
     const p = this.followSample;
     return { ...last, x: p.x, y: p.y, z: p.z };

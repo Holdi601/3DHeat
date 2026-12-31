@@ -1462,7 +1462,7 @@ export class FigureReplay {
     // What every person's pose words read this frame (`personWords`), looked up once.
     this.frameDeaths = deaths;
     this.frameActions = o.time !== undefined && d.personId ? actionsSoon(d) : null;
-    this.framePeople = o.time !== undefined ? personMotions(d) : null;
+    this.framePeople = o.time !== undefined ? personMotions(d, o.session ?? -1) : null;
     // Worked out only where a figure has clips to show it with.
     this.frameClips = o.time !== undefined && d.personId && anyClips() ? clipActionsSoon(d, abilityFacts) : null;
     this.frameTint = teamTintLevel();
@@ -1560,7 +1560,7 @@ export class FigureReplay {
       }
       // Fading out where it is out of sight (a gap in its samples, or past its last position: `data/gaps.ts`); hidden
       // there, the motion model leaves its box out.
-      const gm = o.time !== undefined && row >= 0 && d.personId ? MotionModel.of(d) : null;
+      const gm = o.time !== undefined && row >= 0 && d.personId ? MotionModel.of(d, o.session ?? -1) : null;
       const fade = gm ? gm.fadeAt(d.personId![row], o.time!, o.fogOff) : 1;
       if (fade <= 0) continue;
       // How it is drawn by its size on screen (`render/symbols/lod.ts`).
@@ -1594,7 +1594,7 @@ export class FigureReplay {
         fr = frameOfQuat(o.poses.subarray(i * 4, i * 4 + 4), [px, py, pz]);
       } else {
         const roll = air && this.roll && row >= 0 ? (cell(this.roll, row) * Math.PI) / 180 : 0;
-        const sign = air && row >= 0 ? (MotionModel.of(d)?.rollSign ?? 1) : 1;
+        const sign = air && row >= 0 ? (MotionModel.of(d, o.session ?? -1)?.rollSign ?? 1) : 1;
         fr = poseFrame({
           x: px,
           y: py,

@@ -400,6 +400,71 @@ describe('shots', () => {
   });
 });
 
+describe('the model of one match of many', () => {
+  /** Three matches one after another, the same two names in each; the middle one 40 s long, the others 80. */
+  function matches(): Dataset {
+    const rows: Row[] = [];
+    const at: number[] = [];
+    [80, 40, 80].forEach((seconds, m) => {
+      for (const p of [0, 1]) for (const r of circle(p, seconds, 0.25, 60 + 40 * p + 5 * m, 500 + 100 * m)) rows.push({ ...r, t: r.t + m * 1000 });
+      at.push(m * 1000);
+    });
+    const d = dataset(rows, ['a', 'b']);
+    d.sessionId = Uint32Array.from(d.time!, (t) => Math.floor(t / 1000)) as Dataset['sessionId'];
+    d.sessionLabels = ['one', 'two', 'three'];
+    return d;
+  }
+
+  it('says the same as the model of all of them, of its own rows only', () => {
+    const d = matches();
+    const one = MotionModel.of(d, 1)!;
+    const all = MotionModel.of({ ...d })!;
+    expect(one.knots.length).toBeLessThan(all.knots.length / 4);
+    expect(Array.from(one.knots).every((r) => d.sessionId![r] === 1)).toBe(true);
+    expect(MotionModel.ready(d, 1)).toBe(true);
+    expect(MotionModel.ready(d)).toBe(false);
+    const a = emptySample();
+    const b = emptySample();
+    for (const p of [0, 1]) {
+      for (let t = 1000.1; t < 1040; t += 0.37) {
+        expect(one.at(p, t, 1, a)).toBe(true);
+        expect(all.at(p, t, 1, b)).toBe(true);
+        for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz'] as const) expect(a[k]).toBeCloseTo(b[k], 9);
+        // One rotation has two quaternions.
+        expect(Math.abs(a.q.reduce((n, v, i) => n + v * b.q[i], 0))).toBeCloseTo(1, 9);
+      }
+    }
+    // Nothing of the matches either side, and not on into the next.
+    expect(one.at(0, 500, 1, a)).toBe(false);
+    expect(one.end[one.start[1] - 1]).toBe(1);
+  });
+
+  it('keeps the last few, and takes the whole one where there is one', () => {
+    const d = matches();
+    const first = MotionModel.of(d, 0);
+    expect(MotionModel.of(d, 0)).toBe(first);
+    MotionModel.of(d, 1);
+    MotionModel.of(d, 2);
+    expect(MotionModel.of(d, 0)).toBe(first);
+    // A single match is the whole.
+    const single = { ...matches(), sessionLabels: ['one'] };
+    expect(MotionModel.of(single, 0)).toBe(MotionModel.of(single));
+    const whole = MotionModel.of(d);
+    expect(MotionModel.of(d, 1)).toBe(whole);
+  });
+
+  it('works a velocity out of the neighbours: along the circle, one-sided at the ends', () => {
+    const d = dataset(circle(0, 20, 0.25, 100, 800), ['a']);
+    const m = MotionModel.of(d)!;
+    const v = new Float64Array(3);
+    for (const k of [0, 1, 40, m.end.length - 1]) {
+      m.velocity(k, v);
+      expect(Math.hypot(v[0], v[1], v[2])).toBeGreaterThan(99);
+      expect(Math.hypot(v[0], v[1], v[2])).toBeLessThan(100.5);
+    }
+  });
+});
+
 /** The length of what was drawn along a direction. */
 function extentAlong(b: VertexBuffer, f: number[]): number {
   let lo = Infinity;

@@ -137,7 +137,7 @@ export function CockpitHud() {
     g.lineTo(cx + 14, cy);
     g.stroke();
     const tr = engine.liveTracks.find((x) => x.person === follow);
-    const m = MotionModel.of(dataset);
+    const m = MotionModel.of(dataset, s.team.session);
     if (tr && m && m.at(follow, engine.live.playhead, s.team.session, sample)) {
       const sp = Math.hypot(sample.vx, sample.vy, sample.vz);
       if (sp > 1e-3) {

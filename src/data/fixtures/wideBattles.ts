@@ -28,7 +28,8 @@ export function wideBattle(match: number, rows: number, units = 60, eventEvery =
   const isEvent = (r: number) => r % eventEvery === eventEvery - 1;
   for (let r = 0; r < rows; r++) {
     const u = r % units, k = Math.floor(r / units), t = k * 0.1;
-    px[r] = Math.cos(t * 0.01 + u) * 900;
+    // On a wide circle, swerving: not the even straight steps of a client's guesses, which the motion model drops.
+    px[r] = Math.cos(t * 0.01 + u) * 900 + Math.sin(t * 2 + u) * 4;
     py[r] = u % 3 ? 5 : 800;
     pz[r] = Math.sin(t * 0.01 + u) * 900;
     yaw[r] = (t * 0.6 + u) % 6.28;
