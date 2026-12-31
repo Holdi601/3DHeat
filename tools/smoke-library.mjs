@@ -225,7 +225,7 @@ try {
     await docked.locator('.app').first().waitFor({ timeout: 120_000 });
     await docked.evaluate(async () => (await import('/src/library/store.ts')).useLibrary.getState().setOpen(true));
     // It starts as the same picture cards as the Library window; the table is the other view.
-    await until(`the new layout's Library starts with picture cards (${lang})`, async () => (await docked.locator('.lib-card:not(.placeholder) img.lib-thumb-img').count()) >= 3, 60_000);
+    await until(`the new layout's Library starts with picture cards (${lang})`, () => docked.evaluate(() => [...document.querySelectorAll('.lib-card:not(.placeholder) img.lib-thumb-img')].filter((i) => i.complete && i.naturalWidth > 0).length >= 8), 60_000);
     await docked.screenshot({ path: join(SHOTS, `19-docks-cards-${lang}.png`) });
     await docked.locator('[data-usage="cmd:lib.groups"]').click();
     await until(`the table shows its matches (${lang})`, async () => (await docked.getByTestId('lib-line-mode').count()) > 0 && (await docked.locator('.lib-trow:not(.wait)').count()) > 0, 60_000);

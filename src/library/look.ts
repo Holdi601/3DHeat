@@ -118,6 +118,17 @@ export function scoreOf(it: Pick<Item, 'teams'> & { score?: unknown }): string |
 }
 
 /**
+ * The map in a player's words. A file named by the converters' rule (MAP_MODE_TYPE_MatchId) carries the map's own
+ * name as its first word ("Abandoned-Factory"), where the file's inside may only have the game's short word for it
+ * ("avg_abandoned_factory"). Told by the type standing third in the name; any other file keeps the map it names.
+ */
+export function mapShown(it: Pick<Titled, 'name' | 'map' | 'type'>): string | null {
+  const parts = stem(it.name).split('_');
+  if (it.map && parts.length >= 4 && it.type && parts[0] && parts[2].toLowerCase() === it.type.toLowerCase() && !/^unknown$/i.test(parts[0])) return parts[0].replace(/-/g, ' ');
+  return it.map;
+}
+
+/**
  * What a player would call the match: the two teams (with the score where the file gives it by team), else the title
  * its source gave it, else its map and mode. Never the file's name where anything better is known, never "unknown".
  * `words`: the Library's words for a game and a kind, for an item of which nothing else is known.
@@ -131,7 +142,7 @@ export function shownTitle(it: Titled, words: { game: (g: string | null) => stri
   }
   const named = it.named ?? (!!it.title && it.title !== stem(it.name) && it.title !== it.name);
   if (named && it.title && !/unknown/i.test(it.title)) return it.title;
-  const place = [it.map, it.mode].filter((x) => x && !/^unknown$/i.test(x));
+  const place = [mapShown(it), it.mode].filter((x) => x && !/^unknown$/i.test(x));
   if (place.length) return place.join(', ');
   return it.game ? `${words.game(it.game)}, ${words.kind(it.kind)}` : words.kind(it.kind);
 }
@@ -139,5 +150,5 @@ export function shownTitle(it: Titled, words: { game: (g: string | null) => stri
 /** What the second line adds: of map, mode and type, what the title does not say already. */
 export function secondWords(it: Titled, title: string): string[] {
   const low = title.toLowerCase();
-  return [it.map, it.mode, it.type].filter((x): x is string => !!x && !/^unknown$/i.test(x) && !low.includes(x.toLowerCase()));
+  return [mapShown(it), it.mode, it.type].filter((x): x is string => !!x && !/^unknown$/i.test(x) && !low.includes(x.toLowerCase()));
 }

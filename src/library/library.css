@@ -2515,3 +2515,25 @@ body:has(.lib-root-view) .toast-host {
   position: fixed;
   bottom: 40px;
 }
+
+/* The top bar's search field: the app's own rule for every search field (full width, may shrink to nothing) is the
+   stronger one, so the field is given its room here. The sort box gives way first, and the size slider goes where
+   the window is not wide. */
+.lib-top > input.lib-search {
+  width: auto;
+  flex: 1 1 200px;
+  max-width: 340px;
+  min-width: 150px;
+}
+
+.lib-top > select {
+  width: auto;
+  flex: 0 1 auto;
+  min-width: 110px;
+}
+
+@media (max-width: 1500px) {
+  .lib-top .lib-zoom {
+    display: none;
+  }
+}

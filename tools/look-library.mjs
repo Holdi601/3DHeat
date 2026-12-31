@@ -165,8 +165,9 @@ try {
       await page.addInitScript((l) => {
         try {
           localStorage.setItem('heat3d.language', l);
-          // The cards, whatever the window's layout starts with.
-          localStorage.setItem('heat3d.library', JSON.stringify({ layout: 'grid', thumb: 220, sort: 'started', desc: true, inspector: true }));
+          // The cards, whatever the window's layout starts with; oldest first, which are the made-up matches (a real
+          // match's level, and so its picture, is in the user's app and not in this scratch folder).
+          localStorage.setItem('heat3d.library', JSON.stringify({ layout: 'grid', thumb: 220, sort: 'started', desc: false, inspector: true }));
           localStorage.setItem('heat3d.crashNoticeSeen', '1');
         } catch {
           /* no storage */
@@ -211,18 +212,18 @@ try {
       await page.locator('.lib-search').fill('zzzqqq');
       await until(`${lang}: an empty answer is said in words`, async () => (await page.locator('.lib-nothing button').count()) === 1);
       const box = await page.locator('.lib-search').boundingBox();
-      check(`${lang}: the search field keeps its width`, !!box && box.width >= 110, `${box?.width}`);
+      check(`${lang}: the search field keeps its width`, !!box && box.width >= 140, `${box?.width}`);
       await page.screenshot({ path: join(SHOTS, `library-nothing-${lang}.png`) });
       await page.locator('.lib-search').fill('');
       await page.locator('.lib-card:not(.placeholder)').first().waitFor({ timeout: 30_000 });
       // A question names what it asks (RA-35), and a notice stands above the status line, clear of the content (RA-34).
-      await page.locator('.lib-root .lib-root-acts button').nth(1).click({ force: true });
+      await page.locator('.lib-root .lib-root-acts button').nth(1).evaluate((b) => b.click()); // shown on hover only
       const asked = await page.locator('.dialog-head h2').first().innerText().catch(() => '');
       check(`${lang}: a question's title says what it asks`, /folder|Ordner/i.test(asked) && !/confirm|bestätigen/i.test(asked), asked);
       await page.screenshot({ path: join(SHOTS, `library-question-${lang}.png`) });
       await page.keyboard.press('Escape');
       await wait(300);
-      await page.locator('.lib-root .lib-root-acts button').first().click({ force: true });
+      await page.locator('.lib-root .lib-root-acts button').first().evaluate((b) => b.click());
       const toast = await page.locator('.toast').first().boundingBox({ timeout: 5000 }).catch(() => null);
       check(`${lang}: a notice stands just above the status line`, !!toast && toast.y + toast.height <= 768 - 28 && toast.y >= 768 - 110, toast ? `${Math.round(toast.y)}..${Math.round(toast.y + toast.height)}` : 'none');
       await page.screenshot({ path: join(SHOTS, `library-notice-${lang}.png`) });
@@ -242,12 +243,14 @@ try {
       docks.on('pageerror', (e) => errors.push(String(e)));
       await docks.addInitScript((l) => {
         localStorage.setItem('heat3d.language', l);
-        localStorage.removeItem('heat3d.library');
+        // No layout kept: the page must start with the cards by itself. Oldest first as above.
+        localStorage.setItem('heat3d.library', JSON.stringify({ sort: 'started', desc: false }));
       }, lang);
       await docks.goto(`${APP}?layout=docks&lang=${lang}`, { timeout: 300_000, waitUntil: 'domcontentloaded' });
       await docks.locator('.app').first().waitFor({ timeout: 120_000 });
       await docks.evaluate(async () => (await import('/src/library/store.ts')).useLibrary.getState().setOpen(true));
-      await until(`${lang}: the new layout's Library starts with picture cards`, () => docks.evaluate(() => [...document.querySelectorAll('.lib-root-view.docked .lib-card img.lib-thumb-img')].filter((i) => i.complete && i.naturalWidth > 0).length >= 3), 60_000);
+      await until(`${lang}: the new layout's Library starts with picture cards`, () => docks.evaluate(() => [...document.querySelectorAll('.lib-root-view.docked .lib-card img.lib-thumb-img')].filter((i) => i.complete && i.naturalWidth > 0).length >= 8), 60_000);
+      await until(`${lang}: the new layout's filter column is filled`, () => docks.evaluate(() => document.querySelectorAll('.lib-side .lib-facet-head').length >= 2), 20_000);
       const side = await docks.evaluate(() => ({ groups: [...document.querySelectorAll('.lib-side .lib-facet-head > span:first-child')].map((x) => x.textContent), more: !!document.querySelector('.lib-more-filters'), table: !!document.querySelector('[data-usage="cmd:lib.groups"]') }));
       check(`${lang}: the same few filters there, the table one click away`, side.groups.length >= 2 && side.groups.length <= 7 && side.more && side.table, side.groups.join(', '));
       await docks.screenshot({ path: join(SHOTS, `library-docks-${lang}.png`) });
