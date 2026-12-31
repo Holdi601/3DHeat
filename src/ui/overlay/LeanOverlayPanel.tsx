@@ -10,6 +10,7 @@ import { leanBudget, leanOverlayOf, loadLeanOverlay, overlayFiles, recolour, typ
 import { useLeanStore } from '../../overlay/lean/leanState';
 import { expandContainerFiles } from '../../data/container';
 import { prepareUnits } from '../replay/units';
+import { OverlayAlone } from '../session/OutAsk';
 import type { Engine } from '../../render/engine';
 
 const MB = 1e6;
@@ -160,6 +161,7 @@ export function LeanOverlayPanel() {
         {error && <div className="hint warn">{t(`lean.error.${error.key}`, { detail: error.detail ?? '' })}</div>}
         {b && overlay && (
           <>
+            <OverlayAlone />
             <div
               className="kv lean-stats"
               style={{

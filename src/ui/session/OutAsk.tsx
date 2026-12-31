@@ -7,6 +7,8 @@
 import { t, useLang } from '../../i18n';
 import { answerOut, outHeld, outWaiting, useGoesOut } from '../../session/goesOut';
 import { useSessionStore } from '../../session/store';
+import { useStore } from '../../state/store';
+import { leanOverlayOf } from '../../overlay/lean/load';
 
 export function OutAsk() {
   useLang();
@@ -30,12 +32,25 @@ export function OutAsk() {
   );
 }
 
+/** The overlay of many matches on screen: nobody can say yet which recordings its parts are from, so it stays here. */
+export function OverlayAlone() {
+  useLang();
+  const alone = useStore((s) => !!leanOverlayOf(s.dataset));
+  const joined = useSessionStore((s) => s.state === 'joined');
+  return joined && alone ? (
+    <p className="session-hint" data-testid="overlay-alone">
+      {t('session.out.overlayAlone')}
+    </p>
+  ) : null;
+}
+
 export function OutHeld() {
   useLang();
   const s = useGoesOut();
   const held = outHeld(s);
   return (
     <>
+      <OverlayAlone />
       {held.map((o) => (
         <p key={o.key} className="session-hint" data-testid={`out-held-${o.kind}`}>
           {t(`session.out.held.${o.kind}`)}{' '}
