@@ -23,6 +23,7 @@ use std::time::Duration;
 /// its budget. Green runs print the numbers (`say!`): set a budget from those.
 /// "figures" stood at 68.7 because the people's pose code was in the vertex shader twice (place, normal) and in three
 /// of them; since 2026-12-31 once each: 20-28 on 32 cores (before: 48-65), so about 30 on the runner.
+/// "ability_fx", the heroes' abilities, since 2026-12-31: 3.5 on the runner (734b0d6f8).
 const BUDGET: &[(&str, f64)] = &[
     ("figures", 55.0),
     ("tracks", 60.0),
@@ -35,6 +36,7 @@ const BUDGET: &[(&str, f64)] = &[
     ("heat", 6.0),
     ("ranges", 6.0),
     ("overlays", 7.0),
+    ("ability_fx", 7.0),
     ("post", 4.0),
     ("modes", 4.0),
     ("world heat", 4.0),
