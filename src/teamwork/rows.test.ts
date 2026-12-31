@@ -9,7 +9,7 @@ import { momentsIn } from './moments';
 import { expandStats, keptColumn } from '../data/packed';
 import { doorName, kindOfEvent, readRows, teamDataThere, type Rows } from './read';
 import { room } from './synth';
-import { S_DOWN, S_SURRENDERED, type Finding } from './types';
+import { S_CROUCH, S_DOWN, S_PRONE, S_SURRENDERED, type Finding } from './types';
 
 const run = <T,>(g: Generator<unknown, T, void>): T => {
   for (;;) {
@@ -30,6 +30,9 @@ interface Row {
   surrendered?: number;
   ai?: number;
   angle?: number;
+  stance?: string;
+  crouch?: number;
+  prone?: number;
   x?: number;
 }
 /** A made-up mission in centimetres that only says a person is 60 wide. */
@@ -58,7 +61,7 @@ function table(rows: Row[]): Dataset {
     teamLabels: [],
     sessionId: null,
     entitySize: 60,
-    attrs: [cat('event', (r) => r.event ?? 'position'), cat('target', (r) => r.target ?? ''), cat('object', (r) => r.object ?? ''), cat('other', (r) => r.other ?? ''), cat('missKind', (r) => r.missKind ?? ''), cat('kind', (r) => r.kind ?? 'officer'), nr('surrendered', (r) => r.surrendered ?? 0), nr('ai', (r) => r.ai ?? 0), nr('doorAngle', (r) => r.angle ?? 0)],
+    attrs: [cat('event', (r) => r.event ?? 'position'), cat('target', (r) => r.target ?? ''), cat('object', (r) => r.object ?? ''), cat('other', (r) => r.other ?? ''), cat('missKind', (r) => r.missKind ?? ''), cat('kind', (r) => r.kind ?? 'officer'), nr('surrendered', (r) => r.surrendered ?? 0), nr('ai', (r) => r.ai ?? 0), nr('doorAngle', (r) => r.angle ?? 0), cat('stance', (r) => r.stance ?? 'standing'), nr('crouch', (r) => r.crouch ?? 0), nr('prone', (r) => r.prone ?? 0)],
   } as unknown as Dataset;
 }
 const rowsOfMission = (): Row[] => {
@@ -137,6 +140,18 @@ describe('the rows of a mission', () => {
     const i3 = inputOf(run(readRows(table(only), -1))!).input;
     const h3 = i3.events.find((e) => e.kind === 'hit')!;
     expect([i3.people[h3.by].name, i3.people[h3.to].name]).toEqual(['Ann', 'Sus']);
+  });
+
+  it('knows who crouches or lies, by a word or by a flag, and how far a door is turned', () => {
+    const at: Row[] = [];
+    for (let t = 0; t <= 4; t += 0.5) at.push({ t, who: 'Ann' }, { t, who: 'Ben', stance: 'crouching' }, { t, who: 'Cid', crouch: 1 }, { t, who: 'Dan', crouch: 0.2 }, { t, who: 'Eve', prone: 1 });
+    at.push({ t: 1, who: 'Ann', event: 'shot' }, { t: 2, who: 'Ann', event: 'doorState', object: 'Door_A', angle: -90, x: 3 });
+    const got = inputOf(run(readRows(table(at.sort((a, b) => a.t - b.t)), -1))!).input;
+    const state = Object.fromEntries(got.tracks[0].map((tr) => [got.people[tr.person].name, tr.state[0]]));
+    expect(state).toEqual({ Ann: 0, Ben: S_CROUCH, Cid: S_CROUCH, Dan: 0, Eve: S_PRONE });
+    const door = got.events.find((e) => e.kind === 'doorOpen')!;
+    expect(door.turn).toBeCloseTo(-Math.PI / 2);
+    expect(door.hinge![0]).toBeCloseTo(3);
   });
 
   // `data[row]` unpacks a column whole: 25 of them in the first step held a frame for 267 ms on a real mission.
