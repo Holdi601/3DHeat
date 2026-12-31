@@ -664,6 +664,22 @@
   max-height: calc(100% - 180px);
 }
 
+/* Under the follow bar (top right) while somebody is followed, never under it (2026-12-31). */
+.app.docks .stage:has(.cut-bar):has(.follow-chip) .inspect-hud {
+  top: 56px;
+  max-height: calc(100% - 224px);
+}
+
+.app.docks .stage:has(.cut-bar):has(.follow-chip):has(.mark-bar) .inspect-hud {
+  top: 148px;
+  max-height: calc(100% - 316px);
+}
+
+.app.docks .stage:has(.cut-bar):has(.follow-chip):has(.tac-map.pip, .dmg-window) .inspect-hud {
+  top: 12px;
+  max-height: calc(100% - 180px);
+}
+
 .app.docks .stage:has(.cut-bar):has(.tac-map.pip, .dmg-window) .inspect-hud {
   left: 126px;
   right: auto;
