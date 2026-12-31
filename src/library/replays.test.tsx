@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
 import { lib, type SetupCheck } from './api';
 import { size } from './games';
-import { CopySwitch, reasonWords, ReplayNotes, ruleWords } from './LibraryReplays';
+import { CopySwitch, reasonParts, reasonWords, ReplayNotes, ruleWords } from './LibraryReplays';
 import { checkWords, firstChoice } from './LibrarySetup';
 
 const fine: SetupCheck = { path: 'D:\\3DHeat Library', error: null, exists: false, empty: true, library: false, free: 500e9, little: false, system: false, network: false, removable: false };
@@ -23,6 +23,17 @@ describe('new replays', () => {
     expect(reasonWords('nobody,lost')).toBe(`${t('library.why.nobody')} ${t('library.why.lost')}`);
     expect(reasonWords('incomplete|A new message')).toBe(`${t('library.why.incomplete')} (A new message)`);
     expect(reasonWords('the converter ended with code 2')).toBe('the converter ended with code 2');
+  });
+
+  it('keeps a converter\'s own words and exit codes behind "Details"', () => {
+    expect(reasonParts('the converter ended with code 2: error: not a replay')).toEqual({ words: t('library.why.converterFailed'), detail: 'the converter ended with code 2: error: not a replay' });
+    expect(reasonParts('incomplete|A new message')).toEqual({ words: t('library.why.incomplete'), detail: 'A new message' });
+    expect(reasonParts('nobody')).toEqual({ words: t('library.why.nobody'), detail: '' });
+    const html = renderToStaticMarkup(<ReplayNotes log="x/originals.jsonl" notes={[{ path: 'D:/r/b.wrpl', name: 'b.wrpl', game: 'warthunder', size: 25, state: 'failed', reason: 'the converter ended with code 2', at: 0 }]} />);
+    // In the page, but only inside a closed fold.
+    expect(html).toMatch(/<details[^>]*><summary>[^<]*<\/summary><div[^>]*>the converter ended with code 2<\/div><\/details>/);
+    expect(html).toMatch(/<details[^>]*><summary>[^<]*<\/summary><div[^>]*>[^<]*x\/originals\.jsonl<\/div><\/details>/);
+    expect(html.replace(/<details[\s\S]*?<\/details>/g, '')).not.toMatch(/code 2|originals\.jsonl/);
   });
 
   /** A doubt or a reason the core may name has a sentence here. */

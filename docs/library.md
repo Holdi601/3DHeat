@@ -129,12 +129,13 @@ Every file gets a quick fingerprint at once: SHA-256 over its size and its first
 
 ### The pictures
 
-A match's thumbnail is a small heat map of where the action was, drawn from its summary's grid or from a sample of its positions. When the level it was played on has a map picture with known coordinates (War Thunder's levels do), the heat is drawn over it. A level's thumbnail is its own picture. Items without a picture show their game's mark. These marks are plain monograms, not the games' logos.
+A match's thumbnail is a small heat map of where the action was, drawn from its summary's grid or from a sample of its positions. When the level it was played on has a map picture with known coordinates (War Thunder's levels do), the heat is drawn over it. A level's thumbnail is its own picture. An item without a picture of its own shows its converted match's, or else the picture of the level of its map; only when there is none of these does it show its game's mark. The pictures are made once, while a folder is read, and kept in the catalogue. These marks are plain monograms, not the games' logos.
 
 ## Finding things
 
 - **Search** finds names, maps, games, modes, players, tags and notes, with word prefixes (`dus` finds `de_dust2`).
-- **Filters** on the left: game, map, mode, type, kind, converted, winner, event, teams, year, tags, players, converter version, file type, a date range, rating and picks, and only items with copies. Each value shows how many items it has. The count is taken over the other filters, so ticking a second game adds to the first.
+- **Filters** on the left: rating and picks, game, map, mode, type, winner, year and tags. **More filters** holds the rest: a date range, event, teams, players, kind, converted, converter version, file type, only items with copies, only missing files. A group with nothing to choose (one game, a mode nobody told) is left out. Each value shows how many items it has. The count is taken over the other filters, so ticking a second game adds to the first.
+- **One entry per match.** A replay and the match made from it are one entry: the match, marked *Replay kept*. A replay that is not converted yet is an entry of its own. **More filters › Show replays beside their matches** lists every file; so do the *Converted* and *Kind › Replay* filters.
 - **Sort** by date played, date added, name, map, game, length, players, file size or rating.
 - **Grid, list, or groups by map, mode and type** (`G`, `L`, `M`). The slider sets the size of the pictures.
 
@@ -145,7 +146,7 @@ The grid draws only what is in sight and loads its items 200 at a time, so a lib
 The **mode** is what is played (Competitive, Conquest, Domination, Race), the **type** is the kind of match (Premier, Pro, Ranked, Realistic-Ground, Random-T10; for races the weather, the laps and the class or car). They are the same words the converters put into the file names: `<Map>_<Mode>_<Type>_..._<id>`.
 
 - A file with such a name says both in its name. A file with an older name gets the same words from what is in it: its manifest, its match document, or the `.meta.json` beside it. So old and new files stand in the same groups.
-- What a match does not say stays open: its value in the filter is *(none)*. The Library does not guess.
+- What a match does not say stays open: its value in the filter is *Not known*. The Library does not guess.
 - A replay that is not converted yet has a mode and a type only when its file tells them (Dota 2 demos do in part). Once it is converted, it has those of its match.
 - A Library from before this version learns the words at the next look at each folder. Ratings, tags, notes and saved filters stay as they are.
 

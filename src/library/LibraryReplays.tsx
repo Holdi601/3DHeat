@@ -20,6 +20,18 @@ export function reasonWords(reason: string | null): string {
   const words = known ? codes.split(',').map((c) => t(`library.why.${c}`)).join(' ') : codes;
   return own ? `${words} (${own})` : words;
 }
+
+/**
+ * The same, split for the page: a sentence everybody understands, and what only helps when looking for the cause (a
+ * converter's own words, an exit code) for behind "Details".
+ */
+export function reasonParts(reason: string | null): { words: string; detail: string } {
+  if (!reason) return { words: '', detail: '' };
+  const [codes, own] = reason.split('|', 2);
+  const known = /^[a-zA-Z]+(,[a-zA-Z]+)*$/.test(codes) && codes.split(',').every((c) => REASONS.has(c));
+  if (!known) return { words: t('library.why.converterFailed'), detail: reason };
+  return { words: codes.split(',').map((c) => t(`library.why.${c}`)).join(' '), detail: own ?? '' };
+}
 const REASONS = new Set([
   'nobody', 'length', 'lost', 'incomplete', 'noCheck', 'noVerdict', 'uncounted', 'noVersion', 'noSum', 'noConverter', 'diskFull', 'unreadable', 'cancelled', 'gone', 'before', 'network', 'noBin', 'binSmall', 'notConverted', 'taken', 'inUse',
 ]);
@@ -192,7 +204,13 @@ export function ReplayNotes({ notes, log }: { notes: NoteRow[]; log?: string }) 
           <span className="lib-hint">
             {size(n.size)} · {date(n.at)}
           </span>
-          <div className="lib-hint">{n.state === 'new' ? t('library.why.writing') : reasonWords(n.reason)}</div>
+          <div className="lib-hint">{n.state === 'new' ? t('library.why.writing') : reasonParts(n.reason).words}</div>
+          {n.state !== 'new' && reasonParts(n.reason).detail && (
+            <details className="lib-details">
+              <summary>{t('library.insp.label')}</summary>
+              <div className="lib-hint">{reasonParts(n.reason).detail}</div>
+            </details>
+          )}
         </div>
       ))}
       {notes.length > 6 && (
@@ -200,7 +218,12 @@ export function ReplayNotes({ notes, log }: { notes: NoteRow[]; log?: string }) 
           {all ? t('library.facet.fewer') : t('library.facet.more', { count: notes.length - 6 })}
         </button>
       )}
-      {log && <div className="lib-hint">{t('library.new.log', { path: log })}</div>}
+      {log && (
+        <details className="lib-details">
+          <summary>{t('library.new.logTitle')}</summary>
+          <div className="lib-hint">{t('library.new.log', { path: log })}</div>
+        </details>
+      )}
     </div>
   );
 }

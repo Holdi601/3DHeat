@@ -2454,3 +2454,14 @@ button.lib-chip {
 .lib-more-filters.open .lib-caret {
   transform: rotate(45deg);
 }
+
+/* What only helps when looking for a cause (a converter's own words, a log's path) waits in a closed fold. */
+.lib-details > summary {
+  cursor: pointer;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+}
+
+.lib-details > .lib-hint {
+  word-break: break-all;
+}

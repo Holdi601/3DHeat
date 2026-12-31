@@ -460,5 +460,7 @@
   "library.facet.unfold": "Show replays beside their matches",
   "library.queue.waitingN": "{count} waiting",
   "library.queue.failedN": "{count} failed",
-  "library.act.pickFirst": "Pick replays first"
+  "library.act.pickFirst": "Pick replays first",
+  "library.why.converterFailed": "The converter could not read this file.",
+  "library.new.logTitle": "Where this is written down"
 }
