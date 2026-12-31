@@ -46,6 +46,8 @@ const GAMES: Record<string, GameInfo> = {
   reforger: { name: 'Arma Reforger', mark: 'AR', hue: 80 },
   arma3: { name: 'Arma 3', mark: 'A3', hue: 70 },
   readyornot: { name: 'Ready or Not', mark: 'RoN', hue: 205 },
+  sc2: { name: 'StarCraft II', mark: 'SC2', hue: 200 },
+  bar: { name: 'Beyond All Reason', mark: 'BAR', hue: 30 },
   hllv: { name: 'Hell Let Loose: Vietnam', mark: 'HLL', hue: 60 },
   lol: { name: 'League of Legends', mark: 'LoL', hue: 45 },
   valorant: { name: 'VALORANT', mark: 'VAL', hue: 350 },

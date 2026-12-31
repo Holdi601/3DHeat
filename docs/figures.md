@@ -25,6 +25,8 @@ There are about 2,000 named vehicles, aircraft, ships, weapons and soldiers, all
 | Markers | smoke, flash and fire grenades, planted bombs, flags, spawns, waypoints |
 | Close quarters | soldiers in plate carriers with an assault rifle, SMG, shotgun, DMR, LMG, handgun or shield; drones, cameras, barbed wire, shields, wall reinforcement, barricades, breaching charges, traps, windows, grenades, the defuser |
 
+**Strategy games** have a set of their own, one plain shape per kind of thing, for tables whose `figure` column names it: `rts-worker`, `rts-trooper`, `rts-caster`, `rts-orb`, `rts-buggy`, `rts-tank`, `rts-walker`, `rts-walker-small`, `rts-mine`, `rts-beast-small`, `rts-beast`, `rts-beast-large`, `rts-flyer-small`, `rts-flyer`, `rts-ship-small`, `rts-ship`, `rts-ship-large`, `rts-boat`, `rts-eye`, `rts-larva`, `rts-egg`; the buildings `rts-base`, `rts-hall` (makes units), `rts-tech`, `rts-supply`, `rts-refinery`, `rts-addon`, `rts-turret`, `rts-tower`; the map's own `rts-minerals`, `rts-geyser`, `rts-rocks`; and `rts-view`, the outline on the ground of what a player looks at. They are drawn for two metres a map cell (the table says so with `entity.metresPerUnit`), most of each in its team's colour, and light: hundreds stand on a map at once. Only the exact name finds them, because strategy games name their units after real aircraft and missiles.
+
 ## How the figures are made
 
 - **Built from published dimensions.** Most figures are made by the viewer's own figure builder from public numbers: length, width, height, road wheels, turret and gun, wings and tail. Their shape is then tuned against public photographs, drawings and published dimensions. No game's models are used.

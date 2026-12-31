@@ -38,6 +38,8 @@ const GAME_NAMES: Record<string, string> = {
   'assetto-corsa': 'Assetto Corsa',
   beamng: 'BeamNG.drive',
   readyornot: 'Ready or Not',
+  sc2: 'StarCraft II',
+  bar: 'Beyond All Reason',
 };
 
 /** Game ids by their names in lower case ("war thunder" -> warthunder), the first id of a name. */
