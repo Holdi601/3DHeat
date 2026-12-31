@@ -8,10 +8,11 @@
 //! stays with the page: it sees every click, keeps its panels' hit areas and
 //! moves the camera that the packets carry.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use heat3d_viewport::{Msg, Viewport};
+use heat3d_viewport::{packet, Msg, Viewport};
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{Manager, WebviewWindow};
 
@@ -32,11 +33,33 @@ fn with<R>(window: &WebviewWindow, f: impl FnOnce(&Viewport) -> R) -> Option<R> 
     map.get(window.label()).map(f)
 }
 
-fn raw<'a>(request: &'a Request<'_>) -> &'a [u8] {
-    match request.body() {
-        InvokeBody::Raw(b) => b,
-        _ => &[],
+/// A command's raw body. After one failed request (a page being left ends those under way) Tauri's own script in
+/// the page sends every later command as a text message, and there a raw body is a JSON list of its bytes: read
+/// as no bytes at all, every level, mesh and frame after it would be lost for as long as that page lives.
+pub(crate) fn raw_body(body: &InvokeBody) -> Cow<'_, [u8]> {
+    match body {
+        InvokeBody::Raw(b) => Cow::Borrowed(b),
+        InvokeBody::Json(serde_json::Value::Array(a)) => {
+            let bytes: Option<Vec<u8>> = a.iter().map(|v| v.as_u64().and_then(|n| u8::try_from(n).ok())).collect();
+            Cow::Owned(bytes.unwrap_or_default())
+        }
+        InvokeBody::Json(_) => Cow::Borrowed(&[]),
     }
+}
+
+fn raw<'a>(request: &'a Request<'_>) -> Cow<'a, [u8]> {
+    raw_body(request.body())
+}
+
+/// One frame's bytes to the viewport, and what the page is answered. A frame that came without its packet (a page
+/// being left: its requests are cut off) is not handed on; a page still there is asked for all of it again.
+pub(crate) fn frame(v: &Viewport, bytes: Vec<u8>, took: f64, via: u8) -> String {
+    if !packet::is_packet(&bytes) {
+        heat3d_viewport::note(&format!("viewport: a frame came without its packet ({} bytes), as when a page is left; asked for again", bytes.len()));
+        return packet::AGAIN.to_owned();
+    }
+    v.send(Msg::Packet { bytes, took, via });
+    frame_answer(v)
 }
 
 /// Starts the viewport in this window; the adapter and backend it got, or why it could not.
@@ -194,12 +217,8 @@ fn answer(json: &str) -> String {
 #[tauri::command]
 pub fn viewport_frame(window: WebviewWindow, request: Request<'_>) -> String {
     let took = heat3d_viewport::wall_ms();
-    let bytes = raw(&request).to_vec();
-    with(&window, |v| {
-        v.send(Msg::Packet { bytes, took, via: heat3d_viewport::viewport::VIA_IPC });
-        frame_answer(v)
-    })
-    .unwrap_or_default()
+    let bytes = raw(&request).into_owned();
+    with(&window, |v| frame(v, bytes, took, heat3d_viewport::viewport::VIA_IPC)).unwrap_or_default()
 }
 
 /// The dataset to draw: a core-built one by handle (rows straight from the core), or a load
@@ -637,7 +656,31 @@ pub async fn viewport_times(window: WebviewWindow) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{answer, reusable, upload_message, Msg};
+    use super::{answer, packet, raw_body, reusable, upload_message, InvokeBody, Msg};
+
+    // Once a request had failed, Tauri's script in the page sent raw bodies as JSON lists of bytes: the app read every
+    // one as empty ("not a frame packet"; a level's messages, the meshes and the tracks' store too).
+    #[test]
+    fn a_raw_body_sent_as_a_text_message_is_read_all_the_same() {
+        let bytes = vec![0u8, 1, 127, 255];
+        assert_eq!(&*raw_body(&InvokeBody::Raw(bytes.clone())), &bytes[..]);
+        assert_eq!(&*raw_body(&InvokeBody::Json(serde_json::json!([0, 1, 127, 255]))), &bytes[..]);
+        // Not bytes: nothing of it, never a part.
+        for no in [serde_json::json!([1, 256]), serde_json::json!([1, -1]), serde_json::json!([1, "2"]), serde_json::json!({}), serde_json::Value::Null] {
+            assert!(raw_body(&InvokeBody::Json(no)).is_empty());
+        }
+    }
+
+    // A page being left cut its frame's request off; the viewport reported "a frame packet did not decode" as a fault.
+    #[test]
+    fn a_frame_without_its_packet_is_told_by_its_first_bytes() {
+        use heat3d_viewport::generated::{PACKET_MAGIC, PACKET_VERSION};
+        let whole: Vec<u8> = [PACKET_MAGIC, PACKET_VERSION, 7, 0].iter().flat_map(|w| w.to_le_bytes()).collect();
+        assert!(packet::is_packet(&whole) && packet::decode(&whole).is_ok());
+        for bad in [&[][..], &whole[..12], &whole[..15], &[0u8; 16][..]] {
+            assert!(!packet::is_packet(bad) && packet::decode(bad).is_err());
+        }
+    }
 
     // An arriving model's mesh and atlas slices through the IPC held the page's thread 30-70 ms a frame: they, and
     // the tracks' store, may come in shared memory, as the same messages their commands make.

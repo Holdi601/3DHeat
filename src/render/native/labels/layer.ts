@@ -919,6 +919,11 @@ export class NativeLabels {
       this.textGen++;
       this.warmQueue = [];
     }
+    this.startOver();
+  }
+
+  /** The viewport may not hold what was sent (a packet lost on its way): the next section carries every label and picture. */
+  startOver(): void {
     this.atlas.clear();
     this.sentAny = false;
   }

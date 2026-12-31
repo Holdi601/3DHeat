@@ -144,10 +144,7 @@ fn frame(app: &AppHandle, label: &str, bytes: Vec<u8>, took: f64) -> String {
     let all = app.state::<Viewports>();
     let map = all.0.lock().unwrap();
     match map.get(label) {
-        Some(v) => {
-            v.send(Msg::Packet { bytes, took, via: heat3d_viewport::viewport::VIA_CHANNEL });
-            crate::viewport::frame_answer(v)
-        }
+        Some(v) => crate::viewport::frame(v, bytes, took, heat3d_viewport::viewport::VIA_CHANNEL),
         None => String::new(),
     }
 }

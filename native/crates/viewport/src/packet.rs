@@ -552,6 +552,16 @@ fn read_world(s: &mut Words) -> Result<WorldFrame> {
     Ok(w)
 }
 
+/// Whether these bytes begin as a frame packet. A request can reach the app without its body (`AGAIN`).
+pub fn is_packet(bytes: &[u8]) -> bool {
+    bytes.len() % 4 == 0 && bytes.len() >= 16 && bytes[..4] == PACKET_MAGIC.to_le_bytes()
+}
+
+/// The answer to a frame whose packet did not come with it: the page then sends everything the viewport is to
+/// hold with its next one (`src/render/native/packetLoss.ts`). Such packets carry what goes over only once
+/// (the marks of a match, the trails' new points): dropped in silence they were missing for good.
+pub const AGAIN: &str = r#"{"again":true}"#;
+
 pub fn decode(bytes: &[u8]) -> Result<Packet> {
     ensure!(bytes.len() % 4 == 0 && bytes.len() >= 16, "not a frame packet");
     let words: Vec<u32> = bytes.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();

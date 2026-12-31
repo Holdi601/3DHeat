@@ -63,6 +63,7 @@ import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, 
 import { KeptTrails } from './keptTrails';
 import { watchRect } from './watchRect';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
+import { AGAIN, frameLost, WorldFlight } from './packetLoss';
 import { INSTANCE_STRIDE, MESH_STRIDE, type FigureMesh } from '../../figures/instances';
 import { gpuEvictions, noteDrawn, releaseUndrawn } from '../../figures/meshBudget';
 import { symbolAtlas } from '../symbols/atlas';
@@ -439,6 +440,13 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
    * late too: the viewport fell to 20 frames a second.
    */
   private resend = false;
+  /**
+   * A packet that was sent did not reach the viewport (`packetLoss.ts`): the next one carries everything the
+   * viewport is to hold, as the first one does.
+   */
+  private startOver = false;
+  /** The heat grid's part of the packets under way. */
+  private readonly worldFlight = new WorldFlight();
   /** A packet that drew the scene was not sent: the next one draws it (`render`). */
   private sceneOwed = false;
   /**
@@ -1262,7 +1270,11 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
   private failures = 0;
   private failed: string | null = null;
 
-  private frameAnswered(s: unknown, err: unknown): void {
+  private frameAnswered(seq: number, s: unknown, err: unknown): void {
+    if (frameLost(s)) this.packetLost(seq);
+    else this.worldFlight.arrived(seq);
+    // The viewport is there: only the packet was not.
+    if (s === AGAIN) return;
     if (typeof s === 'string' && s) {
       this.failures = 0;
       // `{}`: there, and still at its first frame. The counters stay as they are; one that never draws is the stall watch's.
@@ -1298,7 +1310,8 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     const p = this.sceneOwed && params.compositeOnly ? { ...params, compositeOnly: false } : params;
     const w = this.writer;
     w.begin(++this.seq);
-    const first = this.seq === 1;
+    const first = this.seq === 1 || this.startOver;
+    this.startOver = false;
     // The picture the viewport finished since the last frame: shown with this packet, the page's
     // layers placed by its camera in this same frame (`displayViewProj`).
     const show = this.syncReady();
@@ -1486,6 +1499,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     // One packet in flight at most past the first few: a page that outruns the app would only queue frames.
     if (this.inFlight < 3) {
       this.worldSent(world);
+      this.worldFlight.add(this.seq, world);
       p.keptTrails?.sent();
       for (const d of p.sampleBoxes?.draws ?? []) p.sampleBoxes!.took(d.block);
       this.samplesGone.length = 0;
@@ -1505,6 +1519,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
       else queueMicrotask(() => this.sendPacket());
     } else {
       this.resend = true;
+      this.startOver ||= first;
       this.topSent = keptBefore.top;
       this.overlaySent = keptBefore.overlays;
       this.rangeMeshSent = keptBefore.rangeMesh;
@@ -1539,10 +1554,10 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     void this.sendRaw(FRAME, bytes)
       .then((s) => {
         this.packetAnswered(seq);
-        this.frameAnswered(s, null);
+        this.frameAnswered(seq, s, null);
         this.gpuMs = performance.now() - t0;
       })
-      .catch((e: unknown) => this.frameAnswered(null, e))
+      .catch((e: unknown) => this.frameAnswered(seq, null, e))
       .finally(() => this.inFlight--);
   }
 
@@ -1563,10 +1578,10 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     void this.sendRaw(FRAME, bytes)
       .then((s) => {
         this.packetAnswered(seq);
-        this.frameAnswered(s, null);
+        this.frameAnswered(seq, s, null);
         this.gpuMs = performance.now() - t0;
       })
-      .catch((e: unknown) => this.frameAnswered(null, e))
+      .catch((e: unknown) => this.frameAnswered(seq, null, e))
       .finally(() => this.inFlight--);
   }
 
@@ -1650,6 +1665,20 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     writeWorldHeat(w, d, { gridId: this.worldGridId, edges, fold, noLevel: !p.level, plan, reset, publish }, NATIVE_PLAN_BLOCKS);
     if (d.bricks) this.worldBricksSent = d.bricks.version;
     return { draw: d, edges, release: false, plan, reset, publish };
+  }
+
+  /** Packet `seq` never reached the viewport: what it alone carried goes with the next one, which draws the scene and its heat. */
+  private packetLost(seq: number): void {
+    this.startOver = true;
+    this.sceneOwed = true;
+    this.heatOwed = true;
+    nativeLabels.startOver();
+    const c = this.worldFlight.lost(seq);
+    if (!c) return;
+    if (c.release && !this.worldGridKey) this.worldReleaseOwed = true;
+    const owed = this.worldOwed;
+    if (c.release || owed?.reset) return;
+    this.worldOwed = { plan: owed ? c.plan.concat(owed.plan) : c.plan, reset: c.reset, publish: c.publish || !!owed?.publish };
   }
 
   /** The packet carrying `writeWorld`'s section went: the viewport has what it carried. */

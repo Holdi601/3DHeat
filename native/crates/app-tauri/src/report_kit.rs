@@ -338,8 +338,10 @@ pub fn zip_keep(dir: &Path, ids: &[String]) {
 pub async fn reports_zip_add(request: tauri::ipc::Request<'_>) -> Result<u64, String> {
     let head = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_owned();
     let (id, at) = (head("x-id"), head("x-at").parse::<u64>().map_err(|_| "no place")?);
-    let tauri::ipc::InvokeBody::Raw(b) = request.body() else { return Err("no bytes".into()) };
-    let b = b.clone();
+    let b = crate::viewport::raw_body(request.body()).into_owned();
+    if b.is_empty() {
+        return Err("no bytes".into());
+    }
     off(move || zip_add(&store().join("zip"), &id, at, &b)).await?
 }
 
