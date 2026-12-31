@@ -1863,5 +1863,19 @@
     "dash.kind.treemap",
     "insights.ai.connect.anthropic",
     "insights.ai.connect.openai"
+  ],
+  "ru": [
+    "dash.slot.wherePh",
+    "heat.world.theatre.groupDcs",
+    "insights.ai.preset.anthropic",
+    "insights.ai.preset.openai",
+    "insights.ai.preset.openrouter",
+    "replay.short.aoa",
+    "replay.short.aos",
+    "shell.cap.caps",
+    "shell.cap.delete",
+    "shell.cap.enter",
+    "shell.cap.insert",
+    "shell.cap.tab"
   ]
 }

@@ -1,9 +1,9 @@
 {
   "heat.display.label": "Показать тепло как",
-  "heat.display.tipsHide": "Hide tips",
-  "heat.display.tipsShow": "Show tips",
-  "heat.display.tipsHideTitle": "Hide the explanations under these buttons",
-  "heat.display.tipsShowTitle": "Show the explanations under these buttons again",
+  "heat.display.tipsHide": "Скрыть подсказки",
+  "heat.display.tipsShow": "Показать подсказки",
+  "heat.display.tipsHideTitle": "Скрыть пояснения под этими кнопками",
+  "heat.display.tipsShowTitle": "Снова показать пояснения под этими кнопками",
   "heat.display.sprites": "Пятна",
   "heat.display.spritesTitle": "Светящиеся пятна, парящие там, где что-то происходило",
   "heat.display.surface": "Краска",
@@ -17,8 +17,8 @@
   "heat.display.barHexagonsTitle": "Шестигранные столбики, которые складываются как соты",
   "heat.display.barColumns": "Столбики",
   "heat.display.barColumnsTitle": "Квадратные столбики, как столбчатая диаграмма на карте",
-  "heat.display.barSize": "Bar width",
-  "heat.display.barSizeHint": "How wide each bar is on the ground, in metres. How tall the bars stand has its own slider.",
+  "heat.display.barSize": "Ширина столбца",
+  "heat.display.barSizeHint": "Насколько широк каждый столбец на земле, в метрах. Высота столбцов регулируется отдельным ползунком.",
   "heat.display.barHeight": "Высота столбиков",
   "heat.display.barScale": "Как растёт высота",
   "heat.display.barScaleLinear": "Линейно",
@@ -34,8 +34,8 @@
   "heat.display.barsTeamHint": "Столбик смешивает цвета команд, которые там были.",
   "heat.display.barsRateNote": "Карту доли побед нельзя показать столбиками. Она показана пятнами.",
   "heat.display.barsNeedRows": "Столбикам нужны загруженные строки. До тех пор тепло показано пятнами.",
-  "heat.display.coarse": "Spots this small do not fit in the graphics memory here: each spot is drawn at least {size} wide.",
-  "heat.display.coarseBars": "That many bars do not fit here: each bar is drawn {size} wide.",
+  "heat.display.coarse": "Такие маленькие пятна не помещаются в память графики: каждое пятно рисуется шириной минимум {size}.",
+  "heat.display.coarseBars": "Столько столбцов здесь не помещается: каждый столбец рисуется шириной {size}.",
   "heat.display.spritesHint": "Каждая записанная точка светится. Где многие светятся вместе, там горячее.",
   "heat.display.surfaceHint": "Тепло рисуется на земле и стенах, как баллончиком. То, что высоко в воздухе, землю не красит.",
   "heat.display.volumeHint": "Тепло становится 3D-облаком, вокруг которого можно летать. Плотные яркие части там, где что-то было чаще всего.",
@@ -54,5 +54,5 @@
   "heat.display.bricksBuilding": "Облако строится из всех строк: {pct}",
   "heat.display.bricksNoHeight": "В этом файле нет столбца высоты, поэтому облака нет. Тепло остаётся плоским.",
   "heat.display.bricksNeedGpu": "Облаку из всех строк нужен WebGPU. Здесь тепло остаётся плоским.",
-  "heat.display.barsLegendWidth": "Each bar is {value} wide"
+  "heat.display.barsLegendWidth": "Каждый столбец шириной {value}"
 }

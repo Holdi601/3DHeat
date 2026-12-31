@@ -9,6 +9,7 @@
   "breakdown.region.volume": "Объём",
   "breakdown.region.all": "Все",
   "breakdown.radius": "Радиус",
+  "breakdown.radiusUnit": "m (единицы мира)",
   "breakdown.refresh": "Пересчитать",
   "breakdown.failed": "Разбивка не удалась: {error}",
   "breakdown.counting": "Подсчёт… {pct}%",

@@ -3,6 +3,8 @@
   "catalog.pick": "Выбрать папку…",
   "catalog.pickTitle": "Проиндексировать папку с извлечёнными уровнями, раскладками и пакетами (без локального сервера)",
   "catalog.hashing": "{count} файлов ещё ждут отпечатка",
+  "catalog.armaNoLevel": "Нет уровня {world} (Arma Reforger) в папке levels: запись показана без него, на своих высотах. Извлеки мир инструментом Reforger, чтобы увидеть его на земле.",
+  "catalog.armaNoLevel3": "Нет уровня {world} (Arma 3) в папке levels: запись показана на плоской земле, на своих высотах. Извлеки мир инструментом Arma 3, чтобы увидеть его на земле.",
   "catalog.game": "Игра",
   "catalog.gameOption": "{game} ({count, plural, one {# карта} few {# карты} many {# карт} other {# карты}})",
   "catalog.map": "Карта",
@@ -24,7 +26,7 @@
   "catalog.models.game": "Модели из игры (полная детализация)",
   "catalog.models.simple": "Простые фигуры",
   "catalog.models.inUse": "Модели из игры для {used} из {all} юнитов.",
-  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
+  "catalog.models.borrowed": "{count} из них — та же техника из другой игры.",
   "catalog.models.loading": "Ещё загружается: {count}.",
   "catalog.models.failed": "Не загружено: {count} (показаны простыми фигурами).",
   "catalog.models.notUsed": "Модели {game} есть на этом ПК, но не используются.",
@@ -46,7 +48,7 @@
   "catalog.models.note": "{status} Изменить: {where}.",
   "catalog.models.other": "Модели {game}",
   "catalog.models.otherHint": "Техника, которая есть и в {game}, выглядит как модели {game}. Остальное выглядит как обычно.",
-  "catalog.models.distance": "Figure detail distance",
-  "catalog.models.distanceHint": "How far away figures keep their detailed model. Higher looks better from further away but needs a faster computer. Only on your screen.",
-  "catalog.models.distanceLowered": "Lowered to {now} for now to keep the picture smooth (many units on screen)."
+  "catalog.models.distance": "Детализация фигур по расстоянию",
+  "catalog.models.distanceHint": "На каком расстоянии фигуры показывают детальную модель. Чем выше, тем лучше видно издалека, но нужен мощный компьютер. Только на твоём экране.",
+  "catalog.models.distanceLowered": "Временно снижено до {now}, чтобы картинка не тормозила (много объектов на экране)."
 }

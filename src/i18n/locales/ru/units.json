@@ -70,8 +70,8 @@
   "units.look.fov": "Ширина конуса обзора",
   "units.look.fovLine": "Только линия",
   "units.look.fovHint": "Горизонтальное поле зрения конусов, исходящих из глаз каждого игрока; при 0 рисуется только линия взгляда.",
-  "units.look.full": "Full view cones",
-  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
+  "units.look.full": "Полные конусы обзора",
+  "units.look.fullTitle": "Рисовать конус обзора каждого игрока заданной длины с краями. Выкл.: короткий слабый контур рядом с игроком, и ничего для мёртвых.",
   "units.look.cones": "Куда смотрят игроки",
   "units.look.conesTitle": "Конус обзора из глаз каждого игрока по направлению его взгляда (при включённом направлении взгляда в просмотре команд)",
   "units.look.needsTeam": "Включите «Показывать направление взгляда» в просмотре команд, чтобы их увидеть.",
@@ -89,9 +89,9 @@
   "units.buildings.solidTitle": "Здания уровня сплошными, в их собственных цветах",
   "units.buildings.seeThrough": "Прозрачные",
   "units.buildings.seeThroughTitle": "Здания в виде прозрачных оболочек, как их рисует тепловая карта, чтобы было видно, что внутри",
-  "units.roofs.title": "Roofs",
-  "units.roofs.open": "Open",
-  "units.roofs.openTitle": "Without what lies above the people: look into the rooms from above, and see people through walls and floors. Following someone, the level is open down to the floor they are on.",
-  "units.roofs.closed": "Closed",
-  "units.roofs.closedTitle": "The whole level, with its roofs; people only where they are in sight"
+  "units.roofs.title": "Крыши",
+  "units.roofs.open": "Открыто",
+  "units.roofs.openTitle": "Без того, что над людьми: смотри в комнаты сверху и видишь людей сквозь стены и полы. При слежении за кем-то уровень открыт до этажа, на котором он находится.",
+  "units.roofs.closed": "Закрыто",
+  "units.roofs.closedTitle": "Весь уровень с крышами; люди видны только там, где их видно"
 }
