@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { datasetOf, type Row } from '../nearmiss/fixture';
+import { influencesOf, influenceMarks } from './store';
+import { compareVolleys, volleysWith } from './compare';
+import './rows';
+
+// Synthetic only: A fires five volleys; a reload booster is on for two of them; B's concealment upgrade always.
+const rows: Row[] = [
+  { time: 0, who: 'A', event: 'position' },
+  { time: 0, who: 'B', event: 'position' },
+  { time: 0, who: 'A', event: 'influence', inflId: 'booster', inflKind: 'consumable', inflEffect: 1, inflWhat: 'reload', inflFactor: 0.5, inflFrom: 20, inflTo: 40 },
+  { time: 0, who: 'B', event: 'influence', inflId: 'PCM027', inflKind: 'upgrade', inflEffect: 1, inflWhat: 'spread', inflFactor: 1.05, inflFrom: 0, inflOn: 'incoming' },
+  { time: 0, who: 'A', event: 'influence', inflId: 'fire', inflKind: 'damage', inflEffect: -1, inflFrom: 50, inflTo: 60 },
+];
+
+describe('with and without', () => {
+  const d = datasetOf(rows);
+  const A = d.personLabels.indexOf('A');
+  const B = d.personLabels.indexOf('B');
+  const v = (time: number, hits: number, hitsExpected: number) => ({ session: 0, person: A, targetPerson: B, time, hits, hitsExpected });
+  const volleys = [v(10, 1, 2), v(25, 3, 2), v(35, 2, 2), v(45, 0, 1), v(55, NaN, NaN)];
+
+  it('counts the volleys, hits and expected hits each way, only for what was on at some and off at others', () => {
+    const c = compareVolleys(influencesOf(d), volleys);
+    // The concealment upgrade was on at every volley: nothing to compare it with.
+    expect(c.map((x) => x.id)).toEqual(['booster', 'fire']);
+    expect(c[0].with).toEqual({ volleys: 2, judged: 2, hits: 5, expected: 4 });
+    expect(c[0].without).toEqual({ volleys: 3, judged: 2, hits: 1, expected: 3 });
+  });
+
+  it('filters the volleys with or without one', () => {
+    const set = influencesOf(d);
+    expect(volleysWith(set, volleys, 'booster', true).map((x) => x.time)).toEqual([25, 35]);
+    expect(volleysWith(set, volleys, 'booster', false).map((x) => x.time)).toEqual([10, 45, 55]);
+  });
+
+  it('marks on the timeline where what comes and goes began, not what is fitted', () => {
+    expect(influenceMarks(influencesOf(d), [A, B], -1)).toEqual([{ time: 20, effect: 1 }, { time: 50, effect: -1 }]);
+  });
+});

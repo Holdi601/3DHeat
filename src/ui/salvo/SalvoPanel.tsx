@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { useStore } from '../../state/store';
@@ -16,8 +16,9 @@ import { hasVolleys, volleyLogSteps, type Volley, type VolleyLog } from '../../s
 import { KEEP_MAX, KEEP_MIN, type EndKind } from '../../salvo/aimLines';
 import { END_COLOURS } from '../../render/salvoLines';
 import { isUpright, luckOfMany, ringRadius, summarise, turnedKey, upLiftOf, verdictOf, type Summary, type Verdict } from '../../salvo/verdict';
-import { ShotInfluences, useInfluences } from '../influence/ShotInfluences';
+import { InfluenceSign, ShotInfluences, useInfluences } from '../influence/ShotInfluences';
 import { measuredSpread, spreadWith } from '../../influence/spread';
+import { compareVolleys, volleysWith, type InfluenceCompare } from '../../influence/compare';
 import { influenceStatus } from '../../influence/sideFile';
 import { influenceName } from '../../influence/words';
 import './salvo.css';
@@ -37,9 +38,11 @@ interface SalvoUi {
   scope: Scope;
   /** The volley picked (its row); null: the newest fired by the playhead. */
   picked: number | null;
+  /** The summary's volleys only with (`on`) or without an influence; null: all. */
+  infl: { id: string; on: boolean } | null;
   open: (unit: string) => void;
   close: () => void;
-  set: (p: Partial<Pick<SalvoUi, 'tab' | 'scope' | 'picked'>>) => void;
+  set: (p: Partial<Pick<SalvoUi, 'tab' | 'scope' | 'picked' | 'infl'>>) => void;
 }
 
 export const useSalvoUi = create<SalvoUi>((set) => ({
@@ -47,11 +50,12 @@ export const useSalvoUi = create<SalvoUi>((set) => ({
   tab: 'volleys',
   scope: 'unit',
   picked: null,
+  infl: null,
   open: (unit) => {
     useDamageUi.getState().close();
-    set((s) => ({ unit: s.unit === unit ? null : unit, picked: null }));
+    set((s) => ({ unit: s.unit === unit ? null : unit, picked: null, infl: null }));
   },
-  close: () => set({ unit: null, picked: null }),
+  close: () => set({ unit: null, picked: null, infl: null }),
   set: (p) => set(p),
 }));
 
@@ -440,10 +444,37 @@ export function ShellBoard({ v }: { v: Volley }) {
   );
 }
 
+/** Each influence on at some of the volleys and off at others: the volleys, hits and expected hits each way. */
+function InfluenceCompareTable({ rows }: { rows: InfluenceCompare[] }) {
+  const side = (key: 'with' | 'without', x: InfluenceCompare['with']) =>
+    t(`influence.compare.${key}`, { n: x.volleys, hits: x.judged ? x.hits : '—', expected: x.judged ? one(x.expected) : '—' });
+  return (
+    <div className="infl-card infl-compare" data-influence-card="compare">
+      <div className="infl-title">{t('influence.compare.title')}</div>
+      <ul>
+        {rows.map((c) => (
+          <li key={c.id} className="infl-line" data-influence={c.id}>
+            <InfluenceSign effect={c.span.effect} mixed={!!c.span.mixed} />
+            <span className="infl-name">{influenceName(c.span)}</span>
+            <span className="infl-size">{side('with', c.with)} · {side('without', c.without)}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="infl-none">{t('influence.compare.note')}</div>
+    </div>
+  );
+}
+
 function SummaryView({ log, mine }: { log: VolleyLog; mine: Volley[] }) {
   const ui = useSalvoUi();
   const u = useUnits();
-  const vs = useMemo(() => (ui.scope === 'unit' ? mine : ui.scope === 'own' ? log.volleys.filter((v) => v.own) : log.volleys), [ui.scope, mine, log]);
+  const dataset = useStore((st) => st.dataset);
+  const influences = useInfluences(dataset ? rowsOf(dataset) : null);
+  const scoped = useMemo(() => (ui.scope === 'unit' ? mine : ui.scope === 'own' ? log.volleys.filter((v) => v.own) : log.volleys), [ui.scope, mine, log]);
+  // With and without what was on: each influence on at some of these volleys and off at others.
+  const compared = useMemo(() => compareVolleys(influences, scoped), [influences, scoped]);
+  const infl = ui.infl && compared.some((c) => c.id === ui.infl!.id) ? ui.infl : null;
+  const vs = useMemo(() => (infl ? volleysWith(influences, scoped, infl.id, infl.on) : scoped), [influences, scoped, infl]);
   const shellsOnly = useMemo(() => vs.length > 0 && vs.every(isUpright), [vs]);
   const s: Summary = useMemo(() => summarise(vs, shellsOnly ? 0.5 : 4), [vs, shellsOnly]);
   const hasOwn = useMemo(() => log.volleys.some((v) => v.own), [log]);
@@ -454,6 +485,22 @@ function SummaryView({ log, mine }: { log: VolleyLog; mine: Volley[] }) {
         {hasOwn && <option value="own">{t('salvo.scope.own')}</option>}
         <option value="all">{t('salvo.scope.all')}</option>
       </select>
+      {compared.length > 0 && (
+        <select
+          value={infl ? `${infl.on ? '+' : '-'}${infl.id}` : ''}
+          onChange={(e) => ui.set({ infl: e.target.value ? { id: e.target.value.slice(1), on: e.target.value[0] === '+' } : null })}
+          title={t('influence.filterTitle')}
+          data-influence-filter=""
+        >
+          <option value="">{t('influence.filterAll')}</option>
+          {compared.map((c) => (
+            <Fragment key={c.id}>
+              <option value={`+${c.id}`}>{t('influence.filterWith', { name: influenceName(c.span) })}</option>
+              <option value={`-${c.id}`}>{t('influence.filterWithout', { name: influenceName(c.span) })}</option>
+            </Fragment>
+          ))}
+        </select>
+      )}
       {!s.volleys ? (
         <div className="salvo-empty">{t('salvo.none')}</div>
       ) : (
@@ -464,6 +511,7 @@ function SummaryView({ log, mine }: { log: VolleyLog; mine: Volley[] }) {
           </div>
           {!shellsOnly && <div className="salvo-line">{t(`salvo.sum.${luckOfMany(s)}Luck`)}</div>}
           <div className="salvo-line">{t('salvo.sum.aimShare', { aim: pct(s.best > 0 ? s.expected / s.best : NaN) })}</div>
+          {compared.length > 0 && !infl && <InfluenceCompareTable rows={compared} />}
           <h4>{t(shellsOnly ? 'salvo.sum.gradesShots' : 'salvo.sum.grades')}</h4>
           <Bars
             rows={(['good', 'fair', 'off'] as const).map((g) => ({ label: t(`salvo.grade.${g}`), n: s.grades[g], cls: `grade-${g}` }))}

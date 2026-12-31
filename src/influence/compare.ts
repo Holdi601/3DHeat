@@ -1,0 +1,73 @@
+/**
+ * Shots with and without an influence: for each influence that was on at some of a set of volleys and off at others,
+ * how many volleys each way, their hits and the hits the model expected. Counted, never weighed: few volleys a side
+ * say little, and the view says how many there are.
+ */
+
+import type { InfluenceSet } from './store';
+import { shotInfluences } from './store';
+import type { InfluenceSpan } from './types';
+
+export interface ShotLike {
+  session: number;
+  person: number;
+  targetPerson: number;
+  time: number;
+  /** NaN where unknown. */
+  hits: number;
+  hitsExpected: number;
+}
+
+export interface Tally {
+  volleys: number;
+  /** Over the volleys whose hits are known. */
+  judged: number;
+  hits: number;
+  expected: number;
+}
+
+export interface InfluenceCompare {
+  id: string;
+  /** The first span seen of it: its name, kind, effect. */
+  span: InfluenceSpan;
+  with: Tally;
+  without: Tally;
+}
+
+const tally = (): Tally => ({ volleys: 0, judged: 0, hits: 0, expected: 0 });
+
+function add(t: Tally, v: ShotLike): void {
+  t.volleys++;
+  if (Number.isFinite(v.hits) && Number.isFinite(v.hitsExpected)) {
+    t.judged++;
+    t.hits += v.hits;
+    t.expected += v.hitsExpected;
+  }
+}
+
+/** The ids on at a volley: the shooter's own and the target's on shots fired at it, each once. */
+export function influencesAtShot(set: InfluenceSet, v: ShotLike): Map<string, InfluenceSpan> {
+  const { own, incoming } = shotInfluences(set, v.session, v.person, v.targetPerson, v.time);
+  const out = new Map<string, InfluenceSpan>();
+  for (const s of [...own, ...incoming]) if (!out.has(s.id)) out.set(s.id, s);
+  return out;
+}
+
+/** Each influence on at some volleys and off at others, the one most often on first. */
+export function compareVolleys(set: InfluenceSet, volleys: readonly ShotLike[]): InfluenceCompare[] {
+  const at = volleys.map((v) => influencesAtShot(set, v));
+  const seen = new Map<string, InfluenceSpan>();
+  for (const m of at) for (const [id, s] of m) if (!seen.has(id)) seen.set(id, s);
+  const out: InfluenceCompare[] = [];
+  for (const [id, span] of seen) {
+    const c: InfluenceCompare = { id, span, with: tally(), without: tally() };
+    volleys.forEach((v, i) => add(at[i].has(id) ? c.with : c.without, v));
+    if (c.with.volleys && c.without.volleys) out.push(c);
+  }
+  return out.sort((a, b) => b.with.volleys - a.with.volleys || a.id.localeCompare(b.id));
+}
+
+/** The volleys with (`on`) or without an influence. */
+export function volleysWith<T extends ShotLike>(set: InfluenceSet, volleys: readonly T[], id: string, on: boolean): T[] {
+  return volleys.filter((v) => influencesAtShot(set, v).has(id) === on);
+}

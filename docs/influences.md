@@ -28,6 +28,15 @@ target's on shells fired at it: worked out, not measured), and **measured** (the
 from its centre). In the replay a second, violet dashed ellipse beside the gun's amber one shows the spread with
 what was on. Influences on the spread without a known size are named but left out of the sum.
 
+**On the timeline**, along its upper edge, a small mark where something that comes and goes began for the followed
+or selected unit (a consumable, damage, a hurt crew member, a status): blue where it helped, vermillion where it
+hindered, grey otherwise. Fitted items and states that change every second (crouched, scoped) are not marked.
+
+**With and without.** The volleys' summary lists each influence that was on at some of the volleys and off at
+others: how many volleys each way, their hits and the hits expected. It counts, it does not weigh: a few volleys on
+one side say little. A choice above it shows only the volleys with, or only those without, one of them. It changes
+the volley list and the summary, not the heat.
+
 Influences are kept apart from the match's positions and events. They never add to the heat, the event lists or the
 row and event counts, and they are read only when a card or line asks for them.
 

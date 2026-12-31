@@ -161,3 +161,21 @@ export function shotInfluences(set: InfluenceSet, session: number, shooter: numb
 export function unitInfluencesAt(set: InfluenceSet, person: number, session: number, t: number): InfluenceSpan[] {
   return (set.byPerson.get(person) ?? []).filter((s) => (session < 0 || s.session === session || !!s.sessions?.includes(session)) && activeAt(s, t));
 }
+
+/** Kinds marked on the timeline: moments that come and go (not the states that change every second, not fitted items). */
+const MARKED = new Set(['consumable', 'damage', 'crew', 'status', 'load', 'instruction']);
+
+/**
+ * The timeline's influence marks of a unit (its persons) in `session` (-1: all): where each influence that comes and
+ * goes began, and whether it helped or hindered. Fitted items (on from the start) and frequent states (crouched,
+ * scoped) are left out: they would cover the bar.
+ */
+export function influenceMarks(set: InfluenceSet, persons: readonly number[], session: number): { time: number; effect: number }[] {
+  const out: { time: number; effect: number }[] = [];
+  for (const p of persons)
+    for (const s of set.byPerson.get(p) ?? []) {
+      if (!MARKED.has(s.kind) || (session >= 0 && s.session !== session)) continue;
+      out.push({ time: s.from, effect: s.effect });
+    }
+  return out.sort((a, b) => a.time - b.time);
+}

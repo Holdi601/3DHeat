@@ -12,6 +12,8 @@ import { useRoundStore } from '../../state/roundStore';
 import { t } from '../../i18n';
 import { abilityUsesSteps } from '../../match/abilityUses';
 import { useTimes } from '../../match/abilityShown';
+import { useInfluences } from '../influence/ShotInfluences';
+import { influenceMarks } from '../../influence/store';
 import './replay.css';
 
 /** Half the scrubber's thumb: where the track's ends are inside the slider. */
@@ -20,6 +22,8 @@ const THUMB = 7;
 const TOLD = { plant: '#ffc53d', defuse: '#5fd38a', bomb: '#ff8a3c' } as const;
 /** The followed or selected hero's abilities. */
 const ABILITY = '#b58cff';
+/** What helped (blue), hindered (vermillion) or both or unsaid (grey) the followed or selected unit: as the influence signs. */
+const INFLUENCE = { up: '#56b4e9', down: '#d55e00', both: '#999' } as const;
 /** How far from a mark (pixels) a click still finds it. */
 const REACH = 5;
 
@@ -80,6 +84,7 @@ export function ReplayMarks({ range, stops }: { range: readonly number[]; stops?
   // Worked out between frames (`useSoon`): the bar shows once they are.
   const all = useSoon(autoBookmarksSteps, on && stops === undefined ? dataset : null);
   const uses = useSoon(abilityUsesSteps, on ? dataset : null);
+  const influences = useInfluences(on ? dataset : null);
   const marks = useMemo(() => {
     if (!dataset || !on || (stops === undefined ? !all : !stops)) return null;
     const index = unitsOf(dataset);
@@ -104,7 +109,10 @@ export function ReplayMarks({ range, stops }: { range: readonly number[]; stops?
             .filter(({ row }) => !dataset.sessionId || (sessions ? sessions.has(dataset.sessionId[row]) : session < 0 || dataset.sessionId[row] === session))
             .map((u) => u.time)
         : [];
-    if (stops) return { other: stops.times, own, recorded, told, abilities: abilitiesOf(), starts: whole ? starts : [] };
+    // What helped or hindered the followed or selected unit: where each that comes and goes began.
+    const unit = mine ? index.units.find((u) => u.key === mine) : undefined;
+    const helped = unit ? influenceMarks(influences, unit.persons, whole ? -1 : session) : [];
+    if (stops) return { other: stops.times, own, recorded, told, abilities: abilitiesOf(), helped, starts: whole ? starts : [] };
     for (const m of all!) {
       if (m.kind === 'message') continue;
       if (dataset.sessionId && (sessions ? !sessions.has(dataset.sessionId[m.row]) : session >= 0 && dataset.sessionId[m.row] !== session)) continue;
@@ -116,8 +124,8 @@ export function ReplayMarks({ range, stops }: { range: readonly number[]; stops?
       if (mine && p >= 0 && index.units[index.personUnit[p]]?.key === mine) own.push(m.time);
       else other.push(m.time);
     }
-    return { other, own, recorded, told, abilities: abilitiesOf(), starts: whole ? starts : [] };
-  }, [dataset, on, all, uses, stops, session, followUnit, selected, plan, match, whole]);
+    return { other, own, recorded, told, abilities: abilitiesOf(), helped, starts: whole ? starts : [] };
+  }, [dataset, on, all, uses, stops, session, followUnit, selected, plan, match, whole, influences]);
 
   useEffect(() => {
     const c = canvas.current;
@@ -169,6 +177,11 @@ export function ReplayMarks({ range, stops }: { range: readonly number[]; stops?
     for (const t of marks.own) g.fillRect(Math.round(x(t)) - 1, 0, 2, h - 1);
     g.fillStyle = ABILITY;
     for (const t of marks.abilities) g.fillRect(Math.round(x(t)) - 1, h - 4, 2, 4);
+    // Along the upper edge, as the abilities along the lower one.
+    for (const m of marks.helped) {
+      g.fillStyle = m.effect > 0 ? INFLUENCE.up : m.effect < 0 ? INFLUENCE.down : INFLUENCE.both;
+      g.fillRect(Math.round(x(m.time)) - 1, 0, 2, 4);
+    }
     for (const [at, color] of marks.told) {
       g.fillStyle = color;
       g.fillRect(Math.round(x(at)) - 2, 0, 4, h);
