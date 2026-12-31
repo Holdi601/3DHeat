@@ -31,6 +31,7 @@ import {
   type PluginsState,
 } from './plugins';
 import { extractWords } from './extractWords';
+import { chooseFolder, FolderOf } from './GameFolder';
 import { GameLines, GameSide } from './GameLines';
 import { wholeGame } from './gameLine';
 import { askAllMaps, someMapsWords } from './getMap';
@@ -129,6 +130,9 @@ function Footer({ state }: { state: PluginsState }) {
         {t('games.autoUpdate')}
       </label>
       <span className="hint">{state.free != null ? t('games.free', { size: formatBytes(state.free) }) : ''}</span>
+      <button type="button" title={t('games.folder.about')} data-usage="games:folder" data-testid="games-add-folder" onClick={() => void chooseFolder()}>
+        {t('games.folder.add')}
+      </button>
       <button
         type="button"
         disabled={looking}
@@ -362,6 +366,7 @@ export function Card({ p, state, inside = false }: { p: Plugin; state: PluginsSt
         </div>
       )}
       {p.installed && p.replayFolders.length > 0 && <div className="hint games-folder">{t('games.replaysIn', { folder: p.replayFolders[0].path })}</div>}
+      {!inside && <FolderOf p={p} />}
       {p.installed && p.retired.length > 0 && <div className="hint">{t('games.retired')}</div>}
       {p.installed && !busy && (
         <>

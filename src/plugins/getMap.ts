@@ -102,6 +102,8 @@ interface Getting {
   map: string;
   step: GetStep;
   error: string | null;
+  /** It failed because the game was not found: its folder can be shown. */
+  where?: Pick<Plugin, 'id' | 'name'> | null;
 }
 
 export const useMapGet = create<{ now: Getting | null }>(() => ({ now: null }));
@@ -160,7 +162,11 @@ export async function getMap(game: string, map: string): Promise<boolean> {
       p = plugin() ?? p;
     }
     const hit = mapOfPlugin(p, game, map);
-    if (!hit) return fail(p.maps?.status?.games.some((g) => g.found) ? t('maps.unknown', { game: p.name, map }) : t('maps.noGame', { game: p.name }));
+    if (!hit) {
+      if (p.maps?.status?.games.some((g) => g.found)) return fail(t('maps.unknown', { game: p.name, map }));
+      put({ where: { id: p.id, name: p.name } });
+      return fail(t('maps.noGame', { game: p.name }));
+    }
     put({ map: hit.title });
     await games.act('POST', `/extract/${encodeURIComponent(program)}`, { game: hit.game, maps: [hit.id], first: true });
     // Between two extracts the program rests for a moment: only a longer rest means that it ended without the map.

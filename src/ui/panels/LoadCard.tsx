@@ -22,6 +22,9 @@ import { SameMatchLines } from './SameMatch';
 import { showMatchChoice } from './WholeMatches';
 import { CloseX } from '../shell/wayBack';
 
+/** How long the load takes, in words: under two seconds nobody needs a number ("about <1s"). */
+export const loadsIn = (seconds: number) => (seconds < 2 ? t('app.loadCard.quick') : t('app.loadCard.about', { duration: formatDuration(seconds) }));
+
 /**
  * Too big for memory: load some matches whole (recommended), or every match
  * thinned. Said in plain words, as the two keep different things.
@@ -130,7 +133,7 @@ export function LoadCard() {
                     ? t('app.loadCard.tight')
                     : t('app.loadCard.tooBig')}
                 {pending.stride > 1 ? ` ${t('app.loadCard.stride', { stride: int(pending.stride) })}` : ''}
-                {pending.seconds !== null && pending.verdict !== 'too-big' ? ` · ${t('app.loadCard.about', { duration: formatDuration(pending.seconds) })}` : ''}
+                {pending.seconds !== null && pending.verdict !== 'too-big' ? ` · ${loadsIn(pending.seconds)}` : ''}
               </li>
             )}
           </ul>

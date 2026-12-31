@@ -69,13 +69,13 @@ export async function takeFolder(path: string, game: For): Promise<boolean> {
   }
 }
 
-/** Asks for the folder of `game`, or of any: the app's picker at once, in a browser the field. */
-export async function chooseFolder(game: For = null): Promise<void> {
+/** Asks for the folder of `game`, or of any: the app's picker at once, in a browser the field. True once one was taken. */
+export async function chooseFolder(game: For = null): Promise<boolean> {
   const tw = tauri();
-  if (!tw) return useAsking.setState({ on: true, game });
+  if (!tw) return useAsking.setState({ on: true, game }), false;
   const title = game ? t('games.folder.of', { game: game.name }) : t('games.folder.any');
   const path = (await tw.invoke('pick_folder', { title }).catch(() => null)) as string | null;
-  if (path) await takeFolder(path, game);
+  return !!path && (await takeFolder(path, game));
 }
 
 /** The field for the path, where there is no folder picker. */

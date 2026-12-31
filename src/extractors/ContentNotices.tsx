@@ -10,6 +10,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { t, useLang, dateTime } from '../i18n';
 import { useLibrary } from '../library/store';
+import { useMapGet } from '../plugins/getMap';
+import { useRaceStore } from '../state/raceStore';
 import {
   actOn,
   asking,
@@ -139,7 +141,10 @@ export function ContentWatchHost() {
   const [closed, setClosed] = useState<string>('');
   const list = news(state);
   const keyOfSet = list.map((n) => n.sig).join(',');
-  const working = workingLine(state);
+  // The map of the match on the screen has a line of its own over it.
+  const told = useMapGet((s) => s.now?.step === 'getting');
+  const onMatch = useRaceStore((s) => s.tab === 'heat' || s.tab === 'match');
+  const working = told && onMatch ? null : workingLine(state);
   const hidden = !list.length || closed === keyOfSet;
   if (libraryOpen || (hidden && !working)) return null;
   // Nothing to ask, but something works in the background: one line says what.

@@ -19,7 +19,7 @@ import { confirmDialog, toast } from '../ui/shell/kit';
 import { extractShare, extractWords } from './extractWords';
 import { failedLine, foldLines, gameLine, mapLines, mapsHeld, orderLines, withNews, type MapLineOf } from './gameLine';
 import { Card, contentWords, getContent, UpdateDialog } from './GamesPage';
-import { chooseFolder, FolderDialog, FolderOf } from './GameFolder';
+import { chooseFolder, FolderOf } from './GameFolder';
 import { useGames } from './gamesStore';
 import { askAllMaps, someMapsWords } from './getMap';
 import { errorSentence, holdOf, pluginProgress, pluginStatus, type Plugin, type PluginsState } from './plugins';
@@ -121,7 +121,6 @@ export function GameSide({ words, setWords }: { words: string; setWords: (w: str
         <Icon name="folder" size={15} />
         {t('games.folder.add')}
       </button>
-      <FolderDialog />
     </>
   );
 }

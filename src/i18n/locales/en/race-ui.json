@@ -26,6 +26,7 @@
   "race.ui.demo.circuit": "Demo circuit",
   "race.ui.load.fileError": "{file}: {error}",
   "race.ui.load.notLaps": "{file} is not a lap file 3DHeat can read. It reads its own lap recordings, iRacing's .ibt files and lap tables (.csv).",
+  "race.ui.load.noLapOpens": "{count, plural, one {This is no lap. It opens on the Heatmap.} other {There is no lap in these files. They open on the Heatmap.}}",
   "race.ui.load.mistakesOn": "Mistakes on {track}",
   "race.ui.load.mistakesOnCourse": "Mistakes on the course",
   "race.ui.cause.braking": "braking",

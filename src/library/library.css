@@ -597,6 +597,11 @@
   margin: 0;
 }
 
+/* A setup question is read whole; only the side list's names are cut. */
+.lib-setup .lib-check-label {
+  white-space: normal;
+}
+
 .lib-check-label {
   flex: 1;
   min-width: 0;

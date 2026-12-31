@@ -127,6 +127,7 @@
   "app.loadCard.advanced": "Spalten…",
   "app.loadCard.notNow": "Nicht jetzt",
   "app.loadCard.about": "lädt in etwa {duration}",
+  "app.loadCard.quick": "ist gleich geladen",
   "app.loadCard.reading": "Dateien werden gelesen",
   "app.autoLevel.mismatch": "Deine Daten sind von {data}, gezeigt wird aber {level}. Die Einheiten stehen dann evtl. an falschen Stellen.",
   "app.autoLevel.keepHere": "Daten auf dieser Karte lassen",

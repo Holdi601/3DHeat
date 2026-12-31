@@ -214,7 +214,9 @@ async function converted(r: number, ids: number[], ready: boolean): Promise<bool
         return true;
       }
       const newer = await newerFor(bad.extractor);
-      if (mine(r)) fail(r, bad.message ?? '', bad.hint, newer);
+      // The library's words for a converter that ended well and had nothing to write (`jobs.rs`).
+      const why = /^the converter wrote nothing/.test(bad.message ?? '') ? t('opening.nothingCame') : (bad.message ?? '');
+      if (mine(r)) fail(r, why, bad.hint, newer);
       return false;
     }
     const known = jobs.map((j) => (j.state === 'done' ? 1 : j.progress)).filter((p): p is number => p !== null);

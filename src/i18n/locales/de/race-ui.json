@@ -26,6 +26,7 @@
   "race.ui.demo.circuit": "Demo-Strecke",
   "race.ui.load.fileError": "{file}: {error}",
   "race.ui.load.notLaps": "{file} ist keine Rundendatei, die 3DHeat lesen kann. Es liest seine eigenen Rundenaufnahmen, die .ibt-Dateien von iRacing und Rundentabellen (.csv).",
+  "race.ui.load.noLapOpens": "{count, plural, one {Das ist keine Runde. Die Datei öffnet sich in der Heatmap.} other {In diesen Dateien ist keine Runde. Sie öffnen sich in der Heatmap.}}",
   "race.ui.load.mistakesOn": "Fehler auf {track}",
   "race.ui.load.mistakesOnCourse": "Fehler auf der Strecke",
   "race.ui.cause.braking": "Bremsen",

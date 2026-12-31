@@ -21,6 +21,7 @@ import type { PickedFile } from '../../data/filePick';
 import type { Engine } from '../../render/engine';
 import { raceClock, useRaceStore } from '../../state/raceStore';
 import { t } from '../../i18n';
+import { toast } from '../shell/kit';
 import { pluginsOfReplay } from '../../open/sortFiles';
 
 /** A gzip file's text, decompressed by the browser. */
@@ -191,6 +192,12 @@ export async function loadLapFiles(files: Iterable<LapFile>, after?: () => void)
     );
     return;
   }
+  // A table or a match and no lap in it: opened where it can be read, not refused in a small line of the panel.
+  if (!laps.length && all.length && all.every((f) => MATCH_FILE.test(f.file.name))) {
+    store.setError(null);
+    toast(t('race.ui.load.noLapOpens', { count: all.length }), 'info', 6000);
+    return (await import('../panels/OpenData')).takeFiles(all);
+  }
   addCourse(laps, after);
   store.setError(errors.length ? errors.join('\n') : null);
 }
@@ -219,6 +226,8 @@ export async function loadBestLap(text: string): Promise<void> {
   const key = `best-lap:${track}`;
   setCourses([...(courses ?? []).filter((c) => c.key !== key), { key, name: track, laps: 1, load: () => void load() }]);
 }
+/** What the heatmap reads and the lap reader may not. */
+const MATCH_FILE = /\.(csv|tsv|txt|parquet|pq|3dheat|acmi)$/i;
 
 /** Add laps of one course - in place of those loaded, when they are of another. */
 function addCourse(laps: LapTrace[], after?: () => void): void {

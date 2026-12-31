@@ -141,6 +141,7 @@ import { ShortcutSheet } from './ui/shell/ShortcutSheet';
 import { GamesPage } from './plugins/GamesPage';
 import { WelcomeHost } from './plugins/Welcome';
 import { OpeningHost } from './open/openReplay';
+import { FolderDialog } from './plugins/GameFolder';
 import { LibraryView } from './library/LibraryView';
 import { useLibrary } from './library/store';
 import { QuickBar } from './ui/shell/QuickBar';
@@ -880,6 +881,7 @@ export function App() {
         <GamesPage />
         <WelcomeHost />
         <OpeningHost />
+        <FolderDialog />
         <LibraryView />
         {docks && <SettingsPage />}
         <ReportsHost />

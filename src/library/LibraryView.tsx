@@ -19,6 +19,7 @@ import { t, useLang } from '../i18n';
 import { confirmDialog, toast } from '../ui/shell/kit';
 import { ContentInbox } from '../extractors/ContentNotices';
 import { coverStage } from '../render/native/stageCover';
+import { addFolder } from './addFolder';
 import { lib, nothingYet } from './api';
 import { date, hours, size } from './games';
 import { LibraryGrid, pick } from './LibraryGrid';
@@ -54,17 +55,12 @@ function AddFolder() {
   const add = async (p: string) => {
     if (!p.trim()) return;
     setBusy(true);
-    try {
-      await lib.addRoot(p.trim(), watch);
-      toast(t('library.add.added'), 'good');
-      set({ addOpen: false });
-      setPath('');
-      void refreshSide();
-    } catch (e) {
-      toast((e as Error).message, 'bad', 5000);
-    } finally {
-      setBusy(false);
-    }
+    const taken = await addFolder(p, watch);
+    setBusy(false);
+    if (!taken) return;
+    set({ addOpen: false });
+    setPath('');
+    void refreshSide();
   };
   return (
     // The box is the dialog (its X sits in the box's corner), the dimmed rest only closes it.

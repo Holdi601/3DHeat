@@ -48,6 +48,9 @@ import { reveal } from '../shell/commands';
 import { useShell } from '../shell/shellStore';
 import { openHomes } from '../docks/homes';
 import { useRaceStore } from '../../state/raceStore';
+import { levelFolderOf } from '../../data/catalogIndex';
+import { mapTitle } from '../../data/mapNames';
+import { chooseFolder } from '../../plugins/GameFolder';
 import { useGames } from '../../plugins/gamesStore';
 import { getMap, leaveMap, pluginOfGame, POLL, stopMap, useMapGet } from '../../plugins/getMap';
 import { CATALOG_ROUTE, terrainLevelOf, terrainObjectsOf } from './CatalogSection';
@@ -83,6 +86,12 @@ interface AutoLevelState {
 }
 
 export const useAutoLevel = create<AutoLevelState>(() => ({ wanted: null, status: 'idle', level: null, label: null, error: null }));
+
+// Another pick: what the one before waited for is not waited for any more. (Not when the line goes out of sight: on
+// the Race tab a map went on coming, and back on the match the line said that there was none.)
+useAutoLevel.subscribe((s, before) => {
+  if (s.wanted !== before.wanted) leaveMap();
+});
 
 /** How long the level waits for the tables' footers (a slow network share), before it is picked with what is known. */
 const READ_WAIT_MS = 8000;
@@ -433,8 +442,6 @@ export function AutoLevelChip() {
   useEffect(() => {
     if (missing && wanted?.game && wanted.map) void comeByItself(wanted.game, wanted.map);
   }, [missing, wanted]);
-  // Another pick: what the one before waited for is not waited for any more.
-  useEffect(() => leaveMap, [wanted]);
 
   if (error && !levelName && status !== 'loading') {
     return (
@@ -476,7 +483,7 @@ export function AutoLevelChip() {
     );
   // No map under the data and none on its way: one quiet line with the way to one (DESIGN.md RA-21).
   if (dataset && !levelName && status !== 'loading' && !reading && (tab === 'heat' || tab === 'match') && showsLevel(dataset)) {
-    if (getting && wanted?.game && wanted.map) return <GettingMap now={getting} again={() => void fetchMap(wanted.game!, wanted.map!)} />;
+    if (getting && wanted?.game && wanted.map) return <GettingMap now={getting} name={mapTitle(levelFolderOf(wanted.game) ?? wanted.game, getting.map)} again={() => void fetchMap(wanted.game!, wanted.map!)} />;
     const from = wanted?.map ? pluginOfGame(games, wanted.game) : null;
     const offer = from && (from.installed || from.detected) ? from : null;
     return (
@@ -511,13 +518,22 @@ export function AutoLevelChip() {
 }
 
 /** The map on its way from the game, or why it did not come. */
-function GettingMap({ now, again }: { now: NonNullable<ReturnType<typeof useMapGet.getState>['now']>; again: () => void }) {
+export function GettingMap({ now, name, again }: { now: NonNullable<ReturnType<typeof useMapGet.getState>['now']>; name: string; again: () => void }) {
   const failed = now.step === 'failed';
+  const where = now.where;
   return (
     <div className={`auto-level auto-level-none${failed ? ' auto-level-error' : ''}`} role="status" data-testid="map-get" data-step={now.step}>
-      {failed ? t('maps.failed', { map: now.map, error: now.error ?? '' }) : now.step === 'adding' ? t('maps.adding', { game: now.plugin }) : t('maps.getting', { map: now.map })}
+      {failed ? t('maps.failed', { map: name, error: now.error ?? '' }) : now.step === 'adding' ? t('maps.adding', { game: now.plugin }) : t('maps.getting', { map: name })}
       {' · '}
-      {failed && (
+      {failed && where && (
+        <>
+          <button type="button" className="link" data-testid="map-get-where" onClick={() => void chooseFolder(where).then((ok) => ok && again())}>
+            {t('games.step.where')}
+          </button>
+          {' · '}
+        </>
+      )}
+      {failed && !where && (
         <>
           <button type="button" className="link" onClick={again}>
             {t('maps.again')}
@@ -535,7 +551,13 @@ function GettingMap({ now, again }: { now: NonNullable<ReturnType<typeof useMapG
 /** Fetches a match's map and puts it under the match, if that is still the one on the screen. */
 export async function fetchMap(game: string, map: string): Promise<void> {
   const { wanted } = useAutoLevel.getState();
+  // Written meanwhile, by the round over the user's own matches: it is there, and is not made a second time.
+  catalog = null;
+  const there = levelForMap(await catalogItems(), map, game);
+  if (useAutoLevel.getState().wanted !== wanted) return;
+  if (there) return useStore.getState().level ? undefined : loadCatalogLevel(there);
   if (!(await getMap(game, map)) || useAutoLevel.getState().wanted !== wanted) return;
+  await matchShown();
   // The index of the levels folder follows the new file within a moment.
   for (let k = 0; k < 10; k++) {
     catalog = null;
@@ -545,6 +567,19 @@ export async function fetchMap(game: string, map: string): Promise<void> {
     await new Promise((go) => setTimeout(go, POLL.ms));
   }
   useAutoLevel.setState({ error: t('app.autoLevel.noLevelFor', { map }) });
+}
+
+/** Once a tab shows the match: a race or a plan has a ground of its own. */
+function matchShown(): Promise<void> {
+  const shown = () => ['heat', 'match'].includes(useRaceStore.getState().tab);
+  if (shown()) return Promise.resolve();
+  return new Promise((go) => {
+    const off = useRaceStore.subscribe(() => {
+      if (!shown()) return;
+      off();
+      go();
+    });
+  });
 }
 
 /** The maps fetched, or tried, by themselves since the start: one that failed or was stopped is offered, not tried again. */

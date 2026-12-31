@@ -112,6 +112,7 @@
   "app.autoLevel.droppedFar": "{count} broken points of this map were about {km} km away from the rest. They were left out so the map fits on the screen.",
   "app.autoLevel.droppedBroken": "{count} broken points of this map were left out.",
   "app.loadCard.about": "loads in about {duration}",
+  "app.loadCard.quick": "loads in a moment",
   "app.loadCard.reading": "Reading the files",
   "app.nativeViewport.setting": "Native viewport",
   "app.nativeViewport.hint": "Draws the view with the app's own graphics engine under the page, with the rows taken straight from the app's core, so big loads stay smooth. On by default on Windows. If it hits a graphics error, the normal view takes over. Applies when the window loads again.",
