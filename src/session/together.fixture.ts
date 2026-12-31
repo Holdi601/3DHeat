@@ -368,6 +368,8 @@ export function together(line: Line = { delay: 160, jitter: 80, loss: 0.03 }, se
   const run = async (ms: number) => {
     for (let t = 0; t < ms; t += FRAME) {
       await vi.advanceTimersByTimeAsync(FRAME);
+      // What is really read (a module on demand) takes real time.
+      await new Promise((r) => setImmediate(r));
       for (const v of viewers) {
         v.engine.frame(FRAME / 1000);
         v.seen.push(v.engine.live.playhead);

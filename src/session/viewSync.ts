@@ -220,6 +220,8 @@ const CLOCK_EASE_MAX_MS = 1500;
 const PUT_EASE_S = 2;
 /** A line read before everyone's clock was carried on (`carry`) may still arrive this long after, ms. */
 const CARRY_LATE_MS = 5000;
+/** Everyone passes a round's end by its own reading of the server's clock: this far apart at most, ms. */
+const CARRY_SPREAD_MS = 250;
 
 export class ViewSync {
   /** Keeps this viewer's view in sync with everyone's (sends its changes, takes theirs). */
@@ -297,6 +299,8 @@ export class ViewSync {
   private lastBeat = new Map<string, number>();
   /** Clocks carried on (`carry`): the line before, by how much, and when, for what was said before and comes after. */
   private carries = new Map<string, { from: ClockAnchor; dt: number; at: number }>();
+  /** The slices the last of them changed with it, and when: a digest from before that says them as they were. */
+  private carriedKeys: { keys: string[]; at: number } | null = null;
   private history: Saved[] = [];
   /** `own`: this viewer's own view put back (`restore`), not someone else's. */
   private again: { at: number; values: Record<string, unknown>; own?: boolean } | null = null;
@@ -500,8 +504,12 @@ export class ViewSync {
     if (!sameData && !(d.ck !== undefined && d.ck === mine.ck)) return;
     this.digests++;
     const why: string[] = [];
+    // Said by the host just before it passed the round's end this viewer has passed: the round before is no difference.
+    const readAt = Math.min(...Object.values(d.c).map((x) => x.w ?? at));
+    const passed = this.carriedKeys && readAt < this.carriedKeys.at + CARRY_SPREAD_MS ? this.carriedKeys.keys : [];
     for (const s of this.env.slices()) {
       const k = s.key;
+      if (passed.includes(k)) continue;
       if (!sameData || this.own.has(k) || !(k in d.h) || this.dirty.has(k) || this.tickNo <= (this.keyQuiet.get(k) ?? -1)) continue;
       // [0, 0]: a whole view taken from someone who never changed it either - no version.
       const real = (v: Ver | undefined) => (v && v[0] > 0 ? v : undefined);
@@ -677,6 +685,7 @@ export class ViewSync {
       this.drive(s, { t: a.t + dt, w: a.w, rate: a.rate });
       this.note(`carry ${key} ${dt.toFixed(3)}`);
     }
+    this.carriedKeys = { keys: also, at: this.env.serverNow() };
     if (this.last.has(key)) this.rebase([key, ...also]);
   }
 

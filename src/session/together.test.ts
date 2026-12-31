@@ -212,6 +212,10 @@ describe('several viewers in one session on a bad line', () => {
     await w.run(280);
     expect(store(anna).filters).toEqual([]);
     store(anna).setFilters([{ kind: 'teams', allowed: [0] }]);
+    await vi.waitFor(async () => {
+      await w.run(100);
+      expect(anna.columns.useColumnStore.getState().entries.Zone.state).toBe('resident');
+    }, 30_000);
     await w.run(4000);
     for (const v of w.viewers) {
       expect(zones(v).sort(), v.name).toEqual(['east', 'north']);
@@ -320,10 +324,28 @@ describe('several viewers in one session on a bad line', () => {
   it('watching, the host sends a trickle: nothing whole goes out again and again', async () => {
     const up = () => Object.values(w.relay.up.get(1)!).reduce((n, x) => n + x.bytes, 0);
     const before = up();
-    await w.run(60_000);
+    // A minute with the end of a round in it, which each passes by its own reading of the clock.
+    const round = host.rounds.roundsNow()?.round?.number;
+    await calm([anna, old, w.viewers[3]], 60_000);
+    expect(host.rounds.roundsNow()?.round?.number).not.toBe(round);
     expect((up() - before) / 60).toBeLessThan(1500);
     store(host).setPlaying(false);
     await w.run(2000);
+  });
+
+  it('a minute of dragging the timeline, while others change things: nothing refused, and all end where it was let go', async () => {
+    const [lo, hi] = host.rounds.playedRange(store(host).dataset, store(host).mode, store(host).team.session);
+    for (let i = 0; i < 600; i++) {
+      store(host).seek(lo + ((hi - lo) * (1 + Math.sin(i / 20))) / 2);
+      if (i % 5 === 0) store(host).patchHeat({ radius: 3 + (i % 50) / 10 });
+      if (i % 7 === 0) store(anna).patchHeat({ falloff: 1 + (i % 30) / 10 });
+      await w.run(100);
+    }
+    store(host).seek(lo + (hi - lo) / 3);
+    await w.run(3000);
+    expect(w.relay.refused).toEqual([]);
+    for (const v of w.viewers) expect(v.engine.live.playhead, v.name).toBeCloseTo(lo + (hi - lo) / 3, 2);
+    same('heat');
   });
 
   it('nothing was refused by the server, and the session is at rest', async () => {
