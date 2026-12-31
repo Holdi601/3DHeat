@@ -30,6 +30,8 @@ import { deadAt, deathsSoon } from '../../data/deaths';
 import { gameUnitsPerMetreOf } from '../../data/worldUnits';
 import { influencesOf, unitInfluencesAt } from '../../influence/store';
 import { figureSignsText, levelNow } from '../../influence/figureSigns';
+import { highGSpans } from '../../influence/stateColumns';
+import { unitCategory } from './objectType';
 
 /** Fields that are not flight parameters. */
 export const INFO_FIELDS = ['name', 'vehicle', 'influences', 'stance', 'weapon', 'state', 'side', 'team', 'kind', 'range', 'bearing', 'relBearing', 'aspect', 'closure', 'losRate', 'altDiff', 'bullseye', 'position', 'mgrs', 'magHeading'] as const;
@@ -217,8 +219,11 @@ export function fieldText(c: FieldContext, id: string, teamLabel: (team: number)
     case 'influences': {
       // What acts on the unit now, as signs with names (influence/figureSigns.ts); nothing on says nothing.
       const set = influencesOf(rowsOf(c.d));
-      if (!set.spans.length) return '';
-      const on = unitInfluencesAt(set, c.person, c.session, c.time);
+      const on = set.spans.length ? unitInfluencesAt(set, c.person, c.session, c.time) : [];
+      // An aircraft's hard turn, worked out from its own track (null while that runs: next frame).
+      if (unitCategory(c.d, c.unit) === 'air') {
+        for (const s of highGSpans(c.d, c.person, c.session) ?? []) if (s.from <= c.time && (s.to === null || c.time <= s.to)) on.push(s);
+      }
       if (!on.length) return '';
       const row = rowAtTime(c.d, c.person, c.time);
       return figureSignsText(on, (s) => levelNow(c.d, s, row));
@@ -332,7 +337,7 @@ export function datasetFields(d: Dataset): string[] {
   // Stance only where the recording says how its people hold themselves.
   const stance = postureHeld(posturesOf(d)).held.some((w) => w === 'crouch' || w === 'prone' || w === 'air');
   const says = statesOffered(personStateColumns(d));
-  const has: Partial<Record<string, boolean>> = { influences: influencesOf(rowsOf(d)).spans.length > 0, stance, weapon: says.holds.length > 0, state: says.states.length > 0, side: says.sides.length > 0 };
+  const has: Partial<Record<string, boolean>> = { influences: influencesOf(rowsOf(d)).spans.length > 0 || params.includes('g'), stance, weapon: says.holds.length > 0, state: says.states.length > 0, side: says.sides.length > 0 };
   const info = INFO_FIELDS.filter((f) => (f !== 'bullseye' || bullseyes(d).size > 0) && (placed || !GEO_FIELDS.has(f)) && has[f] !== false);
   // A tank's and a ship's own: where the data has units that drive or sail.
   const vehicle = drivesOrSails(d) ? [...VEHICLE_FIELDS] : [];
