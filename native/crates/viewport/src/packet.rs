@@ -71,6 +71,8 @@ pub struct Packet {
     pub glyphs: Option<Glyphs>,
     /// The objectives' marks and the lines over the finished picture.
     pub top: Option<Top>,
+    /// The scene's triangles and lines kept on the card (`SECTION_SCENE_STATIC`).
+    pub scene_static: Option<SceneStatic>,
     /// The capture zones' discs, the spawn marks and the volumes' contours (`SECTION_OVERLAYS`).
     pub overlays: Option<Overlays>,
     /// The engagement ranges (`SECTION_RANGES`).
@@ -301,6 +303,16 @@ pub struct Contours {
     pub colors: Vec<f32>,
     /// The inverse of the frame's view-projection.
     pub inv: Vec<f32>,
+}
+
+/// `SECTION_SCENE_STATIC`: the scene's triangles and lines that stay from frame to frame, with their
+/// vertex counts; the lists come only when the version is new to the viewport.
+#[derive(Clone, Default)]
+pub struct SceneStatic {
+    pub version: u32,
+    pub tris: u32,
+    pub lines: u32,
+    pub data: Option<(Vec<f32>, Vec<f32>)>,
 }
 
 /// `SECTION_TOP`: seven floats a vertex throughout. The kept arrays come only when new.
@@ -596,6 +608,11 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                 for out in [&mut p.tris, &mut p.trails, &mut p.overlay] {
                     *out = read_list(&mut s)?;
                 }
+            }
+            SECTION_SCENE_STATIC => {
+                let (version, tris, lines) = (s.take()?, s.take()?, s.take()?);
+                let data = if s.take()? != 0 { Some((read_list(&mut s)?, read_list(&mut s)?)) } else { None };
+                p.scene_static = Some(SceneStatic { version, tris, lines, data });
             }
             SECTION_MEMBER_TRIS => {
                 let n = s.take()? as usize;
@@ -1048,6 +1065,28 @@ mod tests {
         body.extend([0, 0]);
         let (tris, _, _) = geo(body).unwrap();
         assert_eq!(tris, vec![1.0, 2.0, 3.0, 1.0, 0.0, 0.2, 1.0, 4.0, 5.0, 6.0, 0.0, 0.4, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn scene_static_section_comes_whole_once_then_by_its_version() {
+        let b = |v: f32| v.to_bits();
+        let kept = |body: Vec<u32>| {
+            let mut w = vec![PACKET_MAGIC, PACKET_VERSION, 1, 1, SECTION_SCENE_STATIC, body.len() as u32];
+            w.extend_from_slice(&body);
+            let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+            decode(&bytes).map(|p| p.scene_static.expect("the section"))
+        };
+        let v = [1.0f32, 2.0, 3.0, 0.5, 0.5, 0.5, 1.0].map(b);
+        // One vertex of triangles, none of lines.
+        let mut body = vec![9u32, 1, 0, 1, 1, 0];
+        body.extend(v);
+        body.push(0);
+        let k = kept(body).unwrap();
+        assert_eq!((k.version, k.tris, k.lines), (9, 1, 0));
+        assert_eq!(k.data.unwrap(), (vec![1.0, 2.0, 3.0, 0.5, 0.5, 0.5, 1.0], vec![]));
+        let k = kept(vec![9, 1, 0, 0]).unwrap();
+        assert!(k.version == 9 && k.data.is_none());
+        assert!(kept(vec![9, 1, 0, 1, 1, 0]).is_err(), "a list cut short is refused");
     }
 
     #[test]

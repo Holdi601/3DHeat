@@ -56,6 +56,7 @@ import {
   type CapturedFrame,
   type ChunkDrawPlan,
   type FrameParams,
+  type SceneStatic,
   type FrameResult,
   type GpuLimits,
   type LevelDraw,
@@ -508,6 +509,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   /** `FrameParams.topStatic` on the GPU, and the version written. */
   private topStaticBuffer: GPUBuffer | null = null;
   private topStaticVersion = -1;
+  /** `FrameParams.sceneStatic` on the GPU, and the version written. */
+  private sceneStatic: { version: number; tris: GPUBuffer; lines: GPUBuffer } | null = null;
   private topPipeline: GPURenderPipeline | null = null;
   /** The triangles over the picture (`FrameParams.topTris`), their pipeline, and which array they last were. */
   private topTriBuffer: GPUBuffer | null = null;
@@ -3486,6 +3489,13 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     // The lines (trails, view cones, look lines, hole outlines) before the figures, writing no depth: a figure
     // drawn after stands over every line, so none crosses a person's body or face, even one in front of it
     // (`figureLines.test.ts`).
+    const kept = params.sceneStatic ? this.keptScene(params.sceneStatic) : null;
+    if (kept && kept.lineCount) {
+      pass.setPipeline(this.linePipeline);
+      pass.setBindGroup(0, this.sceneBindGroup(this.linePipeline, 'line', dataOffset));
+      pass.setVertexBuffer(0, kept.lines);
+      pass.draw(kept.lineCount);
+    }
     if (params.trailVerts && params.trailVertCount > 0) {
       this.trailBuffer = this.uploadLines(
         this.trailBuffer,
@@ -3514,6 +3524,12 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
         this.tracks.drawTrails(pass, this.cachedBindGroup(`scene:trackTrail:${dataOffset}`, this.tracks.trailLayout, () => [{ binding: 0, resource: this.uniforms.binding(dataOffset, SCENE_UNIFORM_BYTES) }]));
       }
     }
+    if (kept && kept.triCount) {
+      pass.setPipeline(this.triPipeline);
+      pass.setBindGroup(0, this.sceneBindGroup(this.triPipeline, 'tris', dataOffset));
+      pass.setVertexBuffer(0, kept.tris);
+      pass.draw(kept.triCount);
+    }
     if (params.sceneTris && params.sceneTriVertCount > 0) {
       this.triBuffer = this.uploadLines(this.triBuffer, params.sceneTris, params.sceneTriVertCount, 'scene triangles');
       pass.setPipeline(this.triPipeline);
@@ -3529,6 +3545,12 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     // each wrote its depth where it was faint and hid whatever came after it behind it.
     this.figures?.drawSeeThrough(pass);
     if (params.gpuTracks && this.tracks) this.tracks.drawEvents(pass);
+    if (kept && kept.triCount) {
+      pass.setPipeline(this.triSeePipeline);
+      pass.setBindGroup(0, this.sceneBindGroup(this.triSeePipeline, 'trisSee', dataOffset));
+      pass.setVertexBuffer(0, kept.tris);
+      pass.draw(kept.triCount);
+    }
     if (params.sceneTris && params.sceneTriVertCount > 0 && this.triBuffer) {
       pass.setPipeline(this.triSeePipeline);
       pass.setBindGroup(0, this.sceneBindGroup(this.triSeePipeline, 'trisSee', dataOffset));
@@ -5804,6 +5826,20 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     return { pipeline: this.topPipeline, group: this.sceneBindGroup(this.topPipeline, 'top', offset), buffer: this.topBuffer, count };
   }
 
+  /** `FrameParams.sceneStatic` on the GPU, written only when its version moves. */
+  private keptScene(k: SceneStatic): { tris: GPUBuffer; triCount: number; lines: GPUBuffer; lineCount: number } {
+    let had = this.sceneStatic;
+    if (!had || had.version !== k.version) {
+      had = {
+        version: k.version,
+        tris: this.uploadLines(had?.tris ?? null, k.tris, k.triCount, 'kept scene triangles'),
+        lines: this.uploadLines(had?.lines ?? null, k.lines, k.lineCount, 'kept scene lines'),
+      };
+      this.sceneStatic = had;
+    }
+    return { tris: had.tris, triCount: k.triCount, lines: had.lines, lineCount: k.lineCount };
+  }
+
   /** `topLines` for `FrameParams.topStatic`: written to the GPU only when its version moves. */
   private topStaticLines(params: FrameParams, s: { data: Float32Array; count: number; version: number }): { pipeline: GPURenderPipeline; group: GPUBindGroup; buffer: GPUBuffer; count: number } {
     // The pipeline and uniform of the other top lines (made there if not yet, with nothing written).
@@ -6413,6 +6449,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     this.underLineBuffer?.destroy();
     this.topBuffer?.destroy();
     this.topStaticBuffer?.destroy();
+    this.sceneStatic?.tris.destroy();
+    this.sceneStatic?.lines.destroy();
     this.triBuffer?.destroy();
     this.symbols?.dispose();
     this.symbols = null;

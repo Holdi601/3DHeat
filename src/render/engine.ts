@@ -4853,11 +4853,11 @@ export class Engine {
     let raceChanged = false;
     if (vehicleTab) {
       const [frame, changed] = this.vehicleStage.build(this.dataset, s.heat.scheme);
-      raceBuilt = { ...frame, cars: new Map(), carDraws: [] };
+      raceBuilt = { ...frame, fixed: null, cars: new Map(), carDraws: [] };
       raceChanged = changed;
     } else if (boardTab) {
       const [frame, changed] = this.buildBoard(dt);
-      raceBuilt = { ...frame, cars: new Map(), carDraws: [] };
+      raceBuilt = { ...frame, fixed: null, cars: new Map(), carDraws: [] };
       raceChanged = changed;
     } else if (raceTab) {
       this.advanceRace(race, dt);
@@ -6562,6 +6562,7 @@ export class Engine {
       keptTrails,
       sceneTris,
       sceneTriVertCount,
+      sceneStatic: raceBuilt?.fixed ?? null,
       // The vehicle tab's surface and marks: meshes the GPU keeps, a frame hands on their instances only (`vehicle/stage.ts`).
       figureBatches: boardTab ? this.boardFigures() : vehicleTab ? this.vehicleStage.frameBatches(this.originArr) : raceBuilt ? this.raceCarBatches : s.mode === 'team' ? this.figureBatches : null,
       memberFigures: !boardTab && !raceBuilt && s.mode === 'team' ? this.memberFigures : null,

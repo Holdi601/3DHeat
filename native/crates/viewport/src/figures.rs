@@ -145,6 +145,8 @@ pub struct FigureFrame {
     glyphs: Option<(u32, u64)>,
     /// The objectives under the units' lines (`objectivesUnder`), and whether any objective mark is drawn.
     under_lines: Option<(u32, u64)>,
+    /// The scene's kept triangles and lines are drawn this frame (`take_scene_static`).
+    scene_static: bool,
     /// The people behind walls: how many and where.
     people: Option<(u32, u64)>,
     objectives: bool,
@@ -152,7 +154,7 @@ pub struct FigureFrame {
 
 impl FigureFrame {
     pub fn is_empty(&self) -> bool {
-        self.batches.is_empty() && self.cubes.is_none() && self.tris.is_none() && self.trails.is_none() && self.overlay.is_none() && self.glyphs.is_none() && self.people.is_none() && !self.objectives
+        self.batches.is_empty() && self.cubes.is_none() && self.tris.is_none() && self.trails.is_none() && self.overlay.is_none() && self.glyphs.is_none() && self.people.is_none() && !self.objectives && !self.scene_static
     }
 }
 
@@ -255,6 +257,8 @@ pub struct Figures {
     people_placed: wgpu::RenderPipeline,
     /// The kept arrays: `topStatic` (its version), `topTris`, `groundTris`.
     top_static: Option<(u32, wgpu::Buffer)>,
+    /// The scene's kept triangles and lines (`Packet::scene_static`), each with its vertex count, and their version.
+    scene_static: Option<(u32, [Option<(wgpu::Buffer, u32)>; 2])>,
     /// With their vertex counts: a keyed array's new points still on their way, the last one drawn.
     top_tris: Option<(wgpu::Buffer, u32)>,
     ground_tris: Option<(wgpu::Buffer, u32)>,
@@ -552,7 +556,7 @@ impl Figures {
             cache: None,
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-        Self { guns: Default::default(), guns_wanted: false, layout, poses: pose_texture(device, 1, 1), solid, see, solid_skin, see_skin, solid_surface, see_surface, skin_layout, surface_layout, skin_sampler, skins: HashMap::new(), mesh_skin: HashMap::new(), skin_bytes: 0, cube, look, tri, tri_see, trail, overlay, glyph, glyph_layout, atlas: None, sampler, top_line, top_tri, under_tri, people, people_placed, top_static: None, top_tris: None, ground_tris: None, positions: HashMap::new(), tris_want: None, ground_want: None, tris_made: None, ground_made: None, cube_vb, cube_ib, look_vb, meshes: HashMap::new(), ring, under_kept: Vec::new(), bytes: 0 }
+        Self { guns: Default::default(), guns_wanted: false, layout, poses: pose_texture(device, 1, 1), solid, see, solid_skin, see_skin, solid_surface, see_surface, skin_layout, surface_layout, skin_sampler, skins: HashMap::new(), mesh_skin: HashMap::new(), skin_bytes: 0, cube, look, tri, tri_see, trail, overlay, glyph, glyph_layout, atlas: None, sampler, top_line, top_tri, under_tri, people, people_placed, top_static: None, scene_static: None, top_tris: None, ground_tris: None, positions: HashMap::new(), tris_want: None, ground_want: None, tris_made: None, ground_made: None, cube_vb, cube_ib, look_vb, meshes: HashMap::new(), ring, under_kept: Vec::new(), bytes: 0 }
     }
 
     fn ring_buffer(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
@@ -870,6 +874,7 @@ impl Figures {
         let under_bytes = p.top.as_ref().filter(|t| t.under).map_or(0, |_| self.under_kept.len() * 4) as u64;
         let geo_bytes = ((p.tris.len() + p.trails.len() + p.overlay.len() + p.people.len()) * 4) as u64 + glyph_bytes + under_bytes;
         let objectives = p.top.as_ref().is_some_and(|t| t.ground_count > 0 || t.under);
+        f.scene_static = p.scene_static.as_ref().is_some_and(|k| self.scene_static.as_ref().is_some_and(|(v, _)| *v == k.version));
         if inst_bytes + cube_bytes + geo_bytes == 0 && !objectives {
             return f;
         }
@@ -969,12 +974,37 @@ impl Figures {
         pass.draw(0..n, 0..1);
     }
 
+    /// The kept triangles (0) or lines (1), from their own buffer, before the frame's own.
+    fn kept_lines(&self, pass: &mut wgpu::RenderPass<'_>, pipeline: &wgpu::RenderPipeline, f: &FigureFrame, which: usize, group: &wgpu::BindGroup) {
+        let Some((buf, n)) = self.scene_static.as_ref().filter(|_| f.scene_static).and_then(|(_, k)| k[which].as_ref()) else { return };
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, group, &[]);
+        pass.set_vertex_buffer(0, buf.slice(..));
+        pass.draw(0..*n, 0..1);
+    }
+
+    /// The scene's kept triangles and lines: their lists when the packet brings them; the ones held
+    /// otherwise stay. Taken twice they are as taken once.
+    pub fn take_scene_static(&mut self, device: &wgpu::Device, k: &crate::packet::SceneStatic) {
+        let Some((tris, lines)) = &k.data else { return };
+        let mk = |label: &str, v: &[f32]| {
+            (!v.is_empty()).then(|| {
+                let buf = crate::buffer_init(device, &wgpu::util::BufferInitDescriptor { label: Some(label), contents: bytemuck::cast_slice(v), usage: wgpu::BufferUsages::VERTEX });
+                (buf, (v.len() / 7) as u32)
+            })
+        };
+        self.scene_static = Some((k.version, [mk("kept scene triangles", tris), mk("kept scene lines", lines)]));
+    }
+
     /// The scene's triangles: solid (writing depth), or after everything solid the see-through ones.
     pub fn draw_tris(&self, pass: &mut wgpu::RenderPass<'_>, f: &FigureFrame, group: &wgpu::BindGroup, see: bool) {
-        self.lines(pass, if see { &self.tri_see } else { &self.tri }, f.tris, group);
+        let pipeline = if see { &self.tri_see } else { &self.tri };
+        self.kept_lines(pass, pipeline, f, 0, group);
+        self.lines(pass, pipeline, f.tris, group);
     }
 
     pub fn draw_trails(&self, pass: &mut wgpu::RenderPass<'_>, f: &FigureFrame, group: &wgpu::BindGroup) {
+        self.kept_lines(pass, &self.trail, f, 1, group);
         self.lines(pass, &self.trail, f.trails, group);
     }
 

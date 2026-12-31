@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use heat3d_viewport::generated::*;
 use heat3d_viewport::heatmodes::{RowData, ROW_DIRS, ROW_LINES};
 use heat3d_viewport::loader::PageChunk;
-use heat3d_viewport::packet::{Contours, Glyphs, KeyedArray, Overlays, Packet, PlanEntry, PointPart, Ranges, Spawns, Top, TracksFrame, WorldBars, WorldFold, WorldFrame, Zones, NO_CUT};
+use heat3d_viewport::packet::{Contours, Glyphs, KeyedArray, Overlays, Packet, PlanEntry, PointPart, Ranges, SceneStatic, Spawns, Top, TracksFrame, WorldBars, WorldFold, WorldFrame, Zones, NO_CUT};
 use heat3d_viewport::LevelMesh;
 use heat3d_viewport::wgpu;
 use heat3d_viewport::Renderer;
@@ -1139,6 +1139,90 @@ fn carries_the_camera_on_when_the_page_is_late() {
     eprintln!("carried picture: {to_page:.3} from the page's for that camera, {to_last:.3} from the last one");
     assert!(to_page < 0.5, "the page's picture for that camera ({to_page})");
     assert!(to_last > 4.0 * to_page.max(0.1), "the camera moved on ({to_last})");
+}
+
+/// The race tab's lines and coloured track (`FrameParams.sceneStatic`): sent once and drawn by their version
+/// after that, they make the picture the same lists make sent with the frame - solid, see-through and lines.
+/// A packet that was not drawn still brings them; a packet without the section draws none.
+#[test]
+fn draws_the_kept_scene_as_the_same_lists_sent_each_frame() {
+    let required = std::env::var("HEAT3D_GPU_SMOKE").is_ok_and(|v| v == "1");
+    let adapter = match heat3d_viewport::viewport::adapter(None) {
+        Ok((_, a, _)) => a,
+        Err(e) => {
+            assert!(!required, "HEAT3D_GPU_SMOKE=1 but no adapter: {e:#}");
+            eprintln!("skipped: no GPU adapter ({e:#})");
+            return;
+        }
+    };
+    let info = adapter.get_info();
+    if !required && matches!(info.device_type, wgpu::DeviceType::Cpu | wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other) {
+        eprintln!("skipped: a software adapter, and HEAT3D_GPU_SMOKE is not set");
+        return;
+    }
+    let picture = |packets: Vec<Packet>| {
+        let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
+        let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let out = r.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("out"),
+            size: wgpu::Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = out.create_view(&Default::default());
+        for p in packets {
+            r.draw(&[p], &view, (SIDE, SIDE), false);
+        }
+        let error = pollster::block_on(scope.pop());
+        assert!(error.is_none(), "validation error: {error:?}");
+        read_back(&r, &out)
+    };
+    // Red triangles, one solid and one half seen through, and a green line across.
+    let mut tris = Vec::new();
+    for (alpha, y, shift) in [(1.0f32, 0.5f32, 0.0f32), (0.5, 0.6, 0.1)] {
+        for (x, z) in [(0.1f32, 0.1f32), (0.6, 0.1), (0.3, 0.7)] {
+            tris.extend_from_slice(&[x + shift, y, z + shift, 1.0, 0.1, 0.1, alpha]);
+        }
+    }
+    let lines = vec![0.1f32, 0.7, 0.9, 0.1, 1.0, 0.1, 0.9, 0.9, 0.7, 0.5, 0.1, 1.0, 0.1, 0.9];
+    let bare = |seq: u32| {
+        let mut p = packet();
+        p.seq = seq;
+        p.plan.clear();
+        p.tris.clear();
+        p.trails.clear();
+        // Nothing over them: the marks cover most of the picture, and `packet`'s heat colours are all white.
+        p.color_lut = Some(vec![0; (LUT_WIDTH * LUT_HEIGHT * 4) as usize]);
+        p.top = None;
+        p.overlays = None;
+        p.ranges = None;
+        p
+    };
+    let kept = |seq: u32, version: u32, whole: bool| {
+        let mut p = bare(seq);
+        p.scene_static = Some(SceneStatic { version, tris: 6, lines: 2, data: whole.then(|| (tris.clone(), lines.clone())) });
+        p
+    };
+    let mut sent = bare(1);
+    sent.tris = tris.clone();
+    sent.trails = lines.clone();
+    let want = picture(vec![sent]);
+    let none = picture(vec![bare(1)]);
+    assert!(mean_diff(&want, &none) > 0.5, "the lists show: {}", mean_diff(&want, &none));
+    for (what, packets) in [
+        ("sent now", vec![kept(1, 4, true)]),
+        ("kept", vec![kept(1, 4, true), kept(2, 4, false), kept(3, 4, false)]),
+        ("kept over a picture without them", vec![kept(1, 4, true), bare(2), kept(3, 4, false)]),
+    ] {
+        let d = mean_diff(&picture(packets), &want);
+        assert!(d < 0.01, "{what}: {d}");
+    }
+    let gone = mean_diff(&picture(vec![kept(1, 4, true), bare(2)]), &none);
+    assert!(gone < 0.01, "a frame without the section draws none: {gone}");
 }
 
 /// The objectives' big arrays by their points' key (`keptArrays.ts`): the points in two slices over

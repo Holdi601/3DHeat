@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PacketWriter, writeGeometry } from './framePacket';
+import { PacketWriter, SECTION, writeGeometry, writeSceneStatic } from './framePacket';
 
 /** `n` vertices, seven floats each, a new colour every `band` vertices. */
 function verts(n: number, band: number): Float32Array {
@@ -82,6 +82,26 @@ describe('frame geometry', () => {
       expect(back.kind).toBe(0);
       expect(back.data).toEqual(d);
     }
+  });
+});
+
+describe('the scene kept in the viewport', () => {
+  it('writes both lists when the version is new to the viewport, else only the version and the counts', () => {
+    const k = { version: 9, tris: verts(6, 3), triCount: 6, lines: verts(4, 2), lineCount: 4 };
+    const words = (sent: number) => {
+      const w = new PacketWriter();
+      w.begin(1);
+      expect(writeSceneStatic(w, k, sent)).toBe(9);
+      const v = w.view();
+      return new Uint32Array(v.buffer, v.byteOffset, v.byteLength / 4).slice(4);
+    };
+    // The section, its length, the version, the counts, 1 with the lists.
+    const all = words(-1);
+    expect([all[0], all[2], all[3], all[4], all[5], all[6]]).toEqual([SECTION.sceneStatic, 9, 6, 4, 1, 6]);
+    expect(all.length).toBe(all[1] + 2);
+    // Small lists go as they are: a count, a kind, seven floats a vertex.
+    expect(all[1]).toBe(4 + (2 + 6 * 7) + (2 + 4 * 7));
+    expect([...words(9)]).toEqual([SECTION.sceneStatic, 4, 9, 6, 4, 0]);
   });
 });
 

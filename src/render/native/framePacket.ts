@@ -15,7 +15,7 @@
 
 import { NO_FOLLOW_CUT } from '../followCut';
 import { NO_CUT } from '../../cut/draw';
-import { SAMPLE_BLOCK, type ActiveFilter, type FrameParams, type MemberFigures, type MemberTris, type SymbolParams } from '../types';
+import { SAMPLE_BLOCK, type ActiveFilter, type FrameParams, type MemberFigures, type MemberTris, type SceneStatic, type SymbolParams } from '../types';
 import { INSTANCE_STRIDE, type FigureBatch } from '../../figures/instances';
 import type { ViewMode } from '../../state/types';
 import { PERSON_FILTER_COLUMN } from '../filterTables';
@@ -166,6 +166,12 @@ export const SECTION = {
    * draw and the tiles let go. A packet with it shows the globe, one with a frame the level's scene again.
    */
   globe: 32,
+  /**
+   * The scene's triangles and lines kept in the viewport (`FrameParams.sceneStatic`): the version, the
+   * two vertex counts, then 1 and both lists as `geometry` writes each when the version is new to the
+   * viewport, else 0.
+   */
+  sceneStatic: 33,
 } as const;
 
 /** The frame's numbers, in packet order, with how many floats each takes. */
@@ -974,4 +980,24 @@ function geometryRunsPay(data: Float32Array, n: number): boolean {
     }
   }
   return true;
+}
+
+/**
+ * `SECTION.sceneStatic`, the section opened and closed here (see there). `sent` is the version the
+ * viewport holds; returns the one it holds once this packet is taken.
+ */
+export function writeSceneStatic(w: PacketWriter, k: SceneStatic, sent: number): number {
+  w.open(SECTION.sceneStatic);
+  w.word(k.version >>> 0);
+  w.word(k.triCount);
+  w.word(k.lineCount);
+  w.word(k.version !== sent ? 1 : 0);
+  if (k.version !== sent) {
+    for (const [data, n] of [[k.tris, k.triCount], [k.lines, k.lineCount]] as const) {
+      w.word(n);
+      if (n > 0) writeGeometry(w, data, n);
+    }
+  }
+  w.close();
+  return k.version;
 }

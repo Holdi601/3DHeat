@@ -18,10 +18,14 @@ import type { LapTrace } from './lap';
 import { frameTimes, stateAt, type CarState } from './replay';
 import { smooth } from './segments';
 import { lapsIn, mistakeDensity } from './stats';
+import type { SceneStatic } from '../render/types';
 
 export interface RaceFrame {
+  /** What moves with the clock: the cars, a hit's flash, the charts' cursor. */
   lines: VertexBuffer;
   tris: VertexBuffer;
+  /** What stays while the laps play - driven lines, coloured track, hits - with a new version when it is built anew. */
+  fixed: SceneStatic | null;
   /** Each visible lap's state this frame, by lap id. */
   cars: Map<string, CarState>;
   /** The cars from a version 2 car file, for the GPU (`carDraws.ts`). */
@@ -55,7 +59,7 @@ const PLAIN_PAST = 10;
 /**
  * A driven line keeps a point at least this far from the last, m: closer for
  * the laps looked at, further for a crowd of others - every vertex of every
- * line goes to the GPU every frame.
+ * line is drawn every frame.
  */
 const LINE_STEP = 1.5;
 const CROWD_LINE_STEP = 6;
@@ -86,10 +90,38 @@ export function mistakeColor(t: number): Rgb {
 const MAP_LIFT = -0.2;
 const SURFACE_LIFT = -0.3;
 
+/** One count for every scene, so no two hand a renderer the same version of different lines. */
+let versions = 0;
+
+/** Everything `RaceScene.buildFixed` reads: the same values, the same lines and track. */
+function fixedKey(state: RaceState, crowd: boolean, hasLevel: boolean): readonly unknown[] {
+  const v = state.view;
+  const painted = v.map === 'where' || v.map === 'why';
+  return [
+    state.laps,
+    state.hidden,
+    state.analysis,
+    v.lines,
+    v.surface && !hasLevel,
+    v.map,
+    v.lines || v.cars,
+    v.carScale,
+    painted || crowd ? state.focusId : null,
+    crowd ? state.follow : null,
+    v.map === 'why' ? state.selected : null,
+    v.map === 'mistakes' ? state.mass.classes : null,
+    v.map === 'mistakes' ? state.mass.mistake : null,
+  ];
+}
+
 export class RaceScene {
+  /** Where `surface`, `ribbon`, `burst` write: apart from the frame's own, kept until `fixedKey` changes. */
+  private readonly still = { lines: new VertexBuffer(), tris: new VertexBuffer() };
+  private stillKey: readonly unknown[] = [];
   private readonly frame: RaceFrame = {
     lines: new VertexBuffer(),
     tris: new VertexBuffer(),
+    fixed: { version: 0, tris: new Float32Array(0), triCount: 0, lines: new Float32Array(0), lineCount: 0 },
     cars: new Map(),
     carDraws: [],
   };
@@ -107,32 +139,17 @@ export class RaceScene {
 
     const crowd = visible.length > PLAIN_PAST;
     const looked = new Set([state.focusId, state.follow, analysis?.alignment.reference.id]);
-    if (state.view.lines) {
-      for (const lap of visible) {
-        const { x, y, z } = lap.channels;
-        const col = colors.get(lap.id)!;
-        const at = lineIndices(lap, crowd && !looked.has(lap.id) ? CROWD_LINE_STEP : LINE_STEP);
-        for (let k = 1; k < at.length; k++) {
-          const a = at[k - 1];
-          const b = at[k];
-          lines.line([x[a], y[a] + LINE_LIFT, z[a]], [x[b], y[b] + LINE_LIFT, z[b]], col, 0.9);
-        }
-      }
+    const key = fixedKey(state, crowd, hasLevel);
+    if (key.length !== this.stillKey.length || key.some((v, i) => v !== this.stillKey[i])) {
+      this.stillKey = key;
+      this.buildFixed(state, visible, colors, (lap) => crowd && !looked.has(lap.id), hasLevel);
     }
 
-    if (analysis && state.view.surface && !hasLevel) this.surface(analysis);
-    if (analysis && state.view.map === 'mistakes') this.mistakes(state, analysis);
-    else if (analysis && state.view.map !== 'none' && state.focusId) this.map(state, analysis);
     if (analysis && state.replay.mode === 'anchor' && hover === null) {
       this.anchor(analysis, state.replay.anchorS, [1, 1, 1]);
     }
     // The charts' cursor, on the track.
     if (analysis && hover !== null) this.anchor(analysis, hover, [1, 0.85, 0.3]);
-
-    // Where each lap hit something.
-    if (state.view.lines || state.view.cars) {
-      for (const lap of visible) for (const hit of impacts(lap)) this.burst(hit, colors.get(lap.id)!, state.view.carScale);
-    }
 
     if (analysis && state.view.cars) {
       const times = frameTimes(analysis.alignment, state.replay.mode, clock, state.offsets, hover);
@@ -164,6 +181,35 @@ export class RaceScene {
     return this.frame;
   }
 
+  /** The driven lines, the track, its colours and the hits: built only when `fixedKey` changes. */
+  private buildFixed(state: RaceState, visible: readonly LapTrace[], colors: Map<string, Rgb>, plain: (lap: LapTrace) => boolean, hasLevel: boolean): void {
+    const { lines, tris } = this.still;
+    const analysis = state.analysis;
+    lines.reset();
+    tris.reset();
+    if (state.view.lines) {
+      for (const lap of visible) {
+        const { x, y, z } = lap.channels;
+        const col = colors.get(lap.id)!;
+        const at = lineIndices(lap, plain(lap) ? CROWD_LINE_STEP : LINE_STEP);
+        for (let k = 1; k < at.length; k++) {
+          const a = at[k - 1];
+          const b = at[k];
+          lines.line([x[a], y[a] + LINE_LIFT, z[a]], [x[b], y[b] + LINE_LIFT, z[b]], col, 0.9);
+        }
+      }
+    }
+
+    if (analysis && state.view.surface && !hasLevel) this.surface(analysis);
+    if (analysis && state.view.map === 'mistakes') this.mistakes(state, analysis);
+    else if (analysis && state.view.map !== 'none' && state.focusId) this.map(state, analysis);
+    // Where each lap hit something.
+    if (state.view.lines || state.view.cars) {
+      for (const lap of visible) for (const hit of impacts(lap)) this.burst(hit, colors.get(lap.id)!, state.view.carScale);
+    }
+    this.frame.fixed = { version: ++versions, tris: tris.data, triCount: tris.count, lines: lines.data, lineCount: lines.count };
+  }
+
   /**
    * A burst over where a lap struck something: a spiked star in the impact's
    * colour - red for a crash, amber for a hit - standing up so it reads from
@@ -171,7 +217,7 @@ export class RaceScene {
    * as the cars are drawn, so it reads beside them.
    */
   private burst(hit: Impact, lapCol: Rgb, scale: number): void {
-    const { tris, lines } = this.frame;
+    const { tris, lines } = this.still;
     const crash = hit.kind === 'crash';
     const col: Rgb = crash ? CRASH_COLOR : HIT_COLOR;
     const k = Math.max(1, scale);
@@ -258,7 +304,7 @@ export class RaceScene {
   ): void {
     const ref = analysis.alignment.laps.find((l) => l.lap === analysis.alignment.reference)!;
     const { x, y, z } = ref.channels;
-    const tris = this.frame.tris;
+    const tris = this.still.tris;
     for (let i = ref.first; i < ref.last; i++) {
       const c = color(i);
       if (!c) continue;
@@ -353,8 +399,8 @@ export class RaceScene {
     const l = smooth(left, 8);
     const r = smooth(right, 8);
     const { x, y, z } = ref.channels;
-    const tris = this.frame.tris;
-    const lines = this.frame.lines;
+    const tris = this.still.tris;
+    const lines = this.still.lines;
     const asphalt: Rgb = [0.2, 0.21, 0.23];
     const edge: Rgb = [0.75, 0.76, 0.8];
     const side = (k: number): Vec3 => {

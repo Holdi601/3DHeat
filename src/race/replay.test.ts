@@ -14,6 +14,7 @@ import {
   stateAt,
 } from './replay';
 import { RaceScene } from './scene';
+import { PacketWriter, writeSceneStatic } from '../render/native/framePacket';
 import { DEMO_CARS, syntheticLap } from './synthetic';
 import { useRaceStore } from '../state/raceStore';
 
@@ -194,11 +195,83 @@ describe('scene', () => {
     const state = useRaceStore.getState();
     const frame = new RaceScene().build(state, 10);
     expect(frame.cars.size).toBe(2);
-    expect(frame.lines.count).toBeGreaterThan(ref.count);
-    expect(frame.tris.count).toBeGreaterThan(1000);
+    expect(frame.fixed!.lineCount).toBeGreaterThan(ref.count);
+    expect(frame.fixed!.triCount).toBeGreaterThan(1000);
+    // The cars move: they are in the frame's own triangles.
+    expect(frame.tris.count).toBeGreaterThan(100);
     // Hiding a lap removes its car.
     store.toggleLap('b');
     expect(new RaceScene().build(useRaceStore.getState(), 10).cars.size).toBe(1);
+    store.clearLaps();
+  });
+
+  // 2026-12-31: every driven line and the whole coloured track were built and sent to the graphics card on every
+  // frame - 1.6 MB for three laps.
+  it('builds and sends the lap lines and the coloured track once while the laps play', () => {
+    const store = useRaceStore.getState();
+    store.clearLaps();
+    store.addLaps([syntheticLap(GRIP, { wheels: true }, 'a'), syntheticLap(POWER, { wheels: true }, 'b'), syntheticLap(GRIP, {}, 'c')]);
+    const before = useRaceStore.getState().view;
+    const view = (v: Partial<typeof before>) => useRaceStore.setState((s) => ({ view: { ...s.view, ...v } }));
+    const scene = new RaceScene();
+    let held = -1;
+    let built = 0;
+    let sent = 0;
+    let last = -1;
+    let bytes = 0;
+    /** One picture, as the engine asks for it and the native window is sent it. */
+    const picture = (clock: number, hover: number | null = null, level = false) => {
+      const k = scene.build(useRaceStore.getState(), clock, level, hover).fixed!;
+      if (k.version !== last) built++;
+      last = k.version;
+      const w = new PacketWriter();
+      w.begin(1);
+      const had = held;
+      held = writeSceneStatic(w, k, held);
+      if (held !== had) sent++;
+      bytes = w.view().byteLength;
+    };
+    picture(0);
+    const once = bytes;
+    expect([built, sent]).toEqual([1, 1]);
+    // Ten seconds at 60 pictures a second, the charts' cursor moving too.
+    for (let i = 1; i <= 600; i++) picture(i / 60, i % 2 ? i : null);
+    expect([built, sent]).toEqual([1, 1]);
+    expect(bytes).toBeLessThan(100);
+    expect(once).toBeGreaterThan(100 * bytes);
+
+    // Each change of a lap, a colour or a setting: once more, and only once.
+    const changes: Array<[string, () => void]> = [
+      ['a lap hidden', () => store.toggleLap('b')],
+      ['the lap shown again', () => store.toggleLap('b')],
+      ['another map', () => view({ map: 'why' })],
+      ['the mistakes', () => view({ map: 'mistakes' })],
+      ['bigger cars', () => view({ carScale: 3 })],
+      ['no lines', () => view({ lines: false })],
+      ['a lap gone', () => store.removeLap('c')],
+    ];
+    changes.forEach(([what, change], i) => {
+      change();
+      for (let f = 0; f < 5; f++) picture(20 + f / 60);
+      expect([what, built, sent]).toEqual([what, i + 2, i + 2]);
+    });
+    // What does not touch them leaves them alone: who the camera follows, how the cars look.
+    view({ telemetry: !useRaceStore.getState().view.telemetry });
+    picture(30);
+    expect(built).toBe(changes.length + 1);
+    // A course model loaded: the laps' own track surface goes.
+    picture(30, null, true);
+    expect(built).toBe(changes.length + 2);
+    useRaceStore.setState({ view: before });
+    store.clearLaps();
+  });
+
+  it('two scenes never share a version, so a renderer never keeps the wrong lines', () => {
+    const store = useRaceStore.getState();
+    store.clearLaps();
+    store.addLaps([syntheticLap(GRIP, {}, 'a')]);
+    const state = useRaceStore.getState();
+    expect(new RaceScene().build(state, 1).fixed!.version).not.toBe(new RaceScene().build(state, 1).fixed!.version);
     store.clearLaps();
   });
 });

@@ -16,7 +16,7 @@ In the app, with a [lap tool](#lap-tools) for your game on this computer, there 
 
 1. Open your recorded session in the **Race analysis** tab.
 2. Under **Best possible lap (simulated)**, pick the lap you want to improve (your quickest one is picked already) and press **Find my best lap**.
-3. Go on working. The tool runs in the background at low priority; **Cancel** ends it. When it is done, its lap is loaded by itself.
+3. Go on working. It takes a few minutes, longer while the computer is busy: the tool steps back behind the programs you use. **Cancel** ends it. When it is done, its lap is loaded by itself.
 
 Without such a tool, or in a plain browser, there is no button. A lap that was not driven from line to line cannot be used.
 
@@ -40,6 +40,8 @@ Without such a tool, or in a plain browser, there is no button. A lap that was n
 | **The recording does not say …** | what is not known about your lap, such as the setup or the fuel, and how far that can move the best lap. A corner where this matters says so when you open it, and counts as less sure |
 | **Setup to try** | changes to the car that were faster in the simulation. They are listed apart, never as a mistake of the driver |
 | **Checked against these laps** | whose laps the simulation was compared with, and how good these drivers are |
+
+A rally stage works the same way: the run from the start to the finish takes the place of the lap.
 
 Corners are judged whole: from the first braking for a corner to the first braking for the next one. A corner braked late and left slowly is one result, not a good and a bad one.
 
@@ -87,4 +89,4 @@ A lap tool is a program on your computer that takes a recorded lap and writes th
 - `{in}` is the recording as it was loaded, `{out}` the file to write, `{threads}` how many threads it may use (half of the computer's, at most 8). `lapArgs` are added when the recording numbers its laps.
 - On standard output, one JSON object per line: `{"progress": 0.4, "step": "lines"}` (steps with words of their own: `reading`, `track`, `lines`, `setups`), or `{"error": "noCar", "text": "..."}` where it cannot go on (codes with words of their own: `noGame`, `noCar`, `noTrack`, `noLap`, `holes`).
 
-One runs at a time, at low priority, and it ends with the app. Started by `native/crates/extractors/src/lap_tool.rs`, asked for by `src/race/lapTool.ts`.
+One runs at a time, at below-normal priority on Windows, and it ends with the app. Started by `native/crates/extractors/src/lap_tool.rs`, asked for by `src/race/lapTool.ts`.

@@ -354,7 +354,7 @@
   "race.ui.coach.find.lap": "Tour à améliorer",
   "race.ui.coach.find.button": "Trouver mon meilleur tour",
   "race.ui.coach.find.cancel": "Annuler",
-  "race.ui.coach.find.wait": "Cela prend une ou deux minutes ; vous pouvez continuer à travailler.",
+  "race.ui.coach.find.wait": "Cela prend quelques minutes ; vous pouvez continuer à travailler.",
   "race.ui.coach.find.step.reading": "Lecture du tour.",
   "race.ui.coach.find.step.track": "Lecture de la piste.",
   "race.ui.coach.find.step.lines": "Essai des trajectoires.",

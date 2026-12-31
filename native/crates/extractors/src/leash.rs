@@ -28,7 +28,18 @@ use tokio::io::AsyncReadExt;
 /// How often a running program is looked at (to hold it still, or let it go on).
 const LOOK: Duration = Duration::from_millis(500);
 
-/// A program at work on a leash, at low priority; it ends when this is dropped.
+/// How a leashed program shares the processor.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Share {
+    /// As any program.
+    Usual,
+    /// Behind the programs in use, but it gets its part of a busy computer: someone pressed a button and waits.
+    Waited,
+    /// Only what nobody else wants: work nobody asked for.
+    Spare,
+}
+
+/// A program someone waits for, at work on a leash; it ends when this is dropped.
 pub(crate) struct Leashed {
     pub out: Option<tokio::process::ChildStdout>,
     child: tokio::process::Child,
@@ -50,7 +61,7 @@ pub(crate) fn leashed(c: std::process::Command) -> Result<Leashed, String> {
     let mut c = tokio::process::Command::from(c);
     crate::lap_tool::piped(&mut c);
     let mut child = c.spawn().map_err(|e| format!("could not start it: {e}"))?;
-    let leash = Leash::on(&child, true).map_err(|e| format!("could not take charge of it: {e}"))?;
+    let leash = Leash::on(&child, Share::Waited).map_err(|e| format!("could not take charge of it: {e}"))?;
     Ok(Leashed { out: child.stdout.take(), child, _leash: leash })
 }
 
@@ -85,7 +96,7 @@ pub async fn run(c: std::process::Command, low: bool, timeout: Duration, limit: 
     // Its standard error is where the caller pointed it (`Manager::command_as`: the extractor's log).
     c.stdout(Stdio::piped()).kill_on_drop(true);
     let mut child = c.spawn().map_err(|e| format!("could not start it: {e}"))?;
-    let leash = Leash::on(&child, low).map_err(|e| format!("could not take charge of it: {e}"))?;
+    let leash = Leash::on(&child, if low { Share::Spare } else { Share::Usual }).map_err(|e| format!("could not take charge of it: {e}"))?;
     let mut out = child.stdout.take().ok_or("no output from it")?;
     // Read to the end whatever it writes: a full pipe would stop it.
     let read = tokio::spawn(async move {
@@ -132,6 +143,7 @@ use unix::Leash;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod windows {
+    use super::Share;
     use std::io;
     use std::ptr::null;
 
@@ -142,7 +154,7 @@ mod windows {
     };
     use windows_sys::Win32::System::Memory::{GetProcessWorkingSetSizeEx, SetProcessWorkingSetSizeEx};
     use windows_sys::Win32::System::Threading::{
-        OpenProcess, IDLE_PRIORITY_CLASS, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA, PROCESS_SUSPEND_RESUME,
+        OpenProcess, BELOW_NORMAL_PRIORITY_CLASS, IDLE_PRIORITY_CLASS, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA, PROCESS_SUSPEND_RESUME,
     };
 
     #[link(name = "ntdll")]
@@ -170,7 +182,7 @@ mod windows {
     }
 
     impl Leash {
-        pub fn on(child: &tokio::process::Child, low: bool) -> io::Result<Leash> {
+        pub fn on(child: &tokio::process::Child, share: Share) -> io::Result<Leash> {
             // SAFETY: plain calls on a job made here and on the child's own handle, open while `child` lives; every
             // answer is checked, and the job is closed by `Drop`.
             unsafe {
@@ -181,9 +193,9 @@ mod windows {
                 let leash = Leash(job as usize);
                 let mut lim: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
                 lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
-                if low {
+                if share != Share::Usual {
                     lim.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_PRIORITY_CLASS;
-                    lim.BasicLimitInformation.PriorityClass = IDLE_PRIORITY_CLASS;
+                    lim.BasicLimitInformation.PriorityClass = if share == Share::Waited { BELOW_NORMAL_PRIORITY_CLASS } else { IDLE_PRIORITY_CLASS };
                 }
                 if SetInformationJobObject(job, JobObjectExtendedLimitInformation, (&raw const lim).cast(), std::mem::size_of_val(&lim) as u32) == 0 {
                     return Err(io::Error::last_os_error());
@@ -251,6 +263,7 @@ mod windows {
 #[cfg(unix)]
 #[allow(unsafe_code)]
 mod unix {
+    use super::Share;
     use std::io;
 
     pub struct Leash(Option<u32>);
@@ -278,7 +291,7 @@ mod unix {
     }
 
     impl Leash {
-        pub fn on(child: &tokio::process::Child, _low: bool) -> io::Result<Leash> {
+        pub fn on(child: &tokio::process::Child, _share: Share) -> io::Result<Leash> {
             Ok(Leash(child.id()))
         }
 

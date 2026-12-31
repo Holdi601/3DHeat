@@ -200,6 +200,19 @@ fn background() {
     }
 }
 
+/// This program's Windows priority class (0 elsewhere).
+#[allow(unsafe_code)]
+fn priority() -> u32 {
+    #[cfg(windows)]
+    // SAFETY: plain calls on this program itself.
+    return unsafe {
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetPriorityClass};
+        GetPriorityClass(GetCurrentProcess())
+    };
+    #[cfg(not(windows))]
+    0
+}
+
 fn main() {
     let exe = std::env::current_exe().unwrap();
     let id = exe.file_stem().unwrap().to_string_lossy().to_string();
@@ -234,6 +247,11 @@ fn main() {
                     std::process::exit(1);
                 }
                 "wait" => std::thread::sleep(std::time::Duration::from_secs(60)),
+                "priority" => {
+                    // The app sets it just after the start.
+                    std::thread::sleep(std::time::Duration::from_secs(1));
+                    std::fs::write(out, priority().to_string()).unwrap();
+                }
                 _ => std::fs::write(out, format!("{text}, lap {}, threads {threads}", rest.first().unwrap_or(&"none"))).unwrap(),
             }
         }

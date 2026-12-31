@@ -59,7 +59,7 @@ import { ViewshedPlan } from '../../ranges/viewshed';
 import { SHELL_FLOATS, shellMesh } from '../../ranges/shells';
 import { SHELL_UNIFORM_BYTES } from '../../ranges/shellShaders';
 import { FACES, GROUND_UNIFORM_BYTES, MAX_VIEWS, VIEW_FACE } from '../../ranges/viewshedShaders';
-import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, NO_SKIN, nativeMeshId, writeFigures, writeMemberFigures, writeMemberTris, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeWorldHeat } from './framePacket';
+import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, NO_SKIN, nativeMeshId, writeFigures, writeMemberFigures, writeMemberTris, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeSceneStatic, writeWorldHeat } from './framePacket';
 import { KeptTrails } from './keptTrails';
 import { watchRect } from './watchRect';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
@@ -1272,7 +1272,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     // A viewport made again holds no trails.
     if (first) this.keptTrails.reset();
     // What the viewport holds of the kept arrays before this packet: put back if it is not sent.
-    const keptBefore = { top: { ...this.topSent }, overlays: { ...this.overlaySent }, rangeMesh: this.rangeMeshSent };
+    const keptBefore = { top: { ...this.topSent }, overlays: { ...this.overlaySent }, rangeMesh: this.rangeMeshSent, sceneStatic: this.sceneStaticSent };
     const r = (this.canvasRect ??= this.canvas.getBoundingClientRect());
     const dpr = p.width / Math.max(1, r.width);
     w.open(SECTION.frame);
@@ -1355,6 +1355,8 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     this.writeTop(p, first);
     this.writeOverlays(p, first);
     this.writeRanges(p, first);
+    if (first) this.sceneStaticSent = -1;
+    if (p.sceneStatic) this.sceneStaticSent = writeSceneStatic(w, p.sceneStatic, this.sceneStaticSent);
     const tris = p.sceneTris && p.sceneTriVertCount > 0 ? p.sceneTriVertCount : 0;
     const trails = p.trailVerts && p.trailVertCount > 0 ? p.trailVertCount : 0;
     const overlay = p.overlayVerts && p.overlayVertCount > 0 ? p.overlayVertCount : 0;
@@ -1455,6 +1457,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
       this.topSent = keptBefore.top;
       this.overlaySent = keptBefore.overlays;
       this.rangeMeshSent = keptBefore.rangeMesh;
+      this.sceneStaticSent = keptBefore.sceneStatic;
       if (!p.compositeOnly) {
         this.sceneOwed = true;
         this.heatOwed = true;
@@ -1715,6 +1718,9 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
   };
   /** The points of the big kept arrays the viewport keeps, by key. */
   private readonly keptPoints = new KeptPoints();
+
+  /** The version of `FrameParams.sceneStatic` the viewport holds. */
+  private sceneStaticSent = -1;
 
   /** The `top` section, when anything in it is drawn; the kept arrays only when new to the viewport. */
   private writeTop(p: FrameParams, all: boolean): void {

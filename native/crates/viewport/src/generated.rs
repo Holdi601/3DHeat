@@ -31,6 +31,7 @@ pub const SECTION_MEMBER_TRIS: u32 = 29;
 pub const SECTION_PLANTS: u32 = 30;
 pub const SECTION_PEOPLE: u32 = 31;
 pub const SECTION_GLOBE: u32 = 32;
+pub const SECTION_SCENE_STATIC: u32 = 33;
 pub const SAMPLE_BLOCK: u32 = 4096;
 pub const MAX_PLAN_BLOCKS: u32 = 65536;
 pub const CHUNK_ROWS: u32 = 8388608;

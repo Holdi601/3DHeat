@@ -354,7 +354,7 @@
   "race.ui.coach.find.lap": "Lap to improve",
   "race.ui.coach.find.button": "Find my best lap",
   "race.ui.coach.find.cancel": "Cancel",
-  "race.ui.coach.find.wait": "This takes a minute or two; you can go on working.",
+  "race.ui.coach.find.wait": "This takes a few minutes; you can go on working.",
   "race.ui.coach.find.step.reading": "Reading the lap.",
   "race.ui.coach.find.step.track": "Reading the track.",
   "race.ui.coach.find.step.lines": "Trying lines.",

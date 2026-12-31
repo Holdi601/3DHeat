@@ -40,6 +40,10 @@ describe('the lap tool of this computer', () => {
     const part = lapOf({ lap: { seconds: 20, complete: false } });
     keepFile(part, new Blob(['x']));
     expect(toolFor(part, [tool])).toBeUndefined();
+    // A rally run ends where the car stops, not where it began.
+    const run = lapOf({ lap: { seconds: 20, complete: false }, meta: { discipline: 'rally' } });
+    keepFile(run, new Blob(['x']));
+    expect(toolFor(run, [tool])).toBe(tool);
   });
 
   it('gets the recording and the lap number, and gives back what the tool wrote', async () => {

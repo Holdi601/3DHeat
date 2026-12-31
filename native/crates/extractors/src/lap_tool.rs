@@ -12,7 +12,7 @@
 //! The program says how far it is as one JSON object per line on its standard output,
 //! `{"progress": 0.4, "step": "lines"}`, and why it cannot go on as `{"error": "code", "text": "..."}`.
 //!
-//! It runs on a leash (`leash.rs`): at low priority, ended with the app or by Cancel. One at a time.
+//! It runs on a leash (`leash.rs`): behind the programs in use, ended with the app or by Cancel. One at a time.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;

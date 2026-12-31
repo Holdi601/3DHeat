@@ -34,6 +34,7 @@ import {
   type BackendKind,
   type CapturedFrame,
   type FrameParams,
+  type SceneStatic,
   type FrameResult,
   type GpuLimits,
   type Renderer,
@@ -227,6 +228,13 @@ interface MeshSource {
  * position+normal, colour, UVs, and ground / structure / water / edge index sets
  * over the one vertex buffer - so they share the upload and every draw pass.
  */
+/** Seven-float vertices kept on the card: their buffer, how it is read, the floats it has room for. */
+interface KeptVerts {
+  buf: WebGLBuffer;
+  vao: WebGLVertexArrayObject;
+  capacity: number;
+}
+
 interface GlMesh {
   vbo: WebGLBuffer;
   /** Null without colours: the attribute reads constant white (`bindAtlas`). */
@@ -458,6 +466,8 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
   private top: { buf: WebGLBuffer; vao: WebGLVertexArrayObject; capacity: number } | null = null;
   /** The replay's objective lines under the units (`FrameParams.objectivesUnder`), a buffer of their own. */
   private underTop: { buf: WebGLBuffer; vao: WebGLVertexArrayObject; capacity: number } | null = null;
+  /** `FrameParams.sceneStatic` on the GPU, and the version uploaded. */
+  private sceneStatic: { version: number; tris: KeptVerts; lines: KeptVerts } | null = null;
   /** `FrameParams.topStatic` on the GPU, and the version uploaded. */
   private topStatic: { buf: WebGLBuffer; vao: WebGLVertexArrayObject; capacity: number; version: number } | null = null;
   /** The triangles over the picture (`FrameParams.topTris`) and which array they last were. */
@@ -2545,6 +2555,8 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     this.relCamera[2] = params.cameraPos[2] - o[2];
     // The lines (trails, view cones, look lines, hole outlines) before the figures, writing no depth: a figure
     // drawn after stands over every line, so none crosses a person's body or face (`figureLines.test.ts`).
+    const kept = params.sceneStatic ? this.keptScene(params.sceneStatic) : null;
+    if (kept && params.sceneStatic!.lineCount) this.drawSceneLines(params, kept.lines.vao, params.sceneStatic!.lineCount, true);
     if (params.trailVerts && params.trailVertCount > 0) {
       this.drawDynamicLines(params, params.trailVerts, params.trailVertCount, this.trailVao, this.trailBuf, 'trail');
     }
@@ -2562,6 +2574,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       this.tracks ??= new GlTracks(this.gl);
       this.tracks.draw(params.gpuTracks, params.viewProj, params.cameraPos, this.figures, { viewProj: params.viewProjRel, camera: this.relCamera, origin: o }, params.gpuTracks.people ? (this.people ??= new GlPeople(this.gl)) : null);
     }
+    if (kept && params.sceneStatic!.triCount) this.drawTrisFrom(params, kept.tris.vao, params.sceneStatic!.triCount, 1);
     if (params.sceneTris && params.sceneTriVertCount > 0) this.drawSceneTris(params, params.sceneTris, params.sceneTriVertCount, 1);
     // The see-through structures over all of it: a figure behind one shows
     // through it as the ground behind it does, and one in front hides it.
@@ -2576,6 +2589,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       this.tracks.drawSeeThrough(this.figures);
       this.tracks.drawEvents(params.gpuTracks, params.viewProj, params.cameraPos);
     }
+    if (kept && params.sceneStatic!.triCount) this.drawTrisFrom(params, kept.tris.vao, params.sceneStatic!.triCount, 2);
     if (params.sceneTris && params.sceneTriVertCount > 0) this.drawSceneTris(params, params.sceneTris, params.sceneTriVertCount, 2);
     if (!under) {
       if (params.groundTris && params.groundTriCount) this.drawTopTris(params, params.groundTris, params.groundTriCount, true);
@@ -3067,6 +3081,12 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       }
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, needed);
     }
+    this.drawTrisFrom(params, this.triVao, vertCount, pass);
+  }
+
+  /** The triangles of one buffer as `drawSceneTris` draws them, already uploaded. */
+  private drawTrisFrom(params: FrameParams, vao: WebGLVertexArrayObject, vertCount: number, pass: 1 | 2): void {
+    const gl = this.gl;
     const { prog, u } = this.lineProg;
     gl.useProgram(prog);
     u.mat4('uViewProj', params.viewProj);
@@ -3077,7 +3097,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(pass === 1);
-    gl.bindVertexArray(this.triVao);
+    gl.bindVertexArray(vao);
     // The scene's own shapes - shots, marks, bands - are of the data. The program is shared: off again behind them.
     putCut(gl, u, params.cut?.data);
     gl.drawArrays(gl.TRIANGLES, 0, vertCount);
@@ -3107,7 +3127,12 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       else this.overlayCapacity = next;
     }
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, needed);
+    this.drawSceneLines(params, vao, vertCount, which === 'trail');
+  }
 
+  /** The scene's lines from a buffer already uploaded; `cut`: with the data's cut (the trails). */
+  private drawSceneLines(params: FrameParams, vao: WebGLVertexArrayObject, vertCount: number, cut: boolean): void {
+    const gl = this.gl;
     const { prog, u } = this.lineProg;
     gl.useProgram(prog);
     u.mat4('uViewProj', params.viewProj);
@@ -3118,12 +3143,12 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(vao);
-    if (which === 'trail') putCut(gl, u, params.cut?.data);
+    if (cut) putCut(gl, u, params.cut?.data);
     // Lines write no depth: the figures drawn after them stand over them.
     gl.depthMask(false);
     gl.drawArrays(gl.LINES, 0, vertCount);
     gl.depthMask(true);
-    if (which === 'trail') putCut(gl, u, null);
+    if (cut) putCut(gl, u, null);
     gl.disable(gl.BLEND);
   }
 
@@ -4326,6 +4351,31 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     }
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * 7);
     this.drawTopLines(params, top.vao, count);
+  }
+
+  /** `FrameParams.sceneStatic` on the GPU, written only when its version moves. */
+  private keptScene(k: SceneStatic): { tris: KeptVerts; lines: KeptVerts } {
+    const gl = this.gl;
+    if (!this.sceneStatic) {
+      const make = (): KeptVerts => {
+        const buf = mustBuffer(gl);
+        return { buf, vao: this.buildLineVao(buf), capacity: 0 };
+      };
+      this.sceneStatic = { version: -1, tris: make(), lines: make() };
+    }
+    const had = this.sceneStatic;
+    if (had.version !== k.version) {
+      for (const [to, data, n] of [[had.tris, k.tris, k.triCount * 7], [had.lines, k.lines, k.lineCount * 7]] as const) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, to.buf);
+        if (to.capacity < n) {
+          to.capacity = n;
+          gl.bufferData(gl.ARRAY_BUFFER, n * 4, gl.STATIC_DRAW);
+        }
+        if (n) gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, n);
+      }
+      had.version = k.version;
+    }
+    return had;
   }
 
   /** `drawTop` for `FrameParams.topStatic`: the buffer written only when its version moves. */

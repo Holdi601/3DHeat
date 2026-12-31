@@ -4,6 +4,7 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 
 ## Unreleased
 
+- **Race analysis, playing laps costs far less:** the driven lines and the coloured track are built and sent to the graphics card once, when a lap, a map or a setting changes, not again for every picture. **Find my best lap** also takes a rally run, from the start to the finish of a stage, when your lap tool knows the game.
 - **What killed me:** when a unit is dead, its card says in one sentence what did it: which part was hit, by whom, with what, from how far and how long after the first hit. It says only what the recording holds, in every game with kills.
 - **World of Warships, fires and floods:** the **Damage** window lists each with its place on the ship, how long it lasted, what it did and who caused it. Floods show their place now, and with two fires at once each has its own damage.
 - **World of Tanks, damage counted right:** a shell counted twice for the tank it hit and three times for the one that fired it. Replays converted with World of Tanks tools 0.8 also say for your own tank when a track was off and which parts and crew were hit.

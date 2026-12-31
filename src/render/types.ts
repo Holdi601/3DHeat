@@ -275,6 +275,15 @@ export interface DirectionDraw {
   time: number;
 }
 
+/** See `FrameParams.sceneStatic`: seven floats a vertex, a version for both lists. */
+export interface SceneStatic {
+  version: number;
+  tris: Float32Array;
+  triCount: number;
+  lines: Float32Array;
+  lineCount: number;
+}
+
 export interface FrameParams {
   viewProj: Float32Array;
   /**
@@ -512,6 +521,12 @@ export interface FrameParams {
    */
   sceneTris: Float32Array | null;
   sceneTriVertCount: number;
+  /**
+   * Triangles and lines of the scene that stay from frame to frame, drawn just before `sceneTris` and
+   * `trailVerts` with the same pipelines but kept on the GPU: uploaded only when `version` changes (the
+   * race tab's driven lines and coloured track, 1.6 MB for three laps).
+   */
+  sceneStatic?: SceneStatic | null;
   /**
    * Box replay's figures as GPU instances of meshes uploaded once
    * (`figures/instances.ts`), drawn before `sceneTris` with the same blending

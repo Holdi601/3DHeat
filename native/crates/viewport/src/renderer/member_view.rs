@@ -317,6 +317,9 @@ impl Renderer {
             t.tris_data = None;
             t.ground_data = None;
         }
+        if let Some(k) = p.scene_static.as_mut() {
+            k.data = None;
+        }
         if let Some(o) = p.overlays.as_mut() {
             if let Some(z) = o.zones.as_mut() {
                 z.verts = None;

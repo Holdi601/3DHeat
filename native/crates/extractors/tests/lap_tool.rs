@@ -128,3 +128,18 @@ async fn cancel_ends_a_lap_still_on_its_way_in() {
     assert_eq!(m.lap_tools()["job"]["state"], "cancelled");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 2026-12-31: at the priority of work nobody asked for, a lap search stood at 3 % for minutes on a busy computer.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lap_someone_waits_for_gets_its_part_of_a_busy_computer() {
+    use windows_sys::Win32::System::Threading::BELOW_NORMAL_PRIORITY_CLASS;
+    let dir = std::env::temp_dir().join(format!("heat3d-lap-tool-share-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let m = manager(&dir);
+    put(&dir, "good", |_| {});
+    m.lap_start("good", None, Body::from("priority")).await.unwrap();
+    assert_eq!(ended(&m).await["state"], "done");
+    assert_eq!(String::from_utf8(m.lap_result().unwrap()).unwrap(), BELOW_NORMAL_PRIORITY_CLASS.to_string());
+    let _ = std::fs::remove_dir_all(&dir);
+}

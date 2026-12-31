@@ -6,7 +6,7 @@
 
 import { create } from 'zustand';
 import { ask, findManager, type Route } from '../extractors/manager';
-import type { LapTrace } from './lap';
+import { disciplineOf, type LapTrace } from './lap';
 
 export interface LapTool {
   id: string;
@@ -52,9 +52,9 @@ const files = new WeakMap<LapTrace, Blob>();
 export const keepFile = (lap: LapTrace, file: Blob) => void files.set(lap, file);
 export const fileOf = (lap: LapTrace) => files.get(lap);
 
-/** The tool that takes this lap: whole, recorded, with its file at hand. */
+/** The tool that takes this lap: whole, recorded, with its file at hand. A rally run has no line to come back to and is never marked whole: the tool sees whether it got to the finish. */
 export function toolFor(lap: LapTrace, tools: readonly LapTool[]): LapTool | undefined {
-  return lap.complete && !lap.coach && files.has(lap) ? tools.find((x) => x.games.includes(lap.game)) : undefined;
+  return (lap.complete || disciplineOf(lap) === 'rally') && !lap.coach && files.has(lap) ? tools.find((x) => x.games.includes(lap.game)) : undefined;
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));

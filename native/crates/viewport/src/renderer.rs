@@ -1844,6 +1844,9 @@ impl Renderer {
         if let Some(top) = &p.top {
             self.figures.take_top(&self.device, top);
         }
+        if let Some(k) = &p.scene_static {
+            self.figures.take_scene_static(&self.device, k);
+        }
         if let Some(o) = &p.overlays {
             self.overlays.take(&self.device, &self.queue, o);
         }
