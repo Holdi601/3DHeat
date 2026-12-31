@@ -452,7 +452,7 @@ class MissionPatch {
     this.edits.push({ start: sp.start, end: sp.end, text: parts.length ? `{\n${parts.join('')}${pad}}` : '{}' });
   }
 
-  private flushFields(t: LuaTable): void {
+  flushFields(t: LuaTable): void {
     const adds = this.fieldAdds.get(t);
     if (!adds?.length) return;
     this.fieldAdds.delete(t);
@@ -556,8 +556,15 @@ function generateTasks(tasks: MissionTask[], ctx: TaskContext, group: string, wa
   return out;
 }
 
+/** The parameters of an orbit entry whose racetrack has no places of its own; null for any other task. */
+function racetrackOf(e: LuaTable): LuaTable | null {
+  const params = luaTable(e.params);
+  if (luaStr(e.id) === 'ControlledTask') return params && luaTable(params.task) ? racetrackOf(luaTable(params.task)!) : null;
+  return luaStr(e.id) === 'Orbit' && params && luaStr(params.pattern) === 'Race-Track' && !params.point ? params : null;
+}
+
 /** Changes a waypoint's tasks where the board's differ from the file's: the entries it left keep their text, the board's new ones are written. */
-function patchTasks(p: MissionPatch, pt: LuaTable, w: MissionWaypoint, next: LuaTable | null, ctx: TaskContext, group: string): boolean {
+function patchTasks(p: MissionPatch, pt: LuaTable, w: MissionWaypoint, next: LuaTable | null, after: MissionWaypoint | null, ctx: TaskContext, group: string): boolean {
   const at = { x: luaNum(pt.x), y: luaNum(pt.alt), z: luaNum(pt.y) };
   const nextAt = next ? { x: luaNum(next.x), y: luaNum(next.alt), z: luaNum(next.y) } : null;
   const combo = luaTable(pt.task);
@@ -569,14 +576,27 @@ function patchTasks(p: MissionPatch, pt: LuaTable, w: MissionWaypoint, next: Lua
   const wanted = w.tasks ?? [];
   const used = new Set<number>();
   const fresh: MissionTask[] = [];
+  let retracked = false;
   for (const t of wanted) {
     const s = taskSig(t);
     const i = orig.findIndex((o, k) => !used.has(k) && o.sig === s);
-    if (i >= 0) used.add(i);
-    else fresh.push(t);
+    if (i < 0) {
+      fresh.push(t);
+      continue;
+    }
+    used.add(i);
+    // A racetrack of the file runs from its waypoint to the next one. Where the route changed under it, it gets the
+    // two places the board shows it between.
+    const track = racetrackOf(orig[i].e.v);
+    if (track && t.points?.length === 2 && (flat(t.points[0], w.at) > 0.5 || !after || flat(t.points[1], after.at) > 0.5)) {
+      p.set(track, 'point', vec2(t.points[0]));
+      p.set(track, 'point2', vec2(t.points[1]));
+      p.flushFields(track);
+      retracked = true;
+    }
   }
   const dropped = orig.some((o, k) => o.sig !== null && !used.has(k));
-  if (!fresh.length && !dropped) return false;
+  if (!fresh.length && !dropped) return retracked;
   const made = generateTasks(fresh, ctx, group, (x) => p.warnings.push(x));
   const keep = orig.filter((o, k) => o.sig === null || used.has(k)).map((o) => o.e.v);
   if (list) {
@@ -734,7 +754,7 @@ function patchGroup(p: MissionPatch, o: OrigGroup, ng: MissionGroup, theatreGrou
         } else if (pt.ETA_locked === true && luaNum(pt.ETA) > 0) p.set(pt, 'ETA_locked', false);
       }
       const nextJ = j + 1 < old.length ? old[j + 1].v : null;
-      if (patchTasks(p, pt, w, nextJ, { category, at: w.at, speed: w.speed ?? luaNum(pt.speed, DEFAULT_SPEED[category]), groupId }, ng.name)) changed = true;
+      if (patchTasks(p, pt, w, nextJ, route[i + 1] ?? null, { category, at: w.at, speed: w.speed ?? luaNum(pt.speed, DEFAULT_SPEED[category]), groupId }, ng.name)) changed = true;
     });
     const identity = route.length === old.length && m.every((j, i) => j === i);
     if (!identity) {

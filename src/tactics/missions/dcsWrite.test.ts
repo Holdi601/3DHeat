@@ -113,13 +113,13 @@ describe('a plan written back into its DCS mission', () => {
     const plan = planOf(text);
     const lead = plan.figures.find((f) => f.label === 'Viper 1-1')!;
     const route = routeOf(plan, lead.id, 0)!;
-    route.points[2] = { ...route.points[2], x: 41000 };
+    route.points[3] = { ...route.points[3], x: 2000 };
     const tank = plan.figures.find((f) => f.label === 'Tank 1')!;
     tank.keys[0] = { ...tank.keys[0], z: 6100, yaw: dcsYaw(Math.PI / 2) };
     const r = patchDcsMissionText(text, planToMission(plan));
     expect(r.summary.changed.sort()).toEqual(['Tanks', 'Viper']);
     const m = read(r.text);
-    expect(m.groups[0].route[2].at.x).toBe(41000);
+    expect(m.groups[0].route[3].at.x).toBe(2000);
     expect(m.groups[0].route[3].kind).toBe('Land');
     const t = m.groups.find((g) => g.name === 'Tanks')!.units[0];
     expect(t.at.z).toBe(6100);
@@ -155,6 +155,19 @@ describe('a plan written back into its DCS mission', () => {
       plan.tasks.find((t) => t.kind === 'orbit')!.points = points;
       const once = patchDcsMissionText(fixture(), planToMission(plan)).text;
       expect(read(once).groups[0].route[1].tasks?.find((t) => t.kind === 'orbit')?.points).toEqual(points);
+      expect(patchDcsMissionText(once, planToMission(planOf(once))).text).toBe(once);
+    }
+  });
+
+  it('keeps a racetrack between the two places the board shows when the route changes under it', () => {
+    const ends = [{ x: 20000, y: 6000, z: 0 }, { x: 40000, y: 6000, z: 10000 }];
+    for (const roe of ['hold', 'free']) {
+      const plan = planOf(fixture());
+      const lead = plan.figures.find((f) => f.label === 'Viper 1-1')!;
+      routeOf(plan, lead.id, 0)!.points.splice(2, 0, { x: 25000, y: 6000, z: -9000 });
+      plan.tasks.find((t) => t.kind === 'roe')!.state = roe;
+      const once = patchDcsMissionText(fixture(), planToMission(plan)).text;
+      expect(read(once).groups[0].route[1].tasks?.find((t) => t.kind === 'orbit')?.points).toEqual(ends);
       expect(patchDcsMissionText(once, planToMission(planOf(once))).text).toBe(once);
     }
   });
