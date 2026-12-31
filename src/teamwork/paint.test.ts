@@ -4,6 +4,7 @@ import { roomAt } from './floor';
 import { floorFor, floorPicked, roundAt, useTeamFloor, withTeamFloor } from './floorNow';
 import { coloursOf, floorMarks, painterOf, roomNumbers, seatAt, type Paint } from './paint';
 import { house, input, room, type Key } from './synth';
+import { reportBuffers } from './worker';
 
 /** Into the first room at 3 s, looking to the left corner until 10 s, then all the way round to the right. */
 const walk = (x: number, late = 0): Key[] => [
@@ -88,6 +89,18 @@ it('people keep their colour, rooms their number', () => {
   // The first they went into, not the hall they set out from.
   expect(n.get(roomAt(r.plan!, 0, 0, -3))).toBe(1);
   expect(n.get(roomAt(r.plan!, 0, 0, 3))).toBe(2);
+});
+
+it('the report goes to the page without a copy, all of its arrays', () => {
+  const r = analyseTeam(input([{ side: 0, keys: walk(-1) }, { side: 1, keys: walk(1, 1) }], [], { judged: [0, 1] }), room());
+  const want = [r.plan!.col, r.plan!.room, r.plan!.sides, r.watch[0].eye, r.watch[0].free, ...r.watch[0].seen].map((a) => a.buffer);
+  const got = reportBuffers(r);
+  for (const b of want) expect(got).toContain(b);
+  const [nodes, rooms] = [r.plan!.n, r.rooms.length];
+  const there = structuredClone(r, { transfer: got });
+  expect(r.plan!.col.length).toBe(0);
+  expect([there.plan!.col.length, there.rooms.length]).toEqual([nodes, rooms]);
+  expect(painterOf(there, 1, 0).at(0, 8)!.count).toBeGreaterThan(100);
 });
 
 it('squares a finding names are painted as they are', () => {

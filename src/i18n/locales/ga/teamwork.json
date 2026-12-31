@@ -54,7 +54,7 @@
   "teamwork.say.openFoe": "{name} was standing there.",
   "teamwork.say.openFor": "Someone looked there after {secs} s.",
   "teamwork.say.openLong": "Nobody looked there for 10 s.",
-  "teamwork.say.allCovered": "At {door} {count, plural, one {one person} other {# people}} had every part of the room in view within 2 seconds.",
+  "teamwork.say.allCovered": "At {door}, {count, plural, one {one person} other {# people}} had every part of the room in view within 2 seconds.",
   "teamwork.say.sameSide": "{first} and {second} both went {way, select, left {left} other {right}} at {door}, the other side stayed open.",
   "teamwork.say.doorway": "{name} stood in the doorway for {secs} s at {door} while others waited behind.",
   "teamwork.say.firstShot": "{name} fired at {foe} {secs} s after {foe} could first be seen.",

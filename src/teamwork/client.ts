@@ -132,7 +132,7 @@ export async function runTeamwork(): Promise<void> {
     step(0.1);
     const { upm, sessionOf } = rows;
     const leaves = shape?.leaves.map((l) => l.tris.buffer as ArrayBuffer) ?? [];
-    w.postMessage({ rows, shape }, [...rowsBuffers(rows), ...(shape ? [...shape.vertices, ...shape.indices].map((a) => a.buffer as ArrayBuffer) : []), ...leaves]);
+    w.postMessage({ rows, shape }, [...rowsBuffers(rows), ...(shape ? [...shape.vertices, ...shape.indices, ...shape.glass].map((a) => a.buffer as ArrayBuffer) : []), ...leaves]);
     const answer = await told;
     if (!live()) return;
     worker?.terminate();

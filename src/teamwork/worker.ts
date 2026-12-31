@@ -23,6 +23,12 @@ export function answerOf(rows: Rows, shape: Shape | null, progress?: (f: number)
   return { report: analyseTeam(input, shape, progress), people: input.people, source, rounds: input.rounds, sides: input.sides, versus: input.judged.length > 1 };
 }
 
+/** The arrays of a report, handed over and not copied: the page would copy them in one frame. */
+export function reportBuffers(r: TeamReport): ArrayBuffer[] {
+  const all = [r.plan ?? {}, ...r.watch].flatMap((o) => Object.values(o).flatMap((v) => (ArrayBuffer.isView(v) ? [v] : Array.isArray(v) ? v.filter((x) => ArrayBuffer.isView(x)) : [])));
+  return [...new Set(all.map((a) => (a as Uint8Array).buffer as ArrayBuffer))];
+}
+
 if (typeof self !== 'undefined' && typeof window === 'undefined' && 'postMessage' in self) {
   const port = self as unknown as Worker;
   /** The level's pieces so far, sent ahead of the rest. */
@@ -36,7 +42,9 @@ if (typeof self !== 'undefined' && typeof window === 'undefined' && 'postMessage
     }
     const { rows, shape } = ev.data;
     try {
-      port.postMessage({ answer: answerOf(rows, shape && joinShape({ ...shape, vertices: [...vertices, ...shape.vertices], indices: [...indices, ...shape.indices] }), (progress) => port.postMessage({ progress })) });
+      const whole = shape && joinShape({ ...shape, vertices: [...vertices, ...shape.vertices], indices: [...indices, ...shape.indices] });
+      const answer = answerOf(rows, whole, (progress) => port.postMessage({ progress }));
+      port.postMessage({ answer }, reportBuffers(answer.report));
     } catch (e) {
       port.postMessage({ error: e instanceof Error ? e.message : String(e) });
     }

@@ -332,6 +332,19 @@ describe('the level near the people', () => {
     expect(ms.sort((a, b) => a - b)[ms.length >> 1]).toBeLessThan(8);
   });
 
+  it('keeps panes apart from the walls: one sees through them and walks into them', () => {
+    const cut = (structureGlass: number, glass: number) => {
+      const l = level({ runs: false, plants: true });
+      (l.plants as unknown as { kinds: { lods: { glass: number }[] }[] }).kinds[1].lods[0].glass = glass;
+      return joinShape(run(cropLevel({ ...l, partNames: [], structureGlass } as unknown as ModelLevel, near))!);
+    };
+    const [solid, panes] = [cut(0, 0), cut(36, 3)];
+    expect(solid.glass!.length).toBe(0);
+    expect(panes.glass!.length).toBe(36 + 3);
+    expect(panes.indices.length).toBe(solid.indices.length - 39);
+    expect(Math.max(...panes.glass!) * 6).toBeLessThan(panes.vertices.length);
+  });
+
   it('takes the walls a level places many times each at its place, and no plants', () => {
     const shape = joinShape(run(cropLevel(level({ runs: true, plants: true }), near))!);
     expect(shape.indices.length).toBe(s.indices.length + 3);
