@@ -200,9 +200,8 @@ try {
   await isLoaded(a, 1);
   await S(a, () => window.__heat3dSession.store.getState().setPanel(true));
   await a.page.fill('.session-join input[autocomplete="nickname"]', 'Host');
-  await a.page.fill('.session-join input[type="password"]', PASSWORD);
-  await a.page.locator('.session-join button[type="submit"]').click();
-  check('the host is in', await until(a, () => window.__heat3dSession.store.getState().state === 'joined'), JSON.stringify(await S(a, () => { const s = window.__heat3dSession.store.getState(); return { state: s.state, error: s.error }; })));
+  await click(a, 'session-host-here');
+  check('the host is in', await until(a, () => window.__heat3dSession.store.getState().role === 'host'), JSON.stringify(await S(a, () => { const s = window.__heat3dSession.store.getState(); return { state: s.state, error: s.error }; })));
   const members = [];
   for (const name of ['Member 1', 'Member 2']) {
     const v = await open(name, `http://127.0.0.1:${line.port}`);
