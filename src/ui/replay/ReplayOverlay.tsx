@@ -12,7 +12,7 @@ import { labelsFrom, labelsWanted, type WorldLabel } from '../../session/videoLa
 import { defaultEventKinds, eventRowsSteps, eventWords, markedInView, unitsPerMetre } from './replayData';
 import { domainOf, wrongForDomain } from './kindFields';
 import { allFields, fieldName, fieldShort, fieldText, isNumeric, type FieldContext } from './fields';
-import { personAt, unitsOf, unitsSoon, type Unit } from './units';
+import { personAt, trackStart, unitsOf, unitsSoon, type Unit } from './units';
 import { soon } from '../../data/slices';
 import { groundProbe, teamName } from './replayView';
 import { labelCategory, labelRank, labelSpot, ruleFields, spotDx, spotDy } from './labelRules';
@@ -462,8 +462,7 @@ export function ReplayOverlay() {
       const unit = ui.units[ui.personUnit[tr.person]];
       if (!unit || unit.persons.length < 2) continue;
       const was = newest.get(unit);
-      const start = (p: number) => unit.spans[unit.persons.indexOf(p)]?.[0] ?? 0;
-      if (was === undefined || start(tr.person) > start(was)) newest.set(unit, tr.person);
+      if (was === undefined || trackStart(unit, tr.person) > trackStart(unit, was)) newest.set(unit, tr.person);
     }
     // The units that may have a label, with their place on screen: those off it only for members watching as
     // video. Sorted, placed and given words below; thousands of units go through here a frame (`LabelCandidates`).

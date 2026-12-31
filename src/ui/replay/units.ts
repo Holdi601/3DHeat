@@ -96,6 +96,18 @@ function text(a: AttributeColumn | null, row: number): string {
   return Number.isFinite(v) ? String(v) : '';
 }
 
+/**
+ * Whether a column named "player" says who is one rather than what they are called: only ones and zeros, or yes and
+ * no (an Arma recording's Player). Read as names, 51,000 units were two people, "0" and "1", with tens of thousands
+ * of lives each. A recording of two people called 0 and 1 keeps them.
+ */
+function saysWhether(a: AttributeColumn | null, d: Dataset): boolean {
+  if (!a || d.personLabels.length <= 2) return false;
+  if (a.kind !== 'category') return a.min >= 0 && a.max <= 1;
+  const said = (a.categories ?? []).filter((c) => c.trim());
+  return said.length > 0 && said.every((c) => /^([01](\.0)?|true|false|yes|no|y|n)$/i.test(c.trim()));
+}
+
 const TRUE = /^(1|1\.0|true|yes|y|ai|bot)$/i;
 const FALSE = /^(0|0\.0|false|no|n|player|human)$/i;
 
@@ -238,7 +250,9 @@ export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
   if (hit) return hit;
   const persons = d.personLabels.length;
   const idx = yield* personRowsSteps(d);
-  const player = attr(d, ['player', 'Pilot', 'playerName', 'player_name']);
+  const named = attr(d, ['player']);
+  const whether = saysWhether(named, d) ? named : null;
+  const player = (whether ? null : named) ?? attr(d, ['Pilot', 'playerName', 'player_name']);
   const display = attr(d, ['VehicleName', 'vehicleName', 'vehicle_name', 'vehicleDisplayName']);
   const vehicleRaw = attr(d, ['Vehicle', 'vehicle', 'Name', 'unitType']);
   const typeCol = attr(d, ['type', 'Type']);
@@ -250,7 +264,7 @@ export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
   const sentCol = attr(d, ['unitKind']);
   const life = attr(d, ['life']);
   const aiCol = attr(d, ['ai', 'isAI', 'is_ai', 'bot', 'isBot', 'is_bot']);
-  const playerFlag = attr(d, ['isPlayer', 'is_player', 'human']);
+  const playerFlag = attr(d, ['isPlayer', 'is_player', 'human']) ?? whether;
   const userId = attr(d, ['userId', 'user_id', 'steamid', 'steamId']);
   const acmi = !!attr(d, ['Pilot']) && !!attr(d, ['Coalition', 'EventObjects']);
   // The load's own answer where it gave one (`data/canonical.ts`): it saw the columns too many-valued to keep.
@@ -381,9 +395,26 @@ export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
   return out;
 }
 
+/** Units of more tracks than this have their places kept (`trackSlot`): fewer are found faster by looking. */
+const SLOTS_FROM = 16;
+const slotCache = new WeakMap<Unit, { persons: number[]; at: Map<number, number> }>();
+
+/** Which of the unit's tracks `person` is (index into `persons`, `spans`, `vehicles`), -1 for none: asked for every unit a frame. */
+export function trackSlot(u: Unit, person: number): number {
+  if (u.persons.length <= SLOTS_FROM) return u.persons.indexOf(person);
+  let c = slotCache.get(u);
+  if (!c || c.persons !== u.persons || c.at.size !== u.persons.length) slotCache.set(u, (c = { persons: u.persons, at: new Map(u.persons.map((p, i) => [p, i])) }));
+  return c.at.get(person) ?? -1;
+}
+
+/** When the unit's track `person` starts, seconds (0 for one it does not have). */
+export function trackStart(u: Unit, person: number): number {
+  return u.spans[trackSlot(u, person)]?.[0] ?? 0;
+}
+
 /** The vehicle of one of the unit's tracks: the life's own, else the unit's first. */
 export function vehicleOf(u: Unit, person: number): string {
-  const i = u.persons.indexOf(person);
+  const i = trackSlot(u, person);
   return (i >= 0 && u.vehicles[i]) || u.vehicle;
 }
 

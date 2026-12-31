@@ -47,7 +47,10 @@ export function setUnitsShown(d: Dataset, persons: number[], shown: boolean): vo
 /** Whether these tracks are the only ones shown. */
 export function onlyShown(filters: readonly FilterSpec[], persons: readonly number[]): boolean {
   const f = filters.find((x) => x.kind === 'persons');
-  return !!f && f.kind === 'persons' && f.allowed.length === persons.length && persons.every((p) => f.allowed.includes(p));
+  if (!f || f.kind !== 'persons' || f.allowed.length !== persons.length) return false;
+  // A set for a side of thousands: each looked for in the list was their square.
+  const on = new Set(f.allowed);
+  return persons.every((p) => on.has(p));
 }
 
 /** Only these: figures, trails and heat of nobody else. Once more: everybody again. */

@@ -183,7 +183,7 @@ import { volumeFilter } from '../volumes/volume';
 import { postDrawFor, tacticalLevel, tacticalLines, LOOK_TINT, type LookTrack, type TacticalLook } from './tacticalLook';
 import type { PostDraw } from './types';
 import { unitCategory, unitShape } from '../ui/replay/objectType';
-import { unitsOf, unitsSoon } from '../ui/replay/units';
+import { unitsOf, unitsSoon, vehicleOf } from '../ui/replay/units';
 import { setViewElement, viewKey } from '../ui/viewKeys';
 import { actionBounds, actionBoundsJob, cachedActionBounds } from './actionFrame';
 import { levelFocus } from './levelFocus';
@@ -6061,7 +6061,7 @@ export class Engine {
           kindOf: (row) => fr.kindOf(d, row),
           vehicleOf: (p) => {
             const u = index.units[index.personUnit[p]];
-            return u ? (u.vehicles[u.persons.indexOf(p)] ?? u.vehicle) : '';
+            return u ? vehicleOf(u, p) : '';
           },
           selected,
           colourOf: (p) => this.cursor!.personColor(p) as [number, number, number],

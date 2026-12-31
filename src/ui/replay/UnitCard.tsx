@@ -8,7 +8,7 @@ import { t, useLang } from '../../i18n';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { datasetFields, fieldName, fieldShort, fieldText, inFieldOrder, stanceAssumed } from './fields';
 import { FieldPicker } from './FieldPicker';
-import { personAt, vehicleOf, type Unit, unitsSteps } from './units';
+import { personAt, trackSlot, vehicleOf, type Unit, unitsSteps } from './units';
 import { postureColumns, postureSign } from '../../figures/personMotion';
 import { useSoon } from '../useSoon';
 import { rowsOf } from '../../state/lineage';
@@ -64,7 +64,7 @@ export function UnitCard() {
 function liveTrackOf(engine: Engine, unit: Unit, now: number) {
   const now0 = personAt(unit, now);
   // The cut may have taken it away: it is in the match all the same.
-  return engine.trackOf(now0) ?? engine.liveTracks.find((x) => unit.persons.includes(x.person));
+  return engine.trackOf(now0) ?? engine.liveTracks.find((x) => trackSlot(unit, x.person) >= 0);
 }
 
 const isRelative = (f: string) => (RELATIVE_FIELDS as readonly string[]).includes(f);

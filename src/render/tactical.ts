@@ -20,7 +20,7 @@
 import type { AttributeColumn, Dataset } from '../state/types';
 import { MotionModel, emptySample, rotate } from '../figures/motion';
 import { useReplayStore, type DisplayAids, type Scope } from '../state/replayStore';
-import { unitsSoon } from '../ui/replay/units';
+import { unitsSoon, vehicleOf } from '../ui/replay/units';
 import { unitCategory } from '../ui/replay/objectType';
 import { unitsPerMetre } from '../ui/replay/replayData';
 import { unitShape } from '../ui/replay/objectType';
@@ -608,7 +608,7 @@ export class TacticalLayer {
     if (!slots || !slots.some((s) => s.on && !s.optical)) return;
     const g = sensorGame(d);
     const u = index.units[index.personUnit[tr.person]];
-    const vehicle = u ? (u.vehicles[u.persons.indexOf(tr.person)] ?? u.vehicle) : '';
+    const vehicle = u ? vehicleOf(u, tr.person) : '';
     const on = withSlots(sensorsFor(g.list, vehicle, null, g.game), slots).filter((s) => s.recorded && (s.kind === 'radar' || s.kind === 'irst'));
     const rc = [0.45, 1, 0.55];
     const a = axesNow();
