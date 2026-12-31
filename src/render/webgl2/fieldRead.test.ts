@@ -35,6 +35,9 @@ describe('FieldReader', () => {
     expect(r.w * r.h).toBeGreaterThan(38_000);
     expect(f.bytes()).toBe(r.w * r.h * 16);
     expect(f.calls.filter((c) => c === 'blitFramebuffer')).toHaveLength(1);
+    // Whatever box a pass left on: the whole field is metered.
+    expect(f.calls.indexOf('disable')).toBeGreaterThanOrEqual(0);
+    expect(f.calls.indexOf('disable')).toBeLessThan(f.calls.indexOf('blitFramebuffer'));
   });
 
   it('asks nothing of the context that waits for the queue: no errors, no parameters, no read before the fence passed', async () => {

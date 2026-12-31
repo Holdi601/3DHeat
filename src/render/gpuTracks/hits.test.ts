@@ -202,16 +202,16 @@ describe('fifty thousand units of a few names', () => {
     const list: Row[] = [];
     for (let p = 0; p < N; p++) list.push({ p, t: p % 7, ev: 'position', x: p });
     for (let p = 0; p < N; p += 3) list.push({ p, t: 8, ev: 'hit', other: roles[p % 2], x: p });
-    const d = table(list, Array.from({ length: N }, (_, p) => `${roles[p % 3]} #${p}`), new Array(N).fill(0));
+    // Looked up, not searched for: the names alone were 600 million comparisons in one step. Counted, as a clock tells
+    // more of what else the PC does.
+    let read = 0;
+    const names = new Proxy(Array.from({ length: N }, (_, p) => `${roles[p % 3]} #${p}`), { get: (a, k, own) => (typeof k === 'string' && /^\d/.test(k) && read++, Reflect.get(a, k, own)) });
+    const d = table(list, names, new Array(N).fill(0));
     const g = eventsSteps(d, 1, () => null);
-    // Steps, not milliseconds: the names alone were 600 million comparisons in one of them.
-    let longest = 0;
     let steps = 0;
     let struck = 0;
     for (;;) {
-      const t0 = performance.now();
       const r = g.next();
-      longest = Math.max(longest, performance.now() - t0);
       steps++;
       if (r.done) {
         struck = r.value.struck.length;
@@ -220,6 +220,7 @@ describe('fifty thousand units of a few names', () => {
     }
     expect(struck).toBe(N / 3);
     expect(steps).toBeGreaterThan(15);
-    expect(longest).toBeLessThan(2000);
+    expect(read).toBeGreaterThan(0);
+    expect(read).toBeLessThan(10 * N);
   });
 });

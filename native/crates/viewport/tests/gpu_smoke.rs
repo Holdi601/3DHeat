@@ -1598,6 +1598,146 @@ fn draws_plants() {
     assert!(mean_diff(&before, &read_back(&r, &out)) < 0.01, "no plants drawn once gone");
 }
 
+/// A renderer and a picture to draw into; `None` where there is no card to draw with (and none was asked for).
+fn on_a_card() -> Option<(Renderer, wgpu::Texture)> {
+    let required = std::env::var("HEAT3D_GPU_SMOKE").is_ok_and(|v| v == "1");
+    let adapter = match heat3d_viewport::viewport::adapter(None) {
+        Ok((_, a, _)) => a,
+        Err(e) => {
+            assert!(!required, "HEAT3D_GPU_SMOKE=1 but no adapter: {e:#}");
+            eprintln!("skipped: no GPU adapter ({e:#})");
+            return None;
+        }
+    };
+    if !required && matches!(adapter.get_info().device_type, wgpu::DeviceType::Cpu | wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other) {
+        eprintln!("skipped: a software adapter, and HEAT3D_GPU_SMOKE is not set");
+        return None;
+    }
+    let r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
+    let out = r.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("out"),
+        size: wgpu::Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    Some((r, out))
+}
+
+/// `packet()` with nothing in it but the level, if there is one.
+fn bare() -> Packet {
+    let mut p = packet();
+    p.plan.clear();
+    p.figures.clear();
+    p.instances.clear();
+    p.glyphs = None;
+    p.ranges = None;
+    p.overlays = None;
+    p.top = None;
+    p.cubes.clear();
+    p.tris.clear();
+    p.trails.clear();
+    p.overlay.clear();
+    p.ability_fx = Default::default();
+    p.color_lut = Some(vec![0; (LUT_WIDTH * LUT_HEIGHT * 4) as usize]);
+    p.frame.as_mut().unwrap()[F_SHOW_GRID] = 0.0;
+    p
+}
+
+/// How many pixels of the part of the picture from column `from` to `to` differ between two.
+fn changed(a: &[u8], b: &[u8], from: u32, to: u32) -> usize {
+    let far = |i: usize| (0..3).map(|k| a[i * 4 + k].abs_diff(b[i * 4 + k]) as u32).sum::<u32>() > 24;
+    (0..(SIDE * SIDE) as usize).filter(|&i| (from..to).contains(&(i as u32 % SIDE)) && far(i)).count()
+}
+
+/// The circle in which the level before the followed unit is not drawn is as big as the page asks (followCut.ts: the
+/// viewer sets its size), here in a parallel view straight down on a plate.
+#[test]
+fn opens_the_level_before_the_followed_unit_as_wide_as_asked() {
+    let Some((mut r, out)) = on_a_card() else { return };
+    let mut vertices = Vec::new();
+    for (x, z) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
+        vertices.extend_from_slice(&[x, 0.8, z, 0.0, 1.0, 0.0]);
+    }
+    r.set_level(Some(&LevelMesh { uv_blend: None, vertices, colours: None, indices: vec![0, 2, 1, 0, 3, 2], structure: vec![], glass: vec![], edges: vec![], water: vec![], uvs: None, uv_tiles: None, tile_rects: None, bounds: [0.0; 6] }));
+    let view = out.create_view(&Default::default());
+    let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let mut draw = |radius: f32| {
+        let mut p = bare();
+        let f = p.frame.as_mut().unwrap();
+        f[F_CAMERA_POS..F_CAMERA_POS + 3].copy_from_slice(&[0.5, 1.0, 0.5]);
+        // Below 0: as wide all the way, a parallel view's.
+        f[F_FOLLOW_CUT..F_FOLLOW_CUT + 4].copy_from_slice(&[0.5, 0.5, 0.5, -radius]);
+        r.draw(&[p], &view, (SIDE, SIDE), false);
+        read_back(&r, &out)
+    };
+    let whole = draw(0.0);
+    for radius in [0.06f32, 0.2, 0.4] {
+        let open = changed(&whole, &draw(radius), 0, SIDE) as f32;
+        // The dark rim is a pixel and a half outside the circle.
+        let least = std::f32::consts::PI * (radius * SIDE as f32 - 0.8).powi(2);
+        let most = std::f32::consts::PI * (radius * SIDE as f32 + 2.5).powi(2);
+        assert!((least..most).contains(&open), "a radius of {radius}: {open} pixels open, {least} to {most} expected");
+    }
+    assert_eq!(changed(&whole, &draw(0.0), 0, SIDE), 0, "none asked for, none open");
+    let error = pollster::block_on(scope.pop());
+    assert!(error.is_none(), "validation error: {error:?}");
+}
+
+/// Where the card places the units, a hit is drawn on the unit struck, and not when that unit is hidden (its side
+/// switched off, a filter): `tracks_events.wgsl` reads the shown units' bits.
+#[test]
+fn draws_a_hit_with_the_unit_it_struck() {
+    let Some((mut r, out)) = on_a_card() else { return };
+    let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    // `tracks_messages()` with two events: a hit on track 0 in the left half, one on track 1 in the right half.
+    let mut messages = tracks_messages();
+    let events = 7;
+    messages[0][(5 + events) * 4..(6 + events) * 4].copy_from_slice(&96u32.to_le_bytes());
+    let hit = |x: f32, struck: f32| [x, 0.5, 0.5, 0.0, x, 0.5, 0.5, 1.0, 14.0, 0.1, 0.0, struck + 1.0];
+    let last = messages.last_mut().unwrap();
+    last.truncate(16);
+    last.extend([hit(0.25, 0.0), hit(0.75, 1.0)].concat().iter().flat_map(|v| v.to_le_bytes()));
+    for m in &messages {
+        r.tracks.message(&r.device, &r.queue, m, None).expect("tracks");
+    }
+    let view = out.create_view(&Default::default());
+    let mut draw = |shown: Option<u32>, count: u32| {
+        let mut t = tracks_frame();
+        t.uniform[..16].copy_from_slice(&packet().frame.unwrap()[F_VIEW_PROJ..F_VIEW_PROJ + 16].iter().map(|v| v.to_bits()).collect::<Vec<_>>());
+        // Half a second in; a pixel's size in the picture; every match; no cut.
+        t.uniform[19] = 0.5f32.to_bits();
+        t.uniform[21] = (1.0 / SIDE as f32).to_bits();
+        t.uniform[36] = 0;
+        t.uniform[37] = u32::from(shown.is_none());
+        t.uniform[48] = 0;
+        t.uniform[49] = count;
+        t.uniform[50] = (-1.0f32).to_bits();
+        for k in 0..3 {
+            t.uniform[52 + k] = (-10.0f32).to_bits();
+            t.uniform[56 + k] = 10.0f32.to_bits();
+        }
+        t.glyphs = None;
+        t.vis = Some(vec![shown.unwrap_or(0), 0, 0, 0]);
+        let mut p = bare();
+        p.tracks = Some(t);
+        r.draw(&[p], &view, (SIDE, SIDE), false);
+        read_back(&r, &out)
+    };
+    let none = draw(None, 0);
+    let half = SIDE / 2;
+    for (shown, left, right) in [(None, true, true), (Some(0b11), true, true), (Some(0b01), true, false), (Some(0b10), false, true), (Some(0), false, false)] {
+        let now = draw(shown, 2);
+        let seen = (changed(&none, &now, 0, half) > 20, changed(&none, &now, half, SIDE) > 20);
+        assert_eq!(seen, (left, right), "shown units {shown:?}");
+    }
+    let error = pollster::block_on(scope.pop());
+    assert!(error.is_none(), "validation error: {error:?}");
+}
+
 /// A big level's slabs come into the picture one a frame, each touched (drawn into one pixel) the
 /// frame before (`touch_slab`, the web's `touchSlab`): none on the frame it arrives, all of them a
 /// frame after the last touch, and then the same picture as the level in one piece.

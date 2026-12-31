@@ -38,6 +38,8 @@ export class FieldReader {
       from = this.shrinkTo(size.w, size.h);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, from);
+      // A blit keeps to the scissor box, which a read does not.
+      gl.disable(gl.SCISSOR_TEST);
       gl.blitFramebuffer(0, 0, w, h, 0, 0, size.w, size.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, from);
