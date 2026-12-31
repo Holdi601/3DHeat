@@ -251,7 +251,7 @@ A real day of flights (97 million received positions, 3.6 GB) opens in about 42 
 - The ground stops at 85° north and south (where Web Mercator tiles stop); the poles are plain ice-coloured caps.
 - The globe is always lit from over the viewer's shoulder: there is no night side and no sun position yet.
 - Spots, paths and traffic grids are not hidden behind hills or buildings (the earth itself hides them). The figures and trails of a recording are.
-- A recording on the globe shows units and their ways. The marks hits leave on a unit and the Match tab's camera modes are not on the globe yet, and in a shared session everyone sees only their own globe. A parked aircraft may stand a little above the ground where the globe's ground is lower than the game's.
+- A recording on the globe shows units and their ways. The marks hits leave on a unit and the Match tab's camera modes are not on the globe yet, and in a shared session everyone sees and plays only their own globe (the match the session watches plays on beside it). A parked aircraft may stand a little above the ground where the globe's ground is lower than the game's.
 - Only the Earth for now. The Moon and Mars come next (below).
 - The globe draws with WebGL2 in the page, also in the desktop app (its web view); the desktop app's native viewport does not draw it yet.
 

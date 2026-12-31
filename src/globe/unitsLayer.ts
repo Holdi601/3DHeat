@@ -6,7 +6,8 @@
  *
  * The clock is the globe's own, handed over from the main timeline when the
  * tab opens and back when it closes: the viewer under the globe would
- * otherwise draw the same match a second time.
+ * otherwise draw the same match a second time. In a session that match is
+ * everybody's: it plays on, and only this globe goes its own way.
  */
 
 import { sliceFrame, sliceLeft, slicePending } from '../data/slices';
@@ -15,6 +16,7 @@ import { isEffectDomain } from '../figures/symbolClass';
 import { playedRange } from '../match/roundPlay';
 import { GlFigures } from '../render/webgl2/figures';
 import { advanceSpin } from '../render/spinClock';
+import { useSessionStore } from '../session/store';
 import { useStore } from '../state/store';
 import type { Dataset } from '../state/types';
 import { geoFrame } from '../world/geoFrame';
@@ -54,6 +56,8 @@ export function recordingOf(d: Dataset | null, session: number): Recording | nul
   }
   return { name: d.name, from, to, matches: d.sessionLabels.length > 1 ? d.sessionLabels : [], box: [s, w, n, e] };
 }
+
+const inSession = (): boolean => useSessionStore.getState().state !== 'off';
 
 export interface UnitLabel {
   text: string;
@@ -104,7 +108,7 @@ export class UnitsLayer {
     const at = recording ? Math.max(recording.from, Math.min(recording.to, main.timeline.playhead)) : 0;
     this.clock = this.told = at;
     u.set({ recording, session, at, playing: !!recording && main.timeline.playing, picked: null, follow: false, hover: null, speed: Math.max(0.25, Math.min(60, main.timeline.speed || 1)) });
-    if (main.timeline.playing) main.setPlaying(false);
+    if (main.timeline.playing && !inSession()) main.setPlaying(false);
     this.unsub = [
       useStore.subscribe((s, p) => {
         if (s.dataset === p.dataset) return;
@@ -435,7 +439,7 @@ export class UnitsLayer {
     for (const f of this.unsub) f();
     const s = useGlobeUnits.getState();
     // Back in the other tabs the match goes on from here.
-    if (this.shown && this.d && this.d === useStore.getState().dataset) {
+    if (!inSession() && this.shown && this.d && this.d === useStore.getState().dataset) {
       const main = useStore.getState();
       if (this.session >= 0 && main.team.session >= 0 && main.team.session !== this.session) main.patchTeam({ session: this.session });
       main.seek(this.clock);
