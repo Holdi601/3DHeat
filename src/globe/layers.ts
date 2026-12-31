@@ -16,7 +16,7 @@ import { globeData } from './dataClient';
 import type { Vec3d } from './geodesy';
 import type { GlobeExtras } from './gl';
 import { Uploads, type Gl, type Mat3 } from './glCommon';
-import { areaFilter, pickColour, useGlobeLayers, type LayerState } from './layerStore';
+import { areaFilter, pathsClock, pickColour, useGlobeLayers, type LayerState } from './layerStore';
 import { DensityGl, type DensityScale } from './densityGl';
 import { addCorner, needRegions, recountPaths, syncFilter, syncRowsBy } from './layerActions';
 import { GridGl } from './gridGl';
@@ -50,8 +50,12 @@ export class GlobeLayers {
   private readonly askedSpans = new Set<number>();
   private mask: Uint8Array | null = null;
   /** The replay's clock, seconds; the store hears of it a few times a second. */
-  private clock = 0;
-  private told = 0;
+  private get clock(): number {
+    return pathsClock.time;
+  }
+  private set clock(t: number) {
+    pathsClock.time = t;
+  }
   private toldAt = 0;
   private lastStep = 0;
   private readonly density: DensityGl;
@@ -97,8 +101,6 @@ export class GlobeLayers {
     if (s.shapes !== p.shapes) this.forgetShapes('file');
     if (s.values?.source === 'rows' && (s.values.source !== p.values?.source || s.data !== p.data || s.height !== p.height || s.countries.set !== p.countries.set)) void syncRowsBy();
     if (s.grid !== p.grid) this.grid.clear();
-    // Set by hand: the clock follows. Its own reports come back as they went.
-    if (s.replay && s.replay.at !== this.told) this.clock = this.told = s.replay.at;
     if (s.tracks !== p.tracks) this.newPaths();
     else if (s.tracks && (s.trackFilter !== p.trackFilter || s.gap !== p.gap)) {
       if (s.trackFilter !== p.trackFilter) this.maskPaths();
@@ -328,12 +330,13 @@ export class GlobeLayers {
     const long = Math.max(20, Math.min(1200, r.speed * 10));
     const span = (t: number) => Math.floor((t - base) / long);
     const have = this.movers.ready(this.clock - base);
-    if (r.playing && have && dt > 0) {
-      this.clock = Math.min(to, this.clock + dt * r.speed);
+    const said = r.playing ? (pathsClock.session?.() ?? null) : null;
+    if (r.playing && (have || said !== null) && dt > 0) {
+      this.clock = Math.min(to, said ?? this.clock + dt * r.speed);
       const done = this.clock >= to;
       if (done || now - this.toldAt > 200) {
         this.toldAt = now;
-        this.told = this.clock;
+        pathsClock.told = this.clock;
         s.set({ replay: { ...r, at: this.clock, playing: !done } });
       }
     }

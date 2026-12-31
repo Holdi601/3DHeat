@@ -23,9 +23,10 @@ import type { Dataset } from '../state/types';
 import type { GeoFrame } from '../world/geoFrame';
 import type { CameraFrame } from './camera';
 import { EarthPlace } from './earthPlace';
-import { EarthShots, GroundShift } from './earthShots';
+import { EarthShots, GroundShift, type MarksLook } from './earthShots';
 import { ecefToGeodetic, enuBasis, WGS84, type Vec3d } from './geodesy';
-import { onGround, type TrailLook } from './trails';
+import { lowLift, type Floor, type GameGround } from './gameGround';
+import { FLIES_HIGH, onGround, PERSON_NEAR, type TrailLook, VEHICLE_NEAR } from './trails';
 
 export type HeightAt = (lat: number, lon: number) => number | null;
 
@@ -55,13 +56,24 @@ export interface UnitsView {
   shown?: Uint8Array | null;
   /** Shots, bursts and explosions too. */
   shots?: boolean;
+  /** With the shots: the marks of the hits on the units; null: none. */
+  marks?: MarksLook | null;
+  /** With the shots: what they passed closely. */
+  misses?: boolean;
+  /** One who is not drawn: the view is out of its own cockpit. */
+  except?: number;
 }
+
+const NOT_ASKED = 255;
 
 export class EarthUnits {
   readonly figures = new FigureReplay();
   readonly shots = new EarthShots();
   private readonly shift: GroundShift;
   readonly place: EarthPlace;
+  /** The game's ground under what flies low, once worked out. */
+  game: GameGround | null = null;
+  private readonly floor: Floor = { height: 0, share: 0 };
   /** Recording units in a metre. */
   readonly units: number;
   private readonly cursor: TrackCursor;
@@ -84,6 +96,9 @@ export class EarthUnits {
   /** The view and projection of what is drawn, from the eye. */
   readonly viewProj = new Float32Array(16);
 
+  /** Per unit: the kind of thing it is (`domain`). */
+  private readonly kinds: Uint8Array;
+
   /** Per unit: the place its ground was looked up at, that ground, and when. */
   private readonly ground: Float64Array;
 
@@ -96,6 +111,7 @@ export class EarthUnits {
     this.shift = new GroundShift(this.units);
     this.cursor = new TrackCursor(d);
     this.soldiers = !this.figures.knowsTypes(d);
+    this.kinds = new Uint8Array(Math.max(1, d.personLabels.length)).fill(NOT_ASKED);
     this.ground = new Float64Array(Math.max(1, d.personLabels.length) * 4).fill(NaN);
     const b = d.bounds;
     this.mid = b ? [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2] : [0, 0, 0];
@@ -104,7 +120,12 @@ export class EarthUnits {
 
   /** The kind of thing a row is (`figures/symbolClass.ts` Domain). */
   domain(row: number): number {
-    return (this.figures.wordOf(this.d, row, this.figures.kindOf(this.d, row)) >>> 16) & 15;
+    // Asked several times a frame; `wordOf` keeps one a unit too, but wants the row's name first.
+    const p = this.d.personId ? this.d.personId[row] : -1;
+    if (p >= 0 && this.kinds[p] !== NOT_ASKED) return this.kinds[p];
+    const k = (this.figures.wordOf(this.d, row, this.figures.kindOf(this.d, row)) >>> 16) & 15;
+    if (p >= 0) this.kinds[p] = k;
+    return k;
   }
 
   /** How a unit's trail looks; null for what has none (a building, a flare, a shell). */
@@ -112,7 +133,7 @@ export class EarthUnits {
     const row = model.knots[model.start[person]];
     const dom = this.domain(row);
     if (dom === Domain.Static || dom === Domain.Marker || isEffectDomain(dom)) return null;
-    return { colour: this.cursor.personColor(person), ground: stands(dom) };
+    return { colour: this.cursor.personColor(person), ground: stands(dom) ? nearOf(dom) : 0 };
   }
 
   colour(person: number): [number, number, number] {
@@ -131,10 +152,11 @@ export class EarthUnits {
   build(v: UnitsView): void {
     const { d, place, units } = this;
     const f = v.camera;
+    this.last = v;
     this.cursor.setSession(v.session);
     this.cursor.update(v.time);
     const { shown } = v;
-    const live = this.cursor.buildCubes(v.time, true, v.stale, shown ? (p) => shown[p] !== 0 : () => true, endsSoon(d));
+    const live = this.cursor.buildCubes(v.time, true, v.stale, (p) => p !== v.except && (!shown || shown[p] !== 0), endsSoon(d));
     const cubes = live.data;
     const rows = this.cursor.cubeRows;
     const model = this.motion.refine(d, cubes, CUBE_STRIDE, live.count, rows, v.time, v.session, (row) => this.figures.noseOn(d, row));
@@ -200,18 +222,19 @@ export class EarthUnits {
       exact,
       origin,
       session: v.session,
-      clips: false,
     });
     this.shots.clear();
     if (v.shots) {
       const live = { cubes, stride: CUBE_STRIDE, count: n, rows, kinds: this.figures.kindsDrawn };
       const view = { time: v.time, session: v.session, eye: this.eyeIn(f, origin), origin, pixelSize, motion: model, colour: (p: number) => this.cursor.personColor(p), shown };
       this.shots.build(d, this.figures, live, view);
+      if (v.misses) this.shots.missed(d, view);
       this.shots.burn(d, this.figures, live, exact, units, view);
+      if (v.marks) this.shots.mark(d, this.figures, units, v.marks, view);
       this.shiftBalls(origin);
     }
     this.carry(this.batches(), origin, f);
-    this.carryTris(f.eye);
+    this.carryTris(f.eye, origin);
     this.collectDots(f);
   }
 
@@ -238,19 +261,26 @@ export class EarthUnits {
   }
 
   /** The tracers' and trails' triangles from the recording's coordinates to the drawing's frame, from the eye. */
-  private carryTris(eye: Vec3d): void {
-    const { recorded, tris } = this.shots;
+  private carryTris(eye: Vec3d, origin: Vec3d): void {
+    const { recorded, near, tris } = this.shots;
     const { data, count } = tris;
     const up = this.place.up(1) - this.place.up(0);
     const q = [0, 0, 0];
     for (let i = 0, o = 0; i < count; i++, o += 7) {
-      const x = data[o];
-      const z = data[o + 2];
-      const y = data[o + 1];
+      const k = i < near ? 0 : 1;
+      const x = data[o] + origin[0] * k;
+      const z = data[o + 2] + origin[2] * k;
+      const y = data[o + 1] + origin[1] * k;
       this.place.ecef(x, i < recorded ? y + this.shift.at(x, z, this.place.height(y)) * up : y, z, q);
       this.toView(q, eye, data, o);
     }
   }
+
+  /** The up coordinate a unit is drawn at, at a point of its way (the recording's coordinates), whether or not it was in the last build. */
+  drawnUp(person: number, row: number, x: number, y: number, z: number, time: number): number {
+    return this.last ? this.settle(person, row, x, y, z, { ...this.last, time }) : y;
+  }
+  private last: UnitsView | null = null;
 
   /** A unit's up coordinate as drawn: the ground's units on the globe's ground, nothing in the air under it. */
   private settle(p: number, row: number, x: number, y: number, z: number, v: UnitsView): number {
@@ -267,7 +297,7 @@ export class EarthUnits {
       // Looked up again after a step, or after a while; NaN: never yet.
       if (!(moved < 0.1 * this.units && v.now < c[o + 3])) {
         // High over any ground: no need to know it.
-        if (!stand && h > 9000) return y;
+        if (!stand && h > FLIES_HIGH) return y;
         const [lat, lon] = this.place.frame.latLon(x, y, z);
         const seen = v.heightAt(lat, lon);
         if (seen === null) return y;
@@ -280,8 +310,16 @@ export class EarthUnits {
       }
       g = c[o + 2];
     }
-    if (stand) return this.place.up(onGround(h, g, !v.heightAt));
-    return h < g + LEAST_UP ? this.place.up(g + LEAST_UP) : y;
+    if (stand) return this.place.up(onGround(h, g, !v.heightAt, nearOf(dom)));
+    let up = h;
+    let least = LEAST_UP;
+    if ((dom === Domain.Air || dom === Domain.Heli) && h < FLIES_HIGH && this.game?.under(p, v.time, x, z, this.floor)) {
+      const f = this.floor;
+      up += lowLift(h, f.height, g, f.share);
+      // Some stand lower than most: as the recording has it.
+      if (f.share === 1) least = Math.max(0.8, Math.min(least, h - f.height));
+    }
+    return this.place.up(Math.max(up, g + least));
   }
 
   /** Carries the figures' instances from the recording's coordinates (from `origin`) to the drawing's frame, from the eye. */
@@ -413,6 +451,8 @@ export class EarthUnits {
     this.figures.release();
   }
 }
+
+const nearOf = (dom: number): number => (dom === Domain.Person ? PERSON_NEAR : VEHICLE_NEAR);
 
 /** Whether a kind of thing stands on the ground. */
 export const stands = (dom: number): boolean => dom === Domain.Ground || dom === Domain.Person || dom === Domain.Static;

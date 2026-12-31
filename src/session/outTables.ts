@@ -133,7 +133,36 @@ export const SLICES: Record<string, Rule | 'own'> = {
   debrief: F,
   racemass: 'laps',
   groups: 'data',
+  globe: {
+    // The shapes of a file of one's own are named by that file.
+    by: (v, c, at) => {
+      const own = (v as { landSet?: unknown }).landSet === 'file' ? 'never' : F;
+      return outBy({
+        fields: {
+          look: F, show: F, base: F, atmosphere: F, names: F, colShape: F, colHeight: F, colCurve: F, colWidth: F, colOpacity: F, colRamp: F, pathWidth: F, pathHeight: F, pathScale: F, pathRamp: F, pathOpacity: F,
+          land: F, landSet: F, landFill: F, landLine: F, onlyPicked: F, lat: F, lon: F, ring: F, copies: F, units: F, unitTrail: F, unitNames: F, unitShots: F, picked: own, copiesAt: own, match: 'data',
+        },
+      }, v, c, at);
+    },
+  },
+  globedata: {
+    // The rows on the World map: of the recording, with the yes to it; the example that comes with 3DHeat; else of a file
+    // of one's own: that it is one, which columns by number and how they are drawn, but nothing picked in it.
+    by: (v, c, at) => {
+      const { source } = v as { source?: unknown };
+      const of: Rule = source === 'recording' ? 'data' : F;
+      const picks: Rule = source === 'recording' ? 'data' : source === 'sample' || source === 'none' ? F : 'never';
+      return outBy({
+        fields: {
+          source: F, rows: of, height: of, colour: of, order: of, charts: of, values: of, bands: of, gap: of, replayTrail: of,
+          filters: picks, cell: picks, trackAlt: picks, trackGround: picks, trackTypes: picks, trackAirlines: picks, trackHours: picks, trackSources: picks, trackText: picks,
+        },
+      }, v, c, at);
+    },
+  },
   play: CLOCK,
+  globeplay: CLOCK,
+  globepaths: CLOCK,
   raceplay: CLOCK,
   boardplay: CLOCK,
 };
@@ -354,6 +383,7 @@ export const CHANNELS: Record<string, string> = {
   mdraw: 'a mark being drawn',
   meas: 'a ruler',
   cam: 'the camera: whom it follows, with the yes to the data and the laps (`followLive.ts`)',
+  globe: 'the camera on the World map and where it points; the units it goes along with, with the yes to the data (`globeLive.ts`)',
   live: 'a figure of the board being dragged; a live match, with the yes to it (`liveFeed.ts`)',
   livi: 'which live match, with the yes to it (`liveFeed.ts`)',
   livw: 'what a member has of it',

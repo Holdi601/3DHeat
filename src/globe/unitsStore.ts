@@ -5,6 +5,7 @@
  */
 
 import { create } from 'zustand';
+import { globeKeep } from './viewShare';
 
 export const UNIT_SPEEDS = [0.25, 0.5, 1, 2, 5, 10, 30, 60];
 /** Seconds of trail behind each unit; 0: all of it, -1: none. */
@@ -53,6 +54,8 @@ interface UnitsState extends Kept {
   picked: number | null;
   /** The camera goes along with the picked unit. */
   follow: boolean;
+  /** The second unit, for the views that look at one (`followView.ts`). */
+  target: number | null;
   hover: UnitHover | null;
   set: (p: Partial<Omit<UnitsState, 'set'>>) => void;
 }
@@ -78,17 +81,43 @@ export const useGlobeUnits = create<UnitsState>((set) => ({
   session: -1,
   picked: null,
   follow: false,
+  target: null,
   hover: null,
   set: (p) => set(p),
 }));
 
 useGlobeUnits.subscribe((s, p) => {
+  if (!globeKeep.on) return;
   if (s.on === p.on && s.trail === p.trail && s.names === p.names && s.shots === p.shots) return;
   try {
     localStorage.setItem(KEY, JSON.stringify({ on: s.on, trail: s.trail, names: s.names, shots: s.shots }));
   } catch {
     // Private mode: the choice lasts this visit.
   }
+});
+
+/**
+ * The recording's clock itself, to the frame: the store hears of it a few times
+ * a second only. In a session it may play from the session's one clock
+ * (`session/viewSlicesGlobe.ts`).
+ */
+export const unitsClock = {
+  time: 0,
+  /** What the store was last told: anything else there is a seek. */
+  told: 0,
+  /** Counts the seeks. */
+  seeks: 0,
+  session: null as (() => number | null) | null,
+  /** The session's clock and match count, not the one of the other tabs, when the map opens: the others are on it already. */
+  held: () => false as boolean,
+  /** This viewer goes its own way in a shared session: the others' match neither stops nor moves when it opens or leaves the map. */
+  apart: () => false as boolean,
+};
+
+useGlobeUnits.subscribe((s) => {
+  if (s.at === unitsClock.told) return;
+  unitsClock.time = unitsClock.told = s.at;
+  unitsClock.seeks++;
 });
 
 /** Whether the recording's units are on the globe now. */

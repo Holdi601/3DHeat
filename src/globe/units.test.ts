@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { STANCE_MARK } from '../figures/personRig';
 import { INSTANCE_STRIDE } from '../figures/instances';
 import { MotionModel } from '../figures/motion';
-import { datasetOf, type Row } from '../nearmiss/fixture';
+import { datasetOf, tankRows, type Row } from '../nearmiss/fixture';
+import { nearMissesOf } from '../nearmiss/model';
 import { figureGlslFs, withLogDepth } from '../render/figureShaders';
 import type { AxisMapping, Dataset, GeoReference } from '../state/types';
 import { geoFrame } from '../world/geoFrame';
@@ -279,14 +280,47 @@ describe('trails on the globe', () => {
     const runs = t.runs(20, 25);
     // The tank never moves: its trail is a point or two; the others go through.
     expect(runs.length).toBeGreaterThanOrEqual(4);
-    const p = t.pack(runs);
-    const words = new Uint32Array(p.data.buffer);
+    const places = t.places(runs);
+    const all = places[places.length - 1];
+    const whole = t.packed(runs, places, 0, all).slice();
+    const words = new Uint32Array(whole.buffer);
     let o = 0;
     for (let k = 0; k < runs.length; k += 2) {
       expect(words[o * TRAIL_STRIDE + 8] & PIECE_BEGINS).not.toBe(0);
       o += runs[k + 1] - runs[k];
     }
-    expect(p.count).toBe(o);
+    expect(all).toBe(o);
+    // In parts it is the same, wherever they are cut.
+    for (const part of [1, 3, 7]) {
+      const out = new Uint32Array(all * TRAIL_STRIDE);
+      for (let i = 0; i < all; i += part) {
+        const q = t.packed(runs, places, i, Math.min(all, i + part));
+        out.set(new Uint32Array(q.buffer, 0, q.length), i * TRAIL_STRIDE);
+      }
+      expect(out).toEqual(words);
+    }
+  });
+
+  it('say which of their points the ground moved, so that only those go to the card again', () => {
+    const { t } = made(scene(PLANE));
+    const runs = t.runs(0, 60);
+    const places = t.places(runs);
+    const all = places[places.length - 1];
+    const there = t.packed(runs, places, 0, all).slice();
+    let tick = 0;
+    let most = 0;
+    for (let i = 0; i < 1000 && t.rounds < 2; i++) {
+      if (!t.settle(runs, () => 431, 1, () => (tick += 0.4))) continue;
+      for (let m = 0; m < t.moved.length; m += 3) {
+        const [k, from, to] = t.moved.slice(m, m + 3);
+        const at = places[k / 2] + from - runs[k];
+        most = Math.max(most, to - from);
+        there.set(t.packed(runs, places, at, at + to - from), at * TRAIL_STRIDE);
+      }
+      t.moved.length = 0;
+    }
+    expect(most).toBeGreaterThan(0);
+    expect(new Uint32Array(there.buffer)).toEqual(new Uint32Array(t.packed(runs, places, 0, all).slice().buffer));
   });
 
   it('of the ground lie on the ground, a little at a time', () => {
@@ -376,6 +410,45 @@ describe('shots on the globe', () => {
     // On the ground as drawn (391 m), not the game's 408 m, and not moved twice.
     expect(Math.min(...h)).toBeGreaterThan(388);
     expect(Math.min(...h)).toBeLessThan(394);
+  });
+
+  it('leave their marks on the figure as it is drawn, however far off the recording\'s middle', () => {
+    // 400 km east: a mark of a few centimetres is finer than a float of the recording's own coordinates there.
+    const at = 400_000;
+    const rows: Row[] = [...Array(41).keys()].map((t) => ({ time: t, who: 'Tank', x: at + t * 2, y: 408, z: 200, Name: 'M1A2', Type: 'Ground+Tank', event: '' }));
+    for (const [t, z] of [[10, 0.4], [12, -0.6]]) rows.push({ time: t, who: 'Tank', x: at + t * 2, y: 408, z: 200, Name: 'M1A2', Type: 'Ground+Tank', event: 'hit', hitLocalX: 3, hitLocalY: 1.2, hitLocalZ: z, hitDirX: -1, hitDirY: 0, hitDirZ: 0 });
+    const d = placed(rows.sort((a, b) => a.time - b.time), PLANE);
+    const [lat, lon] = geoFrame(d)!.latLon(at + 30, 408, 200);
+    const marks = { seconds: Infinity, float: false, hide: 0, scale: 1 };
+    const camera = cameraFrame(WGS84, { lat, lon, height: 391, range: 40, heading: 2, tilt: 1.2 }, 1600, 900);
+    const build = (time: number, m: typeof marks | null) => {
+      const l = look(d, { time, shots: true, heightAt: () => 391, camera, marks: m });
+      for (let i = 0; i < 6; i++) l.u.build(l.v);
+      return l;
+    };
+    expect(build(8, marks).u.shots.marked).toBe(0);
+    expect(build(20, null).u.shots.marked).toBe(0);
+    const { u, v } = build(20, marks);
+    expect(u.shots.marked).toBe(2);
+    const { data, count } = u.shots.tris;
+    const [x, y, z] = [0, 1, 2].map((k) => Array.from({ length: count - u.shots.near }, (_, i) => data[(u.shots.near + i) * 7 + k]));
+    // On the tank as it stands on the globe's ground, all within it.
+    const h = x.map((_, i) => height(v, x[i], y[i], z[i]));
+    expect(Math.min(...h)).toBeGreaterThan(391);
+    expect(Math.max(...h)).toBeLessThan(395);
+    expect(Math.max(...x) - Math.min(...x)).toBeLessThan(4);
+    // Round, not squared off to the six centimetres a float has out there.
+    expect(new Set(x.map((q) => q.toFixed(3))).size).toBeGreaterThan(20);
+  });
+
+  it('show what they passed closely, when that is on', () => {
+    const rows = [...tankRows(6), ...[0, 5, 10].map((time): Row => ({ time, who: 'Gunner', x: 0, y: 0, z: 0 }))].sort((a, b) => a.time - b.time);
+    const d = placed(rows, PLANE);
+    const m = nearMissesOf(d)!.misses[0];
+    const off = look(d, { time: m.time + 0.5, shots: true }).u.shots;
+    const on = look(d, { time: m.time + 0.5, shots: true, misses: true }).u.shots;
+    expect(on.tris.count).toBeGreaterThan(off.tris.count + 5);
+    for (let i = 0; i < on.tris.count * 7; i++) expect(Number.isFinite(on.tris.data[i])).toBe(true);
   });
 
   it('move with what stands there, less and less the higher they are', () => {

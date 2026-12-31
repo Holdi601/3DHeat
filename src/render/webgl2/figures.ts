@@ -72,12 +72,12 @@ export class GlFigures {
   /**
    * `uploader`: the renderer's own, which takes the meshes asked for ahead of their draw (`figures/residency.ts`);
    * not one made only to start its program linking. `own`: a view with its own canvas (the globe): `skins` gives it
-   * atlases of its own, `logDepth` writes the depth as its ground does (`logC`, set before each draw).
+   * atlases of its own, `poses` a pose texture (people moved by their game's clips), `logDepth` writes the depth as its ground does (`logC`, set before each draw).
    */
   constructor(
     private readonly gl: WebGL2RenderingContext,
     private readonly uploader = false,
-    private readonly own: { skins?: boolean; logDepth?: boolean } = {},
+    private readonly own: { skins?: boolean; logDepth?: boolean; poses?: boolean } = {},
   ) {
     this.prog = compileProgram(gl, figureGlslVs(), this.fs(), 'figures');
     this.u = new UniformCache(gl, this.prog);
@@ -87,7 +87,7 @@ export class GlFigures {
     if (uploader) {
       setMeshUploader(true);
       poseStore.uploader(true, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
-    }
+    } else if (own.poses) poseStore.uploader(true, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number, this);
     const skinned = uploader || !!own.skins;
     const bptc = skinned && !!gl.getExtension('EXT_texture_compression_bptc');
     this.skins = skinned
@@ -157,7 +157,7 @@ export class GlFigures {
 
   /** This frame's slice of the poses. */
   private pumpPoses(): void {
-    if (!this.uploader || !poseStore.wanted) return;
+    if (!poseStore.wanted || !poseStore.writes(this.own.poses ? this : undefined)) return;
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0 + POSE_UNIT);
     if (!this.poses || this.poseRows !== poseStore.size) {
@@ -493,7 +493,7 @@ export class GlFigures {
     if (this.uploader) {
       setMeshUploader(false);
       poseStore.uploader(false);
-    }
+    } else if (this.own.poses) poseStore.uploader(false, undefined, this);
     if (this.poses) this.gl.deleteTexture(this.poses);
     gl.deleteBuffer(this.instances);
     gl.deleteProgram(this.prog);

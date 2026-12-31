@@ -19,7 +19,7 @@ import type { StreamWorkerRequest, StreamWorkerResponse } from '../world/streamW
 import type { BuiltTile, GlobeTileOptions, TileRequest } from '../world/tileBuild';
 import { TILE_GRID } from '../world/tileBuild';
 import type { GeoReference } from '../state/types';
-import { tileAt, tileKey, type Selected, type TileKey } from './lod';
+import { tileKey, tileNumber, type Selected, type TileKey } from './lod';
 
 /** Tiles asked of the worker at once; it works on four. */
 const IN_FLIGHT = 8;
@@ -126,6 +126,8 @@ export function drawSet(wanted: TileKey[], built: (key: string) => boolean): Til
 
 export class GlobeTiles {
   readonly entries = new Map<string, Entry>();
+  /** The ground of those that have one, by `tileNumber`: asked for each unit of a recording every frame. */
+  private readonly grounds = new Map<number, ArrayLike<number>>();
   private readonly inFlight = new Map<string, { id: number; z: number; at: number }>();
   /** Times the worker was found stuck and started again. */
   restarts = 0;
@@ -275,12 +277,13 @@ export class GlobeTiles {
       return;
     }
     this.failedAt.delete(k);
+    const [z, x, y] = k.split('/').map(Number);
     if (r.tile.heightRange) {
-      this.heights.delete(k);
-      this.heights.set(k, r.tile.heightRange);
+      const n = tileNumber(z, x, y);
+      this.heights.delete(n);
+      this.heights.set(n, r.tile.heightRange);
     }
     if (this.heights.size > HEIGHTS_KEPT) for (const old of this.heights.keys()) if (this.heights.size > HEIGHTS_KEPT * 0.75) this.heights.delete(old); else break;
-    const [z, x, y] = k.split('/').map(Number);
     const m = r.tile.mesh;
     const bytes =
       m.vertices.byteLength + m.colours.byteLength + m.indices.byteLength + m.structureIndices.byteLength + m.waterIndices.byteLength + (r.tile.uvs?.byteLength ?? 0) + (r.tile.image ? r.tile.image.width * r.tile.image.height * 4 : 0);
@@ -297,6 +300,9 @@ export class GlobeTiles {
     // Fresh: never the first to be given back (it was asked for because it is wanted).
     e.lastUsed = Math.max(e.lastUsed, this.frame);
     this.entries.set(e.key, e);
+    const n = tileNumber(e.z, e.x, e.y);
+    if (e.tile.heights) this.grounds.set(n, e.tile.heights);
+    else this.grounds.delete(n);
     this.stale.delete(e.key);
     return old;
   }
@@ -317,6 +323,7 @@ export class GlobeTiles {
       total -= e.bytes;
       out.push(e);
       this.entries.delete(e.key);
+      this.grounds.delete(tileNumber(e.z, e.x, e.y));
       this.stale.delete(e.key);
     }
     return out;
@@ -339,15 +346,17 @@ export class GlobeTiles {
 
   /** The ground's height at a place from the deepest built tile there, metres; null when none is built. */
   heightAt(lat: number, lon: number): number | null {
+    const l = (Math.max(-85.0511, Math.min(85.0511, lat)) * Math.PI) / 180;
+    const wx = (lon + 180) / 360;
+    const wy = 0.5 - Math.log(Math.tan(Math.PI / 4 + l / 2)) / (2 * Math.PI);
     for (let z = HEIGHT_ZOOM_MAX; z >= 0; z--) {
-      const t = tileAt(lat, lon, z);
-      const e = this.entries.get(tileKey(t));
-      const h = e?.tile.heights;
-      if (!h) continue;
       const n = 2 ** z;
-      const mx = ((lon + 180) / 360) * n - t.x;
-      const l = (Math.max(-85.0511, Math.min(85.0511, lat)) * Math.PI) / 180;
-      const my = (0.5 - Math.log(Math.tan(Math.PI / 4 + l / 2)) / (2 * Math.PI)) * n - t.y;
+      const x = Math.max(0, Math.min(n - 1, Math.floor(wx * n)));
+      const y = Math.max(0, Math.min(n - 1, Math.floor(wy * n)));
+      const h = this.grounds.get(tileNumber(z, x, y));
+      if (!h) continue;
+      const mx = wx * n - x;
+      const my = wy * n - y;
       const G = TILE_GRID;
       const fx = Math.max(0, Math.min(G - 1.001, mx * (G - 1)));
       const fy = Math.max(0, Math.min(G - 1.001, my * (G - 1)));
@@ -369,8 +378,8 @@ export class GlobeTiles {
    * between sharp and coarse for ever and never finished loading (probe
    * 2026-12-21).
    */
-  private readonly heights = new Map<string, [number, number]>();
-  heightRange = (z: number, x: number, y: number): [number, number] | null => this.heights.get(`${z}/${x}/${y}`) ?? null;
+  private readonly heights = new Map<number, [number, number]>();
+  heightRange = (z: number, x: number, y: number): [number, number] | null => this.heights.get(tileNumber(z, x, y)) ?? null;
 
   dispose(): void {
     if (this.retryTimer) clearTimeout(this.retryTimer);

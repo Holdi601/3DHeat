@@ -39,8 +39,8 @@ describe('words and numbers in the chosen language (DESIGN.md RA-14)', () => {
   });
 
   it("never writes numbers or times the browser's way instead of the chosen language's", () => {
-    // The host speaker (data/msg.ts) speaks before any language is chosen; the globe's distance label is the globe's.
-    const left = new Set(['data/msg.ts', 'ui/globe/GlobeView.tsx']);
+    // The host speaker (data/msg.ts) speaks before any language is chosen.
+    const left = new Set(['data/msg.ts']);
     const bad = sourceFiles()
       .filter(({ rel, text }) => !left.has(rel) && /\.toLocale(Date|Time)?String\(\)/.test(text))
       .map(({ rel }) => rel);

@@ -135,7 +135,7 @@ export function loadGlobeFiles(files: File[]): Promise<void> {
 }
 
 /** The shipped example: the people of the world. */
-export const loadPeople = (): Promise<void> => load(t('globe.data.people'), () => globeData.ask('sample', {}));
+export const loadPeople = (fly = true): Promise<void> => load(t('globe.data.people'), () => globeData.ask('sample', {}), fly);
 
 /** The loaded data's rows, each at its place through the geographic reference, with its columns; `hidden`: only for the charts, not on the map. */
 export async function dataFromDataset(d: Dataset, { fly = true, hidden = false } = {}): Promise<void> {

@@ -1,6 +1,10 @@
 import { num, t, useLang } from '../../i18n';
+import { atOther } from '../../globe/followView';
 import { flyToBox } from '../../globe/layerActions';
 import { playUnits, UNIT_SPEEDS, UNIT_TRAILS, unitsShown, useGlobeUnits } from '../../globe/unitsStore';
+import { FOLLOW_MODES, useReplayStore, type FollowMode } from '../../state/replayStore';
+import { useNearMiss } from '../../state/nearMissStore';
+import { useStore } from '../../state/store';
 import { useUnits } from '../../state/unitsStore';
 import { formatDistance, formatIn } from '../../units/format';
 import { Check, Segmented } from '../controls';
@@ -76,10 +80,37 @@ export function RecordingPlay() {
           {t('globe.units.follow')}
         </button>
       )}
+      {picked !== null && follow && <ViewPick />}
       <button type="button" title={t('globe.units.goTitle')} data-usage="globe:unitsGo" onClick={showRecording}>
         {t('globe.units.go')}
       </button>
     </div>
+  );
+}
+
+/** From where the followed unit is seen, as in the Match tab: one choice for both. */
+function ViewPick() {
+  const mode = useReplayStore((s) => s.followMode);
+  const target = useGlobeUnits((s) => s.target);
+  const name = useStore((s) => (target === null ? '' : (s.dataset?.personLabels[target] ?? '')));
+  return (
+    <>
+      <select value={mode} title={t(`replay.follow.${mode}Title`)} aria-label={t('docks.follow.camera')} data-usage="globe:unitsView" onChange={(e) => useReplayStore.getState().patchSaved({ followMode: e.target.value as FollowMode })}>
+        {FOLLOW_MODES.map((m) => (
+          <option key={m} value={m}>
+            {t(`docks.follow.${m}`)}
+          </option>
+        ))}
+      </select>
+      {atOther(mode) &&
+        (target === null ? (
+          <span className="hint">{t('globe.units.pickOther')}</span>
+        ) : (
+          <button type="button" title={t('globe.units.otherOff')} data-usage="globe:unitsOther" onClick={() => set({ target: null })}>
+            {t('globe.units.other', { name: name || t('globe.units.nameless') })} <span aria-hidden="true">×</span>
+          </button>
+        ))}
+    </>
   );
 }
 
@@ -108,6 +139,8 @@ export function RecordingControls() {
   useLang();
   const r = useGlobeUnits((s) => s.recording);
   const { on, names, shots, session } = useGlobeUnits();
+  const hits = useStore((s) => s.team.hitMarks);
+  const misses = useNearMiss((s) => s.matchMarks);
   if (!r) return <p className="hint">{t('globe.units.none')}</p>;
   return (
     <>
@@ -136,6 +169,8 @@ export function RecordingControls() {
       )}
       <Check label={t('globe.units.names')} checked={names} onChange={(v) => set({ names: v })} />
       <Check label={t('globe.units.shots')} checked={shots} onChange={(v) => set({ shots: v })} />
+      <Check label={t('far.hitMarks')} title={t('far.hitMarksTitle')} checked={hits} onChange={(v) => useStore.getState().patchTeam({ hitMarks: v })} />
+      <Check label={t('nearmiss.match.show')} title={t('nearmiss.match.showTitle')} checked={misses} onChange={(v) => useNearMiss.getState().set({ matchMarks: v })} />
       <p className="hint">{t('globe.units.ground')}</p>
     </>
   );

@@ -530,11 +530,13 @@
    "tactics.undo"
   ],
   "globe.units.title": [
+   "far.hitMarks",
    "globe.units.hide",
    "globe.units.match",
    "globe.units.names",
    "globe.units.shots",
-   "globe.units.show"
+   "globe.units.show",
+   "nearmiss.match.show"
   ],
   "globe.values.title": [
    "globe.columns.ramp",
@@ -4625,7 +4627,10 @@
   "globe.units.goTitle",
   "globe.units.hide",
   "globe.units.match",
+  "globe.units.nameless",
   "globe.units.names",
+  "globe.units.other",
+  "globe.units.otherOff",
   "globe.units.shots",
   "globe.units.show",
   "globe.units.trail",

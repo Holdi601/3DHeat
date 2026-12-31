@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { datasetOf } from '../nearmiss/fixture';
-import { useSessionStore } from '../session/store';
+import { globeInSession } from '../session/viewSlicesGlobe';
 import { useStore } from '../state/store';
 import type { Dataset, GeoReference } from '../state/types';
 import type { Gl } from './glCommon';
@@ -24,7 +24,7 @@ beforeEach(() => {
 afterEach(() => {
   useStore.setState({ dataset: null });
   useStore.getState().setPlaying(false);
-  useSessionStore.getState().patch({ state: 'off' });
+  globeInSession(() => false, () => false);
 });
 
 /** The World map opened, played on to 60 s, closed. */
@@ -44,8 +44,9 @@ it('alone, the match rests while the globe plays it, and goes on from there', ()
   expect(useStore.getState().timeline).toMatchObject({ playing: true, playhead: 60 });
 });
 
-it('in a session the match everybody watches neither stops nor jumps for one who looks at the globe', () => {
-  useSessionStore.getState().patch({ state: 'joined' });
+// Who goes along with the others is on the globe with them (`globeTogether.test.ts`); this one goes their own way.
+it('in a session the match everybody watches neither stops nor jumps for one who looks at the globe alone', () => {
+  globeInSession(() => false, () => true);
   const seeks = useStore.getState().timeline.seekNonce;
   expect(visit()).toBe(false);
   expect(useStore.getState().timeline).toMatchObject({ playing: true, playhead: 20, seekNonce: seeks });

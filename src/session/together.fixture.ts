@@ -292,7 +292,7 @@ function engineOf(m: Mods) {
 }
 
 async function modules() {
-  const [client, session, store, rounds, roundStore, docs, plan, race, replay, signs, bar, volumes, columns, nearMiss, debrief, marks, place, highlight, roundInfo, ghost, versus, people, laps, subset, notes, origin] = await Promise.all([
+  const [client, session, store, rounds, roundStore, docs, plan, race, replay, signs, bar, volumes, columns, nearMiss, debrief, marks, place, highlight, roundInfo, ghost, versus, people, laps, subset, notes, origin, units, layers, globe, globeView, globeLive] = await Promise.all([
     import('./client'),
     import('./store'),
     import('../state/store'),
@@ -319,8 +319,13 @@ async function modules() {
     import('../state/matchSubset'),
     import('../notes/store'),
     import('../state/dataOrigin'),
+    import('../globe/unitsStore'),
+    import('../globe/layerStore'),
+    import('../globe/store'),
+    import('../globe/viewShare'),
+    import('./globeLive'),
   ]);
-  return { client, session, store, rounds, roundStore, docs, plan, race, replay, signs, bar, volumes, columns, nearMiss, debrief, marks, place, highlight, roundInfo, ghost, versus, people, laps, subset, notes, origin };
+  return { client, session, store, rounds, roundStore, docs, plan, race, replay, signs, bar, volumes, columns, nearMiss, debrief, marks, place, highlight, roundInfo, ghost, versus, people, laps, subset, notes, origin, units, layers, globe, globeView, globeLive };
 }
 type Mods = Awaited<ReturnType<typeof modules>>;
 

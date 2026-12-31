@@ -131,6 +131,9 @@ export class LivePoses {
   }
 }
 
+/** The main view's renderer. */
+const MAIN = {};
+
 export class PoseStore {
   /** The people posed as the rows say; their rows are taken when the first is drawn. */
   readonly live = new LivePoses();
@@ -152,6 +155,8 @@ export class PoseStore {
   private readonly held = new Map<PoseSet, Held>();
   private frame = 0;
   private on = false;
+  /** The renderers that write poses, each with a texture of its own: the last one's is the one written (the globe, while it is over the main view). */
+  private readonly writers: Array<{ who: object; limit: number }> = [];
   /** The most rows the renderer writing the poses takes (its texture's longest side where it grows it). */
   private limit: number;
   /** Whether a slice was handed out: the renderer has made the texture. */
@@ -167,10 +172,20 @@ export class PoseStore {
   /**
    * A renderer that writes poses starts (true: whatever an earlier one had is written again) or stops. `limit`: the
    * most rows its texture grows to (the card's longest texture side). A store grown past a new renderer's limit starts over at its size.
+   * `who`: which renderer; when the last one stops, the one before it goes on, written afresh.
    */
-  uploader(on: boolean, limit = POSE_ROWS): void {
-    this.on = on;
-    this.limit = Math.max(1, limit);
+  uploader(on: boolean, limit = POSE_ROWS, who: object = MAIN): void {
+    const top = this.writers.at(-1);
+    const at = this.writers.findIndex((w) => w.who === who);
+    if (at >= 0) this.writers.splice(at, 1);
+    // The main view's renderer, made anew under the globe, waits its turn.
+    if (on && who === MAIN) this.writers.unshift({ who, limit });
+    else if (on) this.writers.push({ who, limit });
+    const now = this.writers.at(-1);
+    // One that starts or stops under another changes nothing for that one.
+    if (now && now === top) return;
+    this.on = !!now;
+    this.limit = Math.max(1, now?.limit ?? limit);
     this.made = false;
     if (this.rows > this.limit) {
       this.held.clear();
@@ -200,6 +215,11 @@ export class PoseStore {
     return this.held.size > 0;
   }
 
+  /** Whether `who` is the renderer whose texture is written now. */
+  writes(who: object = MAIN): boolean {
+    return this.writers.at(-1)?.who === who;
+  }
+
   /** Where a set's first joint is in the texture; -1: not whole there (asked for now). */
   baseOf(set: PoseSet): number {
     if (!this.on) return -1;
@@ -218,7 +238,7 @@ export class PoseStore {
     this.held.delete(set);
   }
 
-  /** A frame's slices, `bytes` at most in all (one row at least). */
+  /** A frame's slices for the renderer that writes now (`writes`), `bytes` at most in all (one row at least). */
   *next(bytes = POSE_BYTES_PER_FRAME): Generator<PoseSlice, void, void> {
     this.frame++;
     const live = this.held.get(this.live.set);

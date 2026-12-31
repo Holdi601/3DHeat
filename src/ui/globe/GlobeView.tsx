@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
+import { useSizeText } from './GlobeData';
 import { cameraFrame, effectiveTilt, flight, FOV_Y, maxTilt, MIN_RANGE, orbitBy, panBy, pixelRay, project, viewOf, withTilt, zoomBy, type CameraFrame, type GlobeCamera } from '../../globe/camera';
 import { flyToPoints } from '../../globe/heatActions';
 import { storyAt, storySeconds, type StoryMoment } from '../../globe/story';
+import { FollowView, isRig } from '../../globe/followView';
+import { MapPointers } from '../../globe/mapPointers';
+import { globeView, type GlobePointer } from '../../globe/viewShare';
+import { useReplayStore, type FollowMode } from '../../state/replayStore';
 import { drawStory } from '../../globe/storyPicture';
 import { useStory } from '../../globe/storyStore';
 import { storyWords } from './storyWords';
@@ -63,6 +68,20 @@ const LABEL_BAND: Record<WorldLabel['kind'], { min: number; max: number; rank: n
 };
 const MAX_LABELS = 60;
 
+/** How wide a text is, px; measured once: the same names are asked for every frame. Sets the context's font. */
+const widths = new Map<string, Map<string, number>>();
+function widthOf(ctx: CanvasRenderingContext2D, font: string, text: string): number {
+  ctx.font = font;
+  let of = widths.get(font);
+  if (!of) widths.set(font, (of = new Map()));
+  let w = of.get(text);
+  if (w === undefined) {
+    if (of.size > 5000) of.clear();
+    of.set(text, (w = ctx.measureText(text).width));
+  }
+  return w;
+}
+
 function drawLabels(ctx: CanvasRenderingContext2D, f: CameraFrame, tiles: Entry[], eyeHeight: number, dpr: number, boxes: ReadonlyArray<[number, number, number, number]>, tops: RaisedTops | null): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, f.width, f.height);
@@ -98,9 +117,8 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: CameraFrame, tiles: Entry[
   for (const c of cand) {
     if (n >= MAX_LABELS) break;
     const band = LABEL_BAND[c.l.kind];
-    ctx.font = band.font;
     const text = c.l.kind === 'country' || c.l.kind === 'continent' ? c.l.text.toUpperCase() : c.l.text;
-    const w = ctx.measureText(text).width + 6;
+    const w = widthOf(ctx, band.font, text) + 6;
     const box: [number, number, number, number] = [c.x - w / 2, c.y - 16, c.x + w / 2, c.y];
     if (taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
     if (c.at && c.l.kind !== 'continent' && tops!.hides(f.eye, c.at)) continue;
@@ -128,6 +146,33 @@ function drawUnitLabels(ctx: CanvasRenderingContext2D, labels: UnitLabel[]): voi
     ctx.strokeText(l.text, l.x, l.y);
     ctx.fillStyle = l.colour;
     ctx.fillText(l.text, l.x, l.y);
+  }
+}
+
+/** The others' pointers: a dot where each points, and whose it is. */
+function drawPointers(ctx: CanvasRenderingContext2D, f: CameraFrame, dpr: number, others: GlobePointer[]): void {
+  const p: Vec3d = [0, 0, 0];
+  for (const o of others) {
+    geodeticToEcef(WGS84, o.lat, o.lon, o.height, p);
+    const s = behindHorizon(WGS84, f.eye, p) ? null : project(f, p);
+    if (!s) continue;
+    const x = s.x / dpr;
+    const y = s.y / dpr;
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, 2 * Math.PI);
+    ctx.fillStyle = o.colour;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = labelFont(false);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(6,9,15,0.9)';
+    ctx.strokeText(o.name, x + 9, y);
+    ctx.fillStyle = o.colour;
+    ctx.fillText(o.name, x + 9, y);
   }
 }
 
@@ -219,6 +264,7 @@ export function GlobeView() {
       if (s.detail !== prev.detail) dirty = true;
       if (s.viewRequest && s.viewRequest !== prev.viewRequest) {
         const r = s.viewRequest;
+        byHand();
         if (r.tilt !== undefined) cam = withTilt(cam, (r.tilt * Math.PI) / 180);
         if (r.heading !== undefined) cam = { ...cam, heading: ((((r.heading * Math.PI) / 180) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) };
         if (fly) fly = { ...fly, to: { ...fly.to, tilt: cam.tilt, heading: cam.heading } };
@@ -226,6 +272,7 @@ export function GlobeView() {
       }
       if (s.fly && s.fly.seq !== flySeq) {
         flySeq = s.fly.seq;
+        byHand();
         // The way the view is tilted stays: a place gone to is seen as the view was, straight down only if it was.
         const to = { ...viewOf(s.fly.lat, s.fly.lon, s.fly.range, cam.tilt), height: cam.height };
         const d = Math.hypot(to.lat - cam.lat, to.lon - cam.lon);
@@ -241,6 +288,9 @@ export function GlobeView() {
       cam = { ...viewOf(pendingFly.lat, pendingFly.lon, pendingFly.range, cam.tilt) };
     }
 
+    const view = new FollowView();
+    /** The frame of a view that places the eye itself, made for this drawing. */
+    let rigged: ((w: number, h: number) => CameraFrame) | null = null;
     /** The view as it was when it began to go along with a unit, and since when; null: it does not. */
     let along: { from: GlobeCamera; start: number } | null = null;
     /** The ground at the view's middle, metres. */
@@ -249,6 +299,7 @@ export function GlobeView() {
     const letGo = () => {
       if (!along) return;
       along = null;
+      view.release();
       if (useGlobeUnits.getState().follow) useGlobeUnits.getState().set({ follow: false });
       const f = cameraFrame(WGS84, cam, 100, 100, FOV_Y);
       const ground = groundHere();
@@ -261,6 +312,18 @@ export function GlobeView() {
       cam = { ...cam, lat: g[0], lon: g[1], height: ground, range: Math.max(MIN_RANGE, d) };
     };
 
+    let viewMode: FollowMode = useReplayStore.getState().followMode;
+    let viewTarget: number | null = null;
+    let swingUntil = 0;
+    let lastFollow = 0;
+    /** The other members' pointers, and where the last picture had them. */
+    let others: GlobePointer[] = [];
+    let othersAt = '';
+    const byHand = () => {
+      globeView.handAt = performance.now();
+    };
+    /** The camera of the last frame drawn. */
+    let drawnCam: GlobeCamera | null = null;
     let heldAt = 0;
     /** The story's moment shown, and the picture's size while it is written to a video. */
     let shown: StoryMoment | null = null;
@@ -330,6 +393,7 @@ export function GlobeView() {
         if (cam !== before) {
           fly = null;
           dirty = true;
+          byHand();
         }
       } else heldAt = 0;
       if (fly) {
@@ -341,18 +405,62 @@ export function GlobeView() {
       // The target sits on the ground: the height there from the tiles, eased so it never jumps.
       const look = useGlobeStore.getState().look;
       const ground = look === 'terrain' ? (tiles.heightAt(cam.lat, cam.lon) ?? cam.height) : 0;
-      const unit = shown ? null : layers.units.followed(now);
-      if (unit) {
+      const with_ = shown ? null : layers.units.followed(now);
+      const lead = shown || filming || globeView.handAt > globeView.leadSince ? null : (globeView.lead?.(now) ?? null);
+      if (lead) fly = null;
+      const wasRigged = rigged !== null;
+      rigged = null;
+      if (with_) {
+        const p = with_.unit.at;
+        const unit = ecefToGeodetic(WGS84, p[0], p[1], p[2]);
+        const { followMode, viewReset } = useReplayStore.getState();
+        const { target } = useGlobeUnits.getState();
+        if (followMode !== viewMode || target !== viewTarget) {
+          if (followMode !== viewMode) view.release();
+          viewMode = followMode;
+          viewTarget = target;
+          // It swings over for a moment, also while nothing plays.
+          swingUntil = now + 1500;
+        }
+        const step = Math.min(0.1, Math.max(0, (now - lastFollow) / 1000));
+        lastFollow = now;
         if (!along) {
           along = { from: { ...cam }, start: now };
           fly = null;
         }
+        if (lead) along.start = -Infinity;
         const k = Math.min(1, (now - along.start) / FOLLOW_MS);
         const at = { lat: unit[0], lon: unit[1], height: unit[2] };
         const near = Math.min(along.from.range, FOLLOW_RANGE);
-        const next = k < 1 ? { ...flight(WGS84, along.from, { ...along.from, ...at, range: near, tilt: Math.max(along.from.tilt, 1) }, k) } : { ...cam, ...at };
+        const chase = followMode === 'chase';
+        if (isRig(followMode)) {
+          if (lead?.look) cam = view.take(followMode, cam, lead.look);
+          else if (!wasRigged) cam = { ...cam, range: Math.min(cam.range, followMode === 'satellite' ? 3000 : FOLLOW_RANGE) };
+          rigged = (w, h) => {
+            const r = view.frame(followMode, with_.unit, with_.other, cam, step, viewReset, w, h, FOV_Y, (la, lo) => (look === 'terrain' ? (tiles.heightAt(la, lo) ?? 0) : 0));
+            cam = r.cam;
+            return r.frame;
+          };
+          if (useGlobeUnits.getState().playing || drawnCam !== cam || now < swingUntil) dirty = true;
+        } else {
+          const before = cam;
+          if (chase && k >= 1) cam = view.chase(with_.unit, cam, step);
+          if (lead?.look) cam = view.take(followMode, cam, lead.look);
+          if (before.heading !== cam.heading || before.tilt !== cam.tilt || before.range !== cam.range) dirty = true;
+        }
+        const next = rigged ? cam : k < 1 ? { ...flight(WGS84, along.from, { ...along.from, ...at, range: near, ...(chase ? view.behind(with_.unit, along.from) : { tilt: Math.max(along.from.tilt, 1) }) }, k) } : { ...cam, ...at };
         if (next.lat !== cam.lat || next.lon !== cam.lon || next.height !== cam.height || next.range !== cam.range) {
           cam = next;
+          dirty = true;
+        }
+      } else if (lead) {
+        if (along) {
+          along = null;
+          view.release();
+        }
+        const c = lead.cam;
+        if (c.lat !== cam.lat || c.lon !== cam.lon || c.height !== cam.height || c.range !== cam.range || c.heading !== cam.heading || c.tilt !== cam.tilt) {
+          cam = { ...c };
           dirty = true;
         }
       } else if (along) {
@@ -368,8 +476,19 @@ export function GlobeView() {
         pointed = false;
         const r = canvas.getBoundingClientRect();
         const k = lastFrame.width / Math.max(1, r.width);
-        layers.hover(lastFrame.eye, pixelRay(lastFrame, (point.x - r.left) * k, (point.y - r.top) * k), groundAt(point.x, point.y), point.x - r.left, point.y - r.top);
+        const g = groundAt(point.x, point.y);
+        globeView.pointer = g && [g.lat, g.lon, groundHere()];
+        layers.hover(lastFrame.eye, pixelRay(lastFrame, (point.x - r.left) * k, (point.y - r.top) * k), g, point.x - r.left, point.y - r.top);
       }
+      others = globeView.pointers?.(now) ?? [];
+      const places = others.map((o) => `${o.lat},${o.lon},${o.name}`).join();
+      if (places !== othersAt) {
+        othersAt = places;
+        dirty = true;
+      }
+      globeView.cam = cam;
+      globeView.at = now;
+      globeView.state = with_ ? { mode: viewMode, numbers: view.state(viewMode, cam) } : null;
       if (!dirty) return;
       dirty = false;
       const t0 = performance.now();
@@ -384,12 +503,15 @@ export function GlobeView() {
         labelCanvas.width = cw;
         labelCanvas.height = ch;
       }
-      let f = cameraFrame(WGS84, cam, cw, ch, FOV_Y);
+      let f = rigged ? rigged(cw, ch) : cameraFrame(WGS84, cam, cw, ch, FOV_Y);
+      drawnCam = cam;
       // Never under the ground: the eye is lifted by pulling back.
       const eyeGeo = ecefToGeodetic(WGS84, f.eye[0], f.eye[1], f.eye[2]);
       const under = look === 'terrain' ? (tiles.heightAt(eyeGeo[0], eyeGeo[1]) ?? 0) : 0;
       const clearance = under + 15 - eyeGeo[2];
-      if (clearance > 0) {
+      if (rigged) {
+        // It keeps over the ground itself, much closer.
+      } else if (clearance > 0) {
         cam = { ...cam, range: cam.range + clearance / Math.max(0.2, Math.cos(effectiveTilt(cam))) };
         f = cameraFrame(WGS84, cam, cw, ch, FOV_Y, under);
       } else f = cameraFrame(WGS84, cam, cw, ch, FOV_Y, under);
@@ -422,15 +544,13 @@ export function GlobeView() {
         const units = layers.units.labels(
           f,
           dpr,
-          (text, strong) => {
-            ctx.font = labelFont(strong);
-            return ctx.measureText(text).width;
-          },
+          (text, strong) => widthOf(ctx, labelFont(strong), text),
           over,
         );
         drawLabels(ctx, f, useGlobeLayers.getState().names ? draw : [], eyeGeo[2], dpr, units.length ? [...over, ...units.map((l) => l.box)] : over, layers.tops());
         drawUnitLabels(ctx, units);
       }
+      if (ctx && !filming) drawPointers(ctx, f, dpr, others);
       if (ctx && shown) {
         const s = useGlobeLayers.getState();
         drawStory(ctx, f, cw, ch, useStory.getState().story, shown, storyWords(s, useStory.getState().story.source, filming ? creditTexts(tiles.credits, s) : []));
@@ -515,7 +635,7 @@ export function GlobeView() {
     });
 
     // ---- input
-    const pointers = new Map<number, { x: number; y: number }>();
+    const pointers = new MapPointers();
     const held = new Set<string>();
     let shiftHeld = false;
     let mode: 'pan' | 'orbit' | 'shape' | 'edge' | null = null;
@@ -540,9 +660,10 @@ export function GlobeView() {
     const edgeReach = () => ((cam.range / pixelScale()) * 7) / 111_000;
     const onDown = (e: PointerEvent) => {
       canvas.focus();
+      if (!pointers.press(e)) return;
       canvas.setPointerCapture(e.pointerId);
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       fly = null;
+      globeView.pointer = null;
       press = pointers.size === 1 && e.button === 0 && !e.ctrlKey && !e.shiftKey ? { x: e.clientX, y: e.clientY } : null;
       point = null;
       if (pointers.size === 2) {
@@ -585,6 +706,7 @@ export function GlobeView() {
         press = null;
         layers.leave();
       }
+      if (mode !== 'shape' && mode !== 'edge') byHand();
       const dx = e.clientX - prev.x;
       const dy = e.clientY - prev.y;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -595,6 +717,12 @@ export function GlobeView() {
         if (pinch > 0 && d > 0) cam = zoomBy(WGS84, cam, pinch / d);
         pinch = d;
       } else if (mode === 'pan') {
+        // A view that places the eye itself has nothing to drag along: it turns, as in the Match tab.
+        if (along && isRig(useReplayStore.getState().followMode)) {
+          cam = orbitBy(cam, dx * 0.006, -dy * 0.006);
+          dirty = true;
+          return;
+        }
         letGo();
         cam = panBy(WGS84, cam, dx, dy, pixelScale());
       } else if (mode === 'orbit') cam = orbitBy(cam, dx * 0.006, -dy * 0.006);
@@ -613,7 +741,7 @@ export function GlobeView() {
       dirty = true;
     };
     const onUp = (e: PointerEvent) => {
-      pointers.delete(e.pointerId);
+      if (!pointers.lift(e.pointerId)) return;
       if (pointers.size < 2) pinch = 0;
       if (!pointers.size) mode = null;
       if (press && e.type === 'pointerup') {
@@ -627,10 +755,12 @@ export function GlobeView() {
     };
     const onLeave = () => {
       point = null;
+      globeView.pointer = null;
       layers.leave();
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      byHand();
       fly = null;
       const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
       const factor = Math.exp(Math.max(-1, Math.min(1, dy * 0.0015)));
@@ -643,6 +773,7 @@ export function GlobeView() {
       const g = groundAt(e.clientX, e.clientY);
       if (!g) return;
       letGo();
+      byHand();
       fly = { from: { ...cam }, to: { ...cam, lat: g.lat, lon: g.lon, range: Math.max(200, cam.range * 0.3) }, start: performance.now(), ms: 900 };
       dirty = true;
     };
@@ -673,6 +804,7 @@ export function GlobeView() {
       }
       const a = keyAction(e);
       if (!a) return;
+      if (a !== 'play') byHand();
       const look = useGlobeStore.getState().look;
       if (a === 'play') {
         if (!unitsShown(useGlobeUnits.getState())) return;
@@ -726,10 +858,10 @@ export function GlobeView() {
     // A recording not seen on the earth before: the view goes there, unless it was just sent somewhere else.
     // Only now that the view is whole: it is moved at once, by functions made above.
     const { recording } = useGlobeUnits.getState();
-    if (recording && firstLook() && !(lastCamera === START_CAMERA && useGlobeStore.getState().fly)) flyToBox(recording.box);
+    if (recording && firstLook() && !globeView.lead && !(lastCamera === START_CAMERA && useGlobeStore.getState().fly)) flyToBox(recording.box);
     const unsubUnits = useGlobeUnits.subscribe((s, p) => {
       // Another recording was opened while the globe is open.
-      if (s.recording && s.recording !== p.recording && firstLook(s)) flyToBox(s.recording.box);
+      if (s.recording && s.recording !== p.recording && firstLook(s) && !globeView.lead) flyToBox(s.recording.box);
     });
     (globalThis as Record<string, unknown>).__globeCamera = {
       get: () => ({ ...cam }),
@@ -749,8 +881,23 @@ export function GlobeView() {
         const p = layers.units.whereIs(person);
         return p && p[2] - (useGlobeStore.getState().look === 'terrain' ? (tiles.heightAt(p[0], p[1]) ?? 0) : 0);
       },
+      /** Every unit as drawn, with its height over the ground there. */
+      unitsNow: () =>
+        layers.units.every().map((u) => {
+          const g = useGlobeStore.getState().look === 'terrain' ? tiles.heightAt(u.at[0], u.at[1]) : 0;
+          return { ...u, over: g === null ? null : u.at[2] - g };
+        }),
       followUnit: (person: number) => useGlobeUnits.getState().set({ picked: person, follow: true }),
+      /** The second unit of the views that look at one. */
+      lookAt: (person: number | null) => useGlobeUnits.getState().set({ target: person }),
       following: () => along !== null,
+      /** When the frame `get()` is of was made, ms: two frames after a long one come one right after the other. */
+      frameAt: () => globeView.at,
+      /** The eye over the ground under it, metres. */
+      eyeOverGround: () => {
+        const e = lastFrame && ecefToGeodetic(WGS84, lastFrame.eye[0], lastFrame.eye[1], lastFrame.eye[2]);
+        return e ? e[2] - (useGlobeStore.getState().look === 'terrain' ? (tiles.heightAt(e[0], e[1]) ?? 0) : 0) : NaN;
+      },
       zoomTo: (range: number) => {
         cam = { ...cam, range };
         dirty = true;
@@ -762,6 +909,7 @@ export function GlobeView() {
     };
     return () => {
       lastCamera = { ...cam };
+      globeView.cam = globeView.state = globeView.pointer = null;
       cancelAnimationFrame(raf);
       unsub();
       unsubUnits();
@@ -853,19 +1001,16 @@ function DataCredits() {
   );
 }
 
-function formatDistance(m: number): string {
-  return m >= 10_000 ? `${Math.round(m / 1000).toLocaleString()} km` : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
-}
-
 function GlobeReadoutBox() {
   const r = useGlobeStore((s) => s.readout);
+  const size = useSizeText();
   if (!r) return null;
   const mgrs = toMgrs(r.lat, r.lon, 4);
   return (
     <div className="globe-readout">
       <div>{formatLatLon(r.lat, r.lon)}</div>
       {mgrs && <div>{mgrs}</div>}
-      <div>{t('globe.readout.height', { h: formatDistance(Math.max(0, r.altitude)) })}</div>
+      <div>{t('globe.readout.height', { h: size(Math.max(0, r.altitude)) })}</div>
       {r.pending > 0 && <div className="dim">{t('globe.readout.loading', { n: r.pending })}</div>}
     </div>
   );

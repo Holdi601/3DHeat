@@ -51,6 +51,8 @@ import { formatLength } from '../../render/measure';
 import { liveRulers, rulerMetres, useLiveRulers } from '../../session/measureLive';
 import { freesCamera, handTookCamera } from '../../session/followFree';
 import { typing } from '../viewKeys';
+import { globeOwnChange, globePointers, mirrorGlobe, releaseGlobe } from '../../session/globeLive';
+import { globeView } from '../../globe/viewShare';
 import { leaderFollow, mirrorLeader, ownChange, useLiveFollows } from '../../session/followLive';
 import { useDetailDistance } from '../../figures/detailDistance';
 
@@ -526,6 +528,14 @@ function FollowDriver({ engine }: { engine: Engine }) {
     const fresh = id !== led.current.id;
     if (fresh) led.current = { id, since: now };
     if (id === null) return;
+    // On the World map: its own camera, and its own hands on it.
+    if (useRaceStore.getState().tab === 'globe') {
+      if (handTookCamera(led.current.since, globeView.handAt) || globeOwnChange()) {
+        session.freeCamera();
+        return;
+      }
+      if (mirrorGlobe(id, led.current.since)) return;
+    } else releaseGlobe();
     // The person moved the camera themselves since the follow began, or picked a unit to follow by hand: theirs again.
     if (handTookCamera(led.current.since, cameraHandAt()) || ownChange()) {
       session.freeCamera();
@@ -541,6 +551,15 @@ function FollowDriver({ engine }: { engine: Engine }) {
     applyPose(engine, shownPose(id, now) ?? p.pose, followK(last, now, fresh));
     // Before the engine's frame: the frame, and everything drawn over it after, from where this put the camera.
   }, leader !== null, 'before');
+  // The follow ended: the World map's camera stays where it is, free.
+  useEffect(() => (leader === null ? undefined : releaseGlobe), [leader]);
+  // The others' pointers on the World map.
+  useEffect(() => {
+    globeView.pointers = (now) => (useSessionStore.getState().state === 'joined' ? globePointers(now, (id) => ({ name: nameOf(id), colour: memberColor(id) })) : []);
+    return () => {
+      globeView.pointers = null;
+    };
+  }, []);
   if (leader === null || peek !== null) return null;
   const free = () => session.freeCamera();
   return (
@@ -662,6 +681,7 @@ export function SessionLayer() {
   useLang();
   const engine = useEngine();
   const looks = useSessionStore((s) => s.looks);
+  const onMap = useRaceStore((s) => s.tab === 'globe');
   const state = useSessionStore((s) => s.state);
   const role = useSessionStore((s) => s.role);
   // The app's own window with the native viewport: its labels go to the members watching as video.
@@ -770,9 +790,14 @@ export function SessionLayer() {
   if (!engine) return null;
   return (
     <>
-      <MarksOverlay engine={engine} />
-      <RulerOverlay engine={engine} />
-      <PresenceOverlay engine={engine} />
+      {/* On the World map the others' pointers are on the earth (`globeLive.ts`); these are places on the level. */}
+      {!onMap && (
+        <>
+          <MarksOverlay engine={engine} />
+          <RulerOverlay engine={engine} />
+          <PresenceOverlay engine={engine} />
+        </>
+      )}
       <FollowDriver engine={engine} />
       <PeekBar />
       <div className="session-looks">

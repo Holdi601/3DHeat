@@ -5,14 +5,15 @@
  * time shown (`unitsGl.ts`).
  *
  * Positions are earth-centred, each axis as two floats whose sum is exact, so
- * a trail stands still beside a figure seen from a few metres. What drives or
- * walks lies on the globe's own ground, which is never quite the game's:
- * those points carry how far they are lifted.
+ * a trail stands still beside a figure seen from a few metres. What drives,
+ * walks, or flies low goes by the globe's own ground, which is never quite the
+ * game's: those points carry how far they are lifted.
  */
 
 import type { MotionModel } from '../figures/motion';
 import { emptySample } from '../figures/motion';
 import type { EarthPlace } from './earthPlace';
+import { lowLift, type Floor, type GameGround } from './gameGround';
 import { ecefToGeodetic, WGS84 } from './geodesy';
 
 /** Floats a point: high x y z, low x y z, seconds, metres lifted, a word (colour, then the two bits below). */
@@ -24,7 +25,8 @@ export const ON_GROUND = 1 << 25;
 /** What a unit's trail looks like; null: it has none. */
 export interface TrailLook {
   colour: [number, number, number];
-  ground: boolean;
+  /** It stands on the ground: drawn there up to this high over it, metres; 0: it flies or swims. */
+  ground: number;
 }
 
 /** How far a thinned trail may be off the curve, metres: no corners can be seen in it from close behind the unit. */
@@ -33,18 +35,25 @@ const OFF_GROUND = 0.05;
 const WAITING = 48;
 /** No piece is longer, metres: what is straight in the recording is not on the round earth (8 cm off over this). */
 const PIECE_M = 2000;
+/** Over this no ground is looked for, metres: no airfield or mountain is as high. */
+export const FLIES_HIGH = 9000;
+
+/** People come down on parachutes; vehicles do not fly, and on a summit the globe's ground can be 200 m lower than the game's. */
+export const PERSON_NEAR = 30;
+export const VEHICLE_NEAR = 250;
 
 export const colourWord = (c: ArrayLike<number>): number => (Math.round(Math.max(0, Math.min(1, c[0])) * 255) << 16) | (Math.round(Math.max(0, Math.min(1, c[1])) * 255) << 8) | Math.round(Math.max(0, Math.min(1, c[2])) * 255);
 
 /**
  * How high a unit of the ground is drawn: on the globe's ground when the data
  * has it near there (the game's own ground differs by some metres), at its own
- * height when it is well above (somebody in an aircraft), in between without a step.
+ * height when it is well above, in between without a step. `near`: how many
+ * metres count as near (`PERSON_NEAR`, `VEHICLE_NEAR`).
  */
-export function onGround(height: number, ground: number, flat: boolean): number {
+export function onGround(height: number, ground: number, flat: boolean, near = PERSON_NEAR): number {
   if (flat) return ground;
   const above = height - ground;
-  const k = Math.max(0, Math.min(1, (above - 30) / 50));
+  const k = Math.max(0, Math.min(1, (above - near) / (near * 1.5 + 5)));
   return ground + above * k * k * (3 - 2 * k);
 }
 
@@ -55,14 +64,17 @@ export class Trails {
   words = new Uint32Array(0);
   /** Each point's height as recorded, metres. */
   heights = new Float32Array(0);
+  /** Each point's height of the game's ground under a low flight, and what it is worth (`gameGround.ts`; 0: not known, or high up). */
+  floors = new Float32Array(0);
   count = 0;
-  private readonly grounded: Uint8Array;
+  /** Per unit, `TrailLook.ground`. */
+  private readonly near: Float32Array;
   private staging = new Float32Array(0);
   private stagingWords = new Uint32Array(0);
 
   private constructor(persons: number) {
     this.starts = new Int32Array(persons + 1);
-    this.grounded = new Uint8Array(persons);
+    this.near = new Float32Array(persons);
   }
 
   private grow(): void {
@@ -71,27 +83,33 @@ export class Trails {
     data.set(this.data);
     const heights = new Float32Array(n);
     heights.set(this.heights);
+    const floors = new Float32Array(n * 2);
+    floors.set(this.floors);
+    this.floors = floors;
     this.data = data;
     this.words = new Uint32Array(data.buffer);
     this.heights = heights;
   }
 
-  /** Works the trails out, yielding now and then. `session` -1: of every match. */
-  static *make(model: MotionModel, place: EarthPlace, session: number, look: (person: number) => TrailLook | null): Generator<void, Trails, void> {
+  /** Works the trails out, yielding now and then. `session` -1: of every match; `game`: the game's ground, for what flies low. */
+  static *make(model: MotionModel, place: EarthPlace, session: number, look: (person: number) => TrailLook | null, game: GameGround | null = null): Generator<void, Trails, void> {
     const persons = model.start.length - 1;
     const out = new Trails(persons);
     const s = emptySample();
     const { sessionId } = model.d;
     const p3 = [0, 0, 0];
     // Points seen since the last one kept, which a straight line may still replace.
-    const wait = new Float64Array(WAITING * 5);
+    const wait = new Float64Array(WAITING * 7);
     let waiting = 0;
     const kept = [0, 0, 0];
     let word = 0;
     let begin = true;
     let off2 = 0;
     let since = 0;
-    const put = (x: number, y: number, z: number, t: number, h: number) => {
+    /** Whose trail it is, when it flies. */
+    let flyer = -1;
+    const floor: Floor = { height: 0, share: 0 };
+    const put = (x: number, y: number, z: number, t: number, h: number, rx: number, rz: number) => {
       if (out.count >= out.heights.length) out.grow();
       const o = out.count * TRAIL_STRIDE;
       const d = out.data;
@@ -105,6 +123,10 @@ export class Trails {
       d[o + 7] = 0;
       out.words[o + 8] = (word | (begin ? PIECE_BEGINS : 0)) >>> 0;
       out.heights[out.count] = h;
+      if (flyer >= 0 && h < FLIES_HIGH && game!.under(flyer, t, rx, rz, floor)) {
+        out.floors[out.count * 2] = floor.height;
+        out.floors[out.count * 2 + 1] = floor.share;
+      }
       begin = false;
       out.count++;
       kept[0] = x;
@@ -113,8 +135,8 @@ export class Trails {
     };
     const flush = () => {
       if (waiting) {
-        const o = (waiting - 1) * 5;
-        put(wait[o], wait[o + 1], wait[o + 2], wait[o + 3], wait[o + 4]);
+        const o = (waiting - 1) * 7;
+        put(wait[o], wait[o + 1], wait[o + 2], wait[o + 3], wait[o + 4], wait[o + 5], wait[o + 6]);
       }
       waiting = 0;
     };
@@ -125,9 +147,9 @@ export class Trails {
       const dz = z - kept[2];
       const l2 = dx * dx + dy * dy + dz * dz;
       for (let i = 0; i < waiting; i++) {
-        const ax = wait[i * 5] - kept[0];
-        const ay = wait[i * 5 + 1] - kept[1];
-        const az = wait[i * 5 + 2] - kept[2];
+        const ax = wait[i * 7] - kept[0];
+        const ay = wait[i * 7 + 1] - kept[1];
+        const az = wait[i * 7 + 2] - kept[2];
         const k = l2 > 0 ? Math.max(0, Math.min(1, (ax * dx + ay * dy + az * dz) / l2)) : 0;
         const ex = ax - dx * k;
         const ey = ay - dy * k;
@@ -139,9 +161,9 @@ export class Trails {
     const add = (x: number, y: number, z: number, t: number) => {
       place.ecef(x, y, z, p3);
       const h = place.height(y);
-      if (begin) return put(p3[0], p3[1], p3[2], t, h);
+      if (begin) return put(p3[0], p3[1], p3[2], t, h, x, z);
       if (waiting === WAITING || (waiting && !straight(p3[0], p3[1], p3[2]))) flush();
-      wait.set([p3[0], p3[1], p3[2], t, h], waiting++ * 5);
+      wait.set([p3[0], p3[1], p3[2], t, h, x, z], waiting++ * 7);
     };
     /** The point handed over before, in the recording. */
     let bx = 0;
@@ -155,7 +177,8 @@ export class Trails {
       const b = model.start[p + 1];
       const l = b > a ? look(p) : null;
       if (!l) continue;
-      out.grounded[p] = l.ground ? 1 : 0;
+      out.near[p] = l.ground;
+      flyer = game && !l.ground ? p : -1;
       word = colourWord(l.colour) | (l.ground ? ON_GROUND : 0);
       off2 = (l.ground ? OFF_GROUND : OFF_AIR) ** 2;
       waiting = 0;
@@ -241,39 +264,62 @@ export class Trails {
     return Int32Array.from(out);
   }
 
-  /** The points of `runs` one after the other, each run a piece of its own. */
-  pack(runs: Int32Array): { data: Float32Array; count: number } {
-    let n = 0;
-    for (let k = 0; k < runs.length; k += 2) n += runs[k + 1] - runs[k];
-    if (this.staging.length < n * TRAIL_STRIDE) {
-      this.staging = new Float32Array(Math.ceil(n * 1.3) * TRAIL_STRIDE);
+  /** Where each of the runs begins when their points go over one after the other; at the end, how many points they are. */
+  places(runs: Int32Array): Int32Array {
+    const out = new Int32Array(runs.length / 2 + 1);
+    for (let k = 0; k < runs.length; k += 2) out[k / 2 + 1] = out[k / 2] + runs[k + 1] - runs[k];
+    return out;
+  }
+
+  /**
+   * The points `from` to `to` of the runs one after the other (`places`), each run a piece of its own. A million
+   * points in one go hold a frame, so they are asked for in parts. Good until the next call.
+   */
+  packed(runs: Int32Array, places: Int32Array, from: number, to: number): Float32Array {
+    const S = TRAIL_STRIDE;
+    if (this.staging.length < (to - from) * S) {
+      this.staging = new Float32Array(Math.ceil((to - from) * 1.3) * S);
       this.stagingWords = new Uint32Array(this.staging.buffer);
     }
-    let o = 0;
-    for (let k = 0; k < runs.length; k += 2) {
-      // As words: a colour's bits may be no number a float array would keep.
-      this.stagingWords.set(this.words.subarray(runs[k] * TRAIL_STRIDE, runs[k + 1] * TRAIL_STRIDE), o);
-      this.stagingWords[o + 8] |= PIECE_BEGINS;
-      o += (runs[k + 1] - runs[k]) * TRAIL_STRIDE;
+    let lo = 0;
+    let hi = places.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (places[mid] <= from) lo = mid;
+      else hi = mid;
     }
-    return { data: this.staging, count: n };
+    for (let r = lo, n = from; n < to; r++) {
+      const a = runs[r * 2] + n - places[r];
+      const b = Math.min(runs[r * 2 + 1], a + to - n);
+      if (b <= a) continue;
+      // As words: a colour's bits may be no number a float array would keep.
+      this.stagingWords.set(this.words.subarray(a * S, b * S), (n - from) * S);
+      if (n === places[r]) this.stagingWords[(n - from) * S + 8] |= PIECE_BEGINS;
+      n += b - a;
+    }
+    return this.staging.subarray(0, (to - from) * S);
   }
+
+  /** What `settle` moved since this was last emptied: which run (by its place in `runs`), its first point moved and the one after the last. */
+  readonly moved: number[] = [];
 
   private at = 0;
 
   /**
-   * Lays points of the ground's units onto the globe's ground, some at a time
+   * Lays points of the ground's units onto the globe's ground, and of low
+   * flights as high over it as they were over the game's, some at a time
    * (`budget` ms), going round the runs shown. True when any moved enough to
    * be seen.
    */
   settle(runs: Int32Array, ground: ((lat: number, lon: number) => number | null) | null, budget: number, clock: () => number = () => performance.now()): boolean {
     if (!runs.length) return false;
     const end = clock() + budget;
-    let moved = false;
+    const { moved } = this;
+    const before = moved.length;
     let k = this.at % runs.length & ~1;
     let i = Math.max(runs[k], Math.min(runs[k + 1], this.within));
     for (let done = 0; done <= runs.length / 2; ) {
-      if (i >= runs[k + 1] || (this.words[runs[k] * TRAIL_STRIDE + 8] & ON_GROUND) === 0) {
+      if (i >= runs[k + 1]) {
         k = (k + 2) % runs.length;
         i = runs[k];
         done++;
@@ -282,16 +328,21 @@ export class Trails {
       }
       const o = i * TRAIL_STRIDE;
       const d = this.data;
-      let g: number | null = 0;
-      if (ground) {
+      const stands = (this.words[o + 8] & ON_GROUND) !== 0;
+      const share = this.floors[i * 2 + 1];
+      let g: number | null = stands || share > 0 ? 0 : null;
+      if (ground && g !== null) {
         const q = ecefToGeodetic(WGS84, d[o] + d[o + 3], d[o + 1] + d[o + 4], d[o + 2] + d[o + 5]);
         g = ground(q[0], q[1]);
       }
       if (g !== null) {
-        const lift = onGround(this.heights[i], g, !ground) - this.heights[i];
+        const h = this.heights[i];
+        const lift = stands ? onGround(h, g, !ground, this.nearAt(i)) - h : lowLift(h, this.floors[i * 2], g, share);
         if (Math.abs(lift - d[o + 7]) > 0.15) {
           d[o + 7] = lift;
-          moved = true;
+          const m = moved.length;
+          if (m > before && moved[m - 3] === k) moved[m - 1] = i + 1;
+          else moved.push(k, i, i + 1);
         }
       }
       i++;
@@ -299,14 +350,31 @@ export class Trails {
     }
     this.at = k;
     this.within = i;
-    return moved;
+    return moved.length > before;
   }
   private within = 0;
+  private owner = 0;
+
+  /** The `TrailLook.ground` of the unit a point is of. */
+  private nearAt(i: number): number {
+    const s = this.starts;
+    if (!(i >= s[this.owner] && i < s[this.owner + 1])) {
+      let lo = 0;
+      let hi = s.length - 1;
+      while (hi - lo > 1) {
+        const m = (lo + hi) >> 1;
+        if (s[m] <= i) lo = m;
+        else hi = m;
+      }
+      this.owner = lo;
+    }
+    return this.near[this.owner];
+  }
   /** How often `settle` has gone round all the runs. */
   rounds = 0;
 
   /** Bytes the points take. */
   get bytes(): number {
-    return this.data.byteLength + this.heights.byteLength + this.staging.byteLength;
+    return this.data.byteLength + this.heights.byteLength + this.floors.byteLength + this.staging.byteLength;
   }
 }

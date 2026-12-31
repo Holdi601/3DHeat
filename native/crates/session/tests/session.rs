@@ -1528,6 +1528,11 @@ fn a_viewer_changes_nobodys_view() {
     assert_eq!(ack_code(&outs, v, &w.s), Some(proto::Err::Ok));
     assert_eq!(view_events(&outs, host, &w.s).len(), 1);
     assert_eq!(view_events(&outs, d, &w.s).len(), 1);
+    // And its camera and pointer on the World map (`globeLive.ts`).
+    let outs = w.send(v, view(ViewKind::ViewClock, vec![], r#"{"k":"globe","t":1,"c":[42,42,0,7,0,1]}"#));
+    assert_eq!(ack_code(&outs, v, &w.s), Some(proto::Err::Ok));
+    assert_eq!(view_events(&outs, host, &w.s).len(), 1);
+    assert_eq!(view_events(&outs, d, &w.s).len(), 1);
     // Asking, answering and "send me your view" stay a viewer's.
     let outs = w.send(v, view(ViewKind::ViewWant, vec![host_id], "{}"));
     assert_eq!(view_events(&outs, host, &w.s).len(), 1);

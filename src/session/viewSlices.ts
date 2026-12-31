@@ -48,6 +48,7 @@ import { datasetOrigin, lineClock, sharedClock, type LineClock } from './sharedT
 import { playbackDriver } from '../state/playbackDriver';
 import { LOOK_COLOURS, type TacticalLook } from '../render/tacticalLook';
 import { hitsSide, hitsSlice } from '../vehicle/mass/sessionHits';
+import { broughtToGlobe, globeSlices } from './viewSlicesGlobe';
 import { matchSlices } from './viewSlicesMatch';
 import { isPairColumn, pairName, readPairRecipe } from '../versus/pair';
 import { gated } from './outGate';
@@ -63,7 +64,7 @@ const TIMELINE_KEYS = ['mode', 'window', 'loop', 'windowSeconds', 'fadeOut', 'de
 
 const MODES: ViewMode[] = ['heat-simple', 'heat-difference', 'heat-teams', 'heat-lines', 'team'];
 const RACE_MAPS: RaceMap[] = ['none', 'where', 'why', 'mistakes', 'helps'];
-const TABS = ['heat', 'race', 'match', 'plan', 'vehicle'] as const;
+const TABS = ['heat', 'race', 'match', 'plan', 'vehicle', 'globe'] as const;
 
 const pick = <T extends object, K extends keyof T>(o: T, keys: readonly K[]): Pick<T, K> => {
   const out = {} as Pick<T, K>;
@@ -411,11 +412,14 @@ function slicesOf(engine: () => Engine | null): ViewSlice[] {
     {
       key: 'tab',
       // A workspace picks its mode, the figure overlay comes and goes.
-      settles: ['mode', 'figures', 'filters', 'play'],
+      settles: ['mode', 'figures', 'filters', 'play', 'globe', 'globeplay'],
       deps: () => [useRaceStore.getState().tab],
       capture: () => useRaceStore.getState().tab,
       apply: (v) => {
-        if (typeof v === 'string' && (TABS as readonly string[]).includes(v) && useRaceStore.getState().tab !== v) useRaceStore.getState().setTab(v as (typeof TABS)[number]);
+        if (typeof v === 'string' && (TABS as readonly string[]).includes(v) && useRaceStore.getState().tab !== v) {
+          broughtToGlobe(v === 'globe');
+          useRaceStore.getState().setTab(v as (typeof TABS)[number]);
+        }
       },
     },
     {
@@ -823,6 +827,7 @@ function slicesOf(engine: () => Engine | null): ViewSlice[] {
       },
     },
     ...matchSlices(),
+    ...globeSlices(),
     // ---------------------------------------------------------------- the clocks
     {
       key: 'play',
@@ -1032,7 +1037,11 @@ export const SLICE_WORDS: Record<string, string> = {
   groups: 'compare',
   bar: 'compare',
   racemass: 'race',
+  globe: 'globe',
+  globedata: 'globe',
   play: 'play',
+  globeplay: 'play',
+  globepaths: 'play',
   raceplay: 'play',
   boardplay: 'play',
 };

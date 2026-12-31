@@ -77,12 +77,13 @@ A recording that knows its place on the earth (a Tacview recording, or a DCS, Mi
 2. Press **Recording** above the view. The map flies to where it happened; every aircraft, ship, vehicle and person stands there as the same figure as on the Match tab, at its real size, with its way behind it. From far away each one is a dot in its side's colour.
 3. The time bar at the bottom plays it (`K` plays and stops). Choose how fast, and how much of its way stays behind each unit: nothing, the last seconds or minutes, or the whole way.
 4. Point at a unit to read its name, type, height and speed. Click it to pick it; **Follow** then takes the view along. Turn and zoom as you like while following; drag the map to stop.
+5. While following, choose the camera beside **Follow**. They are the Match tab's ([Match replay](match-replay.md)): **Behind**, **Orbit**, **Their eyes**, **Fixed**, **Eyes on the target**, **Past them at the target** and **From above**. The two with a target look at a second unit: click it on the map.
 
-Shots fly and explosions flash as in the Match tab: tracers, shells, bombs, and missiles with their smoke; a unit that burns has flames and smoke on it for as long as the recording says so. **Shots, explosions and fires** in the side panel switches them off.
+Shots fly and explosions flash as in the Match tab: tracers, shells, bombs, and missiles with their smoke; a unit that burns has flames and smoke on it for as long as the recording says so. **Shots, explosions and fires** in the side panel switches them off. **Hits on units** leaves a mark on the figure where each hit landed, and **Near misses** shows shots that went close by, both as on the Match tab. People move by their own game's movements where a figure pack for that game is installed.
 
 `F` flies back to the recording. The moment you are at is the same as on Heatmap and Match, and stays when you change tabs. A recording with several matches has a choice of match in the side panel under **Your recording on the earth**, where the names can be switched off too.
 
-Places are exact: the recording's own flat map is bent onto the round earth piece by piece, to within a centimetre. The ground is the globe's, though, and it can lie some metres higher or lower than the ground in the game. So vehicles and people stand on the globe's ground, and an aircraft near the ground is never drawn below it.
+Places are exact: the recording's own flat map is bent onto the round earth piece by piece, to within a centimetre. The ground is the globe's, though, and it can lie some metres higher or lower than the ground in the game. So vehicles, people and parked aircraft stand on the globe's ground. An aircraft that takes off or lands goes over from the globe's ground to its recorded height bit by bit, so it neither jumps nor sinks into the runway.
 
 ### Columns
 
@@ -251,7 +252,7 @@ A real day of flights (97 million received positions, 3.6 GB) opens in about 42 
 - The ground stops at 85° north and south (where Web Mercator tiles stop); the poles are plain ice-coloured caps.
 - The globe is always lit from over the viewer's shoulder: there is no night side and no sun position yet.
 - Spots, paths and traffic grids are not hidden behind hills or buildings (the earth itself hides them). The figures and trails of a recording are.
-- A recording on the globe shows units and their ways. The marks hits leave on a unit and the Match tab's camera modes are not on the globe yet, and in a shared session everyone sees and plays only their own globe (the match the session watches plays on beside it). A parked aircraft may stand a little above the ground where the globe's ground is lower than the game's.
+- In a [session](multiplayer.md) a file that one member opened on the globe stays yours: the others read that you look at data they do not have, not what it is called, what its columns are or what you pick in it. Whoever opens the same file sees the same rows. The recording that is loaded for everyone does show for everyone.
 - Only the Earth for now. The Moon and Mars come next (below).
 - The globe draws with WebGL2 in the page, also in the desktop app (its web view); the desktop app's native viewport does not draw it yet.
 
@@ -264,18 +265,19 @@ The globe is planned in stages:
 | 1 | Earth globe in the web viewer: streamed terrain and map features (buildings by zoom), level of detail from space to street, three looks and satellite pictures, coordinates in every common form, heat from latitude/longitude files and placed data, credits, static tests and a frame probe | done |
 | 2 | Bodies beyond the Earth through the same engine: the Moon (NASA Moon Trek LRO WAC mosaic, LOLA heights) and Mars (Mars Trek Viking/MOLA, MOLA heights), each with its radius, tiling (their services use geographic, not Web Mercator, tiles), height source and credit line | open |
 | 3 | The other tabs' data on the globe: heat, and recordings played with figures, trails, names and a follow camera | done |
-| 3b | Hit marks of a recording's units on the globe; the flat world backdrop and the globe sharing tiles | open |
+| 3b | Hit marks, near misses and the Match tab's cameras on the globe; the globe, its recording and its charts in a session | done |
+| 3c | The flat world backdrop and the globe sharing tiles | open |
 | 4 | Real-life statistics: 3D columns on an equal-area grid, countries and provinces, totals by country, GeoTIFF and ASCII grids | done |
 | 4b | Traffic density from paths and grids, a day of flights replayed; countries coloured by value; totals by latitude, longitude or a drawn area; true sizes; stories with saved places and video | done |
 | 4c | Many days of flights at once from a small summary of each day | done |
 | 5 | Native viewport: the earth, its tiles and the heat drawn by the desktop app's wgpu viewport (below) | built and tested, not switched on |
-| 5b | The layers on the earth (columns, countries, paths, recordings) in the native viewport, and the app's World map tab using it | open |
+| 5b | The layers on the earth (columns, countries, paths, recordings) in the native viewport, and the app's World map tab using it | measured, not built: the page is as fast (below) |
 | 6 | Optional photorealistic 3D tiles (Google Photorealistic 3D Tiles, Cesium ion) with the user's own key, entered in the settings and kept only on the machine | open |
 | 7 | Game planets: bodies from space games' own data through their extractors | open |
 
 ### Native viewport (stage 5)
 
-The desktop app's own viewport (wgpu, `native/`) can draw the globe in place of the level's scene. The app does not use it yet: until the layers on the earth are drawn there too, the World map tab stays with WebGL2.
+The desktop app's own viewport (wgpu, `native/`) can draw the globe in place of the level's scene. The app does not use it yet: the World map tab stays with WebGL2, which was measured to be as fast.
 
 - **The page keeps the choice of tiles** (`selectTiles`, `GlobeTiles`), the camera and the tiles' lives. The viewport draws the list each frame names, so both always show the same ground.
 - **Tiles** go over once each (`viewport_globe`), as they were built. A thread of the viewport's own squeezes them to less than half their size and makes the buffers, so the drawing thread never waits for one. A tile let go before it arrived is dropped when it does.
@@ -284,15 +286,24 @@ The desktop app's own viewport (wgpu, `native/`) can draw the globe in place of 
 - **Heat**: the same bumps added up in a 16-bit float picture and coloured by the same scale. Points go over in slices, one a frame, and are shown once all are there; other weights (some rows left out by a chart) go over alone.
 - **Labels** stay in the page, laid out from the same frame.
 - **How it is checked**: the page writes made-up scenes as bytes, with the places of their marks on the screen worked out in double (`native/vectors/globe`). The Rust side reads the same bytes, must place the marks to a hundredth of a pixel, and must not tremble by more than a twentieth of a pixel on a 4K screen three metres over the ground. Every message and frame goes through wgpu's checks on a device that draws nothing. In CI the picture is drawn by a software card, and the marks' colours are looked for where they belong.
-- **Still to do**: the layers (5b), the tab's switch to it, and the probe's flight on a real card with the same thresholds as the page's.
+- **Why the tab does not use it**: the same tiles and heat were drawn by both on one card (RTX 5080, 2026-12-31, the card's time a frame):
+
+  | Scene | Page, 2224x1396 | Native, 2560x1440 |
+  |---|---|---|
+  | A city, 3 million triangles | 0.78 ms | 0.58 ms |
+  | The Alps | 0.39 ms | 0.34 ms |
+  | Heat of 537,000 points | 0.23 ms | 0.20 ms |
+
+  A frame has 16.7 ms at 60 a second, so the switch would win at most 0.2 ms of it. What a frame with a big recording does cost is working out where every unit is, and that stays in the page either way.
 
 ## For developers
 
 - [`src/globe`](https://github.com/Holdi601/3DHeat/tree/main/src/globe): `geodesy.ts` (ellipsoids, ECEF, horizon test, double splitting), `coords.ts` (typed places, MGRS/UTM back to degrees), `lod.ts` (tile selection by screen-space error, horizon and frustum culling), `camera.ts` (the globe camera, relative model-view matrices, panning, zooming, flights), `tiles.ts` (requests, stand-ins, eviction, ground heights), `gl.ts` (WebGL2 renderer), `heat.ts` (points, kernel, colour scale), `features.ts` (borders and country names), `store.ts`, `heatActions.ts`.
 - Data, columns and countries: `cells.ts` (the equal-area grid), `places.ts`, `raster.ts` and `rasterPlaces.ts` (reading files), `regions.ts` (which country a place is in), `data.ts` (rows sorted along the grid once; levels, totals and shares from that), all in one worker (`dataHost.ts`, `dataWorker.ts`, `dataClient.ts`); `columnsMesh.ts`, `columnsGl.ts`, `columnsView.ts` (columns), `shapeMesh.ts`, `shapesGl.ts` (countries laid on the ground through the stencil buffer), `skyGl.ts`; `traces.ts`, `tar.ts`, `tracesRead.ts` (aircraft traces, read in several workers), `tracks.ts` (paths: filter, thinning per distance, cells, replay pieces), `tracksGl.ts`, `moveGl.ts`, `grid.ts`, `days.ts` (a day as a small summary), `gridGl.ts` and `densityGl.ts` (traffic added up in a float picture and coloured through one scale); `choropleth.ts`, `compare.ts`, `story.ts`, `storyPicture.ts`, `storyVideo.ts`; `layers.ts` (all of it, frame by frame), `layerStore.ts`, `layerActions.ts`.
-- Charts: `charts.ts` (counting in the worker; every row has a bit for each part of the filter it fails, `data.ts`, so a chart leaves its own part out and pointing at a bar works out one part only), `chartList.ts` (which charts there are, what a click means, numbers to a chart), [`GlobeCharts.tsx`](https://github.com/Holdi601/3DHeat/tree/main/src/ui/globe) (the bar). The drawing is the viewer's own `src/charts`.
+- Charts: `charts.ts` (counting in the worker; every row has a bit for each part of the filter it fails, `data.ts`, so a chart leaves its own part out and pointing at a bar works out one part only), `chartList.ts` (which charts there are, what a click means, numbers to a chart), `countsHand.ts` (new numbers go to the cards one a frame), [`GlobeCharts.tsx`](https://github.com/Holdi601/3DHeat/tree/main/src/ui/globe) (the bar). The drawing is the viewer's own `src/charts`.
 - Native viewport: `src/globe/native/` (`globePacket.ts` the bytes, `globeWgsl.ts` the shaders, `nativeGlobe.ts` what is sent when), [`globe.rs`](https://github.com/Holdi601/3DHeat/tree/main/native/crates/viewport/src/globe.rs) (the drawing); tests `globePacket.test.ts` and `native/crates/viewport/tests/globe.rs`. After a change of a shader run `UPDATE_WGSL=1 npx vitest run src/render/native/shaderExport.test.ts`, after one of the bytes `UPDATE_GLOBE=1 npx vitest run src/globe/native/globePacket.test.ts`.
-- Recordings: `earthPlace.ts` (a recording's flat map to the round earth in cells of 4 km, and which way is up there), `trails.ts` (each unit's way in pieces, thinned, laid on the ground where it drove), `earthUnits.ts` (figures from the Match tab's `FigureReplay` put on the earth, picking, labels), `earthShots.ts` (tracers, smoke and explosions from the Match tab's `WeaponLayer`, bent onto the earth), `unitsGl.ts` (trails, far dots and shots), `unitsLayer.ts` (clock and frame), `unitsStore.ts`, `recordingDrop.ts`.
+- Recordings: `earthPlace.ts` (a recording's flat map to the round earth in cells of 4 km, and which way is up there), `trails.ts` (each unit's way in pieces, thinned, laid on the ground where it drove), `earthUnits.ts` (figures from the Match tab's `FigureReplay` put on the earth, picking, labels), `earthShots.ts` (tracers, smoke and explosions from the Match tab's `WeaponLayer`, bent onto the earth), `unitsGl.ts` (trails, far dots and shots), `unitsLayer.ts` (clock and frame), `unitsStore.ts`, `recordingDrop.ts`, `gameGround.ts` (how high the game's own ground was under each unit, so that what is parked stands on the globe's), `followView.ts` (the cameras).
+- In a session: `viewShare.ts` (what the view tells and takes), [`src/session`](https://github.com/Holdi601/3DHeat/tree/main/src/session): `viewSlicesGlobe.ts` (the parts of the view that are kept the same), `globeLive.ts` (camera, pointer and followed unit while they move) and `timedTrack.ts` (someone else's camera shown a moment late and evenly, however unevenly it arrives). Tests: `globeTogether.test.ts` (whole viewers on a bad line), in the browser `node tools/smoke-globe-session.mjs [dist] [outDir]`.
 - The shipped shapes and the example are made by `tools/build-globe-shapes.mjs` and `tools/build-globe-population.mjs` from the originals.
 - [`src/ui/globe`](https://github.com/Holdi601/3DHeat/tree/main/src/ui/globe): the view and the side panel.
 - Tiles come from [`src/world/tileBuild.ts`](https://github.com/Holdi601/3DHeat/tree/main/src/world/tileBuild.ts) with `globe: { flat, buildings }`: positions earth-centred relative to the tile's centre instead of on a data plane, the open sea as its own surface at sea level (crisp coasts from space), borders and continent/country/state names added, the height grid returned for the camera's ground clearance.

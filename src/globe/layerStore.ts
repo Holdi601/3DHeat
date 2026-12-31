@@ -14,6 +14,7 @@ import { NO_FILTER, type AreaFilter, type Measure, type SetId, type Tally, type 
 import { GAP_LIMIT, type DaysMeta, type GridMeta, type PlacesMeta, type RegionInfo, type ShapesMeta, type TableMeta, type TracksMeta } from './dataHost';
 import type { RampId } from './ramps';
 import { EVERY_TRACK, type TrackFilter } from './tracks';
+import { globeKeep } from './viewShare';
 
 /** How the rows are shown; `paths` is also a raster shown as itself. */
 export type DataMode = 'spots' | 'columns' | 'paths' | 'none';
@@ -173,6 +174,8 @@ export interface LayerState extends Kept {
   rowsBy: RowsByRegion | null;
   busy: { share: number | null; name: string } | null;
   error: string | null;
+  /** In a shared session: the others look at rows from a file that this viewer does not have. */
+  missing: boolean;
   /** There are few enough rows for spots. */
   spots: boolean;
   height: Measure;
@@ -220,6 +223,7 @@ export const useGlobeLayers = create<LayerState>((set, get) => ({
   drawing: null,
   busy: null,
   error: null,
+  missing: false,
   spots: false,
   height: { kind: 'count', column: 0 },
   colour: null,
@@ -251,6 +255,7 @@ export const useGlobeLayers = create<LayerState>((set, get) => ({
 }));
 
 useGlobeLayers.subscribe((s, p) => {
+  if (!globeKeep.on) return;
   if (s.mode === p.mode && s.base === p.base && s.atmosphere === p.atmosphere && s.names === p.names && s.look === p.look && s.traffic === p.traffic && s.countries === p.countries) return;
   try {
     const { mode, traffic, base, atmosphere, names, look, countries } = s;
@@ -258,6 +263,20 @@ useGlobeLayers.subscribe((s, p) => {
   } catch {
     // Private mode: the choice lasts this visit.
   }
+});
+
+/** The replay of the paths, its clock to the frame, as `unitsClock` for a recording. */
+export const pathsClock = {
+  time: 0,
+  told: 0,
+  seeks: 0,
+  session: null as (() => number | null) | null,
+};
+
+useGlobeLayers.subscribe((s) => {
+  if (!s.replay || s.replay.at === pathsClock.told) return;
+  pathsClock.time = pathsClock.told = s.replay.at;
+  pathsClock.seeks++;
 });
 
 /** What is counted: the picked countries, the band, the drawn area and what was picked in the charts; pointing at a mark there stands in for its chart's own pick. */

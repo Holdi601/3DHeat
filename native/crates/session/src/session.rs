@@ -1125,11 +1125,12 @@ impl Session {
         };
         // A viewer changes nobody's view: its own changes and playback go only to those watching it. A ruler it
         // holds up (`k: "meas"`, `measureLive.ts`) is shown, as its pointer is: it changes nothing anyone has. So is
-        // what its camera follows (`k: "cam"`, `followLive.ts`): only those who chose to follow its camera take it up.
+        // what its camera follows (`k: "cam"`, `followLive.ts`), and its camera and pointer on the World map
+        // (`k: "globe"`, `globeLive.ts`): only those who chose to follow its camera take it up.
         let ruler = kind == ViewKind::ViewClock
             && serde_json::from_str::<serde_json::Value>(&v.json)
                 .ok()
-                .and_then(|j| j.get("k").and_then(|k| k.as_str().map(|k| k == "meas" || k == "cam")))
+                .and_then(|j| j.get("k").and_then(|k| k.as_str().map(|k| k == "meas" || k == "cam" || k == "globe")))
                 == Some(true);
         if self.role(me) == Role::Viewer && !ruler && matches!(kind, ViewKind::ViewChange | ViewKind::ViewClock) {
             let watchers = self.members.get(&me).map(|m| m.watchers.clone()).unwrap_or_default();

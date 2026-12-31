@@ -2154,7 +2154,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
   /** A frame's start: uploads under way carried on, then meshes asked for ahead (`makeResident`). */
   private pumpMeshes(): void {
     this.skins.pump();
-    if (poseStore.wanted && this.raw.inFlight <= MESH_IN_FLIGHT)
+    if (poseStore.wanted && poseStore.writes() && this.raw.inFlight <= MESH_IN_FLIGHT)
       for (const s of poseStore.next()) {
         const buf = new ArrayBuffer(16 + s.data.byteLength);
         new Uint32Array(buf, 0, 4).set([POSE_SLICE, s.y, s.rows, 0]);

@@ -307,6 +307,7 @@
   "session.sync.what.match": "a meccset",
   "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "a járműnézetet",
+  "session.sync.what.globe": "the World map",
   "session.sync.what.board": "a taktikai táblát",
   "session.sync.what.play": "a lejátszást",
   "session.sync.what.other": "a nézetet",

@@ -7,6 +7,9 @@ import { useNotes } from '../notes/store';
 import { noteOrigin } from '../state/dataOrigin';
 import { useReplayStore } from '../state/replayStore';
 import { useStore } from '../state/store';
+import { useGlobeLayers } from '../globe/layerStore';
+import { useGlobeUnits } from '../globe/unitsStore';
+import { globeView } from '../globe/viewShare';
 import '../dashboards/store';
 import '../volumes/signs/store';
 import { registerBuiltInDocs } from './docs';
@@ -14,6 +17,7 @@ import { forgetDataShare } from './dataShare';
 import { channelKnown, docOut, gated } from './outGate';
 import { backIn, NO, outBy, undecided, type Ctx } from './outRules';
 import { CHANNELS, DOCS, SLICES } from './outTables';
+import { globeLiveTick } from './globeLive';
 import { registerRoomDoc } from './room';
 import { localStates, sharedDoc, sharedDocs, SharedSync, statesOut, type OutBatch } from './shared';
 import { useSessionStore, type SessionMember } from './store';
@@ -87,6 +91,53 @@ describe('what nobody decided on goes to nobody', () => {
     expect(channelKnown('clock', '{"k":"cam","e":1}')).toBe(true);
     expect(channelKnown('clock', '{"dg":1}')).toBe(true);
     expect([...undecided].sort()).toEqual(['brandnew', 'heat.brandnew', 'marks.pins[].brandnew', 'message brandnew']);
+  });
+});
+
+describe('the World map', () => {
+  const said = (key: string) => JSON.stringify(appSlices(() => null).find((s) => s.key === key)!.capture());
+  const map = (from: unknown) => ({
+    data: { kind: 'places', name: 'my file.csv', count: 1, rows: 1, skipped: 0, credit: null, columns: [{ name: 'Secret column' }], categories: [{ name: 'Secret kind', labels: ['Secret value'] }] } as never,
+    from: from as never,
+    charts: { ...useGlobeLayers.getState().charts, filters: [{ id: 'c0', of: [0] }, { id: 'n0', lo: 123.25, hi: 456.5 }] as never },
+  });
+  const before = useGlobeLayers.getState();
+  afterEach(() => {
+    useGlobeLayers.setState(before);
+    Object.assign(globeView, { cam: null, state: null });
+    useGlobeUnits.setState({ picked: null, follow: false, target: null });
+  });
+
+  it('a file of one\'s own: neither its name nor its columns nor what is picked in it, yes or no', () => {
+    useGlobeLayers.setState({ ...map(null), countries: { ...before.countries, set: 'file' }, picked: ['Secret place'] });
+    for (const yes of [false, true]) {
+      if (yes) open();
+      expect(said('globedata') + said('globe')).not.toMatch(/my file|Secret|123\.25|"of"/);
+      expect(JSON.parse(said('globedata')).source).toBe('file');
+    }
+    expect([...undecided]).toEqual([]);
+  });
+
+  it('the recording\'s rows: with the yes to it, and never by their names', () => {
+    useGlobeLayers.setState(map(useStore.getState().dataset));
+    expect(JSON.parse(said('globedata'))).toEqual({ source: 'recording' });
+    open();
+    expect(said('globedata')).toContain('123.25');
+    expect(said('globedata')).not.toMatch(/my file|Secret/);
+  });
+
+  it('the camera goes; the unit it goes along with is named with the yes to the data only', () => {
+    Object.assign(globeView, { cam: { lat: 1, lon: 2, height: 3, range: 4, heading: 5, tilt: 0.5 }, state: { mode: 'chase', numbers: [100, 0, 0, 0, 0, 0, 0, 0] }, at: 0 });
+    useGlobeUnits.setState({ picked: 0, follow: true });
+    const name = useStore.getState().dataset!.personLabels[0];
+    const out: string[] = [];
+    globeLiveTick(1e6, 0, true, false, (j) => out.push(j));
+    globeLiveTick(2e6, 0, true, true, (j) => out.push(j));
+    expect(out).toHaveLength(2);
+    expect(out[0]).toContain('"c":[1,2');
+    expect(out[0]).not.toContain(name);
+    expect(out[1]).toContain(name);
+    expect(out.every((j) => channelKnown('clock', j))).toBe(true);
   });
 });
 

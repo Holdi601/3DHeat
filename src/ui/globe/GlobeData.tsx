@@ -38,6 +38,7 @@ export function GlobeDataSource() {
   useLang();
   const busy = useGlobeLayers((s) => s.busy);
   const error = useGlobeLayers((s) => s.error);
+  const missing = useGlobeLayers((s) => s.missing);
   const data = useGlobeLayers((s) => s.data);
   const tracks = useGlobeLayers((s) => s.tracks);
   const days = useGlobeLayers((s) => !!s.days);
@@ -71,6 +72,11 @@ export function GlobeDataSource() {
           void loadGlobeFiles(f);
         }}
       />
+      {missing && (
+        <p className="hint" role="status">
+          {t('globe.data.missing')}
+        </p>
+      )}
       {busy && (
         <p className="hint" role="status">
           {busy.share === null ? t('globe.data.reading', { name: busy.name }) : t('globe.data.readingShare', { name: busy.name, share: num(busy.share * 100) })}

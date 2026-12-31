@@ -49,7 +49,7 @@ function onIdle(f: (d: Idle) => void): () => void {
  * dataset's figures, then each track's flight data.
  * Returns a function that stops it.
  */
-export function warmReplay(engine: Engine | null, d: Dataset, session: number, persons: readonly number[]): () => void {
+export function warmReplay(engine: Pick<Engine, 'warmFigures' | 'placesOnGpu'> | null, d: Dataset, session: number, persons: readonly number[]): () => void {
   let stopped = false;
   let cancel: () => void = () => undefined;
   const figures = engine ? engine.warmFigures(d) : null;

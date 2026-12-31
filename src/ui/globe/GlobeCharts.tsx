@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { ChartView } from '../../charts/ChartView';
 import type { ChartData } from '../../charts/types';
@@ -6,6 +6,7 @@ import { airlineName } from '../../globe/airlines';
 import { chartOf, chartsFor, isPathChart, isRowChart, latBand, pathCount, peekOf, pickedMarks, pickedPathMarks, pickIn, pickPaths, stepRange, yearsChart } from '../../globe/chartList';
 import type { AnyChart, ChartCount, ChartId, Only, PathChart } from '../../globe/charts';
 import { valuesNow } from '../../globe/choropleth';
+import { clearCounts, handOut, sameCount, useChartCounts } from '../../globe/countsHand';
 import { NO_FILTER, type AreaFilter } from '../../globe/data';
 import { globeData } from '../../globe/dataClient';
 import { clearArea, dataFromDataset, setBand } from '../../globe/layerActions';
@@ -88,39 +89,33 @@ function useUnit(): { category: number; value: number; name: string } | null {
   }, [picked, from, data]);
 }
 
-type Counted = Map<AnyChart, ChartCount>;
-
-/** The charts' numbers, counted again whenever what is counted changed. */
-function useCounts(ids: AnyChart[], only: Only | null): Counted {
+/** The charts' numbers, counted again whenever what is counted changed; the cards take theirs from `useChartCounts`. */
+function useCounts(ids: AnyChart[], only: Only | null): void {
   const data = useGlobeLayers((s) => s.data);
   // New after every change of the filter, the measure or the rows: the worker counts by them then.
   const totals = useGlobeLayers((s) => s.totals);
   const region = useGlobeLayers((s) => s.countries.set);
-  const [counts, setCounts] = useState<Counted>(new Map());
-  const had = useRef(counts);
-  had.current = counts;
   const rows = ids.filter(isRowChart).join();
   const cell = only && 'key' in only ? `${only.order} ${only.key}` : only ? `${only.category}:${only.value}` : '';
-  useEffect(() => setCounts(new Map()), [data, region]);
+  useEffect(() => clearCounts, [data, region]);
   useEffect(() => {
     if (!data || !totals || !rows) return;
     let gone = false;
     const { height, charts } = useGlobeLayers.getState();
     // While the pointer rests on a mark the other charts' bars stay where they are.
     const keep = (id: ChartId) => {
-      const c = charts.peek ? had.current.get(id) : undefined;
+      const c = charts.peek ? useChartCounts.getState().of.get(id) : undefined;
       return c?.kind === 'bars' ? c.index : undefined;
     };
     const want = (rows.split(',') as ChartId[]).map((id) => ({ id, keep: keep(id) }));
     void globeData
       .latest('charts', 'charts', { want, column: height.kind === 'count' ? -1 : height.column, by: height.kind, set: region, only })
-      .then((a) => a && !gone && setCounts(new Map(a.map((c) => [c.id, c]))))
+      .then((a) => a && !gone && handOut(a))
       .catch(() => undefined);
     return () => void (gone = true);
     // `only` as its words: a new object of the same part asks nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, totals, rows, region, cell]);
-  return counts;
 }
 
 function usePathCounts(on: boolean): TrackCounts | null {
@@ -179,17 +174,23 @@ function pick(c: ChartCount, from: number, to = from): void {
 }
 
 function Bar() {
-  const { data, tracks, table, values, charts, busy, mode, grid, countries } = useParts('data', 'tracks', 'table', 'values', 'charts', 'busy', 'mode', 'grid', 'countries');
+  const { data, tracks, table, values, busy, mode, grid, countries } = useParts('data', 'tracks', 'table', 'values', 'busy', 'mode', 'grid', 'countries');
+  const list = useGlobeLayers((s) => s.charts.list);
+  const cell = useGlobeLayers((s) => s.charts.cell);
   useRecordingRows();
   const unit = useUnit();
   const { all, first } = useMemo(() => chartsFor({ data, tracks, table, values: !!values }), [data, tracks, table, values]);
-  const ids = (charts.list ?? first).filter((id) => all.includes(id));
-  const only: Only | null = unit ?? charts.cell;
-  const counts = useCounts(ids, only);
+  const ids = (list ?? first).filter((id) => all.includes(id));
+  const only: Only | null = unit ?? cell;
+  useCounts(ids, only);
   const paths = usePathCounts(ids.some(isPathChart));
   // What was pointed at goes with the bar.
   useEffect(() => () => pointAt(null), []);
   const rest = all.filter((id) => !ids.includes(id));
+  // One function for all cards, for good: a card is drawn again only for what is its own.
+  const shown = useRef(ids);
+  shown.current = ids;
+  const out = useCallback((id: AnyChart) => patchCharts({ list: shown.current.filter((x) => x !== id) }), []);
   const title = (id: AnyChart) => chartTitle(id, data, countries.set);
   const fixed = mode === 'paths' && !!grid && !tracks;
   const chips = useChips(unit?.name ?? null);
@@ -232,11 +233,10 @@ function Bar() {
       }
     >
       {ids.map((id) => {
-        const out = () => patchCharts({ list: ids.filter((x) => x !== id) });
         if (id === 'values') return <ValuesCard key={id} out={out} />;
         if (id === 'years') return <YearsCard key={id} out={out} />;
         if (isPathChart(id)) return <PathCard key={id} id={id} counts={paths} title={title(id)} out={out} />;
-        return <RowsCard key={id} id={id as ChartId} count={counts.get(id)} title={title(id)} out={out} />;
+        return <RowsCard key={id} id={id as ChartId} title={title(id)} out={out} />;
       })}
       {!ids.length && !busy && <p className="hint">{t(data || values ? 'globe.charts.none' : 'globe.charts.noRows')}</p>}
     </BarFrame>
@@ -245,14 +245,16 @@ function Bar() {
 
 /** All that is picked and left to see, each to be let go again. */
 function useChips(unit: string | null): Array<{ key: string; text: string; off: () => void }> {
-  const { charts, data, trackFilter: f, lat, countries, picked, onlyPicked, tracks } = useParts('charts', 'data', 'trackFilter', 'lat', 'countries', 'picked', 'onlyPicked', 'tracks');
+  const { data, trackFilter: f, lat, countries, picked, onlyPicked, tracks } = useParts('data', 'trackFilter', 'lat', 'countries', 'picked', 'onlyPicked', 'tracks');
+  const cell = useGlobeLayers((s) => s.charts.cell);
+  const filters = useGlobeLayers((s) => s.charts.filters);
   const regions = useRegions(countries.set, picked.length > 0);
   const out: Array<{ key: string; text: string; off: () => void }> = [];
   if (unit !== null) out.push({ key: 'unit', text: t('globe.charts.onlyUnit', { name: unit }), off: () => useGlobeUnits.getState().set({ picked: null, follow: false }) });
-  if (charts.cell) out.push({ key: 'cell', text: t('globe.charts.onlyCell'), off: () => patchCharts({ cell: null }) });
+  if (cell) out.push({ key: 'cell', text: t('globe.charts.onlyCell'), off: () => patchCharts({ cell: null }) });
   if (onlyPicked && picked.length) out.push({ key: 'region', text: wordsText(chartTitle('region', data, countries.set), picked.map((id) => regions?.find((r) => r.id === id)?.name ?? id)), off: () => set({ picked: [] }) });
   if (lat) out.push({ key: 'lat', text: rangeText('lat', lat[0], lat[1], data), off: () => setBand(null) });
-  for (const v of charts.filters) out.push({ key: v.id, text: filterText(v, data), off: () => patchCharts({ filters: useGlobeLayers.getState().charts.filters.filter((x) => x.id !== v.id) }) });
+  for (const v of filters) out.push({ key: v.id, text: filterText(v, data), off: () => patchCharts({ filters: useGlobeLayers.getState().charts.filters.filter((x) => x.id !== v.id) }) });
   if (tracks?.places) {
     if (f.airlines.length) out.push({ key: 'airline', text: wordsText(chartTitle('pathAirline', data, ''), f.airlines.map((a) => airlineName(a))), off: () => patchTrackFilter({ airlines: [] }) });
     if (f.types.length) out.push({ key: 'type', text: wordsText(chartTitle('pathType', data, ''), f.types), off: () => patchTrackFilter({ types: [] }) });
@@ -271,7 +273,7 @@ const coloursOf = (id: string) => {
 };
 
 /** A card with its menu: as a table, or taken out. */
-function ChartCard({ id, title, note, out, children }: { id: AnyChart; title: string; note?: string; out: () => void; children: (w: number, table: boolean) => ReactNode }) {
+function ChartCard({ id, title, note, out, children }: { id: AnyChart; title: string; note?: string; out: (id: AnyChart) => void; children: (w: number, table: boolean) => ReactNode }) {
   const [menu, setMenu] = useState(false);
   const [table, setTable] = useState(false);
   const close = useShut(setMenu);
@@ -291,7 +293,7 @@ function ChartCard({ id, title, note, out, children }: { id: AnyChart; title: st
               <button type="button" role="menuitem" onClick={() => (setTable(!table), close())}>
                 {t(table ? 'chartsBar.asChart' : 'chartsBar.asTable')}
               </button>
-              <button type="button" role="menuitem" onClick={() => (close(), out())}>
+              <button type="button" role="menuitem" onClick={() => (close(), out(id))}>
                 {t('globe.charts.takeOut')}
               </button>
             </span>
@@ -306,7 +308,8 @@ function ChartCard({ id, title, note, out, children }: { id: AnyChart; title: st
 
 const Wait = () => <div className="cb-wait">{t('charts.sign.counting')}</div>;
 
-function RowsCard({ id, count, title, out }: { id: ChartId; count: ChartCount | undefined; title: string; out: () => void }) {
+const RowsCard = memo(function RowsCard({ id, title, out }: { id: ChartId; title: string; out: (id: AnyChart) => void }) {
+  const count = useChartCounts((s) => s.of.get(id));
   const data = useGlobeLayers((s) => s.data)!;
   const height = useGlobeLayers((s) => s.height);
   const region = useGlobeLayers((s) => s.countries.set);
@@ -337,7 +340,7 @@ function RowsCard({ id, count, title, out }: { id: ChartId; count: ChartCount | 
       }}
     </ChartCard>
   );
-}
+});
 
 /** What is filtered now, without what the pointer only rests on. */
 function useFilter(): AreaFilter {
@@ -356,10 +359,15 @@ function WithNow(props: Parameters<typeof ChartView>[0]) {
   return <ChartView {...props} now={replay ?? (own ? at : null)} />;
 }
 
-function PathCard({ id, counts, title, out }: { id: PathChart; counts: TrackCounts | null; title: string; out: () => void }) {
+const PathCard = memo(function PathCard({ id, counts, title, out }: { id: PathChart; counts: TrackCounts | null; title: string; out: (id: AnyChart) => void }) {
   const f = useGlobeLayers((s) => s.trackFilter);
   const value = t(id === 'pathType' || id === 'pathAirline' ? 'globe.charts.flights' : 'globe.charts.km');
-  const count = useMemo(() => counts && pathCount(id, counts, id === 'pathType' ? f.types : id === 'pathAirline' ? f.airlines : []), [id, counts, f]);
+  const last = useRef<ReturnType<typeof pathCount> | null>(null);
+  const count = useMemo(() => {
+    const c = counts && pathCount(id, counts, id === 'pathType' ? f.types : id === 'pathAirline' ? f.airlines : []);
+    // The same numbers stay the same object: the chart is not drawn again.
+    return (last.current = sameCount(last.current, c) ? last.current : c);
+  }, [id, counts, f]);
   const d = useMemo(() => count && chartOf(count, { measure: 'count', whole: null, date: false }, { value, axis: t(id === 'pathHour' ? 'globe.charts.axis.hour' : 'globe.charts.axis.alt'), name: (c, i) => (id === 'pathAirline' ? airlineName(c.keys[i]) : c.keys[i]) }), [id, count, value]);
   const focus = useMemo(() => {
     const on = count && pickedPathMarks(id, count, f);
@@ -372,10 +380,10 @@ function PathCard({ id, counts, title, out }: { id: PathChart; counts: TrackCoun
       {(w, table) => (d ? <ChartView data={d} width={w} height={H} table={table} focus={focus} colorMemory={coloursOf(id)} onPick={(_, hit) => change(hit.g)} onRange={count?.kind === 'steps' ? change : undefined} /> : <Wait />)}
     </ChartCard>
   );
-}
+});
 
 /** The regions with the highest values the map is coloured by, and those picked. */
-function ValuesCard({ out }: { out: () => void }) {
+const ValuesCard = memo(function ValuesCard({ out }: { out: (id: AnyChart) => void }) {
   const s = useParts('values', 'table', 'shapes', 'rowsBy', 'regions', 'picked', 'countries');
   const text = useValueText();
   const v = valuesNow(s);
@@ -398,10 +406,10 @@ function ValuesCard({ out }: { out: () => void }) {
       {(w, table) => <ChartView data={d} width={w} height={H} table={table} focus={focus} colorMemory={coloursOf('values')} onHover={(e) => pointAt(e ? { id: 'region', region: e.key } : null)} onPick={(e) => (pointAt(null), togglePick(e.key))} />}
     </ChartCard>
   );
-}
+});
 
 /** The table's value over its times: of the picked regions, else of the highest five. A click goes to that time. */
-function YearsCard({ out }: { out: () => void }) {
+const YearsCard = memo(function YearsCard({ out }: { out: (id: AnyChart) => void }) {
   const s = useParts('values', 'table', 'shapes', 'rowsBy', 'regions', 'picked', 'countries');
   const { table, values: look, picked } = s;
   const v = valuesNow(s);
@@ -419,5 +427,5 @@ function YearsCard({ out }: { out: () => void }) {
       {(w, table) => <ChartView data={d} width={w} height={H} table={table} now={look.time + 0.5} colorMemory={coloursOf('years')} onPick={(_, hit) => set({ values: { ...look, time: hit.g } })} />}
     </ChartCard>
   );
-}
+});
 

@@ -387,6 +387,7 @@
   "session.sync.what.match": "le match",
   "session.sync.what.compare": "the comparison",
   "session.sync.what.vehicle": "la vue du véhicule",
+  "session.sync.what.globe": "the World map",
   "session.sync.what.board": "le tableau tactique",
   "session.sync.what.play": "la lecture",
   "session.sync.what.other": "la vue",

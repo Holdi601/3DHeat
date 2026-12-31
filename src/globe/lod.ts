@@ -26,6 +26,8 @@ export interface TileKey {
 }
 
 export const tileKey = (t: TileKey) => `${t.z}/${t.x}/${t.y}`;
+/** The same as a number, one for each tile down to level 25: made for hundreds of tiles a frame, the texts were most of the choosing. */
+export const tileNumber = (z: number, x: number, y: number): number => (2 ** z + x) * 2 ** 26 + y;
 
 /** Grid cells along a tile's side (src/world/tileBuild GRID - 1). */
 export const TILE_CELLS = 64;
@@ -93,20 +95,30 @@ export function tileBounds(el: Ellipsoid, z: number, x: number, y: number, hMin:
 }
 
 /** Bounds worked out before, per body, tile and height band: the walk visits the same tiles frame after frame. */
-const boundsCache = new WeakMap<Ellipsoid, Map<string, TileBounds>>();
+interface Known {
+  /** The heights it was worked out for, whole metres. */
+  lo: number;
+  hi: number;
+  b: TileBounds;
+  /** `tileError`. */
+  error: number;
+}
+const boundsCache = new WeakMap<Ellipsoid, Map<number, Known>>();
 const BOUNDS_KEPT = 50_000;
 
-function boundsOf(el: Ellipsoid, z: number, x: number, y: number, hMin: number, hMax: number): TileBounds {
+function boundsOf(el: Ellipsoid, z: number, x: number, y: number, hMin: number, hMax: number): Known {
   let m = boundsCache.get(el);
   if (!m) boundsCache.set(el, (m = new Map()));
-  const k = `${z}/${x}/${y}/${Math.round(hMin)}/${Math.round(hMax)}`;
-  let b = m.get(k);
-  if (!b) {
-    if (m.size > BOUNDS_KEPT) m.clear();
-    b = tileBounds(el, z, x, y, hMin, hMax);
-    m.set(k, b);
+  const n = tileNumber(z, x, y);
+  const lo = Math.round(hMin);
+  const hi = Math.round(hMax);
+  let k = m.get(n);
+  if (!k || k.lo !== lo || k.hi !== hi) {
+    if (!k && m.size > BOUNDS_KEPT) m.clear();
+    k = { lo, hi, b: tileBounds(el, z, x, y, hMin, hMax), error: tileError(el, z, y) };
+    m.set(n, k);
   }
-  return b;
+  return k;
 }
 
 /** Metres from a point to a box (0 inside). */
@@ -187,14 +199,14 @@ export function selectTiles(v: LodView): { tiles: Selected[]; visited: number } 
   const walk = (z: number, x: number, y: number) => {
     visited++;
     const hr = v.heights?.(z, x, y) ?? UNKNOWN_HEIGHTS;
-    const b = boundsOf(v.el, z, x, y, Math.min(hr[0], 0), Math.max(hr[1], 0));
+    const { b, error: cell } = boundsOf(v.el, z, x, y, Math.min(hr[0], 0), Math.max(hr[1], 0));
     // The first levels are each a hemisphere or more: always kept, always split.
     if (z >= 2) {
       if (hidden(v.el, v.eye, b)) return;
       if (v.planes && !inFrustum(v.planes, b)) return;
     }
     const distance = distanceToBox(v.eye, b.min, b.max);
-    const error = screenError(tileError(v.el, z, y), distance, v.pixelScale);
+    const error = screenError(cell, distance, v.pixelScale);
     if (z < v.minZoom || (z < v.maxZoom && error > v.maxError)) {
       for (let k = 0; k < 4; k++) walk(z + 1, x * 2 + (k & 1), y * 2 + (k >> 1));
       return;

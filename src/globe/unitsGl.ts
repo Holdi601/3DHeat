@@ -143,7 +143,9 @@ export class UnitsGl {
   private readonly corners: WebGLBuffer;
   private readonly vao: WebGLVertexArrayObject;
   private readonly dotVao: WebGLVertexArrayObject;
-  private readonly way: Points;
+  private way: Points;
+  /** Where the next trails are written while those before are still drawn. */
+  private nextWay: Points;
   private readonly tips: Points;
   private readonly dots: Points;
   private readonly shot: Program;
@@ -161,6 +163,7 @@ export class UnitsGl {
     this.dotVao = gl.createVertexArray()!;
     const make = (): Points => ({ buffer: gl.createBuffer()!, size: 0 });
     this.way = make();
+    this.nextWay = make();
     this.tips = make();
     this.dots = make();
     this.shots = make();
@@ -193,10 +196,40 @@ export class UnitsGl {
     if (need) gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, floats);
   }
 
-  /** The points of the trails shown (`Trails.pack`). */
-  setTrails(data: Float32Array, count: number): void {
-    this.write(this.way, data, count * TRAIL_STRIDE);
+  /** Room for `count` points of trails, written with `putTrails` and drawn from `showTrails` on: those shown now stay until then. */
+  newTrails(count: number): void {
+    const gl = this.gl;
+    const p = this.nextWay;
+    const need = count * TRAIL_STRIDE * 4;
+    if (p.size < need || p.size > need * 8 + 4096) p.size = Math.ceil(need * 1.25);
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, p.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, p.size, gl.DYNAMIC_DRAW);
+  }
+
+  /** Points (`Trails.packed`) from place `at` on; `shown`: into the trails that are drawn. */
+  putTrails(at: number, data: Float32Array, shown = false): void {
+    const gl = this.gl;
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, (shown ? this.way : this.nextWay).buffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, at * TRAIL_STRIDE * 4, data);
+  }
+
+  showTrails(count: number): void {
+    const gl = this.gl;
+    [this.way, this.nextWay] = [this.nextWay, this.way];
     this.wayCount = count;
+    // Long trails are not kept twice.
+    if (this.nextWay.size > 4e6) {
+      this.nextWay.size = 0;
+      gl.bindVertexArray(null);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.nextWay.buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, 0, gl.DYNAMIC_DRAW);
+    }
+  }
+
+  noTrails(): void {
+    this.wayCount = 0;
   }
 
   get trailPoints(): number {

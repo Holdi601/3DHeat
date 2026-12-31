@@ -181,7 +181,7 @@ const PIECE_TICKS = 2;
 /** One whole view a member at most this often, ms: a member asking again and again does not take the line. */
 const STATE_EVERY = 1000;
 /** The playback clocks' slices. */
-const CLOCK_KEYS = new Set(['play', 'raceplay', 'boardplay']);
+const CLOCK_KEYS = new Set(['play', 'raceplay', 'boardplay', 'globeplay', 'globepaths']);
 /** After a view from someone else went in: changes it set off are its, not this viewer's. */
 const QUIET_MS = 450;
 /**

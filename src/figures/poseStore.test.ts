@@ -30,6 +30,30 @@ describe('pose store', () => {
     expect([...s.next()]).toHaveLength(1);
   });
 
+  it('writes for the last of two renderers, and for the first again once that stops', () => {
+    const s = new PoseStore(16);
+    const a = set(1);
+    const globe = {};
+    s.uploader(true);
+    s.baseOf(a);
+    [...s.next()];
+    expect(s.baseOf(a)).toBe(0);
+    s.uploader(true, undefined, globe);
+    expect([s.writes(), s.writes(globe)]).toEqual([false, true]);
+    // Its texture has nothing yet.
+    expect(s.baseOf(a)).toBe(-1);
+    expect([...s.next()]).toHaveLength(1);
+    // The main view's made anew under it: nothing changes for the globe.
+    s.uploader(false);
+    s.uploader(true);
+    expect([s.writes(globe), s.baseOf(a)]).toEqual([true, 0]);
+    s.uploader(false, undefined, globe);
+    expect([s.writes(), s.baseOf(a)]).toEqual([true, -1]);
+    expect([...s.next()]).toHaveLength(1);
+    s.uploader(false);
+    expect(s.baseOf(a)).toBe(-1);
+  });
+
   it('never takes the place of a set that is drawn, but that of an idle one', () => {
     const s = new PoseStore(4, () => null);
     s.uploader(true);

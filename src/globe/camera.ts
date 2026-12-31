@@ -96,8 +96,13 @@ export function cameraFrame(el: Ellipsoid, cam: GlobeCamera, width: number, heig
   ];
   const forward = norm(enu(st * sh, st * ch, -ct));
   const up = norm(enu(ct * sh, ct * ch, st));
-  const right = norm(cross(forward, up));
   const eye: Vec3d = [target[0] - forward[0] * cam.range, target[1] - forward[1] * cam.range, target[2] - forward[2] * cam.range];
+  return cameraOf(el, eye, target, forward, up, cam.range, width, height, fovY, groundUnderEye);
+}
+
+/** The frame of an eye anywhere, looking along `forward` with `up` up in the picture (unit vectors, square to each other); `target`: what it is about, `range` metres away. */
+export function cameraOf(el: Ellipsoid, eye: Vec3d, target: Vec3d, forward: Vec3d, up: Vec3d, range: number, width: number, height: number, fovY = FOV_Y, groundUnderEye = 0): CameraFrame {
+  const right = norm(cross(forward, up));
   const rotation = new Float64Array(16);
   rotation[0] = right[0];
   rotation[4] = right[1];
@@ -113,7 +118,7 @@ export function cameraFrame(el: Ellipsoid, cam: GlobeCamera, width: number, heig
   const r = Math.hypot(eye[0], eye[1], eye[2]);
   const eyeHeight = r - (el.b + (el.a - el.b) * Math.hypot(eye[0], eye[1]) / Math.max(r, 1));
   const above = Math.max(1, eyeHeight - groundUnderEye);
-  const near = Math.max(0.25, Math.min(above, cam.range) * 0.02);
+  const near = Math.max(0.25, Math.min(above, range) * 0.02);
   const horizon = Math.sqrt(Math.max(0, r * r - el.b * el.b));
   const far = horizon + Math.sqrt(2 * el.a * 9000) + el.a * 0.05;
   const aspect = width / Math.max(1, height);

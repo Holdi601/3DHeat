@@ -57,6 +57,8 @@ import type { Dataset } from '../state/types';
 import { clearLiveFeed, liveFeedTick, receiveLiveAsk, receiveLiveFeed } from './liveFeed';
 import { markLiveTick, receiveMarkLive } from './markLive';
 import { clearLiveRulers, measureLiveTick, receiveMeasureLive, rulerGone, useLiveRulers, type Ruler } from './measureLive';
+import { clearGlobeLive, globeLiveGone, globeLiveTick, onGlobe, receiveGlobeLive, setGlobeClock } from './globeLive';
+import { globeInSession } from './viewSlicesGlobe';
 import { clearFollowLive, followLiveGone, followLiveTick, myCamFollow, receiveFollowLive, releaseMirror, useLiveFollows } from './followLive';
 import { usePlanStore } from '../state/planStore';
 import { unitsPerMetre as planUnitsPerMetre } from '../tactics/timing';
@@ -399,6 +401,17 @@ class SessionClient {
   constructor() {
     setPresenceClock(() => this.clock.now());
     setLiveClock(() => this.clock.now());
+    setGlobeClock(() => this.clock.now());
+    globeInSession(
+      () => {
+        const st = useSessionStore.getState();
+        return st.state === 'joined' && st.sync.on && !st.sync.own.includes('play') && onGlobe().length > 0;
+      },
+      () => {
+        const st = useSessionStore.getState();
+        return st.state === 'joined' && (!st.sync.on || st.sync.own.includes('tab')) && st.members.some((m) => m.connected && m.id !== st.me);
+      },
+    );
     this.view.stateExtra = () => ({ data: dataNameOut() });
     this.view.hostId = () => useSessionStore.getState().members.find((m) => m.role === 'host' && m.connected)?.id ?? null;
     // Self-healing: the host says what its view is every second; a member out of step takes the whole of it again.
@@ -517,6 +530,7 @@ class SessionClient {
     clearLiveRulers();
     clearLiveFeed();
     clearFollowLive();
+    clearGlobeLive();
     clearLacks();
     this.view.pending = null;
     this.view.peek = null;
@@ -603,6 +617,15 @@ class SessionClient {
     });
   }
 
+  /** When this member's last view messages went out: the server takes ten a second of them, of every kind together. */
+  private said: number[] = [];
+  /** Whether a view message that can wait may go out now: the changes of the view come first. */
+  private viewRoom(): boolean {
+    const now = performance.now();
+    this.said = this.said.filter((t) => now - t < 1000);
+    return this.said.length < 7;
+  }
+
   private send(body: Body, pending?: Pending): number {
     const ws = this.ws;
     if (!ws || ws.readyState !== WebSocket.OPEN) return 0;
@@ -611,6 +634,7 @@ class SessionClient {
     if (body.case === 'view' && !channelKnown(VIEW_NAME[body.value.kind ?? 0] ?? '', body.value.json ?? '')) return 0;
     // An older host's world is in mirror image: where this viewer looks and points is another place there.
     if (useFrameHold.getState().held && (body.case === 'presence' || body.case === 'view' || body.case === 'look')) return 0;
+    if (body.case === 'view') this.said.push(performance.now());
     const rid = pending ? this.rid++ : 0;
     if (pending) this.acks.set(rid, pending);
     const msg = createMsg(ClientMsgSchema, { rid, body });
@@ -722,6 +746,8 @@ class SessionClient {
     );
     // What this viewer's camera follows (a unit, a car): those who follow its camera take it up (`followLive.ts`).
     followLiveTick(performance.now(), myCamFollow(dataMayGo(), lapsMayGo()), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }));
+    // Where its camera on the World map is.
+    globeLiveTick(performance.now(), this.clock.now(), this.viewRoom(), dataMayGo(), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }));
     // Full sync moves the camera with the host's too (looking around stays free), until it is turned off.
     if (st.sync.on && st.sync.camera && st.role !== 'host' && st.peek === null && st.followPeer === null) {
       const host = this.view.hostId();
@@ -833,6 +859,7 @@ class SessionClient {
           for (const id of [...presence.keys()]) if (!here.has(id)) presence.delete(id);
           for (const id of useLiveRulers.getState().rulers.keys()) if (!here.has(id)) rulerGone(id);
           for (const id of useLiveFollows.getState().follows.keys()) if (!here.has(id)) followLiveGone(id);
+          for (const id of onGlobe()) if (!here.has(id)) globeLiveGone(id);
           keepLacksOf(here);
           presenceClock.v++;
           for (const id of [...this.view.watchers]) if (!here.has(id)) this.view.gone(id);
@@ -970,7 +997,7 @@ class SessionClient {
         // The host's live game, and a member asking for rows it lacks.
         if (kind === 'clock' && receiveLiveFeed(v.from, v.json, this.view.hostId())) break;
         if (kind === 'want' && receiveLiveAsk(v.from, v.json, st.role === 'host')) break;
-        if (kind === 'clock' && (receiveBoardLive(v.from, v.json) || receiveMarkLive(v.from, v.json) || receiveMeasureLive(v.from, v.json) || receiveFollowLive(v.from, v.json))) break;
+        if (kind === 'clock' && (receiveBoardLive(v.from, v.json) || receiveMarkLive(v.from, v.json) || receiveMeasureLive(v.from, v.json) || receiveFollowLive(v.from, v.json) || receiveGlobeLive(v.from, v.json))) break;
         // A round's end this page has not drawn yet comes before what others said after it.
         this.passRound();
         this.view.receive(v.from, kind, v.json, at);

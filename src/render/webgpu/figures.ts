@@ -122,7 +122,7 @@ export class GpuFigures {
 
   /** This frame's slice of the poses (before the frame's bind groups are made). */
   private pumpPoses(): void {
-    if (!poseStore.wanted) return;
+    if (!poseStore.wanted || !poseStore.writes()) return;
     if (this.poses.width === 1 || this.poses.height !== poseStore.size) {
       const old = this.poses;
       this.poses = this.poseTexture(POSE_TEXELS, poseStore.size);
