@@ -824,7 +824,10 @@ pub fn notices(c: &ToolContent, seen: &BTreeMap<String, String>) -> Vec<Notice> 
                 waits: None,
             });
         };
-        push("maps", g.new_maps.len(), &g.new_maps, vec![], false, Some(json!({ "game": g.game, "new": true })), "");
+        // By name where some of what the tool calls new is there already: "new" to it would replace those files.
+        let left_alone = g.made_unknown.iter().any(|id| !id.starts_with("content:"));
+        let maps = if left_alone { json!({ "game": g.game, "maps": g.new_maps }) } else { json!({ "game": g.game, "new": true }) };
+        push("maps", g.new_maps.len(), &g.new_maps, vec![], false, Some(maps), "");
         push("content", g.new_content.len(), &g.new_content, vec![], false, Some(json!({ "game": g.game, "content": g.new_content })), "");
         // New vehicles, weapons ... reach the catalogue by extracting it again (that replaces it).
         let items: Vec<String> = g.new_items.values().flatten().cloned().collect();
@@ -2028,6 +2031,7 @@ mod tests {
         assert_eq!(g.made_unknown, ["de_nuke", "de_dust2", "Bank"]);
         let n = notices(&c, &BTreeMap::new());
         assert_eq!(n.iter().map(|n| (n.kind, n.count, n.action.is_some())).collect::<Vec<_>>(), [("maps", 1, true), ("unknown", 3, false)]);
+        assert_eq!(n[0].action, Some(json!({ "game": "cs2", "maps": ["Oregon"] })), "its button makes no Bank again");
         // The look's own extract leaves out what is there.
         let mut new: cut_off::Ids = BTreeMap::new();
         new.insert("r6".into(), ["Bank".to_string(), "Oregon".to_string(), "content:catalog".to_string()].into_iter().collect());
