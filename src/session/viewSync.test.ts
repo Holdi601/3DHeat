@@ -660,6 +660,78 @@ describe('changes as the fields that changed (user test 2026-12-12, S9)', () => 
   });
 });
 
+describe('two members changing different settings of one slice at once', () => {
+  type Heat = Peer['state']['heat'] & { falloff: number };
+  const heat = (p: Peer) => p.state.heat as Heat;
+  const set = (p: Peer, v: Partial<Heat>) => (p.state.heat = { ...heat(p), ...v } as Heat);
+  const start = (w: ReturnType<typeof world>) => {
+    for (const p of w.peers) set(p, { falloff: 1, ramp: Array.from({ length: 40 }, (_, i) => i / 40) });
+    // Each took the host's view as it joined.
+    for (const p of w.peers) if (p.id !== 1) p.sync.want(1);
+    w.step(3000);
+  };
+
+  it('both hold for everyone, whoever\u2019s came first where, and nobody has to take the whole view again for it', () => {
+    for (let seed = 1; seed <= 25; seed++) {
+      const w = world(4, 1, { delay: 160, jitter: 80, loss: 0.03, seed });
+      start(w);
+      const [a, b] = [w.peers[seed % 4], w.peers[(seed + 1 + (seed % 3)) % 4]];
+      set(a, { radius: 5 });
+      if (seed % 2) w.step(100);
+      set(b, { falloff: 3 });
+      w.step(1500);
+      for (const p of w.peers) expect([heat(p).radius, heat(p).falloff], `seed ${seed}, member ${p.id}`).toEqual([5, 3]);
+      w.step(4000);
+      expect(w.peers.map((p) => p.sync.resyncs.map((x) => x.why).join())).toEqual(['', '', '', '']);
+    }
+  });
+
+  it('one dragging a slider takes nothing back of what another sets meanwhile', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const w = world(3, 1, { delay: 160, jitter: 80, loss: 0.03, seed });
+      start(w);
+      const [host, b] = w.peers;
+      for (let i = 0; i < 60; i++) {
+        set(host, { radius: 1 + i / 10 });
+        if (i % 7 === 0) set(b, { falloff: 1 + i / 10 });
+        w.step(100);
+        // What this member set stays on its own screen from then on.
+        expect(heat(b).falloff, `seed ${seed}, step ${i}`).toBeCloseTo(1 + (i - (i % 7)) / 10, 9);
+      }
+      w.step(1500);
+      for (const p of w.peers) expect([heat(p).radius, heat(p).falloff], `seed ${seed}, member ${p.id}`).toEqual([6.9, 6.6]);
+    }
+  });
+
+  it('a change made just as someone asks for the whole view still reaches the others', () => {
+    const w = world(3);
+    start(w);
+    const [host, b, c] = w.peers;
+    // Set, but not looked at yet (the sync looks ten times a second): the whole view goes out in between.
+    set(host, { radius: 4 });
+    w.step(100);
+    set(host, { radius: 5 });
+    c.sync.want(1);
+    w.deliver();
+    w.step(500);
+    expect(heat(b).radius).toBe(5);
+    expect(b.sync.resyncs).toEqual([]);
+  });
+
+  it('someone sending ever new fields does not fill the memory here', () => {
+    const w = world(2);
+    start(w);
+    const b = w.peers[1];
+    for (let i = 0; i < 60; i++) {
+      const p = Object.fromEntries(Array.from({ length: 1000 }, (_, k) => [`f${i}_${k}`, 'x'.repeat(20)]));
+      b.sync.receive(1, 'change', JSON.stringify({ l: 100 + i, p: { heat: p }, ver: { heat: [100 + i, 1] } }), 0);
+    }
+    const kept = JSON.parse((b.sync as unknown as { base: Map<string, string> }).base.get('heat')!) as object;
+    expect(Object.keys(kept).length).toBeLessThanOrEqual(10_000);
+    expect(heat(b).radius).toBe(1);
+  });
+});
+
 describe('one clock for viewers whose datasets begin at different rows (live, 2026-12-13)', () => {
   it('plays the same moment of the data on a bad line, also when a member\'s time 0 moves while it plays', () => {
     // The host's live table began at the game's 100 s, the member's (joined late, rows from a snapshot still to come)

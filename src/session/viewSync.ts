@@ -11,7 +11,9 @@
  * goes out (at most five messages a second). Each slice carries a version
  * (a Lamport clock and the member's id), so two members changing the same
  * slice at once end at the same value everywhere, and a slice applied from
- * someone else is not sent back.
+ * someone else is not sent back. A slice that is an object is versioned field
+ * by field: one changing the radius while another changes the falloff, both
+ * hold, whichever came first where.
  *
  * A playback clock is a slice too: play, pause, speed and direction are its
  * value, the time travels beside it with the server's time it was read at
@@ -207,6 +209,8 @@ const DIGEST_MS = 1000;
 export const DIGEST_FULL_EVERY = 10;
 /** After asking for the whole view again: no new ask until it came, or this long, ms. */
 const RESYNC_WAIT_MS = 3000;
+/** A slice a member (not the host) changed this short ago, ms: the host may not have it yet, so that its view reads otherwise is no difference. */
+const FRESH_MS = 2000;
 /** A playing clock this far from the host's (ms of the server's clock) is put back on the host's line, eased. */
 const CLOCK_TOL_MS = 16;
 /** A playing clock still off after its view was taken again is asked for again after this long, ms. */
@@ -277,6 +281,12 @@ export class ViewSync {
   /** Each slice's value as the session has it, as this viewer last sent or took it (JSON): what a change's fields are laid over. */
   private base = new Map<string, string>();
   private ver = new Map<string, Ver>();
+  /** The versions the fields of a slice's session value (`base`) are of: the whole of it, and the fields set since by themselves. */
+  private fields = new Map<string, { all?: Ver; f: Map<string, Ver> }>();
+  /** Each slice's reading when it was last sent or set from someone (JSON): what differs from it is this viewer's own, not sent yet. */
+  private read = new Map<string, string>();
+  /** When a change of a slice by anyone but the host last went out or came in here (`FRESH_MS`). */
+  private touched = new Map<string, number>();
   private lamport = 0;
   private quietUntil = 0;
   /** The slices just set from someone: their changes are the stores settling, until then. */
@@ -360,6 +370,7 @@ export class ViewSync {
       }
       if (s.clock) changed = this.clockJumped(s, now) || changed;
       this.last.set(s.key, { deps, json });
+      if (!prev || (changed && quiet && !this.dirty.has(s.key) && !this.putJson.has(s.key))) this.read.set(s.key, json);
       if (!quiet && this.putJson.has(s.key)) {
         if (json !== this.putJson.get(s.key)) changed = true;
         this.putJson.delete(s.key);
@@ -378,6 +389,7 @@ export class ViewSync {
       // A clock moved by what came in or by the stores' own reactions (a mode's range, a load putting the
       // playhead back): not a person's doing, so the session's line still holds, taken up again from here.
       if (s.clock && changed && quiet && !mine) this.redrive(s);
+      if (changed && !quiet && mine) this.read.set(s.key, json);
       if (!changed || quiet || mine) continue;
       this.ver.set(s.key, [++this.lamport, this.env.me()]);
       this.dirty.add(s.key);
@@ -534,6 +546,7 @@ export class ViewSync {
         continue;
       }
       if (this.stuck.has(`${k}=${mark}`)) continue;
+      if (!behind && this.fresh(k)) continue;
       // Asked for once already for this very version and it did not come out the same here (other data, a part
       // that cannot be set): left as it is, said once - asking again would loop.
       if (this.tried.get(k) === mark) {
@@ -806,11 +819,27 @@ export class ViewSync {
         continue;
       }
       const json = JSON.stringify(v ?? null);
-      const was = delta ? this.base.get(sl.key) : undefined;
+      // A whole view is for whoever asked: what the others have yet to get still differs from what they were told.
+      if (!delta) {
+        s[sl.key] = v;
+        // The host's first change to it can go as its fields then: whoever is here was told the rest with the view.
+        if (!this.base.has(sl.key) && this.hostId() === this.env.me()) this.base.set(sl.key, this.read.get(sl.key) ?? json);
+        continue;
+      }
+      this.touched.set(sl.key, this.env.now());
+      const was = this.base.get(sl.key);
       this.base.set(sl.key, json);
+      this.read.set(sl.key, json);
       const patch = was !== undefined ? patchOf(was, v) : null;
-      if (patch && JSON.stringify(patch).length * 2 < json.length) p[sl.key] = patch;
-      else s[sl.key] = v;
+      if (patch && JSON.stringify(patch).length * 2 < json.length) {
+        p[sl.key] = patch;
+        const of = this.fields.get(sl.key) ?? { f: new Map<string, Ver>() };
+        if (vv) for (const f of Object.keys(patch)) of.f.set(f, vv);
+        this.fields.set(sl.key, of);
+      } else {
+        s[sl.key] = v;
+        this.fields.set(sl.key, { all: vv, f: new Map() });
+      }
     }
     return JSON.stringify({ l: this.lamport, s, ...(Object.keys(p).length ? { p } : {}), ver, ...extra });
   }
@@ -983,20 +1012,89 @@ export class ViewSync {
     return out;
   }
 
+  /**
+   * What came for slice `k` (`e`; `patch`: only these fields of it) taken into the session's value here, field by
+   * field: each field is of the latest change that set it, so everyone ends with the same whatever order two
+   * members' changes came in. The value to put in, or null when all of it is older than what is here.
+   */
+  private merged(k: string, e: PendingChange['slices'][string], patch: unknown): PendingChange['slices'][string] | null {
+    const mine = this.ver.get(k);
+    const clock = this.env.slices().find((x) => x.key === k)?.clock;
+    let was: unknown;
+    try {
+      was = JSON.parse(this.base.get(k) ?? 'null');
+    } catch {
+      was = null;
+    }
+    if (clock || !isObj(e.value) || (this.base.has(k) && !isObj(was))) {
+      if (!newer(e.ver, mine)) return null;
+      if (!clock) this.base.set(k, JSON.stringify(e.value ?? null));
+      return e;
+    }
+    const of = this.fields.get(k) ?? { all: undefined, f: new Map<string, Ver>() };
+    const base = isObj(was) ? was : null;
+    let value: Record<string, unknown>;
+    let next: { all?: Ver; f: Map<string, Ver> };
+    if (isObj(patch)) {
+      const taken = Object.keys(patch).filter((x) => newer(e.ver, of.f.get(x) ?? of.all));
+      if (!taken.length) return null;
+      value = { ...(base ?? e.value) };
+      next = { all: of.all, f: new Map(of.f) };
+      for (const x of taken) {
+        value[x] = patch[x];
+        next.f.set(x, e.ver);
+      }
+    } else {
+      if (!newer(e.ver, of.all)) return null;
+      value = { ...e.value };
+      next = { all: e.ver, f: new Map() };
+      for (const [x, v] of of.f)
+        if (base && x in base && newer(v, e.ver)) {
+          value[x] = base[x];
+          next.f.set(x, v);
+        }
+    }
+    const json = JSON.stringify(value);
+    // Fields nobody has, one message after another: no slice says that much.
+    if (json.length > MAX_WHOLE || Object.keys(value).length > MAX_ITEMS) return null;
+    this.base.set(k, json);
+    this.fields.set(k, next);
+    return { value, ver: newer(e.ver, mine) ? e.ver : mine!, at: e.at };
+  }
+
+  private fresh(k: string): boolean {
+    return this.env.now() - (this.touched.get(k) ?? -Infinity) < FRESH_MS;
+  }
+
+  /** The fields of slice `s` this viewer changed that the others have not been told yet, or null. */
+  private unsent(s: ViewSlice): Record<string, unknown> | null {
+    const k = s.key;
+    if (s.clock || !this.enabled || this.peek !== null || this.own.has(k) || this.readOnly()) return null;
+    if (!this.dirty.has(k) && (this.env.now() < this.quietUntil || this.tickNo < (this.keyQuiet.get(k) ?? -1))) return null;
+    const was = this.read.get(k);
+    const mine = was === undefined ? null : patchOf(was, s.capture());
+    return mine && Object.keys(mine).length ? mine : null;
+  }
+
   private change(from: number, msg: Record<string, unknown>, at: number): void {
-    const all = this.entries(msg, at);
     if (this.peek !== null) {
-      if (from === this.peek) this.put(all, from, false);
+      if (from === this.peek) this.put(this.entries(msg, at), from, false);
       return;
     }
     if (!this.enabled) {
       this.note(`from ${from}: out of sync`);
       return;
     }
+    const all = this.entries(msg, at);
+    const patches = isObj(msg.p) ? msg.p : {};
     const fresh: PendingChange['slices'] = {};
-    for (const [k, e] of Object.entries(all)) if (newer(e.ver, this.ver.get(k))) fresh[k] = e;
     // The session's value now, kept or not here (the next change's fields are laid over it).
-    for (const [k, e] of Object.entries(fresh)) if (!this.env.slices().find((x) => x.key === k)?.clock) this.base.set(k, JSON.stringify(e.value ?? null));
+    for (const [k, e] of Object.entries(all)) {
+      const m = this.merged(k, e, isObj(msg.s) && k in msg.s ? undefined : patches[k]);
+      if (!m) continue;
+      fresh[k] = m;
+      if (from !== this.hostId()) this.touched.set(k, this.env.now());
+    }
     this.note(
       `from ${from}: ${Object.entries(all)
         .map(([k, e]) => `${k}@${e.ver.join('.')}${k in fresh ? '' : ` old(${this.ver.get(k)?.join('.')})`}`)
@@ -1074,8 +1172,22 @@ export class ViewSync {
     if (!keys.length) return;
     if (remember) this.remember();
     const slices = this.env.slices();
+    // This viewer's own changes on their way out stay on top of what comes in (a whole view taken: that, as it is).
+    const own = new Map<string, Record<string, unknown>>();
+    if (!adopt)
+      for (const k of keys) {
+        const s = slices.find((x) => x.key === k);
+        const mine = s && isObj(entries[k].value) ? this.unsent(s) : null;
+        if (mine) own.set(k, mine);
+      }
+    // One slice by itself that sets no other (a slider someone drags): nothing settles, so what this viewer changes
+    // in it meanwhile is its own at once, not held back or put back as the stores' doing.
+    const values = keys.filter((k) => !CLOCK_KEYS.has(k));
+    const lone =
+      !adopt && this.peek === null && values.length === 1 && !slices.find((x) => x.key === values[0])?.settles && this.tickNo > (this.keyQuiet.get(values[0]) ?? -1) && !(this.again && values[0] in this.again.values) ? values[0] : null;
     // The slices set, and those the stores set in turn when these change (a tab picks its mode).
     for (const k of keys) {
+      if (k === lone) continue;
       this.quietFor(k);
       for (const x of slices.find((y) => y.key === k)?.settles ?? []) this.quietFor(x);
     }
@@ -1110,22 +1222,35 @@ export class ViewSync {
           if (drag && s.clock.glide) s.clock.glide(v.t);
           else if (!ease) s.clock.seek(want);
           if (this.peek !== null || this.enabled) this.drive(s, this.lineOf(v, e.at));
-        } else s.apply(e.value);
+        } else s.apply(own.has(k) ? { ...(e.value as object), ...own.get(k) } : e.value);
       } catch {
         continue;
       }
       if (adopt || newer(e.ver, this.ver.get(k))) this.ver.set(k, e.ver);
       if (!s.clock) this.base.set(k, JSON.stringify(e.value ?? null));
+      if (adopt && !s.clock) this.fields.set(k, { all: e.ver, f: new Map() });
       this.dirty.delete(k);
-      if (!s.clock) {
+      if (own.has(k)) {
+        this.ver.set(k, [++this.lamport, this.env.me()]);
+        this.dirty.add(k);
+      }
+      if (!s.clock && k !== lone) {
         if (this.again?.own) this.again = null;
         this.again ??= { at: this.tickNo + QUIET_TICKS, values: {} };
-        this.again.values[k] = e.value;
+        this.again.values[k] = own.has(k) ? { ...(e.value as object), ...own.get(k) } : e.value;
         this.again.at = this.tickNo + QUIET_TICKS;
       }
     }
     this.rebase(keys);
-    if (this.peek === null) for (const k of keys) if (!slices.find((x) => x.key === k)?.clock) this.putJson.set(k, this.last.get(k)?.json ?? '');
+    // What it read before this viewer's own: those still differ from it, so the next to come in leaves them on top too.
+    for (const [k, mine] of own) {
+      const now = slices.find((x) => x.key === k)?.capture() as Record<string, unknown>;
+      const said = entries[k].value as Record<string, unknown>;
+      const was = { ...now };
+      for (const f of Object.keys(mine)) was[f] = said[f] ?? null;
+      this.read.set(k, JSON.stringify(was));
+    }
+    if (this.peek === null) for (const k of keys) if (k !== lone && !slices.find((x) => x.key === k)?.clock) this.putJson.set(k, this.last.get(k)?.json ?? '');
     this.onChange({ applied: { from, keys } });
   }
 
@@ -1138,6 +1263,7 @@ export class ViewSync {
         deps: s.deps(),
         json: JSON.stringify(s.capture() ?? null),
       });
+      this.read.set(s.key, this.last.get(s.key)!.json);
       if (s.clock) {
         const v = (s.capture() ?? {}) as {
           playing?: boolean;
@@ -1165,6 +1291,14 @@ export class ViewSync {
     }
     if (typeof msg.l === 'number' && Number.isSafeInteger(msg.l) && msg.l > this.lamport) this.lamport = msg.l;
     const entries = this.unkept(this.entries(msg, at), all);
+    // The view taken again to mend a difference: what changed here since it was said stays (still different once
+    // things are calm, it is asked for again).
+    if (!remember && !all && this.peek === null)
+      for (const [k, e] of Object.entries(entries)) {
+        if (!newer(this.ver.get(k), e.ver) && !this.fresh(k)) continue;
+        delete entries[k];
+        this.tried.delete(k);
+      }
     this.took = { from, all };
     // Its versions as they are: this viewer takes the session's view, and what it changed
     // meanwhile on its own does not outrank the next change anyone makes.
