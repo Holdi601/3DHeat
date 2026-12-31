@@ -200,15 +200,15 @@ export function hitsUpTo(log: DamageLog, person: number, time: number, side: 'ta
 
 /** The health a unit had left after what last hurt it in this life, for files that say it only then; NaN where none does. */
 export function healthAfterLast(log: DamageLog, person: number, time: number): number {
+  // The death of this very moment is part of the life; one longer ago ended it, and what killed them then says nothing of now.
   let died = -Infinity;
-  for (const i of log.notesBy.get(person) ?? []) if (log.notes[i].what === 'death' && log.notes[i].time < time) died = Math.max(died, log.notes[i].time);
+  for (const i of log.notesBy.get(person) ?? []) if (log.notes[i].what === 'death' && log.notes[i].time < time - 0.5) died = Math.max(died, log.notes[i].time);
   let v = NaN;
   for (const i of log.byVictim.get(person) ?? []) {
     const at = log.events.timeAt(i);
     if (at > time) break;
     const left = log.events.healthAt(i);
-    // The death of this very moment is part of the life; one longer ago ended it.
-    if (!Number.isNaN(left) && (at >= died - 0.5 || time - died < 0)) v = Math.max(0, left);
+    if (!Number.isNaN(left) && at > died + 0.1) v = Math.max(0, left);
   }
   return v;
 }

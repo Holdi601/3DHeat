@@ -108,6 +108,17 @@ describe("the card beside the window", () => {
     expect([4, 6, 9].map((t) => healthAfterLast(log, ann, t))).toEqual([NaN, 700, 0]);
   });
 
+  it('knows no health of somebody back after they died, until they are hurt again', () => {
+    const d = dataset([
+      { time: 5, who: 'Ann', event: 'damaged', other: 'Bob', weapon: 'gun', damage: 100, health: 0 } as Row,
+      { time: 5, who: 'Ann', event: 'death' } as Row,
+      { time: 20, who: 'Ann', event: 'spawn' } as Row,
+      { time: 30, who: 'Ann', event: 'damaged', other: 'Bob', weapon: 'gun', damage: 40, health: 60 } as Row,
+    ]);
+    const log = damageLogOf(d);
+    expect([5.2, 25, 31].map((t) => healthAfterLast(log, person(d, 'Ann'), t))).toEqual([0, NaN, 60]);
+  });
+
   it('says both of the match on show, of several on one clock', () => {
     const hit = (time: number, match: string, health: number): Row => ({ time, who: 'Ann', match, event: 'damaged', other: 'Bob', weapon: 'gun', damage: 100, health });
     const rows: Row[] = [{ time: 0, who: 'Ann', match: 'one', event: 'position' }, { time: 0, who: 'Ann', match: 'two', event: 'position' }, hit(2, 'two', 400), hit(3, 'one', 900), hit(4, 'two', 300), ...[4.4, 4.6].flatMap((time) => ['one', 'two'].map((match) => ({ time, who: 'Ann', match, event: 'position' }))), hit(5, 'one', 800)];
