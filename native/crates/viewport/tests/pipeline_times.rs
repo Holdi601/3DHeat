@@ -17,6 +17,9 @@ use std::time::Duration;
 /// cores and on 4; a runner's shared cores make a part's CPU time longer than the reference's), at least 4 (the
 /// thread clock ticks in 15.6 ms). The regressions this is for were hundreds of references (27 s
 /// and 41 s against 75 ms). A part not named here fails: give it its budget.
+/// "heat" and "overlays" since 2026-12-30: 256 volumes instead of 8, so their loops end at the volumes there are and
+/// the compiler no longer writes eight turns out. 0.65 to 0.9 s of CPU instead of 0.25 (5 to 9 references, 13 on a CI
+/// runner), on threads of their own beside "figures", which takes several times that: the start is not longer.
 const BUDGET: &[(&str, f64)] = &[
     ("figures", 190.0),
     ("tracks", 100.0),
@@ -26,9 +29,9 @@ const BUDGET: &[(&str, f64)] = &[
     ("plants", 18.0),
     ("occ", 16.0),
     ("scene", 12.0),
-    ("heat", 8.0),
+    ("heat", 30.0),
     ("ranges", 9.0),
-    ("overlays", 9.0),
+    ("overlays", 30.0),
     ("post", 6.0),
     ("modes", 6.0),
     ("world heat", 4.0),
