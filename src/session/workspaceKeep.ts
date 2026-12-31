@@ -271,6 +271,8 @@ function isMember(): boolean {
 }
 
 let restoring = true;
+/** Stops the wait of an offer (`restoreWorkspace`): what it puts back is not something else on the screen. */
+let offerOver = () => {};
 /** The engine of the running page (`startWorkspaceKeep`), for a keep at once (`keepNow`). */
 let keptEngine: Engine | null = null;
 
@@ -382,7 +384,7 @@ export async function restoreWorkspace(engine: Engine, asked = false): Promise<'
     }
     if (!asked && tauri() && loadedAgain() && stoppedTooOften()) {
       // What was kept stays kept until something else is on the screen.
-      onceTrue(() => !!useStore.getState().dataset || !!useStore.getState().level, (fn) => useStore.subscribe(fn), () => {
+      offerOver = onceTrue(() => !!useStore.getState().dataset || !!useStore.getState().level, (fn) => useStore.subscribe(fn), () => {
         restoring = false;
         if (useRestored.getState().what === 'offered') useRestored.setState({ what: null });
       });
@@ -425,6 +427,7 @@ export async function restoreWorkspace(engine: Engine, asked = false): Promise<'
 /** "Put it back" (`RestoredBar`): the work that was offered, now. */
 export async function restoreNow(): Promise<void> {
   useRestored.setState({ what: null });
+  offerOver();
   if (keptEngine) await restoreWorkspace(keptEngine, true);
 }
 
