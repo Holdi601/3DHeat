@@ -4,10 +4,11 @@
  * graphics process hold what they held after the first, plus a little. Every level before the last is gone from the
  * page. Exits 1 when not.
  *
- *   node tools/check-level-memory.mjs [--times 5] [--triangles 400] [--placed 2000] [--webgl2] [--port 5291] [--browser <file>]
+ *   node tools/check-level-memory.mjs [--times 5] [--triangles 400] [--placed 2000] [--webgl2] [--port 5291] [--browser <file>] [--most 900]
  *   node tools/check-level-memory.mjs --app <3dheat-app.exe> [--times 5] [--triangles 400]
  *
- * --triangles: thousands a level; --placed: thousands more in structures placed many times. Starts its own development server, or the app hidden with a data folder of its own.
+ * --triangles: thousands a level; --placed: thousands more in structures placed many times; --most: seconds until it closes what it started
+ * and fails (a shell's `timeout` around it would end the browser's processes under it and look like a crash). Starts its own development server, or the app hidden with a data folder of its own.
  * Over a DevTools connection of its own: Playwright's keeps copies of what the page sends, and holds more with every
  * minute. Hold the GPU lock (agent rules) while it runs.
  */
@@ -30,6 +31,8 @@ const placed = Number(opt('placed', 2000));
 const port = Number(opt('port', 5291));
 /** What may be held over the first level's when the last is up: kept shaders, a list of levels, the allocator's slack. */
 const SPARE_GB = Number(opt('spare', 0.35));
+/** Closed connections fail what is asked of them, so the run ends through its own cleaning up. */
+const MOST_S = Number(opt('most', 900));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const GB = 2 ** 30;
 
@@ -155,11 +158,22 @@ const fail = (s) => {
   failed = true;
 };
 
+let late = false;
+const over = setTimeout(() => {
+  late = true;
+  fail(`not done after ${MOST_S} s`);
+  program?.kill();
+  ws?.close();
+  for (const w of waiting.values()) w.no(new Error('time over'));
+  waiting.clear();
+}, MOST_S * 1000);
+
 let asked = 0;
 const waiting = new Map();
 const workers = new Map();
 const call = (method, params = {}, sessionId) =>
   new Promise((done, no) => {
+    if (late) return no(new Error('time over'));
     waiting.set(++asked, { done, no });
     ws.send(JSON.stringify({ id: asked, method, params, ...(sessionId ? { sessionId } : {}) }));
   });
@@ -287,6 +301,7 @@ try {
 } catch (e) {
   fail(e instanceof Error ? e.message : String(e));
 } finally {
+  clearTimeout(over);
   guard?.close();
   if (ws) await Promise.race([call('Browser.close').catch(() => {}), sleep(3000)]);
   program?.kill();
