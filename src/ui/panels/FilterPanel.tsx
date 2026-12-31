@@ -340,7 +340,7 @@ export function FilterRow({
             }
           />
         </div>
-        {picks && <RoundPick attr={attr} values={picks} spec={spec} onChange={onChange} />}
+        {picks && <RoundPick column={attr.name} values={picks} spec={spec} onChange={onChange} />}
         {active && (
           <button className="del" onClick={() => onChange(null)}>
             {t('heat.filterPanel.reset', { column: title })}
@@ -386,12 +386,12 @@ export function toggleRound(column: string, spec: FilterSpec | undefined, values
 }
 
 /** One button per round: 3 and 7 together, not only from-to (DESIGN.md no. 36). */
-function RoundPick({ attr, values, spec, onChange }: { attr: AttributeColumn; values: number[]; spec: FilterSpec | undefined; onChange: (next: FilterSpec | null) => void }) {
+export function RoundPick({ column, values, spec, onChange }: { column: string; values: number[]; spec: FilterSpec | undefined; onChange: (next: FilterSpec | null) => void }) {
   const through = new Set(roundsLetThrough(spec, values) ?? []);
   return (
     <div className="round-pick" role="group" aria-label={t('heat.filterPanel.roundPick')} title={t('heat.filterPanel.roundPickTitle')} data-testid="round-pick">
       {values.map((v) => (
-        <button key={v} type="button" className={through.has(v) ? 'on' : ''} aria-pressed={through.has(v)} onClick={(e) => onChange(toggleRound(attr.name, spec, values, v, e.shiftKey))}>
+        <button key={v} type="button" className={through.has(v) ? 'on' : ''} aria-pressed={through.has(v)} onClick={(e) => onChange(toggleRound(column, spec, values, v, e.shiftKey))}>
           {int(v)}
         </button>
       ))}

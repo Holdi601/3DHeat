@@ -8,7 +8,8 @@
 import { CANON, type EventKind } from '../data/canonical';
 import { bindPredicate, simpleForm, type Column, type Schema } from './expr';
 
-export type Cond = { column: string; values: string[] } | { column: string; min: number; max: number };
+/** This column is one of these values, lies between two numbers, or is one of these numbers (single rounds: `round in [3, 7]`). */
+export type Cond = { column: string; values: string[] } | { column: string; min: number; max: number } | { column: string; nums: number[] };
 
 /** The conditions a filter text is, or null when it is more than that (or has a mistake). */
 export function condsOf(filter: string, schema: Schema): Cond[] | null {
@@ -26,6 +27,10 @@ export function condsOf(filter: string, schema: Schema): Cond[] | null {
     if (s.values) {
       if (!col.labels) return null;
       out.push({ column: col.name, values: s.values.map((i) => col.labels![i]) });
+      continue;
+    }
+    if (s.nums) {
+      out.push({ column: col.name, nums: s.nums });
       continue;
     }
     const [min, max] = s.range!;
@@ -51,6 +56,8 @@ export function condsText(conds: readonly Cond[]): string {
     const col = named(c.column);
     if ('values' in c) {
       if (c.values.length) out.push(c.values.length === 1 ? `${col} == ${quoted(c.values[0])}` : `${col} in [${c.values.map(quoted).join(', ')}]`);
+    } else if ('nums' in c) {
+      if (c.nums.length) out.push(c.nums.length === 1 ? `${col} == ${c.nums[0]}` : `${col} in [${c.nums.join(', ')}]`);
     } else if (c.min === c.max) out.push(`${col} == ${c.min}`);
     else {
       if (Number.isFinite(c.min)) out.push(`${col} >= ${c.min}`);

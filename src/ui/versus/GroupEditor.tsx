@@ -14,7 +14,8 @@ import type { Dataset } from '../../state/types';
 import type { ExprError, Schema } from '../../versus/expr';
 import { condsOf, condsText, countsOf, eventsOf, withCounts, type Cond } from '../../versus/conds';
 import type { Volume } from '../../volumes/volume';
-import { valueLabel } from '../panels/FilterPanel';
+import { RoundPick, roundPicks, valueLabel } from '../panels/FilterPanel';
+import type { FilterSpec } from '../../state/types';
 import { colName, errText, gid, groupColor, useVersus, type GroupUi } from './VersusPanel';
 
 /** Lines a list of values shows at once; the search finds the rest. */
@@ -26,6 +27,10 @@ export function condWords(c: Cond): string {
   if ('values' in c) {
     const names = c.values.map((v) => valueLabel(c.column, v) || t('heat.filterPanel.empty'));
     return `${name}: ${names.length > 2 ? `${names.slice(0, 2).join(', ')} +${int(names.length - 2)}` : names.join(', ') || '—'}`;
+  }
+  if ('nums' in c) {
+    const names = c.nums.map((v) => int(v));
+    return `${name}: ${names.length > 3 ? `${names.slice(0, 3).join(', ')} +${int(names.length - 3)}` : names.join(', ') || '—'}`;
   }
   const f = (v: number) => num(v, Number.isInteger(v) || Math.abs(v) >= 100 ? 0 : 1);
   if (c.min === c.max) return `${name}: ${f(c.min)}`;
@@ -48,6 +53,10 @@ export function GroupsEditor({ ds, schema, areas, errors }: { ds: Dataset; schem
           color={groupColor(g, i, ds)}
           isRef={ui.ref === i}
           schema={schema}
+          rounds={(name) => {
+            const a = ds.attrs.find((x) => x.name === name);
+            return a ? roundPicks(a) : null;
+          }}
           areas={areas}
           error={errors[i] ?? null}
           onRef={() => ui.set({ ref: i })}
@@ -93,6 +102,7 @@ function GroupCard({
   color,
   isRef,
   schema,
+  rounds,
   areas,
   error,
   onRef,
@@ -103,6 +113,8 @@ function GroupCard({
   color: string;
   isRef: boolean;
   schema: Schema;
+  /** A round column's rounds, for picking them one by one (no. 36); null for any other column. */
+  rounds: (column: string) => number[] | null;
   areas: readonly Volume[];
   error: ExprError | null;
   onRef: () => void;
@@ -130,7 +142,7 @@ function GroupCard({
     setOpen(null);
   };
   const [draft, setDraft] = useState<Cond | null>(null);
-  const says = (c: Cond) => ('values' in c ? c.values.length > 0 : Number.isFinite(c.min) || Number.isFinite(c.max));
+  const says = (c: Cond) => ('values' in c ? c.values.length > 0 : 'nums' in c ? c.nums.length > 0 : Number.isFinite(c.min) || Number.isFinite(c.max));
   return (
     <div className="vs-group" data-testid="vs-group">
       <div className="row">
@@ -202,12 +214,13 @@ function GroupCard({
               ))}
             </select>
           </div>
-          {open !== null && conds[open] && <CondEditor key={conds[open].column} c={conds[open]} schema={schema} onChange={(c) => (says(c) ? put(conds.map((x, k) => (k === open ? c : x))) : (put(conds.filter((_, k) => k !== open)), setOpen(null), setDraft(c)))} />}
+          {open !== null && conds[open] && <CondEditor key={conds[open].column} c={conds[open]} schema={schema} rounds={rounds(conds[open].column)} onChange={(c) => (says(c) ? put(conds.map((x, k) => (k === open ? c : x))) : (put(conds.filter((_, k) => k !== open)), setOpen(null), setDraft(c)))} />}
           {draft && open === null && (
             <CondEditor
               key={draft.column}
               c={draft}
               schema={schema}
+              rounds={rounds(draft.column)}
               onChange={(c) => {
                 if (!says(c)) return setDraft(c);
                 setDraft(null);
@@ -260,7 +273,7 @@ function Sources({ g, schema, onChange }: { g: GroupUi; schema: Schema; onChange
 }
 
 /** One condition's values: a list to tick, with a search where it is long, or a range. */
-function CondEditor({ c, schema, onChange }: { c: Cond; schema: Schema; onChange: (c: Cond) => void }) {
+function CondEditor({ c, schema, rounds, onChange }: { c: Cond; schema: Schema; rounds: number[] | null; onChange: (c: Cond) => void }) {
   const [find, setFind] = useState('');
   const col = schema.cols.find((x) => x.name === c.column);
   const all = useMemo(() => {
@@ -273,6 +286,28 @@ function CondEditor({ c, schema, onChange }: { c: Cond; schema: Schema; onChange
       }
     return out.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
   }, [col, c.column]);
+  // Rounds one by one: 3 and 7 together, not only from-to (DESIGN.md no. 36).
+  const pick = rounds && !('values' in c) && (
+    <RoundPick
+      column={c.column}
+      values={rounds}
+      spec={condSpec(c)}
+      onChange={(next) => onChange(next?.kind === 'categories' ? { column: c.column, nums: next.allowed } : { column: c.column, min: -Infinity, max: Infinity })}
+    />
+  );
+  if ('nums' in c)
+    return (
+      <div className="vs-cond-edit" data-testid="vs-cond-edit">
+        {pick || (
+          // Numbers one by one on a column with no round buttons (a formula's `x in [3, 7]`): the list as text.
+          <input
+            defaultValue={c.nums.join(', ')}
+            aria-label={colName(c.column)}
+            onChange={(e) => onChange({ column: c.column, nums: [...new Set(e.target.value.split(/[\s,;]+/).filter(Boolean).map(Number).filter(Number.isFinite))] })}
+          />
+        )}
+      </div>
+    );
   if (!('values' in c)) {
     const field = (k: 'min' | 'max') => (
       <label>
@@ -289,9 +324,12 @@ function CondEditor({ c, schema, onChange }: { c: Cond; schema: Schema; onChange
       </label>
     );
     return (
-      <div className="vs-cond-edit row" data-testid="vs-cond-edit">
-        {field('min')}
-        {field('max')}
+      <div className="vs-cond-edit" data-testid="vs-cond-edit">
+        <div className="row">
+          {field('min')}
+          {field('max')}
+        </div>
+        {pick}
       </div>
     );
   }
@@ -312,4 +350,11 @@ function CondEditor({ c, schema, onChange }: { c: Cond; schema: Schema; onChange
       {hits.length > LISTED && <div className="cmp-hint">{t('versus.moreValues', { shown: int(LISTED), count: int(hits.length) })}</div>}
     </div>
   );
+}
+
+/** A number condition as the filter panel's round buttons read it. */
+export function condSpec(c: Cond): FilterSpec | undefined {
+  if ('nums' in c) return { kind: 'categories', column: c.column, allowed: c.nums };
+  if ('values' in c || (!Number.isFinite(c.min) && !Number.isFinite(c.max))) return undefined;
+  return { kind: 'range', column: c.column, min: c.min, max: c.max };
 }

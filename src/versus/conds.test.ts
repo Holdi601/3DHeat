@@ -11,6 +11,7 @@ const schema = {
     { name: 'Hit points', key: 'a:hp', type: 'num' },
     { name: 'speed', key: 'speed', type: 'num' },
     { name: 'in', key: 'a:in', type: 'num' },
+    { name: 'round', key: 'a:round', type: 'num' },
   ],
   event: 'a:ev', person: null, session: null, round: null, won: null, presence: false, weaponClass: { classes: [], of: () => 'other' },
 } as unknown as Schema;
@@ -25,6 +26,16 @@ describe('conditions of a group', () => {
       [{ column: 'in', min: 2, max: 2 }, { column: 'speed', min: 1e-7, max: Infinity }],
     ];
     for (const l of lists) expect(condsOf(condsText(l), schema)).toEqual(l);
+  });
+  it('single rounds: 3 and 7 together, not only from-to (no. 36)', () => {
+    const l: Cond[] = [{ column: 'round', nums: [3, 7] }, { column: 'team', values: ['Red'] }];
+    expect(condsText(l)).toBe('round in [3, 7] and team == "Red"');
+    expect(condsOf(condsText(l), schema)).toEqual(l);
+    expect(condsOf('round == 7 or round == 3 or round == 3', schema)).toEqual([{ column: 'round', nums: [3, 7] }]);
+    expect(condsText([{ column: 'round', nums: [5] }])).toBe('round == 5');
+    expect(condsText([{ column: 'round', nums: [] }])).toBe('');
+    // Two columns in one "or" are more than a list.
+    expect(condsOf('round == 3 or speed == 7', schema)).toBeNull();
   });
   it('are none where the text says more than a list can, or has a mistake', () => {
     expect(condsOf('team == "Red" or speed > 3', schema)).toBeNull();

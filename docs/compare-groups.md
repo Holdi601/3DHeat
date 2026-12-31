@@ -36,7 +36,7 @@ A group is a place plus what counts there:
 
 - **Count**: everything, knock-outs made, knocked out, or another kind of event. *Knock-outs made* counts where the shooter stood, *knocked out* where the one hit stood.
 - **Where**: the whole map, or one or more of your [areas](volumes.md), or everywhere outside them. Each group has its own, so *knock-outs made from region A* stands next to *knocked out in region B*.
-- **+ Filter**: any column and the values you tick. Add as many of them as you need; all of them must hold.
+- **+ Filter**: any column and the values you tick. Add as many of them as you need; all of them must hold. A number column takes a from and a to; a round column also has a button per round, so rounds 3 and 7 make one group without the rounds between (`Shift`+click takes the span to the last picked one). In the formula that is `round in [3, 7]`.
 
 **From an area** adds a group for one area. On the area's own card, **Use as a group** does the same. A group of areas counts each row once, also where its areas overlap.
 

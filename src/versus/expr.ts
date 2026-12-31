@@ -816,7 +816,18 @@ export function columnsOf(n: RNode | null, out = new Set<string>()): Set<string>
  * `low <= column <= high`, all AND-ed - or null when it is more than that.
  * What can become a view filter or a difference split.
  */
-export type Simple = { key: string; values?: number[]; range?: [number, number] }[];
+export type Simple = { key: string; values?: number[]; range?: [number, number]; nums?: number[] }[];
+
+/** `col == 3 or col == 7` (what `col in [3, 7]` binds to on a number column): the column and its numbers, else null. */
+function numberList(n: RNode): { key: string; nums: number[] } | null {
+  if (n.k !== 'bin') return null;
+  if (n.op === 'or') {
+    const a = numberList(n.a);
+    const b = numberList(n.b);
+    return a && b && a.key === b.key ? { key: a.key, nums: [...a.nums, ...b.nums] } : null;
+  }
+  return n.op === '==' && n.a.k === 'col' && n.b.k === 'num' ? { key: n.a.c, nums: [n.b.v] } : null;
+}
 
 export function simpleForm(n: RNode | null): Simple | null {
   if (!n) return [];
@@ -830,6 +841,9 @@ export function simpleForm(n: RNode | null): Simple | null {
     n.mask.forEach((v, i) => v && values.push(i));
     return [{ key: n.a.c, values }];
   }
+  // Single rounds picked one by one (DESIGN.md no. 36).
+  const list = n.k === 'bin' && n.op === 'or' ? numberList(n) : null;
+  if (list) return [{ key: list.key, nums: [...new Set(list.nums)].sort((a, b) => a - b) }];
   const v = n.k !== 'bin' ? null : n.b.k === 'num' ? n.b.v : n.b.k === 'un' && n.b.op === '-' && n.b.a.k === 'num' ? -n.b.a.v : null;
   if (n.k === 'bin' && n.a.k === 'col' && v !== null && ['<', '<=', '>', '>=', '=='].includes(n.op)) {
     const r: [number, number] = n.op === '==' ? [v, v] : n.op[0] === '<' ? [-Infinity, v] : [v, Infinity];

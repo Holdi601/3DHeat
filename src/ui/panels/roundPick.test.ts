@@ -56,3 +56,13 @@ describe('single rounds: 3 and 7 together, not only from-to (DESIGN.md no. 36)',
     expect(chipWords(d, f)).toMatch(/3.*7/);
   });
 });
+
+describe('Compare takes single rounds too (no. 36)', () => {
+  it('a round condition reads as the filter panel\'s buttons', async () => {
+    const { condSpec, condWords } = await import('../versus/GroupEditor');
+    expect(condSpec({ column: 'round', nums: [3, 7] })).toEqual({ kind: 'categories', column: 'round', allowed: [3, 7] });
+    expect(condSpec({ column: 'round', min: 2, max: 4 })).toEqual({ kind: 'range', column: 'round', min: 2, max: 4 });
+    expect(condSpec({ column: 'round', min: -Infinity, max: Infinity })).toBeUndefined();
+    expect(condWords({ column: 'round', nums: [3, 7] })).toMatch(/3, 7$/);
+  });
+});
