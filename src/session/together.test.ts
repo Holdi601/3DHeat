@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { together, type Together, type Viewer } from './together.fixture';
 import { synthRounds } from '../match/roundsSynth';
-import { pairRecipe, pairSplit, readPairRecipe } from '../versus/pair';
+import { groupsRecipe, groupsSplit, isEachSplit, pairRecipe, pairSplit, readPairRecipe } from '../versus/pair';
 import type { Dataset } from '../state/types';
 
 vi.mock('./identity', () => ({ identity: async () => null, identityHex: () => null, signChallenge: async () => ({ keyPub: new Uint8Array(), keySig: new Uint8Array() }), JOIN_CONTEXT: new Uint8Array() }));
@@ -177,6 +177,23 @@ describe('several viewers in one session on a bad line', () => {
       const s = store(v).split;
       expect(s.kind === 'categories' && readPairRecipe(s.pair)?.groups.map((g) => g.label)).toEqual(['Hill', 'Bears']);
       expect(store(v).mode).toBe('heat-difference');
+    }
+    store(host).setMode('team');
+    store(host).setSplit({ kind: 'teams' });
+    await w.run(3000);
+    same('filters');
+  });
+
+  it('every group in its own colour, one of them hidden by a member', async () => {
+    const recipe = groupsRecipe(['Bears', 'Wolves', 'Foxes'].map((label) => ({ label, filter: `team == "${label}"` })), []);
+    store(host).setSplit(groupsSplit(recipe));
+    store(host).setMode('heat-teams');
+    await w.run(3000);
+    store(anna).setSplit(groupsSplit(recipe, [1]));
+    await w.run(3000);
+    for (const v of [host, anna]) {
+      const s = store(v).split;
+      expect([store(v).mode, isEachSplit(s), s.kind === 'categories' && s.positive]).toEqual(['heat-teams', true, [1, 3]]);
     }
     store(host).setMode('team');
     store(host).setSplit({ kind: 'teams' });
