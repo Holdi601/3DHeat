@@ -172,7 +172,7 @@ describe('the rows a story is told from', () => {
       count: n,
       personLabels: ['a'],
       personId: new Uint32Array(n),
-      teamId: new Uint32Array(n),
+      teamId: new Uint16Array(n),
       sessionLabels: ['1', '2'],
       sessionId: Uint32Array.from({ length: n }, (_, r) => (r < each ? 0 : 1)),
       time: Float32Array.from({ length: n }, (_, r) => r % each),

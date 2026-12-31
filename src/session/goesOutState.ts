@@ -4,7 +4,7 @@ import { create } from 'zustand';
 
 /** What is made out of recordings and shown to the others as it is, without the recordings themselves. */
 export interface Out {
-  kind: 'hits' | 'tiles' | 'live' | 'video';
+  kind: 'hits' | 'tiles' | 'live' | 'video' | 'place';
   key: string;
   /** How many matches (hits) or files (tiles) it is made of. */
   n: number;

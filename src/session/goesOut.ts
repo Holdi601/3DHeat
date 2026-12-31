@@ -48,6 +48,19 @@ export function answerOut(key: string, yes: boolean): void {
   useGoesOut.setState((s) => ({ answers: { ...s.answers, [key]: yes } }));
 }
 
+/** Takes an answer back: asked again. */
+export function askAgain(key: string): void {
+  useGoesOut.setState(({ answers: { [key]: _, ...answers } }) => ({ answers }));
+}
+
+// Where a file opened on the World map is (`globeLive.ts`): the yes ends with the connection, whoever is there after it.
+useSessionStore.subscribe((s, p) => {
+  if (p.state !== 'joined' || s.state === 'joined') return;
+  const { answers } = useGoesOut.getState();
+  const left = Object.entries(answers).filter(([key, yes]) => !(yes && key.startsWith('place|')));
+  if (left.length < Object.keys(answers).length) useGoesOut.setState({ answers: Object.fromEntries(left) });
+});
+
 export const inSession = (): boolean => !['off', 'closed'].includes(useSessionStore.getState().state);
 const isHost = () => useSessionStore.getState().role === 'host';
 /** The others who are here. */
@@ -58,7 +71,7 @@ const others = () => {
 
 const saidOfAll = (files: readonly File[], said: (f: File) => boolean): boolean => files.length > 0 && files.every((f) => said(f) || said(memberOf(f)?.container ?? f));
 
-/** The host: whether `out` may go; not answered yet, it waits for the question while someone is here. `files`: what it is made of. */
+/** The host (for `place`, any member): whether `out` may go; not answered yet, it waits for the question while someone is here. `files`: what it is made of. */
 export function mayGoOut(out: Out, files: readonly File[] = []): boolean {
   const all = (said: (f: File) => boolean) => saidOfAll(files, said);
   if (all(saidYesTo)) {

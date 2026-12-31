@@ -388,7 +388,7 @@ export const CHANNELS: Record<string, string> = {
   mdraw: 'a mark being drawn',
   meas: 'a ruler',
   cam: 'the camera: whom it follows, with the yes to the data and the laps (`followLive.ts`)',
-  globe: 'the camera on the World map and where it points; the units it goes along with, with the yes to the data (`globeLive.ts`)',
+  globe: 'the camera on the World map and where it points, not while a recording or a file without the yes is in view; the units it goes along with, with the yes to the data (`globeLive.ts`)',
   live: 'a figure of the board being dragged; a live match, with the yes to it (`liveFeed.ts`)',
   livi: 'which live match, with the yes to it (`liveFeed.ts`)',
   livw: 'what a member has of it',

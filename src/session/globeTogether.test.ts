@@ -258,6 +258,116 @@ describe('the World map in a session on a bad line', () => {
     expect(ben.globeLive.globePointers(performance.now(), who)).toEqual([]);
   });
 
+  it('a recording that may not go: nobody is told where it is, and the followers keep the view they had', async () => {
+    const hostId = host.session.useSessionStore.getState().me!;
+    const at = () => anna.globeView.globeView.lead!(performance.now())?.cam;
+    const go = (cam: object, ms = 2500) => {
+      host.globeView.globeView.cam = { height: 0, heading: 0, tilt: 0.5, lat: 0, lon: 0, range: 20_000, ...cam };
+      return run(ms, () => {
+        host.globeView.globeView.at = performance.now();
+        anna.globeLive.mirrorGlobe(hostId, performance.now());
+        at();
+      });
+    };
+    const held = () => [host.globeLive.useGlobeHeld.getState().mine, anna.globeLive.useGlobeHeld.getState().of];
+    const box: [number, number, number, number] = [47, 11, 47.2, 11.3];
+    units(anna).set({ picked: null, follow: false, target: null });
+    units(host).set({ recording: { name: 'mine', from: 0, to: 60, matches: [], box }, on: true });
+    host.origin.noteOrigin(host.store.useStore.getState().dataset!, { kind: 'files', of: {} } as never);
+    // Far from it: the others go along.
+    await go({ lat: -30, lon: 150 });
+    expect(at()!.lat).toBeCloseTo(-30, 4);
+    expect(held()).toEqual([false, []]);
+    // It flies there, it is there, it goes along with a unit, it sees it from high up: nothing of it is told.
+    const sent: string[] = [];
+    const tick = host.globeLive.globeLiveTick;
+    const hear = () => {
+      tick(performance.now() + 1e6, 0, true, false, (json) => sent.push(json));
+      host.globeLive.clearGlobeLive();
+    };
+    host.globeView.globeView.to = { lat: 47.1, lon: 11.1, height: 0, range: 20_000, heading: 0, tilt: 0 };
+    await go({ lat: -10, lon: 120, range: 900_000 });
+    hear();
+    host.globeView.globeView.to = null;
+    host.globeView.globeView.pointer = [47.1, 11.1, 600];
+    await go({ lat: 47.1, lon: 11.1 });
+    hear();
+    await go({ lat: 30, lon: 10, range: 18_000_000 });
+    hear();
+    await go({ lat: -30, lon: 150 }, 0);
+    units(host).set({ picked: 1, follow: true });
+    await go({ lat: -30, lon: 151 });
+    expect(held()).toEqual(['recording', [hostId]]);
+    hear();
+    expect(sent).toHaveLength(4);
+    for (const s of sent) expect(Object.keys(JSON.parse(s) as object).sort()).toEqual(['h', 'k', 't']);
+    expect([at()!.lat, at()!.lon]).toEqual([expect.closeTo(-30, 3), expect.closeTo(150, 3)]);
+    expect(units(anna).follow).toBe(false);
+    expect(anna.globeLive.globePointers(performance.now(), () => ({ name: '', colour: '' }))).toEqual([]);
+    // The yes: they go there.
+    host.origin.noteOrigin(host.store.useStore.getState().dataset!, { kind: 'made' });
+    units(host).set({ picked: null, follow: false });
+    host.globeView.globeView.pointer = null;
+    await go({ lat: 47.1, lon: 11.1 });
+    expect(held()).toEqual([false, []]);
+    expect([at()!.lat, at()!.lon]).toEqual([expect.closeTo(47.1, 4), expect.closeTo(11.1, 4)]);
+    anna.globeLive.releaseGlobe();
+  });
+
+  it('a file a member opened on the map itself: told to nobody before its owner says yes, and asked again after a lost line', async () => {
+    const id = anna.session.useSessionStore.getState().me!;
+    const out = () => anna.goesOut.useGoesOut.getState();
+    const lat = () => host.globeView.globeView.lead?.(performance.now())?.cam.lat;
+    const go = (at: number, ms = 2500) => {
+      anna.globeView.globeView.cam = { height: 0, heading: 0, tilt: 0.5, lat: at, lon: 100, range: 5_000 };
+      return run(ms, () => {
+        anna.globeView.globeView.at = performance.now();
+        host.globeLive.mirrorGlobe(id, performance.now());
+        lat();
+      });
+    };
+    const said = () => [anna.globeLive.useGlobeHeld.getState().mine, host.globeLive.useGlobeHeld.getState().of];
+    anna.globeView.globeView.pointer = null;
+    await go(-20);
+    expect(lat()).toBeCloseTo(-20, 4);
+    layers(anna).set({ data: { ...rows('walks'), box: [60, 99.9, 60.1, 100.1] }, from: null, loads: { data: 5, shapes: 0 } });
+    // Elsewhere on the map nobody has to be asked.
+    await go(-21);
+    expect([said(), anna.goesOut.outWaiting(out())]).toEqual([[false, []], null]);
+    await go(60.05);
+    expect(said()).toEqual(['file', [id]]);
+    expect(lat()).toBeCloseTo(-21, 4);
+    expect(anna.goesOut.outWaiting(out())).toEqual({ kind: 'place', key: 'place|5', n: 1 });
+    expect(host.goesOut.outWaiting(host.goesOut.useGoesOut.getState())).toBeNull();
+    anna.goesOut.answerOut('place|5', false);
+    await go(60.06);
+    expect(lat()).toBeCloseTo(-21, 4);
+    // No stays no; asked again by hand, and yes.
+    expect(anna.goesOut.outHeld(out())).toHaveLength(1);
+    anna.goesOut.askAgain('place|5');
+    expect(anna.goesOut.outWaiting(out())?.key).toBe('place|5');
+    anna.goesOut.answerOut('place|5', true);
+    await go(60.05);
+    expect(said()).toEqual([false, []]);
+    expect(lat()).toBeCloseTo(60.05, 4);
+    // The yes ends with the connection.
+    w.relay.cut(1500, id);
+    await go(60.07, 12_000);
+    expect(anna.session.useSessionStore.getState().state).toBe('joined');
+    expect(said()).toEqual(['file', [id]]);
+    expect(lat()).toBeUndefined(); // Their last view went with the line: the follower's stands.
+    expect(anna.goesOut.outWaiting(out())?.key).toBe('place|5');
+    // Another file, and shapes: their own question.
+    anna.goesOut.answerOut('place|5', true);
+    layers(anna).set({ shapes: { kind: 'shapes', name: 'fields', columns: [], regions: [], box: [60, 99, 61, 101] }, loads: { data: 5, shapes: 6 } });
+    await go(60.05, 500);
+    expect(anna.goesOut.outWaiting(out())?.key).toBe('place|5,6');
+    layers(anna).set({ data: null, shapes: null });
+    await go(60.05);
+    expect([said(), anna.goesOut.outWaiting(out())]).toEqual([[false, []], null]);
+    host.globeLive.releaseGlobe();
+  });
+
   it('one who goes back takes everyone back, and one who keeps the tab to itself nobody', async () => {
     ben.client.session.setSync({ own: ['tab'] });
     ben.race.useRaceStore.getState().setTab('match');

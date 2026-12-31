@@ -575,6 +575,7 @@ export function RoomPrompts() {
           ) : (
             <>
               <MemberAsk />
+              <OutAsk />
               <ShareStoppedToast />
             </>
           )}

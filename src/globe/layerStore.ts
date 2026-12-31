@@ -151,6 +151,8 @@ export interface LayerState extends Kept {
   /** The loaded data the rows were taken from, when they were. */
   from: Dataset | null;
   charts: ChartsState;
+  /** Which load the rows and the shapes on the map came with, a number of its own each; 0: the example that comes with 3DHeat. */
+  loads: { data: number; shapes: number };
   /** Paths, and how busy the cells they pass are. */
   tracks: TracksMeta | null;
   trackFilter: TrackFilter;
@@ -207,6 +209,7 @@ export const useGlobeLayers = create<LayerState>((set, get) => ({
   ...load(),
   data: null,
   from: null,
+  loads: { data: 0, shapes: 0 },
   charts: NO_CHARTS,
   tracks: null,
   days: null,

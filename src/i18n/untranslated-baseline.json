@@ -6990,6 +6990,11 @@
     "heat.world.credit.usgs": "be bg bs ca el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq zh zh-Hant",
     "heat.world.credit.ign": "be bg bs ca el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq zh zh-Hant",
     "heat.world.hintAround": "be bg bs ca el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr zh zh-Hant",
-    "heat.world.hintAroundIn": "be bg bs ca el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr zh zh-Hant"
+    "heat.world.hintAroundIn": "be bg bs ca el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr zh zh-Hant",
+    "session.followBar.held": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "session.globeHeld": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "session.share.dataHome": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "session.out.place": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "session.out.held.place": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant"
   }
 }

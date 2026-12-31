@@ -126,16 +126,19 @@ describe('the World map', () => {
     expect(said('globedata')).not.toMatch(/my file|Secret/);
   });
 
-  it('the camera goes; the unit it goes along with is named with the yes to the data only', () => {
+  it('the camera along with a unit, and the name of that unit, go with the yes to the data only; without, a camera on no recording goes', () => {
     Object.assign(globeView, { cam: { lat: 1, lon: 2, height: 3, range: 4, heading: 5, tilt: 0.5 }, state: { mode: 'chase', numbers: [100, 0, 0, 0, 0, 0, 0, 0] }, at: 0 });
     useGlobeUnits.setState({ picked: 0, follow: true });
     const name = useStore.getState().dataset!.personLabels[0];
     const out: string[] = [];
     globeLiveTick(1e6, 0, true, false, (j) => out.push(j));
     globeLiveTick(2e6, 0, true, true, (j) => out.push(j));
-    expect(out).toHaveLength(2);
-    expect(out[0]).toContain('"c":[1,2');
-    expect(out[0]).not.toContain(name);
+    useGlobeUnits.setState({ follow: false });
+    globeLiveTick(3e6, 0, true, false, (j) => out.push(j));
+    expect(out).toHaveLength(3);
+    expect(JSON.parse(out[0])).toEqual({ k: 'globe', t: expect.any(Number), h: 1 });
+    expect(out[2]).toContain('"c":[1,2');
+    expect(out[2]).not.toContain(name);
     expect(out[1]).toContain(name);
     expect(out.every((j) => channelKnown('clock', j))).toBe(true);
   });

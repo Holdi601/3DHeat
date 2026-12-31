@@ -11,6 +11,7 @@
 
 import { int, t } from '../../i18n';
 import { agreeShare, itemBytes, notAgreed, publishData, refreshShareIndex, shareItem, type CatalogEntry } from '../../session/assets';
+import { geoFormatOf } from '../../data/geoTracks';
 import { loadedData } from '../../session/dataRefs';
 import { publishLaps } from '../../session/lapShare';
 import { publishRoom } from '../../session/room';
@@ -29,7 +30,7 @@ export const sizeText = (n: number) =>
 /** What sharing the loaded data sends, for the host's question: how many matches, files and bytes, and that it is nothing else. */
 export function dataOut(of = loadedData()): string {
   const size = of.picked.reduce((n, p) => n + p.file.size, 0);
-  return `${t('session.share.dataOut', { n: of.matches, files: of.picked.length, size: sizeText(size) })} ${t('session.share.dataAgain')}`;
+  return `${t('session.share.dataOut', { n: of.matches, files: of.picked.length, size: sizeText(size) })} ${t('session.share.dataAgain')}${of.picked.some((p) => geoFormatOf(p.file.name)) ? ` ${t('session.share.dataHome')}` : ''}`;
 }
 
 /** The host's loaded data as it is asked about: only this is shared (`publishData`). */
