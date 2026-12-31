@@ -864,6 +864,8 @@ def test_matches_go_where_the_library_lists_them(tmp_path, monkeypatch):
         for i in task.inputs:
             if i.key == "out" and i.kind == "folder":
                 got = Path(i.default(app_paths.levels_dir()) if callable(i.default) else i.default)
+                if got.is_relative_to(app_paths.levels_dir()):
+                    continue  # a level, a catalogue or a model pack, not matches
                 assert got.parent == root and (not games or got.name in games), (task.id, got)
 
 
