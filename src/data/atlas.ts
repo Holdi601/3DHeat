@@ -897,6 +897,49 @@ export function headerSize(b: Uint8Array): { width: number; height: number } | n
 }
 
 /** Everything the worker needs to do, in one call: plan, remap, draw. */
+/**
+ * `imageOf` with every image that is byte for byte another one drawn the same way (type, cut-out, repeat, surface
+ * maps) pointing at the first: one atlas cell for it rather than one per copy. Some level files keep a picture once
+ * per material - a Ready or Not level 1,673 of its 2,460 images, 69 % of its texels - and the atlas, sized to fit
+ * them all, drew every texture smaller for it. Only images of the same length are compared, and then whole.
+ * The array itself where nothing is the same.
+ */
+export function sameImages(imageOf: Int16Array, images: ReadonlyArray<RawImage>): Int16Array {
+  const used = new Uint8Array(images.length);
+  for (let v = 0; v < imageOf.length; v++) if (imageOf[v] >= 0 && imageOf[v] < used.length) used[imageOf[v]] = 1;
+  const byLength = new Map<number, number[]>();
+  images.forEach((im, i) => {
+    if (!used[i] || !im.bytes.length) return;
+    const list = byLength.get(im.bytes.length);
+    if (list) list.push(i);
+    else byLength.set(im.bytes.length, [i]);
+  });
+  const drawnAs = (im: RawImage) =>
+    `${im.mime}|${im.cutoff ?? ''}|${im.repeatU ?? ''}|${im.repeatV ?? ''}|${im.surface ? JSON.stringify(im.surface) : ''}`;
+  const equal = (a: Uint8Array, b: Uint8Array) => {
+    for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return false;
+    return true;
+  };
+  let canon: Int16Array | null = null;
+  for (const list of byLength.values()) {
+    if (list.length < 2) continue;
+    const firsts: number[] = [];
+    for (const i of list) {
+      const im = images[i];
+      const same = firsts.find((f) => drawnAs(images[f]) === drawnAs(im) && equal(images[f].bytes, im.bytes));
+      if (same === undefined) {
+        firsts.push(i);
+        continue;
+      }
+      if (!canon) canon = Int16Array.from({ length: images.length }, (_, k) => k);
+      canon[i] = same;
+    }
+  }
+  if (!canon) return imageOf;
+  const c = canon;
+  return imageOf.map((i) => (i >= 0 && i < c.length ? c[i] : i));
+}
+
 export async function buildAtlas(
   uvs: Float32Array | null | undefined,
   imageOf: Int16Array | null | undefined,
@@ -904,6 +947,8 @@ export async function buildAtlas(
   max = ATLAS_MAX,
 ): Promise<BuiltAtlas | null> {
   if (!uvs || !imageOf || !images?.length) return null;
+  // The same picture kept many times in the file (a level writer that copies it per material) draws from one cell.
+  imageOf = sameImages(imageOf, images);
   // Only the images a vertex draws: a material's normal or metal/roughness maps are files' images too, and
   // have no place in the colour atlas (`composeSurface` reads them).
   const used = new Uint8Array(images.length);
