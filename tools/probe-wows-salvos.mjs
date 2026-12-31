@@ -310,20 +310,38 @@ try {
         });
         st.patchTimeline({ playing: false });
         st.seek(at);
-        gaps.sort((a, b) => a - b);
-        return { n: gaps.length, p50: gaps[gaps.length >> 1], p99: gaps[Math.floor(gaps.length * 0.99)], max: gaps[gaps.length - 1] };
+        return gaps;
       },
       { at: cost.at, scope, keep },
     );
-  // The first play after a load warms up (half a second once, with or without the volleys): not counted.
+  // The first play after a load warms up (half a second once, with or without the volleys): not counted. Then
+  // ROUNDS rounds of the three in turn, their frames pooled per kind: a missed refresh or two now and then on a busy
+  // PC moves one 6 s run's p99 by a whole frame, the pooled one hardly.
   await play('off');
-  const base = await play('off');
-  const frames = await play('all');
-  const frames10 = await play('all', 10);
-  console.log(JSON.stringify({ off: base, all: frames, all10: frames10 }));
-  const say = (f) => `p50 ${f.p50.toFixed(1)} ms, p99 ${f.p99.toFixed(1)} ms, max ${f.max.toFixed(1)} ms`;
+  const ROUNDS = Math.max(1, Number(process.env.ROUNDS ?? 3));
+  const pool = { off: [], all: [], all10: [] };
+  const rounds = [];
+  const stat = (g) => {
+    const s = [...g].sort((a, b) => a - b);
+    return { n: s.length, p50: s[s.length >> 1], p99: s[Math.floor(s.length * 0.99)], max: s[s.length - 1] };
+  };
+  for (let i = 0; i < ROUNDS; i++) {
+    const o = await play('off');
+    const a = await play('all');
+    const a10 = await play('all', 10);
+    pool.off.push(...o);
+    pool.all.push(...a);
+    pool.all10.push(...a10);
+    rounds.push({ off: stat(o).p99, all: stat(a).p99, all10: stat(a10).p99 });
+  }
+  const base = stat(pool.off);
+  const frames = stat(pool.all);
+  const frames10 = stat(pool.all10);
+  console.log(JSON.stringify({ off: base, all: frames, all10: frames10, rounds }));
+  const say = (f) => `p50 ${f.p50.toFixed(1)} ms, p99 ${f.p99.toFixed(1)} ms, max ${f.max.toFixed(1)} ms, ${f.n} frames`;
   check(frames.p99 <= base.p99 + 17 && frames.max <= base.max + 34, `frames with every ship's volleys (${say(frames)}) against none (${say(base)})`);
   check(frames10.p99 <= base.p99 + 17 && frames10.max <= base.max + 34, `frames with every ship's last 10 volleys (${say(frames10)})`);
+  console.log(`  rounds' p99 (off / all / all 10): ${rounds.map((r) => `${r.off.toFixed(1)} / ${r.all.toFixed(1)} / ${r.all10.toFixed(1)}`).join(', ')}`);
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(OUT, `salvo-all-${BACKEND}.png`) });
   check(!errors.length, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);

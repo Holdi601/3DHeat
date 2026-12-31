@@ -36,6 +36,10 @@ const SHOT = opt('shot');
 const UI = opt('ui');
 if (UI) mkdirSync(UI, { recursive: true });
 const STRICT = argv.includes('--strict');
+/** Side-bar shots: added to each name (`--ui-suffix=-new`), the widths (`--widths=1366`), the language (`--lang=de`). */
+const UI_SUFFIX = opt('ui-suffix', '');
+const WIDTHS = (opt('widths') ?? '1366,1600').split(',').map(Number).filter((w) => w > 0);
+const LANG = opt('lang');
 /** Real recordings: `--data`, else one path a line in `<shot>/data.txt` (for a run queued before the files came). */
 const listed = () => {
   try {
@@ -51,6 +55,12 @@ let server = null;
 let base = opt('url');
 if (!base) {
   base = `http://127.0.0.1:${PORT}/`;
+  // A server already on the port is somebody else's (another checkout): its pages would be checked, not ours.
+  const taken = await fetch(base).then(() => true, () => false);
+  if (taken) {
+    console.log(`port ${PORT} is already in use: pick another with --port`);
+    process.exit(2);
+  }
   server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { stdio: ['ignore', 'pipe', 'pipe'] });
   const until = Date.now() + 90_000;
   for (;;) {
@@ -85,18 +95,20 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1280, height: 760 }, deviceScaleFactor: 1 });
 page.on('pageerror', (e) => console.log('  pageerror:', e.message));
 await page.routeWebSocket(/./, () => {});
-await page.addInitScript(() => {
+await page.addInitScript((lang) => {
   try {
     localStorage.clear();
+    if (lang) localStorage.setItem('heat3d.language', lang);
   } catch {
     // Defaults then.
   }
-});
+}, LANG);
 await page.goto(`${base}?backend=webgl2${UI ? '&layout=docks' : ''}`, { waitUntil: 'domcontentloaded', timeout: 180_000 });
 await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine && globalThis.__3dheat), null, { timeout: 180_000 });
 await page.waitForTimeout(1500);
 // The first-start notice over the bottom of the view: put away.
 await page.getByRole('button', { name: 'OK', exact: true }).click({ timeout: 2000 }).catch(() => {});
+await page.click('[data-testid="crash-first"] button, .crash-notice button', { timeout: 2000 }).catch(() => undefined);
 
 /** `matches` battles overlaid, each the red tank, the blue one, 20 hits and 120 near misses; returns the row count. */
 async function load(matches) {
@@ -261,6 +273,13 @@ try {
   await shot('unit-misses');
   const tris = await page.evaluate(() => globalThis.__3dheat_engine.vehicleStage?.scene?.frame?.tris?.count ?? -1);
   report('unit misses drawn', tris > 100 * 8 * 3 * 0.9, `${tris} vertices of triangles in the scene (120 misses x 8 triangles expected)`);
+  const legend = await page.evaluate(() => [...document.querySelectorAll('[data-nearmiss="unit-legend"] > div')].map((d) => d.textContent?.trim() ?? ''));
+  report('unit miss legend', legend.length >= 2 && legend.slice(1).every((l) => /\d/.test(l) || /\(/.test(l)), legend.join(' | ') || 'no legend over the view');
+  // In the docks the sentence is on the Analyse page, shown one page at a time.
+  if (UI) {
+    await page.evaluate(async () => (await globalThis.__3dheat.modules['ui/shell/shellStore']()).useShell.getState().setPage('vehicle', 'analyse'));
+    await settle(1500);
+  }
   const text = await page.evaluate(() => document.body.innerText);
   report('how far shots pass by', /Usually [\d.]+ m too low/.test(text) || /% of the misses/.test(text), (text.match(/(Usually [^\n]*|\d+ % of the misses[^\n]*)/) ?? ['not found'])[0]);
   await page.evaluate(async () => (await globalThis.__3dheat.modules['state/raceStore']()).useRaceStore.getState().setTab('heat'));
@@ -269,20 +288,22 @@ try {
   if (UI) {
     const tab = (t) => page.evaluate(async (t) => (await globalThis.__3dheat.modules['state/raceStore']()).useRaceStore.getState().setTab(t), t);
     const open = (t, p) => page.evaluate(async ({ t, p }) => (await globalThis.__3dheat.modules['ui/shell/shellStore']()).useShell.getState().setPage(t, p), { t, p });
-    for (const width of [1366, 1600]) {
+    const uiName = (part, width) => path.join(UI, `nearmiss-${part}-${width}${LANG ? `-${LANG}` : ''}${UI_SUFFIX}.png`);
+    const unitShots = [];
+    for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 768 });
       await nmSet({ on: true, place: 'target', show: 'misses', unitShow: 'hits', matchMarks: false });
       await tab('heat');
       await open('heat', 'filter');
       await settle(2500);
-      await page.screenshot({ path: path.join(UI, `nearmiss-map-filter-${width}.png`) });
+      await page.screenshot({ path: uiName('map-filter', width) });
       await tab('vehicle');
       await page.evaluate(async () => (await globalThis.__3dheat.modules['state/vehicleStore']()).useVehicleStore.getState().patch({ vehicle: 'tank-red', turntable: false }));
       await nmSet({ unitShow: 'both' });
       for (const p of ['display', 'filter', 'analyse']) {
         await open('vehicle', p);
         await settle(2500);
-        await page.screenshot({ path: path.join(UI, `nearmiss-unit-${p}-${width}.png`) });
+        unitShots.push(await page.screenshot({ path: uiName(`unit-${p}`, width) }));
       }
       await tab('heat');
       await nmSet({ on: false, unitShow: 'hits', matchMarks: true });
@@ -295,12 +316,14 @@ try {
       await open('match', 'display');
       await look({ x: -200, y: 120, z: 160 }, { x: 10, y: 0, z: 0 });
       await settle(2500);
-      await page.screenshot({ path: path.join(UI, `nearmiss-match-display-${width}.png`) });
+      await page.screenshot({ path: uiName('match-display', width) });
       await page.evaluate(() => globalThis.__3dheat.useStore.getState().setMode('heat'));
       await nmSet({ matchMarks: false });
     }
     await page.setViewportSize({ width: 1280, height: 760 });
-    report('side bar shots', null, `in ${UI}`);
+    // Each Vehicles page its own picture: the same bytes twice means the page did not turn.
+    const same = unitShots.filter((b, i) => unitShots.some((o, j) => j < i && o.equals(b))).length;
+    report('side bar shots', same === 0, same ? `${same} of the Vehicles pages' pictures are the same as another` : `in ${UI}, every page its own`);
   }
 
   // ---- 3. frame times: one match, then many.
@@ -358,6 +381,20 @@ try {
     }
     report(`real ${i + 1} read`, info.misses > 0, `${info.rows} rows, game ${info.game}, ${info.misses} near misses in ${info.situations} situations, kinds ${JSON.stringify(info.kinds)}, near ${info.limits.near} m / far ${info.limits.far} m, shooter places ${info.hasFrom}, impacts ${info.hasImpact}, offsets ${info.hasLocal}`);
     if (!info.misses) continue;
+    // "Under fire": the hits beside the misses, each once (nearmiss/hitSpots.ts), against the hit analysis' own count.
+    const fire = await page.evaluate(async () => {
+      const h = globalThis.__3dheat;
+      const d = h.useStore.getState().dataset;
+      const S = await h.modules['nearmiss/hitSpots']();
+      const t0 = performance.now();
+      let spots = null;
+      while (!(spots = S.hitSpotsSoon(d)) && performance.now() - t0 < 120_000) await new Promise((r) => setTimeout(r, 300));
+      if (!spots) return null;
+      let placed = 0;
+      for (let k = 0; k < spots.rows.length; k++) if (Number.isFinite(spots.xyz[k * 6])) placed++;
+      return { hits: spots.rows.length, placed };
+    });
+    report(`real ${i + 1} under fire`, fire ? fire.hits > 0 : false, fire ? `${fire.hits} hits beside the misses, ${fire.placed} of them placed at their target` : 'hits not worked out in 2 min');
     await nmSet({ on: true, place: 'target' });
     await page.evaluate(() => globalThis.__3dheat_engine.frameAction?.());
     await settle(4000);
@@ -378,6 +415,8 @@ try {
       await nmSet({ unitShow: 'both' });
       await settle(5000);
       await shot(`real-${i + 1}-unit`);
+      const legend = await page.evaluate(() => [...document.querySelectorAll('[data-nearmiss="unit-legend"] > div')].map((d) => d.textContent?.trim() ?? ''));
+      report(`real ${i + 1} unit legend`, legend.length > 1, legend.join(' | ') || 'none');
       await page.evaluate(async () => (await globalThis.__3dheat.modules['state/raceStore']()).useRaceStore.getState().setTab('heat'));
     }
   }

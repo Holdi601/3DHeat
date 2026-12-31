@@ -67,12 +67,23 @@ try {
     });
   };
   await play('off');
-  const off = await play('off');
-  const all = await play('all');
-  console.log(JSON.stringify({ off, all }));
+  // ROUNDS rounds of the two in turn: one 8 s run's p99 moves by a frame with a missed refresh or two on a busy PC;
+  // judged on the median round.
+  const ROUNDS = Math.max(1, Number(process.env.ROUNDS ?? 3));
+  const offs = [];
+  const alls = [];
+  for (let i = 0; i < ROUNDS; i++) {
+    offs.push(await play('off'));
+    alls.push(await play('all'));
+  }
+  const mid = (xs) => [...xs].sort((a, b) => a.p99 - b.p99 || a.max - b.max)[xs.length >> 1];
+  const off = mid(offs);
+  const all = mid(alls);
+  console.log(JSON.stringify({ off, all, rounds: offs.map((o, i) => [o.p99, alls[i].p99]) }));
   const say = (f) => `p50 ${f.p50.toFixed(1)} ms, p99 ${f.p99.toFixed(1)} ms, max ${f.max.toFixed(1)} ms, ${f.frames} frames`;
-  const ok = all.p99 <= off.p99 + 17 && all.max <= off.max + 34 && !all.errors.length;
-  console.log(`${ok ? 'ok  ' : 'FAIL'} app frames with every ship's volleys (${say(all)}) against none (${say(off)})`);
+  const ok = all.p99 <= off.p99 + 17 && all.max <= off.max + 34 && !alls.some((a) => a.errors.length);
+  console.log(`${ok ? 'ok  ' : 'FAIL'} app frames with every ship's volleys, median of ${ROUNDS} rounds (${say(all)}) against none (${say(off)})`);
+  console.log(`  rounds' p99 (off / all): ${offs.map((o, i) => `${o.p99.toFixed(1)} / ${alls[i].p99.toFixed(1)}`).join(', ')}`);
   failed = !ok;
 } catch (e) {
   console.log(`FAIL ${e.message}`);
