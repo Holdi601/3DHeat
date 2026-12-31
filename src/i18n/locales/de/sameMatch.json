@@ -12,6 +12,7 @@
   "sameMatch.ask.no": "Nein, getrennt lassen",
   "sameMatch.cannot.frame": "Diese Aufnahmen ({names}) messen Orte von verschiedenen Punkten der Karte aus. 3DHeat kann sie nicht übereinanderlegen. Sie bleiben getrennt.",
   "sameMatch.cannot.time": "3DHeat hat nichts gefunden, das in allen diesen Aufnahmen vorkommt ({names}), und weiß deshalb nicht, wie ihre Uhren zusammenpassen. Wenn du es weißt, trag es ein.",
+  "sameMatch.cannot.people": "Diese Aufnahmen ({names}) zeigen wohl ein Match, aber jeder Computer hat die computergesteuerten Figuren anders nummeriert, und 3DHeat kann nicht sicher sagen, welche dieselbe ist. Sie bleiben getrennt, sonst würden die Zahlen falsch.",
   "sameMatch.cannot.size": "Diese Aufnahmen ({names}) sind zu groß, um als ein Match gezeigt zu werden. Sie bleiben getrennt.",
   "sameMatch.cannot.read": "Mindestens eine dieser Aufnahmen ({names}) ließ sich nicht lesen, deshalb bleiben sie getrennt.",
   "sameMatch.hand": "Sekunden, die {name} nach {first} begann",

@@ -5,6 +5,9 @@ const PLACEHOLDER = /^(me|you|player|self|own|recorder|local ?player|unknown|\?)
 
 export const isPlaceholder = (name: string): boolean => PLACEHOLDER.test(name.trim());
 
+/** The game's own people, numbered as each computer met them: the number says nothing about who it is. */
+export const isNumbered = (name: string): boolean => /^((ai|bot|npc|suspect|civilian|hostage|enemy|hostile|guard|zombie|infected|swat|officer|soldier|unit|drone)[\s_\-#]*)+\d*$|^(player|unknown)[\s_\-#]*\d+$/i.test(name.trim());
+
 /**
  * A name without what recordings add to it: a clan tag before it, a game id after it (`Name #76001`), a platform
  * (`@psn`), case and spaces.

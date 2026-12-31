@@ -242,7 +242,7 @@ export interface Joined {
 }
 
 export class CannotJoin extends Error {
-  constructor(readonly why: 'frame' | 'time' | 'size' | 'read') {
+  constructor(readonly why: 'frame' | 'time' | 'people' | 'size' | 'read') {
     super(why);
   }
 }
@@ -264,6 +264,8 @@ export async function joinUnits(units: readonly Unit[], link: Link, cache: Cache
   const order = layOrder(recs);
   const laid = layTogether(order.map((i) => recs[i]), new Map(Object.entries(link.hand ?? {})));
   if (laid.some((l) => !l)) throw new CannotJoin('time');
+  // Whoever asks for it - the button, an answer remembered, the Library, a session's host: numbers would be wrong.
+  if (laid.some((l) => l!.pairs.some((p) => p.unsure.length))) throw new CannotJoin('people');
   const { file, report } = await mergeRecordings(laid.map((l, k) => ({ ...l!, files: mine[order[k]].rec })), (f) => onProgress(0.3 + 0.7 * f));
   const mains = order.map((i) => mine[i].files[0]);
   return { link, file, report, files: mine.flatMap((u) => u.files), mains };

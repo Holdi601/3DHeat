@@ -158,7 +158,9 @@ export function fitEvents(a: Anchor[], b: Anchor[], least = 3): EventFit | null 
     const t = p.b * fit.rate + fit.offset;
     if (t >= aSpan[0] - 1 && t <= aSpan[1] + 1) could.add(p.b);
   }
-  return { ...fit, sure: Math.max(0.01, (1.5 * median(off)) / Math.sqrt(Math.min(events, 25)) + 0.005), events, of: Math.max(events, could.size), rival: best > 0 ? second / best : 1 };
+  // Too few to tell a drift from chance (`line`): what they are apart is how far off it can be.
+  const few = near.length < 6 ? Math.max(...off) : 0;
+  return { ...fit, sure: Math.max(0.01, few, (1.5 * median(off)) / Math.sqrt(Math.min(events, 25)) + 0.005), events, of: Math.max(events, could.size), rival: best > 0 ? second / best : 1 };
 }
 
 /** The line through the pairs: the drift by the median of slopes (kept only where it explains more), the offset by the median. */
@@ -248,15 +250,20 @@ function gapAt(fa: TableFacts, wa: Way, fb: TableFacts, rb: number, t: number, r
   return Math.sqrt(dx * dx + dy * dy + (Number.isFinite(dz) ? dz * dz : 0));
 }
 
-/** Median distance of two ways once lined up, over at most `most` samples; and how many were compared. */
-export function apartOf(fa: TableFacts, wa: Way, fb: TableFacts, wb: Way, fit: TimeFit, most = 200): { apart: number; n: number } {
+/** Median distance of two ways once lined up, over at most `most` samples; how many were compared, and over how long. */
+export function apartOf(fa: TableFacts, wa: Way, fb: TableFacts, wb: Way, fit: TimeFit, most = 200): { apart: number; n: number; seconds: number } {
   const step = Math.max(1, Math.floor(wb.t.length / most));
   const d: number[] = [];
+  let from = 0;
+  let to = 0;
   for (let i = 0; i < wb.t.length; i += step) {
     const g = gapAt(fa, wa, fb, wb.row[i], wb.t[i] * fit.rate + fit.offset);
-    if (Number.isFinite(g)) d.push(g);
+    if (!Number.isFinite(g)) continue;
+    if (!d.length) from = wb.t[i];
+    to = wb.t[i];
+    d.push(g);
   }
-  return { apart: median(d), n: d.length };
+  return { apart: median(d), n: d.length, seconds: d.length ? to - from : 0 };
 }
 
 export interface SharedWay {

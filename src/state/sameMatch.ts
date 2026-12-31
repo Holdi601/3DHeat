@@ -20,7 +20,7 @@ export interface Shown {
   report: MergeReport;
 }
 
-export type Trouble = { link: Link; why: 'frame' | 'time' | 'size' | 'read' };
+export type Trouble = { link: Link; why: 'frame' | 'time' | 'people' | 'size' | 'read' };
 
 interface SameMatchState {
   /** The pick as the user gave it. */

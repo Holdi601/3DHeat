@@ -40,8 +40,8 @@ export function SameMatchLines({ loaded }: { loaded: boolean }) {
     again();
   };
   const sure = s.offers.filter((g) => g.verdict === 'same' && !g.hindrance);
-  const asked = s.offers.find((g) => g.verdict !== 'same');
-  const blocked = s.offers.find((g) => g.verdict === 'same' && g.hindrance);
+  const asked = s.offers.find((g) => g.verdict !== 'same' && !g.hindrance);
+  const blocked = s.offers.find((g) => g.hindrance);
   const rest = s.open && s.units.length <= BY_HAND && !s.offers.length && !s.shown.length && !s.trouble.length && !s.apart.length && !s.fromHost;
   const apartNow = s.offers.length || s.trouble.length ? [] : s.apart;
   if (!s.shown.length && !s.offers.length && !s.trouble.length && !apartNow.length && !rest) return null;
@@ -62,7 +62,7 @@ export function SameMatchLines({ loaded }: { loaded: boolean }) {
         </div>
       )}
       {sure.length === 0 && asked && <Question group={asked} busy={busy} onYes={() => join([asked.keys])} />}
-      {sure.length === 0 && !asked && blocked && <Blocked why={blocked.hindrance === null ? 'time' : blocked.hindrance} keys={blocked.keys} busy={busy} onHand={(hand) => join([blocked.keys], hand)} />}
+      {sure.length === 0 && !asked && blocked && <Blocked why={blocked.hindrance ?? 'time'} keys={blocked.keys} busy={busy} onHand={(hand) => join([blocked.keys], hand)} />}
       {s.trouble.map((x: Trouble) => (
         <Blocked key={linkId(x.link.keys)} why={x.why} keys={x.link.keys} busy={busy} onHand={(hand) => join([x.link.keys], hand)} />
       ))}

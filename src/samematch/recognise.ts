@@ -6,7 +6,7 @@
 import { align, type Alignment } from './align';
 import type { Recording, RecordingHead } from './facts';
 import { sameFrame } from './facts';
-import { isPlaceholder, normName } from './names';
+import { isNumbered, isPlaceholder, normName } from './names';
 import { onClock } from './lay';
 import { pairPeople, type Pairing } from './people';
 import { roundTimes } from './rounds';
@@ -18,7 +18,7 @@ import { roundTimes } from './rounds';
 export type Verdict = 'same' | 'likely' | 'maybe' | 'copy' | 'no';
 
 /** Why nothing can be laid together although the match is the same. */
-export type Hindrance = 'frame' | 'time' | null;
+export type Hindrance = 'frame' | 'time' | 'people' | null;
 
 export interface Comparison {
   verdict: Verdict;
@@ -52,14 +52,11 @@ export function compareHeads(a: RecordingHead, b: RecordingHead): 'same' | 'mayb
 /** A game by one name: `warthunder-replay`, `War Thunder` and `warthunder` are one. */
 export const gameKey = (g: string): string => g.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/(replay|demo|match|hud)s?$/, '').replace(/^heat3d/, '');
 
-/** The game's own people, numbered as each computer met them: their names say nothing about the match. */
-const NUMBERED = /^(ai|bot|npc|suspect|civilian|swat|soldier|unit)\b[\s#\d]*$/i;
-
 const peopleNames = (r: Recording): Set<string> => {
   const out = new Set<string>();
   const f = r.facts;
   if (!f.person) return out;
-  for (const l of f.person.labels) if (l && !isPlaceholder(l) && !NUMBERED.test(l)) out.add(normName(l));
+  for (const l of f.person.labels) if (l && !isPlaceholder(l) && !isNumbered(l)) out.add(normName(l));
   if (r.recorder) out.add(normName(r.recorder));
   return out;
 };
@@ -86,17 +83,19 @@ export function compare(a: Recording, b: Recording): Comparison {
   // Where neither says who recorded it (a server's), the same amount of rows says it.
   const oneRecorder = a.recorder && b.recorder ? normName(a.recorder) === normName(b.recorder) : !a.recorder && !b.recorder && id && Math.abs(a.facts.rows - b.facts.rows) <= 0.02 * a.facts.rows;
   if (oneRecorder && Math.abs(al.offset) < 0.5 && al.by !== 'clock' && Math.abs(lengthOf(a) - lengthOf(b)) < 5) return { ...out, verdict: 'copy' };
+  // Bots each computer numbered itself, and nothing shows which is which (`Pairing.unsure`): never laid together.
+  if (people.unsure.length) out.hindrance = 'people';
   if (id) return { ...out, verdict: 'same' };
   // The people of both must be where the other recording saw them: one map, two matches, fails here.
   const together = people.compared ? people.together / people.compared : 0;
-  if (people.compared >= 2 && together < 0.6) return { ...out, verdict: 'no', align: null, people: null };
+  if (people.compared >= 2 && together < 0.6) return { ...out, verdict: 'no', hindrance: null, align: null, people: null };
   const share = out.ofNames ? names / out.ofNames : 0;
   const agree = al.of ? al.events / al.of : 0;
   const strongEvents = al.by === 'events' && al.events >= 5 && agree >= 0.5;
   const places = people.together >= 2 && together >= 0.8;
   if (places && strongEvents && (names >= 2 || share >= 0.5)) return { ...out, verdict: 'likely' };
   if (places || (strongEvents && names >= 2 && share >= 0.5)) return { ...out, verdict: 'maybe' };
-  return { ...out, verdict: 'no', align: null, people: null };
+  return { ...out, verdict: 'no', hindrance: null, align: null, people: null };
 }
 
 const lengthOf = (r: Recording): number => {

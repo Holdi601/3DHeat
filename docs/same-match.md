@@ -47,7 +47,7 @@ What is left is the uncertainty shown, for example "clocks agree to 0.02 s".
 
 ## What is taken from where
 
-- **One person is one person.** The same name, the same name with a clan tag, or two names that are in the same place all along. Numbered bots ("Suspect 2") are matched by place, since each computer numbers them itself.
+- **One person is one person.** The same name, the same name with a clan tag, or two names that are in the same place all along. Numbered bots ("Suspect 2") are never matched by their number alone, since each computer numbers them itself: they must go together for at least 10 seconds, or the same thing must happen to them at the same moment. If some are left that could be the same one, 3DHeat says so and the recordings **stay two**: their kills would count twice otherwise.
 - **Places:** a player's own recording comes first. For everybody else, the recording that saw them most. The others fill the gaps only.
 - **Events** (kills, hits, shots, chat): one that both hold counts once. What one of them lacks, like the weapon, is filled in from the other.
 - **Damage** learned late, as one sum when a target comes back into sight, is not added to the hits that make it up.
@@ -89,4 +89,4 @@ Every row says where it is from, in two columns you can filter by and see when y
 
 The code is in [`src/samematch`](https://github.com/Holdi601/3DHeat/tree/main/src/samematch): `facts.ts` reads what a recording says, `recognise.ts` decides whether two show one match, `align.ts` and `rounds.ts` line up the clocks, `people.ts` finds who is who, `plan.ts` picks the best source of every row, `merge.ts` writes the result, `find.ts` looks through a pick. It runs in a worker. The result is an ordinary [`.3dheat` container](container.md) made in memory, so every view, the session and the desktop app open it like any match; its manifest names the recordings, their offsets and what was counted once under `extensions["3dheat/same-match"]`. The same recordings give the same file on every computer.
 
-`npx vitest run src/samematch` checks it with made-up matches: another start, a clock that runs faster, a player who leaves early, one person under two names, bots with other numbers, two matches of the same friends, overlapping events, damage learned late, rounds with other breaks, three recordings. `node tools/smoke-same-match.mjs` does it in a browser, with a session over a bad line.
+`npx vitest run src/samematch` checks it with made-up matches: another start, a clock that runs faster, a player who leaves early, one person under two names, bots with other numbers, two matches of the same friends, overlapping events, hundreds of matches drawn at random and compared with what really happened (`random.test.ts`), damage learned late, rounds with other breaks, three recordings. `node tools/smoke-same-match.mjs` does it in a browser, with a session over a bad line.

@@ -65,6 +65,6 @@ export function layTogether(recs: readonly Recording[], byHand: ReadonlyMap<stri
     }
   }
   for (let i = 1; i < recs.length; i++)
-    if (out[i]) for (let j = 0; j < i; j++) out[i]!.pairs[j] = facts[j] ? pairPeople(facts[j]!, facts[i]!, FLAT, recs[j].recorder, recs[i].recorder) : { same: new Map(), renamed: [], split: [], teams: new Map(), compared: 0, together: 0 };
+    if (out[i]) for (let j = 0; j < i; j++) out[i]!.pairs[j] = facts[j] ? pairPeople(facts[j]!, facts[i]!, FLAT, recs[j].recorder, recs[i].recorder) : { same: new Map(), renamed: [], split: [], unsure: [], teams: new Map(), compared: 0, together: 0 };
   return out;
 }

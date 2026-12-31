@@ -12,6 +12,7 @@
   "sameMatch.ask.no": "No, keep apart",
   "sameMatch.cannot.frame": "These recordings ({names}) measure places from different points on the map, so 3DHeat cannot lay them on top of each other. They stay apart.",
   "sameMatch.cannot.time": "3DHeat found nothing that happens in all of these recordings ({names}), so it cannot tell how their clocks go together. If you know, type it in.",
+  "sameMatch.cannot.people": "These recordings ({names}) look like one match, but each computer numbered the computer-controlled characters in its own way, and 3DHeat cannot tell for sure which is which. They stay apart, or the numbers would be wrong.",
   "sameMatch.cannot.size": "These recordings ({names}) are too big to be shown as one match. They stay apart.",
   "sameMatch.cannot.read": "At least one of these recordings ({names}) could not be read, so they stay apart.",
   "sameMatch.hand": "Seconds {name} began after {first}",
