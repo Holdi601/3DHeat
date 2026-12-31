@@ -124,14 +124,19 @@ export function docOut(d: SharedDoc, own: object, shared?: object): object {
   return out;
 }
 
-/** A state from the others with this viewer's `own` put back where they never got it. */
-export function docIn(d: SharedDoc, now: object, own: object, shared?: object): object {
+/**
+ * A state from the others with this viewer's `own` put back where they never got it. `had`: what they had just before:
+ * what is missing in `now` and was there is taken out, what was never there is only held back here.
+ */
+export function docIn(d: SharedDoc, now: object, own: object, had?: object): object {
   const rule = Object.hasOwn(DOCS, d.key) ? DOCS[d.key] : null;
   if (!rule || !inSession()) return now;
-  const back = backIn(now, docOut(d, own, shared), own);
-  // Got while less was open than now.
+  const was = had ?? now;
+  const back = backIn(was, docOut(d, own, had), own);
+  // Got while less was open than now, or never arrived.
   const shut = outBy(rule, own, SHUT, d.key);
-  return (shut === NO ? back : backIn(back, shut, own)) as object;
+  const mine = shut === NO ? back : backIn(back, shut, own);
+  return (had ? backIn(now, had, mine) : mine) as object;
 }
 
 setDocGate({ out: docOut, in: docIn });

@@ -21,6 +21,7 @@
  * registry.
  */
 
+import { asTold } from './outRules';
 import { hashText } from './viewSync';
 import { applyDocOps, diffDocs, type DocOp } from '../tactics/ops';
 import { applySplice, readSplice, spliceOf, textHash } from './textMerge';
@@ -87,7 +88,8 @@ export const registry: DocRegistry = new AppRegistry();
  */
 export interface DocGate {
   out: (d: SharedDoc, own: object, shared?: object) => object;
-  in: (d: SharedDoc, now: object, own: object, shared?: object) => object;
+  /** `had`: the document as the others had it just before `now`; not known, as one joins. */
+  in: (d: SharedDoc, now: object, own: object, had?: object) => object;
 }
 let appGate: DocGate = { out: (d) => d.empty(), in: (_d, now) => now };
 export function setDocGate(g: DocGate): void {
@@ -247,6 +249,12 @@ interface DocSync {
   sent?: Map<string, string>;
 }
 
+/** Where a state comes in: this viewer's own document when it is not the one in the store, and what the others had before. */
+interface From {
+  own?: object;
+  had?: object;
+}
+
 type Ent = Record<string, unknown>;
 
 /** Fields an edit carries beside a text field: its splice (`sp_`), or that it only corrects the server (`fx_`). */
@@ -381,6 +389,8 @@ export class SharedSync implements OwnDocs {
         s.raw = st ?? null;
         continue;
       }
+      // Away for a while: what changed since is told from what was there.
+      const had = this.started && Object.keys(s.confirmed).length ? this.local(s) : undefined;
       const empty = !st || Object.values(st.colls ?? {}).every((xs) => !xs.length) && !Object.keys(st.meta ?? {}).length;
       if (asHost && empty) {
         // The server has nothing: what this viewer has goes out, all of it
@@ -399,7 +409,7 @@ export class SharedSync implements OwnDocs {
       }
       const { own } = s;
       s.own = undefined;
-      this.rebase(s, own);
+      this.rebase(s, own ? { own } : { had });
     }
     this.started = true;
   }
@@ -427,6 +437,7 @@ export class SharedSync implements OwnDocs {
       return;
     }
     this.flush(s);
+    const had = this.local(s);
     s.confirmed = this.applyOps(s, s.confirmed, ops);
     if (s.doc.text || s.doc.young) {
       s.server = applyDocOps(s.server ?? s.doc.empty(), ops, s.doc.colls);
@@ -438,7 +449,7 @@ export class SharedSync implements OwnDocs {
       // Ours, whole (the host dropped none of it), and nothing of anyone else's came between: the viewer has this already.
       if (i === 0 && mine.ops.length === ops.length && !s.fixes?.length) return;
     }
-    this.rebase(s);
+    this.rebase(s, { had });
   }
 
   /** The host refused a batch of ours: it falls away. */
@@ -448,7 +459,7 @@ export class SharedSync implements OwnDocs {
       if (i < 0) continue;
       this.flush(s);
       s.pending.splice(i, 1);
-      this.rebase(s);
+      this.rebase(s, { fell: true });
     }
   }
 
@@ -466,7 +477,7 @@ export class SharedSync implements OwnDocs {
       if (i < 0) continue;
       this.flush(s);
       s.pending.splice(i, 1);
-      this.rebase(s);
+      this.rebase(s, { fell: true });
     }
   }
 
@@ -524,14 +535,15 @@ export class SharedSync implements OwnDocs {
   }
 
   /** Puts a state in, with this viewer's private entities kept. */
-  private write(s: DocSync, state: object, mine?: object): void {
+  private write(s: DocSync, state: object, from: From): void {
     const d = s.doc!;
-    const own = mine ?? d.get();
-    const had = mine ? {} : s.base;
-    d.set(withPrivate(this.gate.in(d, state, this.part(s, own), had), own, d.colls, d));
+    const own = from.own ?? d.get();
+    const mine = this.part(s, own);
+    const out = this.gate.out(d, mine, from.had);
+    d.set(withPrivate(this.gate.in(d, state, mine, from.had), own, d.colls, d));
     // What the store made of it: a field of a newer version it leaves out, an entity it cannot read, is no edit of
     // this viewer's - said as one, everyone lost it.
-    s.base = this.gate.out(d, this.part(s, d.get()), state);
+    s.base = asTold(this.gate.out(d, this.part(s, d.get()), state), state, mine, out, this.host) as object;
   }
 
   /** The fields of a collection older versions do not know (`SharedDoc.young`). */
@@ -680,14 +692,20 @@ export class SharedSync implements OwnDocs {
     }
   }
 
-  private rebase(s: DocSync, mine?: object): void {
-    if (!s.doc) return;
+  /** The session's document with this viewer's batches on their way in it. */
+  private local(s: DocSync): object {
     let local = s.confirmed;
     for (const b of s.pending) local = this.applyOps(s, local, b.ops);
     // Every collection there, even one nobody has added to yet.
-    const missing = s.doc.colls.filter((c) => !Array.isArray((local as Record<string, unknown>)[c]));
-    if (missing.length) local = { ...local, ...Object.fromEntries(missing.map((c) => [c, []])) };
-    this.write(s, local, mine);
+    const missing = s.doc!.colls.filter((c) => !Array.isArray((local as Record<string, unknown>)[c]));
+    return missing.length ? { ...local, ...Object.fromEntries(missing.map((c) => [c, []])) } : local;
+  }
+
+  /** `fell`: a batch of ours fell away, nobody changed anything. */
+  private rebase(s: DocSync, from: From & { fell?: boolean } = {}): void {
+    if (!s.doc) return;
+    const local = this.local(s);
+    this.write(s, local, from.fell ? { had: local } : from);
   }
 
   /** Every document as this viewer has it: for the session file, with those no module here knows. */

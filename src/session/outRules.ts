@@ -17,6 +17,8 @@ export interface Ctx {
   lapsKey: string;
   /** Whether a text is a name of the data on screen (a player, a team, a match, a column or a value of one). */
   has: (s: string) => boolean;
+  /** What is open now, inside a part made on something of its own: for what says itself what it is of (an anchor, a view). */
+  real?: Ctx;
 }
 
 /** The names of an object's fields, each with its rule: one more field in the type does not compile without one. */
@@ -125,6 +127,20 @@ const idOf = (x: unknown): unknown => (isObj(x) && typeof x.id === 'string' ? x.
 /** Another kind of thing in the same place: nothing of the one belongs to the other. */
 const otherKind = (a: Record<string, unknown>, b: Record<string, unknown>) => a.kind !== b.kind || a.type !== b.type || a.format !== b.format;
 
+// What decides over a part belongs to what it was made with: nobody else's word on it counts for what is this viewer's.
+
+/** What is of what was on screen when it was made (`state/madeOn.ts`): a picture, numbers. */
+const MADE = ['shot', 'thumb', 'src', 'data', 'spec', 'block'];
+const hasMade = (v: Record<string, unknown>): boolean => MADE.some((k) => v[k] !== undefined && v[k] !== null);
+/** A view kept: says itself what it was made on. */
+const isView = (v: Record<string, unknown>): boolean => 'filters' in v && 'hiddenTeams' in v;
+/** The data an anchor is on. */
+const keyOf = (a: unknown): unknown => (isObj(a) && isObj(a.data) ? a.data.key : undefined);
+const without = (v: Record<string, unknown>, k: string): Record<string, unknown> => {
+  const { [k]: _, ...rest } = v;
+  return rest;
+};
+
 /**
  * `now` with what it has of `held` - this viewer's `own` as the others got it - put back as this viewer's own: what
  * someone changed is changed, what they only never had is still here.
@@ -145,12 +161,66 @@ export function backIn(now: unknown, held: unknown, own: unknown): unknown {
     return out;
   }
   if (!isObj(now) || !isObj(own) || !isObj(held) || otherKind(now, own)) return now;
+  // On other data: another anchor.
+  if (keyOf(own) !== keyOf(now)) return now;
+  const moved = now.on !== own.on;
+  // Another view; the same one, only said to be of something else, is still this viewer's.
+  if (moved && isView(own)) return alike(without(now, 'on'), without(held, 'on')) ? own : now;
   const out: Record<string, unknown> = {};
   for (const k of new Set([...Object.keys(own), ...Object.keys(now)])) {
     if (Object.hasOwn(now, k)) out[k] = backIn(now[k], held[k], own[k]);
     else if (held[k] === undefined && own[k] !== undefined) out[k] = own[k];
   }
+  if (moved && hasMade(own)) {
+    // A new picture comes with what it is of, and the old one is gone; without one, it is still of what it was.
+    if (MADE.some((k) => now[k] !== undefined && now[k] !== null && !alike(now[k], held[k]) && !alike(now[k], own[k]))) {
+      for (const k of MADE)
+        if (Object.hasOwn(now, k)) out[k] = now[k];
+        else delete out[k];
+    } else if (own.on === undefined) delete out.on;
+    else out.on = own.on;
+  }
+  // Said of the anchor (`outTables.ts`): of another one, not this viewer's any more.
+  if (own.anchor !== undefined) {
+    const gone = [...(alike(out.anchor, own.anchor) ? [] : ['title']), ...(isObj(out.anchor) && keyOf(out.anchor) === keyOf(own.anchor) ? [] : ['evidence'])];
+    for (const k of gone)
+      if (!alike(held[k], own[k])) {
+        if (Object.hasOwn(now, k)) out[k] = now[k];
+        else delete out[k];
+      }
+  }
   return out;
+}
+
+/**
+ * `after`, this viewer's document as it goes to the others once their `state` is in, as far as they have it: what
+ * something is of and they say otherwise (`says`: the host's word counts), and what of `own` was not `out` before and is
+ * now, are as they have it - so that the next look at the document sends them.
+ */
+export function asTold(after: unknown, state: unknown, own: unknown, out: unknown, says: boolean): unknown {
+  if (after === state || state === undefined) return after;
+  if (Array.isArray(after) && Array.isArray(state)) {
+    if (!after.every((x) => idOf(x) !== undefined)) return after;
+    const by = (v: unknown) => new Map((Array.isArray(v) ? v : []).map((x) => [idOf(x), x]));
+    const [s, o, u] = [by(state), by(own), by(out)];
+    const xs = after.map((x) => asTold(x, s.get(idOf(x)), o.get(idOf(x)), u.get(idOf(x)), says));
+    return xs.every((x, i) => x === after[i]) ? after : xs;
+  }
+  if (!isObj(after) || !isObj(state)) return after;
+  let told: Record<string, unknown> | null = null;
+  for (const k of Object.keys(after)) {
+    const mine = isObj(own) ? own[k] : undefined;
+    const was = isObj(out) ? out[k] : undefined;
+    let x: unknown;
+    if (k === 'on' && typeof after.on === 'string' && (isView(after) || hasMade(after) || (isObj(own) && hasMade(own)))) x = says ? state.on : after.on;
+    else if (mine !== undefined && !alike(mine, was) && alike(after[k], mine)) x = state[k];
+    else x = asTold(after[k], state[k], mine, was, says);
+    if (x === after[k] || alike(x, after[k])) continue;
+    told ??= { ...after };
+    if (x === undefined) delete told[k];
+    else told[k] = x;
+  }
+  return told ?? after;
 }
 
 /** `held`, with everything of `own` that the others have at that very place already (`shared`) as it is: nothing said once is taken away from them. */

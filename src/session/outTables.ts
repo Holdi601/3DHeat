@@ -54,7 +54,7 @@ function made(on: unknown, c: Ctx): { names: Ctx; picture: boolean } {
   if (typeof on !== 'string') return { names: c, picture: false };
   const [data, map, laps] = on.split('|');
   const names = !data || (c.data && data === c.key);
-  return { names: { ...c, data: names, has: () => true }, picture: names && (!map || (c.level && map === mapKey(c.map))) && (!laps || (c.laps && laps === c.lapsKey)) };
+  return { names: { ...c, data: names, has: () => true, real: c.real ?? c }, picture: names && (!map || (c.level && map === mapKey(c.map))) && (!laps || (c.laps && laps === c.lapsKey)) };
 }
 
 // ------------------------------------------------------------ settings
@@ -173,7 +173,7 @@ const VIEW_FIELDS: Fields<ViewState> = {
   selection: { fields: { unit: or('names', null), follow: or('names', null), followMode: F } },
 };
 /** A view kept: of what was on screen then, wherever it is put in since. */
-const VIEW: Rule = { by: (v, c, at) => outBy({ fields: VIEW_FIELDS }, v, made((v as { on?: unknown } | null)?.on, c).names, at) };
+const VIEW: Rule = { by: (v, c, at) => outBy({ fields: VIEW_FIELDS }, v, made((v as { on?: unknown } | null)?.on, c.real ?? c).names, at) };
 
 const DEBRIEF = rec<PlanDebrief>({ replay: or('never', ''), session: 'names', offset: F, units: or('names', {}), how: F, tolerance: F });
 const LAYER = every<PlanLayer>({ id: F, name: T, visible: F, locked: F });
@@ -218,9 +218,10 @@ const ANCHORS: { [K in AnchorKind]: Fields<Of<K>> } = {
   plan: { kind: F, title: T, game: F, level: or('level', ''), plan: { fields: PLAN } },
 };
 /** The data an anchor is on: with the yes to that very data its names may go. */
-function onIts(a: unknown, c: Ctx): Ctx {
+function onIts(a: unknown, now: Ctx): Ctx {
+  const c = now.real ?? now;
   const key = (a as { data?: { key?: unknown } } | null)?.data?.key;
-  return key === undefined ? c : { ...c, data: c.data && key === c.key, has: () => true };
+  return key === undefined ? c : { ...c, data: c.data && key === c.key, has: () => true, real: c };
 }
 const ANCHOR: Rule = {
   by: (v, c, at) => {
@@ -280,7 +281,7 @@ const BLOCK: Rule = {
     const o = v as { on?: unknown; anchor?: unknown };
     const m = made(o.on, c);
     // A finding's numbers are of the data it is anchored to.
-    return outBy({ fields: BLOCKS[type as BlockType]({ by: (x) => (m.picture ? x : NO) }) as Record<string, Rule> }, v, type === 'insight' ? onIts(o.anchor, c) : m.names, `${at}.${type}`);
+    return outBy({ fields: BLOCKS[type as BlockType]({ by: (x) => (m.picture ? x : NO) }) as Record<string, Rule> }, v, type === 'insight' ? onIts(o.anchor ?? { data: { key: null } }, c) : m.names, `${at}.${type}`);
   },
 };
 const DOC = rec<AnalysisDoc>({ id: F, private: F, title: T, body: T, author: T, created: F, updated: F, blocks: { each: BLOCK } });
