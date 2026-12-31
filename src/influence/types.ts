@@ -30,6 +30,11 @@ export interface InfluenceSpan {
   /** The dataset row the span was read from (its first row, for adapters joining an on and an off row). */
   row: number;
   session: number;
+  /**
+   * The later sessions it also holds in, when the sessions are the rounds of one match and the span runs to the match's
+   * end (items fitted once, written with round 1): the rounds of the same match only, never another match's.
+   */
+  sessions?: readonly number[];
   /** The unit it acts on: the row's person as the table names it, and its track. */
   unit: string;
   person: number;

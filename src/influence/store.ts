@@ -67,7 +67,16 @@ export const activeAt = (s: InfluenceSpan, t: number): boolean => s.from <= t &&
  * the target's on shots fired at it. `session` keeps several matches apart.
  */
 export function shotInfluences(set: InfluenceSet, session: number, shooter: number, target: number, t: number): { own: InfluenceSpan[]; incoming: InfluenceSpan[] } {
-  const pick = (person: number, on: 'own' | 'incoming') =>
-    (set.byPerson.get(person) ?? []).filter((s) => s.session === session && s.on === on && activeAt(s, t));
+  const pick = (person: number, on: 'own' | 'incoming') => unitInfluencesAt(set, person, session, t).filter((s) => s.on === on);
   return { own: shooter >= 0 ? pick(shooter, 'own') : [], incoming: target >= 0 ? pick(target, 'incoming') : [] };
+}
+
+/**
+ * What was on for `person` at `t` in `session` (-1: the data has no sessions). Rounds and matches loaded together share
+ * the person and one clock, so a span of another session is not this one's. A span of the first session that holds for
+ * the whole match (fitted items written once at the start, `session` = round 1) counts in the later rounds of the same
+ * match: it lists them in `sessions`.
+ */
+export function unitInfluencesAt(set: InfluenceSet, person: number, session: number, t: number): InfluenceSpan[] {
+  return (set.byPerson.get(person) ?? []).filter((s) => (session < 0 || s.session === session || !!s.sessions?.includes(session)) && activeAt(s, t));
 }

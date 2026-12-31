@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { datasetOf, type Row } from '../nearmiss/fixture';
 import { influenceRowSpans } from './rows';
-import { activeAt, influencesOf, shotInfluences } from './store';
+import { activeAt, influencesOf, shotInfluences, unitInfluencesAt } from './store';
 import { registerInfluenceSource, type InfluenceSpan } from './types';
 import { cs2StateSpans } from './cs2States';
 import { changeText, influenceName, spanChanges } from './words';
@@ -24,6 +24,8 @@ describe('influence rows', () => {
     expect(spans).toHaveLength(3);
     const mod = spans.find((s) => s.id === 'PCM013')!;
     expect(mod.changes.map((c) => [c.what, c.factor])).toEqual([['reload', 0.88], ['traverse', 0.87]]);
+    // It helps the reload and hinders the traverse: both, the diamond.
+    expect(mod.effect).toBe(0);
     expect(mod.to).toBeNull();
     expect(mod.unit).toBe('A');
   });
@@ -63,6 +65,31 @@ describe('influence rows', () => {
     expect(influenceName({ id: 'PCM027', name: 'Concealment System Mod 1' })).toBe('Concealment System Mod 1');
   });
 
+  it("puts the spans on the view's clock: a table that starts at 30 s", () => {
+    const late = datasetOf([{ time: 0, who: 'A', event: 'position' }, { time: 70, who: 'A', event: 'influence', inflId: 'scout', inflEffect: 1, inflFrom: 100, inflTo: 200 }]);
+    late.timeOrigin = 30;
+    expect(influenceRowSpans(late)![0]).toMatchObject({ from: 70, to: 170 });
+    const wall = datasetOf([{ time: 0, who: 'A', event: 'position' }, { time: 5, who: 'A', event: 'influence', inflId: 'scout', inflEffect: 1, inflFrom: 1010, inflTo: 1020 }]);
+    wall.epochMs = 1_000_000;
+    wall.timeOrigin = 99;
+    expect(influenceRowSpans(wall)![0]).toMatchObject({ from: 10, to: 20 });
+  });
+
+  it("keeps a round's span in its round, and a match-long one in the later rounds of the same match only", () => {
+    const at = (time: number, match: string, extra: Partial<Row> = {}) => ({ time, who: 'A', event: 'position', match, ...extra });
+    const rounds = datasetOf([
+      at(0, 'm1', { event: 'influence', inflId: 'fit', inflEffect: 1, inflFrom: 0 }),
+      at(1, 'm1'), at(10, 'm1'), at(20, 'm2'), at(30, 'm2'),
+    ]);
+    rounds.sessionId = new Uint32Array([0, 0, 1, 2, 3]);
+    rounds.sessionLabels = ['1', '2', '3', '4'];
+    rounds.sessionStart = new Float32Array([0, 10, 20, 30]);
+    const set = influencesOf(rounds);
+    const A = rounds.personLabels.indexOf('A');
+    expect(shotInfluences(set, 1, A, -1, 12).own.map((s) => s.id)).toEqual(['fit']);
+    expect(shotInfluences(set, 2, A, -1, 22).own).toEqual([]);
+  });
+
   it('runs an open span to the end', () => {
     expect(activeAt({ from: 0, to: null } as InfluenceSpan, 1e9)).toBe(true);
     expect(activeAt({ from: 10, to: 20 } as InfluenceSpan, 20)).toBe(false);
@@ -79,6 +106,17 @@ describe('CS2 states', () => {
     expect(by.airborne).toEqual([0.125, 0.375, -1]);
     expect(by.crouched).toEqual([0.25, 0.5, 0]);
     expect(by.flashed).toEqual([0.25, 0.375, -1]);
+  });
+
+  it('ends a state with the round: crouched at the end of round 1 is not crouched in round 2', () => {
+    const q = (time: number, duck: number) => ({ time, who: 'P', event: 'position', airborne: 0, duck, flash: 0, scoped: 0, walking: 0 });
+    const two = datasetOf([q(0, 0), q(1, 1), q(2, 0), q(3, 0)], { game: 'cs2' } as never);
+    two.sessionId = new Uint32Array([0, 0, 1, 1]);
+    two.sessionLabels = ['1', '2'];
+    const set = influencesOf(two);
+    expect((set.byPerson.get(0) ?? []).filter((s) => activeAt(s, 3)).map((s) => s.id)).toEqual([]);
+    expect(unitInfluencesAt(set, 0, 0, 1).map((s) => s.id)).toEqual(['crouched']);
+    expect(unitInfluencesAt(set, 0, 1, 1).map((s) => s.id)).toEqual([]);
   });
 
   it('says nothing for another game', () => {

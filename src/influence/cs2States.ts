@@ -38,6 +38,8 @@ function find(d: Dataset, name: string): AttributeColumn | null {
 }
 
 const STEP = 8192;
+/** Seconds between two state samples of a converted demo. */
+const SAMPLE = 1 / 8;
 
 function* steps(d: Dataset): SliceJob<InfluenceSpan[]> {
   if (sliceBudget.ms !== Infinity) while (columnsPending(CS2_STATE_COLUMNS)) yield WAIT;
@@ -50,6 +52,8 @@ function* steps(d: Dataset): SliceJob<InfluenceSpan[]> {
   if (!d.personId || !d.time || cols.every((c) => !c)) return out;
   // Per person and state: the span open now (its first row and start).
   const open = new Map<number, { row: number; from: number }>();
+  // Per person and session: the time of their last state sample.
+  const last = new Map<number, number>();
   const key = (person: number, session: number, i: number) => (session * 1_000_000 + person) * STATES.length + i;
   const close = (k: number, i: number, person: number, session: number, to: number | null) => {
     const o = open.get(k);
@@ -69,24 +73,29 @@ function* steps(d: Dataset): SliceJob<InfluenceSpan[]> {
       if (person < 0) continue;
       const session = d.sessionId ? d.sessionId[r] : 0;
       const t = d.time[r];
+      let sampled = false;
       for (let i = 0; i < STATES.length; i++) {
         const c = cols[i];
         if (!c) continue;
         const v = c(r);
         if (!Number.isFinite(v)) continue; // not a state sample (an event row)
+        sampled = true;
         const k = key(person, session, i);
         const on = STATES[i].on(v);
         if (on && !open.has(k)) open.set(k, { row: r, from: t });
         else if (!on && open.has(k)) close(k, i, person, session, t);
       }
+      if (sampled) last.set(session * 1_000_000 + person, t);
     }
     yield;
   }
-  // Still on at the person's last sample: open spans (they died or the file ended).
+  // Still on at the person's last sample of the session (they died, the round or the file ended): known until the
+  // next sample would have come, not open to the end, since the next round runs on the same clock.
   for (const k of [...open.keys()]) {
     const i = k % STATES.length;
     const ps = Math.floor(k / STATES.length);
-    close(k, i, ps % 1_000_000, Math.floor(ps / 1_000_000), null);
+    const t = last.get(ps) ?? open.get(k)!.from;
+    close(k, i, ps % 1_000_000, Math.floor(ps / 1_000_000), t + SAMPLE);
   }
   columnsRead(CS2_STATE_COLUMNS);
   return out;

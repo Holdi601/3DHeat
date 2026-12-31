@@ -336,7 +336,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
       <div className="uc-burning" ref={burning} />
       <div className="uc-parts" ref={parts} />
       <div className="uc-killed" ref={killed} data-testid="card-killed" />
-      <UnitInfluences dataset={rowsOf(dataset)} persons={unit.persons} now={now} />
+      <UnitInfluences {...influenceUnit(dataset, unit, now)} now={now} />
       {docks && !second && (
         <button type="button" className="uc-now" aria-expanded={nowOpen} data-usage="card:rightNow" data-testid="card-right-now" onClick={() => useShell.getState().setMore('rightNow', !nowOpen)}>
           <span className="uc-now-arrow" aria-hidden="true">{nowOpen ? '▾' : '▸'}</span>
@@ -464,4 +464,17 @@ export function MeButton({ name, game }: { name: string; game: string }) {
       {on ? t('replay.me.you') : t('replay.me.isMe')}
     </button>
   );
+}
+
+/**
+ * Who the unit card asks the influences of: the person the unit is now, in the session (round, match) its row now is
+ * in, since rounds and matches loaded together share the person and one clock. Nobody while it is dead or not there.
+ */
+function influenceUnit(dataset: Dataset | null, unit: Unit | null, now: number): { dataset: Dataset | null; person: number; session: number } {
+  if (!dataset || !unit) return { dataset: null, person: -1, session: -1 };
+  const p = personAt(unit, now);
+  const row = p >= 0 ? rowAt(dataset, p, now) : -1;
+  const deaths = p >= 0 ? deathsSoon(dataset) : null;
+  if (p < 0 || row < 0 || (deaths && deadAt(deaths, p, now))) return { dataset: null, person: -1, session: -1 };
+  return { dataset: rowsOf(dataset), person: p, session: dataset.sessionId ? dataset.sessionId[row] : -1 };
 }

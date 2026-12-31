@@ -7,6 +7,7 @@ import type { AttributeColumn, Dataset } from '../state/types';
 import { columnsPending, columnsRead } from '../data/columnWant';
 import { rowReader } from '../data/packed';
 import { sliceBudget, sliced, WAIT, type SliceJob } from '../data/slices';
+import { matchColumn } from '../data/matchColumn';
 import { registerInfluenceSource, type InfluenceEffect, type InfluenceSpan } from './types';
 
 export const INFLUENCE_EVENT = 'influence';
@@ -52,71 +53,161 @@ const fin = (v: number): number | null => (Number.isFinite(v) ? v : null);
 const size = (v: number): number | null => (Number.isFinite(v) ? Math.round(v * 1e4) / 1e4 : null);
 const STEP = 4096;
 
-/** Rows of one span (same unit, id, from and to) are joined: one span, a change per row. */
+/** The text columns of an influence row. */
+export const INFLUENCE_TEXT = ['inflId', 'inflName', 'inflKind', 'inflWhat', 'inflUnit', 'inflColumn', 'inflBy', 'inflBySlot', 'inflOn', 'inflSource', 'inflSizeSource', 'inflSecondsSource'] as const;
+/** The number columns of an influence row. */
+export const INFLUENCE_NUMBERS = ['inflEffect', 'inflFactor', 'inflAdd', 'inflFrom', 'inflTo', 'inflLevel', 'inflSeconds'] as const;
+
+/** One influence row, read from the table or from the side file. */
+export interface InfluenceRow {
+  /** Its row in the dataset, or -1 for a side file's (not a dataset row). */
+  row: number;
+  session: number;
+  person: number;
+  unit: string;
+  /** The row's own time on the dataset's clock: the span's start when `inflFrom` is empty. */
+  time: number;
+  text: (name: (typeof INFLUENCE_TEXT)[number]) => string;
+  num: (name: (typeof INFLUENCE_NUMBERS)[number]) => number;
+}
+
+/** What `inflFrom` / `inflTo` (the file's clock) are less on the dataset's clock (`Dataset.time`). */
+export function clockOrigin(d: Pick<Dataset, 'epochMs' | 'timeOrigin'>): number {
+  return typeof d.epochMs === 'number' ? d.epochMs / 1000 : (d.timeOrigin ?? 0);
+}
+
+/**
+ * Joins influence rows into spans: rows of one span (same session, unit, id, from, to and side) are one span with a
+ * change per row. A span whose rows help one thing and hinder another is both (effect 0, the diamond).
+ */
+export class SpanJoiner {
+  readonly out: InfluenceSpan[] = [];
+  private joined = new Map<string, InfluenceSpan>();
+  constructor(private origin: number) {}
+
+  add(r: InfluenceRow): void {
+    const id = r.text('inflId');
+    const f = fin(r.num('inflFrom'));
+    const to0 = fin(r.num('inflTo'));
+    const from = f !== null ? f - this.origin : r.time;
+    const to = to0 !== null ? to0 - this.origin : null;
+    const on = r.text('inflOn') === 'incoming' ? 'incoming' : 'own';
+    const key = `${r.session}|${r.person}|${r.unit}|${id}|${from}|${to}|${on}`;
+    const what = r.text('inflWhat');
+    const factor = size(r.num('inflFactor'));
+    const add = size(r.num('inflAdd'));
+    const unit = r.text('inflUnit');
+    const change = { what, ...(factor !== null ? { factor } : {}), ...(add !== null ? { add } : {}), ...(unit ? { unit } : {}) };
+    const has = what || factor !== null || add !== null;
+    const e = r.num('inflEffect');
+    const effect = (e > 0 ? 1 : e < 0 ? -1 : 0) as InfluenceEffect;
+    const had = this.joined.get(key);
+    if (had) {
+      if (has) had.changes.push(change);
+      if (had.effect !== effect) had.effect = 0;
+      return;
+    }
+    const sizeSource = r.text('inflSizeSource');
+    const span: InfluenceSpan = {
+      row: r.row,
+      session: r.session,
+      unit: r.unit,
+      person: r.person,
+      id,
+      name: r.text('inflName') || id,
+      kind: r.text('inflKind'),
+      effect,
+      from,
+      to,
+      by: r.text('inflBy'),
+      bySlot: r.text('inflBySlot'),
+      on,
+      source: r.text('inflSource') === 'worked' ? 'worked' : 'recorded',
+      sizeSource: sizeSource === 'recorded' || sizeSource === 'game-files' || sizeSource === 'developer' ? sizeSource : '',
+      level: fin(r.num('inflLevel')),
+      levelUnit: unit,
+      levelColumn: r.text('inflColumn'),
+      changes: has ? [change] : [],
+      seconds: fin(r.num('inflSeconds')),
+      secondsSource: r.text('inflSecondsSource') === 'simulated' ? 'simulated' : '',
+    };
+    this.joined.set(key, span);
+    this.out.push(span);
+  }
+
+  /** The spans; an open one (to the end) of a round also holds in the later rounds of its match (`roundsAfter`). */
+  finish(roundsAfter?: (session: number) => readonly number[] | null): InfluenceSpan[] {
+    if (roundsAfter) for (const s of this.out) if (s.to === null) {
+      const later = roundsAfter(s.session);
+      if (later?.length) s.sessions = later;
+    }
+    return this.out;
+  }
+}
+
+/**
+ * Where the sessions are the rounds of matches (a match column beside the session column, CS2): each session's later
+ * sessions of the same match. Null where sessions are not rounds.
+ */
+function* roundsSteps(d: Dataset): Generator<void, ((session: number) => readonly number[] | null) | null, void> {
+  const column = matchColumn(d);
+  if (!column || !d.sessionId || d.sessionLabels.length < 2) return null;
+  const a = find(d, column);
+  if (!a) return null;
+  const at = rowReader(a);
+  const matchOf = new Int32Array(d.sessionLabels.length).fill(-1);
+  for (let r0 = 0; r0 < d.count; r0 += STEP * 16) {
+    const end = Math.min(d.count, r0 + STEP * 16);
+    for (let r = r0; r < end; r++) if (matchOf[d.sessionId[r]] < 0) matchOf[d.sessionId[r]] = at(r);
+    yield;
+  }
+  const start = d.sessionStart;
+  const later = (s: number) => {
+    const m = matchOf[s];
+    if (m < 0) return null;
+    const t = start ? start[s] : s;
+    const out: number[] = [];
+    for (let o = 0; o < matchOf.length; o++) if (o !== s && matchOf[o] === m && (start ? start[o] : o) > t) out.push(o);
+    return out;
+  };
+  return later;
+}
+
 function* readSteps(d: Dataset): SliceJob<InfluenceSpan[]> {
   if (sliceBudget.ms !== Infinity) while (columnsPending(INFLUENCE_COLUMNS)) yield WAIT;
   yield;
   const ev = find(d, 'event');
-  const out: InfluenceSpan[] = [];
-  if (!ev?.categories) return out;
+  if (!ev?.categories) return [];
   const want = new Uint8Array(ev.categories.length);
   ev.categories.forEach((c, i) => {
     if (isInfluenceLabel(c)) want[i] = 1;
   });
   const ids = rowReader(ev);
-  const s = Object.fromEntries(['inflId', 'inflName', 'inflKind', 'inflWhat', 'inflUnit', 'inflColumn', 'inflBy', 'inflBySlot', 'inflOn', 'inflSource', 'inflSizeSource', 'inflSecondsSource'].map((n) => [n, text(d, n)]));
-  const n = Object.fromEntries(['inflEffect', 'inflFactor', 'inflAdd', 'inflFrom', 'inflTo', 'inflLevel', 'inflSeconds'].map((k) => [k, num(d, k)]));
-  const joined = new Map<string, InfluenceSpan>();
+  const s = Object.fromEntries(INFLUENCE_TEXT.map((n) => [n, text(d, n)])) as Record<(typeof INFLUENCE_TEXT)[number], (r: number) => string>;
+  const n = Object.fromEntries(INFLUENCE_NUMBERS.map((k) => [k, num(d, k)])) as Record<(typeof INFLUENCE_NUMBERS)[number], (r: number) => number>;
+  const joiner = new SpanJoiner(clockOrigin(d));
+  let r = 0;
+  const row: InfluenceRow = {
+    row: 0, session: 0, person: -1, unit: '', time: 0,
+    text: (name) => s[name](r),
+    num: (name) => n[name](r),
+  };
   for (let r0 = 0; r0 < d.count; r0 += STEP) {
     const end = Math.min(d.count, r0 + STEP);
-    for (let r = r0; r < end; r++) {
+    for (r = r0; r < end; r++) {
       if (!want[ids(r)]) continue;
       const person = d.personId ? d.personId[r] : -1;
-      const id = s.inflId(r);
-      const from = fin(n.inflFrom(r)) ?? (d.time ? d.time[r] : 0);
-      const to = fin(n.inflTo(r));
-      const key = `${d.sessionId ? d.sessionId[r] : 0}|${person}|${id}|${from}|${to}|${s.inflOn(r)}`;
-      const what = s.inflWhat(r);
-      const factor = size(n.inflFactor(r));
-      const add = size(n.inflAdd(r));
-      const change = { what, ...(factor !== null ? { factor } : {}), ...(add !== null ? { add } : {}), ...(s.inflUnit(r) ? { unit: s.inflUnit(r) } : {}) };
-      const had = joined.get(key);
-      if (had) {
-        if (what || factor !== null || add !== null) had.changes.push(change);
-        continue;
-      }
-      const e = n.inflEffect(r);
-      const sizeSource = s.inflSizeSource(r);
-      const span: InfluenceSpan = {
-        row: r,
-        session: d.sessionId ? d.sessionId[r] : 0,
-        unit: person >= 0 ? (d.personLabels[person] ?? '') : '',
-        person,
-        id,
-        name: s.inflName(r) || id,
-        kind: s.inflKind(r),
-        effect: (e > 0 ? 1 : e < 0 ? -1 : 0) as InfluenceEffect,
-        from,
-        to,
-        by: s.inflBy(r),
-        bySlot: s.inflBySlot(r),
-        on: s.inflOn(r) === 'incoming' ? 'incoming' : 'own',
-        source: s.inflSource(r) === 'worked' ? 'worked' : 'recorded',
-        sizeSource: sizeSource === 'recorded' || sizeSource === 'game-files' || sizeSource === 'developer' ? sizeSource : '',
-        level: fin(n.inflLevel(r)),
-        levelUnit: s.inflUnit(r),
-        levelColumn: s.inflColumn(r),
-        changes: what || factor !== null || add !== null ? [change] : [],
-        seconds: fin(n.inflSeconds(r)),
-        secondsSource: s.inflSecondsSource(r) === 'simulated' ? 'simulated' : '',
-      };
-      joined.set(key, span);
-      out.push(span);
+      row.row = r;
+      row.session = d.sessionId ? d.sessionId[r] : 0;
+      row.person = person;
+      row.unit = person >= 0 ? (d.personLabels[person] ?? '') : '';
+      row.time = d.time ? d.time[r] : 0;
+      joiner.add(row);
     }
     yield;
   }
   columnsRead(INFLUENCE_COLUMNS);
-  return out;
+  return joiner.finish((yield* roundsSteps(d)) ?? undefined);
 }
 
 const cache = new WeakMap<Dataset, InfluenceSpan[]>();

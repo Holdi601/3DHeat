@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Dataset } from '../../state/types';
 import { t, useLang } from '../../i18n';
-import { activeAt, EMPTY_INFLUENCES, influencesOf, shotInfluences, type InfluenceSet } from '../../influence/store';
+import { EMPTY_INFLUENCES, influencesOf, shotInfluences, unitInfluencesAt, type InfluenceSet } from '../../influence/store';
 import type { InfluenceSpan } from '../../influence/types';
 import { effectWord, influenceName, spanChanges } from '../../influence/words';
 import '../../influence/rows';
@@ -108,11 +108,11 @@ export function ShotInfluences({ dataset, session, shooter, target, targetName, 
  * What is on a unit right now (the replay's playhead): its own influences and what acts on shots fired at it. Nothing
  * shows when nothing is on, or the recording holds no influences. A unit's tracks are its own, so no session is needed.
  */
-export function UnitInfluences({ dataset, persons, now }: { dataset: Dataset | null; persons: readonly number[]; now: number }) {
+export function UnitInfluences({ dataset, person, session, now }: { dataset: Dataset | null; person: number; session: number; now: number }) {
   useLang();
   const set = useInfluences(dataset);
-  if (!set.spans.length) return null;
-  const on = persons.flatMap((p) => (set.byPerson.get(p) ?? []).filter((s) => activeAt(s, now)));
+  if (!set.spans.length || person < 0) return null;
+  const on = unitInfluencesAt(set, person, session, now);
   if (!on.length) return null;
   const own = on.filter((s) => s.on === 'own');
   const incoming = on.filter((s) => s.on === 'incoming');
