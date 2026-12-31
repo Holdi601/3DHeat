@@ -20,7 +20,7 @@ import { CANON } from '../../data/canonical';
 import { useColumnStore } from '../../data/columnStore';
 import { currencyUnit } from '../../data/cost';
 import { int, num, t, useLang, dateOnly } from '../../i18n';
-import { PERSON_FILTER_COLUMN } from '../../render/filterTables';
+import { filterIds, PERSON_FILTER_COLUMN } from '../../render/filterTables';
 import { useStore } from '../../state/store';
 import { teamCss } from '../../render/colors';
 import { CLEAR_Q, effectWord, falseFinds, FEW_CLUSTERS, FEW_ROWS, isFew } from '../../versus/evidence';
@@ -851,7 +851,7 @@ function buildModel(view: View, ui: VersusUi): Model {
 }
 
 /** View filters for a group (and a split or dimension value), or null when its filter is more than column conditions. */
-function filtersFor(ds: Dataset, prep: Prepared, g: number, extra: Simple): FilterSpec[] | null {
+export function filtersFor(ds: Dataset, prep: Prepared, g: number, extra: Simple): FilterSpec[] | null {
   const conds = g >= 0 && g < prep.req.groups.length ? simpleForm(prep.req.groups[g].filter) : [];
   if (!conds) return null;
   const out: FilterSpec[] = [];
@@ -864,6 +864,8 @@ function filtersFor(ds: Dataset, prep: Prepared, g: number, extra: Simple): Filt
       if (!a) return null;
       if (c.values) out.push({ kind: 'categories', column: name, allowed: c.values });
       else if (c.range) out.push({ kind: 'range', column: name, min: Math.max(a.min, c.range[0]), max: Math.min(a.max, c.range[1]) });
+      else if (c.nums && filterIds(a) > 0) out.push({ kind: 'categories', column: name, allowed: c.nums });
+      else return null;
     } else return null;
   }
   return out;
