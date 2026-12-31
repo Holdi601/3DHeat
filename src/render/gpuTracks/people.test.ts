@@ -4,8 +4,9 @@ import { personNow, PersonTrack, postureColumns, trackSteps } from '../../figure
 import { ACTION, AIM_STEP, GAIT_MARK, poseParts, SPEED_STEPS, stanceParts, WEAPON } from '../../figures/personRig';
 import { isAboard, KEY_ABOARD, KEY_ACT } from './personWord';
 import { emptyPose, evaluateTrack } from './evaluate';
-import { packPerson, PEOPLE_WGSL, personInstance } from './people';
-import { FLAG_AIM, FLAG_PERSON, gpuTrackStore, RING_MESH, TRACK_U32, trackFloats } from './store';
+import { packPerson, PEOPLE_WGSL, personInstance, personWordsNow } from './people';
+import { FLAG_AIM, FLAG_PERSON, gpuTrackStore, RING_MESH, setDeadSpan, TRACK_U32, trackFloats } from './store';
+import { INSTANCE_STRIDE } from '../../figures/instances';
 import { trackRuns } from './gpuLayout';
 import { nearFigures } from './near';
 import { teamRingMesh } from '../../figures/replay';
@@ -216,6 +217,33 @@ describe('GPU tracks: people', () => {
     // The key word keeps the arms in its four low bits and the stride above them.
     const w = packPerson({ ...personNow(), phase: 0.5 }, false, NaN, KEY_ACT.cuffed);
     expect([w & 15, (w >>> 4) & 63]).toEqual([KEY_ACT.cuffed, 32]);
+  });
+
+  it('gives the hit marks the words each person is drawn by, walking, crouched and dead', () => {
+    const s = gpuTrackStore(dataset(), { maxKeys: 1 << 20 })!;
+    // Dead from half way on.
+    setDeadSpan(s.trackData, 3 * TRACK_U32, 32768);
+    const view = new Float32Array([1e-4, 0, 0, 0, 0, 1e-4, 0, 0, 0, 0, 1e-4, 0, 0, 0, 0, 1]);
+    const pose = emptyPose();
+    const seen = new Set<number>();
+    for (const t of [3, 7.3, 10.6, 13]) {
+      const drawn = nearFigures(s, { t, viewProj: view, camera: [0, 100, 0], focalPx: 0, orthoPx: 0.002, minPixels: 0, stale: 5, scale: 1, fullPx: 40, dartPx: 5, visible: null, noWeapons: false, farMode: 0 }).filter((b) => b.mesh.person);
+      let people = 0;
+      for (let i = 0; i < s.tracks; i++) {
+        const words = [0, 0, 0];
+        evaluateTrack(s, i, t, 5, pose);
+        if (!personWordsNow(s, i, t, pose, words, 1, false)) continue;
+        people++;
+        const at = drawn.flatMap((b) => Array.from({ length: b.count }, (_, k) => b.data.subarray(k * INSTANCE_STRIDE, (k + 1) * INSTANCE_STRIDE))).find((o) => Math.hypot(o[0] - pose.x, o[2] - pose.z) < 0.01)!;
+        // The gait and stance as drawn; the pose but for the team's tint in it.
+        expect([at[11], at[8]]).toEqual([Math.fround(words[0]), Math.fround(words[2])]);
+        expect(poseParts(at[15]).action).toBe(poseParts(words[1]).action);
+        expect(poseParts(at[15]).progress).toBeCloseTo(poseParts(words[1]).progress, 5);
+        seen.add(poseParts(words[1]).action);
+      }
+      expect(people).toBe(PEOPLE);
+    }
+    expect(seen.has(5)).toBe(true);
   });
 
   it('lets a killed person fall over and lie', () => {

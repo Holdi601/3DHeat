@@ -733,6 +733,8 @@ export interface MarkView {
   /** This viewer's marks times their calibre (`TeamSettings.hitMarkScale`; 1: the calibre). */
   markScale: number;
   poseOf: (person: number, body: FireBody, out: MarkPose) => boolean;
+  /** How the person `poseOf` was just asked about moves, where that is worked out for those in the picture alone (the GPU's crowds). */
+  limbsOf?: () => Limbs | undefined;
   /** The dataset, for the turret's yaw now. */
   dataset: Dataset;
   /** The figure a unit is drawn as at a row (`FigureReplay.kindOf`): its marks are put on that one. */
@@ -934,6 +936,7 @@ export class HitMarkLayer {
           continue;
         }
       }
+      if (human && v.limbsOf) this.limbs[i] = v.limbsOf();
       const o = i * 13;
       const q = this.poses;
       q[o] = p.x;

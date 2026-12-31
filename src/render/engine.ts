@@ -56,6 +56,9 @@ import { FireBody, firesSoon } from '../data/fires';
 import { HitMarkLayer, MAX_MARKS, hitMarksStep, stepStats, type HitMarks, type MarkPose, type MarkView } from '../figures/hitmarks';
 import { forgetGpuTrackStore, gpuTrackStoreSliced, keyTime, kindIsStandIn, prioritiseLateKinds, registeredGpuTrackStore, takeModelAnswers, rowOfKey, trackFloats, TRACK_U32, type GpuTrackStore } from './gpuTracks/store';
 import { emptyPose, evaluateTrack, heldFor } from './gpuTracks/evaluate';
+import { personAboard, personWordsNow } from './gpuTracks/people';
+import type { Limbs } from '../figures/limbMarks';
+import { peopleMove } from '../ui/peopleMove';
 import { rotateByQuat, type UnitFrame } from '../marks/frame';
 import { InkPointers } from '../marks/ink';
 import { marksTakeUndo, plainLeft, toolTakesPress } from '../marks/press';
@@ -1054,6 +1057,8 @@ export class Engine {
   private markStamp = 0;
   /** The row of the unit the last `firePose` placed. */
   private poseRow = -1;
+  /** The GPU track `firePose` read last. */
+  private fireTrack = -1;
   private readonly markView: MarkView = {
     t: 0,
     seconds: Infinity,
@@ -3766,6 +3771,7 @@ export class Engine {
     v.inSight = this.inSight;
     v.units = this.fireView.units;
     v.markScale = team.hitMarkScale;
+    v.limbsOf = store ? () => this.crowdLimbs() : undefined;
     v.dataset = d;
     const ft = this.figureTris;
     const own = ft !== null && ft.data === this.fireTris.data;
@@ -3778,6 +3784,14 @@ export class Engine {
     const ms = performance.now() - t0;
     st.drawMs = Math.max(st.drawMs, ms);
     st.draws[st.n++ & 2047] = ms;
+  }
+
+  /** How the crowd's person `markPose` was just asked about is drawn by the GPU: their marks go with their limbs. */
+  private crowdLimbs(): Limbs | undefined {
+    const s = this.fireStore;
+    if (!s || this.fireTrack < 0) return undefined;
+    const words: [number, number, number] = [0, 0, 0];
+    return personWordsNow(s, this.fireTrack, this.fireView.t, this.fireTrackPose, words, this.fireFigureScale, !peopleMove()) ? { words } : undefined;
   }
 
   /** A unit's pose for its hit marks: the CPU figure as placed, else as the fires take it. */
@@ -3811,6 +3825,8 @@ export class Engine {
     this.poseRow = -1;
     if (!this.firePose(p, body, out)) return false;
     out.row = this.poseRow;
+    // In a vehicle: not drawn themselves.
+    if (this.fireStore && personAboard(this.fireStore, this.fireTrack, this.fireTrackPose)) return false;
     if (this.fireStore && this.dataset && out.row >= 0 && out.row < this.dataset.count) {
       // As the GPU tracks draw it: its kind's model, or the stand-in of one that could not be had.
       const kind = this.figureReplay.kindOf(this.dataset, out.row) ?? '';
@@ -3861,6 +3877,7 @@ export class Engine {
       const g = this.gpuTracksParams;
       if (i < 0 || (g && !isShown(g.visible ?? null, i))) return false;
       const pose = this.fireTrackPose;
+      this.fireTrack = i;
       if (!evaluateTrack(store, i, this.fireView.t, g ? g.stale : Infinity, pose, undefined, true, !!g?.fogOff)) return false;
       this.poseRow = rowOfKey(store, i, pose.key);
       out.x = pose.x;

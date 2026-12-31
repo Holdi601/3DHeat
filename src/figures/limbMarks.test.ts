@@ -209,6 +209,9 @@ describe("hit marks on a figure moved by its game's own clips", () => {
       expect(layer.build(m, view(heldName(name, 'item@model:markstest:lamp'), l), new VertexBuffer())).toBe(1);
       expect(Math.hypot(...place.map((x, i) => x - layer.drawn.xyz[i]))).toBeLessThan(0.02);
       expect(layer.waiting).toBe(0);
+      // A crowd on the graphics card: how they move is asked once they are found in the picture.
+      expect(layer.build(m, { ...view(name, undefined), limbsOf: () => l }, new VertexBuffer())).toBe(1);
+      expect(Math.hypot(...place.map((x, i) => x - layer.drawn.xyz[i]))).toBeLessThan(0.02);
       // With no way known to move with them it is not drawn at all.
       m.vehicles[0].limbs = null;
       expect(layer.build(m, view(name, l), new VertexBuffer())).toBe(0);
