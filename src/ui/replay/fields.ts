@@ -10,7 +10,7 @@
 
 import { personStateColumns, stateAt, statesOffered } from '../../person/personStates';
 import { domainOf, domainOfWord, isVehicleField, rowAtTime, VEHICLE_FIELDS, vehicleFieldText } from './kindFields';
-import { flightSeries, flightSeriesSoon, PARAM_BY_ID, paramKindIn, PARAMS, valueAt, type FlightSeries, type ParamKind } from '../../data/flight';
+import { flightSeriesSoon, PARAM_BY_ID, paramKindIn, PARAMS, valueAt, type FlightSeries, type ParamKind } from '../../data/flight';
 import { num, t } from '../../i18n';
 import { rowsOf } from '../../state/lineage';
 import type { Dataset } from '../../state/types';
@@ -158,7 +158,7 @@ function relative(c: FieldContext, id: string): number {
   if (!c.ref) return NaN;
   const a = c.ref.pos;
   const b = c.pos;
-  const me = flightSeries(c.d, c.ref.person, c.session);
+  const me = flightSeriesSoon(c.d, c.ref.person, c.session);
   const them = seriesOf(c);
   const vel = (s: FlightSeries | null) => (s ? velocityOf(valueAt(s, 'gs', c.time), valueAt(s, 'course', c.time), valueAt(s, 'vs', c.time)) : null);
   return relativeValue(id, {

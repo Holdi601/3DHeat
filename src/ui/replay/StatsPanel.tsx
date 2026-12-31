@@ -13,6 +13,7 @@ import {
   download,
   statsCsv,
   telemetryCsv,
+  unitSeriesReady,
   type MatchStats,
   type TeamStats,
   type UnitStats,
@@ -69,13 +70,20 @@ function useStats(on: boolean): MatchStats | null {
     }
     setStats(null);
     // After the panel has drawn: a big recording takes a moment.
-    const id = setTimeout(() => {
+    let id = 0;
+    const work = () => {
+      // Each unit's speeds first, beside the page: worked out here they held it for seconds.
+      if (!unitSeriesReady(dataset, session)) {
+        id = window.setTimeout(work, 60);
+        return;
+      }
       const known = new Map<number, string>();
       for (const g of games) for (const [k, v] of g.unitNames) known.set(k, v);
       const s = computeStats(dataset, session, rowOk, known);
       m!.set(key, s);
       setStats(s);
-    }, 30);
+    };
+    id = window.setTimeout(work, 30);
     return () => clearTimeout(id);
   }, [on, dataset, session, filters, games]);
   return stats;
