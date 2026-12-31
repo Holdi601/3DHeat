@@ -179,8 +179,16 @@ fn packed_columns_read_as_the_whole_ones() {
     };
     let by = |cols: &[v1::DatasetColumn], n: &str| cols.iter().find(|c| c.name == n).unwrap().clone();
 
+    let held = || match ask(&core, Body::Hello(v1::Hello { client: "test".into() }), &[]).0 {
+        Body::HelloReply(h) => h.held_bytes as usize,
+        e => panic!("{e:?}"),
+    };
+    assert!(held() >= ROWS * 38);
+
     let (cols, payload) = read(true, false);
     check(&cols, &payload, &none);
+    // The core holds what it handed out, not a value a row beside it.
+    assert!(held() < ROWS * 22, "{} bytes a row", held() / ROWS);
     let form = |n: &str| (by(&cols, n).form, by(&cols, n).element);
     let is = |form: &str, element: &str| (form.to_owned(), element.to_owned());
     assert_eq!(form("speed"), is("", "f32"));
@@ -206,6 +214,16 @@ fn packed_columns_read_as_the_whole_ones() {
         assert!(by(&cols, "vehicle").shared_id != 0 && by(&cols, "vehicle").shared_id == by(&cols, "vehicleName").shared_id);
         assert!(by(&cols, "weapon").shared_id == 0, "8 KB of values go in the reply");
         assert!(payload.len() < 200_000, "{}", payload.len());
+    }
+    // Read whole again, and chunk by chunk for the graphics card, out of the packed bytes.
+    let (again, bytes) = read(false, false);
+    check(&again, &bytes, &none);
+    for n in ["damage", "vehicle", "one", "weapon", "speed"] {
+        let ask_chunk = v1::ReadDatasetColumns { handle: b.handle, names: vec![n.into()], by_chunk: true, chunk: 0, ..Default::default() };
+        let (Body::DatasetColumns(r), payload) = ask(&core, Body::ReadDatasetColumns(ask_chunk), &[]) else { panic!() };
+        let got = values(&r.columns[0], &payload, &none);
+        let w = &want[names.iter().position(|x| x == n).unwrap()];
+        assert!(got.len() == w.len() && got.iter().zip(w).all(|(a, b)| a == b || (a.is_nan() && b.is_nan())), "{n}");
     }
 }
 

@@ -5,6 +5,8 @@ import { stringBytes } from './resident';
 import type { ColumnMapping } from '../state/types';
 import { onDemandEligible } from './columnSource';
 import { COMPRESSORS } from './parquetCodecs';
+import { PACK_MIN_ROWS } from './packed';
+import { activeClauses } from './rowFilter';
 
 /**
  * What each column of a source holds, enough to choose filters and to say what
@@ -37,6 +39,8 @@ export interface ColumnProfile {
   jsonLike: boolean;
   /** Bytes a row of this column takes in the file, uncompressed. */
   encodedBytesPerRow: number | null;
+  /** The share of the file's rows with a value, by the footer's null counts; null where it does not say. */
+  filled: number | null;
 }
 
 /** Distinct values worth listing for a filter. Past this a column is a range or an identifier. */
@@ -113,6 +117,7 @@ function finishProfile(
   min: number | null,
   max: number | null,
   encoded: number | null,
+  filled: number | null = null,
 ): ColumnProfile {
   const values = [...tally.counts].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count);
   const numericList = !text && !tally.capped && values.length <= NUMERIC_LIST_MAX;
@@ -129,13 +134,15 @@ function finishProfile(
     avgLength: tally.texts ? tally.chars / tally.texts : 0,
     jsonLike: tally.texts > 0 && tally.json / tally.texts > 0.5,
     encodedBytesPerRow: encoded,
+    filled,
   };
 }
 
-function statsSpan(metadata: FileMetaData, column: string): { min: number | null; max: number | null; encoded: number | null } {
+function statsSpan(metadata: FileMetaData, column: string): { min: number | null; max: number | null; encoded: number | null; filled: number | null } {
   let min = Number.POSITIVE_INFINITY;
   let max = Number.NEGATIVE_INFINITY;
   let bytes = 0;
+  let nulls = 0;
   let found = false;
   for (const g of metadata.row_groups) {
     for (const c of g.columns) {
@@ -144,6 +151,7 @@ function statsSpan(metadata: FileMetaData, column: string): { min: number | null
       found = true;
       bytes += Number(md.total_uncompressed_size);
       const st = md.statistics;
+      nulls += st?.null_count === undefined ? NaN : Number(st.null_count);
       const lo = toNumber(st?.min_value ?? st?.min);
       const hi = toNumber(st?.max_value ?? st?.max);
       if (Number.isFinite(lo)) min = Math.min(min, lo);
@@ -156,6 +164,7 @@ function statsSpan(metadata: FileMetaData, column: string): { min: number | null
     min: Number.isFinite(min) ? min || 0 : null,
     max: Number.isFinite(max) ? max || 0 : null,
     encoded: found ? bytes / rows : null,
+    filled: found && Number.isFinite(nulls) ? Math.min(1, Math.max(0, 1 - nulls / rows)) : null,
   };
 }
 
@@ -194,7 +203,7 @@ export async function profileParquet(file: File, sampleRows = SAMPLE_ROWS): Prom
     // Statistics cover the whole file; without them the sample's own span stands in.
     const min = l.text ? null : (span.min ?? (Number.isFinite(tally.min) ? tally.min : null));
     const max = l.text ? null : (span.max ?? (Number.isFinite(tally.max) ? tally.max : null));
-    return finishProfile(l.name, l.text, tally, end, rows, min, max, span.encoded);
+    return finishProfile(l.name, l.text, tally, end, rows, min, max, span.encoded, span.filled);
   });
 }
 
@@ -267,6 +276,25 @@ export function labelBytes(profiles: readonly ColumnProfile[] | null, mapping: C
     if (mapping.extraNumeric[name] ?? true) continue;
     const p = profiles.find((x) => x.name === name);
     if (p) b += columnBytes(p, rows, false) - rows * B_COLUMN;
+  }
+  return b;
+}
+
+/**
+ * Bytes a row the kept columns of a large load take as they are held (`packed.ts`): one that is mostly empty costs a
+ * quarter byte and its values, not four. Only what the first file's footer says for sure is counted, with room for
+ * files that are fuller than it: twice its share of filled rows and two in a hundred. Null without a profile, and with
+ * a pre-filter, which may keep just the rows that are filled.
+ */
+export function keptColumnBytes(profiles: readonly ColumnProfile[] | null, mapping: ColumnMapping, rows: number): number | null {
+  if (!profiles || rows < PACK_MIN_ROWS || activeClauses(mapping.rowFilter).length > 0) return null;
+  const byName = new Map(profiles.map((p) => [p.name, p]));
+  let b = 0;
+  for (const name of mapping.extra) {
+    const p = byName.get(name);
+    const filled = p?.filled ?? 1;
+    // An id of few values is one or two bytes; how many there are in the other files is not known, so four.
+    b += Math.min(B_COLUMN, 0.25 + Math.min(1, filled * 2 + 0.02) * B_COLUMN);
   }
   return b;
 }

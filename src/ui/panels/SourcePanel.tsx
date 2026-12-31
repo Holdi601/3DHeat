@@ -463,7 +463,7 @@ export function SourcePanel() {
   // What the pre-filter is expected to keep, which is what a stride then thins.
   const keptRows = mapping && activeClauses(mapping.rowFilter).length > 0 && plan ? plan.rows : totalRows;
   // Full-size fit, so the panel can propose a stride (or whole matches) before one is chosen.
-  const fullFootprint = mapping && keptRows > 0 ? estimateFootprint(mapping, keptRows, picked.length, plan?.labels ?? 0) : null;
+  const fullFootprint = mapping && keptRows > 0 ? estimateFootprint(mapping, keptRows, picked.length, plan?.labels ?? 0, plan?.columns) : null;
   const fullCore = fullFootprint ? coreFit(fullFootprint.rows) : null;
   const fullFit = fullFootprint ? checkFit(fullFootprint, budgets, fullCore) : null;
   // What dropping columns has to save: against the machine for a core-built load, the tab otherwise.
@@ -483,7 +483,7 @@ export function SourcePanel() {
   // A pre-filter keeps about the same share of each match.
   const keepShare = totalRows > 0 ? keptRows / totalRows : 1;
   /** Whether matches of `rows` rows in `tables` tables fit: the same check, and budget, as everything else here. */
-  const wholeFits = wholeFitsOf(mapping, budgets, coreFitAt, keepShare, plan ? plan.labels / Math.max(1, keptRows) : 0);
+  const wholeFits = wholeFitsOf(mapping, budgets, coreFitAt, keepShare, plan ? plan.labels / Math.max(1, keptRows) : 0, plan?.columns);
   const wholeOffered = units.length > 1 && !!mapping;
   const maxFit = wholeOffered ? wholeMatchesThatFit(ordered, wholeFits) : 0;
   const wholeOn = wholeOffered && (fitMode === 'whole' || (fitMode === 'auto' && strideNeeded && maxFit > 0));
@@ -503,7 +503,7 @@ export function SourcePanel() {
   const loadRows = Math.floor((chosen ? chosenRows * keepShare : keptRows) / Math.max(1, loadStride));
   // The file count matters to the estimate: merging more than one adds a
   // `Source file` column, four bytes a row that no mapping mentions.
-  const footprint = mapping ? estimateFootprint(mapping, loadRows, loadPicked.length, plan ? (plan.labels * loadRows) / Math.max(1, keptRows) : 0) : null;
+  const footprint = mapping ? estimateFootprint(mapping, loadRows, loadPicked.length, plan ? (plan.labels * loadRows) / Math.max(1, keptRows) : 0, plan?.columns) : null;
   const loadCore = footprint ? coreFit(footprint.rows, loadPicked.length) : null;
   const fit = footprint ? checkFit(footprint, budgets, loadCore) : null;
   // A core-built load's memory, as the panel shows it: the core's rows and the page's copy, against the machine.

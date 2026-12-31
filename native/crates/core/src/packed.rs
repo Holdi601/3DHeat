@@ -5,8 +5,10 @@
 //! frames for 100-380 ms over them. So a column goes over as one value for all rows, or as the rows that hold one (a
 //! bit a row, and before each 32 rows how many did) and their values; text ids take one byte where they fit.
 
-use crate::dataset::{Elem, View};
+use crate::build::Col;
+use crate::dataset::{Elem, SharedMemory, View};
 use rayon::prelude::*;
+use std::sync::Arc;
 
 /// Columns of fewer rows go whole: nothing to gain (`PACK_MIN_ROWS` in src/data/packed.ts).
 pub const PACK_MIN_ROWS: usize = 1 << 16;
@@ -23,6 +25,113 @@ pub enum Packed {
     Narrow(Vec<u8>),
     /// `rest` on every row but those of `presence` (its bits, then its counts, as u32), which hold `values`.
     Sparse { rest: f64, presence: Vec<u32>, elem: Elem, values: Vec<u8>, filled: usize },
+}
+
+/// Bytes of a packed column the core keeps: its own, or those the viewer's window has too.
+pub enum Bytes {
+    Own(Vec<u8>),
+    /// The first so many bytes of the shared memory.
+    Shared(Arc<dyn SharedMemory>, usize),
+}
+
+impl Bytes {
+    fn get(&self) -> &[u8] {
+        match self {
+            Bytes::Own(v) => v,
+            // SAFETY: the memory lives as long as `m` and holds as many bytes; nobody writes there once it is filled.
+            Bytes::Shared(m, n) => unsafe { std::slice::from_raw_parts(m.ptr(), *n) },
+        }
+    }
+}
+
+/// A packed column as the core keeps it.
+pub struct Kept {
+    pub rows: usize,
+    /// What a row of it is, made whole.
+    pub elem: Elem,
+    pub form: Form,
+}
+
+pub enum Form {
+    Same(f64),
+    /// Ids in one byte each.
+    Narrow(Bytes),
+    /// `Packed::Sparse`.
+    Sparse { rest: f64, presence: Bytes, elem: Elem, values: Bytes },
+}
+
+/// Rows a task unpacks: whole words of the presence bits.
+const UNPACK: usize = 1 << 16;
+
+impl Kept {
+    pub fn bytes(&self) -> usize {
+        match &self.form {
+            Form::Same(_) => 0,
+            Form::Narrow(v) => v.get().len(),
+            Form::Sparse { presence, values, .. } => presence.get().len() + values.get().len(),
+        }
+    }
+
+    pub fn shared(&self) -> bool {
+        matches!(&self.form, Form::Narrow(Bytes::Shared(..)) | Form::Sparse { values: Bytes::Shared(..), .. })
+    }
+
+    /// The rows from `start` on into `out`, each made by `of` of the value kept.
+    fn read<T: Copy + Send + Sync>(&self, start: usize, out: &mut [T], of: impl Fn(f64) -> T + Send + Sync) {
+        match &self.form {
+            Form::Same(v) => out.fill(of(*v)),
+            Form::Narrow(b) => {
+                let b = &b.get()[start..start + out.len()];
+                out.par_chunks_mut(UNPACK).zip(b.par_chunks(UNPACK)).for_each(|(o, b)| o.iter_mut().zip(b).for_each(|(o, &x)| *o = of(x as f64)));
+            }
+            Form::Sparse { rest, presence, elem, values } => {
+                let (p, v) = (presence.get(), values.get());
+                let words = self.rows.div_ceil(32);
+                let word = |k: usize| u32::from_le_bytes(p[k * 4..k * 4 + 4].try_into().unwrap());
+                let value = |k: usize| match elem {
+                    Elem::F32 => f32::from_le_bytes(v[k * 4..k * 4 + 4].try_into().unwrap()) as f64,
+                    Elem::U32 => u32::from_le_bytes(v[k * 4..k * 4 + 4].try_into().unwrap()) as f64,
+                    Elem::U16 => u16::from_le_bytes([v[k * 2], v[k * 2 + 1]]) as f64,
+                    Elem::U8 => v[k] as f64,
+                };
+                out.par_chunks_mut(UNPACK).enumerate().for_each(|(c, o)| {
+                    o.fill(of(*rest));
+                    let (from, to) = (start + c * UNPACK, start + c * UNPACK + o.len());
+                    for w in from / 32..to.div_ceil(32) {
+                        let (mut bits, mut at) = (word(w), word(words + w) as usize);
+                        while bits != 0 {
+                            let r = w * 32 + bits.trailing_zeros() as usize;
+                            if r >= from && r < to {
+                                o[r - from] = of(value(at));
+                            }
+                            at += 1;
+                            bits &= bits - 1;
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    /// `out.len()` rows from `start` on, as float32 (the GPU's filter columns).
+    pub fn floats(&self, start: usize, out: &mut [f32]) {
+        self.read(start, out, |v| v as f32);
+    }
+
+    /// The column with a value a row.
+    pub fn whole(&self) -> Col {
+        fn all<T: Copy + Default + Send + Sync>(k: &Kept, of: impl Fn(f64) -> T + Send + Sync) -> Vec<T> {
+            let mut v = vec![T::default(); k.rows];
+            k.read(0, &mut v, of);
+            v
+        }
+        match self.elem {
+            Elem::F32 => Col::F32(all(self, |v| v as f32)),
+            Elem::U32 => Col::U32(all(self, |v| v as u32)),
+            Elem::U16 => Col::U16(all(self, |v| v as u16)),
+            Elem::U8 => Col::U8(all(self, |v| v as u8)),
+        }
+    }
 }
 
 /// What `Packed` a column makes, before a byte of it is written.
@@ -143,6 +252,22 @@ fn ids<T: Copy + Send + Sync>(s: &[T], at: impl Fn(T) -> usize + Send + Sync + C
     Packed::Sparse { rest, presence, elem, values, filled }
 }
 
+/// `v` packed for the core alone; None where its values are best kept as they are.
+pub fn kept_of(v: View<'_>) -> Option<Kept> {
+    let form = match pack(v) {
+        Packed::Whole => return None,
+        Packed::Same(x) => Form::Same(x),
+        Packed::Narrow(b) => Form::Narrow(Bytes::Own(b)),
+        Packed::Sparse { rest, presence, elem, values, .. } => Form::Sparse { rest, presence: Bytes::Own(le_bytes(&presence)), elem, values: Bytes::Own(values) },
+    };
+    Some(Kept { rows: v.len(), elem: v.elem(), form })
+}
+
+/// Words as the viewer reads them.
+pub fn le_bytes(words: &[u32]) -> Vec<u8> {
+    words.iter().flat_map(|w| w.to_le_bytes()).collect()
+}
+
 /// The rows `is_rest` does not take: their bits and counts, and their values, `width` bytes each.
 fn sparse<T: Copy + Send + Sync>(s: &[T], filled: usize, is_rest: impl Fn(T) -> bool + Send + Sync, put: impl Fn(T, &mut [u8]) + Send + Sync, width: usize) -> (Vec<u32>, Vec<u8>) {
     let words = s.len().div_ceil(32);
@@ -227,6 +352,7 @@ mod tests {
             let v: Vec<f32> = (0..N).map(f).collect();
             let p = pack(View::F32(&v));
             assert_eq!(packed_bytes(View::F32(&v)), bytes(&p, N * 4), "{name}");
+            kept_reads(View::F32(&v), name);
             let got = match p {
                 Packed::Whole => "whole",
                 Packed::Same(_) => "same",
@@ -237,6 +363,26 @@ mod tests {
             for r in 0..N {
                 assert!(same(read(&p, r, |r| v[r] as f64), v[r] as f64), "{name}, row {r}");
             }
+        }
+    }
+
+    /// What the core keeps reads as the values did, whole and from any row on.
+    fn kept_reads(v: View, name: &str) {
+        let Some(k) = kept_of(v) else { return };
+        assert!(k.bytes() <= packed_bytes(v), "{name}");
+        let whole = k.whole();
+        let back = match &whole {
+            Col::F32(x) => View::F32(x),
+            Col::U32(x) => View::U32(x),
+            Col::U16(x) => View::U16(x),
+            Col::U8(x) => View::U8(x),
+        };
+        assert_eq!((back.elem(), back.len()), (v.elem(), v.len()), "{name}");
+        assert!((0..v.len()).all(|r| same(back.f32_at(r) as f64, v.f32_at(r) as f64)), "{name}");
+        for (start, len) in [(0, 1), (31, 2), (77, 1000), (UNPACK - 3, 70), (v.len() - 1, 1)] {
+            let mut out = vec![0f32; len.min(v.len() - start)];
+            k.floats(start, &mut out);
+            assert!(out.iter().enumerate().all(|(j, x)| same(*x as f64, v.f32_at(start + j) as f64)), "{name} from {start}");
         }
     }
 
@@ -261,6 +407,7 @@ mod tests {
             let v: Vec<u32> = (0..N).map(&f).collect();
             let p = pack(View::U32(&v));
             assert_eq!(packed_bytes(View::U32(&v)), bytes(&p, N * 4), "{name}");
+            kept_reads(View::U32(&v), name);
             for r in 0..N {
                 assert_eq!(read(&p, r, |r| v[r] as f64), v[r] as f64, "{name}, row {r}");
             }

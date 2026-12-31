@@ -39,6 +39,75 @@ enum Stored {
     Owned(Col),
     /// In shared memory: its element type and row count.
     Shared(Arc<dyn SharedMemory>, Elem, usize),
+    /// As the viewer keeps it (`packed.rs`), in the memory the viewer has where it is shared: made whole while something
+    /// reads it (`Opened`).
+    Packed(crate::packed::Kept),
+}
+
+impl Stored {
+    fn elem(&self) -> Elem {
+        match self {
+            Stored::Packed(k) => k.elem,
+            s => s.view().elem(),
+        }
+    }
+
+    fn rows(&self) -> usize {
+        match self {
+            Stored::Packed(k) => k.rows,
+            s => s.view().len(),
+        }
+    }
+
+    fn held(&self) -> usize {
+        match self {
+            Stored::Packed(k) => k.bytes(),
+            s => s.view().bytes().len(),
+        }
+    }
+}
+
+/// Packed columns made whole for a reader (the figures' tracks, the added columns, one read whole by the viewer): let go
+/// `OPEN_FOR` after the last read.
+#[derive(Default)]
+struct Opened {
+    cols: HashMap<String, (std::time::Instant, Arc<Col>)>,
+    sweeping: bool,
+}
+
+const OPEN_FOR: std::time::Duration = std::time::Duration::from_secs(15);
+
+fn whole_of(opened: &Arc<Mutex<Opened>>, name: &str, kept: &crate::packed::Kept) -> Arc<Col> {
+    if let Some(e) = opened.lock().unwrap().cols.get_mut(name) {
+        e.0 = std::time::Instant::now();
+        return e.1.clone();
+    }
+    let col = Arc::new(kept.whole());
+    let mut o = opened.lock().unwrap();
+    o.cols.insert(name.to_owned(), (std::time::Instant::now(), col.clone()));
+    if !o.sweeping {
+        o.sweeping = true;
+        let all = opened.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(OPEN_FOR / 3);
+            let mut o = all.lock().unwrap();
+            o.cols.retain(|_, (t, _)| t.elapsed() < OPEN_FOR);
+            if o.cols.is_empty() {
+                o.sweeping = false;
+                return;
+            }
+        });
+    }
+    col
+}
+
+fn view_of(c: &Col) -> View<'_> {
+    match c {
+        Col::F32(v) => View::F32(v),
+        Col::U32(v) => View::U32(v),
+        Col::U16(v) => View::U16(v),
+        Col::U8(v) => View::U8(v),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -150,12 +219,11 @@ fn as_bytes<T: Copy>(v: &[T]) -> &[u8] {
 }
 
 impl Stored {
+    /// The values of a column that is not packed (`Dataset::open` first, where it may be).
     fn view(&self) -> View<'_> {
         match self {
-            Stored::Owned(Col::F32(v)) => View::F32(v),
-            Stored::Owned(Col::U32(v)) => View::U32(v),
-            Stored::Owned(Col::U16(v)) => View::U16(v),
-            Stored::Owned(Col::U8(v)) => View::U8(v),
+            Stored::Packed(_) => unreachable!("a packed column is read through `open`"),
+            Stored::Owned(c) => view_of(c),
             // SAFETY: the memory lives as long as `mem`, holds `n` elements of `e`, and
             // is aligned (a shared buffer starts on a page).
             Stored::Shared(mem, e, n) => unsafe {
@@ -167,6 +235,14 @@ impl Stored {
                 }
             },
         }
+    }
+}
+
+/// `name`'s values: `open`'s where it is held packed (`Dataset::open`).
+fn read_of<'a>(cols: &'a HashMap<String, Stored>, name: &str, open: &'a Option<Arc<Col>>) -> Option<View<'a>> {
+    match open {
+        Some(c) => Some(view_of(c)),
+        None => cols.get(name).map(|s| s.view()),
     }
 }
 
@@ -240,12 +316,7 @@ pub fn whole_page_bytes(b: &Built) -> usize {
     let attrs: usize = b
         .attrs
         .iter()
-        .map(|a| match &a.data {
-            Col::F32(v) => crate::packed::packed_bytes(View::F32(v)),
-            Col::U32(v) => crate::packed::packed_bytes(View::U32(v)),
-            Col::U16(v) => crate::packed::packed_bytes(View::U16(v)),
-            Col::U8(v) => crate::packed::packed_bytes(View::U8(v)),
-        })
+        .map(|a| crate::packed::packed_bytes(view_of(&a.data)))
         .sum();
     b.rows * roles + attrs
 }
@@ -273,6 +344,7 @@ pub struct Dataset {
     /// every row within, metres.
     pub page_tolerance: Option<f64>,
     columns: RwLock<HashMap<String, Stored>>,
+    opened: Arc<Mutex<Opened>>,
     /// What a load reads its later columns from: the files, the spec, where each
     /// file's rows went, and the sort.
     files: Vec<ParquetFile>,
@@ -508,6 +580,7 @@ impl Dataset {
             team_maps: Mutex::new(HashMap::new()),
             team_map: std::sync::atomic::AtomicU32::new(0),
             derive: Mutex::new(b.derive.take()),
+            opened: Arc::default(),
         };
         (ds, names, page_gap)
     }
@@ -519,7 +592,34 @@ impl Dataset {
 
     fn with<R>(&self, name: &str, f: impl FnOnce(View) -> R) -> Option<R> {
         let cols = self.columns.read().unwrap();
-        cols.get(name).map(|s| f(s.view()))
+        let open = self.open(&cols, name);
+        read_of(&cols, name, &open).map(f)
+    }
+
+    /// `name`'s values made whole, where it is held packed.
+    fn open(&self, cols: &HashMap<String, Stored>, name: &str) -> Option<Arc<Col>> {
+        match cols.get(name) {
+            Some(Stored::Packed(k)) => Some(whole_of(&self.opened, name, k)),
+            _ => None,
+        }
+    }
+
+    /// `name` held packed by the core alone (the viewer has every k-th row of it).
+    pub fn pack_own(&self, name: &str) {
+        if self.rows < crate::packed::PACK_MIN_ROWS {
+            return;
+        }
+        if let Some(k) = self.with(name, |v| crate::packed::kept_of(v)).flatten() {
+            self.adopt_packed(name, k);
+        }
+    }
+
+    /// The viewer has `name` as `kept`: the core holds it so too, instead of a value a row of its own.
+    pub fn adopt_packed(&self, name: &str, kept: crate::packed::Kept) {
+        let mut cols = self.columns.write().unwrap();
+        if cols.get(name).is_some_and(|s| s.rows() == kept.rows) {
+            cols.insert(name.to_owned(), Stored::Packed(kept));
+        }
     }
 
     /// A column of the viewer's copy, written by `write` into memory of `bytes`.
@@ -539,7 +639,8 @@ impl Dataset {
             Some(View::U32(i)) if step > 1 => Some(i),
             _ => None,
         };
-        let got = cols.get(src).map(|s| s.view()).map(|v| -> Result<(Elem, usize)> {
+        let open = self.open(&cols, src);
+        let got = read_of(&cols, src, &open).map(|v| -> Result<(Elem, usize)> {
             let e = v.elem();
             let rows = match index {
                 Some(i) => i.len(),
@@ -578,10 +679,7 @@ impl Dataset {
                 }
                 self.read_on_demand(name)?;
             }
-            return Ok(self.columns.read().unwrap().get(name).map(|s| {
-                let v = s.view();
-                (v.len(), v.elem(), crate::packed::pack(v))
-            }));
+            return Ok(self.with(name, |v| (v.len(), v.elem(), crate::packed::pack(v))));
         }
         // Whole words: the values are read back at their own alignment.
         let mut room: Vec<u32> = Vec::new();
@@ -607,7 +705,8 @@ impl Dataset {
     /// Several columns' values at once, under one read of the columns (`tracks::build_for`).
     pub fn with_views<R>(&self, names: &[&str], f: impl FnOnce(&[Option<View<'_>>]) -> R) -> R {
         let cols = self.columns.read().unwrap();
-        let views: Vec<Option<View>> = names.iter().map(|n| cols.get(*n).map(|s| s.view())).collect();
+        let open: Vec<Option<Arc<Col>>> = names.iter().map(|n| self.open(&cols, n)).collect();
+        let views: Vec<Option<View>> = names.iter().zip(&open).map(|(n, o)| read_of(&cols, n, o)).collect();
         f(&views)
     }
 
@@ -623,8 +722,7 @@ impl Dataset {
     pub fn adopt_shared(&self, name: &str, mem: Arc<dyn SharedMemory>) {
         let mut cols = self.columns.write().unwrap();
         if let Some(s) = cols.get(name) {
-            let v = s.view();
-            let (e, n) = (v.elem(), v.len());
+            let (e, n) = (s.elem(), s.rows());
             if mem.len() >= n * e.size() {
                 cols.insert(name.to_owned(), Stored::Shared(mem, e, n));
             }
@@ -641,6 +739,11 @@ impl Dataset {
                 return Ok(false);
             }
             self.read_on_demand(name)?;
+        }
+        // A packed one straight from its bytes: the graphics card takes a filter's column chunk by chunk.
+        if let Some(Stored::Packed(k)) = self.columns.read().unwrap().get(name) {
+            k.floats(c.start, &mut out[..c.rows]);
+            return Ok(true);
         }
         Ok(self
             .with(name, |v| {
@@ -712,7 +815,8 @@ impl Dataset {
                         Some(View::U32(v)) => Some(v),
                         _ => None,
                     };
-                    let round = m.round.as_ref().and_then(|n| cols.get(n.as_str()).map(|s| s.view()));
+                    let open = m.round.as_ref().and_then(|n| self.open(&cols, n));
+                    let round = m.round.as_ref().and_then(|n| read_of(&cols, n, &open));
                     let shown = m.shown(&g[c.start..c.start + c.rows], session.map(|s| &s[c.start..c.start + c.rows]), round.as_ref(), c.start);
                     let at = build::ChunkInfo { start: 0, ..c };
                     let (x, y, z) = (f("@px")?, f("@py")?, f("@pz")?);
@@ -795,7 +899,7 @@ impl Dataset {
             None => col,
         };
         let col = if info.numeric { col } else { narrow_ids(col, info.categories.len()) };
-        self.columns.write().unwrap().insert(name.to_owned(), Stored::Owned(col));
+        self.put(vec![(name.to_owned(), col)]);
         self.on_demand.lock().unwrap().insert(name.to_owned(), info);
         Ok(())
     }
@@ -813,7 +917,7 @@ impl Dataset {
     /// Bytes this dataset holds of its own: its columns (those in shared memory too), the row map of
     /// its columns read later and what the added columns are still to be worked out from.
     pub fn held_bytes(&self) -> usize {
-        let cols: usize = self.columns.read().unwrap().values().map(|c| c.view().bytes().len()).sum();
+        let cols: usize = self.columns.read().unwrap().values().map(|c| c.held()).sum();
         let kept: usize = self.kept.as_ref().map_or(0, |(k, s)| k.iter().map(|v| v.len() * 4).sum::<usize>() + s.len() * 8);
         let order = self.order.as_ref().map_or(0, |o| o.len() * 4);
         let derive = self.derive.lock().unwrap().as_ref().map_or(0, |d| d.order.as_ref().map_or(0, |o| o.len() * 4) + d.held.iter().map(|(_, v)| v.len() * 4).sum::<usize>());
@@ -825,7 +929,7 @@ impl Dataset {
     /// read later (`kept`), the load order (`order`) and what the added columns are still to be worked
     /// out from (`derive`). The capacity probe books the app's memory by it.
     pub fn held_parts(&self) -> Vec<(String, usize, bool)> {
-        let mut v: Vec<(String, usize, bool)> = self.columns.read().unwrap().iter().map(|(n, c)| (n.clone(), c.view().bytes().len(), matches!(c, Stored::Shared(..)))).collect();
+        let mut v: Vec<(String, usize, bool)> = self.columns.read().unwrap().iter().map(|(n, c)| (n.clone(), c.held(), matches!(c, Stored::Shared(..)) || matches!(c, Stored::Packed(k) if k.shared()))).collect();
         v.sort_by(|a, b| a.0.cmp(&b.0));
         let kept: usize = self.kept.as_ref().map_or(0, |(k, s)| k.iter().map(|v| v.len() * 4).sum::<usize>() + s.len() * 8);
         let order = self.order.as_ref().map_or(0, |o| o.len() * 4);
@@ -840,7 +944,7 @@ impl Dataset {
 
     /// Each column held: its name, element type and length.
     pub fn columns_held(&self) -> Vec<(String, Elem, usize)> {
-        let mut v: Vec<(String, Elem, usize)> = self.columns.read().unwrap().iter().map(|(n, c)| (n.clone(), c.view().elem(), c.view().len())).collect();
+        let mut v: Vec<(String, Elem, usize)> = self.columns.read().unwrap().iter().map(|(n, c)| (n.clone(), c.elem(), c.rows())).collect();
         v.sort_by(|a, b| a.0.cmp(&b.0));
         v
     }
@@ -865,8 +969,13 @@ impl Dataset {
 
     /// Columns made from the others (`derive::apply`), each one value a row.
     pub fn add_columns(&self, cols: Vec<(String, Col)>) {
+        self.put(cols);
+    }
+
+    fn put(&self, cols: Vec<(String, Col)>) {
         let mut map = self.columns.write().unwrap();
         for (name, c) in cols {
+            self.opened.lock().unwrap().cols.remove(&name);
             map.insert(name, Stored::Owned(c));
         }
     }
@@ -875,6 +984,7 @@ impl Dataset {
     pub fn drop_column(&self, name: &str) {
         if self.is_on_demand(name) {
             self.columns.write().unwrap().remove(name);
+            self.opened.lock().unwrap().cols.remove(name);
         }
     }
 }

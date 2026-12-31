@@ -40,7 +40,7 @@ Shown above the **Load** button once the rows have been counted.
 | Group | 2 | When mapped |
 | Session | 4 | When mapped |
 | `Source file` | 4 | When more than one file is loaded |
-| Each filter column | up to 4 | Per ticked *Keep for filtering* column, as the check counts it. A load of 65,536 rows or more then holds what the values need (below). In the app's core a text (category) column is 2 |
+| Each filter column | up to 4 | Per ticked *Keep for filtering* column, less where the files say how few rows hold a value. A load of 65,536 rows or more holds what the values need (below). In the app's core a text (category) column is 2 |
 | Each column the load adds | 4 | *Event type*, *Player or AI*, *Vehicle class*, *Target class* when a kept column can give them, and 9 value columns (costs, totals, net, where the price came from) when a kept column names a vehicle or a weapon. The four category ones are 2 in the app's core |
 
 **Columns are kept packed** (`src/data/packed.ts`, 65,536 rows and up). A converted match is wide and mostly empty: most rows are positions, and the columns of shots, hits and damage hold a value on a few rows in a hundred. So the tab keeps a column as what it is:
@@ -53,6 +53,10 @@ Shown above the **Load** button once the rows have been counted.
 | anything else | the values | 4 |
 
 Two columns with the same contents (a vehicle's id, its name, its short name) are held once. Measured on made-up War Thunder battles of 154 columns (`src/data/pageMemory.perf.test.ts`, 1.2 million rows): the load holds 206 bytes a row where it held 667, and with the figure overlay and all the Match tab works out from it 287 instead of 1,359. The figure overlay keeps which loaded row each of its rows is, and reads the loaded columns through it.
+
+**The app's core keeps them the same way** (`native/crates/core/src/packed.rs`, `Stored::Packed`): once the page has a column packed, the core reads it from the same shared memory instead of keeping a value a row beside it. A column something in the core needs whole (the figures' tracks, a column worked out later) is made whole for that and let go 15 seconds after its last use; the graphics card's filter columns are read from the packed bytes chunk by chunk.
+
+**The check before a load** knows it too where the files say how many rows of a column hold a value (Parquet null counts, which 3DHeat's converters write): a column counts with what its values need (`keptColumnBytes`), not with 4 bytes a row. Files without those counts are judged at the full width.
 
 In the code, `column.data` still gives the whole array: it is made when asked for and let go 10 to 20 seconds after its last use. What reads single rows, or goes through millions of them, asks for `rowReader(column)` or `cell(column, row)`, which make no array; what writes into a column takes `ownData(column)`. `src/data/wideLoadMemory.test.ts` fails when the Match tab's work makes a whole array again.
 

@@ -28,11 +28,12 @@ export function wholeFitsOf(
   coreFit: (rows: number, tables: number) => CoreFit | null,
   keepShare = 1,
   labelsPerRow = 0,
+  columns: number | null = null,
 ): (rows: number, tables: number) => boolean {
   return (rows, tables) => {
     if (!mapping || rows <= 0) return rows <= 0;
     const r = Math.floor(rows * keepShare);
-    const fp = estimateFootprint(mapping, r, tables, labelsPerRow * r);
+    const fp = estimateFootprint(mapping, r, tables, labelsPerRow * r, columns);
     return checkFit(fp, budgets, coreFit(r, tables)).verdict !== 'too-big';
   };
 }

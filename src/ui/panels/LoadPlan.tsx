@@ -8,6 +8,7 @@ import {
   profileSample,
   sourceKey,
   suggestColumns,
+  keptColumnBytes,
   labelBytes,
   type ColumnProfile,
   type ImportanceReason,
@@ -39,6 +40,8 @@ export interface LoadPlanResult {
   exact: boolean;
   /** Category label bytes the kept text columns add (see `labelBytes`). */
   labels: number;
+  /** Bytes a row of the kept columns as they are held, where the file says (`keptColumnBytes`). */
+  columns: number | null;
   /**
    * The columns are profiled and the columns to read later proposed: what the
    * load will cost is settled. Before, the fit check sees every column loaded
@@ -140,11 +143,12 @@ export const LoadPlan = memo(function LoadPlan({
   const expected = active.length && count ? expectedMatches(count, totalRows) : totalRows;
   const exact = !active.length || (count?.exact ?? false);
   const labels = labelBytes(profile, mapping, expected);
+  const columns = keptColumnBytes(profile, mapping, expected);
   const ready = !!profile && (preview.format !== 'parquet' || mapping.onDemand !== undefined || proposedFor.current === key);
   const counted = !active.length || !countable || (!!count && !counting);
   useEffect(() => {
-    onPlan({ rows: expected, exact, labels, ready, counted });
-  }, [expected, exact, labels, ready, counted, onPlan]);
+    onPlan({ rows: expected, exact, labels, columns, ready, counted });
+  }, [expected, exact, labels, columns, ready, counted, onPlan]);
 
   const setClauses = (next: RowFilterClause[]) => setMapping({ ...mapping, rowFilter: next });
   const byName = (name: string) => profile?.find((p) => p.name === name) ?? null;

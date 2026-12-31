@@ -119,6 +119,8 @@ export interface Footprint {
   /** Bytes of GPU texture the renderer will allocate. */
   gpuBytes: number;
   steadyPerRow: number;
+  /** As `steadyPerRow` with a value a row in every column: what the core builds of them (`packed.ts`). */
+  wholePerRow: number;
   peakPerRow: number;
   gpuPerRow: number;
   rows: number;
@@ -141,6 +143,8 @@ export function bytesPerRow(
   m: ColumnMapping,
   /** How many files are being merged; decides whether a source tag is added. */
   fileCount = 1,
+  /** Bytes a row of the kept columns as they are held, where known (`keptColumnBytes`); a whole array each otherwise. */
+  columns: number | null = null,
 ): {
   steady: number;
   peak: number;
@@ -159,7 +163,8 @@ export function bytesPerRow(
     (hasTeam ? B_TEAM : 0) +
     (m.sessionId ? B_SESSION : 0) +
     (fileCount > 1 ? B_SOURCE : 0) +
-    (attrCount + derivedColumns(m)) * B_ATTR +
+    (columns ?? attrCount * B_ATTR) +
+    derivedColumns(m) * B_ATTR +
     // The row map the columns left in the files are read again with
     // (`columnSource.ts`): one byte a row when each file is in time order, four
     // when one is not; two is the estimate.
@@ -196,12 +201,15 @@ export function estimateFootprint(
    * `columnProfile.ts`): per row they are zero, in total they can be the most.
    */
   labels = 0,
+  /** As `bytesPerRow`. */
+  columns: number | null = null,
 ): Footprint {
-  const per = bytesPerRow(m, fileCount);
+  const per = bytesPerRow(m, fileCount, columns);
   const perLabel = rows > 0 ? labels / rows : 0;
   return {
     rows,
     steadyPerRow: per.steady + perLabel,
+    wholePerRow: (columns === null ? per : bytesPerRow(m, fileCount)).steady + perLabel,
     peakPerRow: per.peak + perLabel,
     gpuPerRow: per.gpu,
     steadyBytes: rows * per.steady + labels,
@@ -1077,7 +1085,7 @@ const CORE_PEAK_FACTOR = 1.5;
 
 export function coreFootprint(fp: Footprint, budgets: Budgets, core: CoreFit): CoreFootprint {
   const pageRows = Math.max(0, Math.min(fp.rows, core.pageRows));
-  const coreBytes = fp.rows * corePeakPerRow(fp.steadyPerRow);
+  const coreBytes = fp.rows * corePeakPerRow(fp.wholePerRow);
   // A page that takes every row shares the core's columns (no copy): nothing beside the core's bytes.
   const pageBytes = pageRows >= fp.rows ? 0 : pageRows * Math.max(PAGE_BYTES_PER_ROW, fp.steadyPerRow);
   // A user's RAM budget below what was detected is a choice, and it stands; else the machine's.

@@ -943,33 +943,46 @@ impl Core {
     /// One attribute as the page keeps it (`packed.rs`) into `col`; false where that is a value a row at its own width
     /// (it goes the usual way then, in memory the core goes on reading).
     fn packed_column(&self, ds: &crate::dataset::Dataset, col: &mut v1::DatasetColumn, shared: bool, pieces: &mut Pieces, out: &mut Payload) -> Result<bool> {
-        use crate::packed::Packed;
+        use crate::packed::{Bytes, Form, Kept, Packed};
         let Some((rows, elem, packed)) = ds.page_packed(&col.name)? else { return Ok(false) };
         let sink = if shared { self.shared_sink() } else { None };
-        let mut piece = |bytes: &[u8]| pieces.put(bytes, sink.as_ref(), &self.next, out);
-        match packed {
+        // The piece where the page finds it, and as the core keeps it: the same memory where it is shared.
+        let mut piece = |bytes: Vec<u8>| -> Result<(Option<v1::Buffer>, u64, Bytes)> {
+            let (at, id, mem) = pieces.put(&bytes, sink.as_ref(), &self.next, out)?;
+            Ok((at, id, match mem { Some(m) => Bytes::Shared(m, bytes.len()), None => Bytes::Own(bytes) }))
+        };
+        let form = match packed {
             Packed::Whole => return Ok(false),
             Packed::Same(v) => {
                 col.form = "same".into();
                 col.rest = v;
                 col.element = elem.name().into();
+                Form::Same(v)
             }
             Packed::Narrow(v) => {
                 col.element = "u8".into();
-                (col.values, col.shared_id) = piece(&v)?;
+                let (at, id, own) = piece(v)?;
+                (col.values, col.shared_id) = (at, id);
+                Form::Narrow(own)
             }
-            Packed::Sparse { rest, presence, elem, values, filled } => {
+            Packed::Sparse { rest, presence, elem: of, values, filled } => {
                 col.form = "sparse".into();
                 col.rest = rest;
                 col.filled = filled as u64;
-                col.element = elem.name().into();
-                // SAFETY: u32s read as bytes.
-                let p = unsafe { std::slice::from_raw_parts(presence.as_ptr() as *const u8, presence.len() * 4) };
-                (col.presence, col.presence_id) = piece(p)?;
-                (col.values, col.shared_id) = piece(&values)?;
+                col.element = of.name().into();
+                let (at, id, presence) = piece(crate::packed::le_bytes(&presence))?;
+                (col.presence, col.presence_id) = (at, id);
+                let (at, id, values) = piece(values)?;
+                (col.values, col.shared_id) = (at, id);
+                Form::Sparse { rest, presence, elem: of, values }
             }
-        }
+        };
         col.count = rows as u64;
+        if ds.page_step == 1 {
+            ds.adopt_packed(&col.name, Kept { rows, elem, form });
+        } else {
+            ds.pack_own(&col.name);
+        }
         Ok(true)
     }
 
@@ -1090,16 +1103,16 @@ enum Piece {
 }
 
 impl Pieces {
-    /// Where the page finds `bytes`: in the reply, or as a shared buffer's id.
-    fn put(&mut self, bytes: &[u8], sink: Option<&Arc<dyn SharedSink>>, next: &AtomicU64, out: &mut Payload) -> Result<(Option<v1::Buffer>, u64)> {
+    /// Where the page finds `bytes`: in the reply, or as a shared buffer's id and that memory.
+    fn put(&mut self, bytes: &[u8], sink: Option<&Arc<dyn SharedSink>>, next: &AtomicU64, out: &mut Payload) -> Result<(Option<v1::Buffer>, u64, Option<Arc<dyn SharedMemory>>)> {
         let step = (bytes.len() / 4096).max(1);
         let hash = bytes.iter().step_by(step).fold(0xcbf2_9ce4_8422_2325u64, |h, &b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
         let list = self.seen.entry((bytes.len(), hash)).or_default();
         for p in list.iter() {
             match p {
                 // SAFETY: shared memory this reply filled with `bytes.len()` bytes; nothing writes there.
-                Piece::Shared(id, mem) if unsafe { std::slice::from_raw_parts(mem.ptr(), bytes.len()) } == bytes => return Ok((None, *id)),
-                Piece::Inline(at, own) if own == bytes => return Ok((Some(at.clone()), 0)),
+                Piece::Shared(id, mem) if unsafe { std::slice::from_raw_parts(mem.ptr(), bytes.len()) } == bytes => return Ok((None, *id, Some(mem.clone()))),
+                Piece::Inline(at, own) if own == bytes => return Ok((Some(at.clone()), 0, None)),
                 _ => {}
             }
         }
@@ -1110,13 +1123,13 @@ impl Pieces {
                 unsafe { std::slice::from_raw_parts_mut(mem.ptr(), bytes.len()) }.copy_from_slice(bytes);
                 let id = next.fetch_add(1, Ordering::Relaxed);
                 sink.post(&mem, id)?;
-                list.push(Piece::Shared(id, mem));
-                Ok((None, id))
+                list.push(Piece::Shared(id, mem.clone()));
+                Ok((None, id, Some(mem)))
             }
             _ => {
                 let at = out.push(bytes);
                 list.push(Piece::Inline(at.clone(), bytes.to_vec()));
-                Ok((Some(at), 0))
+                Ok((Some(at), 0, None))
             }
         }
     }
