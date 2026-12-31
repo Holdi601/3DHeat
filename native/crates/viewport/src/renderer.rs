@@ -501,7 +501,7 @@ pub fn build_level(device: &wgpu::Device, queue: &wgpu::Queue, b: Vec<u8>) -> an
             let l = LevelMesh::parse(&b[8..]).ok_or_else(|| anyhow::anyhow!("level mesh body"))?;
             let keep = w(11)? >> 31 != 0;
             drop(b);
-            return Ok(LevelReady::Mesh(build_level_meshes(device, queue, l, crate::occlusion::SLAB_BYTES), keep));
+            return Ok(LevelReady::Mesh(build_level_meshes(device, queue, l, crate::occlusion::slab_bytes()), keep));
         }
         (LEVEL_IMAGE, true) => {
             let (width, height, mips) = (w(2)?, w(3)?, w(4)?);
@@ -1490,6 +1490,11 @@ impl Renderer {
     /// How many of the level's meshes are drawn (`level_shown`), for tests.
     pub fn level_shown(&self) -> (usize, usize) {
         (self.level_shown, self.level.len())
+    }
+
+    /// A big level's slabs still to be shown, one a scene drawn (`touch_slab`): the page draws the scene meanwhile.
+    pub fn level_revealing(&self) -> bool {
+        self.level_shown < self.level.len()
     }
 
     /// The device and queue the level thread makes a level's buffers and textures with (`build_level`).

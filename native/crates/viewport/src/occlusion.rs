@@ -108,6 +108,12 @@ pub fn split_glass(mut structure: Vec<u32>, glass: usize) -> (Vec<u32>, Vec<u32>
 /// filling a near-gigabyte buffer in one piece held the card for a frame and more.
 pub const SLAB_BYTES: usize = 128 << 20;
 
+/// `SLAB_BYTES`, or the MB in `HEAT3D_LEVEL_SLAB_MB`: the level gate (tools/check-level-drawn.mjs) has a level of a
+/// few MB come in slabs, as only the largest maps do.
+pub fn slab_bytes() -> usize {
+    std::env::var("HEAT3D_LEVEL_SLAB_MB").ok().and_then(|v| v.parse::<usize>().ok()).filter(|&mb| mb > 0).map_or(SLAB_BYTES, |mb| (mb << 20).min(SLAB_BYTES))
+}
+
 /// One index set (primitives of `per` indices) cut into `count` slabs of `n` vertices: each slab's
 /// primitives numbered from its first vertex, and the ones across slabs (or past the last vertex) as
 /// they were (`splitSet`).

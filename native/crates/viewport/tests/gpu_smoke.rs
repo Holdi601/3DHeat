@@ -1599,6 +1599,7 @@ fn shows_a_big_level_a_slab_a_frame() {
     let view = out.create_view(&Default::default());
     let (shown, n) = r.level_shown();
     assert_eq!(shown, 0, "nothing shown before its first touch");
+    assert!(r.level_revealing() && !whole.level_revealing(), "the page draws scenes until every slab is shown");
     r.draw(&[scene()], &view, (SIDE, SIDE), false);
     let first = read_back(&r, &out);
     assert_eq!(r.level_shown(), (0, n), "the first slab touched, not shown");
@@ -1606,6 +1607,7 @@ fn shows_a_big_level_a_slab_a_frame() {
     for k in 1..=n {
         r.draw(&[scene()], &view, (SIDE, SIDE), false);
         assert_eq!(r.level_shown(), (k, n), "one more slab a frame");
+        assert_eq!(r.level_revealing(), k < n);
     }
     r.draw(&[scene()], &view, (SIDE, SIDE), false);
     let error = pollster::block_on(scope.pop());

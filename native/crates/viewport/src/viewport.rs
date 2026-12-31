@@ -64,6 +64,8 @@ pub enum Msg {
     Level(Vec<u8>),
     /// Internal: a level message the level thread made ready.
     LevelReady(Box<crate::renderer::LevelReady>),
+    /// Internal: the level thread is through with this message of the page (its id), made ready or not.
+    LevelDone(u32),
     /// A mesh's ground edges, built off the render thread: mesh id, level token, edges.
     GroundWire(u32, u64, Vec<u32>),
     /// The picture once the page's packet `after` (its sequence number; 0: the next frame) is drawn.
@@ -207,6 +209,7 @@ fn spawn_level_thread(r: &Renderer, tx: &Sender<Msg>) -> Sender<Vec<u8>> {
         }
         let mut parts = loader::Parts::default();
         for part in lrx {
+            let id = part.first_chunk::<4>().map(|b| u32::from_le_bytes(*b));
             let built = crate::guard_panic("viewport: level build", || match parts.take(&part) {
                 Ok(None) => None,
                 Ok(Some(b)) => match crate::renderer::build_level(&device, &queue, b) {
@@ -230,6 +233,12 @@ fn spawn_level_thread(r: &Renderer, tx: &Sender<Msg>) -> Sender<Vec<u8>> {
                 Some(None) => {}
                 // Panicked half way: the parts gathered so far are of a level that will not come.
                 None => parts = loader::Parts::default(),
+            }
+            // Said after what it made, so a snapshot that names it has it in place. Not while more of it is to come.
+            if let Some(id) = id.filter(|&id| !parts.waits_for(id)) {
+                if back.send(Msg::LevelDone(id)).is_err() {
+                    break;
+                }
             }
         }
     });
@@ -444,6 +453,8 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
     let mut hidden = false;
     // The level thread (`Msg::Level`), started with the first level message.
     let mut level_thread: Option<std::sync::mpsc::Sender<Vec<u8>>> = None;
+    // The last of the page's level messages it is through with (`levelDone` in the snapshot).
+    let mut level_done: Option<u32> = None;
     let mut held: Vec<Packet> = Vec::new();
     let mut dirty = true;
     // While the page sends frames, a present every display refresh (Fifo paces it): a refresh no
@@ -806,6 +817,11 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                     }
                     dirty = true;
                 }
+                Msg::LevelDone(id) => {
+                    level_done = Some(id);
+                    // For the snapshot after the frame: the page draws the scene again once it reads this.
+                    dirty = true;
+                }
                 Msg::GroundWire(id, token, edges) => {
                     r.set_ground_wire(id, token, &edges);
                     dirty = true;
@@ -980,7 +996,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                 if got_any {
                     let mut sn = snap.lock();
                     if sn.lost.is_none() {
-                        sn.json = snapshot_json(&r, data.page_gen, true, &videos.members_json());
+                        sn.json = snapshot_json(&r, data.page_gen, level_done, true, &videos.members_json());
                     }
                 }
                 // Members' views (the video fallback) go on: they are not this window's picture.
@@ -1183,7 +1199,7 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
             let extra = format!(" | gpuMs {:?} heatMs {:?} binned {} packets {} superseded {}", r.timer.ms(), r.timer.heat_ms(), r.stats.binned, r.stats.packets, r.stats.superseded);
             r.prof.collect(&extra);
         }
-        snap.lock().json = snapshot_json(&r, data.page_gen, hidden, &videos.members_json());
+        snap.lock().json = snapshot_json(&r, data.page_gen, level_done, hidden, &videos.members_json());
         if videos.active() {
             {
                 let mut s = snap.lock();
@@ -1198,11 +1214,11 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
 }
 
 /// The counters `viewport_frame` and `viewport_snapshot` answer (`NativeSnapshot` in the page).
-fn snapshot_json(r: &Renderer, page_gen: u32, hidden: bool, members: &str) -> String {
+fn snapshot_json(r: &Renderer, page_gen: u32, level_done: Option<u32>, hidden: bool, members: &str) -> String {
     let s = &r.stats;
     format!(
-        "{{\"members\":{},\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"heatBytes\":{},\"levelBytes\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"globe\":{},\"dataGen\":{},\"rowsTaken\":{},\"gpuMs\":{},\"gpuHeatMs\":{},\"gpuHeatLastMs\":{},\"tracksBytes\":{},\"tracksReady\":{},\"world\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?},\"heatList\":{{\"rows\":{},\"max\":{},\"rounds\":{}}},\"hidden\":{},\"heatRedo\":{},\"presum\":{},\"linePresum\":{}}}",
-        members, r.resident_rows, r.dropped_rows, r.gpu_bytes, r.heat_bytes(), r.level_bytes(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, r.globe.as_ref().map_or("null".to_owned(), |g| g.json()), page_gen, r.modes.taken, r.timer.ms().map_or("null".to_owned(), |m| format!("{m:.3}")), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.0)), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.1)), r.tracks.bytes(), r.tracks.ready_id(), r.world_heat_json(), s.backend, s.adapter, s.heat_format, s.list_rows, s.list_max_rows, s.list_rounds, hidden, r.heat_redo(), r.presum.json(), r.line_presum.json()
+        "{{\"members\":{},\"residentRows\":{},\"droppedRows\":{},\"gpuBytes\":{},\"heatBytes\":{},\"levelBytes\":{},\"levelDone\":{},\"levelRevealing\":{},\"frames\":{},\"binned\":{},\"filtersPending\":{},\"tilesPending\":{},\"lastSeq\":{},\"globe\":{},\"dataGen\":{},\"rowsTaken\":{},\"gpuMs\":{},\"gpuHeatMs\":{},\"gpuHeatLastMs\":{},\"tracksBytes\":{},\"tracksReady\":{},\"world\":{},\"backend\":{:?},\"adapter\":{:?},\"heatFormat\":{:?},\"heatList\":{{\"rows\":{},\"max\":{},\"rounds\":{}}},\"hidden\":{},\"heatRedo\":{},\"presum\":{},\"linePresum\":{}}}",
+        members, r.resident_rows, r.dropped_rows, r.gpu_bytes, r.heat_bytes(), r.level_bytes(), level_done.map_or("null".to_owned(), |id| id.to_string()), r.level_revealing(), s.frames, s.binned, s.filters_pending, r.tiles.pending, s.last_seq, r.globe.as_ref().map_or("null".to_owned(), |g| g.json()), page_gen, r.modes.taken, r.timer.ms().map_or("null".to_owned(), |m| format!("{m:.3}")), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.0)), r.timer.heat_ms().map_or("null".to_owned(), |m| format!("{:.3}", m.1)), r.tracks.bytes(), r.tracks.ready_id(), r.world_heat_json(), s.backend, s.adapter, s.heat_format, s.list_rows, s.list_max_rows, s.list_rounds, hidden, r.heat_redo(), r.presum.json(), r.line_presum.json()
     )
 }
 

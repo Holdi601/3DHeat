@@ -231,6 +231,11 @@ impl Parts {
         Ok(self.open.remove(&id).map(|(b, _)| b))
     }
 
+    /// Whether more of message `id` is to come.
+    pub fn waits_for(&self, id: u32) -> bool {
+        self.open.contains_key(&id)
+    }
+
     /// Drops the messages still coming in (a new dataset: their rows are the old one's).
     pub fn clear(&mut self) {
         self.open.clear();
@@ -274,6 +279,7 @@ mod tests {
         assert_eq!(p.take(&part(2, 10, 6, &msg[6..])).unwrap(), None);
         assert_eq!(p.take(&part(3, 10, 0, &msg[..4])).unwrap(), None);
         assert_eq!(p.take(&part(2, 10, 0, &msg[..6])).unwrap(), Some(msg.clone()));
+        assert!(p.waits_for(3) && !p.waits_for(2));
         assert!(p.take(&part(3, 10, 8, &msg[..4])).is_err());
         p.clear();
         assert_eq!(p.take(&part(3, 10, 4, &msg[4..])).unwrap(), None);

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SceneAgain } from './native/levelArrival';
 
 /**
  * The runtime safety net (`Engine.recoverRenderer`), without a GPU: a renderer that says it is
@@ -102,6 +103,7 @@ function engine(): Seam {
     accumFrames: 9,
     playhead: 42,
     forceRenderFrames: 0,
+    sceneAgain: new SceneAgain(),
     worldFrames: { clear: vi.fn() },
     live: { backend: 'native', gpuName: null, residentRows: 0, droppedRows: 0, gpuBytes: 0 },
     backendFallbackReason: null,

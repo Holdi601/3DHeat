@@ -73,6 +73,7 @@ import { useMatchStore } from '../state/matchStore';
 import { useObjectivesStore, type LiteObjectives } from '../state/objectivesStore';
 import { useLevelDamage, wantLevelChanges } from '../state/levelDamageStore';
 import type { LevelChanges } from '../world/levelChanges';
+import { SceneAgain } from './native/levelArrival';
 import { drawFits, geometryBusy, LevelDamage } from './levelDamage';
 import { wantObjectives, wantTimeline } from '../state/objectivesLazy';
 import { objectivesOfOneMode, toWorld, type Objective } from '../match/objectives';
@@ -742,7 +743,7 @@ export class Engine {
   /** Whether the growing window's base was drawn thinned, while the camera moved. */
   private baseThinned = false;
   /** Whether the renderer had geometry on its way last frame. */
-  private wasUploading = false;
+  private readonly sceneAgain = new SceneAgain();
   /** The saturation the last frame was composited with, a glide's included. */
   private shownSaturation: number | null = null;
   /** Whether the last frame splatted anything: one that only recomposited says nothing of the cost. */
@@ -1843,7 +1844,7 @@ export class Engine {
     this.accumFrames = 0;
     this.accumRowLo = -1;
     this.accumRowHi = -1;
-    this.wasUploading = false;
+    this.sceneAgain.reset();
     this.forceRenderFrames = Math.max(this.forceRenderFrames, 2);
   }
 
@@ -5512,9 +5513,8 @@ export class Engine {
 
     // A level arriving a slice a frame is drawn once all of it is there, and the
     // view may be still by then, so that frame has to draw the scene.
-    const uploading = (renderer as { uploadsPending?: boolean }).uploadsPending ?? false;
-    if (this.wasUploading && !uploading) this.forceRenderFrames = Math.max(this.forceRenderFrames, 1);
-    this.wasUploading = uploading;
+    // In the app too, whose viewport makes a level ready on its own time and shows a big one a slab a scene.
+    this.forceRenderFrames = Math.max(this.forceRenderFrames, this.sceneAgain.frames(renderer));
     const forced = this.forceRenderFrames > 0;
     if (forced) this.forceRenderFrames--;
     const geometryChanged = forced || geometrySig !== this.geometrySig;

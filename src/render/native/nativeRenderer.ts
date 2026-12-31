@@ -73,6 +73,7 @@ import { NativeTracks } from './nativeTracks';
 import { FigureSkins } from '../figureSkins';
 import { POST_FLOATS, packPostUniforms } from '../post/tacticalPost';
 import { NativeTerrain } from './nativeTerrain';
+import { LevelArrival } from './levelArrival';
 import { NativePlants } from './nativePlants';
 import { ATLAS_MIP_LEVELS, LEVEL_DROP, LEVEL_IMAGE, LEVEL_MAP, LEVEL_NONE, imageLevels, imageMessage, indicesMessage, levelSends, levelSurfaceMessage, meshMessage, tilesMessage } from './levelMessages';
 import { isRawAtlas, SURFACE_MIP_LEVELS } from '../../data/atlas';
@@ -183,6 +184,9 @@ interface Snapshot {
   /** The units' track stores on the card (`Tracks::bytes`), the last load's held while the next comes among them. */
   tracksBytes?: number;
   levelBytes?: number;
+  /** The last level message (its id) the level thread is through with, and whether slabs of the level are still to be shown. */
+  levelDone?: number | null;
+  levelRevealing?: boolean;
   filtersPending?: boolean;
   /** Heat tiles the last frame wanted still being read or decoded (`heattiles.rs`). */
   tilesPending?: boolean;
@@ -439,7 +443,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
   private sceneOwed = false;
   /**
    * A frame that drew heat was dropped: counted as an upload on its way (`uploadsPending`) until the
-   * next packet goes, so the engine draws a whole frame again once it is (`wasUploading`). The
+   * next packet goes, so the engine draws a whole frame again once it is (`SceneAgain`). The
    * owed scene alone (`sceneOwed`) redraws with the next frame's plan, which is empty when the view
    * has settled - the heat then stayed that of an earlier camera (seen in the parity probe).
    */
@@ -830,7 +834,8 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     return new Uint8Array(bytes);
   }
 
-  private partId = 0;
+  /** Not from 0: a page loaded anew meets a viewport that still names the page before's last level message. */
+  private partId = (Math.random() * 0x7fffffff) >>> 0;
 
   /** How large messages go (`messageParts.ts`): the IPC, or shared memory where the app has it. */
   private readonly parts: PartSender = {
@@ -855,7 +860,14 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
    * shared memory where the app has it.
    */
   private sendParts(cmd: string, bytes: MessageBytes, go: () => boolean = () => true): Promise<void> {
-    const id = (this.partId = (this.partId + 1) >>> 0);
+    return this.sendPartsAs(this.nextPartId(), cmd, bytes, go);
+  }
+
+  private nextPartId(): number {
+    return (this.partId = (this.partId + 1) >>> 0);
+  }
+
+  private sendPartsAs(id: number, cmd: string, bytes: MessageBytes, go: () => boolean): Promise<void> {
     return sendMessageParts(this.parts, cmd, id, bytes, go);
   }
 
@@ -1056,9 +1068,35 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     const token = this.levelToken;
     // The word that lets the old level go is always sent; what belongs to a level only while it is the one shown.
     const none = bytes instanceof Uint8Array && bytes.byteLength === 4;
+    const go = () => none || token === this.levelToken;
+    const id = this.nextPartId();
+    this.arrival.sending();
     this.levelChain = this.levelChain
-      .then(() => this.sendParts('viewport_level', bytes, () => none || token === this.levelToken))
-      .catch((e: unknown) => console.warn('native viewport: level', e));
+      .then(() => this.sendPartsAs(id, 'viewport_level', bytes, go))
+      .then(() => this.arrival.sent(go() ? id : null))
+      .catch((e: unknown) => {
+        this.arrival.sent(null);
+        console.warn('native viewport: level', e);
+      });
+  }
+
+  /** What of the level is still on its way to the picture (`levelArrival.ts`). */
+  private readonly arrival = new LevelArrival();
+
+  /**
+   * The level (or textures, a new simplification, placed shapes) sent and not in the viewport's picture yet. The engine
+   * draws the scene once more when this turns false: a view that stood still drew its last scene before the level was
+   * there, and showed none until the camera moved.
+   */
+  get levelPending(): boolean {
+    const pending = this.arrival.pending(this.snap, performance.now());
+    if (pending) this.pollSnapshot();
+    return pending;
+  }
+
+  /** A big level is shown a slab per scene drawn: scenes wanted meanwhile. */
+  get levelRevealing(): boolean {
+    return this.snap.levelRevealing ?? false;
   }
 
   setLevel(level: Level | null): void {
