@@ -62,6 +62,8 @@
   "app.autoLevel.notServed": "sen tiedostoa ei voitu lukea kenttäkansiosta.",
   "app.autoLevel.unknown": "jokin meni vikaan lukemisessa.",
   "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} rikkinäistä pistettä tässä kartassa oli noin {km} km muista kauempana. Ne jätettiin pois, jotta kartta mahtuu näytölle.",
   "app.autoLevel.droppedBroken": "{count} rikkinäistä pistettä tässä kartassa jätettiin pois.",
   "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",

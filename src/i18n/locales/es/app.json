@@ -101,6 +101,8 @@
   "app.autoLevel.notServed": "no se pudo leer su archivo de la carpeta de niveles.",
   "app.autoLevel.unknown": "algo salió mal al leerlo.",
   "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} puntos rotos de este mapa estaban a unos {km} km del resto. Se dejaron fuera para que el mapa quepa en la pantalla.",
   "app.autoLevel.droppedBroken": "{count} puntos rotos de este mapa se dejaron fuera.",
   "app.loadCard.about": "carga en unos {duration}",

@@ -62,6 +62,8 @@
   "app.autoLevel.notServed": "její soubor se nepodařilo přečíst ze složky úrovní.",
   "app.autoLevel.unknown": "při čtení se něco pokazilo.",
   "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} rozbitých bodů této mapy bylo asi {km} km od zbytku. Vynechaly se, aby se mapa vešla na obrazovku.",
   "app.autoLevel.droppedBroken": "{count} rozbitých bodů této mapy se vynechalo.",
   "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",

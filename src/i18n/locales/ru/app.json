@@ -62,6 +62,8 @@
   "app.autoLevel.notServed": "его файл не удалось прочитать из папки уровней.",
   "app.autoLevel.unknown": "при чтении что-то пошло не так.",
   "app.autoLevel.dismiss": "ОК",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} битых точек этой карты были примерно в {km} км от остальных. Их убрали, чтобы карта поместилась на экране.",
   "app.autoLevel.droppedBroken": "{count} битых точек этой карты убрали.",
   "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",

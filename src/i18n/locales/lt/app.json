@@ -62,6 +62,8 @@
   "app.autoLevel.notServed": "jo failo nepavyko perskaityti iš lygių aplanko.",
   "app.autoLevel.unknown": "skaitant kažkas nepavyko.",
   "app.autoLevel.dismiss": "Gerai",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} sugadintų šio žemėlapio taškų buvo maždaug {km} km nuo likusių. Jie praleisti, kad žemėlapis tilptų ekrane.",
   "app.autoLevel.droppedBroken": "{count} sugadintų šio žemėlapio taškų praleista.",
   "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",

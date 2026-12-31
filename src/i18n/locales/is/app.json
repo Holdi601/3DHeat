@@ -62,6 +62,8 @@
   "app.autoLevel.notServed": "ekki tókst að lesa skrána þess úr borðamöppunni.",
   "app.autoLevel.unknown": "eitthvað fór úrskeiðis við lesturinn.",
   "app.autoLevel.dismiss": "Í lagi",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} biluð stig á þessu korti voru um {km} km frá restinni. Þau voru skilin eftir svo kortið passi á skjáinn.",
   "app.autoLevel.droppedBroken": "{count} biluð stig á þessu korti voru skilin eftir.",
   "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",

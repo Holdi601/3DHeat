@@ -62,6 +62,8 @@
   "app.autoLevel.notServed": "a fájlját nem sikerült elolvasni a pályák mappájából.",
   "app.autoLevel.unknown": "valami elromlott olvasás közben.",
   "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "A térkép {count} hibás pontja körülbelül {km} km-re volt a többitől. Kihagytuk őket, hogy a térkép elférjen a képernyőn.",
   "app.autoLevel.droppedBroken": "A térkép {count} hibás pontját kihagytuk.",
   "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",

@@ -100,6 +100,8 @@
   "app.autoLevel.notServed": "het bestand kon niet uit de levelmap worden gelezen.",
   "app.autoLevel.unknown": "er ging iets mis bij het lezen.",
   "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} kapotte punten van deze kaart lagen ongeveer {km} km van de rest. Ze zijn weggelaten zodat de kaart op het scherm past.",
   "app.autoLevel.droppedBroken": "{count} kapotte punten van deze kaart zijn weggelaten.",
   "app.loadCard.about": "laadt in ongeveer {duration}",

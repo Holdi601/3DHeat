@@ -62,6 +62,8 @@
   "app.autoLevel.notServed": "selle faili ei saanud tasemete kaustast lugeda.",
   "app.autoLevel.unknown": "lugemisel läks midagi valesti.",
   "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} katkist punkti sellel kaardil oli umbes {km} km ülejäänutest eemal. Need jäeti välja, et kaart mahuks ekraanile.",
   "app.autoLevel.droppedBroken": "{count} katkist punkti sellel kaardil jäeti välja.",
   "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",

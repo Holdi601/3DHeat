@@ -62,6 +62,8 @@
   "app.autoLevel.notServed": "його файл не вдалося прочитати з папки рівнів.",
   "app.autoLevel.unknown": "під час читання щось пішло не так.",
   "app.autoLevel.dismiss": "Гаразд",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} зламаних точок цієї карти були приблизно за {km} км від решти. Їх прибрали, щоб карта вмістилася на екрані.",
   "app.autoLevel.droppedBroken": "{count} зламаних точок цієї карти прибрали.",
   "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",

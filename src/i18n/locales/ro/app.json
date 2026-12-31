@@ -62,6 +62,8 @@
   "app.autoLevel.notServed": "fișierul lui nu a putut fi citit din dosarul cu niveluri.",
   "app.autoLevel.unknown": "ceva a mers prost la citire.",
   "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} puncte stricate ale acestei hărți erau la circa {km} km de restul. Au fost lăsate deoparte ca harta să încapă pe ecran.",
   "app.autoLevel.droppedBroken": "{count} puncte stricate ale acestei hărți au fost lăsate deoparte.",
   "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",

@@ -62,6 +62,8 @@
   "app.autoLevel.notServed": "son fichier n'a pas pu être lu dans le dossier des niveaux.",
   "app.autoLevel.unknown": "un problème est survenu pendant la lecture.",
   "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} points cassés de cette carte étaient à environ {km} km du reste. Ils ont été laissés de côté pour que la carte tienne à l'écran.",
   "app.autoLevel.droppedBroken": "{count} points cassés de cette carte ont été laissés de côté.",
   "app.appUpdate.available": "3DHeat {version} est disponible (vous avez la {current}).",

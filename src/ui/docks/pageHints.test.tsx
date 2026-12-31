@@ -35,3 +35,11 @@ describe('pages without walls of keys, choices that cannot be set, a quiet clock
     expect(useStore.getInitialState().showAxes).toBe(false);
   });
 });
+
+describe('no map under the match (DESIGN.md RA-21)', () => {
+  it('says so in one line with the way to one, only on the heat and match tabs, never while one is on its way', () => {
+    const s = readFileSync(new URL('../panels/autoLevel.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    expect(s).toContain("if (dataset && !levelName && status !== 'loading' && !reading && (tab === 'heat' || tab === 'match') && showsLevel(dataset))");
+    expect(s).toContain("if (useShell.getState().layout === 'docks') openHomes('map');");
+  });
+});

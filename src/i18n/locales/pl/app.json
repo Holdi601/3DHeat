@@ -101,6 +101,8 @@
   "app.autoLevel.notServed": "nie udało się odczytać jego pliku z folderu poziomów.",
   "app.autoLevel.unknown": "coś poszło nie tak podczas odczytu.",
   "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} uszkodzonych punktów tej mapy leżało około {km} km od reszty. Pominięto je, żeby mapa zmieściła się na ekranie.",
   "app.autoLevel.droppedBroken": "{count} uszkodzonych punktów tej mapy pominięto.",
   "app.loadCard.about": "wczytuje się około {duration}",

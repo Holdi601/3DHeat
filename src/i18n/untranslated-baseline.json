@@ -322,6 +322,8 @@
     "app.loadCard.load": "be bg bs ca cs el et fi ga hr hu is ja ko lb lt lv mk mt ro ru sk sl sq sr tr uk zh zh-Hant",
     "app.loadCard.advanced": "be bg bs ca cs el et fi ga hr hu is ja ko lb lt lv mk mt ro ru sk sl sq sr tr uk zh zh-Hant",
     "app.loadCard.notNow": "be bg bs ca cs el et fi ga hr hu is ja ko lb lt lv mk mt ro ru sk sl sq sr tr uk zh zh-Hant",
+    "app.autoLevel.noMap": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
+    "app.autoLevel.addMap": "be bg bs ca cs da el es et fi fr ga hr hu is it ja ko lb lt lv mk mt nl no pl pt ro ru sk sl sq sr sv tr uk zh zh-Hant",
     "app.loadCard.about": "be bg bs ca cs el et fi ga hr hu is ja ko lb lt lv mk mt ro ru sk sl sq sr tr uk zh zh-Hant",
     "app.loadCard.reading": "be bg bs ca cs el et fi ga hr hu is ja ko lb lt lv mk mt ro ru sk sl sq sr tr uk zh zh-Hant",
     "app.tileHeat.stop": "ga",

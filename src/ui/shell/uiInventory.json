@@ -3824,6 +3824,7 @@
   "app.appUpdate.later",
   "app.appUpdate.now",
   "app.appUpdate.skip",
+  "app.autoLevel.addMap",
   "app.autoLevel.backTo",
   "app.autoLevel.change",
   "app.autoLevel.dismiss",

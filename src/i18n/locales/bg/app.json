@@ -62,6 +62,8 @@
   "app.autoLevel.notServed": "файлът му не можа да се прочете от папката с нива.",
   "app.autoLevel.unknown": "нещо се обърка при четенето.",
   "app.autoLevel.dismiss": "Добре",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} повредени точки на тази карта бяха на около {km} km от останалите. Пропуснати са, за да се побере картата на екрана.",
   "app.autoLevel.droppedBroken": "{count} повредени точки на тази карта бяха пропуснати.",
   "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",

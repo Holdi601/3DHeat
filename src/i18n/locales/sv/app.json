@@ -101,6 +101,8 @@
   "app.autoLevel.notServed": "filen kunde inte läsas från nivåmappen.",
   "app.autoLevel.unknown": "något gick fel när den lästes.",
   "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} trasiga punkter på den här kartan låg ungefär {km} km från resten. De lämnades utanför så att kartan ryms på skärmen.",
   "app.autoLevel.droppedBroken": "{count} trasiga punkter på den här kartan lämnades utanför.",
   "app.loadCard.about": "laddas på cirka {duration}",

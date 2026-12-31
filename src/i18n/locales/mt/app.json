@@ -62,6 +62,8 @@
   "app.autoLevel.notServed": "il-fajl tiegħu ma setax jinqara mill-folder tal-livelli.",
   "app.autoLevel.unknown": "xi ħaġa marret ħażin waqt il-qari.",
   "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} punti miksura ta' din il-mappa kienu madwar {km} km 'l bogħod mill-bqija. Thallew barra biex il-mappa tidħol fuq l-iskrin.",
   "app.autoLevel.droppedBroken": "{count} punti miksura ta' din il-mappa thallew barra.",
   "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",

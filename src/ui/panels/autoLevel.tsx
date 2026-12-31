@@ -45,6 +45,9 @@ import { trackGround } from '../../data/trackGround';
 import type { LoadedModel } from '../../data/modelLoader';
 import type { ModelUrl } from '../../data/modelParse';
 import { reveal } from '../shell/commands';
+import { useShell } from '../shell/shellStore';
+import { openHomes } from '../docks/homes';
+import { useRaceStore } from '../../state/raceStore';
 import { CATALOG_ROUTE, terrainLevelOf, terrainObjectsOf } from './CatalogSection';
 import { notePickedLevel } from '../../state/catalogSelection';
 import { modelLevelFrom, worldLevelFrom } from './LevelPanel';
@@ -395,6 +398,7 @@ export function AutoLevelChip() {
   const kept = useAutoLevel((s) => s.kept ?? null);
 
   const replaces = useAutoLevel((s) => s.replaces ?? null);
+  const tab = useRaceStore((s) => s.tab);
 
   // A level's surface maps beside it, read at Level detail: Full (`levelSurfaces.ts`).
   useEffect(() => followLevelSurfaces(surfaceHooks()), []);
@@ -443,6 +447,17 @@ export function AutoLevelChip() {
         </button>
       </div>
     );
+  // No map under the data and none on its way: one quiet line with the way to one (DESIGN.md RA-21).
+  if (dataset && !levelName && status !== 'loading' && !reading && (tab === 'heat' || tab === 'match') && showsLevel(dataset))
+    return (
+      <div className="auto-level auto-level-none" role="status" data-testid="no-map">
+        {t('app.autoLevel.noMap')}
+        {' · '}
+        <button type="button" className="link" data-testid="no-map-add" onClick={() => addMap()}>
+          {t('app.autoLevel.addMap')}
+        </button>
+      </div>
+    );
   if (status !== 'loaded' || !auto || levelName !== auto) return null;
   return (
     <div className="auto-level" data-testid="auto-level">
@@ -454,6 +469,17 @@ export function AutoLevelChip() {
       {dropped && <div data-testid="auto-level-dropped">{droppedNote(dropped)}</div>}
     </div>
   );
+}
+
+/** Where a map is picked: the window of what is done once a session in the new layout, the Level panel in the classic one. */
+function addMap(): void {
+  if (useShell.getState().layout === 'docks') openHomes('map');
+  else void reveal({ path: ['heat.levelPanel.title'] });
+}
+
+/** Data drawn over a map at all: a race's laps and the globe's tracks have their own grounds. */
+export function showsLevel(d: Pick<Dataset, 'bounds'>): boolean {
+  return !!d.bounds && Number.isFinite(d.bounds.minX) && Number.isFinite(d.bounds.maxX);
 }
 
 /** The data's own map again, from the levels folder. */

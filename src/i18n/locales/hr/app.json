@@ -62,6 +62,8 @@
   "app.autoLevel.notServed": "njezinu datoteku nije bilo moguće pročitati iz mape razina.",
   "app.autoLevel.unknown": "nešto je pošlo po zlu tijekom čitanja.",
   "app.autoLevel.dismiss": "U redu",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} pokvarenih točaka ove karte bilo je oko {km} km od ostatka. Izostavljene su da karta stane na zaslon.",
   "app.autoLevel.droppedBroken": "{count} pokvarenih točaka ove karte je izostavljeno.",
   "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",

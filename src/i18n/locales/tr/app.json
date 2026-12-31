@@ -62,6 +62,8 @@
   "app.autoLevel.notServed": "dosyası seviye klasöründen okunamadı.",
   "app.autoLevel.unknown": "okurken bir şeyler ters gitti.",
   "app.autoLevel.dismiss": "Tamam",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "Bu haritanın {count} bozuk noktası diğerlerinden yaklaşık {km} km uzaktaydı. Harita ekrana sığsın diye dışarıda bırakıldılar.",
   "app.autoLevel.droppedBroken": "Bu haritanın {count} bozuk noktası dışarıda bırakıldı.",
   "app.autoLevel.mismatch": "Your data is from {data}, but the map shown is {level}. The units may stand in the wrong places.",

@@ -100,6 +100,8 @@
   "app.autoLevel.notServed": "il suo file non si poteva leggere dalla cartella dei livelli.",
   "app.autoLevel.unknown": "qualcosa è andato storto durante la lettura.",
   "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} punti rotti di questa mappa erano a circa {km} km dal resto. Sono stati esclusi perché la mappa entri nello schermo.",
   "app.autoLevel.droppedBroken": "{count} punti rotti di questa mappa sono stati esclusi.",
   "app.loadCard.about": "si carica in circa {duration}",

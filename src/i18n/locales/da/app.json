@@ -100,6 +100,8 @@
   "app.autoLevel.notServed": "dens fil kunne ikke læses fra banemappen.",
   "app.autoLevel.unknown": "noget gik galt under læsningen.",
   "app.autoLevel.dismiss": "OK",
+  "app.autoLevel.noMap": "No map under this match",
+  "app.autoLevel.addMap": "Add one",
   "app.autoLevel.droppedFar": "{count} ødelagte punkter på dette kort lå omkring {km} km fra resten. De blev udeladt, så kortet kan være på skærmen.",
   "app.autoLevel.droppedBroken": "{count} ødelagte punkter på dette kort blev udeladt.",
   "app.loadCard.about": "indlæses på ca. {duration}",
