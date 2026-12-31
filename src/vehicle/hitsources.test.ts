@@ -199,8 +199,14 @@ describe('Tacview hits', () => {
     '101,T=0|0|5000|0|0|0',
   ].join('\n');
 
-  function load(): Dataset {
-    const t = parseAcmi(acmi, 'test');
+  function load(...texts: string[]): Dataset {
+    const rows = texts.length > 1 ? texts.flatMap((x, i) => rowsOf(x).map((r) => ({ ...r, match: `flight ${i}` }))) : rowsOf(texts[0] ?? acmi);
+    // Their own rows by track and time, as the viewer keeps them.
+    return dataset(rows.sort((a, b) => a.time - b.time));
+  }
+
+  function rowsOf(text: string): Row[] {
+    const t = parseAcmi(text, 'test');
     // Rows as the viewer loads them: X east, Altitude up, Y north as -z; Heading as the yaw.
     const col = (n: string) => t.data[t.columns.indexOf(n)];
     const rows: Row[] = [];
@@ -215,9 +221,7 @@ describe('Tacview hits', () => {
       if (t.columns.includes('Roll')) r.Roll = (col('Roll') as Float64Array)[i];
       rows.push(r);
     }
-    // Their own rows by track and time, as the viewer keeps them.
-    rows.sort((a, b) => a.time - b.time);
-    return dataset(rows);
+    return rows;
   }
 
   it('keeps every field of a Timeout event', () => {
@@ -247,6 +251,17 @@ describe('Tacview hits', () => {
     expect(Math.abs(h.local![2])).toBeLessThan(1);
     expect(h.dir![0]).toBeGreaterThan(0.9);
     expect(set.vehicles.get('MiG-29A')!.kind).toBe('Air+FixedWing');
+  });
+
+  // The same mission flown again: the same ids and names, on one clock.
+  it('keeps the flights apart where several are loaded', () => {
+    const missed = acmi.replace('301,T=0.0199|0|5000|0|0|90', '301,T=0.0199|0.02|9000|0|0|90').replace(',Health=0.4', '').replace(/^0,Event=.*$/gm, '#11.9');
+    const later = acmi.replace(/^#1(\d)/gm, '#3$1').replace('#20', '#40').replace('Viper', 'Other');
+    const said = (d: Dataset) => hitsFromDataset(d).hits.map((h) => [h.time, h.shooter, h.vehicle, h.outcome, h.damage, h.share, h.toDeath, h.distance, h.local?.[0]]);
+    const each = [acmi, missed, later].flatMap((x) => said(load(x)));
+    expect(each).toHaveLength(2);
+    expect(said(load(acmi, missed, later)).sort()).toEqual(each.sort());
+    expect(said(load(later, missed, acmi)).sort()).toEqual(each.sort());
   });
 });
 
