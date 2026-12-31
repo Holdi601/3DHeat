@@ -43,6 +43,26 @@ export function derivedNeeds(key: string, calc: ReadonlyMap<string, RNode>): str
   return n ? [...columnsOf(n)] : null;
 }
 
+/**
+ * What a set of columns needs: those the data has (or may have), and those worked out, each after the ones it is worked
+ * out from - a calculated column may read the time into the match, or another calculated one. One of itself reads no
+ * number there.
+ */
+export function columnsInOrder(need: Iterable<string>, calc: ReadonlyMap<string, RNode>): { plain: string[]; derived: string[] } {
+  const plain: string[] = [];
+  const derived: string[] = [];
+  const seen = new Set<string>();
+  const take = (k: string) => {
+    if (seen.has(k)) return;
+    seen.add(k);
+    const from = derivedNeeds(k, calc);
+    from?.forEach(take);
+    (from ? derived : plain).push(k);
+  };
+  for (const k of need) take(k);
+  return { plain, derived };
+}
+
 /** Every column key a set of queries reads: dims, accumulators, their predicates, the clauses. */
 export function queryColumns(qs: readonly QuerySpec[]): Set<string> {
   const out = new Set<string>();
@@ -113,13 +133,10 @@ export function computeColumn(s: Store, key: string, node: RNode | null, session
 /** A whole dataset as one store (tests, and small data on the main thread's side of a test). */
 export function storeOf(ds: Dataset, keys: Iterable<string>, calc: ReadonlyMap<string, RNode> = new Map()): Store {
   const s: Store = { n: ds.count, weight: 1, cols: {}, sorted: ds.timeSorted, maxLife: Infinity };
-  const later: string[] = [];
-  const want = new Set(keys);
-  for (const k of [...want]) for (const d of derivedNeeds(k, calc) ?? []) want.add(d);
-  for (const k of want) {
+  const { plain, derived } = columnsInOrder(keys, calc);
+  for (const k of plain) {
     const c = datasetColumn(ds, k);
     if (c) s.cols[k] = c;
-    else later.push(k);
   }
   if (s.cols[K.life]) {
     let m = 0;
@@ -127,9 +144,6 @@ export function storeOf(ds: Dataset, keys: Iterable<string>, calc: ReadonlyMap<s
     for (let i = 0; i < l.length; i++) if (l[i] > m) m = l[i];
     s.maxLife = m;
   }
-  for (const k of later) {
-    if (k !== K.matchTime && !calc.has(k)) continue;
-    s.cols[k] = computeColumn(s, k, calc.get(k) ?? null, ds.sessionStart ? Array.from(ds.sessionStart) : null, ds.timeRange[0]).data;
-  }
+  for (const k of derived) s.cols[k] = computeColumn(s, k, calc.get(k) ?? null, ds.sessionStart ? Array.from(ds.sessionStart) : null, ds.timeRange[0]).data;
   return s;
 }

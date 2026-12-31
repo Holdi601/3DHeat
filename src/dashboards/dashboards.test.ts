@@ -8,6 +8,7 @@ import { makeDashboard, makeTile, parseBundle, reid, type Dashboard, type Filter
 import { drillDown, drillFilters, drillTargets, drillUp, expandDown, planTile, throughFilters, tileClauses, toggleSelection, type Interaction, type Selection, NO_LINK } from './plan';
 import { Engine, mergePartials, popcount, runAll, type Merged, type QuerySpec } from './query';
 import { queryColumns } from './columns';
+import { bindRow } from '../versus/expr';
 import { wilson } from './ci';
 import { csvRows } from './export';
 
@@ -184,6 +185,25 @@ describe('dashboard measures', () => {
     expect(mm.kind === 'map' && mm.counts.reduce((a, b) => a + b, 0) === DS.count).toBe(true);
     const sc = run(r, tile(r, 'scatter', { axis: ['person'], values: [{ agg: 'mean', field: 'c:speed' }, { agg: 'count' }] })).data;
     expect(sc.kind === 'bubble' && sc.points.length === 12).toBe(true);
+  });
+});
+
+describe('calculated columns', () => {
+  it('may be worked out from the time into the match and from each other, whatever their order', () => {
+    const b = makeDashboard('Test').dashboard;
+    const columns = [
+      { id: 'half', name: 'Half', expr: 'Minutes / 2' },
+      { id: 'min', name: 'Minutes', expr: 'matchTime / 60' },
+      { id: 'loop', name: 'Loop', expr: 'Loop + 1' },
+    ];
+    const cat = catalogOf(DS, { ...b, columns });
+    const calc = new Map(columns.map((c) => [`k:${c.id}`, bindRow(c.expr, cat.schema)]));
+    const want = Array.from(DS.time!, (t, i) => (t - DS.sessionStart![DS.sessionId![i]]) / 60);
+    // Asked for alone: nothing else on the page brings the columns it needs.
+    const s = storeOf(DS, ['k:half'], calc);
+    for (const i of [0, 7, DS.count - 1]) expect(s.cols['k:half'][i]).toBeCloseTo(want[i] / 2, 3);
+    // One of itself has no number, and hangs nothing.
+    expect(storeOf(DS, ['k:loop'], calc).cols['k:loop'][5]).toBeNaN();
   });
 });
 

@@ -32,7 +32,7 @@ import { bindRow, type RNode } from '../versus/expr';
 import { currentScope } from '../volumes/scope';
 import { useVolumeStore } from '../volumes/store';
 import { rowWorkers } from '../volumes/signs/client';
-import { datasetColumn, derivedNeeds, queryColumns } from './columns';
+import { columnsInOrder, datasetColumn, derivedNeeds, queryColumns } from './columns';
 import { catalogOf, type CalcRanges, type Catalog } from './fields';
 import { finishTile, type TileData } from './finish';
 import type { Dashboard, Tile } from './model';
@@ -568,19 +568,14 @@ export class DashClient {
         for (const k of stale) pool.extra.delete(k);
         if (stale.length) pool.drop(stale);
         for (const [k, col] of want) pool.extra.set(k, col);
-        const need = queryColumns(queries);
         // Derived columns: their sources first.
-        const derived: string[] = [];
-        for (const k of [...need]) {
-          const d = derivedNeeds(k, g.calc);
-          if (d) {
-            derived.push(k);
-            for (const x of d) need.add(x);
-          }
-        }
-        const plain = [...need].filter((k) => !derived.includes(k) && (pool.extra.has(k) || datasetColumn(g.ds, k)));
-        const missing = plain.filter((k) => !pool.have.has(k));
-        const newDerived = derived.filter((k) => !pool.have.has(k) || (k.startsWith('k:') && pool.calcSrc.get(k) !== JSON.stringify(g.calc.get(k))));
+        const { plain, derived } = columnsInOrder(queryColumns(queries), g.calc);
+        const missing = plain.filter((k) => !pool.have.has(k) && (pool.extra.has(k) || datasetColumn(g.ds, k)));
+        // Changed, or worked out from one that did.
+        const fresh = new Set<string>();
+        for (const k of derived)
+          if (!pool.have.has(k) || (k.startsWith('k:') && pool.calcSrc.get(k) !== JSON.stringify(g.calc.get(k))) || derivedNeeds(k, g.calc)!.some((x) => fresh.has(x))) fresh.add(k);
+        const newDerived = [...fresh];
         if (missing.length || newDerived.length) {
           this.stats.building = true;
           this.notify(new Set());
