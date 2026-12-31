@@ -6,7 +6,9 @@
  * `weapon_reload`), a plant or defuse begun (`plant`, `plant_begin`, `bomb_beginplant`, `defuse`, `defuse_begin`,
  * `bomb_begindefuse`, Siege's `defuser_plant` ...), a throw (`throw`, else `grenade_thrown`: the moment it leaves the
  * hand) or a slash (`slash`, `stab`), and in Siege a panel or a gadget put up (`match/siegeUses.ts`):
- * a panel from when its row says the work began - not shown where it does not say. Worked out once a dataset, a slice a frame (`data/slices.ts`).
+ * a panel from when its row says the work began - not shown where it does not say. A row `plant` or `defuse` says it is
+ * done: the kneeling ends there, and begins with the row that says so (`plant_start`) or, where there is none
+ * (Counter-Strike, VALORANT), when the player came to stand still. Worked out once a dataset, a slice a frame (`data/slices.ts`).
  */
 
 import type { Dataset } from '../state/types';
@@ -15,6 +17,7 @@ import { rowsOf } from '../state/lineage';
 import { sliced, type SliceJob } from '../data/slices';
 import { ACTION, EMPTY_HANDS, firePart, SWING_LETS_GO, swingPart, WEAPON, WEAPON_WAYS, weaponWay } from './personRig';
 import { AIMING_COLUMNS, BEHAVIOUR_COLUMNS, CLIMB_COLUMNS, WEAPON_STATE_COLUMNS } from '../data/postureColumns';
+import { unitsPerMetreOf } from '../data/worldUnits';
 import { siegeUsesSteps } from '../match/siegeUses';
 import { ANY_MATCH, matchIdsOf } from '../data/matchRows';
 import { cell, keptReader, type RowRead, rowReader, rowsIn } from '../data/packed';
@@ -22,6 +25,16 @@ import { cell, keptReader, type RowRead, rowReader, rowsIn } from '../data/packe
 const FIRE = /^(fire|fired|shot|shots|shoot|weapon_?fire|attack|gunshot)$/i;
 const RELOAD = /^(weapon_?)?reload(ed|ing)?$/i;
 const USE = /^(bomb_?)?(begin_?)?(plant|defuse)(_?(begin|start(ed)?))?$|^defuser_?(plant|pickup|disable)|^(plant|defuse)_?attempt/i;
+
+/** The bomb is planted or defused with this row; the word says which (the third part). */
+const USE_DONE = /^((bomb|spike|defuser)_?)?(plant(ed)?|defused?)$/i;
+/** It was left off with this row. */
+const USE_LEFT = /^((bomb|spike|defuser)_?)?(abort_?)?(plant|defuse)(_?(interrupted|abort(ed)?|stopped|failed|cancelled))?$/i;
+/** Seconds a plant and a defuse take at most in any of the games: longer still before one is waiting, not work. */
+const PLANT_MOST_S = 4;
+const DEFUSE_MOST_S = 10.2;
+/** Metres a player who plants or defuses is moved by at most. */
+const STILL_M = 0.4;
 
 const THROW = /^(throw|throws|threw)$/i;
 const THROWN = /^(grenade_?thrown|thrown?_?grenade)$/i;
@@ -82,7 +95,9 @@ function* actionsSteps(d: Dataset): SliceJob<PersonActions> {
   const ev = d.attrs.find((a) => a.kind === 'category' && a.categories && /^events?$/i.test(a.name.trim())) ?? null;
   // A table that names the throw and what the game said of it has one throw twice.
   const thrown = ev?.categories!.some((c) => THROW.test(c.trim())) ? THROW : THROWN;
-  const codes = ev ? ev.categories!.map((c) => (FIRE.test(c.trim()) ? ACTION.fire : RELOAD.test(c.trim()) ? ACTION.reload : USE.test(c.trim()) ? ACTION.use : thrown.test(c.trim()) ? THROWS : SLASH.test(c.trim()) ? SLASHES : 0)) : null;
+  const codes = ev ? ev.categories!.map((c) => (USE_DONE.test(c.trim()) ? ACTION.use : FIRE.test(c.trim()) ? ACTION.fire : RELOAD.test(c.trim()) ? ACTION.reload : USE.test(c.trim()) ? ACTION.use : thrown.test(c.trim()) ? THROWS : SLASH.test(c.trim()) ? SLASHES : 0)) : null;
+  // What a plant's or defuse's row says: 1 begun, 2 done, 3 left off.
+  const uses = ev ? ev.categories!.map((x) => { const w = x.trim(); return USE_DONE.test(w) ? 2 : USE.test(w) ? 1 : USE_LEFT.test(w) ? 3 : 0; }) : [];
   const siege = yield* siegeUsesSteps(d);
   if (!ev || !codes || (!codes.some(Boolean) && !siege.length) || !d.personId || !d.time) {
     cache.set(rowsOf(d), none);
@@ -109,6 +124,7 @@ function* actionsSteps(d: Dataset): SliceJob<PersonActions> {
     const from = deploy ? u.time - DEPLOY_S / 2 : u.start!;
     puts.set(u.person, [...(puts.get(u.person) ?? []), [from, deploy ? DEPLOY_S : u.time - from, matches.at(u.row)]]);
   }
+  const still = uses.some((u) => u === 2) ? STILL_M * unitsPerMetreOf(d) : 0;
   let done = 0;
   for (let p = 0; p < persons; p++) {
     for (let k = idx.start[p]; k < idx.start[p + 1]; k++) {
@@ -118,14 +134,30 @@ function* actionsSteps(d: Dataset): SliceJob<PersonActions> {
       }
       const r = idx.rows[k];
       const c = codes[ids(r)] ?? 0;
-      if (!c) continue;
+      const use = uses[ids(r)] ?? 0;
+      if (!c && !use) continue;
+      const m = matches.at(r);
+      let span = NaN;
       // A throw begins before its row: put in where it belongs.
-      const at = c === THROWS ? time[r] - THROW_LEAD : time[r];
+      let at = c === THROWS ? time[r] - THROW_LEAD : time[r];
+      if (use > 1) {
+        // The end of one: of the begun one before it, else of standing still.
+        const most = /defuse/i.test(ev.categories![ids(r)]) ? DEFUSE_MOST_S : PLANT_MOST_S;
+        let j = T.length - 1;
+        while (j >= start[p] && (C[j] !== ACTION.use || M[j] !== m)) j--;
+        if (j >= start[p] && Number.isNaN(S[j]) && time[r] >= T[j] && time[r] - T[j] <= DEFUSE_MOST_S) {
+          S[j] = Math.max(0.05, time[r] - T[j]);
+          continue;
+        }
+        if (use === 3) continue;
+        at = stoodFrom(d, idx.rows, idx.start[p], k, still, most);
+        span = time[r] - at;
+        if (!(span > 0.2)) continue;
+      }
       let i = T.length;
       while (i > start[p] && T[i - 1] > at) i--;
-      const m = matches.at(r);
-      if (i === T.length) T.push(at), C.push(c), S.push(NaN), M.push(m);
-      else T.splice(i, 0, at), C.splice(i, 0, c), S.splice(i, 0, NaN), M.splice(i, 0, m);
+      if (i === T.length) T.push(at), C.push(c), S.push(span), M.push(m);
+      else T.splice(i, 0, at), C.splice(i, 0, c), S.splice(i, 0, span), M.splice(i, 0, m);
     }
     const own = puts.get(p);
     if (own) {
@@ -143,6 +175,20 @@ function* actionsSteps(d: Dataset): SliceJob<PersonActions> {
   const out: PersonActions = { start, time: Float64Array.from(T), code: Uint8Array.from(C), span: Float32Array.from(S), any: T.length > 0, ...(matches.count ? { match: Int32Array.from(M) } : {}) };
   cache.set(rowsOf(d), out);
   return out;
+}
+
+/** Since when the person of row `rows[k]` has stood where that row is, `most` seconds back at most: `from` their first row. */
+function stoodFrom(d: Dataset, rows: ArrayLike<number>, from: number, k: number, still: number, most: number): number {
+  const r = rows[k];
+  const end = d.time![r];
+  let at = end;
+  for (let i = k - 1; i >= from; i--) {
+    const q = rows[i];
+    if (end - d.time![q] > most) return end - most;
+    if (Math.hypot(d.px[q] - d.px[r], d.py[q] - d.py[r], d.pz[q] - d.pz[r]) > still) break;
+    at = d.time![q];
+  }
+  return at;
 }
 
 /** Person `p`'s last event in `match` at or before `t`, -1 none. */

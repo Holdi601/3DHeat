@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { adoptClips, clipsFor, dropClips, holdsByClips, personClipsHere, setClipBuilder, setClipSources } from './clipSets';
+import { adoptClips, clipsComing, clipsComingCount, clipsFor, dropClips, holdsByClips, noClips, personClipsHere, setClipBuilder, setClipSources } from './clipSets';
 import { heldName } from './heldName';
 import type { FigureMesh } from './instances';
 import type { Template } from './kit';
@@ -39,6 +39,36 @@ describe('figures with their own clips', () => {
     expect(clipsFor(NAME, {} as Template)).toBeNull();
     // The finest build, close to the camera, has none of its own: moved as the full one, not by the built walk.
     expect(clipsFor(NAME, {} as Template, build)).toMatchObject({ mesh, base: 0 });
+  });
+
+  it('a hero waits for its own movements, and only while they can still come (dark sheet, 2026-12-31)', () => {
+    const asks: string[] = [];
+    // No worker makes any: it moves as built.
+    setClipSources(source);
+    expect(clipsComing(NAME)).toBe(false);
+    setClipBuilder((n) => asks.push(n));
+    poseStore.uploader(true);
+    expect(clipsComing('tank')).toBe(false);
+    expect(clipsComing(NAME) && clipsComing(NAME)).toBe(true);
+    expect(asks).toEqual([NAME]);
+    expect([clipsComingCount(new Set()), clipsComingCount(new Set([NAME]))]).toEqual([1, 0]);
+    adoptClips(NAME, { set, meshes: new Map([[build, mesh]]) });
+    // Here, but its poses are not written yet.
+    expect(clipsComing(NAME)).toBe(true);
+    [...poseStore.next()];
+    expect(clipsComing(NAME)).toBe(false);
+    expect(clipsComingCount(new Set())).toBe(0);
+    // Its poses made room for another's while nobody saw it: it does not vanish for that.
+    poseStore.drop(set);
+    expect(clipsComing(NAME)).toBe(false);
+    // Let go, asked for again, and not to be had: shown as built.
+    dropClips(NAME);
+    expect(clipsComing(NAME)).toBe(true);
+    noClips(NAME);
+    expect(clipsComing(NAME)).toBe(false);
+    // Those moved by clips all people of a pack share are shown at once.
+    setClipSources(new Map([[NAME, { ...source.get(NAME)!, skin: '/s', shared: '/c' }]]));
+    expect(clipsComing(NAME)).toBe(false);
   });
 
   it('a person holding one thing and another has the poses once, let go with the last of them', () => {

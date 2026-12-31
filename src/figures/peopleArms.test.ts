@@ -96,6 +96,42 @@ describe('ladders', () => {
   });
 });
 
+describe('planting and defusing', () => {
+  /** One player's rows: walking a metre a row until `stop`, then standing; the rows of `events` where they are then. */
+  const table = (stop: number, events: readonly (readonly [string, number])[]) => {
+    const names = ['position', ...new Set(events.map((e) => e[0]))];
+    const rows: [number, number][] = [...Array.from({ length: 121 }, (_, i): [number, number] => [0, i / 4]), ...events.map(([n, t]): [number, number] => [names.indexOf(n), t])].sort((a, b) => a[1] - b[1]);
+    return {
+      count: rows.length,
+      time: Float64Array.from(rows, (r) => r[1]),
+      px: Float32Array.from(rows, (r) => 4 * Math.min(0, r[1] - stop)),
+      py: new Float32Array(rows.length),
+      pz: new Float32Array(rows.length),
+      personId: new Uint32Array(rows.length),
+      personLabels: ['made up'],
+      attrs: [{ name: 'event', kind: 'category', data: Uint32Array.from(rows, (r) => r[0]), categories: names }],
+    } as unknown as Dataset;
+  };
+  const kneels = (d: Dataset, t: number) => actionAt(actionsOf(d), 0, t)[0] === ACTION.use;
+  it('ends with the row that says it is done, and began when the player came to stand', () => {
+    const d = table(17, [['plant', 20]]);
+    expect([16, 17.5, 19.5, 20.5, 23].map((t) => kneels(d, t))).toEqual([false, true, true, false, false]);
+    // Waiting long on the spot first is not planting.
+    const w = table(5, [['spike_planted', 20]]);
+    expect([14, 16.5, 19.5, 20.5].map((t) => kneels(w, t))).toEqual([false, true, true, false]);
+    const f = table(5, [['defuse', 20]]);
+    expect([9, 10.5, 19.5, 20.5].map((t) => kneels(f, t))).toEqual([false, true, true, false]);
+  });
+  it('lasts from the row that begins it to the one that ends it or leaves it off', () => {
+    const d = table(5, [['plant_start', 10], ['plant', 17], ['defuse_start', 20], ['defuse_interrupted', 21.5]]);
+    expect([9, 10.5, 16.5, 17.5, 20.7, 21.6, 23].map((t) => kneels(d, t))).toEqual([false, true, true, false, true, false, false]);
+    // Begun, and nothing said of its end: four seconds.
+    const b = table(5, [['bomb_beginplant', 10]]);
+    expect([10.5, 13.5, 14.5].map((t) => kneels(b, t))).toEqual([true, true, false]);
+  });
+  it('is nothing where the player did not stand', () => expect(actionsOf(table(30, [['plant', 20]])).any).toBe(false));
+});
+
 describe('throws and slashes', () => {
   const rows = [['position', 0], ['shot', 4.8], ['throw', 5], ['grenade_thrown', 5.1], ['slash', 9], ['position', 10]] as const;
   const labels = rows.map((r) => r[0]);

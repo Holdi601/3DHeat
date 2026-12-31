@@ -34,16 +34,21 @@ export interface ClipBuilds {
   meshes: Map<Template, FigureMesh>;
   /** The lights and lasers on the weapon in their hands. */
   lights?: HeldLight[];
+  /** Its poses were whole on the GPU once (`clipsComing`). */
+  shown?: boolean;
 }
 
 const sources = new Map<string, ClipSource>();
 const here = new Map<string, ClipBuilds>();
 const asked = new Set<string>();
+/** Those whose clips cannot be had, until the figure is let go. */
+const none = new Set<string>();
 let ask: ((name: string) => void) | null = null;
 
 /** The packs' figures with clips, replaced whole; on the page and in the pack worker. */
 export function setClipSources(next: Map<string, ClipSource>): void {
   sources.clear();
+  none.clear();
   for (const [k, v] of next) sources.set(k, v);
 }
 
@@ -99,6 +104,35 @@ export function dropClips(name: string): void {
   dropPoses(name);
   here.delete(name);
   asked.delete(name);
+  none.delete(name);
+}
+
+/** The clips of a figure whose model is here cannot be had: it moves as built (`clipsComing`). */
+export function noClips(name: string): void {
+  none.add(name);
+}
+
+/**
+ * Whether a figure with clips of its own (a hero) waits for them: asked for, and its poses not on the GPU yet. Until
+ * then it is not shown: the built movement splits a hero's odd standing pose where joints lie near each other, and
+ * drew one as a dark sheet. False for good where they cannot be had, and for those moved by clips all people of a pack share.
+ */
+export function clipsComing(name: string): boolean {
+  if (sources.size === 0 || !ask || none.has(name)) return false;
+  const s = clipSource(name);
+  if (!s || s.skin) return false;
+  const b = builds(name);
+  if (!b) return true;
+  if (b.shown || !b.set) return false;
+  b.shown = poseStore.baseOf(b.set) >= 0;
+  return !b.shown && poseStore.coming(b.set);
+}
+
+/** How many figures wait for their own clips now, beside those `but` counts already. */
+export function clipsComingCount(but: { has(name: string): boolean }): number {
+  let n = 0;
+  if (ask) for (const name of asked) if (!here.has(name) && !none.has(name) && !but.has(name) && clipSource(name) && !clipSource(name)!.skin) n++;
+  return n;
 }
 
 function builds(name: string): ClipBuilds | null {

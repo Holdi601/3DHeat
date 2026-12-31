@@ -13,7 +13,7 @@
 
 import { packFigureArrived, setPackTemplateSource } from "./figurepack";
 import { adoptMesh, newMesh, type FigureMesh } from "./instances";
-import { adoptClips, dropClips, setClipBuilder } from "./clipSets";
+import { adoptClips, clipsComingCount, dropClips, noClips, setClipBuilder } from "./clipSets";
 import { PeopleClips, PersonPoser } from "./peoplePose";
 import type { Template } from "./kit";
 import type { PackAnswer } from "./packWorker";
@@ -68,11 +68,11 @@ export function noteStandIn(name: string, why: string): void {
 }
 
 /**
- * The game models asked for and not drawn yet, honestly: `loading` still on their way (fetched, built or uploaded,
+ * The game models asked for and not drawn yet, honestly: `loading` still on their way (fetched, built or uploaded, or a hero's own movements,
  * `retrying` of them after a failed fetch) and `failed` that could not be had and stay their stand-ins.
  */
 export function packModelsStatus(): { loading: number; retrying: number; failed: number } {
-  return { loading: pending.size, retrying: retrying.size, failed: failed.size };
+  return { loading: pending.size + clipsComingCount(pending), retrying: retrying.size, failed: failed.size };
 }
 
 /** Why, for each reason how many figures and the first few of them (the load line, `load/sources.ts`). */
@@ -350,6 +350,8 @@ function adopt(a: PackAnswer): void {
   full.drawnAs = drawnAsOf(lods);
   makeResident(meshes, () => {
     adopted.set(a.name, full);
+    // It could not be had before, and so its movements neither.
+    if (failed.has(a.name)) dropClips(a.name);
     const moves = early.get(a.name);
     early.delete(a.name);
     if (moves) adoptOwnClips(moves);
@@ -380,8 +382,12 @@ function adoptOwnClips(a: PackAnswer): void {
   if (!full || !(a.poses || people) || !a.meshes) {
     // Said once: it keeps its built movement.
     if (a.error) console.info(`pack figure ${a.name}: moves as built (${a.error})`);
-    if (full) return;
-    if (a.error || !a.meshes || failed.has(a.name)) dropClips(a.name);
+    if (full || failed.has(a.name)) {
+      noClips(a.name);
+      packFigureArrived();
+      return;
+    }
+    if (a.error || !a.meshes) dropClips(a.name);
     else {
       early.set(a.name, a);
       void load([a.name]);

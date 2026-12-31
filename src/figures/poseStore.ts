@@ -233,6 +233,11 @@ export class PoseStore {
     return h.sent >= set.rows ? h.row * POSE_ROW : -1;
   }
 
+  /** Whether a set has its rows and is still being written (asked for now); false where there is no room for it. */
+  coming(set: PoseSet): boolean {
+    return this.baseOf(set) < 0 && this.held.has(set);
+  }
+
   /** The figure is gone (its match was unloaded). */
   drop(set: PoseSet): void {
     this.held.delete(set);

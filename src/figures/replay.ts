@@ -61,7 +61,7 @@ import { personMotions, personNow, stanceCode, postureColumns, type PersonMotion
 import type { Stance } from './infantry';
 import { actionAt, actionsSoon, letGo, SLASHES, swingArms, THROWS, type PersonActions } from './personActions';
 import { actionsAbout, clipActionsSoon, type ClipActions } from '../match/clipActions';
-import { anyClips, clipsFor, holdsByClips, personClipsFor, personClipsHere } from './clipSets';
+import { anyClips, clipsComing, clipsFor, holdsByClips, personClipsFor, personClipsHere } from './clipSets';
 import { splitHeld } from './heldName';
 import { matchOfRow, whoseColumn } from '../data/matchRows';
 import { saidRowsSoon } from '../data/saidRows';
@@ -729,6 +729,11 @@ export class FigureReplay {
   /** Per row, the row that says what its unit is (`data/saidRows.ts`); null: each its own; undefined: being worked out. */
   private said: Uint32Array | null | undefined = null;
 
+  /** Whether a kind's pack model, or a hero's own movements, are still on their way. */
+  private coming(kind: string): boolean {
+    return packFigurePending(kind) || (!this.cpuPlace && clipsComing(kind));
+  }
+
   /** When a kind's units began to wait unseen for their model (wall clock, ms). */
   private readonly waitFrom = new Map<string, number>();
 
@@ -749,7 +754,7 @@ export class FigureReplay {
 
   /** Whether a kind is drawn as itself at once: made, and its pack model here. */
   private ready(kind: string): boolean {
-    return this.madeKinds.has(kind) && !packFigurePending(kind);
+    return this.madeKinds.has(kind) && !this.coming(kind);
   }
 
   /** The figure each person was last drawn as. */
@@ -1397,7 +1402,7 @@ export class FigureReplay {
     if (!e) return null;
     // A pack model whose data is not here yet builds as the figure it stands in for (and asks for the data): built
     // again once the data is here.
-    if (this.interim.has(kind) && !packFigurePending(kind)) {
+    if (this.interim.has(kind) && !this.coming(kind)) {
       const hidden = this.waits(kind);
       this.interim.delete(kind);
       this.waitFrom.delete(kind);
@@ -1406,10 +1411,10 @@ export class FigureReplay {
       // `madeKinds` keeps it: a pack model comes with all its builds made, and made here again a slice at a time the
       // unit was a box for a frame just as its model arrived.
       const t = this.templates.get(kind, e.build);
-      // Where its stand-in was never shown the model fades in alone.
-      if (was && was !== t && motionOn()) this.swaps.set(kind, { was, since: performance.now(), hidden });
+      // Where its stand-in was never shown the model fades in alone (also one that waited for its own movements only).
+      if (was && (was !== t || hidden) && motionOn()) this.swaps.set(kind, { was, since: performance.now(), hidden });
       return t;
-    } else if (!this.interim.has(kind) && packFigurePending(kind)) this.interim.add(kind);
+    } else if (!this.interim.has(kind) && this.coming(kind)) this.interim.add(kind);
     return this.templates.get(kind, e.build);
   }
 
