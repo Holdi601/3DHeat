@@ -114,7 +114,6 @@ export async function openHere(ids: number[], how: OpenHow, prepared = false): P
   try {
     // The mass analysis counts files: only the entry's own. The view shows a match's recordings as one.
     r = await lib.open(ids, how !== 'mass');
-    if (r.same) expectSameMatch();
   } catch (e) {
     toast((e as Error).message, 'bad', 4000);
     return;
@@ -129,6 +128,8 @@ export async function openHere(ids: number[], how: OpenHow, prepared = false): P
   const missing = r.skipped.filter((s) => s.missing);
   if (missing.length) toast(t('library.open.missing', { count: missing.length }), 'bad', 5000);
   if (!r.files.length) return;
+  // (Not before a replay is converted: that can be given up, and the next files opened would be taken for one match.)
+  if (r.same) expectSameMatch();
   const laps = r.files.filter(isLap);
   if (laps.length) r = { ...r, files: r.files.filter((f) => !isLap(f)) };
   if (r.files.length && !(await openOthers(r.files, how))) return;

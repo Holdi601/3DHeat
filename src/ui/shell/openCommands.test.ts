@@ -69,7 +69,8 @@ describe('files taken on a tab without a Source panel', () => {
       useRaceStore.setState({ tab });
       const before = useDataHandoff.getState().nonce;
       const taken = takeFiles(files);
-      expect(useRaceStore.getState().tab).toBe('heat');
+      // (What the files are is looked at first.)
+      await vi.waitFor(() => expect(useRaceStore.getState().tab).toBe('heat'));
       await new Promise((r) => setTimeout(r, 60));
       expect(useDataHandoff.getState().nonce, 'handed over before the panel was there').toBe(before);
       const gone = registerSection('heat.sourcePanel.title', () => {});
