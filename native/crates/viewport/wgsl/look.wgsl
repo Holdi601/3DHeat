@@ -25,7 +25,7 @@ fn vsLook(
   let sp = sin(orient.y);
   let dir = vec3<f32>(sy * cp, sp, -cy * cp);
   out.colour = vec4<f32>(mix(vec3<f32>(1.0), colour, 0.35), mix(0.95, 0.0, t));
-  out.pos = u.viewProj * vec4<f32>(centre + dir * (t * u.cfg.z), 1.0);
+  out.pos = u.viewProj * vec4<f32>((centre - u.camera.xyz) + dir * (t * u.cfg.z), 1.0);
   return out;
 }
 

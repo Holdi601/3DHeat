@@ -264,11 +264,13 @@ pub(crate) fn member_tracks(uniform: &mut [u32], vp: &[f64; 16], pos: [f64; 3], 
     if uniform.len() < 22 {
         return;
     }
-    for i in 0..16 {
-        uniform[i] = (vp[i] as f32).to_bits();
+    // The view relative to the camera as the shader takes it off (`relView.ts`).
+    let eye = pos.map(|x| x as f32);
+    for (i, v) in moved(vp, eye.map(|x| x as f64)).iter().enumerate() {
+        uniform[i] = (*v as f32).to_bits();
     }
     for i in 0..3 {
-        uniform[16 + i] = (pos[i] as f32).to_bits();
+        uniform[16 + i] = eye[i].to_bits();
     }
     let h = cam.height.max(1) as f64;
     let (focal, ortho) = if cam.ortho { (0.0, cam.ortho_height as f64 / h) } else { (h / (2.0 * ((cam.fov as f64).clamp(1.0, 179.0).to_radians() * 0.5).tan()), 0.0) };
@@ -285,6 +287,15 @@ pub(crate) fn member_tracks(uniform: &mut [u32], vp: &[f64; 16], pos: [f64; 3], 
             }
         }
     }
+}
+
+/// `m` times a translation by `o`: the same view for places given relative to `o`.
+fn moved(m: &[f64; 16], o: [f64; 3]) -> [f64; 16] {
+    let mut out = *m;
+    for r in 0..4 {
+        out[12 + r] += (0..3).map(|k| m[k * 4 + r] * o[k]).sum::<f64>();
+    }
+    out
 }
 
 /// WebGL depth to reverse-Z (`REVERSE_Z_REMAP`): z' = (w - z) / 2.
@@ -408,16 +419,11 @@ impl Renderer {
         }
         // The figures' view relative to the host's origin (their instances are relative to it).
         let o = [f[F_ORIGIN] as f64, f[F_ORIGIN + 1] as f64, f[F_ORIGIN + 2] as f64];
-        for i in 0..16 {
-            f[F_VIEW_PROJ_REL + i] = vp[i] as f32;
-        }
-        for r in 0..4 {
-            f[F_VIEW_PROJ_REL + 12 + r] = (vp[r] * o[0] + vp[4 + r] * o[1] + vp[8 + r] * o[2] + vp[12 + r]) as f32;
-        }
-        let rel: Vec<f32> = f[F_VIEW_PROJ_REL..F_VIEW_PROJ_REL + 16].to_vec();
-        let vp32: Vec<f32> = vp.iter().map(|x| *x as f32).collect();
+        let rel64 = moved(&vp, o);
+        let rel = rel64.map(|x| x as f32);
+        f[F_VIEW_PROJ_REL..F_VIEW_PROJ_REL + 16].copy_from_slice(&rel);
         // The ranges' shells: the view relative to the origin and the camera there
-        // (`writeRanges`); their ground: the view itself.
+        // (`writeRanges`); their ground: the same view, the origin in its own lanes.
         if let Some(r) = p.ranges.as_mut() {
             if r.shell_uniform.len() >= 19 {
                 r.shell_uniform[..16].copy_from_slice(&rel);
@@ -426,12 +432,12 @@ impl Renderer {
                 }
             }
             if let Some(g) = r.ground.as_mut().filter(|g| g.len() >= 16) {
-                g[..16].copy_from_slice(&vp32);
+                g[..16].copy_from_slice(&rel);
             }
         }
-        // The volumes' contours: the inverse of the view (`writeOverlays`).
+        // The volumes' contours: the inverse of the view relative to the origin (`writeOverlays`).
         if let Some(c) = p.overlays.as_mut().and_then(|o| o.contours.as_mut()) {
-            if let (Some(inv), true) = (invert(&vp), c.inv.len() >= 16) {
+            if let (Some(inv), true) = (invert(&rel64), c.inv.len() >= 16) {
                 for i in 0..16 {
                     c.inv[i] = inv[i] as f32;
                 }
@@ -615,6 +621,8 @@ mod tests {
         member_tracks(&mut u, &vp, [1.0, 2.0, 3.0], &cam);
         assert_eq!(f32::from_bits(u[5]), 5.0);
         assert_eq!(f32::from_bits(u[18]), 3.0);
+        // Relative to it: the last column holds the camera's own place seen by the plain view.
+        assert_eq!(f32::from_bits(u[13]), 1.0 + 5.0 * 2.0 + 9.0 * 3.0 + 13.0);
         assert!((f32::from_bits(u[20]) - 300.0).abs() < 1e-3, "focal {}", f32::from_bits(u[20]));
         assert_eq!(f32::from_bits(u[21]), 0.0);
         assert_eq!(f32::from_bits(u[22]), 36.0);

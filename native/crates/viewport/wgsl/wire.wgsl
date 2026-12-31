@@ -65,7 +65,7 @@ fn vsWire(@location(0) position : vec3<f32>) -> WireOut {
   // white moire sheet past the distance where its cells stop resolving.
   out.distanceFade =
     1.0 - smoothstep(u.cfg.x, u.cfg.y, distance(position, u.camera.xyz));
-  out.pos = u.viewProj * vec4<f32>(position, 1.0);
+  out.pos = u.viewProj * vec4<f32>(position - u.camera.xyz, 1.0);
   return out;
 }
 

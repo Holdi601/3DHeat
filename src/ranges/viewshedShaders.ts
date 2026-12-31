@@ -215,7 +215,7 @@ uniform vec3 uOrigin;
 out vec3 vRel;
 void main() {
   vRel = aPos - uOrigin;
-  gl_Position = uViewProj * vec4(aPos, 1.0);
+  gl_Position = uViewProj * vec4(aPos - uOrigin, 1.0);
 }
 `;
 
@@ -280,7 +280,7 @@ struct V {
 @vertex
 fn vsGround(@location(0) pos: vec3f) -> V {
   var o: V;
-  o.pos = u.viewProj * vec4f(pos, 1.0);
+  o.pos = u.viewProj * vec4f(pos - u.origin.xyz, 1.0);
   o.rel = pos - u.origin.xyz;
   return o;
 }

@@ -294,7 +294,9 @@ export interface FrameParams {
    * A theatre's units sit hundreds of kilometres from the world origin, where a
    * 32-bit float steps by 6 cm and a view matrix carrying that translation
    * cancels away as much again per vertex - a unit the camera follows shook by
-   * pixels. Figures are drawn relative to a point beside the camera instead.
+   * pixels, and so did a level's corners. So the shaders take `origin` off a
+   * world position before they turn it with this (`relView.ts`); the plain
+   * `viewProj` is for the CPU: culling, tiles, picking.
    */
   viewProjRel: Float32Array;
   /** The camera's position rounded to 32 bits: what `viewProjRel` is relative to. */
@@ -1037,7 +1039,7 @@ export interface Renderer {
    * the view-projection of the picture on screen with this frame, which the page's own layers
    * (labels, markers) are placed by (`Engine.project`). Null or absent: the engine's own camera.
    */
-  readonly displayViewProj?: Float32Array | null;
+  readonly displayViewProj?: ArrayLike<number> | null;
   /** The yaw, pitch and roll of that picture's camera (`FrameParams.cameraPose`), null as `displayViewProj`. */
   readonly displayPose?: Float32Array | null;
   /** Before each of the engine's frames: its clock (the animation frame's time, ms), which the camera moved by. */

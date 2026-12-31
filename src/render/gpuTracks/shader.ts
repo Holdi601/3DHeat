@@ -484,7 +484,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   }
 
   // Off screen: nothing to draw (a margin for big figures near the edges).
-  let clip = u.viewProj * vec4<f32>(P, 1.0);
+  let clip = u.viewProj * vec4<f32>(P - u.cam.xyz, 1.0);
   if (clip.w <= 0.0) { return; }
   let ndc = clip.xy / clip.w;
   if (abs(ndc.x) > 1.3 || abs(ndc.y) > 1.3) { return; }
@@ -790,7 +790,7 @@ fn marks(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   let age = u.cam.w - mk.w;
   let W = u.trail.z;
   if (age < 0.0 || age > W) { return; }
-  let clip = u.viewProj * vec4<f32>(mk.xyz, 1.0);
+  let clip = u.viewProj * vec4<f32>(mk.xyz - u.cam.xyz, 1.0);
   if (clip.w <= 0.0) { return; }
   let ndc = clip.xy / clip.w;
   if (abs(ndc.x) > 1.1 || abs(ndc.y) > 1.1) { return; }
@@ -866,7 +866,7 @@ fn vsTrail(@location(0) position : vec4<f32>, @location(1) colour : vec4<f32>) -
   var out : TrailOut;
   out.colour = colour;
   out.world = position.xyz;
-  out.pos = u.viewProj * vec4<f32>(position.xyz, 1.0);
+  out.pos = u.viewProj * vec4<f32>(position.xyz - u.camera.xyz, 1.0);
   return out;
 }
 

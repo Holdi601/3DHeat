@@ -52,7 +52,7 @@ export class GlZones {
       this.draws = zoneDraws(z.verts, z.count);
     }
     gl.useProgram(this.prog);
-    this.u.mat4('uViewProj', params.viewProj);
+    this.u.view(params.viewProjRel, params.origin);
     this.u.f2('uScale', (params.proj[5] * params.height) / 2, ZONE_MIN_PX * (globalThis.devicePixelRatio || 1));
     this.u.f1('uXray', ground ? 0 : z.xray);
     if (ground) gl.depthMask(false);

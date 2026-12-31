@@ -8,6 +8,8 @@ struct U {
   keepMass: f32, neutralL: f32, useCurve: f32, holeW: f32,
   // The data's cut (cut/draw.ts), by the cells' mean height.
   cutLo: vec4<f32>, cutHi: vec4<f32>, cutSlab: vec4<f32>,
+  // The camera: what viewProj is relative to.
+  origin: vec4<f32>,
 };
 // neutralL < 0: the tiles carry the rate map's sums (R, P, R) and the pass writes (R, P, S, 0).
 // hole: the cells (texel units, min / max) where rows draw instead, weighing u.holeW.
@@ -59,6 +61,8 @@ struct VOut {
   @location(8) @interpolate(flat) wpt: vec2<f32>,
   // The instance's lift: (has heights, the vertical scale).
   @location(9) @interpolate(flat) lift: vec2<f32>,
+  // The place seen from the camera: its derivatives keep their digits far from the middle of a map.
+  @location(10) near: vec3<f32>,
 };
 // The heights' slope at a tile's texture coordinates: their change per texel along u and v (heights' units).
 fn slopeAt(uv: vec2<f32>, layer: i32) -> vec2<f32> {
@@ -97,11 +101,14 @@ fn stretch() -> vec2<f32> {
   let lo = t.rect.xy - reach;
   let hi = t.rect.zw + reach;
   let w = mix(lo, hi, c);
+  // From the camera, so that a tile near it stands still far from the middle of a map.
+  let n = mix((t.rect.xy - u.origin.xz) - reach, (t.rect.zw - u.origin.xz) + reach, c);
   let f = (w - t.rect.xy) / max(t.rect.zw - t.rect.xy, vec2<f32>(1e-20));
   var o: VOut;
   o.uv = mix(t.uv.xy, t.uv.zw, f);
   let y = select(u.ground, heightAt(o.uv, i32(t.layer)) * t.lift.y, t.lift.x > 0.5);
-  o.pos = u.viewProj * vec4<f32>(w.x, y, w.y, 1.0);
+  o.near = vec3<f32>(n.x, y - u.origin.y, n.y);
+  o.pos = u.viewProj * vec4<f32>(o.near, 1.0);
   o.layer = i32(t.layer);
   o.k = t.k * u.scale;
   o.depth = o.pos.w;
@@ -143,9 +150,9 @@ fn shade(v: vec4<f32>) -> vec4<f32> {
 // Drawn as density (no kernel): the rows' sprites face the camera, the cells lie on the ground; where the
 // ground is seen at a slant a pixel covers more of it - the density times the ground a pixel covers over
 // the camera-facing area it covers (1 seen from straight above).
-fn slant(world: vec3<f32>) -> f32 {
-  let dx = dpdx(world);
-  let dy = dpdy(world);
+fn slant(near: vec3<f32>) -> f32 {
+  let dx = dpdx(near);
+  let dy = dpdy(near);
   let d = normalize(vec3<f32>(u.viewProj[0][2], u.viewProj[1][2], u.viewProj[2][2]));
   let sx = dx - dot(dx, d) * d;
   let sy = dy - dot(dy, d) * d;
@@ -155,7 +162,7 @@ fn slant(world: vec3<f32>) -> f32 {
 }
 @fragment fn fs(i: VOut) -> @location(0) vec4<f32> {
   let p = i.uv * 256.0;
-  let tilt = slant(i.world);
+  let tilt = slant(i.near);
   let left = cutLeft(i.world, i.lift.x > 0.5);
   if (left <= 0.0) { discard; }
   if (u.kernelOn < 0.5) {

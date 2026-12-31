@@ -731,7 +731,7 @@ export function rowSign(ds: Dataset, i: number, d: DrawnRows, split: ArrayLike<n
 
 /** A column-major view-projection (OpenGL clip space) and the canvas it maps onto. */
 export interface ScreenSpace {
-  viewProj: Float32Array;
+  viewProj: ArrayLike<number>;
   width: number;
   height: number;
 }

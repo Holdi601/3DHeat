@@ -231,7 +231,7 @@ export class GpuRanges {
     if (r.ground) {
       const g = this.groundStage;
       g.fill(0);
-      g.set(params.viewProj, 0);
+      g.set(params.viewProjRel, 0);
       let n = 0;
       r.views.forEach((v, i) => {
         if (!v) return;

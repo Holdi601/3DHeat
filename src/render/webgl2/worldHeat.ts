@@ -151,7 +151,7 @@ function deriveHead(src: string, perRow: number): string {
 /** Rows into the grid, as points: each its spot or wedge. No distance cull: its uniform is set off (it moves with the camera). */
 export function worldPointVs(): string {
   const s = deriveHead(HEAT_VS, 3);
-  const tailFrom = s.indexOf('  vec4 clip = uViewProj * vec4(p, 1.0);');
+  const tailFrom = s.indexOf('  vec4 clip = uViewProj * vec4(p - uOrigin, 1.0);');
   if (tailFrom < 0) throw new Error('world heat shader: splat tail not found');
   return (
     s.slice(0, tailFrom) +
@@ -171,7 +171,7 @@ export function worldPointVs(): string {
 /** Line heat into the grid: each row's segment from the route's previous sample. */
 export function worldLineVs(): string {
   const s = deriveHead(LINE_HEAT_VS, 18);
-  const tailFrom = s.indexOf('  vec4 clipA = uViewProj * vec4(a, 1.0);');
+  const tailFrom = s.indexOf('  vec4 clipA = uViewProj * vec4(a - uOrigin, 1.0);');
   if (tailFrom < 0) throw new Error('world heat shader: line tail not found');
   return (
     s.slice(0, tailFrom) +

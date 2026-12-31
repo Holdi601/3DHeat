@@ -524,7 +524,7 @@ export class NativeTracks {
     visSent: Uint32Array | null | undefined,
   ): Uint32Array | null {
     for (let m = 0; m < s.meshes.length; m++) if (runRoom[m] > 0) meshFor(s.meshes[m]);
-    writeTracksUniform(this.u, g, p.viewProj, p.cameraPos, { trailRoom: 0 /* the viewport's own (`tracks.rs`) */, trailTolerance: TRAIL_TOLERANCE_PX, marks: (s.markers?.count ?? 0) > 0 });
+    writeTracksUniform(this.u, g, p.viewProjRel, p.origin, { trailRoom: 0 /* the viewport's own (`tracks.rs`) */, trailTolerance: TRAIL_TOLERANCE_PX, marks: (s.markers?.count ?? 0) > 0 });
     // Drawn from the core's keys: its aim keys follow its chunk spans after the table (`tracks.rs`).
     const tracks = core?.tracks ?? s.tracks;
     if (core) {

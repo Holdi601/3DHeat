@@ -2528,7 +2528,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       if (this.lineVertCount > 0) {
         const { prog, u } = this.lineProg;
         gl.useProgram(prog);
-        u.mat4('uViewProj', params.viewProj);
+        u.view(params.viewProjRel, params.origin);
         u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
         u.f1('uFadeStart', params.gridExtent * 0.35);
         u.f1('uFadeEnd', params.gridExtent * 1.15);
@@ -2550,7 +2550,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       this.uploadCubeInstances(params.cubes, params.cubeCount);
       const { prog, u } = this.cubeProg;
       gl.useProgram(prog);
-      u.mat4('uViewProj', params.viewProj);
+      u.view(params.viewProjRel, params.origin);
       u.f1('uSize', params.cubeSize);
       gl.bindVertexArray(this.cubeVao);
       gl.drawElementsInstanced(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0, params.cubeCount);
@@ -2558,7 +2558,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       if (params.showLookDirection) {
         const look = this.lookProg;
         gl.useProgram(look.prog);
-        look.u.mat4('uViewProj', params.viewProj);
+        look.u.view(params.viewProjRel, params.origin);
         look.u.f1('uLength', params.lookLength);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -2610,7 +2610,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     }
     if (params.gpuTracks && this.tracks && this.figures) {
       this.tracks.drawSeeThrough(this.figures);
-      this.tracks.drawEvents(params.gpuTracks, params.viewProj, params.cameraPos);
+      this.tracks.drawEvents(params.gpuTracks, params.viewProjRel, params.origin);
     }
     if (kept && params.sceneStatic!.triCount) this.drawTrisFrom(params, kept.tris.vao, params.sceneStatic!.triCount, 2);
     if (params.sceneTris && params.sceneTriVertCount > 0) this.drawSceneTris(params, params.sceneTris, params.sceneTriVertCount, 2);
@@ -2628,8 +2628,8 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     // The far-off glyphs: map symbols, weapons, decoys (`symbols/`), over everything in the scene.
     if (params.symbols) {
       this.symbols ??= new GlSymbols(this.gl);
-      if (params.gpuTracks && this.tracks) this.tracks.drawGlyphs(this.symbols, params.symbols, params.viewProj, params.cameraPos, this.width, this.height);
-      this.symbols.draw(params.symbols, params.viewProj, params.cameraPos, this.width, this.height);
+      if (params.gpuTracks && this.tracks) this.tracks.drawGlyphs(this.symbols, params.symbols, params.viewProjRel, params.origin, this.width, this.height);
+      this.symbols.draw(params.symbols, params.viewProjRel, params.origin, this.width, this.height);
     }
     if (params.overlayVerts && params.overlayVertCount > 0) {
       // Overlay last and without depth testing: the ruler has to stay visible
@@ -2667,7 +2667,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     if (params.groundTris && params.groundTriCount) this.drawTopTris(params, params.groundTris, params.groundTriCount, true);
     if (z?.ground) (this.zones ??= new GlZones(this.gl)).draw(params, z, true);
     if (params.topTris && params.topTriCount) this.drawTopTris(params, params.topTris, params.topTriCount);
-    if (params.people?.count) (this.people ??= new GlPeople(this.gl)).draw(params.people.data, params.people.count, params.viewProj, params.cameraPos);
+    if (params.people?.count) (this.people ??= new GlPeople(this.gl)).draw(params.people.data, params.people.count, params.viewProjRel, params.origin);
     if (z) (this.zones ??= new GlZones(this.gl)).draw(params, z, false);
     if (under.lines && under.lineCount) this.drawTop(params, under.lines, under.lineCount, true);
   }
@@ -2705,7 +2705,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
-    u.mat4('uViewProj', params.viewProj);
+    u.view(params.viewProjRel, params.origin);
     u.f2('uViewport', this.width, this.height);
     u.i1('uPrevDepth', 0);
     putCut(gl, u, solidCut(params.cut?.level));
@@ -2731,7 +2731,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       if (boxes.length && this.boxes) {
         const pb = this.boxes.peel;
         gl.useProgram(pb.prog);
-        pb.u.mat4('uViewProj', params.viewProj);
+        pb.u.view(params.viewProjRel, params.origin);
         pb.u.f2('uViewport', this.width, this.height);
         pb.u.i1('uPrevDepth', 0);
         putCut(gl, pb.u, solidCut(params.cut?.level));
@@ -2747,7 +2747,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       if (plants && this.plants && this.framePlants) {
         const pp = this.plants.peel;
         gl.useProgram(pp.prog);
-        pp.u.mat4('uViewProj', params.viewProj);
+        pp.u.view(params.viewProjRel, params.origin);
         pp.u.f2('uViewport', this.width, this.height);
         pp.u.i1('uPrevDepth', 0);
         putCut(gl, pp.u, solidCut(params.cut?.level));
@@ -2796,7 +2796,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       gl.depthMask(true);
       gl.enable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
-      u.mat4('uViewProj', params.viewProj);
+      u.view(params.viewProjRel, params.origin);
       // The slice applies here for the same reason it applies to the seal: a
       // wall cut open must stop counting as a wall.
       putCut(gl, u, solidCut(params.cut?.level));
@@ -2849,7 +2849,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     gl.colorMask(false, false, false, false);
     gl.depthMask(false);
     gl.useProgram(prog);
-    u.mat4('uViewProj', params.viewProj);
+    u.view(params.viewProjRel, params.origin);
     putCut(gl, u, solidCut(params.cut?.level));
     this.setCull(u, params);
     this.setRelief(u, null);
@@ -2885,7 +2885,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     gl.colorMask(false, false, false, false);
     gl.depthMask(false);
     gl.useProgram(plants.prog);
-    u.mat4('uViewProj', params.viewProj);
+    u.view(params.viewProjRel, params.origin);
     putCut(gl, u, solidCut(params.cut?.level));
     this.setCull(u, params);
     this.setRelief(u, null);
@@ -2923,7 +2923,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.useProgram(prog);
-    u.mat4('uViewProj', params.viewProj);
+    u.view(params.viewProjRel, params.origin);
     // The slice has to apply here too, or slicing a wall open would leave its
     // depth behind and the heat inside would stay hidden by a wall you can see
     // through.
@@ -2959,7 +2959,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     const gl = this.gl;
     const u = plants.u;
     gl.useProgram(plants.prog);
-    u.mat4('uViewProj', params.viewProj);
+    u.view(params.viewProjRel, params.origin);
     u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
     u.f1('uOpacity', params.level.structure.faceOpacity);
     u.f1('uFresnel', 1);
@@ -2983,7 +2983,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     const gl = this.gl;
     const u = plants.u;
     gl.useProgram(plants.prog);
-    u.mat4('uViewProj', params.viewProj);
+    u.view(params.viewProjRel, params.origin);
     u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
     if (s.textured) u.f3('uTint', 1, 1, 1);
     else u.f3('uTint', s.tint[0], s.tint[1], s.tint[2]);
@@ -3028,7 +3028,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     const gl = this.gl;
     const { prog, u } = this.boxes.mesh;
     gl.useProgram(prog);
-    u.mat4('uViewProj', params.viewProj);
+    u.view(params.viewProjRel, params.origin);
     u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
     putCut(gl, u, solidCut(params.cut?.level));
     this.setCull(u, params);
@@ -3113,7 +3113,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     const gl = this.gl;
     const { prog, u } = this.lineProg;
     gl.useProgram(prog);
-    u.mat4('uViewProj', params.viewProj);
+    u.view(params.viewProjRel, params.origin);
     u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
     u.f1('uFadeStart', 1e9);
     u.f1('uFadeEnd', 1e9 + 1);
@@ -3159,7 +3159,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     const gl = this.gl;
     const { prog, u } = this.lineProg;
     gl.useProgram(prog);
-    u.mat4('uViewProj', params.viewProj);
+    u.view(params.viewProjRel, params.origin);
     u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
     // Fade thresholds far beyond any scene, i.e. no fade.
     u.f1('uFadeStart', 1e9);
@@ -3200,7 +3200,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     if (level.kind === 'image' && this.mapTex && !shells) {
       const { prog, u } = this.mapProg;
       gl.useProgram(prog);
-      u.mat4('uViewProj', params.viewProj);
+      u.view(params.viewProjRel, params.origin);
       const l = u.loc('uRect');
       if (l) gl.uniform4f(l, level.rect[0], level.rect[1], level.rect[2], level.rect[3]);
       u.f1('uY', level.y);
@@ -3250,7 +3250,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     const grounds = shells ? [] : meshes.filter((m) => m.vao && m.groundIbo && m.groundCount > 0);
     if (grounds.length > 0) {
       gl.useProgram(prog);
-      u.mat4('uViewProj', params.viewProj);
+      u.view(params.viewProjRel, params.origin);
       u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
       u.f3('uTint', 1, 1, 1);
       u.f1('uOpacity', level.opacity);
@@ -3283,7 +3283,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
         gl.useProgram(wire.prog);
-        wire.u.mat4('uViewProj', params.viewProj);
+        wire.u.view(params.viewProjRel, params.origin);
         wire.u.f3('uTint', 1, 1, 1);
         wire.u.f1('uOpacity', level.groundWireOpacity);
         wire.u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
@@ -3309,7 +3309,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     if (tf && this.terrain) {
       const tu = this.terrain.u;
       gl.useProgram(this.terrain.prog);
-      tu.mat4('uViewProj', params.viewProj);
+      tu.view(params.viewProjRel, params.origin);
       tu.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
       tu.f3('uTint', 1, 1, 1);
       tu.f1('uOpacity', level.opacity);
@@ -3337,7 +3337,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(prog);
-      u.mat4('uViewProj', params.viewProj);
+      u.view(params.viewProjRel, params.origin);
       u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
       u.f3('uTint', w.tint[0], w.tint[1], w.tint[2]);
       u.f1('uOpacity', w.opacity);
@@ -3379,7 +3379,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
         gl.depthMask(false);
       }
       gl.useProgram(prog);
-      u.mat4('uViewProj', params.viewProj);
+      u.view(params.viewProjRel, params.origin);
       u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
       if (s.textured) u.f3('uTint', 1, 1, 1);
       else u.f3('uTint', s.tint[0], s.tint[1], s.tint[2]);
@@ -3403,7 +3403,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       if (boxFaces.length && this.boxes) {
         const b = this.boxes.mesh;
         gl.useProgram(b.prog);
-        b.u.mat4('uViewProj', params.viewProj);
+        b.u.view(params.viewProjRel, params.origin);
         b.u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
         if (s.textured) b.u.f3('uTint', 1, 1, 1);
         else b.u.f3('uTint', s.tint[0], s.tint[1], s.tint[2]);
@@ -3449,7 +3449,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
       gl.useProgram(prog);
-      u.mat4('uViewProj', params.viewProj);
+      u.view(params.viewProjRel, params.origin);
       u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
       // Over solid textured structures in its own texture; over shells, as one of them.
       if (s.textured) u.f3('uTint', 1, 1, 1);
@@ -3492,7 +3492,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       gl.depthMask(false);
       const use = (wire: Prog) => {
         gl.useProgram(wire.prog);
-        wire.u.mat4('uViewProj', params.viewProj);
+        wire.u.view(params.viewProjRel, params.origin);
         wire.u.f3('uTint', s.tint[0], s.tint[1], s.tint[2]);
         wire.u.f1('uOpacity', s.wireOpacity);
         wire.u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
@@ -3567,7 +3567,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     const gl = this.gl;
     const u = plants.u;
     gl.useProgram(plants.prog);
-    u.mat4('uViewProj', params.viewProj);
+    u.view(params.viewProjRel, params.origin);
     u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
     u.f3('uTint', 1, 1, 1);
     u.f1('uOpacity', 1);
@@ -3773,7 +3773,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     // Heat from tiles (Stage 6) under the rows: only where the target was just cleared.
     // The rate map's target only with tiles that carry its sums (a pyramid split by group, `HeatTileDraw.rate`).
     if (!field && !world && params.heatTiles && (!extend || fresh) && (!params.heat.rate || params.heatTiles.rate)) {
-      (this.heatTiles ??= new GlHeatTiles(gl)).draw(params.heatTiles, params.viewProj, this.heatChannels === 4, params.cut?.data ?? null);
+      (this.heatTiles ??= new GlHeatTiles(gl)).draw(params.heatTiles, params.viewProjRel, params.origin, this.heatChannels === 4, params.cut?.data ?? null);
     }
 
     const weight = world ? world.d.weight : params.sampleWeight * params.heatGain;
@@ -3810,7 +3810,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       u.f3('uLineSize', this.lines.size[0], this.lines.size[1], this.lines.size[2]);
     }
     const vertsPerRow = world ? worldVerts : lineProg ? 18 : 3;
-    u.mat4('uViewProj', params.viewProj);
+    u.view(params.viewProjRel, params.origin);
     u.f2('uViewport', passW, passH);
     u.f1('uProj11', params.proj[5]);
     u.i1('uPerspective', params.perspective ? 1 : 0);
@@ -4337,7 +4337,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     }
     const { prog, u } = this.lineProg;
     gl.useProgram(prog);
-    u.mat4('uViewProj', params.viewProj);
+    u.view(params.viewProjRel, params.origin);
     u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
     u.f1('uFadeStart', 1e9);
     u.f1('uFadeEnd', 1e9 + 1);
@@ -4426,7 +4426,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     const gl = this.gl;
     const { prog, u } = this.lineProg;
     gl.useProgram(prog);
-    u.mat4('uViewProj', params.viewProj);
+    u.view(params.viewProjRel, params.origin);
     u.f3('uCameraPos', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2]);
     u.f1('uFadeStart', 1e9);
     u.f1('uFadeEnd', 1e9 + 1);
@@ -4816,14 +4816,14 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     if (!s.draws.length) return;
     const { prog, u } = own.box;
     gl.useProgram(prog);
-    u.mat4('uViewProj', params.viewProj);
+    u.view(params.viewProjRel, params.origin);
     u.f1('uSize', params.cubeSize);
     u.f1('uNearer', this.reverseZ ? 1 : -1);
     own.held.each(s, 0, (n) => gl.drawElementsInstanced(gl.TRIANGLES, SIDE_INDICES, gl.UNSIGNED_SHORT, 0, n));
     if (!params.showLookDirection) return;
     const look = this.lookProg;
     gl.useProgram(look.prog);
-    look.u.mat4('uViewProj', params.viewProj);
+    look.u.view(params.viewProjRel, params.origin);
     look.u.f1('uLength', params.lookLength);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);

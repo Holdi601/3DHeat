@@ -541,8 +541,8 @@ fn vsHeat(@builtin(vertex_index) vid : u32) -> VsOut {
     fadeB = clamp(1.0 - (now - tEnd) / trail, 0.0, 1.0);
     if (fadeA <= 0.0 && fadeB <= 0.0) { reject = true; }
   }
-  var clipA = u.viewProj * vec4<f32>(a, 1.0);
-  var clipB = u.viewProj * vec4<f32>(p, 1.0);
+  var clipA = u.viewProj * vec4<f32>(a - u.camCull.xyz, 1.0);
+  var clipB = u.viewProj * vec4<f32>(p - u.camCull.xyz, 1.0);
 
   // Clipped against the near plane in clip space, so a segment running past the
   // camera keeps the part in front instead of flipping through infinity. A

@@ -165,8 +165,8 @@ fn sprite_item(s: &[u32]) -> [u32; LABEL_ITEM_WORDS as usize] {
 }
 
 /// Where each anchor lands on screen for one camera: the canvas's device pixels, none behind it.
-fn place_anchors(l: &LabelFrame, view_proj: &[f32], size: (f32, f32)) -> Vec<Option<[f64; 2]>> {
-    let m: Vec<f64> = view_proj.iter().map(|v| *v as f64).collect();
+fn place_anchors(l: &LabelFrame, view_proj: &[f64; 16], size: (f32, f32)) -> Vec<Option<[f64; 2]>> {
+    let m = view_proj;
     l.anchors
         .chunks_exact(3)
         .map(|a| {
@@ -183,7 +183,7 @@ fn place_anchors(l: &LabelFrame, view_proj: &[f32], size: (f32, f32)) -> Vec<Opt
 }
 
 /// Where each group lands on screen for one camera: the canvas's device pixels, none behind it.
-pub fn place_groups(l: &LabelFrame, view_proj: &[f32], size: (f32, f32)) -> Vec<Option<[f32; 2]>> {
+pub fn place_groups(l: &LabelFrame, view_proj: &[f64; 16], size: (f32, f32)) -> Vec<Option<[f32; 2]>> {
     let anchors = place_anchors(l, view_proj, size);
     l.groups
         .chunks_exact(LABEL_GROUP_WORDS as usize)
@@ -370,7 +370,7 @@ impl Labels {
     /// Over the finished picture in `out`: every item placed by `view_proj` (the camera that
     /// picture was drawn with), the canvas at `origin` and `size` in the surface (`out_size`).
     #[allow(clippy::too_many_arguments)]
-    pub fn draw(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, out: &wgpu::TextureView, out_size: (u32, u32), view_proj: &[f32], origin: (f32, f32), size: (f32, f32)) {
+    pub fn draw(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, out: &wgpu::TextureView, out_size: (u32, u32), view_proj: &[f64; 16], origin: (f32, f32), size: (f32, f32)) {
         let Some(l) = self.current.clone() else { return };
         if self.items_now.is_empty() && l.uses.is_empty() {
             return;
@@ -468,7 +468,7 @@ mod tests {
     #[test]
     fn anchors_project_with_the_camera_drawn() {
         // Identity view-projection: clip = world; the anchor at base + (0.5 - 10, ...) lands at x 0.5.
-        let id: Vec<f32> = (0..16).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
+        let id: [f64; 16] = std::array::from_fn(|i| if i % 5 == 0 { 1.0 } else { 0.0 });
         let l = read(&section([-9.5, -20.0, -29.5], [2.3, -4.6])).unwrap();
         let g = place_groups(&l, &id, (200.0, 100.0));
         // x: (0.5 * 0.5 + 0.5) * 200 = 150, + 2.3 rounded; y: (1 - 0.5) * 100 = 50, - 4.6 rounded.
@@ -483,7 +483,7 @@ mod tests {
 
     #[test]
     fn a_label_behind_the_camera_is_left_out() {
-        let mut m = vec![0.0f32; 16];
+        let mut m = [0.0f64; 16];
         m[0] = 1.0;
         m[5] = 1.0;
         // w = -z: the anchor at z > 0 is behind.
@@ -539,7 +539,7 @@ mod tests {
 
     #[test]
     fn kept_visuals_are_placed_by_each_use() {
-        let id: Vec<f32> = (0..16).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
+        let id: [f64; 16] = std::array::from_fn(|i| if i % 5 == 0 { 1.0 } else { 0.0 });
         let l = read(&visual_section(0)).unwrap();
         assert_eq!(l.defs.len(), 1);
         assert_eq!(l.defs[0].1.len(), 3 * LABEL_ITEM_WORDS as usize);

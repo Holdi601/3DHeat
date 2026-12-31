@@ -376,9 +376,9 @@ impl HeatTiles {
             .clone()
     }
 
-    /// Draws `t` into `target` (cleared this frame), `view_proj` the frame's.
+    /// Draws `t` into `target` (cleared this frame), `view_proj` the frame's view relative to the camera, `eye`.
     #[allow(clippy::too_many_arguments)]
-    pub fn draw(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, format: wgpu::TextureFormat, t: &TilesFrame, view_proj: &[f32]) {
+    pub fn draw(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, format: wgpu::TextureFormat, t: &TilesFrame, view_proj: &[f32; 16], eye: &[f32]) {
         self.frame += 1;
         self.pending = false;
         let Some(store) = self.store.clone() else {
@@ -531,15 +531,16 @@ impl HeatTiles {
             return;
         }
         // The uniform: the view, then the page's numbers (neutral L only into a team colour target).
-        let mut u = [0f32; 16 + TILES_NUMBERS];
+        let mut u = [0f32; 20 + TILES_NUMBERS];
         u[..16].copy_from_slice(&view_proj[..16]);
-        u[16..].copy_from_slice(&t.uniform);
+        u[16..16 + TILES_NUMBERS].copy_from_slice(&t.uniform);
+        u[16 + TILES_NUMBERS..19 + TILES_NUMBERS].copy_from_slice(&eye[..3]);
         let rgba_target = matches!(format, wgpu::TextureFormat::Rgba16Float | wgpu::TextureFormat::Rgba32Float);
         if !rgba_target {
             u[29] = 0.0;
         }
         let ubuf = self.uniform.get_or_insert_with(|| {
-            device.create_buffer(&wgpu::BufferDescriptor { label: Some("heat tiles uniform"), size: ((16 + TILES_NUMBERS) * 4) as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false })
+            device.create_buffer(&wgpu::BufferDescriptor { label: Some("heat tiles uniform"), size: ((20 + TILES_NUMBERS) * 4) as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false })
         });
         queue.write_buffer(ubuf, 0, bytemuck::cast_slice(&u));
         let curve = self.curve.get_or_insert_with(|| {

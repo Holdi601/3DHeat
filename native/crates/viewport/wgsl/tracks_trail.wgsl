@@ -30,7 +30,7 @@ fn vsTrail(@location(0) position : vec4<f32>, @location(1) colour : vec4<f32>) -
   var out : TrailOut;
   out.colour = colour;
   out.world = position.xyz;
-  out.pos = u.viewProj * vec4<f32>(position.xyz, 1.0);
+  out.pos = u.viewProj * vec4<f32>(position.xyz - u.camera.xyz, 1.0);
   return out;
 }
 

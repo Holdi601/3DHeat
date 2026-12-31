@@ -34,7 +34,8 @@ export class GlVolumeContours {
     if (poly) gl.uniform4fv(poly, b.subarray(c.layout.poly, c.layout.floats));
     const col = u.loc('uVolColor[0]') ?? u.loc('uVolColor');
     if (col) gl.uniform4fv(col, c.colors);
-    u.mat4('uInvViewProj', invert4(params.viewProj, this.inv));
+    u.mat4('uInvViewProj', invert4(params.viewProjRel, this.inv));
+    u.f3('uOrigin', params.origin[0], params.origin[1], params.origin[2]);
     u.f2('uDepthMode', reverse ? 0 : 1, reverse ? 0 : 1);
     u.i1('uDepth', 0);
     gl.activeTexture(gl.TEXTURE0);

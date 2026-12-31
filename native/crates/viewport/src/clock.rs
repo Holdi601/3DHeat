@@ -470,6 +470,27 @@ impl Clock {
     }
 }
 
+/// A frame's view relative to its camera: `view_proj * translate(camera)`, for the shaders, which take the camera off a
+/// world position before they turn it. Far from the map's middle the plain view loses the digits that hold a corner
+/// still. Folded in double from the view relative to the origin, which the camera leaves when the clock carries it on.
+pub fn eye_view(f: &[f32]) -> [f32; 16] {
+    shifted(f, std::array::from_fn(|k| f[F_CAMERA_POS + k] as f64 - f[F_ORIGIN + k] as f64)).map(|v| v as f32)
+}
+
+/// A frame's view of world places, in double (the labels').
+pub fn world_view(f: &[f32]) -> [f64; 16] {
+    shifted(f, std::array::from_fn(|k| -(f[F_ORIGIN + k] as f64)))
+}
+
+/// The view relative to the origin, moved on by `d`.
+fn shifted(f: &[f32], d: [f64; 3]) -> [f64; 16] {
+    let mut m: [f64; 16] = std::array::from_fn(|i| f[F_VIEW_PROJ_REL + i] as f64);
+    for r in 0..4 {
+        m[12 + r] += (0..3).map(|k| m[k * 4 + r] * d[k]).sum::<f64>();
+    }
+    m
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -648,6 +669,33 @@ mod tests {
             c.keep(p);
         }
         assert!(c.due(Some(at(t + 16.7 * 4.0 + 4.0))).is_none());
+    }
+
+    #[test]
+    fn a_corner_far_out_stands_still_while_the_camera_creeps() {
+        // 850 km from the map's middle, 5 m before the camera, which moves by a centimetre a frame.
+        let corner = [850_003.25f64, 12.0, -420_001.5];
+        for step in 0..40 {
+            let eye = [849_998.0 + step as f64 * 0.01, 13.5, -420_000.0 + step as f64 * 0.007];
+            let mut f = frame(eye, [corner[0], corner[1] + 0.3, corner[2] - 0.4], 0.0);
+            // The origin the page's, the camera carried on by the clock.
+            for k in 0..3 {
+                f[F_CAMERA_POS + k] = (eye[k] + 0.35) as f32;
+            }
+            let near: [f32; 3] = std::array::from_fn(|k| corner[k] as f32 - f[F_CAMERA_POS + k]);
+            let m = eye_view(&f);
+            let clip = |r: usize| m[r] * near[0] + m[4 + r] * near[1] + m[8 + r] * near[2] + m[12 + r];
+            let got = [clip(0) / clip(3), clip(1) / clip(3)];
+            let want = {
+                let vp = mul(&perspective(50.0, 1.6, 1.0, 50_000.0), &look_at(eye, [corner[0], corner[1] + 0.3, corner[2] - 0.4]));
+                let c = |r: usize| (0..3).map(|k| vp[k * 4 + r] * corner[k]).sum::<f64>() + vp[12 + r];
+                [c(0) / c(3), c(1) / c(3)]
+            };
+            assert!((got[0] as f64 - want[0]).abs() * 960.0 < 0.5 && (got[1] as f64 - want[1]).abs() * 600.0 < 0.5, "step {step}: {got:?} {want:?}");
+            let w = world_view(&f);
+            let c = |r: usize| (0..3).map(|k| w[k * 4 + r] * corner[k]).sum::<f64>() + w[12 + r];
+            assert!((c(0) / c(3) - want[0]).abs() * 960.0 < 0.5 && (c(1) / c(3) - want[1]).abs() * 600.0 < 0.5, "a label, step {step}");
+        }
     }
 
     #[test]

@@ -204,10 +204,11 @@ impl Overlays {
     pub fn zone_uniform(p: &Packet, z: &Zones, slot: ZoneSlot) -> Vec<f32> {
         let f = p.frame.as_ref().unwrap();
         let mut u = vec![0f32; ZONE_UNIFORM_BYTES as usize / 4];
-        u[..16].copy_from_slice(&f[F_VIEW_PROJ..F_VIEW_PROJ + 16]);
+        u[..16].copy_from_slice(&crate::clock::eye_view(f));
         u[16] = p.f(F_PROJ5) * p.f(F_HEIGHT) / 2.0;
         u[17] = z.min_px;
         u[18] = if slot == ZoneSlot::Ground { 0.0 } else { z.xray };
+        u[20..23].copy_from_slice(&f[F_CAMERA_POS..F_CAMERA_POS + 3]);
         u
     }
 
@@ -215,7 +216,7 @@ impl Overlays {
     pub fn spawn_uniform(p: &Packet, s: &Spawns) -> Vec<f32> {
         let f = p.frame.as_ref().unwrap();
         let mut u = vec![0f32; SPAWN_UNIFORM_FLOATS as usize];
-        u[..16].copy_from_slice(&f[F_VIEW_PROJ..F_VIEW_PROJ + 16]);
+        u[..16].copy_from_slice(&crate::clock::eye_view(f));
         u[16] = p.f(F_WIDTH);
         u[17] = p.f(F_HEIGHT);
         u[18] = s.dpr;
@@ -224,8 +225,9 @@ impl Overlays {
     }
 
     /// The contours' uniforms (`GpuVolumeContours.prepare`): colours, the inverse view, the canvas,
-    /// the cleared depth (reverse-Z: 0), and where the canvas starts in the target.
-    pub fn contour_uniform(c: &packet::Contours, width: f32, height: f32, origin: (f32, f32)) -> Vec<f32> {
+    /// the cleared depth (reverse-Z: 0), where the canvas starts in the target, and the place the inverse is
+    /// relative to (`eye`, the frame's origin).
+    pub fn contour_uniform(c: &packet::Contours, width: f32, height: f32, origin: (f32, f32), eye: &[f32]) -> Vec<f32> {
         let mut u = vec![0f32; CONTOUR_UNIFORM_BYTES as usize / 4];
         let n = c.colors.len().min(MAX_GPU_VOLUMES as usize * 4);
         u[..n].copy_from_slice(&c.colors[..n]);
@@ -235,6 +237,9 @@ impl Overlays {
         u[at + 17] = height;
         u[at + 20] = origin.0;
         u[at + 21] = origin.1;
+        u[at + 19] = eye[0];
+        u[at + 22] = eye[1];
+        u[at + 23] = eye[2];
         u
     }
 

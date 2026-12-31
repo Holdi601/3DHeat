@@ -311,9 +311,9 @@ fn csBin(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     '',
     'direction read',
   );
-  const tailFrom = s.indexOf('  var clip = u.viewProj * vec4<f32>(p, 1.0);');
+  const tailFrom = s.indexOf('  var clip = u.viewProj * vec4<f32>(p - u.camCull.xyz, 1.0);');
   if (tailFrom < 0) throw new Error('heat bin shader: splat tail not found');
-  const tail = /* wgsl */ `  var clip = u.viewProj * vec4<f32>(p, 1.0);
+  const tail = /* wgsl */ `  var clip = u.viewProj * vec4<f32>(p - u.camCull.xyz, 1.0);
   // A row that is not drawn stays in the workgroup until its last barrier, with no amounts.
   var ok = !(outOfRange || reject || fade <= 0.0 || visible <= 0.0 || clip.w <= 0.0);
   // The rasteriser's depth clip, which drops a whole sprite: all its corners share one depth.

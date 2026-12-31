@@ -323,7 +323,7 @@ fn vsMesh(
   out.uv = meshUv(uv);
   out.tile = meshTile(tile);
   out.weights = meshWeights(weights);
-  out.pos = u.viewProj * vec4<f32>(position, 1.0);
+  out.pos = u.viewProj * vec4<f32>(position - u.camera.xyz, 1.0);
   return out;
 }
 

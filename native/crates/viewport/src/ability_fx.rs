@@ -18,11 +18,11 @@ pub struct AbilityFx {
     buf: Option<wgpu::Buffer>,
 }
 
-/// `fxUniforms` (abilityFxShaders.ts): the view, pixels a unit at one unit's depth, perspective, the eye, its forward.
+/// `fxUniforms` (abilityFxShaders.ts): the view of places seen from the eye, pixels a unit at one unit's depth, perspective, the eye, its forward.
 pub fn uniforms(p: &Packet) -> [f32; FX_UNIFORM_FLOATS as usize] {
     let mut u = [0f32; FX_UNIFORM_FLOATS as usize];
     let Some(f) = p.frame.as_ref() else { return u };
-    u[..16].copy_from_slice(&f[F_VIEW_PROJ..F_VIEW_PROJ + 16]);
+    u[..16].copy_from_slice(&crate::clock::eye_view(f));
     u[16] = p.f(F_PROJ5) * p.f(F_HEIGHT) / 2.0;
     u[17] = if p.flag(F_PERSPECTIVE) { 1.0 } else { 0.0 };
     u[20..23].copy_from_slice(&f[F_CAMERA_POS..F_CAMERA_POS + 3]);

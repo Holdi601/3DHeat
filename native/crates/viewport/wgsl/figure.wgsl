@@ -533,7 +533,7 @@ fn vsFigure(
   out.world = world;
   out.edge = edgeOf(art2.z);
   out.solid = select(0.0, 1.0, colour.a >= 0.995);
-  out.pos = u.viewProj * vec4<f32>(world, 1.0);
+  out.pos = u.viewProj * vec4<f32>(world - u.camera.xyz, 1.0);
   return out;
 }
 

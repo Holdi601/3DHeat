@@ -35,6 +35,7 @@ layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aMid;
 layout(location = 2) in vec4 aPart;
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 // Pixels a world unit at one unit's depth (proj[1][1] * height / 2), the smallest radius in pixels.
 uniform vec2 uScale;
 uniform vec4 uZones[${ZONES_A_DRAW * 2}];
@@ -44,7 +45,7 @@ flat out vec4 vOwner;
 flat out vec4 vBy;
 out float vAngle;
 void main() {
-  vec4 mid = uViewProj * vec4(aMid, 1.0);
+  vec4 mid = uViewProj * vec4(aMid - uOrigin, 1.0);
   float px = aPart.w * uScale.x / max(mid.w, 1e-4);
   float k = max(1.0, uScale.y / max(px, 1e-6));
   vec3 p = vec3(aMid.x + (aPos.x - aMid.x) * k, aPos.y, aMid.z + (aPos.z - aMid.z) * k);
@@ -53,7 +54,7 @@ void main() {
   vBy = uZones[z * 2 + 1];
   vPart = aPart.x;
   vAngle = aPart.y;
-  gl_Position = uViewProj * vec4(p, 1.0);
+  gl_Position = uViewProj * vec4(p - uOrigin, 1.0);
 }
 `;
 
@@ -87,6 +88,8 @@ struct U {
   viewProj: mat4x4f,
   // x: pixels a world unit at one unit's depth, y: the smallest radius in pixels, z: xray.
   scale: vec4f,
+  // The camera: what viewProj is relative to.
+  origin: vec4f,
 };
 @group(0) @binding(0) var<uniform> u: U;
 // Two a zone, as many zones as there are.
@@ -102,13 +105,13 @@ struct V {
 
 @vertex
 fn vsZone(@location(0) pos: vec3f, @location(1) mid: vec3f, @location(2) part: vec4f) -> V {
-  let m = u.viewProj * vec4f(mid, 1.0);
+  let m = u.viewProj * vec4f(mid - u.origin.xyz, 1.0);
   let px = part.w * u.scale.x / max(m.w, 1e-4);
   let k = max(1.0, u.scale.y / max(px, 1e-6));
   let p = vec3f(mid.x + (pos.x - mid.x) * k, pos.y, mid.z + (pos.z - mid.z) * k);
   let z = u32(part.z + 0.5);
   var o: V;
-  o.pos = u.viewProj * vec4f(p, 1.0);
+  o.pos = u.viewProj * vec4f(p - u.origin.xyz, 1.0);
   o.part = part.x;
   o.owner = zones[z * 2u];
   o.by = zones[z * 2u + 1u];
@@ -145,7 +148,7 @@ fn fsZone(v: V) -> @location(0) vec4f {
 `;
 
 /** The uniforms of the WGSL: the matrix, the scale. The zones' state is a buffer of its own. */
-export const ZONE_UNIFORM_BYTES = 64 + 16;
+export const ZONE_UNIFORM_BYTES = 64 + 16 + 16;
 
 /**
  * A WebGL2 frame's draws over `verts` (`ZONE_VERTEX_FLOATS` each, zone after zone): the first zone of each, its first

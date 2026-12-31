@@ -33,7 +33,7 @@ fn glyph(p : vec2<f32>, kind : u32) -> f32 {
 fn vsMark(@builtin(vertex_index) vi : u32, @location(0) a : vec4<f32>, @location(1) b : vec4<f32>, @location(2) c : vec4<f32>) -> MOut {
   var o : MOut;
   let q = corner(vi);
-  let clip = u.viewProj * vec4<f32>(a.xyz, 1.0);
+  let clip = u.viewProj * vec4<f32>(a.xyz - u.cam.xyz, 1.0);
   let flags = u32(b.w + 0.5);
   let px = select(5.5, 7.5, (flags & 1u) != 0u) * u.view.z * 1.35;
   o.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
@@ -45,7 +45,7 @@ fn vsMark(@builtin(vertex_index) vi : u32, @location(0) a : vec4<f32>, @location
   if (a.w > -999.0) {
     let fw = vec3<f32>(sin(a.w), 0.0, cos(a.w));
     let k = 0.02 * distance(a.xyz, u.cam.xyz) + 0.01;
-    let c2 = u.viewProj * vec4<f32>(a.xyz + fw * k, 1.0);
+    let c2 = u.viewProj * vec4<f32>((a.xyz - u.cam.xyz) + fw * k, 1.0);
     if (c2.w > 0.0) {
       let d = (c2.xy / c2.w - clip.xy / clip.w) * u.view.xy;
       let l = length(d);
@@ -104,8 +104,8 @@ fn vsLine(@builtin(vertex_index) vi : u32, @location(0) a : vec4<f32>, @location
   let flags = u32(b.w + 0.5);
   o.rgb = vec4<f32>(b.rgb * 0.8, select(0.7, 0.2, (flags & 2u) != 0u));
   if (c.w < 0.5) { return o; }
-  let ca = u.viewProj * vec4<f32>(a.xyz, 1.0);
-  let cb = u.viewProj * vec4<f32>(c.xyz, 1.0);
+  let ca = u.viewProj * vec4<f32>(a.xyz - u.cam.xyz, 1.0);
+  let cb = u.viewProj * vec4<f32>(c.xyz - u.cam.xyz, 1.0);
   if (ca.w <= 0.0 || cb.w <= 0.0) { return o; }
   let sa = ca.xy / ca.w * u.view.xy;
   let sb = cb.xy / cb.w * u.view.xy;

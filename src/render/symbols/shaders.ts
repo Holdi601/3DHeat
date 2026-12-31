@@ -73,6 +73,7 @@ layout(location = 5) in vec4 iForward;  // x, y, z, alpha
 layout(location = 6) in vec4 iUp;
 layout(location = 7) in vec4 iTeam;     // r, g, b, -${WORD_BASE} - word
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 uniform vec4 uView;    // viewport px w, h, style, mode
 uniform vec4 uOpt;     // heading ticks, sign of the size, -, -
 uniform vec4 uCam;
@@ -92,7 +93,7 @@ void main() {
   vec2 q = vec2(corner == 1 || corner == 2 || corner == 4 ? 1.0 : -1.0, corner == 2 || corner == 4 || corner == 5 ? 1.0 : -1.0);
   float px = iOrigin.w * uOpt.y;
   float alpha = iForward.w;
-  vec4 clip = uViewProj * vec4(iOrigin.xyz, 1.0);
+  vec4 clip = uViewProj * vec4(iOrigin.xyz - uOrigin, 1.0);
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vUv = vec2(0.0);
   vCells = ivec2(-1);
@@ -107,7 +108,7 @@ void main() {
   bool symbol = uView.w > 1.5;
   // The heading on screen: where a step along forward lands.
   float k = 0.01 * distance(iOrigin.xyz, uCam.xyz) + 0.01;
-  vec4 clip2 = uViewProj * vec4(iOrigin.xyz + iForward.xyz * k, 1.0);
+  vec4 clip2 = uViewProj * vec4((iOrigin.xyz - uOrigin) + iForward.xyz * k, 1.0);
   vec2 dir = clip2.w > 0.0 ? (clip2.xy / clip2.w - clip.xy / clip.w) * uView.xy : vec2(0.0);
   float dl = length(dir);
   vec2 head = dl > 1e-4 ? dir / dl : vec2(0.0, 1.0);
@@ -267,7 +268,7 @@ fn vsGlyph(@builtin(vertex_index) vi : u32, @location(4) origin : vec4<f32>, @lo
   let q = vec2<f32>(select(-1.0, 1.0, corner == 1u || corner == 2u || corner == 4u), select(-1.0, 1.0, corner == 2u || corner == 4u || corner == 5u));
   let px = origin.w * u.opt.y;
   let alpha = forward.w;
-  let clip = u.viewProj * vec4<f32>(origin.xyz, 1.0);
+  let clip = u.viewProj * vec4<f32>(origin.xyz - u.cam.xyz, 1.0);
   out.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
   out.uv = vec2<f32>(0.0);
   out.cells = vec2<i32>(-1, -1);
@@ -285,7 +286,7 @@ fn vsGlyph(@builtin(vertex_index) vi : u32, @location(4) origin : vec4<f32>, @lo
   let style = i32(u.view.z);
   let symbol = u.view.w > 1.5;
   let k = 0.01 * distance(origin.xyz, u.cam.xyz) + 0.01;
-  let clip2 = u.viewProj * vec4<f32>(origin.xyz + forward.xyz * k, 1.0);
+  let clip2 = u.viewProj * vec4<f32>((origin.xyz - u.cam.xyz) + forward.xyz * k, 1.0);
   var dir = vec2<f32>(0.0);
   if (clip2.w > 0.0) { dir = (clip2.xy / clip2.w - clip.xy / clip.w) * u.view.xy; }
   let dl = length(dir);

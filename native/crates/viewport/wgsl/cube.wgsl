@@ -29,10 +29,9 @@ fn vsCube(
   let ry = mat3x3<f32>(cy, 0.0, -sy, 0.0, 1.0, 0.0, sy, 0.0, cy);
   let rx = mat3x3<f32>(1.0, 0.0, 0.0, 0.0, cp, sp, 0.0, -sp, cp);
   let rot = ry * rx;
-  let world = centre + rot * (localPos * u.cfg.z);
   out.normal = rot * localNormal;
   out.colour = colour;
-  out.pos = u.viewProj * vec4<f32>(world, 1.0);
+  out.pos = u.viewProj * vec4<f32>((centre - u.camera.xyz) + rot * (localPos * u.cfg.z), 1.0);
   return out;
 }
 

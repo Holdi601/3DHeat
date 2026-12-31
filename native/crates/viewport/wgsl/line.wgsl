@@ -50,7 +50,7 @@ fn vsLine(
   var out : LineOut;
   out.colour = colour;
   out.world = position;
-  out.pos = u.viewProj * vec4<f32>(position, 1.0);
+  out.pos = u.viewProj * vec4<f32>(position - u.camera.xyz, 1.0);
   return out;
 }
 

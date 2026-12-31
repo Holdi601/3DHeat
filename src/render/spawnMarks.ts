@@ -193,7 +193,7 @@ ${shapes(false)}
 fn vsMark(@builtin(vertex_index) vi : u32, @location(0) a : vec4<f32>, @location(1) b : vec4<f32>, @location(2) c : vec4<f32>) -> MOut {
   var o : MOut;
   let q = corner(vi);
-  let clip = u.viewProj * vec4<f32>(a.xyz, 1.0);
+  let clip = u.viewProj * vec4<f32>(a.xyz - u.cam.xyz, 1.0);
   let flags = u32(b.w + 0.5);
   let px = select(${SPAWN_PX.toFixed(1)}, ${SPAWN_VEHICLE_PX.toFixed(1)}, (flags & 1u) != 0u) * u.view.z * 1.35;
   o.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
@@ -205,7 +205,7 @@ fn vsMark(@builtin(vertex_index) vi : u32, @location(0) a : vec4<f32>, @location
   if (a.w > ${NO_HEADING + 1}.0) {
     let fw = vec3<f32>(sin(a.w), 0.0, cos(a.w));
     let k = 0.02 * distance(a.xyz, u.cam.xyz) + 0.01;
-    let c2 = u.viewProj * vec4<f32>(a.xyz + fw * k, 1.0);
+    let c2 = u.viewProj * vec4<f32>((a.xyz - u.cam.xyz) + fw * k, 1.0);
     if (c2.w > 0.0) {
       let d = (c2.xy / c2.w - clip.xy / clip.w) * u.view.xy;
       let l = length(d);
@@ -264,8 +264,8 @@ fn vsLine(@builtin(vertex_index) vi : u32, @location(0) a : vec4<f32>, @location
   let flags = u32(b.w + 0.5);
   o.rgb = vec4<f32>(b.rgb * 0.8, select(0.7, 0.2, (flags & 2u) != 0u));
   if (c.w < 0.5) { return o; }
-  let ca = u.viewProj * vec4<f32>(a.xyz, 1.0);
-  let cb = u.viewProj * vec4<f32>(c.xyz, 1.0);
+  let ca = u.viewProj * vec4<f32>(a.xyz - u.cam.xyz, 1.0);
+  let cb = u.viewProj * vec4<f32>(c.xyz - u.cam.xyz, 1.0);
   if (ca.w <= 0.0 || cb.w <= 0.0) { return o; }
   let sa = ca.xy / ca.w * u.view.xy;
   let sb = cb.xy / cb.w * u.view.xy;
@@ -296,6 +296,7 @@ layout(location = 0) in vec4 iA;
 layout(location = 1) in vec4 iB;
 layout(location = 2) in vec4 iC;
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 uniform vec4 uView;
 uniform vec4 uCam;
 out vec2 vUv;
@@ -315,8 +316,8 @@ ${
   line
     ? `  vRgb = vec4(iB.rgb * 0.8, (flags & 2u) != 0u ? 0.2 : 0.7);
   if (iC.w < 0.5) return;
-  vec4 ca = uViewProj * vec4(iA.xyz, 1.0);
-  vec4 cb = uViewProj * vec4(iC.xyz, 1.0);
+  vec4 ca = uViewProj * vec4(iA.xyz - uOrigin, 1.0);
+  vec4 cb = uViewProj * vec4(iC.xyz - uOrigin, 1.0);
   if (ca.w <= 0.0 || cb.w <= 0.0) return;
   vec2 sa = ca.xy / ca.w * uView.xy;
   vec2 sb = cb.xy / cb.w * uView.xy;
@@ -325,14 +326,14 @@ ${
   vec2 n = vec2(-(sb - sa).y, (sb - sa).x) / dl * 1.1 * uView.z * 2.0 / uView.xy;
   vec4 e = q.x > 0.0 ? cb : ca;
   gl_Position = vec4(e.xy + n * q.y * e.w, 0.0, e.w);`
-    : `  vec4 clip = uViewProj * vec4(iA.xyz, 1.0);
+    : `  vec4 clip = uViewProj * vec4(iA.xyz - uOrigin, 1.0);
   if (clip.w <= 0.0) return;
   float px = ((flags & 1u) != 0u ? ${SPAWN_VEHICLE_PX.toFixed(1)} : ${SPAWN_PX.toFixed(1)}) * uView.z * 1.35;
   gl_Position = vec4(clip.xy + q * px * 2.0 / uView.xy * clip.w, 0.0, clip.w);
   if (iA.w > ${NO_HEADING + 1}.0) {
     vec3 fw = vec3(sin(iA.w), 0.0, cos(iA.w));
     float k = 0.02 * distance(iA.xyz, uCam.xyz) + 0.01;
-    vec4 c2 = uViewProj * vec4(iA.xyz + fw * k, 1.0);
+    vec4 c2 = uViewProj * vec4((iA.xyz - uOrigin) + fw * k, 1.0);
     if (c2.w > 0.0) {
       vec2 d = (c2.xy / c2.w - clip.xy / clip.w) * uView.xy;
       float l = length(d);
@@ -396,9 +397,9 @@ void main() {
 `;
 }
 
-/** The uniforms of a frame: viewProj, the viewport in pixels and the pixel ratio, the camera. */
-export function spawnUniforms(out: Float32Array, viewProj: Float32Array, width: number, height: number, cameraPos: ArrayLike<number>): Float32Array {
-  out.set(viewProj, 0);
+/** The uniforms of a frame: the view relative to the camera (`FrameParams.viewProjRel`), the viewport in pixels and the pixel ratio, the camera. */
+export function spawnUniforms(out: Float32Array, viewProjRel: Float32Array, width: number, height: number, cameraPos: ArrayLike<number>): Float32Array {
+  out.set(viewProjRel, 0);
   out[16] = width;
   out[17] = height;
   out[18] = globalThis.devicePixelRatio || 1;

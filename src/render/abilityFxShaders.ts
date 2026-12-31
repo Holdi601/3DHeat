@@ -13,7 +13,7 @@
 
 /** Numbers an instance: place and kind; direction (or a beam's end) and size; two sizes, age, fill; colour; effect, seed, two more. */
 export const FX_FLOATS = 20;
-/** The uniforms: the view, then the scale (pixels a unit at one unit's depth, perspective), the eye, its forward. */
+/** The uniforms: the view of places seen from the eye, then the scale (pixels a unit at one unit's depth, perspective), the eye, its forward. */
 export const FX_UNIFORM_FLOATS = 28;
 
 /** On the ground. */
@@ -192,6 +192,7 @@ export function toWgsl(glsl: string): string {
 
 export const FX_WGSL = /* wgsl */ `
 struct FxView {
+  // The view of places seen from the eye (relView.ts).
   viewProj: mat4x4f,
   // x: pixels a world unit at one unit's depth, y: 1 in perspective.
   scale: vec4f,
@@ -217,9 +218,9 @@ struct FxOut {
   @location(4) @interpolate(flat) fx: vec4f,
 };
 
-// World units a pixel covers at a point.
+// World units a pixel covers at a point, seen from the eye.
 fn pixelAt(q: vec3f) -> f32 {
-  return mix(1.0, distance(q, view.eye.xyz), view.scale.y) / view.scale.x;
+  return mix(1.0, length(q), view.scale.y) / view.scale.x;
 }
 fn cornerOf(i: u32) -> vec2f {
   return vec2f(select(-1.0, 1.0, i == 1u || i == 2u || i == 4u), select(-1.0, 1.0, i == 2u || i == 4u || i == 5u));
@@ -228,6 +229,7 @@ fn cornerOf(i: u32) -> vec2f {
 @vertex
 fn vsGround(v: FxIn) -> FxOut {
   let c = cornerOf(v.corner);
+  let near = v.at.xyz - view.eye.xyz;
   let ahead = vec2f(v.dir.x, v.dir.z);
   // The quad round the shape, in the shape's own lengths: ahead and across.
   var mid = vec2f(0.0);
@@ -237,21 +239,21 @@ fn vsGround(v: FxIn) -> FxOut {
     ext = vec2f(v.dir.w * 0.5, max(v.size.x, v.size.y));
   }
   let q = mid + c * ext;
-  let on = v.at.xyz + vec3f(ahead.x * q.x - ahead.y * q.y, 0.0, ahead.y * q.x + ahead.x * q.y);
+  let on = near + vec3f(ahead.x * q.x - ahead.y * q.y, 0.0, ahead.y * q.x + ahead.x * q.y);
   let p = mid + c * (ext + vec2f(min(2.0 * pixelAt(on), 0.5 * v.dir.w)));
   var o: FxOut;
-  o.pos = view.viewProj * vec4f(v.at.x + ahead.x * p.x - ahead.y * p.y, v.at.y, v.at.z + ahead.y * p.x + ahead.x * p.y, 1.0);
+  o.pos = view.viewProj * vec4f(near.x + ahead.x * p.x - ahead.y * p.y, near.y, near.z + ahead.y * p.x + ahead.x * p.y, 1.0);
   o.p = p;
   o.shape = vec4f(v.at.w, v.dir.w, v.size.x, v.size.y);
   // One the camera stands in, or almost, would lie over the whole picture: its edge, with hardly any fill. By the
   // eye of the picture drawn: a member watching has their own.
   let reach = v.dir.w * select(1.0, 0.5, v.at.w > 1.5);
-  let heart = v.at.xyz + vec3f(ahead.x, 0.0, ahead.y) * select(0.0, reach, v.at.w > 1.5);
-  let near = smoothstep(0.65, 0.85, reach / max(distance(heart, view.eye.xyz), 1e-6));
-  o.look = vec4f(v.size.z, mix(v.size.w, min(v.size.w, 0.03), near), v.fx.z, v.dir.y);
+  let heart = near + vec3f(ahead.x, 0.0, ahead.y) * select(0.0, reach, v.at.w > 1.5);
+  let within = smoothstep(0.65, 0.85, reach / max(length(heart), 1e-6));
+  o.look = vec4f(v.size.z, mix(v.size.w, min(v.size.w, 0.03), within), v.fx.z, v.dir.y);
   o.tint = v.tint;
   // As many dashes as fit, in steps of two: walking by, they do not crawl along the edge.
-  let px = v.dir.w * select(6.2831853, 1.0, v.at.w > 2.5) / pixelAt(v.at.xyz);
+  let px = v.dir.w * select(6.2831853, 1.0, v.at.w > 2.5) / pixelAt(near);
   let dashes = exp2(round(log2(max(px / select(12.0, 7.0, v.fx.w > 1.5), 4.0))));
   o.fx = vec4f(v.fx.xy, v.fx.w, dashes);
   return o;
@@ -267,40 +269,42 @@ fn fsGround(v: FxOut) -> @location(0) vec4f {
 @vertex
 fn vsAir(v: FxIn) -> FxOut {
   let c = cornerOf(v.corner);
+  let near = v.at.xyz - view.eye.xyz;
   var o: FxOut;
   o.shape = vec4f(v.at.w, v.dir.w, v.size.x, v.size.y);
   o.look = vec4f(v.size.z, v.size.w, 0.0, v.fx.z);
   o.tint = v.tint;
   o.fx = vec4f(v.fx.xy, v.fx.w, 1.0);
-  var q: vec3f;
+  var nearQ: vec3f;
   if (v.at.w > 3.5) {
     // From one end to the other, turned to the eye, as wide as it is but never under so many pixels.
     let far = c.x > 0.0;
-    let end = select(v.at.xyz, v.dir.xyz, far);
+    let other = v.dir.xyz - view.eye.xyz;
+    let end = select(near, other, far);
     let along = v.dir.xyz - v.at.xyz;
-    let toEye = mix(-view.forward.xyz, view.eye.xyz - end, view.scale.y);
+    let toEye = mix(-view.forward.xyz, -end, view.scale.y);
     let side = cross(along, toEye);
     let wide = max(v.dir.w, v.size.x * pixelAt(end));
-    q = end + side / max(length(side), 1e-9) * c.y * wide;
+    nearQ = end + side / max(length(side), 1e-9) * c.y * wide;
     o.p = vec2f(c.x * 0.5 + 0.5, c.y);
-    o.fx.w = max(length(along) / pixelAt(0.5 * (v.at.xyz + v.dir.xyz)) / 9.0, 1.0);
+    o.fx.w = max(length(along) / pixelAt(0.5 * (near + other)) / 9.0, 1.0);
   } else {
-    let away = normalize(mix(view.forward.xyz, v.at.xyz - view.eye.xyz, view.scale.y));
+    let away = normalize(mix(view.forward.xyz, near, view.scale.y));
     let up0 = select(vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0), abs(away.y) > 0.99);
     let right = normalize(cross(away, up0));
     let up = cross(right, away);
-    let wide = max(v.dir.w, 3.0 * pixelAt(v.at.xyz));
+    let wide = max(v.dir.w, 3.0 * pixelAt(near));
     var tall = up * c.y * wide;
     if (v.at.w > 2.5) {
       // Flames stand up, and lean up the picture as the eye looks down on them: from straight above they would be a line.
       tall = normalize(vec3f(0.0, 1.0, 0.0) + up * smoothstep(0.5, 1.0, abs(away.y))) * (c.y * 0.5 + 0.5) * v.size.x;
     }
     // Out of the body it is at, towards the eye: a large hero does not hide their own glow.
-    let out = select(0.0, min(v.size.x, 0.5 * distance(v.at.xyz, view.eye.xyz)), v.at.w < 1.5);
-    q = v.at.xyz + right * c.x * wide + tall - away * out;
+    let out = select(0.0, min(v.size.x, 0.5 * length(near)), v.at.w < 1.5);
+    nearQ = near + right * c.x * wide + tall - away * out;
     o.p = c;
   }
-  o.pos = view.viewProj * vec4f(q, 1.0);
+  o.pos = view.viewProj * vec4f(nearQ, 1.0);
   return o;
 }
 
@@ -328,39 +332,41 @@ flat out vec4 vLook;
 flat out vec4 vTint;
 flat out vec4 vFx;
 float pixelAt(vec3 q) {
-  return mix(1.0, distance(q, uEye.xyz), uScale.y) / uScale.x;
+  return mix(1.0, length(q), uScale.y) / uScale.x;
 }
 void main() {
   int i = gl_VertexID;
   vec2 c = vec2(i == 1 || i == 2 || i == 4 ? 1.0 : -1.0, i == 2 || i == 4 || i == 5 ? 1.0 : -1.0);
+  vec3 near = aAt.xyz - uEye.xyz;
   vShape = vec4(aAt.w, aDir.w, aSize.x, aSize.y);
   vTint = aTint;
 ${
   air
     ? `  vLook = vec4(aSize.z, aSize.w, 0.0, aFx.z);
   vFx = vec4(aFx.xy, aFx.w, 1.0);
-  vec3 q;
+  vec3 nearQ;
   if (aAt.w > 3.5) {
-    vec3 end = c.x > 0.0 ? aDir.xyz : aAt.xyz;
+    vec3 other = aDir.xyz - uEye.xyz;
+    vec3 end = c.x > 0.0 ? other : near;
     vec3 along = aDir.xyz - aAt.xyz;
-    vec3 toEye = mix(-uForward.xyz, uEye.xyz - end, uScale.y);
+    vec3 toEye = mix(-uForward.xyz, -end, uScale.y);
     vec3 side = cross(along, toEye);
     float wide = max(aDir.w, aSize.x * pixelAt(end));
-    q = end + side / max(length(side), 1e-9) * c.y * wide;
+    nearQ = end + side / max(length(side), 1e-9) * c.y * wide;
     vP = vec2(c.x * 0.5 + 0.5, c.y);
-    vFx.w = max(length(along) / pixelAt(0.5 * (aAt.xyz + aDir.xyz)) / 9.0, 1.0);
+    vFx.w = max(length(along) / pixelAt(0.5 * (near + other)) / 9.0, 1.0);
   } else {
-    vec3 away = normalize(mix(uForward.xyz, aAt.xyz - uEye.xyz, uScale.y));
+    vec3 away = normalize(mix(uForward.xyz, near, uScale.y));
     vec3 up0 = abs(away.y) > 0.99 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
     vec3 right = normalize(cross(away, up0));
     vec3 up = cross(right, away);
-    float wide = max(aDir.w, 3.0 * pixelAt(aAt.xyz));
+    float wide = max(aDir.w, 3.0 * pixelAt(near));
     vec3 tall = aAt.w > 2.5 ? normalize(vec3(0.0, 1.0, 0.0) + up * smoothstep(0.5, 1.0, abs(away.y))) * (c.y * 0.5 + 0.5) * aSize.x : up * c.y * wide;
-    float outBy = aAt.w < 1.5 ? min(aSize.x, 0.5 * distance(aAt.xyz, uEye.xyz)) : 0.0;
-    q = aAt.xyz + right * c.x * wide + tall - away * outBy;
+    float outBy = aAt.w < 1.5 ? min(aSize.x, 0.5 * length(near)) : 0.0;
+    nearQ = near + right * c.x * wide + tall - away * outBy;
     vP = c;
   }
-  gl_Position = uViewProj * vec4(q, 1.0);`
+  gl_Position = uViewProj * vec4(nearQ, 1.0);`
     : `  vec2 ahead = vec2(aDir.x, aDir.z);
   vec2 mid = vec2(0.0);
   vec2 ext = vec2(aDir.w);
@@ -369,17 +375,17 @@ ${
     ext = vec2(aDir.w * 0.5, max(aSize.x, aSize.y));
   }
   vec2 q = mid + c * ext;
-  vec3 on = aAt.xyz + vec3(ahead.x * q.x - ahead.y * q.y, 0.0, ahead.y * q.x + ahead.x * q.y);
+  vec3 on = near + vec3(ahead.x * q.x - ahead.y * q.y, 0.0, ahead.y * q.x + ahead.x * q.y);
   vec2 p = mid + c * (ext + vec2(min(2.0 * pixelAt(on), 0.5 * aDir.w)));
   vP = p;
   float reach = aDir.w * (aAt.w > 1.5 ? 0.5 : 1.0);
-  vec3 heart = aAt.xyz + vec3(ahead.x, 0.0, ahead.y) * (aAt.w > 1.5 ? reach : 0.0);
-  float near = smoothstep(0.65, 0.85, reach / max(distance(heart, uEye.xyz), 1e-6));
-  vLook = vec4(aSize.z, mix(aSize.w, min(aSize.w, 0.03), near), aFx.z, aDir.y);
-  float px = aDir.w * (aAt.w > 2.5 ? 1.0 : 6.2831853) / pixelAt(aAt.xyz);
+  vec3 heart = near + vec3(ahead.x, 0.0, ahead.y) * (aAt.w > 1.5 ? reach : 0.0);
+  float within = smoothstep(0.65, 0.85, reach / max(length(heart), 1e-6));
+  vLook = vec4(aSize.z, mix(aSize.w, min(aSize.w, 0.03), within), aFx.z, aDir.y);
+  float px = aDir.w * (aAt.w > 2.5 ? 1.0 : 6.2831853) / pixelAt(near);
   float dashes = exp2(floor(log2(max(px / (aFx.w > 1.5 ? 7.0 : 12.0), 4.0)) + 0.5));
   vFx = vec4(aFx.xy, aFx.w, dashes);
-  gl_Position = uViewProj * vec4(aAt.x + ahead.x * p.x - ahead.y * p.y, aAt.y, aAt.z + ahead.y * p.x + ahead.x * p.y, 1.0);`
+  gl_Position = uViewProj * vec4(near.x + ahead.x * p.x - ahead.y * p.y, near.y, near.z + ahead.y * p.x + ahead.x * p.y, 1.0);`
 }
 }
 `;
@@ -406,8 +412,8 @@ ${
 `;
 
 /** The uniforms, for both languages: `out` is `FX_UNIFORM_FLOATS` long. */
-export function fxUniforms(p: { viewProj: ArrayLike<number>; proj: ArrayLike<number>; height: number; cameraPos: ArrayLike<number>; cameraForward: ArrayLike<number>; perspective: boolean }, out: Float32Array): Float32Array {
-  out.set(p.viewProj, 0);
+export function fxUniforms(p: { viewProjRel: ArrayLike<number>; proj: ArrayLike<number>; height: number; cameraPos: ArrayLike<number>; cameraForward: ArrayLike<number>; perspective: boolean }, out: Float32Array): Float32Array {
+  out.set(p.viewProjRel, 0);
   out[16] = (p.proj[5] * p.height) / 2;
   out[17] = p.perspective ? 1 : 0;
   for (let i = 0; i < 3; i++) {

@@ -2334,7 +2334,7 @@ impl Renderer {
             if let Some(f) = p.frame.as_ref() {
                 let origin = (p.f(F_VIEW_X).max(0.0), p.f(F_VIEW_Y).max(0.0));
                 let size = (self.width as f32, self.height as f32);
-                self.labels.draw(&self.device, &self.queue, &mut encoder, out, out_size, &f[F_VIEW_PROJ..F_VIEW_PROJ + 16], origin, size);
+                self.labels.draw(&self.device, &self.queue, &mut encoder, out, out_size, &crate::clock::world_view(f), origin, size);
             }
             self.prof.mark(&mut encoder, "labels");
         }
@@ -2452,7 +2452,7 @@ impl Renderer {
         // `pushSceneUniform`.
         let mut u = [0f32; SCENE_UNIFORM_BYTES / 4];
         let f = p.frame.as_ref().unwrap();
-        u[..16].copy_from_slice(&f[F_VIEW_PROJ..F_VIEW_PROJ + 16]);
+        u[..16].copy_from_slice(&crate::clock::eye_view(f));
         u[16..19].copy_from_slice(&f[F_CAMERA_POS..F_CAMERA_POS + 3]);
         // The figures' spinning parts' clock (camera.w), the page's.
         u[19] = p.f(F_SPIN_TIME);
@@ -2531,9 +2531,8 @@ impl Renderer {
             {
                 let f = p.frame.as_ref().unwrap();
                 let mut put = |lane: usize, v: f32| rel[lane * 4..lane * 4 + 4].copy_from_slice(&v.to_le_bytes());
-                for k in 0..16 {
-                    put(k, f[F_VIEW_PROJ_REL + k]);
-                }
+                // The view stays relative to the camera (`eye_view`), the camera is given from the origin: the
+                // shaders take the one off the other.
                 for k in 0..3 {
                     put(16 + k, f[F_CAMERA_POS + k] - f[F_ORIGIN + k]);
                 }
@@ -2556,7 +2555,7 @@ impl Renderer {
             let mut glyph_uniform = |gl: &crate::packet::Glyphs| {
                 let f = p.frame.as_ref().unwrap();
                 let mut u = vec![0f32; SYMBOL_UNIFORM_FLOATS as usize];
-                u[..16].copy_from_slice(&f[F_VIEW_PROJ..F_VIEW_PROJ + 16]);
+                u[..16].copy_from_slice(&crate::clock::eye_view(f));
                 u[16] = p.f(F_WIDTH);
                 u[17] = p.f(F_HEIGHT);
                 u[18] = gl.style;
@@ -2995,13 +2994,14 @@ impl Renderer {
         if p.flag(F_MAP_ON) && self.map.is_some() {
             let f = p.frame.as_ref().unwrap();
             let mut u = [0f32; MAP_UNIFORM_BYTES as usize / 4];
-            u[..16].copy_from_slice(&f[F_VIEW_PROJ..F_VIEW_PROJ + 16]);
+            u[..16].copy_from_slice(&crate::clock::eye_view(f));
             u[16..20].copy_from_slice(&f[F_MAP_RECT..F_MAP_RECT + 4]);
             u[20] = p.f(F_MAP_Y);
             u[21] = p.f(F_MAP_FLIP_V);
             u[22] = p.f(F_MAP_OPACITY);
             u[23] = p.f(F_MAP_DESATURATE);
             u[24] = p.f(F_MAP_BRIGHTNESS);
+            u[25..28].copy_from_slice(&f[F_CAMERA_POS..F_CAMERA_POS + 3]);
             g.map = Some(self.ring.push(bytemuck::cast_slice(&u), 256));
         }
         let terrain = p.terrain.as_ref().filter(|_| p.flag(F_LEVEL_ON) && self.terrain.active());
@@ -3137,12 +3137,13 @@ impl Renderer {
         // [without a texture, with one]: cfg.w 1 once the atlas has arrived, its cut-out texels no wall.
         let offs = [0.0f32, 1.0].map(|w| {
             let mut u = [0f32; PEEL_UNIFORM_BYTES as usize / 4];
-            u[..16].copy_from_slice(&f[F_VIEW_PROJ..F_VIEW_PROJ + 16]);
+            u[..16].copy_from_slice(&crate::clock::eye_view(f));
             u[16] = self.width as f32;
             u[17] = self.height as f32;
             u[18] = PEEL_EPSILON_REVERSE;
             u[19] = w;
             u[20..32].copy_from_slice(&p.cut_level());
+            u[32..35].copy_from_slice(&f[F_CAMERA_POS..F_CAMERA_POS + 3]);
             self.ring.push(bytemuck::cast_slice(&u), 256)
         });
         let depth = &self.depth.as_ref().unwrap().1;
@@ -3327,7 +3328,7 @@ impl Renderer {
         }
         if !field && (!extend || fresh) {
             if let (Some(t), Some(fr)) = (p.heat_tiles.as_ref().filter(|t| !p.flag(F_RATE_ON) || t.rate()), p.frame.as_ref()) {
-                self.tiles.draw(&self.device, &self.queue, encoder, &target, format, t, &fr[F_VIEW_PROJ..F_VIEW_PROJ + 16]);
+                self.tiles.draw(&self.device, &self.queue, encoder, &target, format, t, &crate::clock::eye_view(fr), &fr[F_CAMERA_POS..F_CAMERA_POS + 3]);
             }
         }
         let weight = p.f(F_SAMPLE_WEIGHT) * p.f(F_HEAT_GAIN);
@@ -4042,7 +4043,7 @@ impl Renderer {
         let mut u = [0f32; HEAT_UNIFORM_BYTES as usize / 4];
         let mut i = [0u32; HEAT_UNIFORM_BYTES as usize / 4];
         let mut ints: Vec<usize> = Vec::new();
-        u[..16].copy_from_slice(&f[F_VIEW_PROJ..F_VIEW_PROJ + 16]);
+        u[..16].copy_from_slice(&crate::clock::eye_view(f));
         let (pass_w, pass_h) = match field {
             Some((w, h)) => (w as f32, h as f32),
             None => (self.heat_w as f32, self.heat_h as f32),
@@ -5044,7 +5045,7 @@ impl Renderer {
         }
         if let (Some(c), Some((_, depth))) = (&o.contours, &self.depth) {
             self.overlays.write_contour_volumes(&self.queue, &c.block);
-            let u = self.ring.push(bytemuck::cast_slice(&Overlays::contour_uniform(c, self.width as f32, self.height as f32, origin)), 256);
+            let u = self.ring.push(bytemuck::cast_slice(&Overlays::contour_uniform(c, self.width as f32, self.height as f32, origin, &p.frame.as_ref().unwrap()[F_ORIGIN..F_ORIGIN + 3])), 256);
             g.contour = Some(self.overlays.contour_group(&self.device, &self.ring.buf, u, depth));
         }
         g

@@ -33,6 +33,7 @@ precision highp float;
 precision highp int;
 precision highp sampler2DArray;
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 uniform float uGround;
 uniform vec4 uRect;
 uniform vec4 uUv;
@@ -44,6 +45,7 @@ uniform sampler2DArray uHeights;
 out vec2 vUv;
 out float vDepth;
 out vec3 vWorld;
+out vec3 vNear;
 ${VIEW_GLSL}
 float heightAt(vec2 uv) {
   vec2 p = clamp(uv, 0.0, 1.0) * ${HEIGHT}.0 - 0.5;
@@ -65,10 +67,12 @@ void main() {
   // The quad grown by the sprite's reach (further along the view); the texture coordinates run on past the tile's edge.
   vec2 reach = uReach * stretch();
   vec2 w = mix(uRect.xy - reach, uRect.zw + reach, c);
+  vec2 n = mix((uRect.xy - uOrigin.xz) - reach, (uRect.zw - uOrigin.xz) + reach, c);
   vec2 f = (w - uRect.xy) / max(uRect.zw - uRect.xy, vec2(1e-20));
   vUv = mix(uUv.xy, uUv.zw, f);
   float y = uLift.x > 0.5 ? heightAt(vUv) * uLift.y : uGround;
-  gl_Position = uViewProj * vec4(w.x, y, w.y, 1.0);
+  vNear = vec3(n.x, y - uOrigin.y, n.y);
+  gl_Position = uViewProj * vec4(vNear, 1.0);
   vDepth = gl_Position.w;
   vWorld = vec3(w.x, y, w.y);
 }`;
@@ -93,6 +97,7 @@ uniform float uHoleW;
 in vec2 vUv;
 in float vDepth;
 in vec3 vWorld;
+in vec3 vNear;
 uniform mat4 uViewProj;
 uniform vec4 uRect;
 uniform vec3 uLift;
@@ -119,8 +124,8 @@ vec2 slopeAt(vec2 uv) {
 }
 // Drawn as density (no kernel), as the WebGPU pass: times the ground a pixel covers over the camera-facing area it covers.
 float slant() {
-  vec3 dx = dFdx(vWorld);
-  vec3 dy = dFdy(vWorld);
+  vec3 dx = dFdx(vNear);
+  vec3 dy = dFdy(vNear);
   vec3 d = forward();
   vec3 sx = dx - dot(dx, d) * d;
   vec3 sy = dy - dot(dy, d) * d;
@@ -231,7 +236,7 @@ export class GlHeatTiles {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`heat tiles program: ${gl.getProgramInfoLog(p)}`);
     this.prog = p;
-    this.loc = Object.fromEntries(['uViewProj', 'uGround', 'uRect', 'uUv', 'uTiles', 'uLayer', 'uK', 'uReach', 'uCell', 'uKernelOn', 'uPersp', 'uRadius', 'uMinPx', 'uMaxPx', 'uPpu', 'uCentre', 'uEdge', 'uFalloff', 'uSmooth', 'uKeepMass', 'uNeutralL', 'uFour', 'uUseCurve', 'uCurve', 'uHole', 'uHoleW', 'uLift', 'uHeights', 'uCutLo', 'uCutHi', 'uCutSlab'].map((n) => [n, gl.getUniformLocation(p, n)]));
+    this.loc = Object.fromEntries(['uViewProj', 'uOrigin', 'uGround', 'uRect', 'uUv', 'uTiles', 'uLayer', 'uK', 'uReach', 'uCell', 'uKernelOn', 'uPersp', 'uRadius', 'uMinPx', 'uMaxPx', 'uPpu', 'uCentre', 'uEdge', 'uFalloff', 'uSmooth', 'uKeepMass', 'uNeutralL', 'uFour', 'uUseCurve', 'uCurve', 'uHole', 'uHoleW', 'uLift', 'uHeights', 'uCutLo', 'uCutHi', 'uCutSlab'].map((n) => [n, gl.getUniformLocation(p, n)]));
     this.heat = this.bank(false, LAYERS);
     this.vao = gl.createVertexArray()!;
     this.curve = gl.createTexture()!;
@@ -301,7 +306,7 @@ export class GlHeatTiles {
   }
 
   /** Draws into the bound framebuffer (viewport set; `fourTarget` when it holds team colours); leaves blending off. */
-  draw(d: HeatTileDraw & { uploadsPending?: boolean }, viewProj: Float32Array, fourTarget: boolean, cut: Float32Array | null = null): void {
+  draw(d: HeatTileDraw & { uploadsPending?: boolean }, viewProjRel: Float32Array, origin: ArrayLike<number>, fourTarget: boolean, cut: Float32Array | null = null): void {
     const gl = this.gl;
     this.frame++;
     d.uploadsPending = false;
@@ -314,7 +319,8 @@ export class GlHeatTiles {
     // Negative: the rate map's sums (see the shader).
     gl.uniform1f(this.loc.uNeutralL, d.rate ? -1 : fourTarget ? TEAM_LIGHTNESS : 0);
     gl.bindVertexArray(this.vao);
-    gl.uniformMatrix4fv(this.loc.uViewProj, false, viewProj);
+    gl.uniformMatrix4fv(this.loc.uViewProj, false, viewProjRel);
+    gl.uniform3f(this.loc.uOrigin, origin[0], origin[1], origin[2]);
     gl.uniform1f(this.loc.uGround, d.ground);
     const c = cut ?? NO_CUT;
     gl.uniform4f(this.loc.uCutLo, c[0], c[1], c[2], c[3]);

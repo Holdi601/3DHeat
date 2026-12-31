@@ -106,6 +106,7 @@ uniform usampler2D uVis;      // R32UI, a bit a track
 uniform int uW;               // the textures' width
 uniform int uBack;            // the most keys back a trail may go this frame (0: no trails)
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 uniform vec4 uCam;            // camera xyz, playhead t
 uniform vec4 uPx;             // focal px (0: orthographic), px size when orthographic, min px, stale s
 uniform vec4 uLod;            // units a metre, scale at true size, full figure from px, figure (not dart) from px
@@ -344,7 +345,7 @@ void main() {
   // Outside the cut: neither, and the part of its trail inside is (\`LINE_FS\`).
   if (gl_VertexID + 1 != uKeep && cutAway(P)) return;
   // Off screen: neither dart nor glyph (its streak may still show).
-  vec4 clip = uViewProj * vec4(P, 1.0);
+  vec4 clip = uViewProj * vec4(P - uOrigin, 1.0);
   if (clip.w <= 0.0) return;
   vec2 ndc = clip.xy / clip.w;
   if (abs(ndc.x) > 1.3 || abs(ndc.y) > 1.3) return;
@@ -382,6 +383,7 @@ layout(location = 5) in vec4 iForward;
 layout(location = 6) in vec4 iUp;
 layout(location = 7) in vec4 iTeam;
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 uniform float uStreak;
 out vec4 vColor;
 out vec3 vWorld;
@@ -402,7 +404,7 @@ void main() {
   vec3 p = iOrigin.xyz - iForward.xyz * back;
   vColor = vec4(col, gl_VertexID == 1 ? 0.0 : a);
   vWorld = p;
-  gl_Position = uViewProj * vec4(p, 1.0);
+  gl_Position = uViewProj * vec4(p - uOrigin, 1.0);
 }
 `;
 
@@ -429,6 +431,7 @@ uniform usampler2D uTracks;
 uniform usampler2D uKeysA;
 uniform int uW;
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 uniform vec4 uCam;      // camera xyz, playhead t
 uniform vec4 uTrail;    // trail seconds (0: none), 1 for drop lines, the floor's height, segments
 uniform int uStep;      // keys a piece goes back over: 1, more where all units' pieces would be too many
@@ -452,7 +455,7 @@ void main() {
   // A wreck leaves no trail (\`shader.ts\`).
   bool dead = iTeam.w <= -999.5 && (uint(-iTeam.w - 999.5) & ${WORD_DEAD}u) != 0u;
   vec3 P = iOrigin.xyz;
-  vec4 clip = uViewProj * vec4(P, 1.0);
+  vec4 clip = uViewProj * vec4(P - uOrigin, 1.0);
   if (clip.w <= 0.0) return;
   vec2 ndc = clip.xy / clip.w;
   if (abs(ndc.x) > 1.3 || abs(ndc.y) > 1.3) return;
@@ -500,7 +503,7 @@ void main() {
   }
   vColor = vec4(abs(iTeam.rgb), a);
   vWorld = p;
-  gl_Position = uViewProj * vec4(p, 1.0);
+  gl_Position = uViewProj * vec4(p - uOrigin, 1.0);
 }
 `;
 
@@ -510,6 +513,7 @@ precision highp float;
 layout(location = 0) in vec4 aMark;     // x, y, z, time
 layout(location = 1) in vec4 aColour;   // rgba8, normalised
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 uniform vec4 uCam;     // camera xyz, playhead t
 uniform vec4 uMark;    // seconds shown, pixels across, focal px (0: orthographic), px size when orthographic
 out vec4 vColor;
@@ -526,6 +530,6 @@ void main() {
   vec3 p = aMark.xyz + side * axis;
   vColor = vec4(aColour.rgb, 0.95 * clamp(1.0 - age / uMark.x, 0.3, 1.0));
   vWorld = p;
-  gl_Position = uViewProj * vec4(p, 1.0);
+  gl_Position = uViewProj * vec4(p - uOrigin, 1.0);
 }
 `;

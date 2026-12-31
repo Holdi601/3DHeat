@@ -54,7 +54,7 @@ export class GlAbilityFx {
     } else gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, n);
     const v = fxUniforms(params, this.staging);
     gl.useProgram(s.prog);
-    s.u.mat4('uViewProj', params.viewProj);
+    s.u.mat4('uViewProj', params.viewProjRel);
     s.u.f4('uScale', v[16], v[17], 0, 0);
     s.u.f4('uEye', v[20], v[21], v[22], 0);
     s.u.f4('uForward', v[24], v[25], v[26], 0);

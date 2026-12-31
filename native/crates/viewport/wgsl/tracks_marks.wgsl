@@ -22,7 +22,7 @@ fn marks(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   let age = u.cam.w - mk.w;
   let W = u.trail.z;
   if (age < 0.0 || age > W) { return; }
-  let clip = u.viewProj * vec4<f32>(mk.xyz, 1.0);
+  let clip = u.viewProj * vec4<f32>(mk.xyz - u.cam.xyz, 1.0);
   if (clip.w <= 0.0) { return; }
   let ndc = clip.xy / clip.w;
   if (abs(ndc.x) > 1.1 || abs(ndc.y) > 1.1) { return; }

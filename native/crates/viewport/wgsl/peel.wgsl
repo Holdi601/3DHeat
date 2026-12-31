@@ -122,6 +122,7 @@ struct PeelUniforms {
   cutLo    : vec4<f32>,
   cutHi    : vec4<f32>,
   cutSlab  : vec4<f32>,
+  camera   : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : PeelUniforms;
 
@@ -149,7 +150,7 @@ fn vsPeel(
   @location(2) tile : u32,
 ) -> PeelOut {
   var out : PeelOut;
-  out.pos = u.viewProj * vec4<f32>(position, 1.0);
+  out.pos = u.viewProj * vec4<f32>(position - u.camera.xyz, 1.0);
   out.uv = meshUv(uv);
   out.tile = meshTile(tile);
   out.world = position;

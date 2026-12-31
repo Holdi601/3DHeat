@@ -1790,11 +1790,11 @@ fn a_member_sees_what_the_host_sees() {
     let f = op.frame.as_ref().unwrap();
     let rg = op.ranges.as_ref().unwrap();
     assert_eq!(&rg.shell_uniform[..16], &f[F_VIEW_PROJ_REL..F_VIEW_PROJ_REL + 16], "the shells' view");
-    assert_eq!(&rg.ground.as_ref().unwrap()[..16], &f[F_VIEW_PROJ..F_VIEW_PROJ + 16], "the ground's view");
+    assert_eq!(&rg.ground.as_ref().unwrap()[..16], &f[F_VIEW_PROJ_REL..F_VIEW_PROJ_REL + 16], "the ground's view");
     let inv = &op.overlays.as_ref().unwrap().contours.as_ref().unwrap().inv;
     for row in 0..4 {
         for col in 0..4 {
-            let v: f32 = (0..4).map(|k| f[F_VIEW_PROJ + k * 4 + row] * inv[col * 4 + k]).sum();
+            let v: f32 = (0..4).map(|k| f[F_VIEW_PROJ_REL + k * 4 + row] * inv[col * 4 + k]).sum();
             assert!((v - if row == col { 1.0 } else { 0.0 }).abs() < 1e-3, "the contours' inverse view");
         }
     }

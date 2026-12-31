@@ -273,7 +273,7 @@ export class VehicleStage {
    * it is selected (its card opens), or the selection cleared when none is.
    * `viewProj` is the view's world-to-clip matrix (OpenGL depth, mirror in).
    */
-  click(x: number, y: number, w: number, h: number, viewProj: Float32Array): void {
+  click(x: number, y: number, w: number, h: number, viewProj: ArrayLike<number>): void {
     const m = viewProj;
     const project = (px: number, py: number, pz: number): [number, number] | null => {
       const cw = m[3] * px + m[7] * py + m[11] * pz + m[15];
@@ -289,7 +289,7 @@ export class VehicleStage {
    * The pointer at canvas pixel (x, y) (null: off the canvas): the plate under it is the one the overlay names and the
    * view lights. Only while plates are shown, and only when the pointer moved.
    */
-  hover(at: { x: number; y: number } | null, w: number, h: number, viewProj: Float32Array): void {
+  hover(at: { x: number; y: number } | null, w: number, h: number, viewProj: ArrayLike<number>): void {
     const shown = shownPlates;
     const was = usePlateHover.getState().plate;
     if (!shown || !at) {

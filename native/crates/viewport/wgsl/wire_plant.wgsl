@@ -65,7 +65,7 @@ fn vsWire(@location(0) position : vec3<f32>) -> WireOut {
   // white moire sheet past the distance where its cells stop resolving.
   out.distanceFade =
     1.0 - smoothstep(u.cfg.x, u.cfg.y, distance(position, u.camera.xyz));
-  out.pos = u.viewProj * vec4<f32>(position, 1.0);
+  out.pos = u.viewProj * vec4<f32>(position - u.camera.xyz, 1.0);
   return out;
 }
 
@@ -109,6 +109,6 @@ fn vsWirePlant(
   var out : WireOut;
   out.world = vec3<f32>(dot(row0.xyz, position) + row0.w, dot(row1.xyz, position) + row1.w, dot(row2.xyz, position) + row2.w);
   out.distanceFade = 1.0 - smoothstep(u.cfg.x, u.cfg.y, distance(out.world, u.camera.xyz));
-  out.pos = u.viewProj * vec4<f32>(out.world, 1.0);
+  out.pos = u.viewProj * vec4<f32>(vec3<f32>(dot(row0.xyz, position) + (row0.w - u.camera.x), dot(row1.xyz, position) + (row1.w - u.camera.y), dot(row2.xyz, position) + (row2.w - u.camera.z)), 1.0);
   return out;
 }

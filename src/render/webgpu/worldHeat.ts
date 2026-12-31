@@ -246,7 +246,7 @@ export function worldPointWgsl(stamp: boolean): string {
     // No wedge without the stamp, and so no direction read.
     s = swapOnce(s, `if ((flags & ${FLAG_HAS_DIRS}u) != 0u) { dirQ = (dirs[row >> 2u] >> ((row & 3u) * 8u)) & 0xffu; }`, '', 'direction read');
   }
-  const tailFrom = s.indexOf('  var clip = u.viewProj * vec4<f32>(p, 1.0);');
+  const tailFrom = s.indexOf('  var clip = u.viewProj * vec4<f32>(p - u.camCull.xyz, 1.0);');
   if (tailFrom < 0) throw new Error('world heat shader: splat tail not found');
   return (
     s.slice(0, tailFrom) + /* wgsl */ `  if (reject || fade <= 0.0 || visible <= 0.0) { return; }
@@ -262,7 +262,7 @@ export function worldLineWgsl(): string {
   let s = deriveHead(LINE_HEAT_WGSL, 18);
   if (!s.includes(LINE_EARLY_CAP)) throw new Error('world heat shader: early cap not found');
   s = s.replace(LINE_EARLY_CAP, '');
-  const tailFrom = s.indexOf('  var clipA = u.viewProj * vec4<f32>(a, 1.0);');
+  const tailFrom = s.indexOf('  var clipA = u.viewProj * vec4<f32>(a - u.camCull.xyz, 1.0);');
   if (tailFrom < 0) throw new Error('world heat shader: line tail not found');
   return (
     s.slice(0, tailFrom) + /* wgsl */ `  if (reject || fade <= 0.0 || visible <= 0.0) { return; }

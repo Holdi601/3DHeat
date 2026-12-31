@@ -118,11 +118,12 @@ export class GpuZones {
       this.data = z.verts;
     }
     const u = this.staging;
-    u.set(params.viewProj, 0);
+    u.set(params.viewProjRel, 0);
     u[16] = (params.proj[5] * params.height) / 2;
     u[17] = ZONE_MIN_PX * (globalThis.devicePixelRatio || 1);
     u[18] = slot === 'ground' ? 0 : z.xray;
     u[19] = 0;
+    u.set(params.origin, 20);
     const s = this.slots[slot];
     this.device.queue.writeBuffer(s.uniforms, 0, u);
     if (!this.state || this.state.size < z.state.byteLength) {

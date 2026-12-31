@@ -31,7 +31,7 @@ fn pxAt(p : vec3<f32>) -> f32 {
   return u.px.y;
 }
 fn EMIT(p : vec3<f32>, colour : vec4<f32>, disc : vec3<f32>) -> EventOut {
-  return EventOut(u.viewProj * vec4<f32>(p, 1.0), colour, disc, p);
+  return EventOut(u.viewProj * vec4<f32>(p - u.cam.xyz, 1.0), colour, disc, p);
 }
 @vertex
 fn vsEvent(@builtin(vertex_index) vid : u32, @location(0) eo : vec4<f32>, @location(1) ee : vec4<f32>, @location(2) ek : vec4<f32>) -> EventOut {

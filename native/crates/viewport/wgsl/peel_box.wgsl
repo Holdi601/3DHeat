@@ -120,6 +120,7 @@ struct PeelUniforms {
   cutLo    : vec4<f32>,
   cutHi    : vec4<f32>,
   cutSlab  : vec4<f32>,
+  camera   : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : PeelUniforms;
 
@@ -147,7 +148,7 @@ fn vsPeel(
   @location(2) tile : u32,
 ) -> PeelOut {
   var out : PeelOut;
-  out.pos = u.viewProj * vec4<f32>(position, 1.0);
+  out.pos = u.viewProj * vec4<f32>(position - u.camera.xyz, 1.0);
   out.uv = meshUv(uv);
   out.tile = meshTile(tile);
   out.world = position;
@@ -171,6 +172,10 @@ fn fsPeel(in : PeelOut) {
 fn boxPoint(c : vec3<f32>, r0 : vec4<f32>, r1 : vec4<f32>, r2 : vec4<f32>) -> vec3<f32> {
   return vec3<f32>(dot(r0.xyz, c) + r0.w, dot(r1.xyz, c) + r1.w, dot(r2.xyz, c) + r2.w);
 }
+/** The same from the camera: its place taken off before the corner is added. */
+fn boxNear(c : vec3<f32>, r0 : vec4<f32>, r1 : vec4<f32>, r2 : vec4<f32>) -> vec3<f32> {
+  return vec3<f32>(dot(r0.xyz, c) + (r0.w - u.camera.x), dot(r1.xyz, c) + (r1.w - u.camera.y), dot(r2.xyz, c) + (r2.w - u.camera.z));
+}
 
 @vertex
 fn vsPeelBox(
@@ -181,7 +186,8 @@ fn vsPeelBox(
 ) -> PeelOut {
   var out : PeelOut;
   out.world = boxPoint(corner, r0, r1, r2);
-  out.pos = u.viewProj * vec4<f32>(out.world, 1.0);
+  // As 'vsBox', to the bit: a layer is told from the surface before it by a small share of its depth.
+  out.pos = u.viewProj * vec4<f32>(boxNear(corner, r0, r1, r2), 1.0);
   out.uv = vec2<f32>(-1.0);
   out.tile = vec4<f32>(0.0);
   return out;

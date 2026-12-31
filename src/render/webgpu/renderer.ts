@@ -3397,7 +3397,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     this.figures?.pump();
     // The GPU tracks are placed first, in a compute pass of their own.
     if (params.gpuTracks && this.gpuTracksReady() && this.tracks) {
-      this.tracks.compute(encoder, { ...params.gpuTracks, viewProj: params.viewProj, camera: params.cameraPos }, this.prof?.writes('tracks'));
+      this.tracks.compute(encoder, { ...params.gpuTracks, viewProj: params.viewProjRel, camera: params.origin }, this.prof?.writes('tracks'));
     }
     // Every uniform slot this pass needs is written before the pass opens, so
     // each draw reads its own region rather than the last write to win.
@@ -3597,8 +3597,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       // Made ahead (`makeSymbols`, at start): drawn from the frame its pipeline is compiled.
       this.makeSymbols();
       if (this.symbols) {
-        if (params.gpuTracks && this.tracks) this.tracks.drawGlyphs(pass, this.symbols, params.symbols, params.viewProj, params.cameraPos, this.width, this.height);
-        this.symbols.draw(pass, params.symbols, params.viewProj, params.cameraPos, this.width, this.height);
+        if (params.gpuTracks && this.tracks) this.tracks.drawGlyphs(pass, this.symbols, params.symbols, params.viewProjRel, params.origin, this.width, this.height);
+        this.symbols.draw(pass, params.symbols, params.viewProjRel, params.origin, this.width, this.height);
       }
     }
 
@@ -3705,7 +3705,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     level: NonNullable<FrameParams['level']>,
   ): number {
     const u = this.scratchFor(MAP_UNIFORM_BYTES);
-    u.set(params.viewProj, 0);
+    u.set(params.viewProjRel, 0);
     u[16] = level.rect[0];
     u[17] = level.rect[1];
     u[18] = level.rect[2];
@@ -3715,6 +3715,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     u[22] = level.opacity;
     u[23] = level.desaturate;
     u[24] = level.brightness;
+    u.set(params.origin, 25);
     return this.uniforms.push(u, MAP_UNIFORM_BYTES);
   }
 
@@ -4260,7 +4261,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
 
   private pushPeelUniform(params: FrameParams, textured: boolean): number {
     const u = this.scratchFor(PEEL_UNIFORM_BYTES);
-    u.set(params.viewProj, 0);
+    u.set(params.viewProjRel, 0);
     u[16] = this.width;
     u[17] = this.height;
     u[18] = PEEL_EPSILON_REVERSE;
@@ -4268,6 +4269,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     // occludes heat, whether or not the structures are drawn from it.
     u[19] = textured ? 1 : 0;
     u.set(params.cut?.level ?? NO_CUT, 20);
+    u.set(params.origin, 32);
     return this.uniforms.push(u, PEEL_UNIFORM_BYTES);
   }
 
@@ -4332,7 +4334,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     // Heat from tiles (Stage 6) under the rows: only where the target was just cleared.
     // The rate map's target only with tiles that carry its sums (a pyramid split by group, `HeatTileDraw.rate`).
     if (!field && params.heatTiles && (!extend || fresh) && (!params.heat.rate || params.heatTiles.rate)) {
-      (this.heatTiles ??= new GpuHeatTiles(this.device)).draw(encoder, target, format, params.heatTiles, params.viewProj, params.cut?.data);
+      (this.heatTiles ??= new GpuHeatTiles(this.device)).draw(encoder, target, format, params.heatTiles, params.viewProjRel, params.origin, params.cut?.data);
     }
 
     const weight = params.sampleWeight * params.heatGain;
@@ -5183,7 +5185,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     cut: Float32Array | null | undefined = params.cut?.level,
   ): number {
     const u = this.scratchFor(SCENE_UNIFORM_BYTES);
-    u.set(params.viewProj, 0);
+    u.set(params.viewProjRel, 0);
     u[16] = params.cameraPos[0];
     u[17] = params.cameraPos[1];
     u[18] = params.cameraPos[2];
@@ -5252,7 +5254,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   ): number {
     const u = this.scratchFor(HEAT_UNIFORM_BYTES);
     const i = this.scratchU32;
-    u.set(params.viewProj, 0);
+    u.set(params.viewProjRel, 0);
     const passW = fieldSize ? fieldSize[0] : this.heatWidth;
     const passH = fieldSize ? fieldSize[1] : this.heatHeight;
     u[16] = passW;

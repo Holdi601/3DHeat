@@ -5,7 +5,7 @@ struct MapUniforms {
   rect     : vec4<f32>,
   // y, flipV, opacity, desaturate
   cfg      : vec4<f32>,
-  // brightness, unused
+  // brightness, the camera
   cfg2     : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : MapUniforms;
@@ -31,7 +31,7 @@ fn vsMap(@builtin(vertex_index) vid : u32) -> MapOut {
     u.cfg.x,
     mix(u.rect.y, u.rect.w, cy),
   );
-  out.pos = u.viewProj * vec4<f32>(p, 1.0);
+  out.pos = u.viewProj * vec4<f32>(p - u.cfg2.yzw, 1.0);
   return out;
 }
 

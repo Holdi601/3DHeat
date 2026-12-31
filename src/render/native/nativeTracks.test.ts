@@ -69,7 +69,7 @@ function recorder() {
 
 function params(store: GpuTrackStore): FrameParams {
   const g: GpuTracksParams = { store, t: 20, focalPx: 800, orthoPx: 0, minPixels: 4, stale: 10, scale: 1, fullPx: 40, dartPx: 2, triangleBudget: 40_000_000, trailSeconds: 0 };
-  return { gpuTracks: g, viewProj: new Float32Array(16), cameraPos: [0, 0, 0] } as unknown as FrameParams;
+  return { gpuTracks: g, viewProjRel: new Float32Array(16), origin: [0, 0, 0] } as unknown as FrameParams;
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 0));

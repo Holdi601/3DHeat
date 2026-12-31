@@ -26,7 +26,7 @@ export class GlPeople {
   }
 
   /** Without depth, blended; the scene's own state is back as it was after. */
-  draw(data: Float32Array, count: number, viewProj: Float32Array, camera: ArrayLike<number>): void {
+  draw(data: Float32Array, count: number, viewProjRel: Float32Array, camera: ArrayLike<number>): void {
     if (!count) return;
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
@@ -36,7 +36,7 @@ export class GlPeople {
     }
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * PERSON_STRIDE);
     gl.useProgram(this.prog);
-    this.u.mat4('uViewProj', viewProj);
+    this.u.view(viewProjRel, camera);
     this.u.f3('uCameraPos', camera[0], camera[1], camera[2]);
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);

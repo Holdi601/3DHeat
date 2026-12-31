@@ -59,7 +59,7 @@ export class GlSpawnMarks {
     gl.bindVertexArray(this.vao);
     const pass = (prog: WebGLProgram, u: UniformCache) => {
       gl.useProgram(prog);
-      u.mat4('uViewProj', params.viewProj);
+      u.view(params.viewProjRel, params.origin);
       u.f4('uView', params.width, params.height, ratio, 0);
       u.f4('uCam', params.cameraPos[0], params.cameraPos[1], params.cameraPos[2], 0);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, s.count);

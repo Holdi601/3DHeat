@@ -496,7 +496,7 @@ fn vsHeat(@builtin(vertex_index) vid : u32) -> VsOut {
   if (cutAway(p)) { visible = visible * u.cutLo.w; }
   out.visible = visible;
 
-  var clip = u.viewProj * vec4<f32>(p, 1.0);
+  var clip = u.viewProj * vec4<f32>(p - u.camCull.xyz, 1.0);
   // A fully faded row contributes nothing, so drop it rather than rasterising it.
   if (reject || fade <= 0.0 || visible <= 0.0 || clip.w <= 0.0) {
     out.local = vec2<f32>(0.0);
@@ -537,7 +537,7 @@ fn vsHeat(@builtin(vertex_index) vid : u32) -> VsOut {
   // The row's bearing on screen: where a step along it from the row lands.
   if (dirQ != 255u) {
     let b = f32(dirQ) * (6.28318530718 / 255.0);
-    let c2 = u.viewProj * vec4<f32>(p + vec3<f32>(sin(b), 0.0, -cos(b)) * u.shape.x, 1.0);
+    let c2 = u.viewProj * vec4<f32>((p - u.camCull.xyz) + vec3<f32>(sin(b), 0.0, -cos(b)) * u.shape.x, 1.0);
     if (c2.w > 0.0) {
       let sd = (c2.xy / c2.w - clip.xy / clip.w) * viewport;
       let sl = length(sd);

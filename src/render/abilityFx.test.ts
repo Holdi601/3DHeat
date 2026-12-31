@@ -86,7 +86,7 @@ describe('the ground an ability covers', () => {
   it('is not filled by the camera of whoever plays it: the shader takes the fill away where the picture\'s own eye is in it', () => {
     const wide: AbilityFacts = { ...facts, area: { shape: 'circle', at: 'point', radius: 10 } };
     expect(at(10.2, { facts: wide, eye: [5, 5, 5] }).ground).toEqual(at(10.2, { facts: wide, eye: [5, 20, 20] }).ground);
-    for (const code of [FX_WGSL, fxGlslVs(false)]) expect(code).toMatch(/smoothstep\(0\.65, 0\.85, reach \/ max\(distance\(heart, /);
+    for (const code of [FX_WGSL, fxGlslVs(false)]) expect(code).toMatch(/smoothstep\(0\.65, 0\.85, reach \/ max\(length\(heart\), /);
   });
 
   it('a ring closes in on whom it hit', () => {
@@ -199,7 +199,7 @@ describe('the shaders', () => {
 
   it('take the instance as it is written', () => {
     for (const air of [false, true]) expect(fxGlslVs(air).match(/layout\(location = \d\) in vec4/g)).toHaveLength(FX_FLOATS / 4);
-    const u = fxUniforms({ viewProj: Array(16).fill(1), proj: [0, 0, 0, 0, 0, 2], height: 500, cameraPos: [1, 2, 3], cameraForward: [0, 0, -1], perspective: true }, new Float32Array(FX_UNIFORM_FLOATS));
+    const u = fxUniforms({ viewProjRel: Array(16).fill(1), proj: [0, 0, 0, 0, 0, 2], height: 500, cameraPos: [1, 2, 3], cameraForward: [0, 0, -1], perspective: true }, new Float32Array(FX_UNIFORM_FLOATS));
     expect([...u.subarray(16)]).toEqual([500, 1, 0, 0, 1, 2, 3, 0, 0, 0, -1, 0]);
   });
 });

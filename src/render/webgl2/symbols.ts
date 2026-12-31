@@ -57,12 +57,12 @@ export class GlSymbols {
   }
 
   /** `count` instances from `vao` (instance attributes at 4-7); `sign` -1 for the tracks' rows, whose glyph sizes are negative. */
-  drawFrom(vao: WebGLVertexArrayObject, count: number, sign: number, p: SymbolParams, viewProj: Float32Array, camera: ArrayLike<number>, w: number, h: number): void {
+  drawFrom(vao: WebGLVertexArrayObject, count: number, sign: number, p: SymbolParams, viewProjRel: Float32Array, camera: ArrayLike<number>, w: number, h: number): void {
     if (!count || !this.ready()) return;
     const gl = this.gl;
     gl.useProgram(this.prog);
     const U = this.U;
-    U.mat4('uViewProj', viewProj);
+    U.view(viewProjRel, camera);
     gl.uniform4f(U.loc('uView'), w, h, p.style, p.mode);
     gl.uniform4f(U.loc('uOpt'), p.ticks ? 1 : 0, sign, 0, 0);
     gl.uniform4f(U.loc('uCam'), camera[0], camera[1], camera[2], 0);
@@ -84,7 +84,7 @@ export class GlSymbols {
   }
 
   /** Glyphs placed on the CPU. */
-  draw(p: SymbolParams, viewProj: Float32Array, camera: ArrayLike<number>, w: number, h: number): void {
+  draw(p: SymbolParams, viewProjRel: Float32Array, camera: ArrayLike<number>, w: number, h: number): void {
     const g = p.cpu;
     if (!g || !g.count) return;
     const gl = this.gl;
@@ -96,7 +96,7 @@ export class GlSymbols {
     }
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, g.data, 0, floats);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
-    this.drawFrom(this.vao, g.count, 1, p, viewProj, camera, w, h);
+    this.drawFrom(this.vao, g.count, 1, p, viewProjRel, camera, w, h);
   }
 
   dispose(): void {

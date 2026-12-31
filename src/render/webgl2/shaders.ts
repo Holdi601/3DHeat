@@ -97,6 +97,7 @@ precision highp usampler2D;
 precision highp isampler2D;
 
 uniform mat4  uViewProj;
+uniform vec3 uOrigin;
 uniform vec2  uViewport;       // heat target size in pixels
 uniform float uProj11;         // perspective: 1/tan(fovY/2); ortho: 2/frustumHeight
 uniform int   uPerspective;    // 0 for an orthographic projection
@@ -438,7 +439,7 @@ void main() {
   }
   vFade = fade;
 
-  vec4 clip = uViewProj * vec4(p, 1.0);
+  vec4 clip = uViewProj * vec4(p - uOrigin, 1.0);
 
   // ---- how much of this point survives the world it sits in
   float visible = 1.0;
@@ -492,7 +493,7 @@ void main() {
   vec4 sdir = vec4(0.0);
   if (dirQ != 255u) {
     float b = float(dirQ) * (6.28318530718 / 255.0);
-    vec4 c2 = uViewProj * vec4(p + vec3(sin(b), 0.0, -cos(b)) * uRadius, 1.0);
+    vec4 c2 = uViewProj * vec4((p - uOrigin) + vec3(sin(b), 0.0, -cos(b)) * uRadius, 1.0);
     if (c2.w > 0.0) {
       vec2 sd = (c2.xy / c2.w - clip.xy / clip.w) * uViewport;
       float sl = length(sd);
@@ -571,7 +572,7 @@ uniform usampler2D uPosTex;`,
   s = swapOnce(s, 'int sprite = vid / 3;\n  int corner = vid - sprite * 3;', 'int sprite = vid / 18;\n  int corner = vid - sprite * 18;', 'vertex split');
   // The half-width at each end; see the WGSL copy and LINE_HEAT_FS.
   s = swapOnce(s, 'out vec3  vTeamAB;', 'out vec3  vTeamAB;\nout float vWidth;', 'varyings');
-  const from = s.indexOf('  vec4 clip = uViewProj * vec4(p, 1.0);');
+  const from = s.indexOf('  vec4 clip = uViewProj * vec4(p - uOrigin, 1.0);');
   const to = s.lastIndexOf('}');
   if (from < 0 || to < from) throw new Error('line heat shader: splat tail not found');
   const tail = `  // ---- how much of this point survives the world it sits in
@@ -605,8 +606,8 @@ uniform usampler2D uPosTex;`,
     fadeB = clamp(1.0 - (uTrailNow - tEnd) / uTrail, 0.0, 1.0);
     if (fadeA <= 0.0 && fadeB <= 0.0) reject = true;
   }
-  vec4 clipA = uViewProj * vec4(a, 1.0);
-  vec4 clipB = uViewProj * vec4(p, 1.0);
+  vec4 clipA = uViewProj * vec4(a - uOrigin, 1.0);
+  vec4 clipB = uViewProj * vec4(p - uOrigin, 1.0);
 
   // Cut at the near plane rather than dropped: see the WGSL copy.
   float wMin = max(1e-6, uNearFar.x);
@@ -1129,6 +1130,7 @@ void main() { outColor = vec4(uScale); }
 export const MAP_VS = `#version 300 es
 precision highp float;
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 uniform vec4 uRect;   // minX, minZ, maxX, maxZ
 uniform float uY;
 uniform int uFlipV;
@@ -1139,7 +1141,7 @@ void main() {
   vec2 c = vec2(float((id == 1 || id == 2 || id == 4)), float((id == 2 || id == 4 || id == 5)));
   vUv = vec2(c.x, uFlipV == 1 ? 1.0 - c.y : c.y);
   vec3 p = vec3(mix(uRect.x, uRect.z, c.x), uY, mix(uRect.y, uRect.w, c.y));
-  gl_Position = uViewProj * vec4(p, 1.0);
+  gl_Position = uViewProj * vec4(p - uOrigin, 1.0);
 }
 `;
 
@@ -1364,7 +1366,7 @@ ${TILE_VS}
 // Painted ground's layer weights (ModelLevel.uvBlend), normalised bytes; the constant 0 on a mesh without.
 layout(location = 5) in vec4 aBlend;
 uniform mat4 uViewProj;
-uniform vec3 uCameraPos;
+uniform vec3 uOrigin;
 out vec3 vNormal;
 out vec3 vWorld;
 out vec3 vNear;
@@ -1373,12 +1375,12 @@ out vec2 vUv;
 void main() {
   vNormal = aNormal;
   vWorld = aPos;
-  vNear = aPos - uCameraPos;
+  vNear = aPos - uOrigin;
   vColour = aColour;
   vUv = aUv;
   vTile = tileRect(aTile);
   vBlend = aBlend;
-  gl_Position = uViewProj * vec4(aPos, 1.0);
+  gl_Position = uViewProj * vec4(aPos - uOrigin, 1.0);
 }
 `;
 
@@ -1643,6 +1645,7 @@ layout(location = 0) in vec3 aPos;
 layout(location = 3) in vec2 aUv;
 ${TILE_VS}
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 out vec2 vUv;
 out vec3 vWorld;
 void main() {
@@ -1650,7 +1653,7 @@ void main() {
   vWorld = aPos;
   vTile = tileRect(aTile);
   vBlend = vec4(0.0);
-  gl_Position = uViewProj * vec4(aPos, 1.0);
+  gl_Position = uViewProj * vec4(aPos - uOrigin, 1.0);
 }
 `;
 
@@ -1701,6 +1704,7 @@ export const WIRE_VS = `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 aPos;
 uniform mat4  uViewProj;
+uniform vec3 uOrigin;
 uniform vec3  uCameraPos;
 uniform float uFadeStart;
 uniform float uFadeEnd;
@@ -1710,7 +1714,7 @@ void main() {
   vWorld = aPos;
   float d = distance(aPos, uCameraPos);
   vFade = 1.0 - smoothstep(uFadeStart, uFadeEnd, d);
-  gl_Position = uViewProj * vec4(aPos, 1.0);
+  gl_Position = uViewProj * vec4(aPos - uOrigin, 1.0);
 }
 `;
 
@@ -1722,6 +1726,7 @@ layout(location = 5) in vec4 aRow0;
 layout(location = 6) in vec4 aRow1;
 layout(location = 7) in vec4 aRow2;
 uniform mat4  uViewProj;
+uniform vec3 uOrigin;
 uniform vec3  uCameraPos;
 uniform float uFadeStart;
 uniform float uFadeEnd;
@@ -1730,7 +1735,7 @@ out float vFade;
 void main() {
   vWorld = vec3(dot(aRow0.xyz, aPos) + aRow0.w, dot(aRow1.xyz, aPos) + aRow1.w, dot(aRow2.xyz, aPos) + aRow2.w);
   vFade = 1.0 - smoothstep(uFadeStart, uFadeEnd, distance(vWorld, uCameraPos));
-  gl_Position = uViewProj * vec4(vWorld, 1.0);
+  gl_Position = uViewProj * vec4(vec3(dot(aRow0.xyz, aPos) + (aRow0.w - uOrigin.x), dot(aRow1.xyz, aPos) + (aRow1.w - uOrigin.y), dot(aRow2.xyz, aPos) + (aRow2.w - uOrigin.z)), 1.0);
 }
 `;
 
@@ -1761,12 +1766,13 @@ precision highp float;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec4 aColor;
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 out vec4 vColor;
 out vec3 vWorld;
 void main() {
   vColor = aColor;
   vWorld = aPos;
-  gl_Position = uViewProj * vec4(aPos, 1.0);
+  gl_Position = uViewProj * vec4(aPos - uOrigin, 1.0);
 }
 `;
 
@@ -1802,6 +1808,7 @@ layout(location = 3) in vec3 iColor;
 layout(location = 4) in vec2 iOrient;  // yaw, pitch (radians)
 
 uniform mat4  uViewProj;
+uniform vec3 uOrigin;
 uniform float uSize;
 
 out vec3 vNormal;
@@ -1814,10 +1821,9 @@ void main() {
   mat3 ry = mat3(cy, 0.0, -sy, 0.0, 1.0, 0.0, sy, 0.0, cy);
   mat3 rx = mat3(1.0, 0.0, 0.0, 0.0, cp, sp, 0.0, -sp, cp);
   mat3 rot = ry * rx;
-  vec3 world = iPos + rot * (aPos * uSize);
   vNormal = rot * aNormal;
   vColor = iColor;
-  gl_Position = uViewProj * vec4(world, 1.0);
+  gl_Position = uViewProj * vec4((iPos - uOrigin) + rot * (aPos * uSize), 1.0);
 }
 `;
 
@@ -1835,6 +1841,7 @@ layout(location = 3) in vec3 iColor;
 layout(location = 4) in vec2 iOrient;
 
 uniform mat4  uViewProj;
+uniform vec3 uOrigin;
 uniform float uSize;
 uniform float uNearer;
 
@@ -1846,7 +1853,7 @@ void main() {
   mat3 ry = mat3(cy, 0.0, -sy, 0.0, 1.0, 0.0, sy, 0.0, cy);
   mat3 rx = mat3(1.0, 0.0, 0.0, 0.0, cp, sp, 0.0, -sp, cp);
   mat3 rot = ry * rx;
-  vec4 c = uViewProj * vec4(iPos, 1.0);
+  vec4 c = uViewProj * vec4(iPos - uOrigin, 1.0);
   vec4 x = uViewProj * vec4(rot[0], 0.0);
   vec4 y = uViewProj * vec4(rot[1], 0.0);
   vec4 z = uViewProj * vec4(rot[2], 0.0);
@@ -1859,7 +1866,7 @@ void main() {
   float key  = max(0.0, dot(n, normalize(vec3(0.45, 0.8, 0.35))));
   float fill = max(0.0, dot(n, normalize(vec3(-0.5, 0.2, -0.6))));
   vColor = iColor * (0.34 + 0.62 * key + 0.18 * fill);
-  gl_Position = uViewProj * vec4(iPos + rot * (aPos * side * uSize), 1.0);
+  gl_Position = uViewProj * vec4((iPos - uOrigin) + rot * (aPos * side * uSize), 1.0);
 }
 `;
 
@@ -1893,6 +1900,7 @@ layout(location = 1) in vec3 iPos;
 layout(location = 2) in vec3 iColor;
 layout(location = 3) in vec2 iOrient;
 uniform mat4  uViewProj;
+uniform vec3 uOrigin;
 uniform float uLength;
 out vec4 vColor;
 void main() {
@@ -1900,7 +1908,7 @@ void main() {
   float cp = cos(iOrient.y), sp = sin(iOrient.y);
   vec3 dir = vec3(sy * cp, sp, -cy * cp);
   vColor = vec4(mix(vec3(1.0), iColor, 0.35), mix(0.95, 0.0, aT));
-  gl_Position = uViewProj * vec4(iPos + dir * (aT * uLength), 1.0);
+  gl_Position = uViewProj * vec4((iPos - uOrigin) + dir * (aT * uLength), 1.0);
 }
 `;
 
@@ -1951,6 +1959,7 @@ layout(location = 6) in vec4 aB;
 // height base, height step, morph start, morph end
 layout(location = 7) in vec4 aC;
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 uniform vec3 uCameraPos;
 uniform usampler2DArray uHeights;
 uniform usampler2DArray uClasses;
@@ -1998,13 +2007,13 @@ void main() {
   uint cls = texelFetch(uClasses, ivec3(ivec2(round(q)), layer), 0).r;
   vColour = uPalette[int(min(cls, 15u))].rgb;
   vec3 world = vec3(aA.x + gm.x * aA.z, h, aA.y + gm.y * aA.z);
-  vNear = vec3((aA.x - uCameraPos.x) + gm.x * aA.z, h - uCameraPos.y, (aA.y - uCameraPos.z) + gm.y * aA.z);
+  vNear = vec3((aA.x - uOrigin.x) + gm.x * aA.z, h - uOrigin.y, (aA.y - uOrigin.z) + gm.y * aA.z);
   if (aGrid.z > 0.5) { world.y -= aA.w; vNear.y -= aA.w; }
   vWorld = world;
   vUv = vec2(-1.0);
   vTile = vec4(0.0);
   vBlend = vec4(0.0);
-  gl_Position = uViewProj * vec4(world, 1.0);
+  gl_Position = uViewProj * vec4(vNear, 1.0);
 }
 `;
 
@@ -2022,7 +2031,7 @@ layout(location = 5) in vec4 aR0;
 layout(location = 6) in vec4 aR1;
 layout(location = 7) in vec4 aR2;
 uniform mat4 uViewProj;
-uniform vec3 uCameraPos;
+uniform vec3 uOrigin;
 out vec3 vNormal;
 out vec3 vWorld;
 out vec3 vNear;
@@ -2034,12 +2043,12 @@ void main() {
   vec3 world = vec3(dot(aR0.xyz, aCorner) + aR0.w, dot(aR1.xyz, aCorner) + aR1.w, dot(aR2.xyz, aCorner) + aR2.w);
   vNormal = normalize(vec3(dot(aR0.xyz, aNormal), dot(aR1.xyz, aNormal), dot(aR2.xyz, aNormal)) + vec3(0.0, 1e-6, 0.0));
   vWorld = world;
-  vNear = vec3(dot(aR0.xyz, aCorner) + (aR0.w - uCameraPos.x), dot(aR1.xyz, aCorner) + (aR1.w - uCameraPos.y), dot(aR2.xyz, aCorner) + (aR2.w - uCameraPos.z));
+  vNear = vec3(dot(aR0.xyz, aCorner) + (aR0.w - uOrigin.x), dot(aR1.xyz, aCorner) + (aR1.w - uOrigin.y), dot(aR2.xyz, aCorner) + (aR2.w - uOrigin.z));
   vColour = vec3(0.75);
   vUv = vec2(-1.0);
   vTile = vec4(0.0);
   vBlend = vec4(0.0);
-  gl_Position = uViewProj * vec4(world, 1.0);
+  gl_Position = uViewProj * vec4(vNear, 1.0);
 }
 `;
 
@@ -2050,6 +2059,7 @@ layout(location = 5) in vec4 aR0;
 layout(location = 6) in vec4 aR1;
 layout(location = 7) in vec4 aR2;
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 out vec2 vUv;
 out vec4 vTile;
 out vec4 vBlend;
@@ -2059,7 +2069,7 @@ void main() {
   vTile = vec4(0.0);
   vBlend = vec4(0.0);
   vWorld = vec3(dot(aR0.xyz, aCorner) + aR0.w, dot(aR1.xyz, aCorner) + aR1.w, dot(aR2.xyz, aCorner) + aR2.w);
-  gl_Position = uViewProj * vec4(vWorld, 1.0);
+  gl_Position = uViewProj * vec4(vec3(dot(aR0.xyz, aCorner) + (aR0.w - uOrigin.x), dot(aR1.xyz, aCorner) + (aR1.w - uOrigin.y), dot(aR2.xyz, aCorner) + (aR2.w - uOrigin.z)), 1.0);
 }
 `;
 
@@ -2079,7 +2089,7 @@ layout(location = 5) in vec4 aRow0;
 layout(location = 6) in vec4 aRow1;
 layout(location = 7) in vec4 aRow2;
 uniform mat4 uViewProj;
-uniform vec3 uCameraPos;
+uniform vec3 uOrigin;
 out vec3 vNormal;
 out vec3 vWorld;
 out vec3 vNear;
@@ -2090,12 +2100,12 @@ void main() {
   // Through the same rows and made unit again: exact for a turn and an even size, close for a stretched rock.
   vNormal = normalize(vec3(dot(aRow0.xyz, aNormal), dot(aRow1.xyz, aNormal), dot(aRow2.xyz, aNormal)) + vec3(0.0, 1e-6, 0.0));
   vWorld = world;
-  vNear = vec3(dot(aRow0.xyz, aPos) + (aRow0.w - uCameraPos.x), dot(aRow1.xyz, aPos) + (aRow1.w - uCameraPos.y), dot(aRow2.xyz, aPos) + (aRow2.w - uCameraPos.z));
+  vNear = vec3(dot(aRow0.xyz, aPos) + (aRow0.w - uOrigin.x), dot(aRow1.xyz, aPos) + (aRow1.w - uOrigin.y), dot(aRow2.xyz, aPos) + (aRow2.w - uOrigin.z));
   vColour = aColour;
   vUv = aUv;
   vTile = tileRect(aTile);
   vBlend = vec4(0.0);
-  gl_Position = uViewProj * vec4(world, 1.0);
+  gl_Position = uViewProj * vec4(vNear, 1.0);
 }
 `;
 
@@ -2109,6 +2119,7 @@ layout(location = 5) in vec4 aRow0;
 layout(location = 6) in vec4 aRow1;
 layout(location = 7) in vec4 aRow2;
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 out vec2 vUv;
 out vec3 vWorld;
 void main() {
@@ -2116,6 +2127,6 @@ void main() {
   vTile = tileRect(aTile);
   vBlend = vec4(0.0);
   vWorld = vec3(dot(aRow0.xyz, aPos) + aRow0.w, dot(aRow1.xyz, aPos) + aRow1.w, dot(aRow2.xyz, aPos) + aRow2.w);
-  gl_Position = uViewProj * vec4(vWorld, 1.0);
+  gl_Position = uViewProj * vec4(vec3(dot(aRow0.xyz, aPos) + (aRow0.w - uOrigin.x), dot(aRow1.xyz, aPos) + (aRow1.w - uOrigin.y), dot(aRow2.xyz, aPos) + (aRow2.w - uOrigin.z)), 1.0);
 }
 `;

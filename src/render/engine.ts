@@ -167,6 +167,7 @@ import { SPARSE_ROWS, WORLD_FADE_MS, worldBudget, worldHeatKind, WorldHeatFrames
 import { BudgetController, candidateRange, everyRowBudget, HEAT_LEVEL_MAX_TEXELS, HEAT_LEVEL_NEAR_TEXELS, HEAT_LEVEL_TEXELS, HeatLevel, planFrame } from './sampling';
 import { Inspector, type PickContext } from './inspector';
 import type { DrawnRows } from './pick';
+import { relView } from './relView';
 import type { HeatReading, RowWeight, SpriteKernel } from './heatStack';
 import { UNDER_FILTER, underOf, type Under } from '../cut/under';
 import { HeatFieldService, rowsSignature } from './heatField';
@@ -856,9 +857,10 @@ export class Engine {
   /**
    * World to clip in OpenGL's depth convention, whatever the backend: the
    * pick's projection, which also rejects what is past the near and far planes
-   * and so must not see WebGPU's remapped depth.
+   * and so must not see WebGPU's remapped depth. In double precision: a place far from the map's middle cancels
+   * against the camera's.
    */
-  private readonly pickViewProj = new Float32Array(16);
+  private readonly pickViewProj = new Float64Array(16);
   private cursorPx: { x: number; y: number } | null = null;
   private overlayBuf: Float32Array = new Float32Array(0);
   /** The race tab's geometry, and what it was last built from. */
@@ -5157,15 +5159,10 @@ export class Engine {
     this.camPose[0] = this.camera.yaw;
     this.camPose[1] = this.camera.pitch;
     this.camPose[2] = this.camera.roll;
-    // The same view relative to the camera's (32-bit) position, for figures: see
+    // The same view relative to the camera's (32-bit) position, which everything is drawn with: see
     // FrameParams.viewProjRel. The translation is folded in while still double.
     this.originArr.set(this.camPos);
-    {
-      const e = this.viewProj.elements;
-      const [ox, oy, oz] = this.originArr;
-      this.viewProjRelArr.set(e);
-      for (let r = 0; r < 4; r++) this.viewProjRelArr[12 + r] = e[r] * ox + e[4 + r] * oy + e[8 + r] * oz + e[12 + r];
-    }
+    relView(this.viewProj.elements, this.originArr, this.viewProjRelArr);
     // The race tab's cars from a car file: placed now the camera is, for each car's level of detail.
     this.raceCarBatches = null;
     if (raceBuilt && race.tab === 'race' && (raceBuilt.carDraws.length || this.raceCars.busy)) {

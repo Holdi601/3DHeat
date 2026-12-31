@@ -1154,6 +1154,7 @@ layout(location = 8) in vec4 aArt0;     // kind, turret pivot x, z, turret built
 layout(location = 9) in vec4 aArt1;     // trunnion x, y, z, gun built yaw
 layout(location = 10) in vec4 aArt2;    // gun built elevation, dart shape, edge code, place in the atlas
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 // Seconds on the scene's clock (wrapped), for spinning parts.
 uniform float uSpinTime;
 // The poses of figures moved by their own clips (figures/clipFigure.ts).
@@ -1224,7 +1225,7 @@ ${
   vWorld = world;
   vEdge = edgeOf(aArt2.z);
   vSolid = aColor.a >= ${f(SEE_THROUGH_BELOW)} ? 1.0 : 0.0;
-  gl_Position = uViewProj * vec4(world, 1.0);
+  gl_Position = uViewProj * vec4(world - uOrigin, 1.0);
 }
 `;
 }
@@ -1358,7 +1359,7 @@ ${
   out.world = world;
   out.edge = edgeOf(art2.z);
   out.solid = select(0.0, 1.0, colour.a >= ${f(SEE_THROUGH_BELOW)});
-  out.pos = u.viewProj * vec4<f32>(world, 1.0);
+  out.pos = u.viewProj * vec4<f32>(world - u.camera.xyz, 1.0);
   return out;
 }
 

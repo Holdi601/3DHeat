@@ -168,7 +168,9 @@ precision highp float;
 precision highp int;
 ${VOLUME_GLSL}
 uniform sampler2D uDepth;
+// Clip to world, seen from the camera (uOrigin): a pixel's change is taken there, where no digits are lost.
 uniform mat4 uInvViewProj;
+uniform vec3 uOrigin;
 uniform vec4 uVolColor[${GL_VOLUMES.volumes}];
 // x: 1 when the depth buffer is OpenGL's [-1, 1] layout, y: the depth it clears to.
 uniform vec2 uDepthMode;
@@ -210,7 +212,7 @@ void main() {
   float depth = texture(uDepth, vUv).r;
   float z = uDepthMode.x > 0.5 ? depth * 2.0 - 1.0 : depth;
   vec4 w = uInvViewProj * vec4(vUv * 2.0 - 1.0, z, 1.0);
-  vec3 p = w.xyz / w.w;
+  vec3 p = w.xyz / w.w + uOrigin;
   int count = int(uVolCfg.y + 0.5);
   float width = max(0.5, uVolCfg.w);
   vec4 col = vec4(0.0);
@@ -245,10 +247,11 @@ export function volumeContourWgsl(): string {
 ${volumeWgsl(0)}
 struct ContourUniforms {
   color : array<vec4<f32>, ${GPU_VOLUMES.volumes}>,
+  // clip to world, seen from the camera
   inv : mat4x4<f32>,
-  // width, height, clear depth, 0
+  // width, height, clear depth, the camera's x
   view : vec4<f32>,
-  // Where the canvas starts in the target, pixels (the native viewport draws into the window).
+  // Where the canvas starts in the target, pixels (the native viewport draws into the window); the camera's y and z.
   origin : vec4<f32>,
 };
 @group(0) @binding(1) var<uniform> cu : ContourUniforms;
@@ -303,11 +306,13 @@ fn fsContour(in : VsOut) -> @location(0) vec4<f32> {
   let depth = textureLoad(depthTex, px, 0);
   let ndc = vec2<f32>(fp.x / cu.view.x * 2.0 - 1.0, 1.0 - fp.y / cu.view.y * 2.0);
   let w = cu.inv * vec4<f32>(ndc, depth, 1.0);
-  let p = w.xyz / w.w;
+  let near = w.xyz / w.w;
+  let eye = vec3<f32>(cu.view.w, cu.origin.zw);
+  let p = near + eye;
   // The place a pixel on, across and down: each volume's function is taken there too, instead of its derivative,
   // which no loop of a length of its own may take. So the loop ends at the volumes there are.
-  let across = p + dpdx(p);
-  let down = p + dpdy(p);
+  let across = near + dpdx(near) + eye;
+  let down = near + dpdy(near) + eye;
   let count = i32(volCfg().y + 0.5);
   let width = max(0.5, volCfg().w);
   var col = vec4<f32>(0.0);

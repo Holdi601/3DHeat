@@ -60,12 +60,14 @@ export class GpuVolumeContours {
     const u = this.staging;
     const at = GPU_VOLUMES.volumes * 4;
     u.set(c.colors, 0);
-    u.set(invert4(params.viewProj, this.inv), at);
+    u.set(invert4(params.viewProjRel, this.inv), at);
     u[at + 16] = width;
     u[at + 17] = height;
     u[at + 18] = GPU_DEPTH_CLEAR;
-    u[at + 19] = 0;
-    // The canvas is the whole target here: no origin (the last four stay 0).
+    u[at + 19] = params.origin[0];
+    // The canvas is the whole target here: it starts at 0, 0 (two lanes that stay 0).
+    u[at + 22] = params.origin[1];
+    u[at + 23] = params.origin[2];
     this.device.queue.writeBuffer(this.uniforms, 0, u);
     if (this.groupDepth !== depth || !this.group) {
       this.group = this.device.createBindGroup({

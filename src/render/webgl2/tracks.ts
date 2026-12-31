@@ -235,7 +235,7 @@ export class GlTracks {
   }
 
   /** Places and draws every unit; `figures` draws the ones near enough to be figures. */
-  /** `rel` is the view relative to a point by the camera, which the near figures are drawn in (FrameParams.viewProjRel). */
+  /** `rel` is the view relative to a point by the camera (`origin`), which everything here is drawn in; `camera` is the eye in it (FrameParams.viewProjRel). */
   draw(p: GpuTracksParams, viewProj: Float32Array, camera: ArrayLike<number>, figures: GlFigures, rel: { viewProj: Float32Array; camera: ArrayLike<number>; origin: ArrayLike<number> }, people: GlPeople | null = null): void {
     const gl = this.gl;
     const s = p.store;
@@ -276,7 +276,7 @@ export class GlTracks {
     U.i1('uW', up.width);
     const lines = trailLines(s.trackData, s.tracks, p.trailSeconds);
     U.i1('uBack', lines.pieces * lines.step);
-    U.mat4('uViewProj', viewProj);
+    U.view(rel.viewProj, rel.origin);
     gl.uniform4f(U.loc('uCam'), camera[0], camera[1], camera[2], p.t);
     gl.uniform1f(U.loc('uTLo'), p.t - Math.fround(p.t));
     gl.uniform4f(U.loc('uPx'), p.focalPx, p.orthoPx, p.minPixels, p.stale);
@@ -300,7 +300,7 @@ export class GlTracks {
 
     // Darts.
     gl.useProgram(this.dartProg);
-    this.dartU.mat4('uViewProj', viewProj);
+    this.dartU.view(rel.viewProj, rel.origin);
     this.dartU.f3('uCameraPos', camera[0], camera[1], camera[2]);
     this.dartU.f1('uFadeStart', 1e9);
     this.dartU.f1('uFadeEnd', 1e9 + 1);
@@ -325,7 +325,7 @@ export class GlTracks {
       const all = near.reduce((k, b) => k + b.count, 0) * PERSON_STRIDE;
       if (this.peopleBuf.length < all) this.peopleBuf = new Float32Array(all * 2);
       for (const b of near) n = placedPeople(b.data, b.count, INSTANCE_STRIDE, rel.origin, this.peopleBuf, n);
-      people.draw(this.peopleBuf, n, viewProj, camera);
+      people.draw(this.peopleBuf, n, rel.viewProj, rel.origin);
       gl.depthMask(true);
     }
     if (near.length) figures.draw(near, rel.viewProj, rel.camera, null, 1);
@@ -337,7 +337,7 @@ export class GlTracks {
     gl.depthMask(false);
     if (weapons > 0) {
       gl.useProgram(this.streakProg);
-      this.streakU.mat4('uViewProj', viewProj);
+      this.streakU.view(rel.viewProj, rel.origin);
       this.streakU.f1('uStreak', weapons);
       this.streakU.f3('uCameraPos', camera[0], camera[1], camera[2]);
       this.streakU.f1('uFadeStart', 1e9);
@@ -359,7 +359,7 @@ export class GlTracks {
       T.i1('uKeysA', 1);
       gl.activeTexture(gl.TEXTURE0);
       T.i1('uW', up.width);
-      T.mat4('uViewProj', viewProj);
+      T.view(rel.viewProj, rel.origin);
       gl.uniform4f(T.loc('uCam'), camera[0], camera[1], camera[2], p.t);
       gl.uniform1f(T.loc('uTLo'), p.t - Math.fround(p.t));
       gl.uniform4f(T.loc('uTrail'), p.trailSeconds, drop === null ? 0 : 1, drop ?? 0, lines.pieces);
@@ -376,7 +376,7 @@ export class GlTracks {
     const markSeconds = p.markerSeconds ?? 0;
     if (up.markVao && markSeconds > 0 && s.markers) {
       gl.useProgram(this.markProg);
-      this.markU.mat4('uViewProj', viewProj);
+      this.markU.view(rel.viewProj, rel.origin);
       gl.uniform4f(this.markU.loc('uCam'), camera[0], camera[1], camera[2], p.t);
       gl.uniform4f(this.markU.loc('uMark'), markSeconds, MARKER_PX, p.focalPx, p.orthoPx);
       this.markU.f3('uCameraPos', camera[0], camera[1], camera[2]);
@@ -403,7 +403,7 @@ export class GlTracks {
    * The shots, flashes and bursts under way (`gpuTracks/events.ts`), after everything solid and the see-through level:
    * the stretch of the buffer that may be (no first instance in WebGL2: the attributes start there instead).
    */
-  drawEvents(p: GpuTracksParams, viewProj: Float32Array, camera: ArrayLike<number>): void {
+  drawEvents(p: GpuTracksParams, viewProjRel: Float32Array, camera: ArrayLike<number>): void {
     const up = this.up;
     const scope = p.effectScope ?? SCOPE_ALL;
     if (!up?.events || !this.eventProg || (p.weapons ?? 1.5) <= 0 || scope === SCOPE_NONE || p.eventKinds === 'none') return;
@@ -415,7 +415,7 @@ export class GlTracks {
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     gl.useProgram(this.eventProg);
-    E.mat4('uViewProj', viewProj);
+    E.view(viewProjRel, camera);
     gl.uniform4f(E.loc('uCam'), camera[0], camera[1], camera[2], p.t);
     gl.uniform4f(E.loc('uPx'), p.focalPx, p.orthoPx, 0, 0);
     gl.uniform4f(E.loc('uLod'), p.store.units, p.scale, 0, 0);
@@ -432,10 +432,10 @@ export class GlTracks {
   }
 
   /** The glyphs (symbols, weapons, decoys) from this frame's placed rows: one instanced quad draw. */
-  drawGlyphs(glyphs: GlSymbols, sp: SymbolParams, viewProj: Float32Array, camera: ArrayLike<number>, w: number, h: number): void {
+  drawGlyphs(glyphs: GlSymbols, sp: SymbolParams, viewProjRel: Float32Array, camera: ArrayLike<number>, w: number, h: number): void {
     const up = this.up;
     if (!up) return;
-    glyphs.drawFrom(up.streakVao, up.store.tracks, -1, sp, viewProj, camera, w, h);
+    glyphs.drawFrom(up.streakVao, up.store.tracks, -1, sp, viewProjRel, camera, w, h);
   }
 
   dispose(): void {

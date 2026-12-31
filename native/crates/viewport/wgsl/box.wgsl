@@ -321,7 +321,7 @@ fn vsMesh(
   out.uv = meshUv(uv);
   out.tile = meshTile(tile);
   out.weights = meshWeights(weights);
-  out.pos = u.viewProj * vec4<f32>(position, 1.0);
+  out.pos = u.viewProj * vec4<f32>(position - u.camera.xyz, 1.0);
   return out;
 }
 
@@ -534,6 +534,10 @@ fn fsMesh(in : MeshOut) -> @location(0) vec4<f32> {
 fn boxPoint(c : vec3<f32>, r0 : vec4<f32>, r1 : vec4<f32>, r2 : vec4<f32>) -> vec3<f32> {
   return vec3<f32>(dot(r0.xyz, c) + r0.w, dot(r1.xyz, c) + r1.w, dot(r2.xyz, c) + r2.w);
 }
+/** The same from the camera: its place taken off before the corner is added. */
+fn boxNear(c : vec3<f32>, r0 : vec4<f32>, r1 : vec4<f32>, r2 : vec4<f32>) -> vec3<f32> {
+  return vec3<f32>(dot(r0.xyz, c) + (r0.w - u.camera.x), dot(r1.xyz, c) + (r1.w - u.camera.y), dot(r2.xyz, c) + (r2.w - u.camera.z));
+}
 
 @vertex
 fn vsBox(
@@ -549,10 +553,10 @@ fn vsBox(
   let n = vec3<f32>(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal));
   out.normal = normalize(n + vec3<f32>(0.0, 1e-6, 0.0));
   out.world = world;
-  out.near = boxPoint(corner, r0 - vec4<f32>(0.0, 0.0, 0.0, u.camera.x), r1 - vec4<f32>(0.0, 0.0, 0.0, u.camera.y), r2 - vec4<f32>(0.0, 0.0, 0.0, u.camera.z));
+  out.near = boxNear(corner, r0, r1, r2);
   out.colour = vec3<f32>(0.75);
   out.uv = vec2<f32>(-1.0);
   out.tile = vec4<f32>(0.0);
-  out.pos = u.viewProj * vec4<f32>(world, 1.0);
+  out.pos = u.viewProj * vec4<f32>(out.near, 1.0);
   return out;
 }

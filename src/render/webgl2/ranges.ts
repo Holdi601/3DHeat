@@ -216,8 +216,7 @@ export class GlRanges {
     const gl = this.gl;
     const { prog, u } = this.ground;
     gl.useProgram(prog);
-    u.mat4('uViewProj', params.viewProj);
-    u.f3('uOrigin', params.origin[0], params.origin[1], params.origin[2]);
+    u.view(params.viewProjRel, params.origin);
     this.bindViews(u, params, r);
     let n = 0;
     for (let i = 0; i < GL_VIEWS; i++) {

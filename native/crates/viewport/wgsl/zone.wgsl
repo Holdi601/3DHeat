@@ -3,6 +3,8 @@ struct U {
   viewProj: mat4x4f,
   // x: pixels a world unit at one unit's depth, y: the smallest radius in pixels, z: xray.
   scale: vec4f,
+  // The camera: what viewProj is relative to.
+  origin: vec4f,
 };
 @group(0) @binding(0) var<uniform> u: U;
 // Two a zone, as many zones as there are.
@@ -18,13 +20,13 @@ struct V {
 
 @vertex
 fn vsZone(@location(0) pos: vec3f, @location(1) mid: vec3f, @location(2) part: vec4f) -> V {
-  let m = u.viewProj * vec4f(mid, 1.0);
+  let m = u.viewProj * vec4f(mid - u.origin.xyz, 1.0);
   let px = part.w * u.scale.x / max(m.w, 1e-4);
   let k = max(1.0, u.scale.y / max(px, 1e-6));
   let p = vec3f(mid.x + (pos.x - mid.x) * k, pos.y, mid.z + (pos.z - mid.z) * k);
   let z = u32(part.z + 0.5);
   var o: V;
-  o.pos = u.viewProj * vec4f(p, 1.0);
+  o.pos = u.viewProj * vec4f(p - u.origin.xyz, 1.0);
   o.part = part.x;
   o.owner = zones[z * 2u];
   o.by = zones[z * 2u + 1u];

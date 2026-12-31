@@ -38,7 +38,7 @@ fn vsBox(@builtin(vertex_index) v : u32) -> BoxOut {
   let rot = ry * rx;
   // Which way along each of the box's axes the eye lies: it is where the picture's x, y and w are all 0. Without
   // perspective (no axis has a w) it lies where the depth grows.
-  let c = u.viewProj * vec4<f32>(centre, 1.0);
+  let c = u.viewProj * vec4<f32>(centre - u.camera.xyz, 1.0);
   let x = u.viewProj * vec4<f32>(rot[0], 0.0);
   let y = u.viewProj * vec4<f32>(rot[1], 0.0);
   let z = u.viewProj * vec4<f32>(rot[2], 0.0);
@@ -47,7 +47,7 @@ fn vsBox(@builtin(vertex_index) v : u32) -> BoxOut {
   let eye = vec3<f32>(dot(c.xyw, yz), dot(c.xyw, cross(z.xyw, x.xyw)), dot(c.xyw, cross(x.xyw, y.xyw))) * d;
   let flat_ = x.w == 0.0 && y.w == 0.0 && z.w == 0.0;
   let side = select(vec3<f32>(-1.0), vec3<f32>(1.0), select(eye, vec3<f32>(x.z, y.z, z.z), flat_) > vec3<f32>(0.0));
-  out.pos = u.viewProj * vec4<f32>(centre + rot * (corner * side * u.cfg.z), 1.0);
+  out.pos = u.viewProj * vec4<f32>((centre - u.camera.xyz) + rot * (corner * side * u.cfg.z), 1.0);
   // Two fixed lights plus ambient, as the cubes'.
   let n = rot * (max(corner, vec3<f32>(0.0)) * 2.0 * side);
   let key = max(0.0, dot(n, normalize(vec3<f32>(0.45, 0.8, 0.35))));
@@ -74,7 +74,7 @@ fn vsBoxLook(@builtin(vertex_index) v : u32) -> BoxLookOut {
   let cp = cos(number(i + 5u));
   let dir = vec3<f32>(sin(number(i + 4u)) * cp, sin(number(i + 5u)), -cos(number(i + 4u)) * cp);
   out.colour = vec4<f32>(mix(vec3<f32>(1.0), unpack4x8unorm(boxes[i + 3u]).rgb, 0.35), mix(0.95, 0.0, t));
-  out.pos = u.viewProj * vec4<f32>(vec3<f32>(number(i), number(i + 1u), number(i + 2u)) + dir * (t * u.cfg.z), 1.0);
+  out.pos = u.viewProj * vec4<f32>((vec3<f32>(number(i), number(i + 1u), number(i + 2u)) - u.camera.xyz) + dir * (t * u.cfg.z), 1.0);
   return out;
 }
 

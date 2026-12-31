@@ -85,14 +85,15 @@ fn blobAt(at : vec4<f32>, q : vec3<f32>, eye : vec3<f32>, ortho : bool, right : 
   return at.xyz + (r * q.x + up * q.y + vec3<f32>(0.0, q.z, 0.0)) * at.w;
 }
 
-fn blobVertex(at : vec4<f32>, v : u32) -> vec3<f32> {
+// Vertex v of the blob, seen from the camera.
+fn blobNear(at : vec4<f32>, v : u32) -> vec3<f32> {
   var corners = array<vec3<f32>, ${POINTS}>(${CORNER_LIST('vec3<f32>')});
   let c = v % 3u;
   var j = 0u;
   if (c != 0u) { j = v / 3u + c; }
   let m = u.viewProj;
   let ortho = m[0].w == 0.0 && m[1].w == 0.0 && m[2].w == 0.0;
-  return blobAt(at, corners[j], u.camera.xyz, ortho, vec3<f32>(m[0].x, m[1].x, m[2].x), vec3<f32>(m[0].y, m[1].y, m[2].y));
+  return blobAt(vec4<f32>(at.xyz - u.camera.xyz, at.w), corners[j], vec3<f32>(0.0), ortho, vec3<f32>(m[0].x, m[1].x, m[2].x), vec3<f32>(m[0].y, m[1].y, m[2].y));
 }
 
 struct Out {
@@ -102,13 +103,13 @@ struct Out {
 
 @vertex
 fn vsPeople(@builtin(vertex_index) v : u32, @location(0) at : vec4<f32>, @location(1) colour : vec4<f32>) -> Out {
-  return Out(u.viewProj * vec4<f32>(blobVertex(at, v), 1.0), vec4<f32>(colour.rgb, colour.a * ${f(ALPHA)}));
+  return Out(u.viewProj * vec4<f32>(blobNear(at, v), 1.0), vec4<f32>(colour.rgb, colour.a * ${f(ALPHA)}));
 }
 
 @vertex
 fn vsPlaced(@builtin(vertex_index) v : u32, @location(0) at : vec4<f32>, @location(1) way : vec4<f32>, @location(2) up : vec4<f32>, @location(3) team : vec4<f32>) -> Out {
   if (up.x < ${f(STANCE_MARK - 0.5)} || any(team.rgb < vec3<f32>(0.0))) { return Out(vec4<f32>(0.0, 0.0, 2.0, 1.0), vec4<f32>(0.0)); }
-  return Out(u.viewProj * vec4<f32>(blobVertex(at, v), 1.0), vec4<f32>(team.rgb, way.w * ${f(ALPHA)}));
+  return Out(u.viewProj * vec4<f32>(blobNear(at, v), 1.0), vec4<f32>(team.rgb, way.w * ${f(ALPHA)}));
 }
 
 @fragment
@@ -120,6 +121,7 @@ fn fsPeople(in : Out) -> @location(0) vec4<f32> {
 export const PEOPLE_BLOB_VS = /* glsl */ `#version 300 es
 precision highp float;
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 uniform vec3 uCameraPos;
 layout(location = 0) in vec4 aAt;
 layout(location = 1) in vec4 aColour;
@@ -140,19 +142,20 @@ vec3 blobAt(vec4 at, vec3 q, vec3 eye, bool ortho, vec3 right, vec3 top) {
   return at.xyz + (r * q.x + up * q.y + vec3(0.0, q.z, 0.0)) * at.w;
 }
 
-vec3 blobVertex(vec4 at, int v) {
+// Vertex v of the blob, seen from the camera.
+vec3 blobNear(vec4 at, int v) {
   vec3 corners[${POINTS}] = vec3[${POINTS}](${CORNER_LIST('vec3')});
   int c = v % 3;
   int j = 0;
   if (c != 0) { j = v / 3 + c; }
   mat4 m = uViewProj;
   bool ortho = m[0].w == 0.0 && m[1].w == 0.0 && m[2].w == 0.0;
-  return blobAt(at, corners[j], uCameraPos, ortho, vec3(m[0].x, m[1].x, m[2].x), vec3(m[0].y, m[1].y, m[2].y));
+  return blobAt(vec4(at.xyz - uOrigin, at.w), corners[j], uCameraPos - uOrigin, ortho, vec3(m[0].x, m[1].x, m[2].x), vec3(m[0].y, m[1].y, m[2].y));
 }
 
 void main() {
   vColour = vec4(aColour.rgb, aColour.a * ${f(ALPHA)});
-  gl_Position = uViewProj * vec4(blobVertex(aAt, gl_VertexID), 1.0);
+  gl_Position = uViewProj * vec4(blobNear(aAt, gl_VertexID), 1.0);
 }
 `;
 

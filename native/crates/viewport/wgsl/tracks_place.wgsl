@@ -565,7 +565,7 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
   }
 
   // Off screen: nothing to draw (a margin for big figures near the edges).
-  let clip = u.viewProj * vec4<f32>(P, 1.0);
+  let clip = u.viewProj * vec4<f32>(P - u.cam.xyz, 1.0);
   if (clip.w <= 0.0) { return; }
   let ndc = clip.xy / clip.w;
   if (abs(ndc.x) > 1.3 || abs(ndc.y) > 1.3) { return; }

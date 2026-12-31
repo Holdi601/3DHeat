@@ -20,7 +20,7 @@ describe('heat binning shaders', () => {
   it('keep every per-row rule of the splat', () => {
     const bin = binWgsl();
     // Up to where the sprite is placed, the bin pass is the splat's vertex stage.
-    const head = HEAT_WGSL.slice(HEAT_WGSL.indexOf('  let blockShift = u.rowCfg.z;'), HEAT_WGSL.indexOf('  var clip = u.viewProj * vec4<f32>(p, 1.0);'));
+    const head = HEAT_WGSL.slice(HEAT_WGSL.indexOf('  let blockShift = u.rowCfg.z;'), HEAT_WGSL.indexOf('  var clip = u.viewProj * vec4<f32>(p - u.camCull.xyz, 1.0);'));
     const kept = head.split('\n').filter((l) => l.trim() && !l.includes('dirs[row'));
     for (const line of kept) expect(bin).toContain(line);
     expect(bin).toContain('fn csBin');

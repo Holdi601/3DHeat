@@ -291,7 +291,7 @@ fn pxAt(p : vec3<f32>) -> f32 {
   return u.px.y;
 }
 fn EMIT(p : vec3<f32>, colour : vec4<f32>, disc : vec3<f32>) -> EventOut {
-  return EventOut(u.viewProj * vec4<f32>(p, 1.0), colour, disc, p);
+  return EventOut(u.viewProj * vec4<f32>(p - u.cam.xyz, 1.0), colour, disc, p);
 }
 @vertex
 fn vsEvent(@builtin(vertex_index) vid : u32, @location(0) eo : vec4<f32>, @location(1) ee : vec4<f32>, @location(2) ek : vec4<f32>) -> EventOut {
@@ -324,6 +324,7 @@ layout(location = 0) in vec4 eo;
 layout(location = 1) in vec4 ee;
 layout(location = 2) in vec4 ek;
 uniform mat4 uViewProj;
+uniform vec3 uOrigin;
 uniform vec4 uCam;
 uniform vec4 uPx;
 uniform vec4 uLod;
@@ -337,7 +338,7 @@ vec4 EMIT(vec3 p, vec4 colour, vec3 disc) {
   vColour = colour;
   vDisc = disc;
   vWorld = p;
-  return uViewProj * vec4(p, 1.0);
+  return uViewProj * vec4(p - uOrigin, 1.0);
 }
 vec4 place(uint vid) {
   vec4 cam = uCam;

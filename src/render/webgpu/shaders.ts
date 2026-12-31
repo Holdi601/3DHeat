@@ -272,6 +272,7 @@ struct PeelUniforms {
   cutLo    : vec4<f32>,
   cutHi    : vec4<f32>,
   cutSlab  : vec4<f32>,
+  camera   : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : PeelUniforms;
 ${CUT_WGSL}
@@ -292,7 +293,7 @@ fn vsPeel(
   @location(2) tile : u32,
 ) -> PeelOut {
   var out : PeelOut;
-  out.pos = u.viewProj * vec4<f32>(position, 1.0);
+  out.pos = u.viewProj * vec4<f32>(position - u.camera.xyz, 1.0);
   out.uv = meshUv(uv);
   out.tile = meshTile(tile);
   out.world = position;
@@ -318,8 +319,8 @@ fn fsPeel(in : PeelOut) {
 export const PEEL_WGSL = peelWgsl(ATTRIBUTES_WGSL);
 export const PEEL_NATIVE_WGSL = peelWgsl(ATTRIBUTES_NATIVE_WGSL);
 
-/** Bytes in the peel pass uniform buffer: a mat4, one vec4 and the cut's three. */
-export const PEEL_UNIFORM_BYTES = 128;
+/** Bytes in the peel pass uniform buffer: a mat4, one vec4, the cut's three and the camera. */
+export const PEEL_UNIFORM_BYTES = 144;
 
 /** Bytes in the composite pass uniform buffer: five `vec4<f32>` (the fifth the rate map's). */
 export const COMPOSITE_UNIFORM_BYTES = 80;
@@ -742,7 +743,7 @@ fn vsHeat(@builtin(vertex_index) vid : u32) -> VsOut {
   if (cutAway(p)) { visible = visible * u.cutLo.w; }
   out.visible = visible;
 
-  var clip = u.viewProj * vec4<f32>(p, 1.0);
+  var clip = u.viewProj * vec4<f32>(p - u.camCull.xyz, 1.0);
   // A fully faded row contributes nothing, so drop it rather than rasterising it.
   if (reject || fade <= 0.0 || visible <= 0.0 || clip.w <= 0.0) {
     out.local = vec2<f32>(0.0);
@@ -783,7 +784,7 @@ fn vsHeat(@builtin(vertex_index) vid : u32) -> VsOut {
   // The row's bearing on screen: where a step along it from the row lands.
   if (dirQ != 255u) {
     let b = f32(dirQ) * (6.28318530718 / 255.0);
-    let c2 = u.viewProj * vec4<f32>(p + vec3<f32>(sin(b), 0.0, -cos(b)) * u.shape.x, 1.0);
+    let c2 = u.viewProj * vec4<f32>((p - u.camCull.xyz) + vec3<f32>(sin(b), 0.0, -cos(b)) * u.shape.x, 1.0);
     if (c2.w > 0.0) {
       let sd = (c2.xy / c2.w - clip.xy / clip.w) * viewport;
       let sl = length(sd);
@@ -982,7 +983,7 @@ function lineHeatWgsl(): string {
   // affine across it.
   s = swapOnce(s, '  @location(5) teamAB : vec3<f32>,\n', '  @location(5) teamAB : vec3<f32>,\n  @location(6) width : f32,\n', 'varyings');
   s = swapOnce(s, '  let d = length(in.local);', '  let d = length(vec2<f32>(in.local.x, in.local.y / max(in.width, 1e-6)));', 'fragment distance');
-  const tailFrom = s.indexOf('  var clip = u.viewProj * vec4<f32>(p, 1.0);');
+  const tailFrom = s.indexOf('  var clip = u.viewProj * vec4<f32>(p - u.camCull.xyz, 1.0);');
   const tailTo = s.indexOf('@fragment');
   if (tailFrom < 0 || tailTo < tailFrom) throw new Error('line heat shader: splat tail not found');
   const tail = /* wgsl */ `  // ---- the segment from the route's previous sample to this row
@@ -1017,8 +1018,8 @@ function lineHeatWgsl(): string {
     fadeB = clamp(1.0 - (now - tEnd) / trail, 0.0, 1.0);
     if (fadeA <= 0.0 && fadeB <= 0.0) { reject = true; }
   }
-  var clipA = u.viewProj * vec4<f32>(a, 1.0);
-  var clipB = u.viewProj * vec4<f32>(p, 1.0);
+  var clipA = u.viewProj * vec4<f32>(a - u.camCull.xyz, 1.0);
+  var clipB = u.viewProj * vec4<f32>(p - u.camCull.xyz, 1.0);
 
   // Clipped against the near plane in clip space, so a segment running past the
   // camera keeps the part in front instead of flipping through infinity. A
@@ -1451,7 +1452,7 @@ fn vsLine(
   var out : LineOut;
   out.colour = colour;
   out.world = position;
-  out.pos = u.viewProj * vec4<f32>(position, 1.0);
+  out.pos = u.viewProj * vec4<f32>(position - u.camera.xyz, 1.0);
   return out;
 }
 
@@ -1501,10 +1502,9 @@ fn vsCube(
   let ry = mat3x3<f32>(cy, 0.0, -sy, 0.0, 1.0, 0.0, sy, 0.0, cy);
   let rx = mat3x3<f32>(1.0, 0.0, 0.0, 0.0, cp, sp, 0.0, -sp, cp);
   let rot = ry * rx;
-  let world = centre + rot * (localPos * u.cfg.z);
   out.normal = rot * localNormal;
   out.colour = colour;
-  out.pos = u.viewProj * vec4<f32>(world, 1.0);
+  out.pos = u.viewProj * vec4<f32>((centre - u.camera.xyz) + rot * (localPos * u.cfg.z), 1.0);
   return out;
 }
 
@@ -1566,7 +1566,7 @@ fn vsBox(@builtin(vertex_index) v : u32) -> BoxOut {
   let rot = ry * rx;
   // Which way along each of the box's axes the eye lies: it is where the picture's x, y and w are all 0. Without
   // perspective (no axis has a w) it lies where the depth grows.
-  let c = u.viewProj * vec4<f32>(centre, 1.0);
+  let c = u.viewProj * vec4<f32>(centre - u.camera.xyz, 1.0);
   let x = u.viewProj * vec4<f32>(rot[0], 0.0);
   let y = u.viewProj * vec4<f32>(rot[1], 0.0);
   let z = u.viewProj * vec4<f32>(rot[2], 0.0);
@@ -1575,7 +1575,7 @@ fn vsBox(@builtin(vertex_index) v : u32) -> BoxOut {
   let eye = vec3<f32>(dot(c.xyw, yz), dot(c.xyw, cross(z.xyw, x.xyw)), dot(c.xyw, cross(x.xyw, y.xyw))) * d;
   let flat_ = x.w == 0.0 && y.w == 0.0 && z.w == 0.0;
   let side = select(vec3<f32>(-1.0), vec3<f32>(1.0), select(eye, vec3<f32>(x.z, y.z, z.z), flat_) > vec3<f32>(0.0));
-  out.pos = u.viewProj * vec4<f32>(centre + rot * (corner * side * u.cfg.z), 1.0);
+  out.pos = u.viewProj * vec4<f32>((centre - u.camera.xyz) + rot * (corner * side * u.cfg.z), 1.0);
   // Two fixed lights plus ambient, as the cubes'.
   let n = rot * (max(corner, vec3<f32>(0.0)) * 2.0 * side);
   let key = max(0.0, dot(n, normalize(vec3<f32>(0.45, 0.8, 0.35))));
@@ -1602,7 +1602,7 @@ fn vsBoxLook(@builtin(vertex_index) v : u32) -> BoxLookOut {
   let cp = cos(number(i + 5u));
   let dir = vec3<f32>(sin(number(i + 4u)) * cp, sin(number(i + 5u)), -cos(number(i + 4u)) * cp);
   out.colour = vec4<f32>(mix(vec3<f32>(1.0), unpack4x8unorm(boxes[i + 3u]).rgb, 0.35), mix(0.95, 0.0, t));
-  out.pos = u.viewProj * vec4<f32>(vec3<f32>(number(i), number(i + 1u), number(i + 2u)) + dir * (t * u.cfg.z), 1.0);
+  out.pos = u.viewProj * vec4<f32>((vec3<f32>(number(i), number(i + 1u), number(i + 2u)) - u.camera.xyz) + dir * (t * u.cfg.z), 1.0);
   return out;
 }
 
@@ -1639,7 +1639,7 @@ fn vsLook(
   let sp = sin(orient.y);
   let dir = vec3<f32>(sy * cp, sp, -cy * cp);
   out.colour = vec4<f32>(mix(vec3<f32>(1.0), colour, 0.35), mix(0.95, 0.0, t));
-  out.pos = u.viewProj * vec4<f32>(centre + dir * (t * u.cfg.z), 1.0);
+  out.pos = u.viewProj * vec4<f32>((centre - u.camera.xyz) + dir * (t * u.cfg.z), 1.0);
   return out;
 }
 
@@ -1659,7 +1659,7 @@ struct MapUniforms {
   rect     : vec4<f32>,
   // y, flipV, opacity, desaturate
   cfg      : vec4<f32>,
-  // brightness, unused
+  // brightness, the camera
   cfg2     : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : MapUniforms;
@@ -1685,7 +1685,7 @@ fn vsMap(@builtin(vertex_index) vid : u32) -> MapOut {
     u.cfg.x,
     mix(u.rect.y, u.rect.w, cy),
   );
-  out.pos = u.viewProj * vec4<f32>(p, 1.0);
+  out.pos = u.viewProj * vec4<f32>(p - u.cfg2.yzw, 1.0);
   return out;
 }
 
@@ -1851,7 +1851,7 @@ fn vsMesh(
   out.uv = meshUv(uv);
   out.tile = meshTile(tile);
   out.weights = meshWeights(weights);
-  out.pos = u.viewProj * vec4<f32>(position, 1.0);
+  out.pos = u.viewProj * vec4<f32>(position - u.camera.xyz, 1.0);
   return out;
 }
 
@@ -2084,7 +2084,7 @@ fn vsWire(@location(0) position : vec3<f32>) -> WireOut {
   // white moire sheet past the distance where its cells stop resolving.
   out.distanceFade =
     1.0 - smoothstep(u.cfg.x, u.cfg.y, distance(position, u.camera.xyz));
-  out.pos = u.viewProj * vec4<f32>(position, 1.0);
+  out.pos = u.viewProj * vec4<f32>(position - u.camera.xyz, 1.0);
   return out;
 }
 
@@ -2193,7 +2193,7 @@ fn vsTerrain(
   out.near = near;
   out.uv = vec2<f32>(-1.0);
   out.tile = vec4<f32>(0.0);
-  out.pos = u.viewProj * vec4<f32>(world, 1.0);
+  out.pos = u.viewProj * vec4<f32>(out.near, 1.0);
   return out;
 }
 `;
@@ -2209,6 +2209,10 @@ fn vsTerrain(
 const BOX_VS_WGSL = /* wgsl */ `
 fn boxPoint(c : vec3<f32>, r0 : vec4<f32>, r1 : vec4<f32>, r2 : vec4<f32>) -> vec3<f32> {
   return vec3<f32>(dot(r0.xyz, c) + r0.w, dot(r1.xyz, c) + r1.w, dot(r2.xyz, c) + r2.w);
+}
+/** The same from the camera: its place taken off before the corner is added. */
+fn boxNear(c : vec3<f32>, r0 : vec4<f32>, r1 : vec4<f32>, r2 : vec4<f32>) -> vec3<f32> {
+  return vec3<f32>(dot(r0.xyz, c) + (r0.w - u.camera.x), dot(r1.xyz, c) + (r1.w - u.camera.y), dot(r2.xyz, c) + (r2.w - u.camera.z));
 }
 `;
 
@@ -2227,11 +2231,11 @@ fn vsBox(
   let n = vec3<f32>(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal));
   out.normal = normalize(n + vec3<f32>(0.0, 1e-6, 0.0));
   out.world = world;
-  out.near = boxPoint(corner, r0 - vec4<f32>(0.0, 0.0, 0.0, u.camera.x), r1 - vec4<f32>(0.0, 0.0, 0.0, u.camera.y), r2 - vec4<f32>(0.0, 0.0, 0.0, u.camera.z));
+  out.near = boxNear(corner, r0, r1, r2);
   out.colour = vec3<f32>(0.75);
   out.uv = vec2<f32>(-1.0);
   out.tile = vec4<f32>(0.0);
-  out.pos = u.viewProj * vec4<f32>(world, 1.0);
+  out.pos = u.viewProj * vec4<f32>(out.near, 1.0);
   return out;
 }
 `;
@@ -2246,7 +2250,8 @@ fn vsPeelBox(
 ) -> PeelOut {
   var out : PeelOut;
   out.world = boxPoint(corner, r0, r1, r2);
-  out.pos = u.viewProj * vec4<f32>(out.world, 1.0);
+  // As 'vsBox', to the bit: a layer is told from the surface before it by a small share of its depth.
+  out.pos = u.viewProj * vec4<f32>(boxNear(corner, r0, r1, r2), 1.0);
   out.uv = vec2<f32>(-1.0);
   out.tile = vec4<f32>(0.0);
   return out;

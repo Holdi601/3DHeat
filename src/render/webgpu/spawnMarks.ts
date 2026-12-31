@@ -70,7 +70,7 @@ export class GpuSpawnMarks {
       this.device.queue.writeBuffer(this.buffer, 0, s.data.buffer, s.data.byteOffset, bytes);
       this.data = s.data;
     }
-    this.device.queue.writeBuffer(this.uniform, 0, spawnUniforms(this.u, params.viewProj, params.width, params.height, params.cameraPos));
+    this.device.queue.writeBuffer(this.uniform, 0, spawnUniforms(this.u, params.viewProjRel, params.width, params.height, params.origin));
   }
 
   draw(pass: GPURenderPassEncoder, s: SpawnDraw): void {

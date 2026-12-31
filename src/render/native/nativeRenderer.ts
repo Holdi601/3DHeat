@@ -55,6 +55,7 @@ import { GPU_VOLUMES, VOL_M } from '../../volumes/gpu';
 import { ZONE_MIN_PX, ZONE_STATE_FLOATS, ZONE_VERTEX_FLOATS } from '../zoneShaders';
 import { SPAWN_INSTANCE_FLOATS } from '../spawnMarks';
 import { invert4 } from '../volumeContours';
+import { worldView } from '../relView';
 import { ViewshedPlan } from '../../ranges/viewshed';
 import { SHELL_FLOATS, shellMesh } from '../../ranges/shells';
 import { SHELL_UNIFORM_BYTES } from '../../ranges/shellShaders';
@@ -349,12 +350,12 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
    * (`displayViewProj`). Null where the window has no shared memory: the layers follow the engine's camera.
    */
   private syncWords: Uint32Array | null = null;
-  private readonly sentViews = new Map<number, { viewProj: Float32Array; pose: Float32Array | null }>();
+  private readonly sentViews = new Map<number, { viewProj: Float64Array; pose: Float32Array | null }>();
   private shownSeq = 0;
-  private display: { viewProj: Float32Array; pose: Float32Array | null } | null = null;
+  private display: { viewProj: Float64Array; pose: Float32Array | null } | null = null;
 
   /** The camera of the picture on screen with this frame (`Engine.project`), null when not in step. */
-  get displayViewProj(): Float32Array | null {
+  get displayViewProj(): Float64Array | null {
     return this.syncWords && this.syncWords[2] === SYNC_MAGIC ? (this.display?.viewProj ?? null) : null;
   }
 
@@ -1512,7 +1513,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
       this.sentSeq = this.seq;
       this.stall.sent(performance.now(), this.hidden);
       if (this.syncWords) {
-        this.sentViews.set(this.seq, { viewProj: Float32Array.from(p.viewProj), pose: p.cameraPose ? Float32Array.from(p.cameraPose) : null });
+        this.sentViews.set(this.seq, { viewProj: worldView(p.viewProjRel, p.origin), pose: p.cameraPose ? Float32Array.from(p.cameraPose) : null });
         if (show) this.syncShown(show);
       }
       this.sceneOwed = false;
@@ -1964,7 +1965,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
       w.floats(b.subarray(l.info, l.info + c.count * 4));
       w.floats(b.subarray(l.poly, l.poly + c.points * 2));
       w.floats(c.colors.subarray(0, c.count * 4));
-      w.floats(invert4(p.viewProj, this.invView));
+      w.floats(invert4(p.viewProjRel, this.invView));
     }
     w.close();
   }
@@ -2015,7 +2016,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     let n = 0;
     const g = new Float32Array(GROUND_UNIFORM_BYTES / 4);
     if (r.ground) {
-      g.set(p.viewProj, 0);
+      g.set(p.viewProjRel, 0);
       r.views.forEach((v, i) => {
         if (!v) return;
         n = i + 1;
