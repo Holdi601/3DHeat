@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { sliceBudget } from '../data/slices';
 import { datasetOf, type Row } from '../nearmiss/fixture';
 import { influenceRowSpans } from './rows';
 import { activeAt, influencesOf, shotInfluences, unitInfluencesAt } from './store';
@@ -53,6 +54,48 @@ describe('influence rows', () => {
     const b = influencesOf(d);
     expect(b.partial).toBe(false);
     registerInfluenceSource('test-late', () => null);
+  });
+
+  it('indexes a big load a slice a frame, and reads no span in a frame with nothing new', () => {
+    const own = datasetOf(rows);
+    let read = 0;
+    const span = { ...influenceRowSpans(own)![0], id: 'crouched', kind: 'stance', to: 20 } as InfluenceSpan;
+    const spans = Array.from({ length: 8000 }, (_, i) => {
+      const s = { ...span, person: i % 7, from: 8000 - i };
+      Object.defineProperty(s, 'id', { enumerable: true, get: () => 'crouched' });
+      Object.defineProperty(s, 'to', { enumerable: true, get: () => (read++, 20) });
+      return s;
+    });
+    const before = influencesOf(own);
+    registerInfluenceSource('test-many', (d) => (d === own ? spans : null));
+    const was = sliceBudget.ms;
+    // A clock on which every step takes longer than a frame has for it: one step a frame, on any machine.
+    let clock = performance.now();
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 200));
+    try {
+      sliceBudget.ms = 1;
+      let set = influencesOf(own);
+      expect(set).toMatchObject({ partial: true, spans: before.spans });
+      // The one look for spans with no end; then only what a step takes.
+      read = 0;
+      let frames = 0;
+      for (; set.partial && frames < 5000; frames++) {
+        read = 0;
+        set = influencesOf(own);
+        expect(read).toBeLessThan(3000);
+      }
+      expect(frames).toBeGreaterThan(5);
+      expect(set.spans).toHaveLength(8000 + before.spans.length);
+      const first = set.byPerson.get(3)!;
+      expect(first.every((s, i) => i === 0 || first[i - 1].from <= s.from)).toBe(true);
+      read = 0;
+      expect(influencesOf(own)).toBe(set);
+      expect(read).toBe(0);
+    } finally {
+      now.mockRestore();
+      sliceBudget.ms = was;
+      registerInfluenceSource('test-many', () => null);
+    }
   });
 
   it('says the sizes as a player would', () => {

@@ -19,14 +19,15 @@ export interface InfluenceSet {
 
 export const EMPTY_INFLUENCES: InfluenceSet = { spans: [], byPerson: new Map(), partial: false };
 
-interface Held {
+/** What an index is made of. */
+interface Parts {
   answers: (readonly InfluenceSpan[] | null)[];
   deaths: Deaths | null;
   bySession: SessionDeaths | null;
-  set: InfluenceSet;
 }
 
-const held = new WeakMap<Dataset, Held>();
+/** The index of a dataset, and the parts of the next one while that is being built. */
+const held = new WeakMap<Dataset, { of: Parts | null; set: InfluenceSet; next: Parts | null }>();
 
 /**
  * Kinds that stay with the unit over a death or into the match's later rounds: what is fitted or learnt. Everything
@@ -108,36 +109,75 @@ export function influencesOf(d: Dataset | null): InfluenceSet {
     answers.push(a ?? null);
   }
   // Who died when: an open span of a state ends at its unit's death (`endAtDeath`).
-  const open = answers.some((a) => a?.some((s) => s.to === null && !LASTING.has(s.kind)));
+  const open = answers.some((a) => a !== null && hasOpen(a));
   const deaths = open ? deathsSoon(d) : null;
   const bySession = open ? sessionDeaths(d) : null;
   if (open && (deaths === null || bySession === undefined)) partial = true;
-  const had = held.get(d);
-  if (had && had.deaths === deaths && had.bySession === (bySession ?? null) && had.answers.length === answers.length && had.answers.every((a, i) => a === answers[i])) {
-    if (had.set.partial !== partial) had.set = { ...had.set, partial };
-    return had.set;
+  const parts: Parts = { answers, deaths, bySession: bySession ?? null };
+  let had = held.get(d);
+  if (!had) held.set(d, (had = { of: null, set: EMPTY_INFLUENCES, next: null }));
+  if (!same(had.of, parts)) {
+    if (!same(had.next, parts)) had.next = parts;
+    const next = had.next!;
+    const written = sources.map(([name]) => WRITTEN.has(name));
+    // A slice a frame: a load's hundred thousand spans at once held a frame for tenths of a second. The index before stays meanwhile.
+    const made = sliced(indexes, indexJobs, next, () => indexSteps(d, next, written));
+    if (made) Object.assign(had, { of: next, set: made, next: null });
+    else partial = true;
   }
+  if (had.set.partial !== partial) had.set = { ...had.set, partial };
+  return had.set;
+}
+
+const same = (a: Parts | null, b: Parts): boolean =>
+  a !== null && a.deaths === b.deaths && a.bySession === b.bySession && a.answers.length === b.answers.length && a.answers.every((x, i) => x === b.answers[i]);
+
+const opens = new WeakMap<readonly InfluenceSpan[], boolean>();
+/** Whether some state in it has no end; once an answer (asked each frame, an answer is not changed in place). */
+function hasOpen(spans: readonly InfluenceSpan[]): boolean {
+  let o = opens.get(spans);
+  if (o === undefined) opens.set(spans, (o = spans.some((s) => s.to === null && !LASTING.has(s.kind))));
+  return o;
+}
+
+const indexes = new WeakMap<Parts, InfluenceSet>();
+const indexJobs = new WeakMap<Parts, SliceJob<InfluenceSet>>();
+/** Spans between two checkpoints. */
+const INDEX_STEP = 1024;
+
+function* indexSteps(d: Dataset, { answers, deaths, bySession }: Parts, written: readonly boolean[]): SliceJob<InfluenceSet> {
+  let n = 0;
   // A game whose converter writes rows for an id (side file, or rows of an older table) wins over an adapter making
   // the same id from state columns.
   const fromRows = new Set<string>();
-  const written = sources.map(([name]) => WRITTEN.has(name));
-  answers.forEach((a, i) => {
-    if (written[i]) for (const s of a ?? []) fromRows.add(`${s.session}|${s.person}|${s.id}`);
-  });
-  const spans: InfluenceSpan[] = [];
-  answers.forEach((a, i) => {
-    for (const s of a ?? []) if (written[i] || !fromRows.has(`${s.session}|${s.person}|${s.id}`)) spans.push(endAtDeath(s, deaths, d, bySession ?? null));
-  });
-  const byPerson = new Map<number, InfluenceSpan[]>();
-  for (const s of spans) {
-    const list = byPerson.get(s.person);
-    if (list) list.push(s);
-    else byPerson.set(s.person, [s]);
+  for (let i = 0; i < answers.length; i++) {
+    if (!written[i]) continue;
+    for (const s of answers[i] ?? []) {
+      if (++n % INDEX_STEP === 0) yield;
+      fromRows.add(`${s.session}|${s.person}|${s.id}`);
+    }
   }
-  for (const list of byPerson.values()) list.sort((a, b) => a.from - b.from);
-  const set: InfluenceSet = { spans, byPerson, partial };
-  held.set(d, { answers, deaths, bySession: bySession ?? null, set });
-  return set;
+  const spans: InfluenceSpan[] = [];
+  const byPerson = new Map<number, InfluenceSpan[]>();
+  for (let i = 0; i < answers.length; i++) {
+    for (const from of answers[i] ?? []) {
+      if (++n % INDEX_STEP === 0) yield;
+      if (!written[i] && fromRows.size && fromRows.has(`${from.session}|${from.person}|${from.id}`)) continue;
+      const s = endAtDeath(from, deaths, d, bySession);
+      spans.push(s);
+      const list = byPerson.get(s.person);
+      if (list) list.push(s);
+      else byPerson.set(s.person, [s]);
+    }
+  }
+  for (const list of byPerson.values()) {
+    if ((n += list.length) >= INDEX_STEP) {
+      yield;
+      n = 0;
+    }
+    list.sort((a, b) => a.from - b.from);
+  }
+  return { spans, byPerson, partial: false };
 }
 
 /** Whether a span was on at time `t` (an open span runs to the end). */
