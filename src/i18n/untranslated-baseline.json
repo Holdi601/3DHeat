@@ -6292,7 +6292,7 @@
     "tactics.taskHint.patrol": "be bg bs ca el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr zh zh-Hant",
     "tactics.task.screen": "be bg bs ca el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr zh zh-Hant",
     "tactics.taskHint.screen": "be bg bs ca el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr zh zh-Hant",
-    "tactics.task.guard": "be bg bs ca el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr zh zh-Hant",
+    "tactics.task.guard": "be bg bs ca cs el es et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr zh zh-Hant",
     "tactics.taskHint.guard": "be bg bs ca cs el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr zh zh-Hant",
     "tactics.task.recon": "be bg bs ca el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr zh zh-Hant",
     "tactics.taskHint.recon": "be bg bs ca el et fi ga hr hu is ja ko lb lt lv mk mt no ro sk sl sq sr zh zh-Hant",

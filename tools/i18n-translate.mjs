@@ -31,7 +31,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { looksEnglish, tagsOf, translatableWords, untranslatedKeys } from '../src/i18n/untranslated.ts';
 import { argumentNames, messageParts } from '../src/i18n/message.ts';
-import { lostChoice } from './i18n-choices.mjs';
+import { lostChoice, sentenceForWord } from './i18n-choices.mjs';
 import { withRetry } from './i18n-retry.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -148,6 +148,7 @@ function checkTranslation(source, text, glossary) {
   if (tagsOf(source).join() !== tagsOf(text).join()) return 'tags changed';
   const lost = lostChoice(source, text);
   if (lost) return lost;
+  if (sentenceForWord(source, text)) return 'a sentence for a word';
   const fails = glossaryFails(glossary, source, text);
   if (fails.length) return `glossary: ${fails.join('; ')}`;
   return null;

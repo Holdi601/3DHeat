@@ -28,3 +28,9 @@ export function lostChoice(source, text) {
   }
   return null;
 }
+
+/** Whether a word on a button came back as a whole sentence ("Guard" as "Protects a unit or a place, ..."). */
+export function sentenceForWord(source, text) {
+  // Messages with choices or plurals grow with the language's forms, so only plain ones count.
+  return !source.includes('{') && text.length > 4 * source.length + 20;
+}

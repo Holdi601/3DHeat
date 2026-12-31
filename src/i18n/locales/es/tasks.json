@@ -97,7 +97,6 @@
   "tactics.taskHint.patrol": "Recorre una ruta, en bucle o ida y vuelta, durante un tiempo o varias veces, con una espera al inicio.",
   "tactics.task.screen": "Vigilancia",
   "tactics.taskHint.screen": "Vigila un flanco y avisa: un sector.",
-  "tactics.task.guard": "Protege a una unidad o lugar, y lucha por él: un sector.",
   "tactics.taskHint.guard": "Protege una unidad o un lugar, y lucha por él: un sector.",
   "tactics.task.recon": "Reconocimiento / observar",
   "tactics.taskHint.recon": "Vigila un sector; sin dirección, sigue los fotogramas clave del sensor.",
