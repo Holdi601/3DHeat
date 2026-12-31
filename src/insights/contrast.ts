@@ -211,7 +211,11 @@ export function binFor(secs: number): number {
   return BIN_SECS.find((b) => secs / b <= MAX_BINS) ?? Math.ceil(secs / MAX_BINS / 3600) * 3600;
 }
 
-const r3 = (v: number) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : v);
+/** To three places; a share that is nearly none or nearly all is never rounded to it, since a sentence says "none" and "every". */
+const r3 = (v: number) => {
+  const r = Math.round(v * 1000) / 1000;
+  return !Number.isFinite(v) || r === 0 || r === 1 ? v : r;
+};
 const fin = (v: number) => (Number.isFinite(v) ? Math.round(v * 1e4) / 1e4 : null);
 
 export function runContrasts(inp: ContrastInput): ContrastResult {

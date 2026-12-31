@@ -4,6 +4,12 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 
 ## Unreleased
 
+- **Find what stands out, much faster on many matches:** the first findings are there after one to three seconds, also with seven million rows, and the rest join them below while you read; nothing you read moves. It works beside the view in threads of its own, so the picture does not stop, and **Cancel** ends it at once. Ten large Arma battles take 52 seconds where they took two and a half minutes, with the same findings.
+- **Ask, "which has the most" is right with many names:** with more than a few dozen vehicles, weapons or players it only knew those with the most rows, so another could be named first. Now the leaders by kills, deaths, hits and hit share are always among what it counts. In Dota 2, a question by match no longer counts lives.
+- **Compare, the right names in the list:** split by a column with many names, it kept those it met first; now it keeps those with the most rows.
+- **Ask, places on a wide map:** a few planes far out no longer make one place of a whole battle.
+- **Ask says when the way to a server is open:** if the address is not on your own network and the connection is not encrypted, one line says so before you connect and before the first question goes out.
+- **Plain words for all and nothing:** *Red wins no fight here (0 kills, 166 deaths)* instead of *0%*, and *every fight* instead of *100%*.
 - **Suspicious play, the newest CS2 matches:** a shot fired right after being hit no longer counts as going elsewhere than the view. With 3DHeat-CS2 1.15.0 the newest matches are checked for silent aim and fake angles again; convert them again for it.
 - **Who sits in the vehicle:** a vehicle's card lists the people in it with their seats, a person's card says what they sit in and with whom; click a name to go there. Arma 3 (the file names no seats), Squad and, with the next converter, Arma Reforger. Who rides is drawn in the vehicle and no longer runs beside it at 90 km/h.
 - **Damage window, plainer:** hits, fires and floods are counted apart (*83 hits, 5 fires, 1 flood*), one enemy is one line, equal modules share a line, and parts, rounds and vehicles have the names people use. Squad shows fires and how much each hit took.

@@ -14,7 +14,7 @@ It works once you have **connected an assistant**: an AI model on your computer 
 
 1. Open **Ask**: **Ask** on the rail at the right, below **Views** (it takes the page's place; a page's button brings the page back), or `Ctrl+K`, type *ask the assistant*, `Enter`. In the classic layout Ask opens in a window of its own.
 2. It starts with three questions the loaded data can answer: weapons that hit and places that kill in a shooter or a flight, heroes and objectives in a hero game, arrests in a mission, and with laps loaded in [Race analysis](race-analysis.md) where you lose time, who brakes later and what to practise first. Click one, or **Connect an assistant**, and pick where it runs. What goes there, and what never does, stands above the button.
-   - **On this computer**: 3DHeat looks for Ollama, LM Studio and llama.cpp and takes the first that answers. In the app, a server set up for the whole computer (the environment variables `local_llm_url`, `local_llm_model` and `local_llm_auth_token`) is used instead.
+   - **On this computer**: 3DHeat looks for Ollama, LM Studio and llama.cpp and takes the first that answers. In the app, a server set up for the whole computer (the environment variables `local_llm_url`, `local_llm_model` and `local_llm_auth_token`) is used instead. It may be another machine: 3DHeat then says where it is, and when the way there is not encrypted and leaves your own network, one line says so before you connect and again before the first question is sent.
    - **Claude** or **ChatGPT**: type your own key. In the app it goes into the system's key store (Windows Credential Manager, the desktop keyring on Linux), and the page cannot read it back.
    - **Advanced**: any other service or server with its address, model and key, and **Send player names**.
 3. Press **Connect**. That only asks which models there are; a wrong key is said at once and changes nothing. The question you clicked comes next.
@@ -52,6 +52,8 @@ Only what is in the list of [commands](commands.md), and each is something you c
 - **Stop** ends it; what it did so far stays until you undo it.
 
 ## Can I believe the answer?
+
+A count by a column always holds the names that lead by kills, deaths, hits, share of hits, K/D and rows, however many names there are, so *which has the most* is asked of all of them; the rest is one line, *the others*. A percentage has to be a share of two counts that belong together.
 
 The numbers come from 3DHeat's own counts. A sentence with a number that no count of this talk backs is asked for again once and then left out; a line says so (*1 sentence left out: 3DHeat could not check its number.*).
 

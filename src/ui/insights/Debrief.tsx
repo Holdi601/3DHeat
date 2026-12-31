@@ -11,7 +11,7 @@ import { citedIds, debriefPrompt } from '../../insights/ai/prompt';
 import { useAi } from '../../insights/ai/settings';
 import { baseDebrief } from '../../insights/narrate';
 import type { Insight, InsightReport } from '../../insights/types';
-import { AiSettingsButton } from './AiSettings';
+import { AiSettingsButton, GoesTo } from './AiSettings';
 import { plainInsight } from './plain';
 import { useAiStream } from './useAiStream';
 import { References } from './LensView';
@@ -74,6 +74,7 @@ export function Debrief({ report, onPick }: { report: InsightReport; onPick: (in
           <div className="hint">{t('insights.ai.off')}</div>
         ) : (
           <>
+            <GoesTo />
             <textarea className="ins-ai-q" rows={2} value={question} placeholder={t('insights.ai.question')} onChange={(e) => setQuestion(e.target.value)} />
             <div className="row" style={{ gap: 6 }}>
               <button onClick={write} disabled={stream.running} title={t('insights.ai.writeTitle')}>

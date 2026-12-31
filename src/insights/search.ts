@@ -24,6 +24,14 @@ export const isStale = (): boolean => {
   return !!s.report && !s.running && s.before === null && s.key !== searchKey();
 };
 
+/** What is on show stays where it is while the search goes on, new findings below it: nobody reads a line that moves. The whole report ranks them. */
+export function steady(shown: InsightReport | null, next: InsightReport): InsightReport {
+  if (!shown) return next;
+  const place = new Map(shown.insights.map((i, n) => [i.id, n]));
+  const at = (id: string) => place.get(id) ?? place.size;
+  return { ...next, insights: [...next.insights].sort((a, b) => at(a.id) - at(b.id)) };
+}
+
 let ctl: AbortController | null = null;
 let going: Promise<InsightReport | null> | null = null;
 /** The report from before the search, put back when it is cancelled. */
@@ -76,7 +84,8 @@ async function search(): Promise<InsightReport | null> {
         signal: c.signal,
         onProgress: (progress) => useInsights.getState().set({ progress }),
         onPartial: (r) => {
-          if (r.insights.length) useInsights.getState().set({ report: r, key, partial: true });
+          const had = useInsights.getState();
+          if (r.insights.length) had.set({ report: steady(had.partial && had.key === key ? had.report : null, r), key, partial: true });
         },
         pick: { filters: st.filters, session: st.team.session },
       });

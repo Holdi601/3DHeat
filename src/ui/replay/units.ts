@@ -20,7 +20,7 @@ import { OBJECT_PAWN } from '../../figures/tactical';
 import { CANON } from '../../data/canonical';
 import { MANY_SESSIONS, type AttributeColumn, type Dataset } from '../../state/types';
 import { personRows, personRowsSteps } from '../../data/flight';
-import { trackName } from './replayData';
+import { trackName } from './trackName';
 import { isOverlay } from '../../match/overlay';
 import { cameraTracks } from '../../render/lookAids';
 import { catalogItem } from '../../figures/unitcatalog';

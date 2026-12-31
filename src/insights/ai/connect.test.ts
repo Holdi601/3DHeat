@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connect, pickModel, placeOf } from './connect';
+import { inTheOpen, placeOfUrl } from './provider';
 import { aiReady, useAi } from './settings';
 
 const signal = () => new AbortController().signal;
@@ -41,6 +42,13 @@ describe('connecting an assistant', () => {
     await connect('openai', ' made-up ', false, signal());
     expect(asked).toEqual(['https://api.openai.com/v1/models Bearer made-up']);
     expect(useAi.getState()).toMatchObject({ enabled: true, preset: 'openai', model: 'gpt-5.5', key: 'made-up', remember: false });
+  });
+  it('knows an address that leaves the network, and one that goes there unencrypted', () => {
+    const of = (u: string) => `${placeOfUrl(u)}${inTheOpen(u) ? ' open' : ''}`;
+    for (const u of ['http://localhost:1234/v1', 'http://127.0.0.1:8000', 'http://[::1]:1']) expect(of(u), u).toBe('here');
+    for (const u of ['http://192.168.1.5:8000', 'http://10.0.0.1', 'http://172.20.0.3', 'http://box.local', 'http://nas:8000', 'http://nas.lan', 'http://[fd00::1]']) expect(of(u), u).toBe('near');
+    for (const u of ['http://100.64.0.1:8000/v1', 'http://8.8.8.8', 'http://172.32.0.1', 'http://ai.example.com', 'http://10.example.com', 'http://localhost.example.com', 'http://[2001:db8::1]']) expect(of(u), u).toBe('away open');
+    expect(of('https://api.example.com/v1')).toBe('away');
   });
   it('knows the place of a setting, and picks nothing where nothing talks', () => {
     expect([placeOf('ollama'), placeOf('computer'), placeOf('anthropic'), placeOf('openrouter'), placeOf('custom')]).toEqual(['own', 'own', 'anthropic', null, null]);

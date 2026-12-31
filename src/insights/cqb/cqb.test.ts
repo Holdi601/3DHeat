@@ -10,7 +10,7 @@ import { cqbShows } from './shows';
 import { finishCqb, type CqbMetrics } from './finish';
 import { calibrate, ebShrink, fisher, fitLogit, newcombe, permMeans, ridgeSparse } from './model';
 import { NULL_EFFECTS, synthRounds, type SynthEffects } from './synth';
-import { createWalk, rawKind, stepWalk, F_MAN_SHIFT, F_OPENING, F_TRADED, K_DEATH, K_FLASH, K_KILL, K_PLANT, K_POS, K_SKIP } from './walk';
+import { createWalk, rawKind, stepWalk, F_MAN_SHIFT, F_OPENING, F_TRADED, K_DEATH, K_FLASH, K_KILL, K_PLANT, K_POS, K_SKIP, K_SPAWN } from './walk';
 
 function run(rounds: number, fx: SynthEffects, seed: number): CqbMetrics {
   const w = createWalk({ upm: 1 });
@@ -19,6 +19,52 @@ function run(rounds: number, fx: SynthEffects, seed: number): CqbMetrics {
   expect(m).toBeDefined();
   return m!;
 }
+
+describe('who is alone', () => {
+  it('is told the same however many units a side has, in time order or not', () => {
+    for (const shuffled of [false, true]) {
+      const N = 6000;
+      let seed = 3;
+      const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const t = Float32Array.from({ length: N }, (_, i) => i / 40 + (shuffled && R() < 0.02 ? -5 * R() : 0));
+      const person = Int32Array.from({ length: N }, () => Math.floor(R() * 60));
+      const team = Int32Array.from(person, (p) => (p % 7 === 0 ? -1 : p % 2));
+      const x = Float32Array.from({ length: N }, (_, i) => (R() < 0.01 ? NaN : (person[i] % 5) * 60 + 50 * R()));
+      const z = Float32Array.from({ length: N }, () => 40 * R());
+      const kind = Int8Array.from({ length: N }, () => (R() < 0.02 ? K_DEATH : R() < 0.02 ? K_SPAWN : K_POS));
+      const w = createWalk({ upm: 1 });
+      stepWalk(w, { n: N, t, x, y: new Float32Array(N), z, yaw: null, person, team, session: new Int32Array(N), kind, other: null, place: null, weapon: null, won: null, flashed: null, buy: null });
+      // Counted the plain way: every teammate asked for every row.
+      const lurk = [0, 0];
+      const pack = [0, 0];
+      const now = new Map<number, { up: boolean; seen: boolean; x: number; z: number; t: number; n: number; lastT: number; died: number }>();
+      for (let i = 0; i < N; i++) {
+        const p = person[i];
+        const s = now.get(p) ?? now.set(p, { up: false, seen: false, x: 0, z: 0, t: 0, n: 0, lastT: NaN, died: -1e9 }).get(p)!;
+        if (kind[i] === K_SPAWN) [s.up, s.seen, s.n] = [true, true, 0];
+        else if (kind[i] === K_DEATH) {
+          if (!s.seen) [s.up, s.seen] = [true, true];
+          if (t[i] - s.died >= 0.5) [s.up, s.died] = [false, t[i]];
+        } else {
+          if (!s.seen) [s.up, s.seen] = [true, true];
+          if (!s.up) continue;
+          const dt = s.lastT === s.lastT ? Math.min(1, t[i] - s.lastT) : 0;
+          [s.lastT, s.x, s.z, s.t, s.n] = [t[i], x[i], z[i], t[i], s.n + 1];
+          const tm = team[i];
+          if (!(dt > 0) || tm < 0 || !(s.x === s.x)) continue;
+          let best = Infinity;
+          for (const [q, o] of now) if (q !== p && o.up && o.n && (q % 7 === 0 ? -1 : q % 2) === tm && !(t[i] - o.t > 2) && o.x === o.x) best = Math.min(best, Math.hypot(o.x - s.x, o.z - s.z));
+          if (best < Infinity) (best > 30 ? lurk : pack)[tm] += dt;
+        }
+      }
+      expect(lurk[0] + lurk[1]).toBeGreaterThan(1);
+      for (const k of [0, 1]) {
+        expect(w.lurkT[k]).toBeCloseTo(lurk[k], 6);
+        expect(w.packT[k]).toBeCloseTo(pack[k], 6);
+      }
+    }
+  });
+});
 
 describe('close-quarters statistics', () => {
   it('tests two shares exactly and bounds their difference', () => {

@@ -5,7 +5,8 @@ import { sureOf } from '../../insights/sure';
 import { useAi } from '../../insights/ai/settings';
 import { AiSettingsDialog } from './AiSettings';
 import { apart } from './FindingOverlay';
-import { clockText, formatParam, sideName } from './say';
+import { setLanguage, t } from '../../i18n';
+import { clockText, formatParam, pctText, sentenceValues, sideName } from './say';
 import { SureCell, useExpert } from './Sure';
 
 afterEach(() => useExpert.setState({ open: false }));
@@ -52,6 +53,20 @@ describe('connecting an assistant (RA-24)', () => {
     expect(first).toContain('Never: single rows');
     expect(advanced).toMatch(/type="url"/);
   });
+  it('says before anything goes out that a server is elsewhere and the way to it is open', () => {
+    const was = useAi.getInitialState().local;
+    const shown = (url: string) => {
+      useAi.getInitialState().local = [url, 'm'];
+      return renderToStaticMarkup(<AiSettingsDialog inline onClose={() => {}} />).split('<details class="ins-ai-more">')[0];
+    };
+    const away = shown('http://100.64.0.1:8000/v1');
+    expect(away).toContain('It is not on this computer');
+    expect(away).toContain('Not encrypted: whoever runs a network on the way to 100.64.0.1:8000');
+    expect(shown('http://192.168.1.5:8000/v1')).toContain('another machine in your network');
+    expect(shown('http://192.168.1.5:8000/v1')).not.toContain('Not encrypted');
+    expect(shown('http://localhost:8000/v1')).toContain('The model server on this computer');
+    useAi.getInitialState().local = was;
+  });
 });
 
 describe('sides and things by a reader’s words', () => {
@@ -60,5 +75,26 @@ describe('sides and things by a reader’s words', () => {
     expect(formatParam('team', 'red', false)).toBe('Red');
     expect([267, 5400, 141235].map(clockText)).toEqual(['4:27', '90:00', '39:13:55']);
     expect(formatParam('used', 'smoke_screen__mk2', false)).toBe('smoke screen mk2');
+  });
+});
+
+describe('none and all are said as that', () => {
+  afterEach(() => void setLanguage('en'));
+  const say = (key: string, params: Record<string, number | string>) => t(`analysis.ins.${key}`, sentenceValues(params, false));
+  it('no fight and every fight, never 0% or 100%', async () => {
+    await setLanguage('de');
+    expect(say('contrast.sidePlace.weak.what', { team: 'red', herePct: 0, kills: 0, deaths: 166 })).toBe('Rot gewinnt hier keinen Kampf (0 Abschüsse, 166 Tode).');
+    expect(say('contrast.sidePlace.what', { team: 'blue', herePct: 1, kills: 1200, deaths: 0 })).toBe('Blau gewinnt hier jeden Kampf (1.200 Abschüsse, 0 Tode).');
+    expect(say('contrast.sidePlace.what', { team: 'blue', herePct: 0.995, kills: 182, deaths: 1 })).toBe('Blau gewinnt 99,5% der Kämpfe aus diesem Gebiet (182 Abschüsse, 1 Tod).');
+    expect(say('conditions.weapon.less.what', { weapon: 'X', herePct: 0, hits: 0, total: 40 })).toBe('X traf mit keinem von 40 Schüssen.');
+    expect(say('conditions.height.what', { leastMetres: 200, herePct: 1, hits: 30, total: 30 })).toContain('gewann jeden Kampf (30)');
+    await setLanguage('en');
+    expect(say('contrast.vehicle.weak.what', { vehicle: 'X', herePct: 0, kills: 0, deaths: 1 })).toBe('X does not win a single fight (0 knock-outs, 1 death).');
+    expect(say('contrast.weaponPlace.compare', { elsePct: 0 })).toBe('Everywhere else it makes none.');
+  });
+  it('a share short of all is not said as all, and a thousand is no "one"', async () => {
+    expect([0.9951, 0.99999, 1, 0].map(pctText)).toEqual(['99.5%', '99.9%', '100%', '0%']);
+    await setLanguage('de');
+    expect(t('analysis.ins.contrast.vehicle.what', sentenceValues({ vehicle: 'X', herePct: 0.5, kills: 1000, deaths: 1000 }, false))).toContain('1.000 Abschüsse, 1.000 Tode');
   });
 });

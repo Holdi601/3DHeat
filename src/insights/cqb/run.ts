@@ -8,7 +8,8 @@
 
 import { unitsPerMetreOf } from '../../data/worldUnits';
 import { EVENT_KINDS } from '../../data/canonical';
-import type { Dataset } from '../../state/types';
+import { copyRows } from '../../data/packed';
+import type { AttributeColumn, Dataset } from '../../state/types';
 import type { CompareScope } from '../../volumes/compare';
 import { chunkAt, COMPARE_CHUNK, prepareCompare } from '../../volumes/compareRun';
 import { buyScore } from './buy';
@@ -17,24 +18,38 @@ import { finishCqb, type CqbMetrics, type CqbNames } from './finish';
 import { canonKind, createWalk, finishFlags, rawKind, stepWalk } from './walk';
 
 const IN_FLIGHT = 3;
+/** Rows a chunk to the worker, one a turn: copied between two frames. */
+const CHUNK = 1 << 16;
 const OTHER = ['other', 'victim', 'killer', 'attacker', 'target'];
 const PLACE = /^(place|area|callout|zone|room|location|place.?name)$/i;
 const WEAPON = /^(weapon|weapon.?name)$/i;
 const FLASHED = ['state_flashed', 'flashed', 'blind'];
 
-interface Prep {
+export interface CqbPrep {
   meta: CqbMeta;
   cmp: ReturnType<typeof prepareCompare>;
-  cols: { yaw: Float32Array | null; raw: Uint32Array | null; other: Uint32Array | null; place: Uint32Array | null; weapon: Uint32Array | null; won: Float32Array | null; flashed: Float32Array | null; buy: Uint32Array | null };
+  yaw: Float32Array | null;
+  cols: Record<'raw' | 'other' | 'place' | 'weapon' | 'won' | 'flashed' | 'buy', AttributeColumn | null>;
   names: CqbNames;
 }
 
 /** Null when the data cannot carry the analysis: no time, people, sides or kills. */
-function prepare(ds: Dataset, scope: CompareScope): Prep | null {
+export function prepareCqb(ds: Dataset, scope: CompareScope): CqbPrep | null {
+  const p = prepare(ds, scope);
+  // Its columns, read once before the first chunk is asked for in between: a search's own thread may still wait for one (`away/parcel.ts`).
+  if (p && p.cmp.hi > p.cmp.lo) chunk(p, p.cmp.lo, 1);
+  return p;
+}
+
+function prepare(ds: Dataset, scope: CompareScope): CqbPrep | null {
   if (!ds.time || !ds.personId || !ds.teamId || ds.teamLabels.length < 2) return null;
   const sc = { ...scope, timeLo: -Infinity, timeHi: Infinity, lifetimeNow: null };
   const cmp = prepareCompare(ds, [], sc, null);
   cmp.meta.hasDir = false;
+  // Not read by the walk.
+  cmp.meta.values = [];
+  cmp.meta.actorMap = null;
+  cmp.meta.classMap = null;
   const attr = (pred: (n: string) => boolean, kind?: 'category' | 'number') => ds.attrs.find((a) => pred(a.name) && (!kind || (kind === 'category' ? !!a.categories : !a.categories)));
   const rawA = attr((n) => n === 'event', 'category');
   const otherA = OTHER.map((n) => attr((x) => x === n, 'category')).find(Boolean);
@@ -57,30 +72,22 @@ function prepare(ds: Dataset, scope: CompareScope): Prep | null {
   return {
     meta,
     cmp,
-    cols: {
-      yaw: ds.yaw,
-      raw: (rawA?.data as Uint32Array) ?? null,
-      other: (otherA?.data as Uint32Array) ?? null,
-      place: (placeA?.data as Uint32Array) ?? null,
-      weapon: (weaponA?.data as Uint32Array) ?? null,
-      won: (wonA?.data as Float32Array) ?? null,
-      flashed: (flashedA?.data as Float32Array) ?? null,
-      buy: (buyA?.data as Uint32Array) ?? null,
-    },
+    yaw: ds.yaw,
+    cols: { raw: rawA ?? null, other: otherA ?? null, place: placeA ?? null, weapon: weaponA ?? null, won: wonA ?? null, flashed: flashedA ?? null, buy: buyA ?? null },
     names: { teams: ds.teamLabels.slice(), places: placeA?.categories?.slice() ?? null, weapons: weaponA?.categories?.slice() ?? null },
   };
 }
 
-function chunk(p: Prep, lo: number, n: number): { chunk: CqbChunk; transfer: ArrayBuffer[] } {
+function chunk(p: CqbPrep, lo: number, n: number): { chunk: CqbChunk; transfer: ArrayBuffer[] } {
   const { chunk: c, transfer } = chunkAt(p.cmp, lo, n);
-  const cut = <T extends Float32Array | Uint32Array>(a: T | null): T | null => {
-    if (!a) return null;
-    const s = a.slice(lo, lo + n) as T;
-    transfer.push(s.buffer as ArrayBuffer);
-    return s;
+  const own = <T>(a: T & { buffer: ArrayBufferLike }): T => {
+    transfer.push(a.buffer as ArrayBuffer);
+    return a;
   };
+  // Of a column only these rows: its whole array is not made for them.
+  const cut = <T>(a: AttributeColumn | null): T | null => (a ? (own(copyRows(a, lo, lo + n)) as T) : null);
   const k = p.cols;
-  return { chunk: { ...c, row0: lo, yaw: cut(k.yaw), raw: cut(k.raw), other: cut(k.other), place: cut(k.place), weapon: cut(k.weapon), won: cut(k.won), flashed: cut(k.flashed), buy: cut(k.buy) }, transfer };
+  return { chunk: { ...c, row0: lo, yaw: p.yaw ? own(p.yaw.slice(lo, lo + n)) : null, raw: cut(k.raw), other: cut(k.other), place: cut(k.place), weapon: cut(k.weapon), won: cut(k.won), flashed: cut(k.flashed), buy: cut(k.buy) }, transfer };
 }
 
 function named(m: CqbMetrics | undefined, ds: Dataset): CqbMetrics | undefined {
@@ -117,17 +124,17 @@ function syncWalk(ds: Dataset, scope: CompareScope, flags: boolean): Done {
 }
 
 /** In a worker; undefined when the data cannot carry it or the analysis fails (it never costs the report). */
-export function runCqb(ds: Dataset, scope: CompareScope, signal?: AbortSignal): Promise<CqbMetrics | undefined> {
-  return walkInWorker(ds, scope, false, signal).then((d) => named(d.metrics, ds));
+export function walkCqb(p: CqbPrep | null, ds: Dataset, signal?: AbortSignal): Promise<CqbMetrics | undefined> {
+  return walkInWorker(p, 0, signal).then((d) => named(d.metrics, ds));
 }
 
 /** Each row's situation bits, in a worker; null where the data cannot carry them. */
 export function runCqbFlags(ds: Dataset, scope: CompareScope, signal?: AbortSignal): Promise<Uint32Array | null> {
-  return walkInWorker(ds, scope, true, signal).then((d) => d.flags ?? null);
+  return walkInWorker(prepare(ds, scope), ds.count, signal).then((d) => d.flags ?? null);
 }
 
-function walkInWorker(ds: Dataset, scope: CompareScope, flags: boolean, signal?: AbortSignal): Promise<Done> {
-  const p = prepare(ds, scope);
+/** `rows`: the dataset's, for each row's situation; 0 for the measures. */
+function walkInWorker(p: CqbPrep | null, rows: number, signal?: AbortSignal): Promise<Done> {
   if (!p) return Promise.resolve({});
   return new Promise((resolveP) => {
     const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
@@ -142,12 +149,13 @@ function walkInWorker(ds: Dataset, scope: CompareScope, flags: boolean, signal?:
     };
     signal?.addEventListener('abort', () => end(), { once: true });
     const pump = () => {
-      while (!over && inFlight < IN_FLIGHT && next < p.cmp.hi) {
-        const n = Math.min(COMPARE_CHUNK, p.cmp.hi - next);
+      if (!over && inFlight < IN_FLIGHT && next < p.cmp.hi) {
+        const n = Math.min(CHUNK, p.cmp.hi - next);
         const { chunk: c, transfer } = chunk(p, next, n);
         worker.postMessage({ type: 'chunk', chunk: c }, transfer);
         next += n;
         inFlight++;
+        if (inFlight < IN_FLIGHT && next < p.cmp.hi) setTimeout(pump, 0);
       }
       if (!over && next >= p.cmp.hi && inFlight === 0) worker.postMessage({ type: 'finish', names: p.names });
     };
@@ -162,7 +170,7 @@ function walkInWorker(ds: Dataset, scope: CompareScope, flags: boolean, signal?:
       end();
     };
     if (signal?.aborted) return end();
-    worker.postMessage({ type: 'start', meta: p.meta, rows: flags ? ds.count : 0 });
+    worker.postMessage({ type: 'start', meta: p.meta, rows });
     pump();
   });
 }

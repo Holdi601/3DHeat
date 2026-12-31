@@ -225,7 +225,7 @@ export function gridClaims(ins: Insight): { cells: number[]; kind: string; value
 /** Findings whose numbers are not counts of rows (the round outcome's win chances): checked where they are made. */
 const EXEMPT = /^outcome\./;
 
-function midCell(report: InsightReport, x: number, z: number): number {
+function midCell(report: Pick<InsightReport, 'grid'>, x: number, z: number): number {
   const g = report.grid;
   let ix = Math.floor((x - g.x0) / g.fine);
   let iz = Math.floor((z - g.z0) / g.fine);
@@ -237,7 +237,8 @@ function midCell(report: InsightReport, x: number, z: number): number {
 
 export interface ValidateInput {
   ds: Dataset;
-  report: InsightReport;
+  /** The report's grid, for what is counted by cell. */
+  report: Pick<InsightReport, 'grid'>;
   /** The story's matches (`story.ts`), the claims' `match` indices. */
   matches: MatchEntry[];
   /** Rows the analysis covers (the filters, the match picked); null for all. */
@@ -261,7 +262,7 @@ export interface Validated {
 type RowsClaim = Extract<InsightClaim, { what: 'rows' }>;
 
 /** The rows a `rows` claim counts, one by one, from the columns themselves. */
-function* countRows(ds: Dataset, rows: Rows, report: InsightReport, c: RowsClaim, startOf: (r: number) => number): Generator<void, number, void> {
+function* countRows(ds: Dataset, rows: Rows, report: Pick<InsightReport, 'grid'>, c: RowsClaim, startOf: (r: number) => number): Generator<void, number, void> {
   const col = c.column !== undefined ? ds.attrs.find((a) => a.name === c.column && a.categories) : null;
   if (c.column !== undefined && !col) return -1;
   const cells = c.cells ? new Set(c.cells) : null;

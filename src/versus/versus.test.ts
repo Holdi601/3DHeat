@@ -237,6 +237,22 @@ describe('compare aggregations', () => {
     expect(Array.from(r.metrics[0].values.slice(row * (1 + nD) + 1, row * (1 + nD) + 5))).toEqual([NaN, NaN, 42, 42].map((v) => (Number.isNaN(v) ? 0 : v)));
   });
 
+  it("takes the file's own match column for the match where the sessions are lives", () => {
+    const lives = { ...ds, roleColumns: { session: 'life' }, attrs: [...ds.attrs, { name: 'match', kind: 'category', data: Uint32Array.from(ds.sessionId!, (s) => s >> 1), min: 0, max: 1, categories: ['one', 'two'] }] } as Dataset;
+    const { r } = run(lives, { groups: ['', 'match == "two"', 'session == "m3"'].map((filter) => ({ label: '', filter })), split: { column: 'match', top: 5 }, metrics: [m('rows', 'count()'), m('matches', 'matches()')] });
+    expect(r.rows.filter((x) => x.g === 0 && x.s >= 0).map((x) => x.split).sort()).toEqual(['one', 'two']);
+    expect([0, 1, 2].map((g) => [val(r, 0, g), val(r, 1, g)])).toEqual([[lives.count, 2], [lives.count / 2, 1], [lives.count / 4, 1]]);
+  });
+
+  it('shows the names with the most rows, not those met first', () => {
+    // A row each for hundreds of names, then one name for the last rows.
+    const names = ds.count - 20;
+    const many = { ...ds, attrs: [...ds.attrs, { name: 'squad', kind: 'category', data: Uint32Array.from({ length: ds.count }, (_, i) => Math.min(i, names)), min: 0, max: names, categories: Array.from({ length: names + 1 }, (_, i) => `s${i}`) }] } as Dataset;
+    const { r } = run(many, { groups: [{ label: '', filter: '' }], split: { column: 'squad', top: 1 }, metrics: [m('rows', 'count()')] });
+    expect(r.rows.find((x) => x.g === 0 && x.s >= 0)).toMatchObject({ split: `s${names}`, rows: 20 });
+    expect(r.overflow).toBe(false);
+  });
+
   it('time bins and the time window', () => {
     const p = prepare(ds, { region: { mode: 'all', volumes: [] }, groups: [], split: null, dim: { kind: 'matchTime', bins: 2 }, metrics: [m('rows', 'count()')], ref: 0 }, { ...FULL_SCOPE, timeLo: 100, timeHi: 199 });
     const r = versusSync(ds, p);

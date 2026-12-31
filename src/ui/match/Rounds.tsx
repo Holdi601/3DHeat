@@ -10,7 +10,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { int, t } from '../../i18n';
 import { isDraw, plantSite, type MatchDoc } from '../../match/matchDoc';
-import { matchesOf, pickMatches } from '../../match/matches';
+import { matchesOf } from '../../match/matches';
+import { pickMatches } from '../../match/pick';
 import { mayHaveRounds, roundEndKind, roundPlanSteps, type RoundEndKind, type RoundInfo, type RoundMatch, type RoundPlan } from '../../match/roundInfo';
 import { compareRounds, roundsToCompare } from '../../match/roundSplit';
 import { goToRound, matchPlayed, openRounds, roundPlayed, roundStep, setSkip } from '../../match/roundPlay';

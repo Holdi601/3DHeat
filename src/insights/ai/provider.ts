@@ -69,6 +69,26 @@ export function isLocalUrl(url: string): boolean {
   }
 }
 
+/**
+ * Where an address leads: this computer, another machine on addresses of a private network, or away - which is also
+ * a network reached through a VPN (100.64.0.0/10) or a name that says nothing of where it is.
+ */
+export function placeOfUrl(url: string): 'here' | 'near' | 'away' {
+  try {
+    const h = new URL(url).hostname;
+    if (h === 'localhost' || h === '[::1]' || h === '0.0.0.0') return 'here';
+    // By its numbers: a name may begin with "10." too.
+    const v4 = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(h)?.slice(1).map(Number);
+    if (v4) return v4[0] === 127 ? 'here' : v4[0] === 10 || (v4[0] === 192 && v4[1] === 168) || (v4[0] === 172 && v4[1] >> 4 === 1) || (v4[0] === 169 && v4[1] === 254) ? 'near' : 'away';
+    return /\.(local|lan)$/.test(h) || /^\[(f[cd]|fe[89ab])/.test(h) || !/[.:]/.test(h) ? 'near' : 'away';
+  } catch {
+    return 'away';
+  }
+}
+
+/** Not encrypted, and beyond this computer and its network: somebody on the way can read it. */
+export const inTheOpen = (url: string): boolean => /^http:/i.test(url.trim()) && placeOfUrl(url) === 'away';
+
 function headers(cfg: AiConfig): Record<string, string> {
   const h: Record<string, string> = { 'content-type': 'application/json' };
   if (cfg.kind === 'anthropic') {

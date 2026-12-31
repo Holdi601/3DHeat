@@ -27,7 +27,7 @@ import { unitPrefs } from '../../state/unitsStore';
 import { formatDistance, formatIn } from '../../units/format';
 import type { Insight, InsightReport } from '../../insights/types';
 import { presenceShare, sampleSize } from '../../insights/curate';
-import { formatParam, insightText, pctText, secs, sideName } from './say';
+import { formatParam, insightText, pctText, secs, sentenceValues, sideName } from './say';
 
 export interface PlainInsight {
   /** What happened, one sentence. */
@@ -61,9 +61,8 @@ const n = (e: Insight['evidence'], k: string) => (typeof e[k] === 'number' ? (e[
 export const sessionUnit = (r: InsightReport | null): 'match' | 'round' => r?.dataset.sessionUnit ?? 'match';
 
 /** The values every kind's words may use, formatted. */
-function values(ins: Insight, report: InsightReport | null, samples: boolean): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(ins.sentence.params)) out[k] = formatParam(k, v, samples);
+function values(ins: Insight, report: InsightReport | null, samples: boolean): Record<string, string | number> {
+  const out = sentenceValues(ins.sentence.params, samples);
   // An event kind said as what it counts: "deaths", not "Death".
   const kind = ins.sentence.params.kind;
   if (typeof kind === 'string' && has(`analysis.ins.kinds.${kind}`)) out.kind = t(`analysis.ins.kinds.${kind}`);
@@ -82,7 +81,10 @@ function values(ins: Insight, report: InsightReport | null, samples: boolean): R
   // Kill shares and death rates, here and on the rest of the map.
   const k = n(e, 'kills');
   const d = n(e, 'deaths');
-  if (k + d > 0) out.hereShare = pctText(k / (k + d));
+  if (k + d > 0) {
+    out.hereShare = pctText(k / (k + d));
+    out['hereShare#'] = k / (k + d);
+  }
   const mk = n(e, 'mapKills') - k;
   const md = n(e, 'mapDeaths') - d;
   if (mk + md > 0) out.mapShare = pctText(mk / (mk + md));
@@ -125,7 +127,7 @@ function ownVariant(ins: Insight): string | null {
 }
 
 /** The words of one part, by the most specific key there is: kind and variant, kind, detector. */
-function part(ins: Insight, which: 'what' | 'compare' | 'why' | 'do', v: Record<string, string>): string | null {
+function part(ins: Insight, which: 'what' | 'compare' | 'why' | 'do', v: Record<string, string | number>): string | null {
   const own = ownVariant(ins);
   const keys = [
     // The plainer words where there are any (a 12-year-old reads them), before the older ones.
@@ -155,7 +157,7 @@ export function spreadLine(ins: Insight, report: InsightReport | null): string {
 }
 
 /** A story finding's words: counted facts, so no comparison with a test and no evidence level. */
-function plainStory(ins: Insight, v: Record<string, string>): PlainInsight {
+function plainStory(ins: Insight, v: Record<string, string | number>): PlainInsight {
   const k = `analysis.ins.${ins.kind}`;
   const e = ins.evidence;
   const say = (key: string) => (has(key) ? t(key, v) : '');

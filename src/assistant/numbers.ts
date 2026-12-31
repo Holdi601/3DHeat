@@ -10,17 +10,20 @@ export interface Said {
   digits: number;
   text: string;
   at: number;
+  /** A percent sign or word behind it: a share, never a count. */
+  percent: boolean;
   /** The other reading of one separator before three digits: 1.125 as a decimal, three places. */
   also?: number;
 }
 
 export function numbersIn(s: string): Said[] {
   const out: Said[] = [];
+  const percent = (text: string, at: number) => /^[\s\u00a0\u202f]?(%|percent|per cent|prozent)/i.test(s.slice(at + text.length));
   // Times (4:27) are read as their seconds; stand-ins (P3) are not numbers.
   for (const m of s.matchAll(/(?<![\p{L}\p{N}_.,:])(\d+):(\d{2})(?::(\d{2}))?(?![\p{N}:])|(?<![\p{L}\p{N}_:])\d[\d.,\u00a0\u202f]*(?:\d)?/gu)) {
     const text = m[0].replace(/[.,\u00a0\u202f]+$/, '');
     if (m[1] !== undefined) {
-      out.push({ value: m[3] === undefined ? Number(m[1]) * 60 + Number(m[2]) : Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]), digits: 0, text, at: m.index });
+      out.push({ value: m[3] === undefined ? Number(m[1]) * 60 + Number(m[2]) : Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]), digits: 0, text, at: m.index, percent: false });
       continue;
     }
     const plain = text.replace(/[\u00a0\u202f]/g, '');
@@ -28,7 +31,7 @@ export function numbersIn(s: string): Said[] {
     const grouped = /^[1-9]\d{0,2}([.,]\d{3})+$/.test(plain);
     const read = grouped ? plain.replace(/[.,]/g, '') : /^0[.,]\d+$/.test(plain) ? plain.replace(',', '.') : plain.replace(/[.,](?=\d{3}(?:[.,]|$))/g, '').replace(',', '.');
     const v = Number(read);
-    if (Number.isFinite(v)) out.push({ value: v, digits: grouped ? 0 : (read.split('.')[1]?.length ?? 0), text, at: m.index, ...(grouped && plain.match(/[.,]/g)!.length === 1 ? { also: Number(plain.replace(',', '.')) } : {}) });
+    if (Number.isFinite(v)) out.push({ value: v, digits: grouped ? 0 : (read.split('.')[1]?.length ?? 0), text, at: m.index, percent: percent(text, m.index), ...(grouped && plain.match(/[.,]/g)!.length === 1 ? { also: Number(plain.replace(',', '.')) } : {}) });
   }
   return out;
 }
@@ -61,6 +64,8 @@ export interface Cite {
  */
 export class Counted {
   readonly all = new Set<number>();
+  /** Those of them that are from no count: the question, the summary of the data, what a command was given. */
+  readonly told = new Set<number>();
   readonly groups: Source[][] = [];
   readonly sources: Source[] = [];
   /** The labels of each step's lines. */
@@ -69,17 +74,22 @@ export class Counted {
 
   /** Every number in it, by itself. */
   add(v: unknown): void {
-    if (typeof v === 'number' && Number.isFinite(v)) this.all.add(Math.abs(v));
-    else if (typeof v === 'string') for (const n of numbersIn(v)) this.all.add(n.value);
+    this.note(v, [this.all, this.told]);
+  }
+
+  private note(v: unknown, into: Set<number>[]): void {
+    const put = (n: number) => into.forEach((x) => x.add(n));
+    if (typeof v === 'number' && Number.isFinite(v)) put(Math.abs(v));
+    else if (typeof v === 'string') for (const n of numbersIn(v)) put(n.value);
     else if (Array.isArray(v)) {
-      this.all.add(v.length);
-      for (const x of v) this.add(x);
-    } else if (v && typeof v === 'object') for (const x of Object.values(v)) this.add(x);
+      put(v.length);
+      for (const x of v) this.note(x, into);
+    } else if (v && typeof v === 'object') for (const x of Object.values(v)) this.note(x, into);
   }
 
   /** A command's result: its numbers, which of them belong together, and the step they are from. */
   result(v: unknown, step = 0): void {
-    this.add(v);
+    this.note(v, [this.all]);
     const by = new Map<string, Source[]>();
     const lines = linesOf(v);
     const names: string[] = [];
@@ -126,30 +136,35 @@ const says = (sentence: string, label: string) => {
 };
 
 /** What backs a number said in `sentence`; null when nothing does. */
-export function cite(value: number, digits: number, sentence: string, known: Counted): Cite | null {
+export function cite(value: number, digits: number, sentence: string, known: Counted, percent = false): Cite | null {
   // The line the sentence is about first, then the later step.
   const rank = (s: Source) => (s.label && says(sentence, s.label) ? 2 : s.label ? 0 : 1);
-  const best = (list: Source[][]) => list.map((from) => ({ from, r: Math.min(...from.map(rank)) * 1e6 + Math.max(...from.map((x) => x.step)) })).sort((a, b) => b.r - a.r)[0]?.from;
+  // Two counts of one line can be the same number: the one the sentence names ("1 death" is not the 1 player).
+  const named = (s: Source) => sentence.toLowerCase().includes(s.key.replace(/s$/, ''));
+  const best = (list: Source[][]) => list.map((from) => ({ from, r: Math.min(...from.map(rank)) * 1e6 + Math.max(...from.map((x) => x.step)) + (from.every(named) ? 1.5e6 : from.some((s) => s.key === 'players') ? -0.5 : 0) })).sort((a, b) => b.r - a.r)[0]?.from;
   // "Corner 2" is not the 1.98 s lost.
-  const said = known.sources.filter((s) => (word(value, digits) ? s.n === value : near(s.n, value, digits)));
+  // "30%" is not the 30 players either: a share is worked out, or stands in a finding's own sentence.
+  const said = known.sources.filter((s) => (word(value, digits) ? s.n === value : near(s.n, value, digits)) && (!percent || s.key === 'text'));
   const direct = best(said.map((s) => [s]));
-  const given = !said.length && [...known.all].some((k) => near(k, value, digits) || near(k * 100, value, digits));
+  const given = !said.length && [...(percent ? known.told : known.all)].some((k) => near(k, value, digits) || near(k * 100, value, digits));
   if (direct && rank(direct[0]) > 0) return { from: direct };
-  const shares = known.sources.filter((s) => near(s.n * 100, value, digits)).map((s) => [s]);
+  const shares = known.sources.filter((s) => (/share/.test(s.key) || (!Number.isInteger(s.n) && s.key !== 'kd')) && near(s.n * 100, value, digits)).map((s) => [s]);
   if (word(value, digits)) return { from: [] };
   const two: Source[][] = [];
   for (const g of known.pairs())
     for (const a of g)
       for (const b of g) {
+        // A count is always 100% of itself, and says nothing by it.
+        if (a === b) continue;
         const [x, y] = [a.n, b.n];
         if (
           near(x - y, value, digits) ||
           near(x + y, value, digits) ||
           (y && (near(x / y, value, digits) || near((100 * x) / y, value, digits) || near(100 * (x / y - 1), value, digits) || near((100 * x) / (x + y), value, digits)))
         )
-          two.push(a === b ? [a] : [a, b]);
+          two.push([a, b]);
       }
-  if (!direct) return given ? { from: [] } : shares.length ? { from: best(shares)! } : two.length ? { from: best(two)! } : null;
+  if (!direct) return given && !(percent && (shares.length || two.length)) ? { from: [] } : shares.length ? { from: best(shares)! } : two.length ? { from: best(two)! } : null;
   // The number is there, but the sentence names others of that list and not the one it was counted for.
   const others = (known.labels.get(direct[0].step) ?? []).some((l) => says(sentence, l));
   const other = best(two);
@@ -158,7 +173,7 @@ export function cite(value: number, digits: number, sentence: string, known: Cou
 }
 
 /** What backs a number as it is written: as a decimal too, where 1.125 may be one. */
-export const backing = (n: Said, sentence: string, known: Counted): Cite | null => cite(n.value, n.digits, sentence, known) ?? (n.also === undefined ? null : cite(n.also, 3, sentence, known));
+export const backing = (n: Said, sentence: string, known: Counted): Cite | null => cite(n.value, n.digits, sentence, known, n.percent) ?? (n.also === undefined ? null : cite(n.also, 3, sentence, known, n.percent));
 
 /** The numbers of `answer` that nothing in `known` backs, as written. */
 export function unbacked(answer: string, known: Counted): string[] {

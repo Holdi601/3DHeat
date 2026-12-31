@@ -158,6 +158,8 @@ export interface Host {
 
 /** How a counted line starts whose rows have nothing in the column: "without weapon". */
 export const NO_VALUE = 'without ';
+/** The label of the line that holds all the names not listed ("other" can be a name of the data). */
+export const THE_OTHERS = 'the others';
 
 /** A refusal in words a person (and a model) can act on. */
 export class CommandError extends Error {

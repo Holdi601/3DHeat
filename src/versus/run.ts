@@ -15,12 +15,15 @@ import { SOURCE_COLUMN } from '../data/builder';
 import { columnsPending } from '../data/columnWant';
 import { outcomeColumns, roundNumberColumn } from '../data/outcome';
 import { WEAPON_CLASSES, weaponClassOf } from '../breakdown/breakdownRun';
+import { rowReader } from '../data/packed';
 import { filterColumnData } from '../render/filterTables';
 import { lowerBound } from '../render/sampling';
 import type { CompareScope } from '../volumes/compare';
 import { dwellCapOf } from '../volumes/stats';
 import type { Volume } from '../volumes/volume';
-import type { Dataset } from '../state/types';
+import { matchColumn } from '../data/matchColumn';
+import { matchesAreSessions } from '../match/matches';
+import type { AttributeColumn, Dataset } from '../state/types';
 import { bindMetric, bindPredicate, columnsOf, ExprError, type AggSpec, type Column, type RNode, type Schema, type VNode } from './expr';
 import { createJob, finishJob, K, stepJob, type Bins, type Chunk, type GroupReq, type LazyKeys, type Request, type Result } from './engine';
 import type { MetricDef } from './metrics';
@@ -33,6 +36,14 @@ const IN_FLIGHT = 3;
 
 export function attrKey(name: string): string {
   return `a:${name}`;
+}
+
+/** The column that says the match, where the sessions of the data are something else. */
+function ownMatch(ds: Dataset): AttributeColumn | null {
+  if (!ds.sessionId || matchesAreSessions(ds)) return null;
+  const name = matchColumn(ds);
+  if (name === SOURCE_COLUMN && !ds.roleColumns?.session) return null;
+  return ds.attrs.find((a) => a.name === name && a.categories) ?? null;
 }
 
 /** `later`: the numbers that wait in the files, to be offered and named like the others; read when a setup names one (`stillWaiting`). */
@@ -53,7 +64,9 @@ export function buildSchema(ds: Dataset, later: readonly string[] = []): Schema 
   }
   if (ds.teamId) cols.push({ name: 'team', key: K.team, type: 'cat', labels: ds.teamLabels, aliases: ['side', 'group'] });
   if (ds.personId) cols.push({ name: 'person', key: K.person, type: 'cat', labels: ds.personLabels, aliases: ['player', 'name', 'unit'] });
-  if (ds.sessionId) cols.push({ name: 'match', key: K.session, type: 'cat', labels: ds.sessionLabels, aliases: ['session'] });
+  // Where the sessions are lives (Dota), the match is the file's own column, not they.
+  const own = ownMatch(ds);
+  if (ds.sessionId) cols.push(own ? { name: 'session', key: K.session, type: 'cat', labels: ds.sessionLabels } : { name: 'match', key: K.session, type: 'cat', labels: ds.sessionLabels, aliases: ['session'] });
   const taxonomy: Record<string, readonly string[]> = {
     [CANON.event]: EVENT_KINDS,
     [CANON.actor]: ACTORS,
@@ -68,7 +81,7 @@ export function buildSchema(ds: Dataset, later: readonly string[] = []): Schema 
     [SOURCE_COLUMN]: ['source', 'file', 'container'],
   };
   for (const a of ds.attrs) {
-    const c: Column = { name: a.name, key: attrKey(a.name), type: a.kind === 'category' ? 'cat' : 'num', labels: a.categories, aliases: alias[a.name] };
+    const c: Column = { name: a.name, key: attrKey(a.name), type: a.kind === 'category' ? 'cat' : 'num', labels: a.categories, aliases: a === own ? [...(alias[a.name] ?? []), 'match'] : alias[a.name] };
     const kinds = taxonomy[a.name];
     if (kinds && a.categories) c.canon = { map: Int8Array.from(a.categories, (l) => kinds.indexOf(l)), kinds };
     else if (a.categories && /^event/i.test(a.name)) c.canon = { map: Int8Array.from(a.categories, (l) => EVENT_KINDS.indexOf(eventKindOf(l))), kinds: EVENT_KINDS };
@@ -82,7 +95,7 @@ export function buildSchema(ds: Dataset, later: readonly string[] = []): Schema 
     cols,
     event: ev ? attrKey(ev.name) : null,
     person: ds.personId ? K.person : null,
-    session: ds.sessionId ? K.session : null,
+    session: own ? attrKey(own.name) : ds.sessionId ? K.session : null,
     round: round ? attrKey(round.name) : null,
     won: oc.round ? attrKey(oc.round.name) : null,
     presence: !!ds.lifetime,
@@ -214,7 +227,7 @@ export function prepare(ds: Dataset, setup: Setup, scope: CompareScope, known = 
   let split: LazyKeys | null = null;
   if (setup.split) {
     const c = colOf(setup.split.column);
-    if (c) split = { kind: 'lazy', key: c.key, labels: c.labels ?? null, top: Math.max(1, setup.split.top), order: c.labels ? 'count' : 'key' };
+    if (c) split = { kind: 'lazy', key: c.key, labels: c.labels ?? null, top: Math.max(1, setup.split.top), order: c.labels ? 'count' : 'key', ...biggest(ds, c.key, c.labels, !!setup.dim) };
   }
   let dim: LazyKeys | Bins | null = null;
   const d = setup.dim;
@@ -229,10 +242,12 @@ export function prepare(ds: Dataset, setup: Setup, scope: CompareScope, known = 
     else if (d.kind === 'day' && ds.epochMs !== null) dim = { kind: 'lazy', key: K.time, labels: null, top: 64, order: 'key', epoch: ds.epochMs / 1000 };
   }
   if (d?.kind === 'round' && schema.round) dim = { kind: 'lazy', key: schema.round, labels: schema.cols.find((c) => c.key === schema.round)?.labels ?? null, top: 64, order: 'key' };
-  if (d?.kind === 'match' && ds.sessionId) dim = { kind: 'lazy', key: K.session, labels: ds.sessionLabels, top: 48, order: 'key' };
+  const own = ownMatch(ds);
+  if (d?.kind === 'match' && own) dim = { kind: 'lazy', key: attrKey(own.name), labels: own.categories!, top: 48, order: 'key' };
+  else if (d?.kind === 'match' && ds.sessionId) dim = { kind: 'lazy', key: K.session, labels: ds.sessionLabels, top: 48, order: 'key' };
   if (d?.kind === 'column') {
     const c = colOf(d.column);
-    if (c) dim = { kind: 'lazy', key: c.key, labels: c.labels ?? null, top: Math.max(1, d.top), order: c.labels ? 'count' : 'key' };
+    if (c) dim = { kind: 'lazy', key: c.key, labels: c.labels ?? null, top: Math.max(1, d.top), order: c.labels ? 'count' : 'key', ...biggest(ds, c.key, c.labels, !!split) };
   }
   if (d?.kind === 'bins') {
     const a = ds.attrs.find((x) => x.name === d.column && x.kind === 'number');
@@ -324,6 +339,25 @@ export function prepare(ds: Dataset, setup: Setup, scope: CompareScope, known = 
   // Tracks need their history: step and speed read from the start.
   if (computed.step || computed.speed) lo = 0;
   return { req, keys: [...keys], groupErrors, metricErrors, metrics: bound, lo, hi: Math.max(lo, hi) };
+}
+
+const biggestOf = new WeakMap<readonly string[], number[]>();
+
+/** The names of a column with the most rows, where there may be no room for all of them; worked out once a column. */
+function biggest(ds: Dataset, key: string, labels: string[] | null | undefined, crossed: boolean): { first?: number[] } {
+  if (!labels || labels.length <= (crossed ? 32 : 256)) return {};
+  let first = biggestOf.get(labels);
+  if (!first) {
+    const n = new Uint32Array(labels.length);
+    const a = key.startsWith('a:') ? ds.attrs.find((x) => x.name === key.slice(2)) : null;
+    const src = a ? null : sourceOf(ds, key);
+    if (!a && !src) return {};
+    const read = a ? rowReader(a) : (r: number) => src![r];
+    for (let r = 0; r < ds.count; r++) n[read(r)]++;
+    first = [...n.keys()].filter((k) => n[k]).sort((x, y) => n[y] - n[x]);
+    biggestOf.set(labels, first);
+  }
+  return { first };
 }
 
 function upperBound(time: Float32Array, t: number): number {

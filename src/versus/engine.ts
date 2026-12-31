@@ -51,6 +51,8 @@ export interface LazyKeys {
   order: 'count' | 'key';
   /** Days: the key is floor((epochSeconds + value) / 86400). */
   epoch?: number;
+  /** Keys with the most rows, most first: these are kept where there is no room for all. */
+  first?: number[];
 }
 
 /** A dimension by bins of a number. */
@@ -117,6 +119,9 @@ export interface Chunk {
 }
 
 const BUCKETS = 64;
+/** Numbers kept for resampling at most (8 bytes each), and names with a slot of their own at most. */
+const BOOT_MOST = 8_000_000;
+const NAMES_MOST = 1 << 13;
 const RESERVOIR = 4096;
 const OTHER = -2;
 
@@ -290,6 +295,8 @@ class Keyer {
     readonly cap: number,
   ) {
     this.table = spec.labels && spec.labels.length <= 1 << 22 ? new Int32Array(spec.labels.length) : null;
+    // Whoever turns up first is not who counts most: the slots go to the biggest.
+    if (spec.labels && spec.labels.length > cap) for (const k of spec.first?.slice(0, cap) ?? []) this.slot(k);
   }
   /** Slot of a value, `cap` for one past the capacity, -1 for none. */
   slot(v: number): number {
@@ -380,9 +387,19 @@ export function createJob(req: Request): Job {
   const nAgg = req.aggs.length;
   // Room for the split and dimension slots within a memory budget.
   const budget = 2_000_000 / Math.max(1, nAgg);
-  let dcap = req.dim ? (req.dim.kind === 'bins' ? req.dim.n : Math.min(256, Math.max(8, req.dim.top * 4))) : 0;
-  let scap = req.split ? Math.min(256, Math.max(8, req.split.top * 4)) : 0;
-  const fit = () => V * G * (scap ? scap + 2 : 1) * (dcap ? dcap + 2 : 1) <= budget;
+  const B = req.meta.cluster ? BUCKETS : 0;
+  const parts = 1 + req.aggs.reduce((n, a) => n + partsOf(a.fn), 0);
+  const least = (k: LazyKeys) => Math.min(256, Math.max(8, k.top * 4));
+  // Every name, so that the top is the top; the fewer it can be, the most frequent of them.
+  const all = (k: LazyKeys) => Math.max(least(k), Math.min(k.labels?.length ?? 0, NAMES_MOST));
+  let dcap = req.dim ? (req.dim.kind === 'bins' ? req.dim.n : all(req.dim)) : 0;
+  let scap = req.split ? all(req.split) : 0;
+  const fit = () => V * G * (scap ? scap + 2 : 1) * (dcap ? dcap + 2 : 1) <= budget && V * G * (scap + 2) * B * parts <= BOOT_MOST;
+  const [sLeast, dLeast] = [req.split ? least(req.split) : 0, req.dim?.kind === 'lazy' ? least(req.dim) : Infinity];
+  while (!fit() && (scap > sLeast || dcap > dLeast)) {
+    if (scap / Math.max(1, sLeast) >= dcap / dLeast && scap > sLeast) scap = Math.max(sLeast, scap >> 1);
+    else dcap = Math.max(dLeast, dcap >> 1);
+  }
   while (!fit() && (scap > 8 || (req.dim?.kind === 'lazy' && dcap > 8))) {
     if (scap > 8) scap = Math.max(8, scap >> 1);
     if (!fit() && req.dim?.kind === 'lazy' && dcap > 8) dcap = Math.max(8, dcap >> 1);
@@ -391,7 +408,6 @@ export function createJob(req: Request): Job {
   const DD = dcap ? dcap + 2 : 1;
   const cells = V * G * SS * DD + 1;
   const totals = V * G * SS + 1;
-  const B = req.meta.cluster ? BUCKETS : 0;
   const aggs: AggState[] = req.aggs.map((spec) => {
     const f = spec.fn;
     const parts = B ? partsOf(f) : 0;

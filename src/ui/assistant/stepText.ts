@@ -4,7 +4,7 @@ import type { Offer } from '../../assistant/ask';
 import { DataChanged } from '../../assistant/ask';
 import type { Source } from '../../assistant/numbers';
 import type { Step } from '../../commands/runner';
-import { NO_VALUE, type CommandError } from '../../commands/types';
+import { NO_VALUE, THE_OTHERS, type CommandError } from '../../commands/types';
 import { int, num, t } from '../../i18n';
 import { aiErrorText } from '../insights/AiSettings';
 import { pctText, sideName } from '../insights/say';
@@ -79,7 +79,7 @@ export const measureText = (key: string): string => (MEASURE[key] ? t(MEASURE[ke
 /** A counted line's name: the whole, the side in the reader's words, or that nothing was written there. */
 export function lineText(label: string, column?: string | number): string {
   if (label === 'total') return t('versus.total');
-  if (label === 'other') return t('assistant.line.other');
+  if (label === THE_OTHERS) return t('assistant.line.other');
   if (label.startsWith(NO_VALUE)) return t(/weapon|gun/i.test(label.slice(NO_VALUE.length)) ? 'assistant.line.noWeapon' : 'assistant.line.none');
   return column === 'team' ? sideName(label) : named(label);
 }

@@ -166,6 +166,15 @@ export class Slot {
   watchPlant = -1;
   /** Dataset row of the player's last row so far (-1 none). */
   lastRow = -1;
+  /** The latest sample (`cnt` above 0), and the slot's place among its side's by how lately each was seen (`Lately`). */
+  lt = 0;
+  lx = 0;
+  lz = 0;
+  lately: Lately | null = null;
+  older: Slot | null = null;
+  newer: Slot | null = null;
+  /** The teammate last found near. */
+  mate: Slot | null = null;
   /** `counts`: how many of each team stand in the round, kept as each falls and gets up: every row asks for it. */
   constructor(
     readonly person: number,
@@ -200,6 +209,9 @@ export class Slot {
     this.ry[h] = y;
     this.rz[h] = z;
     this.ryaw[h] = yaw;
+    this.lt = t;
+    this.lx = this.rx[h];
+    this.lz = this.rz[h];
     this.head = (h + 1) % RING;
     if (this.cnt < RING) this.cnt++;
   }
@@ -236,6 +248,33 @@ export class Slot {
   }
 }
 
+/**
+ * A side's players in the order they were last seen: who was seen in the last two seconds is found without going
+ * through all of a side that has thousands (a DCS mission's units, most of them long gone). Only while its rows
+ * come in time order; `sorted` says so.
+ */
+export class Lately {
+  newest: Slot | null = null;
+  sorted = true;
+
+  seen(s: Slot, t: number): void {
+    if (this.newest && t < this.newest.lt) this.sorted = false;
+    if (this.newest === s) return;
+    if (s.lately) s.lately.drop(s);
+    s.lately = this;
+    s.older = this.newest;
+    if (this.newest) this.newest.newer = s;
+    this.newest = s;
+  }
+
+  private drop(s: Slot): void {
+    if (s.newer) s.newer.older = s.older;
+    else this.newest = s.older;
+    if (s.older) s.older.newer = s.newer;
+    s.older = s.newer = null;
+  }
+}
+
 export interface Utility {
   t: number;
   x: number;
@@ -252,6 +291,8 @@ export interface Round {
   slots: Slot[];
   /** Players alive now, by team. */
   standing: number[];
+  /** By team, its players by how lately they were seen. */
+  lately: Lately[];
   by: Map<number, Slot>;
   plantT: number;
   plantTeam: number;
@@ -446,6 +487,7 @@ function roundOf(w: CqbWalk, s: number, t: number): Round {
       lastT: t,
       slots: [],
       standing: new Array<number>(MAX_TEAMS).fill(0),
+      lately: Array.from({ length: MAX_TEAMS }, () => new Lately()),
       by: new Map(),
       plantT: NaN,
       plantTeam: -1,
@@ -537,6 +579,37 @@ function nearestMate(r: Round, s: Slot, t: number, upm: number): number {
     best = Math.min(best, Math.hypot(o.rx[j] - s.rx[i], o.rz[j] - s.rz[i]));
   }
   return best / upm;
+}
+
+/** Whether `s`'s nearest alive teammate stands farther than `limit` (world units) from it at `t`; null alone. As `nearestMate`, for every row. */
+function farFromMates(r: Round, s: Slot, t: number, limit: number): boolean | null {
+  const near = (o: Slot) => o !== s && o.alive && o.team === s.team && o.cnt > 0 && !(t - o.lt > 2) && Math.hypot(o.lx - s.lx, o.lz - s.lz) <= limit;
+  if (s.mate && near(s.mate)) return false;
+  // Somewhere unknown is neither near nor far.
+  if (!Number.isFinite(s.lx + s.lz)) return null;
+  let any = false;
+  const side = r.lately[s.team];
+  if (side.sorted) {
+    for (let o = side.newest; o; o = o.older) {
+      if (t - o.lt > 2) break;
+      if (o === s || !o.alive || o.cnt === 0) continue;
+      if (near(o)) {
+        s.mate = o;
+        return false;
+      }
+      any ||= Number.isFinite(o.lx + o.lz);
+    }
+    return any ? true : null;
+  }
+  for (const o of r.slots) {
+    if (o === s || !o.alive || o.team !== s.team || o.cnt === 0 || t - o.lt > 2) continue;
+    if (near(o)) {
+      s.mate = o;
+      return false;
+    }
+    any ||= Number.isFinite(o.lx + o.lz);
+  }
+  return any ? true : null;
 }
 
 /** Teammates of `s` holding still within range of `foe` whose line onto it differs from `s`'s by the crossing angle. */
@@ -849,6 +922,7 @@ export function stepWalk(w: CqbWalk, rows: CqbRows): void {
         const yaw = rows.yaw ? rows.yaw[i] : NaN;
         const dt = Number.isFinite(s.lastT) ? Math.min(1, t - s.lastT) : 0;
         s.lastT = t;
+        if (s.team >= 0 && s.team < MAX_TEAMS) r.lately[s.team].seen(s, t);
         s.push(t, rows.x[i], rows.y[i], rows.z[i], yaw);
         // Place entries.
         const pl = rows.place ? rows.place[i] : ((Math.floor(rows.x[i] / cell) & 0xffff) << 16) | (Math.floor(rows.z[i] / cell) & 0xffff);
@@ -864,9 +938,9 @@ export function stepWalk(w: CqbWalk, rows: CqbRows): void {
         }
         // Lurking: far from every alive teammate.
         if (dt > 0 && s.team >= 0 && s.team < MAX_TEAMS) {
-          const near = nearestMate(r, s, t, upm);
-          if (Number.isFinite(near)) {
-            if (near > LURK) w.lurkT[s.team] += dt;
+          const far = farFromMates(r, s, t, LURK * upm);
+          if (far !== null) {
+            if (far) w.lurkT[s.team] += dt;
             else w.packT[s.team] += dt;
           }
         }

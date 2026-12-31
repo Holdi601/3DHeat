@@ -15,7 +15,7 @@ import { deadAt, deathsOf, deathsSteps, SETTLE, type Deaths } from '../../data/d
 import { otherColumn } from '../../render/direction';
 import type { Dataset, FilterSpec } from '../../state/types';
 import { matchesOf, pickedMatches, type MatchEntry } from '../../match/matches';
-import { unitsPerMetre } from '../../ui/replay/replayData';
+import { unitsPerMetreOf } from '../../data/worldUnits';
 import { unitsSteps, type UnitIndex } from '../../ui/replay/units';
 import type { CastCapture, CastInput, CastKill, CastRound } from './moments';
 import { cell, rowReader } from '../../data/packed';
@@ -115,6 +115,18 @@ export function castSource(d: Dataset, m: MatchEntry): CastSource | null {
 /** Rows gone through between yields. */
 const STEP_ROWS = 1 << 15;
 
+const spare = new WeakMap<Dataset, Uint32Array>();
+/**
+ * Room for a number a person, kept with the dataset between matches: made for each of a thousand it would be a
+ * gigabyte. Taken by one reader at a time; `give` puts it back.
+ */
+function takeSeats(d: Dataset): Uint32Array {
+  const had = spare.get(d);
+  spare.delete(d);
+  return had ?? new Uint32Array(Math.max(1, d.personLabels.length));
+}
+const giveSeats = (d: Dataset, s: Uint32Array): void => void spare.set(d, s);
+
 /**
  * `castSource` in steps, for work spread over the frames. `own`: the match's
  * rows in order, where the caller has them (`matchRows`): asked for each of a
@@ -171,7 +183,7 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
   // Each player's team in each round, for the side a row does not say.
   const teamIn = new Map<string, number>();
   const teamOf = (pl: number, r: number) => (pl >= 0 ? (teamIn.get(`${roundOf.get(roundKey(r))}:${pl}`) ?? -1) : -1);
-  const k = 1 / unitsPerMetre(d);
+  const k = 1 / unitsPerMetreOf(d);
   const has = inMatch(d, m);
 
   // A session that is a life of one player (Dota, Deadlock) is no round: a kill and its death are of two lives.
@@ -187,7 +199,8 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
       : () => 0;
   // Who won each round: the `won` column's rows, by round and team.
   const wonCol = d.attrs.find((a) => /^won$/i.test(a.name.trim()) && !a.categories);
-  const wonBy = new Map<string, [number, number]>();
+  /** By round, then team: the sum of its rows' `won` and how many there are. */
+  const wonBy: Map<number, [number, number]>[] = [];
   const roundOf = new Map<number, number>();
   const keyOf: number[] = [];
   const rounds: CastRound[] = [];
@@ -196,37 +209,62 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
   const deaths: number[] = [];
   const caps: number[] = [];
   const total = own ? own.length : d.count;
+  // Hundreds of rows follow each other with the same round, and a person's say the same side for most of a match: what
+  // the row before said is not looked up again. A person's place among those met, when they were
+  // first and last seen and which player they are; and by player, the side last noted.
+  const seat = takeSeats(d);
+  const met: number[] = [];
+  const from: number[] = [];
+  const to: number[] = [];
+  const player: number[] = [];
+  const noted: number[] = [];
+  let lastKey = NaN;
+  let ri = -1;
+  const teams = d.teamLabels.length + 1;
   for (let i = 0; i < total; i++) {
     if (i && i % STEP_ROWS === 0) yield;
     const r = own ? own[i] : i;
     if (!own && !has(r)) continue;
     const t = d.time[r];
-    const p = pid[r];
-    const sp = span.get(p);
-    if (!sp) span.set(p, [t, t]);
-    else {
-      if (t < sp[0]) sp[0] = t;
-      if (t > sp[1]) sp[1] = t;
+    const p: number = pid[r];
+    let q: number = seat[p];
+    if (!(q < met.length && met[q] === p)) {
+      seat[p] = q = met.length;
+      met.push(p);
+      from.push(t);
+      to.push(t);
+      const u = unitOf(p);
+      player.push(u >= 0 && !units.units[units.personUnit[p]].decoy ? u : -1);
+    } else {
+      if (t < from[q]) from[q] = t;
+      if (t > to[q]) to[q] = t;
     }
     const s = roundKey(r);
-    let ri = roundOf.get(s);
-    if (ri === undefined) {
-      roundOf.set(s, (ri = rounds.length));
-      keyOf.push(s);
-      const filter: FilterSpec | undefined = !roundCol
-        ? undefined
-        : roundCol.categories
-          ? { kind: 'categories', column: roundCol.name, allowed: [cell(roundCol, r)] }
-          : { kind: 'range', column: roundCol.name, min: cell(roundCol, r), max: cell(roundCol, r) };
-      rounds.push({ start: t, end: t, roster: new Map(), session: sid ? sid[r] : undefined, filter });
+    if (s !== lastKey) {
+      lastKey = s;
+      const known = roundOf.get(s);
+      if (known !== undefined) ri = known;
+      else {
+        roundOf.set(s, (ri = rounds.length));
+        keyOf.push(s);
+        const filter: FilterSpec | undefined = !roundCol
+          ? undefined
+          : roundCol.categories
+            ? { kind: 'categories', column: roundCol.name, allowed: [cell(roundCol, r)] }
+            : { kind: 'range', column: roundCol.name, min: cell(roundCol, r), max: cell(roundCol, r) };
+        rounds.push({ start: t, end: t, roster: new Map(), session: sid ? sid[r] : undefined, filter });
+        wonBy.push(new Map());
+      }
     }
     const round = rounds[ri];
     if (t < round.start) round.start = t;
     if (t > round.end) round.end = t;
-    const u = unitOf(p);
-    if (u >= 0 && !units.units[units.personUnit[p]].decoy) {
+    const u = player[q];
+    if (u >= 0) {
       const team = rowTeam(r);
-      if (team >= 0) {
+      const said = ri * teams + team;
+      if (team >= 0 && noted[u] !== said) {
+        noted[u] = said;
         (round.roster.get(team) ?? round.roster.set(team, new Set()).get(team)!).add(u);
         teamIn.set(`${ri}:${u}`, team);
         // Their side in this match, not in another one loaded with it.
@@ -237,11 +275,12 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
       const v = cell(wonCol, r);
       const tm = v === 0 || v === 1 ? rowTeam(r) : -1;
       if (tm >= 0) {
-        const key = `${ri}:${tm}`;
-        const a = wonBy.get(key) ?? [0, 0];
-        a[0] += v;
-        a[1]++;
-        wonBy.set(key, a);
+        const by = wonBy[ri];
+        const a = by.get(tm);
+        if (a) {
+          a[0] += v;
+          a[1]++;
+        } else by.set(tm, [v, 1]);
       }
     }
     const kind = kinds[evData(r)];
@@ -249,8 +288,10 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
     else if (kind === 2) deaths.push(r);
     else if (kind === 3) caps.push(r);
   }
-  rounds.forEach((round, ri) => {
-    const won = [...wonBy].filter(([k, [w, n]]) => k.startsWith(`${ri}:`) && w / n > 0.5).map(([k]) => Number(k.slice(k.indexOf(':') + 1)));
+  giveSeats(d, seat);
+  met.forEach((p, q) => span.set(p, [from[q], to[q]]));
+  rounds.forEach((round, i) => {
+    const won = [...wonBy[i]].filter(([, [w, n]]) => w / n > 0.5).map(([tm]) => tm);
     if (won.length === 1) round.winner = won[0];
   });
   // Rounds in order: by number or session (the viewer may line their clocks up), by time after that.

@@ -17,7 +17,8 @@ import { useAi } from '../../insights/ai/settings';
 import { findMoments, type Moment } from '../../insights/cast/moments';
 import { castMatch, castSource, trackAt, type CastSource } from '../../insights/cast/source';
 import { CANON } from '../../data/canonical';
-import { matchesAreSessions, matchesOf, pickMatches } from '../../match/matches';
+import { matchesAreSessions, matchesOf } from '../../match/matches';
+import { pickMatches } from '../../match/pick';
 import type { Engine } from '../../render/engine';
 import { useStore } from '../../state/store';
 import type { Dataset } from '../../state/types';
@@ -28,7 +29,7 @@ import { flyTo } from '../replay/replayView';
 import { warmReplay } from '../replay/prefetch';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
-import { AiSettingsButton } from './AiSettings';
+import { AiSettingsButton, GoesTo } from './AiSettings';
 import { labelOf } from './say';
 import { useAiStream } from './useAiStream';
 import { resumeCinema, startCinema, stopCinema, useCinema } from './cinemaStore';
@@ -345,6 +346,7 @@ export function Caster() {
         )}
         {mine && stream.running && <button onClick={stream.cancel}>{t('insights.ai.cancel')}</button>}
       </div>
+      {ai.enabled && <GoesTo />}
       {mine && stream.running && !stream.text && <div className="hint">{t('insights.ai.writing')}</div>}
       {mine && stream.error && <div className="hint ins-err">{stream.error}</div>}
     </div>

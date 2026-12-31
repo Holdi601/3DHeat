@@ -14,6 +14,7 @@ import { command } from '../commands/registry';
 import { didChange, Runner, type Step } from '../commands/runner';
 import type { CommandError } from '../commands/types';
 import { lang } from '../i18n';
+import { inTheOpen } from '../insights/ai/provider';
 import { aiConfig, keepKey, useAi, type AiSettings } from '../insights/ai/settings';
 import type { Engine } from '../render/engine';
 import { useVersus } from '../ui/versus/VersusPanel';
@@ -77,7 +78,7 @@ export const runner = new Runner(host, () => useAssistant.setState((s) => ({ rev
 
 const AGREED = 'heat3d.ai.agreed';
 /** What a yes is given for: a service, with or without names. */
-export const serviceOf = (s: Pick<AiSettings, 'kind' | 'baseUrl' | 'names'>) => `${s.kind} ${s.baseUrl.trim()}${s.names ? ' names' : ''}`;
+export const serviceOf = (s: Pick<AiSettings, 'kind' | 'baseUrl' | 'names'>) => `${s.kind} ${s.baseUrl.trim()}${s.names ? ' names' : ''}${inTheOpen(s.baseUrl) ? ' open' : ''}`;
 
 function agreed(): string[] {
   try {

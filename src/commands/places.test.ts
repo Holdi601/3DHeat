@@ -43,6 +43,18 @@ describe('the busiest places', () => {
     expect(Math.hypot(p.x - 700, p.z - 300)).toBeLessThan(p.radius);
   });
 
+  it('tells places apart where a few planes are far out', () => {
+    const one = synthMatches({ matches: 6, seed: 2, samples: 10 });
+    const rows = [...one.attrs.find((a) => a.name === CANON.event)!.data].flatMap((v, i) => (v === kill ? [i] : []));
+    const before = run(one, ALL, 'kills', 1).places[0];
+    for (const i of rows.slice(0, 5)) one.px[i] = 5e6;
+    const far = { ...one, bounds: { ...one.bounds, maxX: 5e6 } };
+    const r = run(far, ALL, 'kills', 1);
+    expect(r.total).toBe(rows.length);
+    expect(r.places[0].radius).toBeLessThan(2 * before.radius);
+    expect(r.places[0].count).toBeLessThan(rows.length / 2);
+  });
+
   it('keeps to the time shown, and says nothing where there is nothing', () => {
     const some = run(ds, { ...ALL, timeLo: 0, timeHi: 600 }, 'rows', 3);
     expect(some.total).toBeGreaterThan(0);

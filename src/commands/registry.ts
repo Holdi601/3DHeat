@@ -326,7 +326,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   {
     name: 'count',
     about:
-      'Counts rows, kills, deaths and players, and hits, shots and the share that hit (hit_share, 0 to 1) where the data has misses, in what the view shows now (its filters, match and time apply), optionally in one area, only for some values, or split by a column. The only source of numbers for an answer.',
+      'Counts rows, kills, deaths and players, and hits, shots and the share that hit (hit_share, 0 to 1) where the data has misses, in what the view shows now (its filters, match and time apply), optionally in one area, only for some values, or split by a column: the most kills first (the most hits or rows where nobody was killed), always with the lines that lead by deaths, hits, rows, kd and hit_share, the rest together as "the others". The only source of numbers for an answer.',
     params: {
       type: 'object',
       properties: {

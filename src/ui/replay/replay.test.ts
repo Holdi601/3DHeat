@@ -5,7 +5,8 @@ import { defaultEventKinds, defaultKindsOf, eventBurstsSteps, eventKinds, eventR
 import { teamName } from './replayView';
 import { personAt, prettyVehicle, sortUnits, unitsOf } from './units';
 import { allFields, formatValue } from './fields';
-import { matchesOf, pickMatches } from '../../match/matches';
+import { matchesOf } from '../../match/matches';
+import { pickMatches } from '../../match/pick';
 import { buildOverlay, isOverlay, overlayGroups } from '../../match/overlay';
 import { useStore } from '../../state/store';
 import { has } from '../../i18n';

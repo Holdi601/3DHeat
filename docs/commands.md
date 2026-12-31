@@ -19,7 +19,7 @@ nav_order: 5
 | `draw_area` | draws and names a round area | `name`, `x`, `z`, `radius` |
 | `add_chart` | puts a chart at an area | `area`, `by` |
 | `compare` | opens [Compare groups](compare-groups.md) with two to six groups | `sides`, `areas` |
-| `count` | counts rows, kills, deaths and players in what is shown | `by`, `where`, `area`, `most` |
+| `count` | counts rows, kills, deaths and players in what is shown; split by a column, the names that lead by any of them are always listed | `by`, `where`, `area`, `most` |
 | `busiest_places` | finds the places with most rows, kills or deaths of what is shown, and moves the camera to the first | `of`, `where`, `most` |
 | `find_standouts` | runs [Find what stands out](insights.md#findings) | |
 | `show_finding` | shows one finding with its filters, place and time | `number` |

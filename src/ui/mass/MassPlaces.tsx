@@ -30,6 +30,8 @@ const pct = (v: number) => `${num(v * 100, 0)}%`;
 export function sayMass(key: string, params: Record<string, number | string>): string {
   const p = { ...params };
   if (typeof p.cls === 'string') p.cls = t(`heat.filterPanel.vehicleClass.${p.cls}`);
+  // A share as text, with its number beside it: none and all are said as that.
+  if (typeof p.value === 'string' && p.value.endsWith('%')) p['value#'] = Number(p.value.slice(0, -1).replace(',', '.'));
   return t(key, p);
 }
 

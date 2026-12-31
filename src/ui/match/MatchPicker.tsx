@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { int, t } from '../../i18n';
-import { matchesSteps, pickedMatches, pickMatches, type MatchEntry } from '../../match/matches';
+import { matchesSteps, pickedMatches, type MatchEntry } from '../../match/matches';
+import { pickMatches } from '../../match/pick';
 import { useSoon } from '../useSoon';
 import { killWeapon, type GameMatch } from '../../match/wtMatch';
 import { useMatchStore } from '../../state/matchStore';

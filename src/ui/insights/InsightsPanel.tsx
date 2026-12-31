@@ -21,7 +21,9 @@ import { droppedLine, plainInsight, sessionUnit } from './plain';
 import { SEARCH_PARTS } from '../../insights/run';
 import { toggledSelection, useInsights } from '../../insights/store';
 import type { Insight, InsightMoment, InsightReport } from '../../insights/types';
-import { matchesOf, pickMatches } from '../../match/matches';
+import { matchesOf } from '../../match/matches';
+import { leanOverlayOf } from '../../overlay/lean/load';
+import { pickMatches } from '../../match/pick';
 import { flyTo } from '../replay/replayView';
 import { unitsPerMetre } from '../replay/replayData';
 import { clockText, metresText } from './say';
@@ -141,6 +143,8 @@ function InsightsBody() {
   const engine = useEngine();
   const st = useInsights();
   const key = useAnalysisKey();
+  const share = useStore((s) => s.dataset?.native?.pageStep ?? 1);
+  const eventsOnly = useStore((s) => !!leanOverlayOf(s.dataset));
 
   // Nothing is counted by itself. Another dataset drops the old report: it is about nothing any more.
   const dsId = key.split('|')[0];
@@ -194,6 +198,9 @@ function InsightsBody() {
         </>
       )}
       {st.running && <Searching />}
+      {/* The desktop app's page keeps only a share of a load past its memory (`native.pageStep`): what is counted is counted from that. */}
+      {eventsOnly && <div className="hint" data-testid="ins-events-only">{t('insights.eventsOnly')}</div>}
+      {(st.running || r) && share > 1 && <div className="hint" data-testid="ins-thinned">{t('insights.thinned', { step: int(share) })}</div>}
       {st.error && <div className="hint" style={{ color: 'var(--warm)' }}>{t('insights.error', { error: st.error })}</div>}
       {stale && (
         <div className="hint ins-stale" style={{ color: 'var(--warm)' }}>

@@ -118,7 +118,9 @@ export function formatMessage(text: string, values: Values, locale: string): str
         continue;
       }
       if (p.kind === 'plural') {
-        const n = typeof v === 'number' ? v : Number(v);
+        // A value given as text for reading ("1.200") has its number beside it, as `name#`.
+        const raw = values[`${p.name}#`] ?? v;
+        const n = typeof raw === 'number' ? raw : Number(raw);
         const branch = p.branches.get(`=${n}`) ?? p.branches.get(rules.select(n)) ?? p.branches.get('other')!;
         out += write(branch, n);
       } else {

@@ -16,7 +16,7 @@
 import { matchesOf, pickedMatches, type MatchEntry } from '../match/matches';
 import { aboutPeople } from '../data/people';
 import { UNIT_KIND_COLUMN } from '../data/unitTracks';
-import { domainOf } from '../ui/replay/kindFields';
+import { domainOf } from '../ui/replay/domain';
 import { prettyVehicle } from '../ui/replay/units';
 import { PLAYER_MATCHES } from './curate';
 import type { Dataset, FilterSpec } from '../state/types';
@@ -286,6 +286,11 @@ function clock(t: number, start: number): number {
 /** A ship's class and name out of World of Warships' id ("PGSC598-Black-Mainz"). */
 const SHIP_ID = /^P[A-Z]S[A-Z]\d{3}-/;
 
+const words = new WeakMap<string[], string[]>();
+/** A vehicle column's names made readable, once for all matches. */
+const wordsOf = (names: string[]) =>
+  words.get(names) ?? words.set(names, names.map((l) => (SHIP_ID.test(l) ? l.replace(SHIP_ID, '').replace(/-/g, ' ') : prettyVehicle(l.trim())).trim())).get(names)!;
+
 /**
  * What each track of a match drives there: by the short name where the data
  * has one (War Thunder's "XM1 (Chrysler)"), else the display name, else the
@@ -297,7 +302,7 @@ function* vehiclesIn(ds: Dataset, rows: Uint32Array | null): Generator<void, Map
   const pick = (re: RegExp) => ds.attrs.find((x) => re.test(x.name.trim()) && x.categories);
   const a = pick(/^vehicle_?short_?name$/i) ?? pick(/^vehicle_?(display)?_?name$/i) ?? pick(/^vehicle$/i);
   if (!a || !ds.personId) return out;
-  const label = a.categories!.map((l) => (SHIP_ID.test(l) ? l.replace(SHIP_ID, '').replace(/-/g, ' ') : prettyVehicle(l.trim())).trim());
+  const label = wordsOf(a.categories!);
   const ids = rowReader(a);
   const n = rows ? rows.length : ds.count;
   for (let i = 0; i < n; i++) {

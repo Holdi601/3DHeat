@@ -10,7 +10,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { t, useLang } from '../../i18n';
 import { connect, keyKept, placeOf, PLACES, type Place } from '../../insights/ai/connect';
-import { AiError, ANTHROPIC_MODELS, listModels, PRESETS } from '../../insights/ai/provider';
+import { AiError, ANTHROPIC_MODELS, inTheOpen, listModels, placeOfUrl, PRESETS } from '../../insights/ai/provider';
 import { aiConfig, aiReady, forgetKey, keepKey, lookHere, useAi } from '../../insights/ai/settings';
 import { Check } from '../controls';
 import { CloseX } from '../shell/wayBack';
@@ -42,6 +42,30 @@ const hostOf = (url: string) => {
     return url;
   }
 };
+
+/** What to call the model server the computer's settings name, by where it is. */
+const SET = { here: 'insights.ai.connect.setHere', near: 'insights.ai.connect.setNear', away: 'insights.ai.connect.setAway' } as const;
+
+/** Said before anything is sent: the way there is not encrypted and leaves the user's own network. */
+export function OpenLine({ url }: { url: string }) {
+  if (!inTheOpen(url)) return null;
+  return (
+    <p className="ins-err" data-testid="ai-open">
+      {t('insights.ai.connect.open', { host: hostOf(url) })}
+    </p>
+  );
+}
+
+/** Beside a button that sends something: which model, where, and whether the way there is open. */
+export function GoesTo() {
+  const { model, baseUrl } = useAi();
+  return (
+    <>
+      <div className="hint">{t('assistant.service', { model, host: hostOf(baseUrl) })}</div>
+      <OpenLine url={baseUrl} />
+    </>
+  );
+}
 
 /** `inline`: as a part of the page it is on, not over it. `question`: one that waits for the connection. */
 export function AiSettingsDialog({ onClose, inline, question }: { onClose: () => void; inline?: boolean; question?: string }) {
@@ -129,7 +153,7 @@ function Connect({ now, onDone }: { now: Place | null; onDone: () => void }) {
             <input type="radio" name={group} checked={p === place} onChange={() => pick(p)} />
             <span>
               <b>{t(`insights.ai.connect.${p}`)}</b>
-              {p === place && <span className="hint">{p === 'own' && local ? t('insights.ai.connect.ownSet', { host: hostOf(local[0]) }) : t(`insights.ai.connect.${p}Hint`)}</span>}
+              {p === place && <span className="hint">{p === 'own' && local ? t(SET[placeOfUrl(local[0])], { host: hostOf(local[0]) }) : t(`insights.ai.connect.${p}Hint`)}</span>}
             </span>
           </label>
         ))}
@@ -148,6 +172,7 @@ function Connect({ now, onDone }: { now: Place | null; onDone: () => void }) {
         <p>{t('insights.ai.connect.goes', { service: service ? 'yes' : 'no', name: to })}</p>
         <p>{t(names ? 'insights.ai.connect.neverNames' : 'insights.ai.connect.never')}</p>
         <p>{t('insights.ai.connect.first')}</p>
+        {!service && local && <OpenLine url={local[0]} />}
       </div>
       {error && (
         <p className="ins-err" role="alert">
@@ -204,7 +229,7 @@ function Advanced() {
             setNote(null);
           }}
         >
-          {s.local && <option value="computer">{t('insights.ai.preset.computer')}</option>}
+          {s.local && <option value="computer">{t('insights.ai.preset.fromSettings')}</option>}
           {PRESETS.map((p) => (
             <option key={p.id} value={p.id}>
               {t(`insights.ai.preset.${p.id}`)}
@@ -258,6 +283,7 @@ function Advanced() {
           {!s.vault && <Check label={t('insights.ai.remember')} checked={s.remember} onChange={(remember) => s.set({ remember })} />}
         </>
       )}
+      <OpenLine url={s.baseUrl} />
       <Check label={t('insights.ai.names')} title={t('insights.ai.namesHint')} checked={s.names} onChange={(names) => s.set({ names })} />
     </div>
   );

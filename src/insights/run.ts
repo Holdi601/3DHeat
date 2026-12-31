@@ -18,17 +18,19 @@ import { chunkAt, COMPARE_CHUNK, prepareCompare } from '../volumes/compareRun';
 import { rowShown } from '../volumes/compare';
 import type { FilterSpec } from '../state/types';
 import { matchesOf, pickedMatches, type MatchEntry } from '../match/matches';
-import { storySteps, type StoryResult } from './story';
+import { storySteps as matchStory, type StoryResult } from './story';
 import { conditionSteps } from './conditions';
 import { rowMatch, validateSteps } from './validate';
 import { fightSteps, type FightTable } from './fights';
 import type { InsightNames } from './detectors';
 import { FDR, finishInsights, judgedOn, type ReportInfo } from './engine';
-import { createInsightJob, gridFor, stepInsight, stepLevel, type InsightChunk, type InsightMeta } from './pass';
+import { COARSE, createInsightJob, gridFor, MID, stepInsight, stepLevel, type InsightChunk, type InsightMeta } from './pass';
 import { createLensJob, safeFinishLens, stepLens, stepLensLevel, type LensOptions } from './lensMetrics';
 import type { Insight, InsightReport } from './types';
 import { insightView, sideNames, teamsView, type InsightView } from './view';
-import { cqbSync, runCqb } from './cqb/run';
+import { cqbSync, prepareCqb, walkCqb } from './cqb/run';
+import { searchAway } from './away/run';
+import type { BehaviourMetrics } from './behaviour/types';
 import { mergeOutcome } from './outcomeInsights';
 import { behaviourColumns, createBehaviourJob, finishBehaviour, stepBehaviour, type BehaviourColumns } from './behaviour/feed';
 
@@ -80,6 +82,8 @@ interface Prep {
   /** The rows covered (null for all) and their kills and deaths, once read (`readFights`). */
   shown: Uint8Array | null;
   fights: FightTable | null;
+  /** What a reader calls the sides the data only numbers (`sideNames`). */
+  sides: Map<string, string>;
 }
 
 function* prepare(from: Dataset, sc: CompareScope, level: Level | null): Generator<void, Prep, void> {
@@ -135,6 +139,7 @@ function* prepare(from: Dataset, sc: CompareScope, level: Level | null): Generat
     ghost: null,
     shown: null,
     fights: null,
+    sides: new Map(),
   };
 }
 
@@ -265,94 +270,139 @@ function* shownRows(p: Prep): Generator<void, Uint8Array | null, void> {
 /** From this many matches on, the tested findings stand above the match story. */
 const TESTED_FIRST = 6;
 
-/**
- * The match story (`story.ts`) on top (one or a few matches), the detectors' findings below it, and
- * every one of them counted again from the rows (`validate.ts`): a finding
- * whose numbers do not hold is not shown. A player found on one of their
- * lives alone (a War Thunder track) is the story's to tell, by player.
- */
-function* finishStory(rep: InsightReport, p: Prep, pick: StoryPick, withStory: boolean, onMatch?: (done: number, of: number) => void): Generator<void, InsightReport, void> {
-  const t0 = performance.now();
-  let story: StoryResult = { insights: [], matches: [], duels: [] };
-  let conditions: Insight[] = [];
-  let matches: MatchEntry[] = [];
-  const runs = [...rep.detectors];
-  // One match is told by its teams, whichever side they are on; several share only the sides.
-  const told = withStory && rep.dataset.matches > 0 && matchesOf(p.from).entries.length <= 1 ? yield* teamsView(p.from) : p.ds;
-  if (withStory) {
-    try {
-      story = yield* storySteps({ ds: told, filters: pick.filters, session: p.scope.session, upm: p.info.upm ?? 1 }, onMatch);
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') throw e;
-      console.warn('insights: the match story failed', e);
-    }
-    // The matches told, then those shown in which nobody was knocked out: they have rounds, shots and objectives too.
-    const picked = pickedMatches(matchesOf(told), pick.filters, p.scope.session);
-    matches = [...story.matches, ...matchesOf(told).entries.filter((e) => !(picked && !picked.includes(e.index)) && !story.matches.some((m) => m.index === e.index))];
-    try {
-      const c = yield* conditionSteps({
-        ds: told, upm: unitsPerMetreOf(told), duels: story.duels, matchOf: rowMatch(told, matches), spans: matches.map((m) => [m.start, m.end]),
-        shown: p.shown, deaths: told.time && told.personId ? yield* deathsSteps(told) : null, fdr: FDR,
-      });
-      conditions = c.insights;
-      runs.splice(runs.findIndex((r) => r.id === 'contrast') + 1, 0, c.run);
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') throw e;
-      console.warn('insights: how the fights were won failed', e);
-    }
-    // A place is of one map, and so is a side's better start.
-    if (p.view.manyMaps) story.insights = story.insights.filter((i) => !i.place && i.kind !== 'story.sides');
-    const ids = story.matches.map((m) => m.id);
-    for (const ins of story.insights) ins.matchIds = ids;
+type Rejected = { id: string; kind: string; why: string }[];
+
+/** Findings of one part of the search, counted again from the rows (`validate.ts`): one whose numbers do not hold is not shown. */
+interface Checked {
+  kept: Insight[];
+  rejected: Rejected;
+}
+
+/** What the parts of the search found so far; null where one is not done. */
+interface Found {
+  /** The detectors' report, and which of its findings hold. */
+  rep: InsightReport | null;
+  grid: Checked | null;
+  /** The match story, and how the fights were won. */
+  story: (Checked & { said: boolean }) | null;
+  conditions: (Checked & { run: InsightReport['detectors'][number] | null }) | null;
+}
+
+const nothing = (): Checked => ({ kept: [], rejected: [] });
+
+/** A step whose own failure costs only its findings; a stopped search and a column still to come (`away/parcel.ts`) are no failures. */
+function* safely<T>(what: string, g: Generator<void, T, void>, otherwise: T): Generator<void, T, void> {
+  try {
+    return yield* g;
+  } catch (e) {
+    if ((e as Error).name === 'AbortError' || (e as Error).name === 'Missing') throw e;
+    console.warn(`insights: ${what} failed`, e);
+    return otherwise;
   }
+}
+
+/** One match is told by its teams, whichever side they are on; several share only the sides. */
+function* toldOf(p: Prep): Generator<void, Dataset, void> {
+  return (p.shown ? p.shown.includes(1) : p.ds.count > 0) && matchesOf(p.from).entries.length <= 1 ? yield* teamsView(p.from) : p.ds;
+}
+
+interface Told {
+  ds: Dataset;
+  story: StoryResult;
+  /** The matches told, then those shown in which nobody was knocked out: they have rounds, shots and objectives too. */
+  matches: MatchEntry[];
+}
+
+/** The match story (`story.ts`), over one or a few matches. */
+function* tell(p: Prep, pick: StoryPick, onMatch?: (done: number, of: number) => void): Generator<void, Told, void> {
+  const ds = yield* toldOf(p);
+  const story: StoryResult = yield* safely('the match story', matchStory({ ds, filters: pick.filters, session: p.scope.session, upm: p.info.upm ?? 1 }, onMatch), { insights: [], matches: [], duels: [] });
+  const picked = pickedMatches(matchesOf(ds), pick.filters, p.scope.session);
+  const matches = [...story.matches, ...matchesOf(ds).entries.filter((e) => !(picked && !picked.includes(e.index)) && !story.matches.some((m) => m.index === e.index))];
+  // A place is of one map, and so is a side's better start.
+  if (p.view.manyMaps) story.insights = story.insights.filter((i) => !i.place && i.kind !== 'story.sides');
+  const ids = story.matches.map((m) => m.id);
+  for (const ins of story.insights) ins.matchIds = ids;
+  return { ds, story, matches };
+}
+
+/** How the fights were won, what shots hit, when objectives fall (`conditions.ts`). */
+function* winning(p: Prep, t: Told): Generator<void, { insights: Insight[]; run: InsightReport['detectors'][number] | null }, void> {
+  const { ds } = t;
+  return yield* safely<{ insights: Insight[]; run: InsightReport['detectors'][number] | null }>(
+    'how the fights were won',
+    (function* () {
+      return yield* conditionSteps({
+        ds, upm: unitsPerMetreOf(ds), duels: t.story.duels, matchOf: rowMatch(ds, t.matches), spans: t.matches.map((m) => [m.start, m.end]),
+        shown: p.shown, deaths: ds.time && ds.personId ? yield* deathsSteps(ds) : null, fdr: FDR,
+      });
+    })(),
+    { insights: [], run: null },
+  );
+}
+
+/** Counts `list` again from the rows; nothing unchecked is shown. */
+function* checked(p: Prep, ds: Dataset, matches: MatchEntry[], list: Insight[]): Generator<void, Checked, void> {
+  return yield* safely('the check', validateSteps({ ds, report: { grid: gridOf(p) }, matches, shown: p.shown }, list), nothing());
+}
+
+const gridOf = (p: Prep): InsightReport['grid'] => {
+  const g = p.meta.grid;
+  return { x0: g.x0, z0: g.z0, fine: g.f, mid: g.f * MID, coarse: g.f * COARSE, nx: g.nx, nz: g.nz };
+};
+
+/** A report without findings, for a list that fills before the detectors are done. */
+function blank(p: Prep): InsightReport {
+  const rep = finishInsights(createInsightJob(p.meta, p.scope), p.names, p.info, undefined, null);
+  rep.dataset.shownRows = p.ds.count;
+  rep.dataset.matches = Math.max(1, matchesOf(p.from).entries.length);
+  rep.insights = [];
+  rep.detectors = [];
+  rep.dropped = [];
+  return rep;
+}
+
+/**
+ * The report of what is found so far: the match story on top (one or a few matches), the detectors' findings below
+ * it. A player found on one of their lives alone (a War Thunder track) is the story's to tell, by player.
+ */
+function compose(p: Prep, f: Found, t0: number): InsightReport {
+  const rep = f.rep ?? blank(p);
   // A place as wide as the fighting is no place: measured against where the kills and deaths are, not the
   // data's bounds (aircraft fly far beyond a tank battle).
   const fight = fightExtent(p.fights);
   const tooWide = (i: Insight) => !!i.place && fight > 0 && 2 * i.place.radius > WHOLE_FIGHT * fight;
-  const out: InsightReport = { ...rep, detectors: runs, dropped: [...(rep.dropped ?? [])] };
+  const runs = [...rep.detectors];
+  if (f.conditions?.run) runs.splice(runs.findIndex((r) => r.id === 'contrast') + 1, 0, f.conditions.run);
+  const out: InsightReport = { ...rep, detectors: runs, dropped: [...(rep.dropped ?? [])], ...(rep.lens ? { lens: { ...rep.lens } } : {}) };
   for (const i of rep.insights) if (tooWide(i)) out.dropped!.push({ id: i.id, kind: i.kind, reason: 'wholeMap' });
-  const grid = rep.insights
-    .filter((i) => !tooWide(i))
-    .filter((i) => !(story.insights.length && i.kind.startsWith('players.')))
-    .map((i) => ({ ...i, usefulness: (i.usefulness ?? i.strength) * 0.8 }));
-  let kept: Insight[] = [];
-  let rejected: { id: string; kind: string; why: string }[] = [];
-  try {
-    const check = (ds: Dataset, list: Insight[]) => validateSteps({ ds, report: rep, matches, shown: p.shown }, list);
-    const a = yield* check(told, [...story.insights, ...conditions]);
-    const b = yield* check(p.ds, grid);
-    kept = [...a.kept, ...b.kept];
-    rejected = [...a.rejected, ...b.rejected];
-  } catch (e) {
-    if ((e as Error).name === 'AbortError') throw e;
-    // Nothing unchecked is shown.
-    console.warn('insights: the check failed', e);
-    kept = [];
-  }
-  out.elapsedMs += performance.now() - t0;
-  for (const r of rejected) console.warn(`insights: left out ${r.id}, its numbers do not hold (${r.why})`);
-  const st = kept.filter((i) => i.detector === 'story').sort((a, b) => b.strength - a.strength);
-  const rest = kept.filter((i) => i.detector !== 'story').slice(0, GRID_KEPT);
+  const ofGrid = new Set(rep.insights.filter((i) => !tooWide(i) && !(f.story?.said && i.kind.startsWith('players.'))).map((i) => i.id));
+  const held = new Set(f.grid?.kept.map((i) => i.id));
+  const grid = rep.insights.filter((i) => ofGrid.has(i.id) && held.has(i.id)).map((i) => ({ ...i, usefulness: (i.usefulness ?? i.strength) * 0.8 }));
+  const st = [...(f.story?.kept ?? [])].sort((a, b) => b.strength - a.strength);
+  const rest = [...(f.conditions?.kept ?? []), ...grid].slice(0, GRID_KEPT);
   // One match is told as a story. Over many, what was tested against chance and the rest of the data comes first.
   const tested = rep.dataset.matches >= TESTED_FIRST ? rest.filter((i) => i.detector === 'contrast' || i.detector === 'conditions') : [];
   out.insights = [...tested, ...st, ...rest.filter((i) => !tested.includes(i))];
-  out.rejected = rejected;
+  out.rejected = [...(f.story?.rejected ?? []), ...(f.conditions?.rejected ?? []), ...(f.grid?.rejected ?? []).filter((r) => ofGrid.has(r.id))];
   // Said last: the filters and the check know a side by the data's own word for it.
-  const names = yield* sideNames(p.ds);
+  const names = p.sides;
   if (names.size)
     out.insights = out.insights.map((i) => {
       const params = { ...i.sentence.params };
       for (const k of ['team', 'other']) if (typeof params[k] === 'string') params[k] = names.get(params[k]) ?? params[k];
       return { ...i, sentence: { ...i.sentence, params }, ...(i.side ? { side: { ...i.side, team: names.get(i.side.team) ?? i.side.team } } : {}) };
     });
+  out.elapsedMs = performance.now() - t0;
   return out;
 }
 
-/** What the main thread reads before the worker starts: the rows covered, the deaths said twice, the kills and deaths. */
+/** What is read before the parts of the search begin: the rows covered, the deaths said twice, the kills and deaths, the sides' names. */
 function* readFights(p: Prep): Generator<void, void, void> {
   p.ghost = yield* ghostRowsSteps(p.ds);
   p.shown = yield* shownRows(p);
   p.fights = yield* fightSteps(p.ds, p.shown, p.ghost);
+  p.sides = yield* sideNames(p.ds);
 }
 
 function drain<T>(g: Generator<void, T, void>): T {
@@ -365,6 +415,7 @@ function drain<T>(g: Generator<void, T, void>): T {
 /** The whole thing on this thread: for the tests and small data. */
 /** `pick` adds the match story and the check (`finishStory`), as the panel shows it; without, the detectors' report. */
 export function insightsSync(ds: Dataset, scope: CompareScope, level: Level | null = null, pick: StoryPick | null = null): InsightReport {
+  const t0 = performance.now();
   const p = drain(prepare(ds, scope, level));
   drain(readFights(p));
   const job = createInsightJob(p.meta, p.scope);
@@ -386,8 +437,28 @@ export function insightsSync(ds: Dataset, scope: CompareScope, level: Level | nu
   // Close quarters and esports measures (`cqb/`), where the data carries them.
   if (report.lens) report.lens.cqb = cqbSync(p.ds, p.scope);
   mergeOutcome(report, judgedOn(p.fights));
-  const named = resolve(report, p.view);
-  return pick ? drain(finishStory(named, p, pick, true)) : named;
+  const rep = resolve(report, p.view);
+  if (!pick) return rep;
+  const told = drain(tell(p, pick));
+  const cond = drain(winning(p, told));
+  return warned(
+    compose(
+      p,
+      {
+        rep,
+        grid: drain(checked(p, p.ds, told.matches, rep.insights)),
+        story: { ...drain(checked(p, told.ds, told.matches, told.story.insights)), said: told.story.insights.length > 0 },
+        conditions: { ...drain(checked(p, told.ds, told.matches, cond.insights)), run: cond.run },
+      },
+      t0,
+    ),
+  );
+}
+
+/** Says which findings were left out, for whoever looks. */
+function warned(r: InsightReport): InsightReport {
+  for (const x of r.rejected ?? []) console.warn(`insights: left out ${x.id}, its numbers do not hold (${x.why})`);
+  return r;
 }
 
 /** The parts of the search, in the order the panel lists them. */
@@ -405,7 +476,7 @@ export interface SearchProgress {
 }
 
 /** Each part's share of the whole, about. */
-const PART_SHARE: Record<SearchPart, number> = { read: 0.2, places: 0.45, rounds: 0.05, players: 0.3 };
+const PART_SHARE: Record<SearchPart, number> = { read: 0.2, places: 0.4, rounds: 0.15, players: 0.25 };
 
 export interface RunOptions {
   signal?: AbortSignal;
@@ -413,130 +484,251 @@ export interface RunOptions {
   /** The findings so far, checked, each time a part is done: the list fills while the search goes on. */
   onPartial?: (r: InsightReport) => void;
   pick?: StoryPick;
+  /** Findings of the match story there already (`away/quick.ts`), shown until it is told from all rows. */
+  early?: () => Insight[];
+}
+
+/** Where the search's steps run: between the page's frames, or in a thread of its own (`away/worker.ts`). */
+export interface SearchPlace {
+  /** Runs a step to its end; `make` may be asked for it again (a column it reads was not there yet). */
+  run<T>(make: () => Generator<void, T, void>): Promise<T>;
+}
+
+/** Between the page's frames (`data/slices.ts`), so no frame waits for it. */
+const PAGE: SearchPlace = { run: (make) => inFrames(make()) };
+
+/**
+ * The search. In a thread of its own, which has a copy of the columns it reads (`away/run.ts`): the page only copies
+ * them over. Where that thread cannot start or has no memory for them, the same steps run between the page's
+ * frames. Rejects with an AbortError at once when `signal` is aborted.
+ */
+export async function runInsights(ds: Dataset, scope: CompareScope, level: Level | null, opts: RunOptions = {}): Promise<InsightReport> {
+  if (typeof Worker === 'undefined') return searchSteps(ds, scope, level, opts, PAGE);
+  try {
+    return warned(await searchAway(ds, scope, level, opts));
+  } catch (e) {
+    if ((e as Error).name === 'AbortError' || opts.signal?.aborted) throw e;
+    console.warn('insights: searching between the frames instead', e);
+    return warned(await searchSteps(ds, scope, level, opts, PAGE));
+  }
 }
 
 /**
- * The search: the rows in a worker, what needs the loaded data itself in the
- * frames' slices (`data/slices.ts`), so no frame waits for it. Rejects with an
- * AbortError within one step when `signal` is aborted.
+ * The parts of the search, side by side: the rows into the detectors' worker, the behaviour's and the close
+ * quarters' (each its own thread), and here the match story and how the fights were won. Each part's findings are
+ * counted again from the rows and shown as soon as it is done.
  */
-export async function runInsights(ds: Dataset, scope: CompareScope, level: Level | null, opts: RunOptions = {}): Promise<InsightReport> {
-  const { signal, onProgress, onPartial } = opts;
+export async function searchSteps(ds: Dataset, scope: CompareScope, level: Level | null, opts: RunOptions, place: SearchPlace): Promise<InsightReport> {
+  const { onProgress, onPartial } = opts;
+  const t0 = performance.now();
+  // One part that fails or a search that is stopped ends the others.
+  const ctl = new AbortController();
+  const { signal } = ctl;
+  const stop = () => ctl.abort();
+  opts.signal?.addEventListener('abort', stop, { once: true });
   const check = () => {
-    if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+    if (signal.aborted || opts.signal?.aborted) throw new DOMException('aborted', 'AbortError');
   };
   let sent = -1;
-  const tell = (part: SearchPart, fraction: number, matches?: { done: number; of: number }) => {
-    let before = 0;
-    for (const q of SEARCH_PARTS) {
-      if (q === part) break;
-      before += PART_SHARE[q];
-    }
-    const all = Math.min(1, before + PART_SHARE[part] * Math.min(1, Math.max(0, fraction)));
+  const done: Record<SearchPart, number> = { read: 0, places: 0, rounds: 0, players: 0 };
+  const progress = (part: SearchPart, fraction: number, matches?: { done: number; of: number }) => {
+    done[part] = Math.min(1, Math.max(0, fraction));
+    let all = 0;
+    for (const q of SEARCH_PARTS) all += PART_SHARE[q] * done[q];
     // The panel draws a percent at a time.
     const step = Math.floor(all * 100) + (matches && matches.done === matches.of ? 0.5 : 0);
     if (step === sent && fraction > 0) return;
     sent = step;
-    onProgress?.({ part, fraction, all, matches });
+    // The part said is the first of them still under way.
+    const now = SEARCH_PARTS.find((q) => done[q] < 1) ?? part;
+    onProgress?.({ part: now, fraction: done[now], all: Math.min(1, all), ...(now === part && matches ? { matches } : {}) });
   };
-  /** A job in the frames' slices that ends at its next step once the search is cancelled. */
-  const slices = <T>(g: Generator<void, T, void>): Promise<T> =>
-    inFrames(
-      (function* () {
-        for (;;) {
-          check();
-          const r = g.next();
-          if (r.done) return r.value;
-          yield;
+  /** A step that ends at its next yield once the search is stopped. */
+  const run = <T>(make: () => Generator<void, T, void>): Promise<T> =>
+    place.run(function* () {
+      const g = make();
+      for (;;) {
+        check();
+        const r = g.next();
+        if (r.done) return r.value;
+        yield;
+      }
+    });
+  try {
+    check();
+    progress('read', 0);
+    const p = await run(() => prepare(ds, scope, level));
+    await run(() => readFights(p));
+    // The columns the workers are fed from, before the first chunk is asked for in between.
+    await run(function* () {
+      if (p.cmp.hi > p.cmp.lo) chunk(p, p.cmp.lo, 1);
+    });
+    const cqbPrep = await run(function* () {
+      return prepareCqb(p.ds, p.scope);
+    });
+    progress('read', 1);
+    const f: Found = { rep: null, grid: null, story: null, conditions: null };
+    const show = () => {
+      const early = f.story ? [] : (opts.early?.() ?? []);
+      if (onPartial) onPartial(compose(p, early.length ? { ...f, story: { kept: early, rejected: [], said: true } } : f, t0));
+    };
+    const pick = opts.pick ?? { filters: [], session: p.scope.session };
+    const matches = matchesOf(p.ds).entries;
+    const grid = async (rep: InsightReport) => {
+      f.grid = await run(() => checked(p, p.ds, matches, rep.insights));
+      f.rep = rep;
+    };
+    const fed = feedWorkers(p, signal, (v) => progress('places', v));
+    const places = fed.places.then(async (r) => {
+      check();
+      const rep = resolve(r, p.view);
+      await grid(rep);
+      progress('places', 1);
+      show();
+      return rep;
+    });
+    // Close quarters and esports measures in their own worker, alongside (`cqb/run.ts`).
+    const rounds = walkCqb(cqbPrep, p.ds, signal)
+      .catch(() => undefined)
+      .then(async (c) => {
+        const rep = await places;
+        check();
+        if (c && rep.lens) {
+          rep.lens.cqb = c;
+          // What decided the rounds ranks among the findings.
+          mergeOutcome(rep, judgedOn(p.fights));
+          resolve(rep, p.view);
+          if (rep.insights.some((i) => i.detector === 'outcome')) {
+            await grid(rep);
+            show();
+          }
         }
-      })(),
-    );
-  check();
-  tell('read', 0);
-  const p = await slices(prepare(ds, scope, level));
-  await slices(readFights(p));
-  check();
-  tell('places', 0);
-  // Close quarters and esports measures in their own worker, alongside (`cqb/run.ts`).
-  const cqb = runCqb(p.ds, p.scope, signal).catch(() => undefined);
-  const pick = opts.pick ?? { filters: [], session: p.scope.session };
-  const rep = resolve(await inWorker(p, signal, (f) => tell('places', f)), p.view);
-  check();
-  if (onPartial) onPartial(await slices(finishStory(rep, p, pick, false)));
-  tell('rounds', 0);
-  const c = await cqb;
-  check();
-  if (c && rep.lens) {
-    rep.lens.cqb = c;
-    // What decided the rounds ranks among the findings.
-    mergeOutcome(rep, judgedOn(p.fights));
-    resolve(rep, p.view);
-    if (onPartial && rep.insights.some((i) => i.detector === 'outcome')) onPartial(await slices(finishStory(rep, p, pick, false)));
+        progress('rounds', 1);
+      });
+    const story = (async () => {
+      const told = await run(() => tell(p, pick, (n, of) => progress('players', (0.7 * n) / of, { done: n, of })));
+      f.story = { ...(await run(() => checked(p, told.ds, told.matches, told.story.insights))), said: told.story.insights.length > 0 };
+      show();
+      const c = await run(() => winning(p, told));
+      f.conditions = { ...(await run(() => checked(p, told.ds, told.matches, c.insights))), run: c.run };
+      progress('players', 1);
+      if (c.insights.length) show();
+    })();
+    const [rep, , , behaviour] = await Promise.all([places, rounds, story, fed.behaviour]);
+    if (rep.lens && behaviour) rep.lens.behaviour = behaviour;
+    check();
+    return compose(p, f, t0);
+  } catch (e) {
+    ctl.abort();
+    throw e;
+  } finally {
+    opts.signal?.removeEventListener('abort', stop);
   }
-  tell('players', 0);
-  return slices(finishStory(rep, p, pick, true, (done, of) => tell('players', done / of, { done, of })));
 }
 
-function inWorker(p: Prep, signal: AbortSignal | undefined, onProgress: (fraction: number) => void): Promise<InsightReport> {
+/** The match story alone, checked: over rows few enough to tell it at once. */
+export async function storySteps(ds: Dataset, scope: CompareScope, opts: Pick<RunOptions, 'pick'>, place: SearchPlace): Promise<InsightReport> {
+  const t0 = performance.now();
+  const p = await place.run(() => prepare(ds, scope, null));
+  await place.run(() => readFights(p));
+  const told = await place.run(() => tell(p, opts.pick ?? { filters: [], session: p.scope.session }));
+  const story = { ...(await place.run(() => checked(p, told.ds, told.matches, told.story.insights))), said: told.story.insights.length > 0 };
+  return compose(p, { rep: null, grid: null, conditions: null, story }, t0);
+}
+
+/** A worker's answer, or its end. */
+type Reply<T> = { type: 'ack' } | { type: 'done'; value: T };
+
+/**
+ * Feeds the rows, chunk by chunk, to the detectors' worker and to the behaviour's: the same chunk to both, a few in
+ * flight each. The level's vertices go first, to the detectors alone.
+ */
+function feedWorkers(p: Prep, signal: AbortSignal, onProgress: (fraction: number) => void): { places: Promise<InsightReport>; behaviour: Promise<BehaviourMetrics | undefined> } {
   const lv = p.level?.vertices ?? null;
-  return new Promise((resolveP, reject) => {
-    const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-    let nextLevel = 0;
-    let next = p.cmp.lo;
-    let inFlight = 0;
-    let finishing = false;
-    let over = false;
-    const total = p.cmp.hi - p.cmp.lo;
-    const abort = () => fail(new DOMException('aborted', 'AbortError'));
-    const end = () => {
-      over = true;
-      signal?.removeEventListener('abort', abort);
-      worker.terminate();
-    };
-    const fail = (e: unknown) => {
-      if (over) return;
-      end();
-      reject(e);
-    };
-    signal?.addEventListener('abort', abort, { once: true });
-    const pump = () => {
-      while (!over && inFlight < IN_FLIGHT && lv && nextLevel < lv.length) {
-        const v = lv.slice(nextLevel, Math.min(lv.length, nextLevel + LEVEL_CHUNK));
-        worker.postMessage({ type: 'level', v, stride: 6 }, [v.buffer]);
-        nextLevel += LEVEL_CHUNK;
-        inFlight++;
+  const total = p.cmp.hi - p.cmp.lo;
+  let nextLevel = 0;
+  let next = p.cmp.lo;
+  let queued = false;
+  /** One worker's end: what it was sent and has not read, and its answer. */
+  const end = <T>(worker: Worker, name: string, finish: () => unknown) => {
+    const it = { inFlight: 0, over: false, finishing: false, worker, send: (m: unknown, transfer: Transferable[] = []) => {
+      it.inFlight++;
+      worker.postMessage(m, transfer);
+    }, finish: () => {
+      if (it.over || it.finishing || it.inFlight) return;
+      it.finishing = true;
+      worker.postMessage(finish());
+    }, answer: null as unknown as Promise<T> };
+    it.answer = new Promise<T>((resolveP, reject) => {
+      const close = () => {
+        it.over = true;
+        signal.removeEventListener('abort', abort);
+        worker.terminate();
+      };
+      const fail = (e: unknown) => {
+        if (it.over) return;
+        close();
+        reject(e);
+      };
+      const abort = () => fail(new DOMException('aborted', 'AbortError'));
+      signal.addEventListener('abort', abort, { once: true });
+      worker.onmessage = (e: MessageEvent<Reply<T>>) => {
+        if (it.over) return;
+        if (e.data.type === 'ack') {
+          it.inFlight--;
+          pump();
+        } else {
+          close();
+          resolveP(e.data.value);
+        }
+      };
+      worker.onerror = (e) => fail(new Error(e.message || `${name} worker failed`));
+      if (signal.aborted) abort();
+    });
+    return it;
+  };
+  const places = end<InsightReport>(new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), 'insight', () => ({ type: 'finish', names: p.names, info: p.info, fights: p.fights }));
+  const behaviour = end<BehaviourMetrics | undefined>(new Worker(new URL('./behaviour/worker.ts', import.meta.url), { type: 'module' }), 'behaviour', () => ({ type: 'finish' }));
+  const all = [places, behaviour];
+  function pump(): void {
+    if (signal.aborted) return;
+    while (!places.over && places.inFlight < IN_FLIGHT && lv && nextLevel < lv.length) {
+      const v = lv.slice(nextLevel, Math.min(lv.length, nextLevel + LEVEL_CHUNK));
+      places.send({ type: 'level', v, stride: 6 }, [v.buffer]);
+      nextLevel += LEVEL_CHUNK;
+    }
+    if (lv && nextLevel < lv.length) return;
+    // One chunk a turn: a copy of a dozen columns is a few milliseconds, three in a row are a dropped frame.
+    if (next < p.cmp.hi && all.every((w) => w.over || w.inFlight < IN_FLIGHT)) {
+      const n = Math.min(CHUNK, p.cmp.hi - next);
+      const { chunk: c, transfer } = chunk(p, next, n);
+      if (!behaviour.over) behaviour.send({ type: 'chunk', chunk: c });
+      if (!places.over) places.send({ type: 'chunk', chunk: c }, transfer);
+      next += n;
+      onProgress(total > 0 ? (0.9 * (next - p.cmp.lo)) / total : 1);
+      if (!queued && next < p.cmp.hi) {
+        queued = true;
+        setTimeout(() => {
+          queued = false;
+          pump();
+        }, 0);
       }
-      // One chunk a turn: a copy of a dozen columns is a few milliseconds, three in a row are a dropped frame.
-      if (!over && inFlight < IN_FLIGHT && (!lv || nextLevel >= lv.length) && next < p.cmp.hi) {
-        const n = Math.min(CHUNK, p.cmp.hi - next);
-        const { chunk: c, transfer } = chunk(p, next, n);
-        worker.postMessage({ type: 'chunk', chunk: c }, transfer);
-        next += n;
-        inFlight++;
-        if (inFlight < IN_FLIGHT && next < p.cmp.hi) setTimeout(pump, 0);
-      }
-      if (!over && !finishing && (!lv || nextLevel >= lv.length) && next >= p.cmp.hi && inFlight === 0) {
-        finishing = true;
-        const f = p.fights;
-        // The main thread needs the table no more, but for how far the fighting spreads.
-        worker.postMessage({ type: 'finish', names: p.names, info: p.info, fights: f });
-      }
-    };
-    worker.onmessage = (e: MessageEvent<{ type: 'ack' } | { type: 'done'; report: InsightReport }>) => {
-      if (over) return;
-      const m = e.data;
-      if (m.type === 'ack') {
-        inFlight--;
-        onProgress(total > 0 ? Math.max(0, next - p.cmp.lo - inFlight * CHUNK) / total : 1);
-        pump();
-      } else {
-        end();
-        resolveP(m.report);
-      }
-    };
-    worker.onerror = (e) => fail(new Error(e.message || 'insight worker failed'));
-    if (signal?.aborted) return abort();
-    worker.postMessage({ type: 'start', meta: p.meta, scope: p.scope, lens: p.lens });
-    pump();
-  });
+    }
+    if (next >= p.cmp.hi) for (const w of all) w.finish();
+  }
+  places.worker.postMessage({ type: 'start', meta: p.meta, scope: p.scope, lens: p.lens });
+  behaviour.worker.postMessage({ type: 'start', meta: p.meta, scope: p.scope, lens: p.lens });
+  pump();
+  // A search that is stopped leaves neither answer waited for.
+  behaviour.answer.catch(() => undefined);
+  places.answer.catch(() => undefined);
+  return {
+    places: places.answer,
+    behaviour: behaviour.answer.catch((e) => {
+      if ((e as Error).name === 'AbortError') throw e;
+      // Its measures only: it never costs the findings.
+      console.warn('insights: the behaviour analysis failed', e);
+      return undefined;
+    }),
+  };
 }

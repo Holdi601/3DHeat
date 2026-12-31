@@ -277,12 +277,24 @@ function fill(out: Values, k: Kept, from: number, to: number, base = 0): void {
 
 /** A column of `rows` rows over its kept form: `data` makes the whole array when asked. */
 export function keptColumn(base: Omit<AttributeColumn, 'data'>, rows: number, kept: Kept): AttributeColumn {
+  return putKept({ ...base } as AttributeColumn, rows, kept);
+}
+
+/** How a column is kept, to hand it on as it is (`insights/away/parcel.ts`); null where its rows are another's or still coming. */
+export function formOf(a: AttributeColumn): Form | null {
+  const k = holders.get(a)?.kept;
+  if (!k) return { kind: 'dense', data: a.data as Values };
+  return k.kind === 'gather' || k.kind === 'parts' ? null : k;
+}
+
+/** Gives `a`, the object itself, its rows in this form: a column whose rows come later (`insights/away/parcel.ts`). */
+export function putKept(a: AttributeColumn, rows: number, kept: Kept): AttributeColumn {
   if (kept.kind === 'dense') {
-    const a = { ...base, data: kept.data } as AttributeColumn;
+    Object.defineProperty(a, 'data', { enumerable: true, configurable: true, writable: true, value: kept.data });
     return a;
   }
+  const base = a;
   const h: Holder = { kept, rows, numeric: base.kind === 'number', name: base.name, whole: null, weak: null, used: false };
-  const a = { ...base } as AttributeColumn;
   holders.set(a, h);
   Object.defineProperty(a, READ, { enumerable: false, configurable: true, writable: true, value: readerOf(kept) });
   Object.defineProperty(a, 'data', {

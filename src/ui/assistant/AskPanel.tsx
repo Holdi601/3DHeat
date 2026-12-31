@@ -35,7 +35,7 @@ import { aiReady, useAi } from '../../insights/ai/settings';
 import { useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
 import { useEngine } from '../EngineContext';
-import { AiSettingsDialog } from '../insights/AiSettings';
+import { AiSettingsDialog, OpenLine } from '../insights/AiSettings';
 import { columnLabel } from '../panels/FilterPanel';
 import { Icon } from '../shell/Icon';
 import { hit } from '../shell/shortcuts';
@@ -162,6 +162,7 @@ export function AskBody() {
           <div className="ask-waiting">
             <p className="ask-q">{waiting.question}</p>
             <p>{t('assistant.firstTo', { host: hostOf(baseUrl) })}</p>
+            <OpenLine url={baseUrl} />
             <p>{t('assistant.firstWhat')}</p>
             <p>{t(names ? 'insights.ai.connect.neverNames' : 'insights.ai.connect.never')}</p>
             <details>

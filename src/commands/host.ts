@@ -15,7 +15,8 @@ import { toFilterSpec } from '../insights/apply';
 import { withoutPersonal } from '../insights/later';
 import { startSearch, cancelSearch } from '../insights/search';
 import { useInsights } from '../insights/store';
-import { matchesOf, pickedMatches, pickMatches } from '../match/matches';
+import { matchesOf, pickedMatches } from '../match/matches';
+import { pickMatches } from '../match/pick';
 import { requestLevel, useLevelRequest } from '../session/levelRequest';
 import { useSessionStore } from '../session/store';
 import { unloadLevel } from '../session/unload';
@@ -32,7 +33,7 @@ import { useSignStore } from '../volumes/signs/store';
 import { currentScope } from '../volumes/scope';
 import { useVolumeStore } from '../volumes/store';
 import { shapeAnchor, volumeBounds, type Volume } from '../volumes/volume';
-import { NO_VALUE } from './types';
+import { NO_VALUE, THE_OTHERS } from './types';
 import type { ColumnInfo, CompareSide, CornerInfo, CountRow, DataInfo, FilterValue, Host, Json, Shot, Slot } from './types';
 
 /** The names the commands use for what is not a column of the file. */
@@ -88,6 +89,33 @@ function where(v: Volume): { id: string; name: string; x: number; z: number; rad
   const b = volumeBounds(v);
   const [x, , z] = shapeAnchor(v.shape);
   return { id: v.id, name: v.name, x, z, radius: Math.max(1e-3, b.max[0] - b.min[0], b.max[2] - b.min[2]) / 2 };
+}
+
+/** Lines that lead by one measure and are always among those given. */
+const LEAD = 3;
+/** A share or a ratio of next to nothing leads nothing: at least this part of all shots or kills. */
+const ENOUGH = 0.01;
+
+/**
+ * The lines given of all: most kills first (hits, then rows, where there are none), and always those that lead by
+ * deaths, hits, rows, K/D or share of hits, so "which has the most" has its answer among them. The rest is one line,
+ * with what `folded` holds already.
+ */
+export function leaders(lines: readonly CountRow[], most: number, folded: readonly CountRow[] = []): { lines: CountRow[]; others: CountRow[] } {
+  const v = (r: CountRow, k: string) => r.values[k] ?? -1;
+  const sum = (k: string) => lines.reduce((n, r) => n + Math.max(0, v(r, k)), 0);
+  const by = (k: string, of = lines) => [...of].sort((a, b) => v(b, k) - v(a, k) || v(b, 'rows') - v(a, 'rows'));
+  const first = ['kills', 'hits'].find((k) => sum(k) > 0) ?? 'rows';
+  const enough = (k: string) => lines.filter((r) => v(r, k) >= Math.max(1, ENOUGH * sum(k)));
+  const lead = Math.min(LEAD, Math.max(1, Math.floor(most / 4)));
+  const keep = new Set<CountRow>(by(first).slice(0, lead));
+  for (const list of [by('deaths'), by('hits'), by('rows'), by('kd', enough('kills')), by('hit_share', enough('shots'))]) for (const r of list.slice(0, lead)) if (keep.size < most) keep.add(r);
+  for (const r of by(first)) if (keep.size < most) keep.add(r);
+  const rest = [...lines.filter((r) => !keep.has(r)), ...folded];
+  const other: CountRow = { label: THE_OTHERS, values: {} };
+  // Players can be in several of them: only what adds up is said of them together.
+  if (rest.length) for (const k of ['rows', 'kills', 'deaths', 'hits', 'shots']) if (k in rest[0].values) other.values[k] = rest.reduce((n, r) => n + (r.values[k] ?? 0), 0);
+  return { lines: by(first).filter((r) => keep.has(r)), others: rest.length ? [other] : [] };
 }
 
 /** The filter that keeps some values of a column. */
@@ -320,7 +348,8 @@ export function viewerHost(getEngine: () => Engine | null): Host {
         {
           region: area ? { mode: 'union', volumes: [area] } : { mode: 'all', volumes: [] },
           groups: [{ label: '', filter: q.where ? filterText(q.where.column, q.where.values) : '' }],
-          split: q.by ? { column: versusColumn(q.by), top: q.most } : null,
+          // Every name: which lines are the answer is not known by their rows (`leaders`).
+          split: q.by ? { column: versusColumn(q.by), top: Infinity } : null,
           dim: null,
           metrics,
           ref: 0,
@@ -330,7 +359,8 @@ export function viewerHost(getEngine: () => Engine | null): Host {
       const bad = p.groupErrors.find((e) => e);
       if (bad) throw bad;
       const r = await runVersus(d, p, { signal });
-      const out: CountRow[] = [];
+      // Rows with nothing written in the column are said as that, and never lead the list.
+      const [total, named, bare, folded]: CountRow[][] = [[], [], [], []];
       r.rows.forEach((row, i) => {
         if (row.g !== 0) return;
         const values: Record<string, number | null> = {};
@@ -346,16 +376,13 @@ export function viewerHost(getEngine: () => Engine | null): Host {
           delete values['ev:miss'];
           Object.assign(values, { hits: hit, shots: hit + miss, hit_share: hit + miss ? round3(hit / (hit + miss)) : null });
         }
-        out.push({ label: row.s === -1 ? 'total' : row.s === -2 ? 'other' : row.split || '', values });
+        if (row.s === -1) total.push({ label: 'total', values });
+        else if (row.s === -2) folded.push({ label: THE_OTHERS, values });
+        else if (row.split) named.push({ label: row.split, values });
+        else bare.push({ label: `${NO_VALUE}${q.by ?? ''}`, values });
       });
-      // Rows with nothing written in the column are said as that, and never lead the list.
-      const bare = out.findIndex((x) => x.label === '');
-      if (bare >= 0) {
-        const [row] = out.splice(bare, 1);
-        const end = out.findIndex((x) => x.label === 'total' || x.label === 'other');
-        out.splice(end > 0 ? end : out.length, 0, { ...row, label: `${NO_VALUE}${q.by ?? ''}` });
-      }
-      return out;
+      const { lines, others } = leaders(named, q.most, folded);
+      return [...total, ...lines, ...bare, ...others];
     },
     async findStandouts(signal) {
       if (signal?.aborted) return null;

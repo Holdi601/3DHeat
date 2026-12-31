@@ -33,13 +33,13 @@ export function secs(s: number): string {
   return `${num(s / 3600, s < 36000 ? 1 : 0)} h`;
 }
 
-/** A share to two significant figures: "46%", "4.6%", "0.35%"; "under 0.1%" for less, never "0.0%". */
+/** A share to two significant figures: "46%", "4.6%", "0.35%"; "under 0.1%" for less, never "0.0%", and "99.9%" where not all of it is. */
 export function pctText(v: number): string {
   if (!Number.isFinite(v)) return '—';
   const p = v * 100;
   if (p === 0) return `${num(0)}%`;
   if (p < 0.1) return t('analysis.ins.under', { v: `${num(0.1, 1)}%` });
-  const r = Number(p.toFixed(p < 1 ? 2 : p < 10 ? 1 : 0));
+  const r = p < 100 && p >= 99.5 ? Math.min(99.9, Number(p.toFixed(1))) : Number(p.toFixed(p < 1 ? 2 : p < 10 ? 1 : 0));
   return `${num(r, String(r).split('.')[1]?.length ?? 0)}%`;
 }
 
@@ -93,8 +93,16 @@ export function metresText(m: number): string {
   return formatDistance(r, unitPrefs(), r < 10 ? 1 : 0);
 }
 
+/** A finding's values as they are read, each number also as it is (`name#`): a sentence says "no fight" for none and "one" for one. */
+export function sentenceValues(params: Insight['sentence']['params'], samples: boolean): Record<string, string | number> {
+  const values: Record<string, string | number> = {};
+  for (const [k, v] of Object.entries(params)) {
+    values[k] = formatParam(k, v, samples);
+    if (typeof v === 'number') values[`${k}#`] = v;
+  }
+  return values;
+}
+
 export function insightText(ins: Insight, samples: boolean): string {
-  const values: Record<string, string> = {};
-  for (const [k, v] of Object.entries(ins.sentence.params)) values[k] = formatParam(k, v, samples);
-  return t(ins.sentence.key, values);
+  return t(ins.sentence.key, sentenceValues(ins.sentence.params, samples));
 }

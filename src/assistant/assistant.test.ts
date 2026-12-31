@@ -444,6 +444,19 @@ describe('numbers in an answer', () => {
     });
   });
 
+  it('take a count for no percentage, and the count that is named for a number two of them have', () => {
+    const known = new Counted();
+    known.result([{ label: 'total', kills: 40, deaths: 50, players: 30 }, { label: 'bow', kills: 6, deaths: 9, players: 6 }], 1);
+    expect(cite(6, 0, 'The bow has 6 kills.', known)?.from[0].key).toBe('kills');
+    expect(cite(6, 0, 'Der Bogen (bow) hat 6 Abschüsse.', known)?.from[0].key).toBe('kills');
+    expect(cite(6, 0, 'The bow has 6 players.', known)?.from[0].key).toBe('players');
+    // 6 of 40 is 15%; nothing makes 30%, though 30 people played.
+    expect(unbacked('The bow makes 15% of the kills.', known)).toEqual([]);
+    expect(unbacked('The bow makes 30% of the kills.', known)).toEqual(['30']);
+    known.add('Did they win 30%?');
+    expect(unbacked('No, not 30%.', known)).toEqual([]);
+  });
+
   it('take their sentence with them', () => {
     const only300 = new Counted();
     only300.add(300);

@@ -5,7 +5,7 @@ import { CANON } from '../data/canonical';
 import { DEMO_CARS, syntheticLap } from '../race/synthetic';
 import { useRaceStore } from '../state/raceStore';
 import { useStore } from '../state/store';
-import { viewerHost } from './host';
+import { leaders, viewerHost } from './host';
 import { Runner } from './runner';
 
 vi.mock('../versus/run', async (orig) => {
@@ -52,7 +52,7 @@ it('says of rows with no weapon that they have none, and never first', async () 
   const labels = o.step.done.result.map((x) => x.label);
   expect(labels).not.toContain('');
   expect(labels.indexOf('without weapon')).not.toBe(1);
-  for (const l of labels) expect(l === 'total' || l === 'other' || l === 'without weapon' || weapon.categories!.includes(l), l).toBe(true);
+  for (const l of labels) expect(l === 'total' || l === 'the others' || l === 'without weapon' || weapon.categories!.includes(l), l).toBe(true);
 });
 
 it('counts hits out of shots where the misses are written, and a K/D anybody can work out', async () => {
@@ -92,4 +92,30 @@ it('reads the laps of the race page, corner by corner, and shows one', async () 
   expect(JSON.stringify(host.snapshot(['corner']))).toBe(was);
   useRaceStore.getState().clearLaps();
   expect(host.laps!()).toBeNull();
+});
+
+it('counts by a column with the leader of each measure among the lines, however few rows it has', async () => {
+  const s = synthMatches({ matches: 4, seed: 3, samples: 30 });
+  const event = s.attrs.find((a) => a.name === CANON.event)!;
+  const kill = event.categories!.indexOf('kill');
+  // 600 names that walk, met first, each with more rows than the one who makes every kill.
+  const data = Uint16Array.from({ length: s.count }, (_, i) => (event.data[i] === kill ? 600 : i % 600));
+  const names = [...Array.from({ length: 600 }, (_, i) => `walker ${i}`), 'other'];
+  useStore.getState().setDataset({ ...s, id: 'many', attrs: [...s.attrs, { name: 'squad', kind: 'category', data, categories: names, min: 0, max: 600 }] });
+  const o = (await new Runner(viewerHost(() => null)).run('count', { by: 'squad', most: 5 })) as unknown as { step: { done: { result: { label: string; rows: number; kills: number }[] } } };
+  const r = o.step.done.result;
+  const kills = [...event.data].filter((k) => k === kill).length;
+  expect(r.map((x) => x.label).slice(0, 2)).toEqual(['total', 'other']);
+  expect(r[1]).toMatchObject({ rows: kills, kills });
+  expect(r.at(-1)!.label).toBe('the others');
+  expect(r.slice(1).reduce((n, x) => n + x.rows, 0)).toBe(s.count);
+});
+
+it('ranks by kills, else by rows, and a ratio of next to nothing leads nothing', () => {
+  const line = (label: string, kills: number, deaths: number, rows: number) => ({ label, values: { kills, deaths, rows, kd: deaths ? kills / deaths : null } });
+  const all = [line('walks', 0, 0, 900), line('dies', 1, 50, 20), line('best', 90, 30, 10), line('good', 80, 10, 10), line('luck', 0, 0, 1), ...Array.from({ length: 20 }, (_, i) => line(`n${i}`, 40, 40, 5))];
+  const { lines, others } = leaders(all, 4);
+  expect(lines.map((l) => l.label)).toEqual(['best', 'good', 'dies', 'walks']);
+  expect(others[0].values).toMatchObject({ kills: 800, rows: 101 });
+  expect(leaders([line('a', 0, 0, 1), line('b', 0, 0, 9)], 12)).toMatchObject({ lines: [{ label: 'b' }, { label: 'a' }], others: [] });
 });

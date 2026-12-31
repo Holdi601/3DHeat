@@ -426,7 +426,12 @@ export function herdingAndLanes(w: World, r: Rng): { herding?: HerdingMetric; la
           if (L.pts.length < 4000) L.pts.push(th, x, t.z[o], v);
           else {
             const j = Math.floor(r() * (L.seen + 1));
-            if (j < 1000) L.pts.splice(4 * j, 4, th, x, t.z[o], v);
+            if (j < 1000) {
+              L.pts[4 * j] = th;
+              L.pts[4 * j + 1] = x;
+              L.pts[4 * j + 2] = t.z[o];
+              L.pts[4 * j + 3] = v;
+            }
           }
           L.seen++;
         }
