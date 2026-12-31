@@ -46,6 +46,7 @@
 
 import type { AttributeColumn, Dataset } from '../state/types';
 import type { Vec3 } from '../race/geometry';
+import { HitStore } from './hitStore';
 import { regionOf } from './regions';
 import { acmiHitsSteps, isAcmiData } from './acmiHits';
 import { localFromWorld } from './places';
@@ -183,6 +184,7 @@ export function outcomeOfKind(kind: string, part: string, damage: number | null,
 export type HitSource = 'warthunder' | 'ghpc' | 'cs2' | 'wot' | 'wows' | 'squad' | 'ocap' | 'acmi' | 'il2' | 'dota' | 'generic' | 'none';
 
 export interface HitSet {
+  /** One small object each, reading columns (`hitStore.ts`): `hitWith` makes one with other values, not a spread. */
   hits: VehicleHit[];
   source: HitSource;
   /** Hits whose rows name a vehicle but carry no point (converted before the columns existed). */
@@ -382,7 +384,8 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
   const hasLocal = !!find(d, 'hitLocalX');
   const acmi = isAcmiData(d);
 
-  const hits: VehicleHit[] = [];
+  const store = new HitStore();
+  const hits = store.hits;
   const modules: { row: number; part: number | null; name: string }[] = [];
   const crewLost: { row: number; name: string }[] = [];
   const marks: { victim: string; shooter: string; time: number; match: string; severity: Outcome }[] = [];
@@ -481,7 +484,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
         const kill = m[1].toLowerCase() === 'killed';
         const victim = victimCol(r);
         const shooter = killerCol(r);
-        hits.push({
+        store.add({
           ...base(r, t),
           vehicle,
           victim,
@@ -510,7 +513,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
       const drop = squadIndex.drop.get(`${entity}|${t}`);
       const vehicle = pawnCol(r) || player(r);
       if (!typeOf.has(vehicle)) typeOf.set(vehicle, SQUAD_HELI.test(vehicle) ? 'helicopter' : '');
-      hits.push({
+      store.add({
         ...base(r, t),
         victimPerson: ref >= 0 ? personOf(ref) : personOf(r),
         vehicle,
@@ -539,7 +542,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
         const vehicle = vehicleCol(r) || 'aircraft';
         if (!typeOf.has(vehicle)) typeOf.set(vehicle, 'aircraft');
         const f = forceCol(r);
-        hits.push({
+        store.add({
           ...base(r, t),
           vehicle,
           victim: player(r),
@@ -596,7 +599,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
         unplaced++;
         unplacedBy.set(h.vehicle, (unplacedBy.get(h.vehicle) ?? 0) + 1);
       }
-      hits.push(h);
+      store.add(h);
       lastStruck = h;
       sources.add('wot');
       continue;
@@ -608,7 +611,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
       const vehicle = heroCol?.(r) || vehicleCol(r) || player(r);
       if (!vehicle) continue;
       if (!typeOf.has(vehicle)) typeOf.set(vehicle, heroCol ? 'hero' : '');
-      hits.push({
+      store.add({
         ...base(r, t),
         vehicle,
         victim: player(r),
@@ -627,7 +630,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
       const g = hitgroup(r).trim().toLowerCase();
       const dmg = damageCol(r);
       const health = healthCol(r);
-      hits.push({
+      store.add({
         ...base(r, t),
         vehicle: 'soldier',
         victim: player(r),
@@ -657,7 +660,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
         const vehicle = region !== null ? 'soldier' : vehicleCol(r) || pawnCol(r) || player(r);
         const dmg = damageCol(r);
         const health = healthCol(r);
-        hits.push({
+        store.add({
           ...base(r, t),
           vehicle,
           victim: player(r),
@@ -706,7 +709,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
     const said = wt ? partsOfHit(damagedCol(r), leftCol(r), destroyedCol(r), damagedFrom(r)) : null;
     // Gunner, HEAT, PC!'s recorder writes every crew member and module lost, on rows of their own (below).
     if (said && ghpc) said.basis = 'out';
-    hits.push({
+    store.add({
       ...base(r, t),
       side: 'shooter',
       victimPerson: -1,
@@ -741,7 +744,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
   yield;
   if (acmi) {
     const found = yield* acmiHitsSteps(d);
-    for (const h of found.hits) hits.push(h);
+    for (const h of found.hits) store.add(h);
     for (const [k, v] of found.kinds) if (!typeOf.has(k)) typeOf.set(k, v);
     if (found.hits.length) sources.add('acmi');
   }
@@ -803,10 +806,12 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
 
   /** A part or crew member lost right after a hit: on the hit's list, unless it says so already. */
   const lose = (h: VehicleHit, name: string) => {
-    if (!name || !h.parts) return;
-    const had = h.parts.find((p) => p.name === name);
-    if (!had) h.parts.push({ name, left: 0, out: true, crew: moduleGroup(name) === 'crew' });
+    const parts = name ? h.parts : undefined;
+    if (!parts) return;
+    const had = parts.find((p) => p.name === name);
+    if (!had) parts.push({ name, left: 0, out: true, crew: moduleGroup(name) === 'crew' });
     else if (h.partsBasis !== 'all') had.out = true;
+    h.parts = parts;
     if (h.partsBasis === 'none') h.partsBasis = 'out';
   };
   for (const c of crewLost) {
@@ -844,7 +849,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
       better(last, 'module');
       lose(last, m.name);
     }
-    hits.push({
+    store.add({
       ...base(r, t),
       dir: last?.dir ?? null,
       vehicle: vehicleCol(r),
@@ -911,7 +916,7 @@ export function* hitsSteps(d: Dataset): Generator<void, HitSet, void> {
   }
 
   yield;
-  hits.forEach((h, i) => (h.id = i));
+  store.done();
   const vehicles = new Map<string, VehicleInfo>();
   let counted = 0;
   for (const h of hits) {

@@ -24,6 +24,7 @@
 
 import type { Vec3 } from '../race/geometry';
 import type { VehicleHit } from './hits';
+import { hitWith } from './hitStore';
 
 /** A box in the figure's frame: least and most corner. */
 interface Box {
@@ -88,12 +89,11 @@ export function placeBoxHits(hits: VehicleHit[], min: Vec3, max: Vec3): VehicleH
   const out = hits.map((h) => {
     if (!h.box) return h;
     const b = h.box;
-    return {
-      ...h,
+    return hitWith(h, {
       // The figure's turret faces forward: turret and gun points stay in the turret's frame.
       local: boxPoint(b.component, b.entry, min, max),
       exit: b.exit ? boxPoint(b.component, b.exit, min, max) : null,
-    };
+    });
   });
   placed.set(hits, { key, out });
   return out;

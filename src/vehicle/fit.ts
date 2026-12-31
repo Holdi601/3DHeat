@@ -17,6 +17,7 @@ import type { Template } from '../figures/kit';
 import { heatMeshSteps, whole, type Steps } from './surface';
 import { markSlicePending, runSlice, sliceLeft } from '../data/slices';
 import { vehicleWorkDone } from '../state/vehicleStore';
+import { hitWith } from './hitStore';
 
 /** Fewer hits than this say too little about where the figure is: they are not moved. */
 export const FIT_MIN_HITS = 12;
@@ -189,7 +190,7 @@ export function shiftHits<H extends { local: Vec3 | null; exit?: Vec3 | null }>(
   const c = shiftedCache.get(hits);
   if (c && c.key === key) return c.out as H[];
   const move = (p: Vec3): Vec3 => [p[0] + o[0], p[1] + o[1], p[2] + o[2]];
-  const out = hits.map((h) => (h.local ? { ...h, local: move(h.local), exit: h.exit ? move(h.exit) : h.exit } : h));
+  const out = hits.map((h) => (h.local ? hitWith(h, { local: move(h.local), exit: h.exit ? move(h.exit) : h.exit } as Partial<H>) : h));
   shiftedCache.set(hits, { key, out });
   return out;
 }
@@ -205,7 +206,7 @@ export function hitsAtRest<H extends { id: number; local: Vec3 | null }>(hits: H
   if (!at.size) return hits;
   const c = restCache.get(hits);
   if (c && c.at === at) return c.out as H[];
-  const out = hits.some((h) => at.has(h.id)) ? hits.map((h) => (at.has(h.id) ? { ...h, local: at.get(h.id)! } : h)) : hits;
+  const out = hits.some((h) => at.has(h.id)) ? hits.map((h) => (at.has(h.id) ? hitWith(h, { local: at.get(h.id)! } as Partial<H>) : h)) : hits;
   restCache.set(hits, { at, out });
   return out;
 }
