@@ -9,10 +9,10 @@ describe('the open report of a session with gaps', () => {
     expect(en['session.report.findIt']).toBe('Find it…');
     const src = readFileSync(new URL('./SessionPanel.tsx', import.meta.url), 'utf8');
     const find = src.indexOf('data-testid="session-find-it"');
-    const more = src.indexOf('<details className="session-more">');
+    const more = src.indexOf('<details className="session-more">', find);
     expect(find).toBeGreaterThan(0);
     expect(more).toBeGreaterThan(find);
-    expect(src.indexOf("t('session.report.findFiles')")).toBeGreaterThan(more);
-    expect(src.indexOf("t('session.report.whereData')")).toBeGreaterThan(more);
+    expect(src.indexOf("t('session.report.findFiles')", find)).toBeGreaterThan(more);
+    expect(src.indexOf("t('session.report.whereData')", find)).toBeGreaterThan(more);
   });
 });
