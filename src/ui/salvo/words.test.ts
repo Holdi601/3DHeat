@@ -52,6 +52,8 @@ describe('single shots in words and numbers', () => {
     expect(renderToStaticMarkup(createElement(SalvoNotes, { v: through, game: 'cs2' }))).toBe('');
     // A tank's shell as before.
     expect(renderToStaticMarkup(createElement(SalvoNotes, { v: walled({ upLift: NaN, unitMetres: 1 }), game: 'warthunder' }))).toContain('went into the ground 200 m out');
+    // A War Thunder shell whose rough path dipped into the ground, but which hit: the hit proves the way was open.
+    expect(renderToStaticMarkup(createElement(SalvoNotes, { v: walled({ upLift: NaN, unitMetres: 1, hits: 1, missReason: '' }), game: 'warthunder' }))).toBe('');
   });
 
   it("the summary of single shots has the spread's bad luck, and calls walls walls", () => {

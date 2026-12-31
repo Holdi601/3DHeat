@@ -360,12 +360,16 @@ function VolleySpread({ v, dataset }: { v: Volley; dataset: ReturnType<typeof ro
   );
 }
 
-/** What stood in the way before the target: the ground (War Thunder), or a wall, said for a miss only. */
+/** What stood in the way before the target: the ground (War Thunder), or a wall, said for a miss only. A hit proves the
+ *  way was open: a rough path (War Thunder's gun angles) that dips into the ground before a hit says nothing. */
 export function SalvoNotes({ v, game }: { v: Volley; game: string | null }) {
   const u = useUnits();
-  if (!v.cover || (isExact(v) && v.hits > 0)) return null;
+  if (!coverSaid(v)) return null;
   return <div className="salvo-flag">{note(game, 'coverFlag', { m: formatDistance(v.coverAt * v.unitMetres, u, 0) })}</div>;
 }
+
+/** Whether a shot's "in the way" flag is shown: only for a shot that did not hit. */
+export const coverSaid = (v: Pick<Volley, 'cover' | 'hits'>): boolean => !!v.cover && !(v.hits > 0);
 
 /** What the misses came from, a bar each: single shots have bad luck only where their spread is known, and walls or the ground. */
 export function causeRows(s: Summary, vs: readonly Volley[], game: string | null): { label: string; n: number; cls: string }[] {
