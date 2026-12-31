@@ -398,6 +398,11 @@ export function operatorLabel(d: Dataset, person: number, time: number, match = 
   }
   let k = Math.max(a, lo - 1);
   if (match !== ANY_MATCH) while (k > a && matchOfRow(d, idx.rows[k]) !== match) k--;
+  // Before their first row of the match: that one, as where the data is one match.
+  if (match !== ANY_MATCH) {
+    if (matchOfRow(d, idx.rows[k]) !== match) while (k < b && matchOfRow(d, idx.rows[k]) !== match) k++;
+    if (k === b) return '';
+  }
   const row = idx.rows[k];
   const op = rowReader(c.operator);
   const roleId = c.role ? cell(c.role, row) : -1;

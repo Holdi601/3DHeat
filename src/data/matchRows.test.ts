@@ -4,6 +4,7 @@ import { GEAR_UP_PLANE, gearUpRows } from '../figures/gearstate';
 import { actionAt, actionsOf } from '../figures/personActions';
 import { ACTION } from '../figures/personRig';
 import { mountsSteps, type Mounts } from '../figures/mounts';
+import { operatorLabel } from '../figures/tactical';
 import { personMotions } from '../figures/personMotion';
 import { oneRowADeath } from '../insights/cast/source';
 import { deadSpan } from '../insights/maneuver/pass';
@@ -205,6 +206,15 @@ describe('a player of two matches loaded together', () => {
     const vehicle = words2(Array.from({ length: d.count }, (_, r) => (d.attrs[0].categories![d.attrs[0].data[r]] === 'hit' ? '' : d.sessionId![r] ? 'lantern cart' : 'heron barge')));
     const at = [...d.time!].findIndex((t, r) => t > 1.14 && t < 1.16 && !d.sessionId![r]);
     expect(vehicle.categories![vehicle.data[all(saidRowsSteps(d, [vehicle]))![at]]]).toBe('heron barge');
+  });
+
+  it('plays the operator picked in the match, before their first row of it too', () => {
+    // In the second match from second 30 on: nobody is another match's operator until then.
+    const d = table(rows().filter((r) => r.m === 0 || r.t >= 30));
+    d.attrs.push({ ...words2(Array.from({ length: d.count }, (_, r) => (d.sessionId![r] ? 'Lamplighter' : 'Ferryman'))), name: 'operator' }, { ...words2(Array(d.count).fill('soldier')), name: 'pawn' });
+    expect([10, 40].map((t) => [0, 1].map((m) => operatorLabel(d, 0, t, m)))).toEqual([['Ferryman', 'Lamplighter'], ['Ferryman', 'Lamplighter']]);
+    // Never in the second.
+    expect(operatorLabel(d, 1, 10, 1)).toBe('');
   });
 
   it('counts each match\'s deaths in the movement analysis', () => {
