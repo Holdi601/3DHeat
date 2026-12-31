@@ -89,9 +89,12 @@ export function project(path: ReferencePath, lap: LapTrace): Projection {
     let best: [number, number, number, number] | null = null;
     let bestI = -1;
     if (at >= 0) {
-      // Metres of reference either side of the last match to look in.
+      // Samples of the reference either side of the last match to look in - and at least as far on as this lap has
+      // moved since: the reference may have stood still there (a standing start, a spin), or be recorded far finer.
       const lo = Math.max(0, at - 8);
-      const hi = Math.min(segments - 1, at + 40);
+      const reach = path.s[at + 1] + 5 + 2 * Math.hypot(x[k] - x[k - 1], z[k] - z[k - 1]);
+      let hi = Math.min(segments - 1, at + 40);
+      while (hi < segments - 1 && path.s[hi + 1] < reach) hi++;
       for (let i = lo; i <= hi; i++) {
         const r = onSegment(path, i, x[k], z[k]);
         if (!best || r[0] < best[0]) {
