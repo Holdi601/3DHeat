@@ -6,6 +6,7 @@ import { loadObjectiveFiles, useObjectivesStore } from '../../state/objectivesSt
 import { OBJECTIVE_LAYERS, modeFromName } from '../../match/objectives';
 import { SOURCE_COLUMN } from '../../data/builder';
 import { isOfMatch, matchesSteps, pickedMatches, type MatchSet } from '../../match/matches';
+import { bestNamed } from '../../data/matchNames';
 import { pickMatches } from '../../match/pick';
 import { useSoon } from '../useSoon';
 import type { GameMatch } from '../../match/wtMatch';
@@ -25,7 +26,7 @@ const swatch = (rgb: readonly number[]) => `rgb(${Math.round(rgb[0] * 255)},${Ma
 /** Each loaded match's mode (`Conq1`, `Dom`) and its name, from its summary or else its file name. */
 export function matchModes(set: MatchSet, games: GameMatch[]): { index: number; mode: string; name: string }[] {
   return set.entries.map((e) => {
-    const g = games.find((x) => isOfMatch(e, x.match, x.file));
+    const g = bestNamed(games, (x) => x.match === e.id, (x) => isOfMatch(e, x.match, x.file));
     const mode = g?.mode || modeFromName(e.id) || modeFromName(e.file ?? '');
     return { index: e.index, mode, name: g?.modeName || mode };
   });

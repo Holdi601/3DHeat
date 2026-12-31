@@ -21,6 +21,7 @@ import {
   type Side,
 } from '../../match/matchDoc';
 import { matchesSteps, pickedMatches } from '../../match/matches';
+import { beginsWithName } from '../../data/matchNames';
 import { useSoon } from '../useSoon';
 import { ALL, ALL_FILES, useMatchStore, wantMatch } from '../../state/matchStore';
 import { SummaryCard } from './SummaryCard';
@@ -142,7 +143,7 @@ function MatchesSection() {
   // The summaries of the matches shown, where they have no scoreboard of their own (a load of one match: its own,
   // whatever the data calls the match).
   const single = !!set && set.entries.length <= 1;
-  const shownSummaries = single || !shownIds ? summaries : summaries.filter((s) => shownIds.split('\n').some((id) => id === s.id || id.startsWith(s.id) || s.id.startsWith(id)));
+  const shownSummaries = single || !shownIds ? summaries : summaries.filter((s) => shownIds.split('\n').some((id) => beginsWithName(id, s.id) || beginsWithName(s.id, id)));
   const input = useRef<HTMLInputElement>(null);
   const recent = useRecent('match.list');
   const sort = useSort<MatchDoc>(

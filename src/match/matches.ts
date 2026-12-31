@@ -7,6 +7,7 @@
 
 import { SOURCE_COLUMN } from '../data/builder';
 import { matchColumn, sessionsAreMatches } from '../data/matchColumn';
+import { beginsWithName } from '../data/matchNames';
 import { rowsOf } from '../state/lineage';
 import type { Bounds, Dataset, FilterSpec } from '../state/types';
 import { cell, type RowRead, rowReader } from '../data/packed';
@@ -43,7 +44,13 @@ export function fileStem(name: string): string {
 /** Whether a match file (its document's own name for the match, or its file's) is of the match `e`. */
 export function isOfMatch(e: { id: string; file?: string }, match: string, file?: string): boolean {
   if (!match) return false;
-  return e.id === match || e.id.startsWith(match) || (!!e.file && (e.file === match || e.file === file));
+  return beginsWithName(e.id, match) || (!!e.file && (e.file === match || e.file === file));
+}
+
+/** Those of `entries` a match file is of: the one of just its name, else those whose names go on behind it (its rounds). */
+export function entriesOfMatch<E extends { id: string; file?: string }>(entries: readonly E[], match: string, file?: string): E[] {
+  const same = entries.find((e) => e.id === match);
+  return same ? [same] : entries.filter((e) => isOfMatch(e, match, file));
 }
 
 /**

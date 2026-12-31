@@ -7,6 +7,7 @@
  */
 
 import { create } from 'zustand';
+import { bestNamed, hasName } from '../data/matchNames';
 import { outcomeColumns } from '../data/outcome';
 import { sourceSeconds } from '../data/reshape';
 import type { Engine } from '../render/engine';
@@ -195,6 +196,7 @@ export async function compareFinding(engine: Engine | null, f: OutcomeFinding): 
     const o = outcomeColumns(ds);
     const col = o.match ?? o.round;
     const matchCol = ds.attrs.find((a) => a.kind === 'category' && /^(match|session|match.?id)$/i.test(a.name) && a.categories);
+    let split = !!col;
     if (col) st.setSplit({ kind: 'range', column: col.name, positive: [1, 1], negative: [0, 0] });
     else if (matchCol?.categories) {
       // Without an outcome column in the loaded rows: the matches the side won (most of its rounds with the pattern) on +.
@@ -204,12 +206,13 @@ export async function compareFinding(engine: Engine | null, f: OutcomeFinding): 
       const neg: number[] = [];
       matchCol.categories.forEach((label, id) => {
         if (!label) return;
-        const s = stems.find((x) => x === label || x.startsWith(label) || label.startsWith(x));
+        const s = bestNamed(stems, (x) => x === label, (x) => hasName(x, label) || hasName(label, x));
         if (s) (wonStem.has(s) ? pos : neg).push(id);
       });
-      if (pos.length && neg.length) st.setSplit({ kind: 'categories', column: matchCol.name, positive: pos, negative: neg });
+      split = pos.length > 0 && neg.length > 0;
+      if (split) st.setSplit({ kind: 'categories', column: matchCol.name, positive: pos, negative: neg });
     }
-    if (col || (matchCol && useStore.getState().split.kind === 'categories')) {
+    if (split) {
       st.patchHeat({ splitRate: false });
       st.setMode('heat-difference');
       // The whole of every match at once: winners against losers, not a moment of them.

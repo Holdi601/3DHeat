@@ -17,6 +17,7 @@
  */
 
 import type { Dataset } from '../state/types';
+import { beginsWithName } from './matchNames';
 import { isUnassignedTeam, personFirstRows, rawTeamLabels, shownTeamIndex } from './teamSides';
 
 /** A spawn point by its own team number, in the world frame (x, z). */
@@ -131,7 +132,7 @@ export function sessionOfMatch(d: Dataset, match: string): number | null {
   for (let s = 0; s < d.sessionLabels.length; s++) {
     const l = String(d.sessionLabels[s] ?? '');
     if (l === match) return s;
-    if (l.startsWith(match)) {
+    if (beginsWithName(l, match)) {
       if (found >= 0) return null;
       found = s;
     }

@@ -9,6 +9,7 @@
 import { roundSession } from '../match/focus';
 import { matchesOf } from '../match/matches';
 import { ANY_MATCH, matchOfRow } from '../data/matchRows';
+import { hasName } from '../data/matchNames';
 import { toWorld } from '../match/objectives';
 import type { Engine } from '../render/engine';
 import { useRaceStore } from '../state/raceStore';
@@ -22,12 +23,6 @@ import { situationLines, useSuspicionLines } from './lines';
 
 /** Lead-in before the moment (s). */
 const LEAD = 1.5;
-
-/** Whether `long` has `short` in it as a whole word: "m1" is not in "m10". */
-function hasName(long: string, short: string): boolean {
-  const i = long.indexOf(short);
-  return short.length > 0 && i >= 0 && !/[\p{L}\p{N}]/u.test(`${long[i - 1] ?? ''}${long[i + short.length] ?? ''}`);
-}
 
 /**
  * Which of the loaded rows are of a match, by the names of its files without their endings (its table's, its
