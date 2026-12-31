@@ -1,7 +1,7 @@
 {
-  "heat.teamsList.sides": "Number teams by map side",
-  "heat.teamsList.sidesTitle": "Gives each match's teams the same numbers by the side of the map they start on, so team 1 is the same side in every match of a map: side 1 is the spawn further south (or west, where the spawns lie east and west) along the line the map's spawns lie on. Files that already say each row's side (the mapSide column) are numbered by it. The team the data gave each row stays in the teamRaw column.",
-  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped.",
+  "heat.teamsList.sides": "Takımları harita tarafına göre numaralandır",
+  "heat.teamsList.sidesTitle": "Her maçtaki takımlara, başladıkları harita tarafına göre aynı numaraları verir; böylece bir haritadaki her maçta takım 1 hep aynı tarafta olur: taraf 1, spawn noktalarının güneyde (veya doğu-batıdaysa batıda) olanıdır. Dosyalar zaten satır başına tarafı belirtiyorsa (mapSide sütunu), ona göre numaralandırılır. Verinin her satıra verdiği takım teamRaw sütununda kalır.",
+  "heat.teamsList.sidesDone": "{sessions} maç harita tarafına göre hizalandı, {swapped} tanesinde takımlar yer değiştirdi.",
   "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {match keeps} other {matches keep}} the teams as the data numbers them: the rows loaded are only a part, without those where each team started, so its side of the map cannot be told. Load every row to line them up.",
   "heat.teamsList.sidesUnknownTiles": "In {matches} {count, plural, one {match} other {matches}} the teams stay as the data numbers them: finding the side each team started on needs every row, and this computer has too little free memory for that."
 }

@@ -96,7 +96,7 @@
   "race.channel.unit.degree": "{v}°",
   "race.channel.unit.degreePerSecond": "{v}°/s",
   "race.channel.unit.celsius": "{v} °C",
-  "race.channel.unit.kmh": "{v} km/h",
+  "race.channel.unit.kmh": "{v} km/s",
   "race.channel.unit.g": "{v} g",
   "race.channel.unit.kilowatt": "{v} kW",
   "race.channel.unit.watt": "{v} W",

@@ -9,6 +9,7 @@
   "breakdown.region.volume": "Hacim",
   "breakdown.region.all": "Tümü",
   "breakdown.radius": "Yarıçap",
+  "breakdown.radiusUnit": "m (dünya birimleri)",
   "breakdown.refresh": "Yeniden say",
   "breakdown.failed": "Döküm başarısız oldu: {error}",
   "breakdown.counting": "Sayılıyor… %{pct}",

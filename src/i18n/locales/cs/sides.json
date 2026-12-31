@@ -1,7 +1,7 @@
 {
-  "heat.teamsList.sides": "Number teams by map side",
-  "heat.teamsList.sidesTitle": "Gives each match's teams the same numbers by the side of the map they start on, so team 1 is the same side in every match of a map: side 1 is the spawn further south (or west, where the spawns lie east and west) along the line the map's spawns lie on. Files that already say each row's side (the mapSide column) are numbered by it. The team the data gave each row stays in the teamRaw column.",
-  "heat.teamsList.sidesDone": "Lined up {sessions} matches by map side, {swapped} of them with their teams swapped.",
+  "heat.teamsList.sides": "Číslovat týmy podle strany mapy",
+  "heat.teamsList.sidesTitle": "Dá týmům v každém zápase stejná čísla podle strany mapy, kde začínají, takže tým 1 je vždy na stejné straně ve všech zápasech dané mapy: strana 1 je spawn dále na jih (nebo západ, pokud jsou spawny východ a západ) podél linie, na které leží spawny mapy. Soubory, které už mají u každého řádku stranu (sloupec mapSide), se číslují podle ní. Tým, který data přiřadila řádku, zůstává ve sloupci teamRaw.",
+  "heat.teamsList.sidesDone": "Srovnáno {sessions} zápasů podle strany mapy, u {swapped} z nich byly týmy prohozeny.",
   "heat.teamsList.sidesUnknown": "{matches} {count, plural, one {zápas ponechává} few {zápasy ponechávají} many {zápasů ponechává} other {zápasů ponechává}} týmy tak, jak je číslují data: načtené řádky jsou jen částí, chybí ty, kde tým začínal, takže se nedá poznat, na které straně mapy byl. Načtěte všechny řádky, aby se to srovnalo.",
   "heat.teamsList.sidesUnknownTiles": "V {matches} {count, plural, one {zápase zůstávají} few {zápasech zůstávají} many {zápasech zůstávají} other {zápasech zůstávají}} týmy tak, jak je číslují data: zjistit stranu, kde tým začínal, potřebuje všechny řádky, a tento počítač má na to příliš málo volné paměti."
 }

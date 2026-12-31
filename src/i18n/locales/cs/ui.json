@@ -33,9 +33,9 @@
   "ui.sort.difference": "Rozdíl",
   "ui.sort.lap": "Kolo",
   "ui.sort.importance": "Důležitost",
-  "ui.teamTint.label": "Team colour on people",
-  "ui.teamTint.title": "How much of their team's colour people take: strong shows the side from far away, subtle keeps more of their own look, off shows only their own colours.",
-  "ui.teamTint.strong": "Strong",
-  "ui.teamTint.subtle": "Subtle",
-  "ui.teamTint.off": "Off"
+  "ui.teamTint.label": "Barva týmu na postavách",
+  "ui.teamTint.title": "Jak moc postavy přebírají barvu svého týmu: silná ukazuje stranu i z dálky, jemná nechává víc jejich vlastní vzhled, vypnuté zobrazuje jen jejich vlastní barvy.",
+  "ui.teamTint.strong": "Silná",
+  "ui.teamTint.subtle": "Jemná",
+  "ui.teamTint.off": "Vypnuto"
 }

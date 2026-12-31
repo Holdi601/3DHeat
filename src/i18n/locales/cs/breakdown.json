@@ -9,6 +9,7 @@
   "breakdown.region.volume": "Objem",
   "breakdown.region.all": "Vše",
   "breakdown.radius": "Poloměr",
+  "breakdown.radiusUnit": "m (světové jednotky)",
   "breakdown.refresh": "Spočítat znovu",
   "breakdown.failed": "Rozpis selhal: {error}",
   "breakdown.counting": "Počítám… {pct} %",

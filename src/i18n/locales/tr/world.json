@@ -56,13 +56,13 @@
   "heat.world.stream.button": "Harekât alanını akışla yükle",
   "heat.world.stream.buttonTitle": "Arazi, arazi örtüsü, yollar, havaalanları ve binalar kamera uçarken çevresine yüklenir: uzakta kaba, yakında daha ayrıntılı, tüm alan boyunca ve ötesinde. Yalnızca önbellekte olmayanlar indirilir.",
   "heat.world.stream.status": "Akış: {drawn} döşeme çizildi, {loading} yükleniyor, {kept} saklanıyor ({size}); {downloaded} indirildi.",
-  "heat.world.stream.name": "{game} {theatre}, streamed",
+  "heat.world.stream.name": "{game} {theatre}, yayınlandı",
   "heat.world.imagery": "Uydu görüntüsü (EOX Sentinel-2 cloudless 2016)",
   "heat.world.imageryTitle": "Boyalı arazi örtüsü yerine zemine bulutsuz bir uydu görüntüsü (piksel başına yaklaşık 10 m) serer. CC BY 4.0; gerektikçe indirilir ve önbellekte tutulur.",
-  "heat.world.credit.mapterhorn": "Elevation: © Mapterhorn; produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA",
-  "heat.world.credit.eox": "EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0",
-  "heat.world.credit.usgs": "Imagery: USDA, USGS The National Map: Orthoimagery (public domain)",
-  "heat.world.credit.ign": "Orthophotos: © IGN – BD ORTHO, Licence Ouverte 2.0",
+  "heat.world.credit.mapterhorn": "Yükseklik: © Mapterhorn; Avrupa Birliği ve ESA tarafından COPERNICUS kapsamında sağlanan Copernicus WorldDEM-30 © DLR e.V. 2010-2014 ve © Airbus Defence and Space GmbH 2014-2018 kullanılarak üretildi",
+  "heat.world.credit.eox": "EOxCloudless https://cloudless.eox.at EOX IT Services GmbH tarafından (Değiştirilmiş Copernicus Sentinel verileri 2016 ve 2017 içerir), CC BY 4.0",
+  "heat.world.credit.usgs": "Görüntüler: USDA, USGS Ulusal Harita: Ortogörüntü (kamu malı)",
+  "heat.world.credit.ign": "Ortofotolar: © IGN – BD ORTHO, Açık Lisans 2.0",
   "heat.world.dcs.label": "Oyundan DCS arazisi",
   "heat.world.dcs.open": "DCS seviyesini aç…",
   "heat.world.dcs.openTitle": "DCS dönüştürücüsünün (heat3d-dcs-maps level) kendi kurulumunuzdan yazdığı .glb ve .json: oyunun arazisi; böylece kaydedilen uçaklar üzerinde uçtukları zemine oturur. Her iki dosyayı da seçin. Bir harekât alanının birden çok bölgesi birlikte seçilebilir, her .glb kendi .json dosyasıyla.",
@@ -75,5 +75,7 @@
   "heat.world.dcs.otherTheatre": "Seviye {level}, ancak kayıt {data} üzerinde.",
   "heat.world.dcs.loaded": "Oyundan {theatre}: {triangles}, {towns} kent, {airfields} hava alanı.",
   "heat.world.dcs.status": "Oyunun zemininde: {real} karo gerçek dünyayı, {game} oyunun kendi zeminini gösteriyor; gerçek dünya oyunun pistlerine {shift} m’ye kadar kaydırıldı.",
-  "heat.world.dcs.name": "Oyundan {theatre} ({level})"
+  "heat.world.dcs.name": "Oyundan {theatre} ({level})",
+  "heat.world.hintAround": "Kayıt {lat}°, {lon}° civarında (dosyanın referans noktası {refLat}°, {refLon}°). Döşemeler istendiğinde indirilir ve bu tarayıcıda saklanır, böylece aynı alan çevrimdışı olarak tekrar yüklenir.",
+  "heat.world.hintAroundIn": "Kayıt {theatre} içinde {lat}°, {lon}° civarında (dosyanın referans noktası {refLat}°, {refLon}°). Döşemeler istendiğinde indirilir ve bu tarayıcıda saklanır, böylece aynı alan çevrimdışı olarak tekrar yüklenir."
 }

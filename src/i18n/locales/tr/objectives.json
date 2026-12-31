@@ -24,7 +24,7 @@
   "objectives.label.spawn": "doğma",
   "objectives.label.spawnCount": "doğma: {count}",
   "objectives.label.airfield": "havaalanı",
-  "objectives.label.helipad": "helipad",
+  "objectives.label.helipad": "helikopter pisti",
   "objectives.label.base": "üs",
   "objectives.label.target": "hedef",
   "objectives.events.chip": "ele geçirmeler",
@@ -44,6 +44,6 @@
   "objectives.placeAllTitle": "Bu grubun her doğma noktasına bir figür",
   "objectives.placeHint": "Düzenin doğma noktaları: seçilen figürü oraya yerleştirin",
   "objectives.placeMore": "+{count} daha",
-  "objectives.layoutNone": "None",
-  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
+  "objectives.layoutNone": "Yok",
+  "objectives.layoutSeveral": "Birkaç modun savaşları yüklendi. Bölgeleri, oyun alanlarını ve doğuş noktalarını görmek için bir mod seç."
 }

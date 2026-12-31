@@ -1,9 +1,9 @@
 {
   "heat.display.label": "Isıyı şöyle göster",
-  "heat.display.tipsHide": "Hide tips",
-  "heat.display.tipsShow": "Show tips",
-  "heat.display.tipsHideTitle": "Hide the explanations under these buttons",
-  "heat.display.tipsShowTitle": "Show the explanations under these buttons again",
+  "heat.display.tipsHide": "İpuçlarını gizle",
+  "heat.display.tipsShow": "İpuçlarını göster",
+  "heat.display.tipsHideTitle": "Bu butonların altındaki açıklamaları gizle",
+  "heat.display.tipsShowTitle": "Bu butonların altındaki açıklamaları tekrar göster",
   "heat.display.sprites": "Lekeler",
   "heat.display.spritesTitle": "Bir şeylerin olduğu yerlerde süzülen parlak lekeler",
   "heat.display.surface": "Boya",
@@ -17,8 +17,8 @@
   "heat.display.barHexagonsTitle": "Bal peteği gibi birbirine oturan altı kenarlı sütunlar",
   "heat.display.barColumns": "Çubuklar",
   "heat.display.barColumnsTitle": "Haritada bir çubuk grafik gibi kare çubuklar",
-  "heat.display.barSize": "Bar width",
-  "heat.display.barSizeHint": "How wide each bar is on the ground, in metres. How tall the bars stand has its own slider.",
+  "heat.display.barSize": "Çubuk genişliği",
+  "heat.display.barSizeHint": "Yerdeki her çubuğun metre cinsinden ne kadar geniş olduğu. Çubukların ne kadar yüksek durduğu ayrı bir kaydırıcıyla ayarlanır.",
   "heat.display.barHeight": "Çubuk yüksekliği",
   "heat.display.barScale": "Yükseklikler nasıl artar",
   "heat.display.barScaleLinear": "Doğrusal",
@@ -34,8 +34,8 @@
   "heat.display.barsTeamHint": "Bir çubuk orada bulunan takımların renklerini karıştırır.",
   "heat.display.barsRateNote": "Kazanma oranı haritası çubuk olarak gösterilemez. Lekeler olarak gösterilir.",
   "heat.display.barsNeedRows": "Çubuklar için satırların yüklenmesi gerekir. O zamana kadar ısı lekeler olarak gösterilir.",
-  "heat.display.coarse": "Spots this small do not fit in the graphics memory here: each spot is drawn at least {size} wide.",
-  "heat.display.coarseBars": "That many bars do not fit here: each bar is drawn {size} wide.",
+  "heat.display.coarse": "Bu kadar küçük lekeler grafik belleğine sığmıyor: her leke en az {size} genişliğinde çizilir.",
+  "heat.display.coarseBars": "O kadar çubuk buraya sığmıyor: her çubuk {size} genişliğinde çizilir.",
   "heat.display.spritesHint": "Kaydedilen her nokta parlar. Birçoğunun birlikte parladığı yer daha sıcak olur.",
   "heat.display.surfaceHint": "Isı, sprey boya gibi zemine ve duvarlara boyanır. Havada yüksekte olanlar zemini boyamaz.",
   "heat.display.volumeHint": "Isı, etrafında uçabileceğin bir 3B buluta dönüşür. Kalın, parlak kısımlar bir şeyin en sık bulunduğu yerlerdir.",
@@ -54,5 +54,5 @@
   "heat.display.bricksBuilding": "Bulut tüm satırlardan oluşturuluyor: {pct}",
   "heat.display.bricksNoHeight": "Bu dosyada yükseklik sütunu yok, bu yüzden bulut yok. Isı düz kalır.",
   "heat.display.bricksNeedGpu": "Tüm satırlardan bir bulut için WebGPU gerekir. Burada ısı düz kalır.",
-  "heat.display.barsLegendWidth": "Each bar is {value} wide"
+  "heat.display.barsLegendWidth": "Her çubuk {value} genişliğinde"
 }

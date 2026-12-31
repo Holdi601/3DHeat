@@ -44,6 +44,6 @@
   "objectives.placeAllTitle": "Figura na každý bod spawnu této skupiny",
   "objectives.placeHint": "Spawny rozložení: umístěte tam zvolenou figuru",
   "objectives.placeMore": "+{count} dalších",
-  "objectives.layoutNone": "None",
-  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
+  "objectives.layoutNone": "Žádné",
+  "objectives.layoutSeveral": "Načteny bitvy z několika režimů. Vyberte režim, abyste viděli jeho zóny, hrací oblasti a místa spawnu."
 }
