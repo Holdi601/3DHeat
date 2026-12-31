@@ -9,6 +9,7 @@
  */
 
 import { GrowableF32, GrowableI16, GrowableU32 } from './growable';
+import { RangeBytes, readRanges, readWhole, type BytesWanted, type ByteSteps } from './rangeBytes';
 import { levelFrame, turnBounds, turnMesh, turnPlacements, type LevelSays, type MirroredGame } from './frames';
 import { msg, MsgError } from './msg';
 import { markTint, tintsTexture } from '../render/levelTint';
@@ -192,7 +193,7 @@ const FAR_FLOOR = 1e6;
 const FAR_MAX_SHARE = 0.05;
 
 /** The middle 98 % of the vertices along each axis, from a sample of at most ~200k: [lo, hi] for x, y, z. */
-function bulkOf(pos: Float32Array, n: number): Array<[number, number]> | null {
+function bulkOf(pos: Float32Array, n: number, stride: number): Array<[number, number]> | null {
   const step = Math.max(1, Math.floor(n / 200_000));
   const m = Math.ceil(n / step);
   const out: Array<[number, number]> = [];
@@ -200,7 +201,7 @@ function bulkOf(pos: Float32Array, n: number): Array<[number, number]> | null {
     const s = new Float32Array(m);
     let k = 0;
     for (let i = 0; i < n; i += step) {
-      const v = pos[i * 3 + axis];
+      const v = pos[i * stride + axis];
       if (Math.abs(v) <= INSANE) s[k++] = v;
     }
     if (k < 10) return null;
@@ -221,19 +222,18 @@ function bulkOf(pos: Float32Array, n: number): Array<[number, number]> | null {
  * took 286 s to read in the page (350 s under Node), a 1 km piece of it 2.6 s. The full hash is kept beside each
  * slot, so a run's other faces are passed without comparing their corners.
  */
-export function findRepeats(indices: Uint32Array, pos: Float32Array): { drop: Uint8Array | null; repeats: number; probes: number } {
+export function findRepeats(indices: Uint32Array, pos: Float32Array, stride = 3): { drop: Uint8Array | null; repeats: number; probes: number } {
   const nt = Math.floor(indices.length / 3);
   if (nt < 2) return { drop: null, repeats: 0, probes: 0 };
-  let size = 1;
-  while (size < nt * 2) size *= 2;
-  const table = new Int32Array(size); // triangle + 1, 0 empty
-  const hashes = new Uint32Array(size);
   const bits = new Uint32Array(pos.buffer, pos.byteOffset, pos.length);
   const corner = new Uint32Array(3);
   // The corners from the lowest (x, then y, then z), keeping the winding: the same face the same way round gives
   // the same three, whichever corner it was written from.
-  const less = (u: number, v: number): boolean =>
-    pos[u * 3] !== pos[v * 3] ? pos[u * 3] < pos[v * 3] : pos[u * 3 + 1] !== pos[v * 3 + 1] ? pos[u * 3 + 1] < pos[v * 3 + 1] : pos[u * 3 + 2] < pos[v * 3 + 2];
+  const less = (u: number, v: number): boolean => {
+    const p = u * stride;
+    const q = v * stride;
+    return pos[p] !== pos[q] ? pos[p] < pos[q] : pos[p + 1] !== pos[q + 1] ? pos[p + 1] < pos[q + 1] : pos[p + 2] < pos[q + 2];
+  };
   const canon = (t: number, out: Uint32Array): void => {
     const a = indices[t * 3], b = indices[t * 3 + 1], c = indices[t * 3 + 2];
     if (less(a, b) ? !less(c, a) : !less(c, b)) {
@@ -254,18 +254,16 @@ export function findRepeats(indices: Uint32Array, pos: Float32Array): { drop: Ui
   };
   const other = new Uint32Array(3);
   const same = (u: Uint32Array, v: Uint32Array): boolean => {
-    for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) if (pos[u[k] * 3 + c] !== pos[v[k] * 3 + c]) return false;
+    for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) if (pos[u[k] * stride + c] !== pos[v[k] * stride + c]) return false;
     return true;
   };
-  let drop: Uint8Array | null = null;
-  let repeats = 0;
-  let probes = 0;
+  const hashes = new Uint32Array(nt);
   for (let t = 0; t < nt; t++) {
     canon(t, corner);
     let h = 0x9747b28c;
     for (let k = 0; k < 3; k++)
       for (let c = 0; c < 3; c++) {
-        let w = Math.imul(bits[corner[k] * 3 + c], 0xcc9e2d51);
+        let w = Math.imul(bits[corner[k] * stride + c], 0xcc9e2d51);
         w = Math.imul((w << 15) | (w >>> 17), 0x1b873593);
         h ^= w;
         h = (h << 13) | (h >>> 19);
@@ -276,30 +274,69 @@ export function findRepeats(indices: Uint32Array, pos: Float32Array): { drop: Ui
     h = Math.imul(h, 0x85ebca6b);
     h ^= h >>> 13;
     h = Math.imul(h, 0xc2b2ae35);
-    h = (h ^ (h >>> 16)) >>> 0;
-    let slot = h & (size - 1);
-    for (;;) {
-      probes++;
-      const o = table[slot];
-      if (o === 0) {
-        table[slot] = t + 1;
-        hashes[slot] = h;
-        break;
+    hashes[t] = (h ^ (h >>> 16)) >>> 0;
+  }
+  // In turns by the hash's highest bits, so the table holds one turn's faces only: over all of a 144M-triangle
+  // theatre at once it took 4.3 GB beside everything else the level is.
+  let turnBits = 0;
+  while (turnBits < 4 && nt >> turnBits > REPEATS_A_TURN) turnBits++;
+  const turns = 1 << turnBits;
+  let size = 1;
+  while (size < (nt / turns) * 2) size *= 2;
+  let table = new Int32Array(size); // triangle + 1, 0 empty
+  let drop: Uint8Array | null = null;
+  let repeats = 0;
+  let probes = 0;
+  for (let turn = 0; turn < turns; turn++) {
+    let held = 0;
+    if (turn) table.fill(0);
+    for (let t = 0; t < nt; t++) {
+      const h = hashes[t];
+      if (turnBits && h >>> (32 - turnBits) !== turn) continue;
+      // More than its share of the faces fell in this turn: a table twice the size, before it fills up.
+      if (++held * 4 > size * 3) {
+        size *= 2;
+        const next = new Int32Array(size);
+        for (const o of table) {
+          if (o === 0) continue;
+          let slot = hashes[o - 1] & (size - 1);
+          while (next[slot] !== 0) slot = (slot + 1) & (size - 1);
+          next[slot] = o;
+        }
+        table = next;
       }
-      if (hashes[slot] === h) {
-        canon(o - 1, other);
-        if (same(corner, other)) {
-          if (!drop) drop = new Uint8Array(nt);
-          drop[t] = 1;
-          repeats++;
+      let slot = h & (size - 1);
+      let read = false;
+      for (;;) {
+        probes++;
+        const o = table[slot];
+        if (o === 0) {
+          table[slot] = t + 1;
           break;
         }
+        if (hashes[o - 1] === h) {
+          if (!read) {
+            canon(t, corner);
+            read = true;
+          }
+          canon(o - 1, other);
+          if (same(corner, other)) {
+            if (!drop) drop = new Uint8Array(nt);
+            drop[t] = 1;
+            repeats++;
+            held--;
+            break;
+          }
+        }
+        slot = (slot + 1) & (size - 1);
       }
-      slot = (slot + 1) & (size - 1);
     }
   }
   return { drop, repeats, probes };
 }
+
+/** Faces `findRepeats` looks at in one turn, about; the more there are, the more turns (16 at most). */
+const REPEATS_A_TURN = 4_000_000;
 
 /**
  * Accumulates triangles from any source into one interleaved buffer.
@@ -315,8 +352,12 @@ class MeshBuilder {
   // failed at its 71M position coordinates with "Invalid array length". A
   // plain array of numbers also holds each as a double, twice the float it
   // ends up as.
-  private pos = new GrowableF32();
-  private nrm = new GrowableF32();
+  //
+  // Position and normal side by side, six floats a vertex, as the level is drawn: put together at the end from a
+  // column each, a big theatre held its vertices twice.
+  private verts = new GrowableF32(1);
+  /** What `reserve` was told is coming; 0 when not known. */
+  private room = 0;
   /** Made by the first part with colour; every vertex before it is grey. Null keeps a colourless file colourless. */
   private col: GrowableF32 | null = null;
   /** Made by the first textured part; untextured vertices are (0, 0) on image -1. Null keeps an untextured file untextured. */
@@ -326,7 +367,7 @@ class MeshBuilder {
   private blendSet: GrowableI16 | null = null;
   private blendW: GrowableU32 | null = null;
   blendSets: RawBlendSet[] = [];
-  private idx = new GrowableU32();
+  private idx = new GrowableU32(1);
   /** False when no source supplied usable normals, so they must be derived. */
   private hasNormals = false;
   /** The file is in mirror image (`frames.ts`): turned once it is whole. */
@@ -336,12 +377,24 @@ class MeshBuilder {
   /** The file's images, set by the glTF reader before `finish`. */
   images: RawImage[] = [];
 
+  /**
+   * Room for a whole file's vertices and indices, where the file says how many they are: the columns are then made
+   * once at their size, not grown and copied on the way there.
+   */
+  reserve(vertices: number, indices: number): void {
+    if (this.vertexCount || this.idx.length) return;
+    this.room = vertices;
+    this.verts = new GrowableF32(vertices * 6);
+    this.idx = new GrowableU32(indices);
+  }
+
   /** The colour column, made on first use with grey for the vertices already in. */
   private colours(): GrowableF32 {
     if (!this.col) {
-      this.col = new GrowableF32(Math.max(1, this.pos.length));
-      const at = this.col.extend(this.pos.length);
-      this.col.raw().fill(0.5, at, at + this.pos.length);
+      const n = this.vertexCount * 3;
+      this.col = new GrowableF32(Math.max(1, n, this.room * 3));
+      const at = this.col.extend(n);
+      this.col.raw().fill(0.5, at, at + n);
     }
     return this.col;
   }
@@ -349,10 +402,10 @@ class MeshBuilder {
   /** The UV and image columns, made on first use with no texture for the vertices already in. */
   private textures(): [GrowableF32, GrowableI16] {
     if (!this.uv || !this.img) {
-      const n = this.pos.length / 3;
-      this.uv = new GrowableF32(Math.max(1, n * 2));
+      const n = this.vertexCount;
+      this.uv = new GrowableF32(Math.max(1, n * 2, this.room * 2));
       this.uv.pad(n * 2);
-      this.img = new GrowableI16(Math.max(1, n));
+      this.img = new GrowableI16(Math.max(1, n, this.room));
       this.img.fill(-1, n);
     }
     return [this.uv, this.img];
@@ -361,10 +414,10 @@ class MeshBuilder {
   /** The blend columns, made on first use with no blend for the vertices already in. */
   private blends(): [GrowableI16, GrowableU32] {
     if (!this.blendSet || !this.blendW) {
-      const n = this.pos.length / 3;
-      this.blendSet = new GrowableI16(Math.max(1, n));
+      const n = this.vertexCount;
+      this.blendSet = new GrowableI16(Math.max(1, n, this.room));
       this.blendSet.fill(-1, n);
-      this.blendW = new GrowableU32(Math.max(1, n));
+      this.blendW = new GrowableU32(Math.max(1, n, this.room));
       this.blendW.pad(n);
     }
     return [this.blendSet, this.blendW];
@@ -397,8 +450,24 @@ class MeshBuilder {
     glass = false,
     blend: { set: number; weights: Uint32Array } | null = null,
   ): void {
-    const indexStart = this.idx.length;
-    const base = this.pos.length / 3;
+    const base = this.vertexCount;
+    const start = this.idx.length;
+    this.addCorners(positions, normals, matrix, colours, uvs, image, blend);
+    if (indices) this.addIndices(indices, base);
+    else this.addRun(base, positions.length / 3);
+    this.endPart(name, start, glass);
+  }
+
+  /** Vertices of a part, or of a slice of a big one, whose triangles follow (`addIndices`, `endPart`). */
+  addCorners(
+    positions: Float32Array,
+    normals: Float32Array | null,
+    matrix: Float32Array | null,
+    colours: Float32Array | null = null,
+    uvs: Float32Array | null = null,
+    image = -1,
+    blend: { set: number; weights: Uint32Array } | null = null,
+  ): void {
     const count = positions.length / 3;
     if (normals && !this.hasNormals) {
       for (let i = 0; i < normals.length; i++) {
@@ -416,7 +485,8 @@ class MeshBuilder {
     if (colours) this.colours();
     if (this.uv && this.img) {
       if (textured) {
-        this.uv.pushAll(uvs!, count * 2);
+        const at = this.uv.extend(count * 2);
+        this.uv.raw().set(uvs!.subarray(0, count * 2), at);
         this.img.fill(image, count);
       } else {
         this.uv.pad(count * 2);
@@ -425,24 +495,6 @@ class MeshBuilder {
     }
     // Blending needs the vertex's own texture to blend from.
     this.pushBlend(count, textured ? blend : null);
-
-    // Whole parts at a time into the columns' own stores, not a value at a time: a 47M-triangle theatre spent
-    // seconds in the calls alone.
-    const pb = this.pos.extend(count * 3);
-    const P = this.pos.raw();
-    const m = matrix;
-    if (!m) P.set(positions.subarray(0, count * 3), pb);
-    else {
-      for (let i = 0; i < count; i++) {
-        const x = positions[i * 3];
-        const y = positions[i * 3 + 1];
-        const z = positions[i * 3 + 2];
-        const w = m[3] * x + m[7] * y + m[11] * z + m[15] || 1;
-        P[pb + i * 3] = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w;
-        P[pb + i * 3 + 1] = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w;
-        P[pb + i * 3 + 2] = (m[2] * x + m[6] * y + m[10] * z + m[14]) / w;
-      }
-    }
 
     const col = this.col;
     if (col) {
@@ -455,39 +507,73 @@ class MeshBuilder {
       else C.fill(0.5, cb, cb + count * 3);
     }
 
-    // Without normals the part's stay zero (derived in `finish` when no part has any).
-    const nb = this.nrm.extend(count * 3);
-    if (normals) {
-      const N = this.nrm.raw();
-      if (!m && normals.length >= count * 3) N.set(normals.subarray(0, count * 3), nb);
-      else {
-        for (let i = 0; i < count; i++) {
-          let nx = normals[i * 3];
-          let ny = normals[i * 3 + 1];
-          let nz = normals[i * 3 + 2];
-          if (m) {
-            // Rotation part only; a normal is a direction, not a position.
-            const tx = m[0] * nx + m[4] * ny + m[8] * nz;
-            const ty = m[1] * nx + m[5] * ny + m[9] * nz;
-            const tz = m[2] * nx + m[6] * ny + m[10] * nz;
-            const len = Math.hypot(tx, ty, tz) || 1;
-            nx = tx / len;
-            ny = ty / len;
-            nz = tz / len;
-          }
-          N[nb + i * 3] = nx;
-          N[nb + i * 3 + 1] = ny;
-          N[nb + i * 3 + 2] = nz;
-        }
+    // Whole parts at a time into the columns' own stores, not a value at a time: a 47M-triangle theatre spent
+    // seconds in the calls alone.
+    const vb = this.verts.extend(count * 6);
+    const P = this.verts.raw();
+    const m = matrix;
+    if (!m) {
+      for (let i = 0, o = vb; i < count * 3; i += 3, o += 6) {
+        P[o] = positions[i];
+        P[o + 1] = positions[i + 1];
+        P[o + 2] = positions[i + 2];
+      }
+    } else {
+      for (let i = 0; i < count; i++) {
+        const x = positions[i * 3];
+        const y = positions[i * 3 + 1];
+        const z = positions[i * 3 + 2];
+        const w = m[3] * x + m[7] * y + m[11] * z + m[15] || 1;
+        P[vb + i * 6] = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w;
+        P[vb + i * 6 + 1] = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w;
+        P[vb + i * 6 + 2] = (m[2] * x + m[6] * y + m[10] * z + m[14]) / w;
       }
     }
+    // Without normals the part's stay zero (derived in `finish` when no part has any).
+    if (!normals) return;
+    for (let i = 0; i < count; i++) {
+      let nx = normals[i * 3];
+      let ny = normals[i * 3 + 1];
+      let nz = normals[i * 3 + 2];
+      if (m) {
+        // Rotation part only; a normal is a direction, not a position.
+        const tx = m[0] * nx + m[4] * ny + m[8] * nz;
+        const ty = m[1] * nx + m[5] * ny + m[9] * nz;
+        const tz = m[2] * nx + m[6] * ny + m[10] * nz;
+        const len = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1;
+        nx = tx / len;
+        ny = ty / len;
+        nz = tz / len;
+      }
+      P[vb + i * 6 + 3] = nx;
+      P[vb + i * 6 + 4] = ny;
+      P[vb + i * 6 + 5] = nz;
+    }
+  }
 
-    const n = indices ? indices.length : count;
+  /** Triangles over the vertices from `base` on. */
+  addIndices(indices: Uint32Array, base: number): void {
+    const n = indices.length;
     const ib = this.idx.extend(n);
     const I = this.idx.raw();
-    if (indices) for (let i = 0; i < n; i++) I[ib + i] = base + indices[i];
-    else for (let i = 0; i < n; i++) I[ib + i] = base + i;
-    this.partSpans.push({ name, start: indexStart, count: this.idx.length - indexStart, ...(glass ? { glass } : {}) });
+    if (base === 0) I.set(indices, ib);
+    else for (let i = 0; i < n; i++) I[ib + i] = base + indices[i];
+  }
+
+  /** Triangles of `count` vertices from `base` on, three after three: a part without indices. */
+  addRun(base: number, count: number): void {
+    const ib = this.idx.extend(count);
+    const I = this.idx.raw();
+    for (let i = 0; i < count; i++) I[ib + i] = base + i;
+  }
+
+  /** Names the triangles added since the index `start` (`indexCount` then) as one part. */
+  endPart(name: string, start: number, glass = false): void {
+    this.partSpans.push({ name, start, count: this.idx.length - start, ...(glass ? { glass } : {}) });
+  }
+
+  get indexCount(): number {
+    return this.idx.length;
   }
 
   /**
@@ -498,7 +584,7 @@ class MeshBuilder {
    * `addTriangleSoup` per object would duplicate the whole vertex list per part.
    */
   addVertices(positions: ArrayLike<number>, normals: ArrayLike<number> | null): number {
-    const base = this.pos.length / 3;
+    const base = this.vertexCount;
     const count = positions.length / 3;
     if (normals) {
       for (let i = 0; i < normals.length; i++) {
@@ -508,9 +594,14 @@ class MeshBuilder {
         }
       }
     }
-    this.pos.pushAll(positions, count * 3);
-    if (normals) this.nrm.pushAll(normals, count * 3);
-    else this.nrm.pad(count * 3);
+    const vb = this.verts.extend(count * 6);
+    const P = this.verts.raw();
+    for (let i = 0; i < count; i++) {
+      for (let k = 0; k < 3; k++) {
+        P[vb + i * 6 + k] = positions[i * 3 + k];
+        if (normals) P[vb + i * 6 + 3 + k] = normals[i * 3 + k];
+      }
+    }
     // Vertices from here carry no texture or colour of their own.
     if (this.uv && this.img) {
       this.uv.pad(count * 2);
@@ -530,7 +621,7 @@ class MeshBuilder {
   }
 
   get vertexCount(): number {
-    return this.pos.length / 3;
+    return this.verts.length / 6;
   }
 
   /** Vertices `dropInsane` found unusable, left out of the bounds; null when there were none. */
@@ -549,7 +640,7 @@ class MeshBuilder {
   private dropInsane(indices: Uint32Array, pos: Float32Array, n: number): Uint32Array {
     let bad: Uint8Array | null = null;
     // Absurdly far from the bulk (`FAR_FLOOR`): the box past which a vertex is a broken one.
-    const bulk = bulkOf(pos, n);
+    const bulk = bulkOf(pos, n, 6);
     let lo = [-INSANE, -INSANE, -INSANE];
     let hi = [INSANE, INSANE, INSANE];
     if (bulk) {
@@ -559,9 +650,9 @@ class MeshBuilder {
       hi = bulk.map(([, b]) => Math.min(INSANE, b + margin));
       let far = 0;
       for (let i = 0; i < n; i++) {
-        const x = pos[i * 3];
-        const y = pos[i * 3 + 1];
-        const z = pos[i * 3 + 2];
+        const x = pos[i * 6];
+        const y = pos[i * 6 + 1];
+        const z = pos[i * 6 + 2];
         if (!(x >= lo[0] && x <= hi[0] && y >= lo[1] && y <= hi[1] && z >= lo[2] && z <= hi[2])) far++;
       }
       // Too many to be a broken part: far geometry the level means. Only the unusable then.
@@ -573,9 +664,9 @@ class MeshBuilder {
     let dropped = 0;
     let furthest = 0;
     for (let i = 0; i < n; i++) {
-      const x = pos[i * 3];
-      const y = pos[i * 3 + 1];
-      const z = pos[i * 3 + 2];
+      const x = pos[i * 6];
+      const y = pos[i * 6 + 1];
+      const z = pos[i * 6 + 2];
       if (x >= lo[0] && x <= hi[0] && y >= lo[1] && y <= hi[1] && z >= lo[2] && z <= hi[2]) continue; // NaN fails this too
       if (!bad) bad = new Uint8Array(n);
       bad[i] = 1;
@@ -584,15 +675,16 @@ class MeshBuilder {
         const d = Math.max(bulk[0][0] - x, x - bulk[0][1], bulk[1][0] - y, y - bulk[1][1], bulk[2][0] - z, z - bulk[2][1]);
         if (d > furthest) furthest = d;
       }
-      pos[i * 3] = 0;
-      pos[i * 3 + 1] = 0;
-      pos[i * 3 + 2] = 0;
+      pos[i * 6] = 0;
+      pos[i * 6 + 1] = 0;
+      pos[i * 6 + 2] = 0;
     }
     if (!bad) return indices;
     this.insane = bad;
     this.dropped = dropped;
     this.droppedDistance = furthest;
-    const kept = new Uint32Array(indices.length);
+    // Into the front of the array itself: what is kept only ever moves towards it.
+    const kept = indices;
     let k = 0;
     for (const span of this.partSpans) {
       const start = k;
@@ -609,7 +701,7 @@ class MeshBuilder {
       span.count = k - start;
     }
     if (k < 3) throw new MsgError(msg('data.modelParse.noTriangles'));
-    return kept.slice(0, k);
+    return kept.subarray(0, k);
   }
 
   /** Triangles `dropRepeats` left out: the same corners facing the same way as one before them. */
@@ -622,10 +714,10 @@ class MeshBuilder {
    * pixel - the ground flickers and looks shattered, and the see-through pass doubles it.
    */
   private dropRepeats(indices: Uint32Array, pos: Float32Array): Uint32Array {
-    const { drop, repeats } = findRepeats(indices, pos);
+    const { drop, repeats } = findRepeats(indices, pos, 6);
     this.repeats += repeats;
     if (!drop) return indices;
-    const kept = new Uint32Array(indices.length);
+    const kept = indices;
     let k = 0;
     for (const span of this.partSpans) {
       const start = k;
@@ -638,7 +730,7 @@ class MeshBuilder {
       span.start = start;
       span.count = k - start;
     }
-    return kept.slice(0, k);
+    return kept.subarray(0, k);
   }
 
   /**
@@ -652,14 +744,14 @@ class MeshBuilder {
     // The map's spots (cell x cell, seen from above) that a real ground triangle reaches.
     const taken = new Set<number>();
     const key = (x: number, z: number): number => (Math.floor(x / cell) + 1048576) * 2097152 + (Math.floor(z / cell) + 1048576);
-    const P = this.pos.raw();
+    const P = this.verts.raw();
     const I = this.idx.raw();
     for (const span of this.partSpans) {
       if (!span.name.startsWith('ground:')) continue;
       for (let i = span.start; i < span.start + span.count; i += 3) {
         let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
         for (let k = 0; k < 3; k++) {
-          const v = I[i + k] * 3;
+          const v = I[i + k] * 6;
           x0 = Math.min(x0, P[v]);
           x1 = Math.max(x1, P[v]);
           z0 = Math.min(z0, P[v + 2]);
@@ -717,14 +809,12 @@ class MeshBuilder {
 
   /** `placed`: the file has placed things besides (`plants`), so a level without a triangle of its own is a level too. */
   finish(placed = false): RawMesh {
-    const n = this.pos.length / 3;
+    const n = this.vertexCount;
     if (!placed && (n === 0 || this.idx.length < 3)) {
       throw new MsgError(msg('data.modelParse.noTriangles'));
     }
-    const pos = this.pos.raw();
-    const nrm = this.nrm.raw();
-    const indices = this.dropRepeats(this.dropInsane(this.idx.finish(), pos, n), pos);
-    const vertices = new Float32Array(n * 6);
+    const vertices = this.verts.finish();
+    const indices = this.dropRepeats(this.dropInsane(this.idx.finish(), vertices, n), vertices);
     let minX = Infinity;
     let minY = Infinity;
     let minZ = Infinity;
@@ -733,15 +823,14 @@ class MeshBuilder {
     let maxZ = -Infinity;
 
     for (let i = 0; i < n; i++) {
-      const x = pos[i * 3] * this.unit;
-      const y = pos[i * 3 + 1] * this.unit;
-      const z = pos[i * 3 + 2] * this.unit;
-      vertices[i * 6] = x;
-      vertices[i * 6 + 1] = y;
-      vertices[i * 6 + 2] = z;
-      vertices[i * 6 + 3] = nrm[i * 3];
-      vertices[i * 6 + 4] = nrm[i * 3 + 1];
-      vertices[i * 6 + 5] = nrm[i * 3 + 2];
+      const x = vertices[i * 6] * this.unit;
+      const y = vertices[i * 6 + 1] * this.unit;
+      const z = vertices[i * 6 + 2] * this.unit;
+      if (this.unit !== 1) {
+        vertices[i * 6] = x;
+        vertices[i * 6 + 1] = y;
+        vertices[i * 6 + 2] = z;
+      }
       if (this.insane && this.insane[i]) continue;
       if (x < minX) minX = x;
       if (x > maxX) maxX = x;
@@ -961,6 +1050,13 @@ export function computeNormals(vertices: Float32Array, indices: Uint32Array): vo
 
 const GLB_MAGIC = 0x46546c67; // 'glTF'
 
+interface GltfPrimitive {
+  attributes: Record<string, number>;
+  indices?: number;
+  mode?: number;
+  material?: number;
+}
+
 interface GltfAccessor {
   bufferView?: number;
   byteOffset?: number;
@@ -1014,25 +1110,45 @@ export function parseGlb(buffer: ArrayBuffer, opts: ParseOptions = {}): RawMesh 
   return parseGltfJson(json, bin, opts);
 }
 
-/** A .glb's JSON and binary chunks. */
-function glbChunks(buffer: ArrayBuffer): { json: string | null; bin: ArrayBuffer | null } {
-  const view = new DataView(buffer);
-  const length = view.getUint32(8, true);
+/** A .glb's JSON, and its binary chunk where it lies in the file's own buffer (no second copy of the file). */
+function glbChunks(buffer: ArrayBuffer): { json: string | null; bin: Uint8Array<ArrayBuffer> | null } {
+  const { json, bin } = readWhole(chunkSteps(buffer.byteLength), new Uint8Array(buffer));
+  return { json, bin: bin && new Uint8Array(buffer, bin.start, bin.length) };
+}
+
+/** Finds a .glb's chunks, asking for their heads and the JSON only. */
+function* chunkSteps(size: number): ByteSteps<{ json: string | null; bin: { start: number; length: number } | null }> {
+  const word = (b: Uint8Array, at: number): number => new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(at, true);
+  const length = word((yield { start: 0, length: 12 }).bytes, 8);
   let offset = 12;
   let json: string | null = null;
-  let bin: ArrayBuffer | null = null;
+  let bin: { start: number; length: number } | null = null;
 
-  while (offset + 8 <= Math.min(length, view.byteLength)) {
-    const chunkLength = view.getUint32(offset, true);
-    const chunkType = view.getUint32(offset + 4, true);
+  while (offset + 8 <= Math.min(length, size)) {
+    const head = (yield { start: offset, length: 8 }).bytes;
+    const chunkLength = word(head, 0);
+    const chunkType = word(head, 4);
     const start = offset + 8;
-    if (start + chunkLength > view.byteLength) break;
-    if (chunkType === 0x4e4f534a) json = new TextDecoder().decode(new Uint8Array(buffer, start, chunkLength));
-    else if (chunkType === 0x004e4942) bin = buffer.slice(start, start + chunkLength);
+    if (start + chunkLength > size) break;
+    if (chunkType === 0x4e4f534a) json = new TextDecoder().decode((yield { start, length: chunkLength }).bytes);
+    else if (chunkType === 0x004e4942) bin = { start, length: chunkLength };
     // Chunks are 4-byte aligned.
     offset = start + chunkLength + ((4 - (chunkLength % 4)) % 4);
   }
   return { json, bin };
+}
+
+/**
+ * A big .glb read by ranges (`rangeBytes.ts`): only what its parts name, each piece let go once it is in the level.
+ * Null for a file that is no .glb.
+ */
+export async function parseGlbRanges(file: RangeBytes, opts: ParseOptions = {}): Promise<RawMesh | null> {
+  if (file.size < 12) return null;
+  const magic = (await file.read({ start: 0, length: 4 })).bytes;
+  if (new DataView(magic.buffer, magic.byteOffset, 4).getUint32(0, true) !== GLB_MAGIC) return null;
+  const { json, bin } = await readRanges(chunkSteps(file.size), file, 0, file.size);
+  if (!json) throw new MsgError(msg('data.modelParse.glbNoJson'));
+  return readRanges(gltfSteps(json, bin ? bin.length : null, opts), file, bin?.start ?? 0, bin?.length ?? 0);
 }
 
 /** A level's surface maps (`<level>.surfaces.glb`, any game): its materials by name, the textures and images they name. */
@@ -1057,7 +1173,7 @@ export function readSurfaceSidecar(buffer: ArrayBuffer): SurfaceSidecar | null {
     const materials = new Map<string, SurfaceMaterial>();
     for (const m of g.materials ?? []) if (typeof m.name === 'string' && m.name) materials.set(m.name, m);
     if (!materials.size) return null;
-    return { materials, textures: g.textures ?? [], images: readImages(g.images ?? [], g.bufferViews ?? [], [bin]) };
+    return { materials, textures: g.textures ?? [], images: readWhole(readImages(g.images ?? [], g.bufferViews ?? [], [bin ? { bytes: null, length: bin.length } : null]), bin ?? new Uint8Array(0)) };
   } catch {
     return null;
   }
@@ -1117,16 +1233,29 @@ export function mergeSurfaces<M extends SurfaceMaterial & { name?: string }>(
   return { materials: out, textures: texs };
 }
 
-function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOptions = {}): RawMesh {
+function parseGltfJson(jsonText: string, bin: Uint8Array<ArrayBuffer> | null, opts: ParseOptions = {}): RawMesh {
+  return readWhole(gltfSteps(jsonText, bin ? bin.length : null, opts), bin ?? new Uint8Array(0));
+}
+
+/** One of a glTF's buffers: its bytes (written into the JSON), or null for the file's own binary part, asked for. */
+interface GltfBuffer {
+  bytes: Uint8Array<ArrayBuffer> | null;
+  length: number;
+}
+
+/**
+ * A primitive past this many vertices is read and added in slices of so many, an index list past so many indices
+ * likewise: a theatre's ground is one primitive of 43 million vertices, 1.5 GB of columns beside the level's own.
+ */
+export const SLICE_VERTICES = 1 << 20;
+export const SLICE_INDICES = 3 << 21;
+
+/** Reads a glTF, asking for the parts of its binary data as it needs them (`binLength` long; null without any). */
+function* gltfSteps(jsonText: string, binLength: number | null, opts: ParseOptions = {}): ByteSteps<RawMesh> {
   const gltf = JSON.parse(jsonText) as {
     meshes?: Array<{
       name?: string;
-      primitives: Array<{
-        attributes: Record<string, number>;
-        indices?: number;
-        mode?: number;
-        material?: number;
-      }>;
+      primitives: GltfPrimitive[];
     }>;
     materials?: Array<SurfaceMaterial & {
       pbrMetallicRoughness?: { baseColorTexture?: { index: number; texCoord?: number }; baseColorFactor?: number[] };
@@ -1159,19 +1288,20 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
 
   if (!gltf.meshes?.length) throw new MsgError(msg('data.modelParse.noMeshes'));
 
-  const buffers: Array<ArrayBuffer | null> = (gltf.buffers ?? []).map((b, i) => {
-    if (!b.uri) return i === 0 ? bin : null;
+  const buffers: Array<GltfBuffer | null> = (gltf.buffers ?? []).map((b, i) => {
+    if (!b.uri) return i === 0 && binLength !== null ? { bytes: null, length: binLength } : null;
     if (b.uri.startsWith('data:')) {
       const comma = b.uri.indexOf(',');
       const bytes = base64ToBytes(b.uri.slice(comma + 1));
-      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+      return { bytes, length: bytes.length };
     }
     // External .bin files would need to be picked alongside the .gltf; a single
     // .glb avoids the problem entirely and is what exporters produce by default.
     return null;
   });
 
-  const readAccessor = (index: number | undefined): Float32Array | Uint32Array | null => {
+  /** An accessor's values, all or `take` of them from the `from`th on. */
+  function* readAccessor(index: number | undefined, from = 0, take = Infinity): Generator<BytesWanted, Float32Array | Uint32Array | null, { bytes: Uint8Array<ArrayBuffer>; own: boolean }> {
     if (index === undefined) return null;
     const acc = gltf.accessors?.[index];
     if (!acc || acc.bufferView === undefined) return null;
@@ -1183,24 +1313,33 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
     }
     const comps = TYPE_COMPONENTS[acc.type] ?? 1;
     const compSize = COMPONENT_SIZE[acc.componentType] ?? 4;
-    const base = (bv.byteOffset ?? 0) + (acc.byteOffset ?? 0);
     const stride = bv.byteStride ?? comps * compSize;
-    const dv = new DataView(buf);
-    const total = acc.count * comps;
+    const count = Math.max(0, Math.min(take, acc.count - from));
+    const total = count * comps;
+    if (!count) return acc.componentType === 5126 || acc.normalized ? new Float32Array(0) : new Uint32Array(0);
+    const start = (bv.byteOffset ?? 0) + (acc.byteOffset ?? 0) + from * stride;
+    const length = (count - 1) * stride + comps * compSize;
+    if (start + length > buf.length) throw new RangeError('the file ends before what it says it holds');
+    const got = buf.bytes ? { bytes: buf.bytes.subarray(start, start + length), own: false } : yield { start, length, again: stride !== comps * compSize };
+    const at = got.bytes;
     // Tightly packed (the usual case): the bytes copied whole, as the little-endian values they are, not read one
-    // at a time (seconds on a gigabyte file). A copy starts its own buffer, so any offset is aligned.
-    if (stride === comps * compSize && !acc.normalized && base + total * compSize <= buf.byteLength) {
-      if (acc.componentType === 5126) return new Float32Array(buf.slice(base, base + total * 4));
-      if (acc.componentType === 5125) return new Uint32Array(buf.slice(base, base + total * 4));
-      if (acc.componentType === 5123) return new Uint32Array(new Uint16Array(buf.slice(base, base + total * 2)));
-      if (acc.componentType === 5121) return new Uint32Array(new Uint8Array(buf, base, total));
+    // at a time (seconds on a gigabyte file). A copy starts its own buffer, so any offset is aligned; bytes read
+    // for this alone are that already.
+    if (stride === comps * compSize && !acc.normalized) {
+      const own = (): ArrayBuffer => (got.own && at.byteOffset === 0 && at.byteLength === at.buffer.byteLength ? at.buffer : at.slice().buffer);
+      if (acc.componentType === 5126) return new Float32Array(own());
+      if (acc.componentType === 5125) return new Uint32Array(own());
+      if (acc.componentType === 5123) return new Uint32Array(new Uint16Array(own()));
+      if (acc.componentType === 5121) return new Uint32Array(at);
     }
+    const dv = new DataView(at.buffer, at.byteOffset, at.byteLength);
+    const base = 0;
 
     // Interleaved buffer views are legal and common, so read element by element
     // rather than assuming a tight typed-array view.
     if (acc.componentType === 5126) {
       const out = new Float32Array(total);
-      for (let i = 0; i < acc.count; i++) {
+      for (let i = 0; i < count; i++) {
         for (let c = 0; c < comps; c++) {
           out[i * comps + c] = dv.getFloat32(base + i * stride + c * 4, true);
         }
@@ -1221,7 +1360,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
             : acc.componentType === 5122
               ? (o: number) => Math.max(dv.getInt16(o, true) / 32767, -1)
               : (o: number) => dv.getUint16(o, true) / 65535;
-      for (let i = 0; i < acc.count; i++) {
+      for (let i = 0; i < count; i++) {
         for (let c = 0; c < comps; c++) {
           out[i * comps + c] = read(base + i * stride + c * compSize);
         }
@@ -1229,7 +1368,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       return out;
     }
     const out = new Uint32Array(total);
-    for (let i = 0; i < acc.count; i++) {
+    for (let i = 0; i < count; i++) {
       for (let c = 0; c < comps; c++) {
         const o = base + i * stride + c * compSize;
         out[i * comps + c] =
@@ -1241,7 +1380,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       }
     }
     return out;
-  };
+  }
 
   const builder = new MeshBuilder();
   const frame = levelFrame(gltf.asset?.extras, (gltf.nodes ?? []).map((n) => n.name), gltf.asset?.generator);
@@ -1249,7 +1388,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
   // A scan laid out in the game's own world is written in centimetres; the game's laps are in metres.
   const unit = Number(gltf.extras?.unit_metres);
   if (frame.game && unit > 0) builder.unit = unit;
-  builder.images = readImages(gltf.images ?? [], gltf.bufferViews ?? [], buffers);
+  builder.images = yield* readImages(gltf.images ?? [], gltf.bufferViews ?? [], buffers);
   markCutouts(gltf.materials ?? [], gltf.textures ?? [], builder.images);
   markWrapping(gltf.materials ?? [], gltf.textures ?? [], gltf.samplers ?? [], builder.images);
   // The level's surface maps beside it, at Level detail: Full (`ParseOptions.surfaceBytes`).
@@ -1282,18 +1421,20 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
    * bytes arrive here already as floats (see `readAccessor`); anything else is
    * not a texture coordinate this can use.
    */
-  const textureOf = (prim: {
-    attributes: Record<string, number>;
-    material?: number;
-  }): { image: number; uvs: Float32Array | null } => {
+  type Steps<T> = Generator<BytesWanted, T, { bytes: Uint8Array<ArrayBuffer>; own: boolean }>;
+  function* textureOf(
+    prim: { attributes: Record<string, number>; material?: number },
+    from = 0,
+    take = Infinity,
+  ): Steps<{ image: number; uvs: Float32Array | null }> {
     const slot = gltf.materials?.[prim.material ?? -1]?.pbrMetallicRoughness?.baseColorTexture;
     if (!slot) return { image: -1, uvs: null };
     const source = gltf.textures?.[slot.index]?.source;
     if (source === undefined || !builder.images[source]?.bytes.length) return { image: -1, uvs: null };
-    const raw = readAccessor(prim.attributes[`TEXCOORD_${slot.texCoord ?? 0}`]);
+    const raw = yield* readAccessor(prim.attributes[`TEXCOORD_${slot.texCoord ?? 0}`], from, take);
     if (!(raw instanceof Float32Array)) return { image: -1, uvs: null };
     return { image: source, uvs: raw };
-  };
+  }
 
   /**
    * A painted primitive's blend: its material's layers (`extras.layers`: texture, slot, uv map) as a set of
@@ -1301,7 +1442,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
    * primitive, and for one whose layers name no image the file carries (it is drawn in its own texture alone).
    */
   const blendSetOf = new Map<number, number>();
-  const blendOf = (prim: { attributes: Record<string, number>; material?: number }, image: number): { set: number; weights: Uint32Array } | null => {
+  function* blendOf(prim: { attributes: Record<string, number>; material?: number }, image: number, from = 0, take = Infinity): Steps<{ set: number; weights: Uint32Array } | null> {
     if (image < 0 || prim.attributes._LAYER_WEIGHTS === undefined || prim.material === undefined) return null;
     let set = blendSetOf.get(prim.material);
     if (set === undefined) {
@@ -1332,7 +1473,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       blendSetOf.set(prim.material, set);
     }
     if (set < 0) return null;
-    const w = readAccessor(prim.attributes._LAYER_WEIGHTS);
+    const w = yield* readAccessor(prim.attributes._LAYER_WEIGHTS, from, take);
     if (!(w instanceof Float32Array) || w.length % 4) return null;
     const n = w.length / 4;
     const weights = new Uint32Array(n);
@@ -1341,7 +1482,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       weights[i] = (b(0) | (b(1) << 8) | (b(2) << 16) | (b(3) << 24)) >>> 0;
     }
     return { set, weights };
-  };
+  }
 
   // The plants: per kind its shapes, and every tree as PLANT_FLOATS with its kind.
   const plantKinds: PlantKind[] = [];
@@ -1373,25 +1514,25 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
    * windows), their vertices one after the other, the solid ones' triangles first and the glass's (`isGlass`) last.
    * Each primitive's colour, or its material's (`factorColours`), and its texture's UVs and image (`textureOf`).
    */
-  const plantShape = (meshIndex: number): PlantShape | null => {
+  function* plantShape(meshIndex: number): Steps<PlantShape | null> {
     if (shapeCache.has(meshIndex)) return shapeCache.get(meshIndex)!;
     let named = false;
     const parts: { part: Float32Array | Uint32Array | null; pos: Float32Array; nrm: Float32Array | null; idx: Uint32Array; col: Float32Array; bare: boolean; uvs: Float32Array | null; image: number; glass: boolean }[] = [];
     for (const prim of gltf.meshes?.[meshIndex]?.primitives ?? []) {
       if (prim.mode !== undefined && prim.mode !== 4) continue;
-      const pos = readAccessor(prim.attributes.POSITION);
+      const pos = yield* readAccessor(prim.attributes.POSITION);
       if (!(pos instanceof Float32Array) || pos.length < 9) continue;
       const n = pos.length / 3;
-      const idxRaw = readAccessor(prim.indices);
+      const idxRaw = yield* readAccessor(prim.indices);
       const idx = idxRaw instanceof Uint32Array ? idxRaw : idxRaw ? new Uint32Array(idxRaw) : Uint32Array.from({ length: n - (n % 3) }, (_, i) => i);
-      const nrmRaw = readAccessor(prim.attributes.NORMAL);
-      const colRaw = readAccessor(prim.attributes.COLOR_0);
-      const tex = textureOf(prim);
+      const nrmRaw = yield* readAccessor(prim.attributes.NORMAL);
+      const colRaw = yield* readAccessor(prim.attributes.COLOR_0);
+      const tex = yield* textureOf(prim);
       const uvs = tex.uvs && tex.uvs.length >= n * 2 ? tex.uvs : null;
       const own = colRaw instanceof Float32Array ? asRgb(colRaw, n) : null;
       const said = (own && uvs ? tintOf(prim, own, tex) : own) ?? factorColours(prim, n);
       const col = said ?? new Float32Array(n * 3).fill(0.6);
-      const part = readAccessor(prim.attributes._BREAKABLE);
+      const part = yield* readAccessor(prim.attributes._BREAKABLE);
       named ||= !!part && part.length >= n;
       parts.push({ part: part && part.length >= n ? part : null, pos, nrm: nrmRaw instanceof Float32Array && nrmRaw.length >= n * 3 ? nrmRaw : null, idx, col, bare: !said, uvs, image: uvs ? tex.image : -1, glass: isGlass(gltf.materials?.[prim.material ?? -1]) });
     }
@@ -1444,17 +1585,21 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
     }
     shapeCache.set(meshIndex, out);
     return out;
-  };
-  const plantNode = (node: NonNullable<typeof gltf.nodes>[number], world: Float32Array): void => {
+  }
+  function* plantNode(node: NonNullable<typeof gltf.nodes>[number], world: Float32Array): Steps<void> {
     plantMeshes.add(node.mesh!);
-    const near = plantShape(node.mesh!);
+    const near = yield* plantShape(node.mesh!);
     const at = node.extensions!.EXT_mesh_gpu_instancing!.attributes ?? {};
-    const t = readAccessor(at.TRANSLATION);
+    const t = yield* readAccessor(at.TRANSLATION);
     if (!near || !(t instanceof Float32Array) || t.length < 3) return;
     const lods = Array.isArray(node.extras?.lods) ? (node.extras!.lods as unknown[]).filter((m): m is number => typeof m === 'number') : [];
     lods.forEach((m) => plantMeshes.add(m));
     // Its shapes finest first: the node's mesh, then `extras.lods` (a kind without any keeps its one shape far off too).
-    const shapes = [near, ...lods.map((m) => plantShape(m)).filter((s): s is PlantShape => !!s)];
+    const shapes = [near];
+    for (const m of lods) {
+      const shape = yield* plantShape(m);
+      if (shape) shapes.push(shape);
+    }
     if (shapes.length === 1) shapes.push(near);
     const ext = shapeExtent(near);
     const kind = plantKinds.length;
@@ -1473,8 +1618,8 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
     const madeLods = node.extras?.lodSource === 'simplified';
     plantKinds.push({ name, height: Math.max(ext.top, 1e-3), low: ext.low, reach: ext.reach, lods: shapes, lodDistances: dists && dists.length ? dists : null, ...(structure ? { structure } : {}), ...(standIn ? { standIn } : {}), ...(madeLods ? { madeLods } : {}) });
     const count = t.length / 3;
-    const r = readAccessor(at.ROTATION);
-    const sc = readAccessor(at.SCALE);
+    const r = yield* readAccessor(at.ROTATION);
+    const sc = yield* readAccessor(at.SCALE);
     // Each tree's placement (translation, rotation, scale: glTF's T * R * S), then the node's own on top (identity, as
     // the contract has it), as the three rows of `PLANT_FLOATS`.
     const m = world;
@@ -1482,7 +1627,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
     const hasS = sc instanceof Float32Array && sc.length >= count * 3;
     // A placement's exact affine rows (`_ROW0`.. `_ROW2`, vec4 each) where the file has them: a tile stretched along
     // the world's axes after turning, which T * R * S cannot say; they win over the three.
-    const rows = [readAccessor(at._ROW0), readAccessor(at._ROW1), readAccessor(at._ROW2)];
+    const rows = [yield* readAccessor(at._ROW0), yield* readAccessor(at._ROW1), yield* readAccessor(at._ROW2)];
     const hasRows = rows.every((q) => q instanceof Float32Array && q.length >= count * 4);
     const trees = new Float32Array(count * PLANT_FLOATS);
     const a = new Float64Array(9);
@@ -1549,7 +1694,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
     const ids = Array.isArray(node.extras?.breakables) ? (node.extras!.breakables as unknown[]).map(String) : [];
     const base = breakableIds.length;
     const treeParts = new Uint32Array(count);
-    const said = readAccessor(at._BREAKABLE);
+    const said = yield* readAccessor(at._BREAKABLE);
     if (said && said.length >= count) for (let i = 0; i < count; i++) treeParts[i] = said[i] >= 1 && said[i] <= ids.length ? base + said[i] : 0;
     const single = count === 1 && !ids.length ? breakableId(node.name ?? '') : null;
     if (single !== null) {
@@ -1570,71 +1715,130 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
     plantPartOf.push(kept ? kept.map((i) => treeParts[i]) : treeParts);
     plantTrees.push(kept ? pickRows(trees, PLANT_FLOATS, kept) : trees);
     plantKindOf.push(new Uint16Array(kept?.length ?? count).fill(kind));
-  };
+  }
 
   const fallback: Parameters<MeshBuilder['addFallbackGround']>[0] = [];
-  const visit = (nodeIndex: number, parent: Float32Array | null, depth: number): void => {
+  /**
+   * A triangle primitive into the level: in slices where it is a big one and all its attributes count alike, so
+   * only a slice of it is in memory beside the level's own columns.
+   */
+  function* addPrimitive(prim: GltfPrimitive, world: Float32Array | null, name: string, painted: boolean): Steps<void> {
+    const at = prim.attributes;
+    const accessor = (i: number | undefined) => (i === undefined ? undefined : gltf.accessors?.[i]);
+    const n = accessor(at.POSITION)?.count ?? 0;
+    const slot = gltf.materials?.[prim.material ?? -1]?.pbrMetallicRoughness?.baseColorTexture;
+    const alike = [at.NORMAL, at.COLOR_0, at._LAYER_WEIGHTS, ...(slot ? [at[`TEXCOORD_${slot.texCoord ?? 0}`]] : [])].every((i) => i === undefined || accessor(i)?.count === n);
+    const slice = alike && accessor(at.POSITION)?.type === 'VEC3' && n > SLICE_VERTICES ? SLICE_VERTICES : Infinity;
+    const base = builder.vertexCount;
+    const start = builder.indexCount;
+    for (let from = 0; ; from += slice) {
+      const pos = yield* readAccessor(at.POSITION, from, slice);
+      if (!(pos instanceof Float32Array)) return;
+      const nrm = yield* readAccessor(at.NORMAL, from, slice);
+      // COLOR_0 is optional and, per the specification, may be VEC3 or VEC4.
+      // Only the colour channels are wanted; alpha on a level surface would
+      // mean "see through the ground", which is not what a capture is saying.
+      const colRaw = yield* readAccessor(at.COLOR_0, from, slice);
+      const tex = yield* textureOf(prim, from, slice);
+      const own = colRaw instanceof Float32Array ? asRgb(colRaw, pos.length / 3) : null;
+      const col = own ? tintOf(prim, own, tex) : factorColours(prim, pos.length / 3);
+      builder.addCorners(
+        pos,
+        nrm instanceof Float32Array ? nrm : null,
+        world,
+        col,
+        tex.uvs,
+        tex.image,
+        painted ? yield* blendOf(prim, tex.uvs ? tex.image : -1, from, slice) : null,
+      );
+      if (!(from + slice < n)) break;
+    }
+    const indices = accessor(prim.indices)?.count ?? 0;
+    for (let from = 0; ; from += SLICE_INDICES) {
+      const idx = yield* readAccessor(prim.indices, from, SLICE_INDICES);
+      if (idx) builder.addIndices(idx instanceof Uint32Array ? idx : new Uint32Array(idx), base);
+      else builder.addRun(base, builder.vertexCount - base);
+      if (!(from + SLICE_INDICES < indices) || !idx) break;
+    }
+    builder.endPart(name, start, isGlass(gltf.materials?.[prim.material ?? -1]));
+  }
+
+  /** What a node's mesh is to the level: placed copies, nothing (a helper), a stand-in for the ground, a part of it, or left out. */
+  const roleOf = (node: NonNullable<typeof gltf.nodes>[number]): 'plants' | 'fallback' | 'part' | null => {
+    if (node.mesh === undefined) return null;
+    if (node.extensions?.EXT_mesh_gpu_instancing) return 'plants';
+    if (isHelperMesh(node.name, gltf.meshes?.[node.mesh]?.name)) return null;
+    if (!opts.only && isFallbackGround(node)) return 'fallback';
+    return opts.only !== 'structures' || isStructureNode(node.name) ? 'part' : null;
+  };
+
+  /** Room for every part's vertices and indices, as the file counts them (never more than its bytes can hold). */
+  const reserve = (roots: number[]): void => {
+    const holds = (i: number | undefined): number => {
+      const acc = i === undefined ? undefined : gltf.accessors?.[i];
+      const bv = acc?.bufferView === undefined ? undefined : gltf.bufferViews?.[acc.bufferView];
+      if (!acc || !bv) return 0;
+      const size = bv.byteStride ?? (TYPE_COMPONENTS[acc.type] ?? 1) * (COMPONENT_SIZE[acc.componentType] ?? 4);
+      return Math.max(0, Math.min(acc.count, Math.ceil(Math.min(bv.byteLength, buffers[bv.buffer]?.length ?? 0) / size))) || 0;
+    };
+    let vertices = 0;
+    let indices = 0;
+    const count = (nodeIndex: number, depth: number): void => {
+      const node = depth > 64 ? undefined : gltf.nodes?.[nodeIndex];
+      if (!node) return;
+      if (roleOf(node) === 'part') {
+        for (const prim of gltf.meshes?.[node.mesh!]?.primitives ?? []) {
+          if (prim.mode !== undefined && prim.mode !== 4) continue;
+          const n = holds(prim.attributes.POSITION);
+          vertices += n;
+          indices += prim.indices === undefined ? n : holds(prim.indices);
+        }
+      }
+      for (const child of node.children ?? []) count(child, depth + 1);
+    };
+    for (const root of roots) count(root, 0);
+    if (vertices) builder.reserve(vertices, indices);
+  };
+
+  function* visit(nodeIndex: number, parent: Float32Array | null, depth: number): Steps<void> {
     if (depth > 64) return;
     const node = gltf.nodes?.[nodeIndex];
     if (!node) return;
     const local = nodeMatrix(node);
     const world = parent ? multiply(parent, local) : local;
 
-    // A plants node: its trees, kept apart and drawn instanced (`render/plants.ts`), never in the triangles.
-    if (node.mesh !== undefined && node.extensions?.EXT_mesh_gpu_instancing) {
-      plantNode(node, world);
-    } else if (node.mesh !== undefined && isHelperMesh(node.name, gltf.meshes?.[node.mesh]?.name)) {
-      // Collision, sound and visibility helpers the game never draws: left out, so no grey slab stands in a room.
-    } else if (node.mesh !== undefined && !opts.only && isFallbackGround(node)) {
-      // A sheet that stands in for the ground only where nothing else is: cut once every other part is in.
-      for (const prim of gltf.meshes?.[node.mesh]?.primitives ?? []) {
-        if (prim.mode !== undefined && prim.mode !== 4) continue;
-        const pos = readAccessor(prim.attributes.POSITION);
-        if (!(pos instanceof Float32Array)) continue;
-        const idxRaw = readAccessor(prim.indices);
-        fallback.push({ name: partName(node, gltf.meshes?.[node.mesh], nodeIndex), positions: pos, indices: idxRaw ? new Uint32Array(idxRaw) : null, matrix: world });
-      }
-    } else if (node.mesh !== undefined && (opts.only !== 'structures' || isStructureNode(node.name))) {
-      const mesh = gltf.meshes?.[node.mesh];
+    const role = roleOf(node);
+    if (role === 'plants') {
+      // Its trees, kept apart and drawn instanced (`render/plants.ts`), never in the triangles.
+      yield* plantNode(node, world);
+    } else if (role) {
+      // Collision, sound and visibility helpers the game never draws have no role: left out, so no grey slab stands in a room.
+      const mesh = gltf.meshes?.[node.mesh!];
       for (const prim of mesh?.primitives ?? []) {
         // mode 4 is TRIANGLES; anything else is lines or points, not surface.
         if (prim.mode !== undefined && prim.mode !== 4) continue;
-        const pos = readAccessor(prim.attributes.POSITION);
+        const name = partName(node, mesh, nodeIndex);
+        if (role === 'part') {
+          yield* addPrimitive(prim, world, name, true);
+          continue;
+        }
+        // A sheet that stands in for the ground only where nothing else is: cut once every other part is in.
+        const pos = yield* readAccessor(prim.attributes.POSITION);
         if (!(pos instanceof Float32Array)) continue;
-        const nrmRaw = readAccessor(prim.attributes.NORMAL);
-        const nrm = nrmRaw instanceof Float32Array ? nrmRaw : null;
-        const idxRaw = readAccessor(prim.indices);
-        const idx = idxRaw instanceof Uint32Array ? idxRaw : idxRaw ? new Uint32Array(idxRaw) : null;
-        // COLOR_0 is optional and, per the specification, may be VEC3 or VEC4.
-        // Only the colour channels are wanted; alpha on a level surface would
-        // mean "see through the ground", which is not what a capture is saying.
-        const colRaw = readAccessor(prim.attributes.COLOR_0);
-        const tex = textureOf(prim);
-        const own = colRaw instanceof Float32Array ? asRgb(colRaw, pos.length / 3) : null;
-        const col = own ? tintOf(prim, own, tex) : factorColours(prim, pos.length / 3);
-        builder.addTriangleSoup(
-          pos,
-          nrm,
-          idx,
-          world,
-          partName(node, mesh, nodeIndex),
-          col,
-          tex.uvs,
-          tex.image,
-          isGlass(gltf.materials?.[prim.material ?? -1]),
-          blendOf(prim, tex.uvs ? tex.image : -1),
-        );
+        const idxRaw = yield* readAccessor(prim.indices);
+        fallback.push({ name, positions: pos, indices: idxRaw ? new Uint32Array(idxRaw) : null, matrix: world });
       }
     }
-    for (const child of node.children ?? []) visit(child, world, depth + 1);
-  };
+    for (const child of node.children ?? []) yield* visit(child, world, depth + 1);
+  }
 
   const sceneIndex = gltf.scene ?? 0;
   let roots = gltf.scenes?.[sceneIndex]?.nodes ?? gltf.nodes?.map((_, i) => i) ?? [];
   // A tiled terrain's placed objects in order of place, so the renderers can cut them into patches of the map
   // and leave out those out of view (`ModelLevel.cullStructures`).
   if (opts.only === 'structures') roots = byPlace(roots, gltf.nodes ?? []);
-  for (const r of roots) visit(r, null, 0);
+  reserve(roots);
+  for (const r of roots) yield* visit(r, null, 0);
   builder.addFallbackGround(fallback, FALLBACK_CELL);
 
   if (builder.vertexCount === 0 && !opts.only) {
@@ -1643,23 +1847,7 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       if (plantMeshes.has(mi)) continue;
       for (const prim of mesh.primitives) {
         if (prim.mode !== undefined && prim.mode !== 4) continue;
-        const pos = readAccessor(prim.attributes.POSITION);
-        if (!(pos instanceof Float32Array)) continue;
-        const nrmRaw = readAccessor(prim.attributes.NORMAL);
-        const idxRaw = readAccessor(prim.indices);
-        const colRaw = readAccessor(prim.attributes.COLOR_0);
-        const tex = textureOf(prim);
-        builder.addTriangleSoup(
-          pos,
-          nrmRaw instanceof Float32Array ? nrmRaw : null,
-          idxRaw ? new Uint32Array(idxRaw) : null,
-          null,
-          'mesh',
-          (colRaw instanceof Float32Array ? tintOf(prim, asRgb(colRaw, pos.length / 3), tex) : null) ?? factorColours(prim, pos.length / 3),
-          tex.uvs,
-          tex.image,
-          isGlass(gltf.materials?.[prim.material ?? -1]),
-        );
+        yield* addPrimitive(prim, null, 'mesh', false);
       }
     }
   }
@@ -1887,32 +2075,32 @@ export function markWrapping(
  * a relative path would have to be picked alongside the file, and a missing one
  * leaves its slot empty so every later image keeps its index.
  */
-function readImages(
+function* readImages(
   images: Array<{ bufferView?: number; mimeType?: string; uri?: string }>,
   views: Array<{ buffer: number; byteOffset?: number; byteLength: number }>,
-  buffers: Array<ArrayBuffer | null>,
-): RawImage[] {
-  return images.map((image) => {
+  buffers: Array<GltfBuffer | null>,
+): ByteSteps<RawImage[]> {
+  const out: RawImage[] = [];
+  for (const image of images) {
     if (image.bufferView !== undefined) {
       const view = views[image.bufferView];
       const buffer = view ? buffers[view.buffer] : null;
-      if (!view || !buffer) return { mime: image.mimeType ?? '', bytes: new Uint8Array(0) };
-      const start = view.byteOffset ?? 0;
-      return {
-        mime: image.mimeType ?? '',
-        bytes: new Uint8Array(buffer.slice(start, start + view.byteLength)),
-      };
-    }
-    if (image.uri?.startsWith('data:')) {
+      const start = Math.min(view?.byteOffset ?? 0, buffer?.length ?? 0);
+      const length = buffer ? Math.min(view.byteLength, buffer.length - start) : 0;
+      let bytes: Uint8Array<ArrayBuffer> = new Uint8Array(0);
+      if (buffer?.bytes) bytes = buffer.bytes.slice(start, start + length);
+      else if (length) {
+        const got = yield { start, length };
+        bytes = got.own ? got.bytes : got.bytes.slice();
+      }
+      out.push({ mime: image.mimeType ?? '', bytes });
+    } else if (image.uri?.startsWith('data:')) {
       const comma = image.uri.indexOf(',');
       const header = image.uri.slice(5, comma);
-      return {
-        mime: image.mimeType ?? header.split(';')[0],
-        bytes: base64ToBytes(image.uri.slice(comma + 1)),
-      };
-    }
-    return { mime: image.mimeType ?? '', bytes: new Uint8Array(0) };
-  });
+      out.push({ mime: image.mimeType ?? header.split(';')[0], bytes: base64ToBytes(image.uri.slice(comma + 1)) });
+    } else out.push({ mime: image.mimeType ?? '', bytes: new Uint8Array(0) });
+  }
+  return out;
 }
 
 /**
@@ -2236,6 +2424,32 @@ export async function fileBytes(file: Blob, slice = 64 * 1024 * 1024): Promise<A
   return out.buffer;
 }
 
+/** A file up to this size is read whole, a bigger .glb by ranges. */
+export const WHOLE_BYTES = 64 * 1024 * 1024;
+
+/**
+ * A model behind a URL: its bytes, or its ranges where it is bigger than `WHOLE_BYTES` and the server gives ranges
+ * (a server that does not answers with the whole file, which is then read).
+ */
+async function openUrl(url: string): Promise<ArrayBuffer | RangeBytes> {
+  let r = await fetch(url, { headers: { Range: `bytes=0-${WHOLE_BYTES - 1}` } });
+  const size = r.status === 206 ? Number(/\/(\d+)$/.exec(r.headers.get('content-range') ?? '')?.[1] ?? NaN) : NaN;
+  // An empty file has no range; and a part of a file of unknown size says nothing of the rest.
+  if (r.status === 416 || (r.status === 206 && !(size > 0))) r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const head = await bodyBytes(r);
+  if (!(size > head.byteLength)) return head;
+  return new RangeBytes(
+    size,
+    async (start, length) => {
+      const part = await fetch(url, { headers: { Range: `bytes=${start}-${start + length - 1}` } });
+      if (part.status !== 206) throw new Error(part.ok ? 'the server gave no range' : `HTTP ${part.status}`);
+      return bodyBytes(part);
+    },
+    head,
+  );
+}
+
 /**
  * Parse by extension. `surfaces`: the level's surface maps beside it (`ParseOptions.surfaceBytes`); one that cannot
  * be read leaves the level as it is, without them.
@@ -2256,6 +2470,22 @@ export async function parseModel(file: File | ModelUrl, opts: ParseOptions = {},
   const format = detectModelFormat(file.name);
   if (!format) throw new MsgError(msg('data.modelParse.unsupported', { file: file.name }));
   let buffer: ArrayBuffer;
+  const glb = format === 'glb' || format === 'gltf';
+  if (glb) {
+    const src =
+      'url' in file
+        ? await openUrl(file.url)
+        : file.size > WHOLE_BYTES
+          ? new RangeBytes(file.size, (start, length) => file.slice(start, start + length).arrayBuffer())
+          : await fileBytes(file);
+    if (src instanceof RangeBytes) {
+      const mesh = await parseGlbRanges(src, opts);
+      if (mesh) return mesh;
+      // Not a .glb after all (a .gltf of text): whole.
+      buffer = (await src.read({ start: 0, length: src.size })).bytes.slice().buffer;
+    } else buffer = src;
+    return parseGlb(buffer, opts);
+  }
   if ('url' in file) {
     const r = await fetch(file.url);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -2265,7 +2495,6 @@ export async function parseModel(file: File | ModelUrl, opts: ParseOptions = {},
     buffer = await fileBytes(file);
   }
   if (format === 'obj') return parseObj(new TextDecoder().decode(buffer));
-  if (format === 'glb' || format === 'gltf') return parseGlb(buffer, opts);
   if (format === 'stl') return parseStl(buffer);
   return parsePly(buffer);
 }
