@@ -391,3 +391,35 @@ describe('a hit of which the recording names the part alone (Counter-Strike)', (
     expect(m.approx![0]).toBe(2);
   });
 });
+
+describe('two matches of one player, on one clock', () => {
+  const twoRon = (): Dataset => {
+    const own = { entity: '7', pawn: 'Suspect_V2', deathReason: '', fakeSurrender: '', bone: '', target: '', detail: '' };
+    const at = (match: string, time: number, x: number, event = 'position', more: Partial<Row> = {}): Row => ({ ...own, match, time, who: 'S', player: 'S', x, y: 50, z: 0, yaw: event === 'position' ? Math.PI / 2 : NaN, event, ...more });
+    return dataset(
+      [
+        at('A', 1, 1000), at('B', 1.004, 90000),
+        at('A', 1.01, 1005, 'impact', { bone: 'upperarm_RI', y: 90, z: 3, target: 'Me' }), at('A', 1.01, 1000, 'hit', { target: 'Me', detail: 'Multicast_TakeDamage {"Damage": 48}' }),
+        at('B', 1.01, 90000, 'hit', { target: 'You', detail: 'Multicast_TakeDamage {"Damage": 7}' }),
+      ],
+      { unitsPerMetre: 100 },
+    );
+  };
+  it('Ready or Not: the impact is put on the body of its own match, and each match has its own hit', () => {
+    const h = hitsFromDataset(twoRon()).hits;
+    expect(h.map((x) => [x.shooter, x.damage])).toEqual([['Me', 48], ['You', 7]]);
+    close(h[0].local, [0.05, 0.4, 0.03]);
+  });
+  it('Squad: a vehicle of the same number in the other match gives neither place nor health', () => {
+    const yaw = Math.PI / 2;
+    const at = (match: string, time: number, x: number, event: string, health: number, more: Partial<Row> = {}): Row => ({ match, time, who: 'BP_Tank', player: 'BP_Tank', pawn: 'BP_Tank', entity: '7', event, health, x, y: 0, z: 0, yaw, detail: '', ...more });
+    const d = dataset(
+      [at('A', 0, 0, 'spawn', 1000), at('B', 0, 50000, 'spawn', 1000), at('B', 5.9, 50000, 'damaged', 400), at('A', 6, 200, 'hit', NaN, { yaw: 0 }), at('A', 6, 0, 'damaged', 700)],
+      { unitsPerMetre: 100 },
+    );
+    const h = hitsFromDataset(d).hits.filter((x) => x.match === 'A');
+    expect(h).toHaveLength(1);
+    expect(h[0]).toMatchObject({ damage: 300, healthAfter: 700 });
+    close(h[0].local, [2, 0, 0]);
+  });
+});
