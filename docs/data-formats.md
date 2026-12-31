@@ -50,10 +50,10 @@ Parsed by a byte-level scanner that decodes only the mapped columns ([`csv.ts`](
 | Quoting | RFC 4180: fields may be wrapped in double quotes, `""` inside quotes is a literal quote. |
 | Whitespace | Leading and trailing spaces, tabs and quotes are trimmed from each field. |
 | Fields per row | At most 4,096; more is an error (*is the delimiter right?*). |
-| Numbers | Optional sign, digits, optional `.` and decimals, optional exponent (`1.5e-3`). A decimal comma (`1,5`), thousands separators or trailing units (`12 m`) do not parse and count as missing. If your file uses decimal commas, replace them with dots before loading (find and replace in a text editor works). |
+| Numbers | Optional sign, digits, optional `.` and decimals, optional exponent (`1.5e-3`). A decimal comma, as Excel writes it in German, French and many other languages (`1,5`, `1.234,5`), is recognised from the first 64 KB and read as a dot; in a file with commas between the columns only a number in quotes can have one. A file whose only commas could be thousands (`1,234`) is left as it is. Other thousands separators and trailing units (`12 m`) do not parse and count as missing. |
 | Numeric column | A column is offered as numeric when more than 90% of the non-empty values in the first 50 rows parse as numbers. |
 | Row count | Estimated before loading from the average line length of the first 1 MiB. |
-| Text encoding | UTF-8. |
+| Text encoding | UTF-8, UTF-16 (with or without a mark at the start) and the older Windows character set (windows-1252), found from the first 64 KB. A first line `sep=;` names the delimiter. Files other than plain UTF-8 with dots are rewritten in memory before they are read ([`csvPlain.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/csvPlain.ts)). |
 
 ## Parquet
 

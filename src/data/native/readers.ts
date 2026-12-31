@@ -12,6 +12,7 @@
 import { create } from '@bufbuild/protobuf';
 import type { ParseFileFn } from '../ingestFiles';
 import { ingestParquet, type ParquetColumnReader } from '../ingestParquet';
+import { csvQuirks } from '../csvPlain';
 import { ingestCsv, type CsvScanFn } from '../ingest';
 import { ingestAcmi } from '../ingestAcmi';
 import type { AcmiTable } from '../acmi';
@@ -162,7 +163,8 @@ export function nativeParseFile(load: NativeLoad, files: File[], here: ParseFile
   return async (file, mapping, columns, stride, onProgress) => {
     const at = files.indexOf(file);
     const ref = load.refs[at] ?? null;
-    if (!ref) {
+    // A decimal comma, UTF-16 and the like are read here (`csvPlain.ts`): the core knows plain files only.
+    if (!ref || (detectFormat(file.name) === 'csv' && (await csvQuirks(file)))) {
       nativeStats.here++;
       return here(file, mapping, columns, stride, onProgress);
     }

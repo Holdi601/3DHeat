@@ -1,5 +1,6 @@
 import type { BlockAttr, SourceBlock } from './builder';
 import { CsvScanner, type FieldSink } from './csv';
+import { plainCsv } from './csvPlain';
 import { Dictionary, GrowableF32, GrowableF64, GrowableU32 } from './growable';
 import { msg, MsgError, say, type Msg } from './msg';
 import type { ColumnMapping, TimeUnit } from '../state/types';
@@ -124,6 +125,8 @@ export async function ingestCsv(
   toCore?: CoreCsvFn,
 ): Promise<SourceBlock> {
   assertAxes(mapping);
+  // Read here as a spreadsheet wrote it; the app's core gets plain files only (`native/readers.ts`).
+  if (!scan && !toCore) file = await plainCsv(file);
   const delimiterByte = (mapping.delimiter || ',').charCodeAt(0);
   if (!Number.isFinite(delimiterByte)) throw new MsgError(msg('data.ingest.separator'));
 

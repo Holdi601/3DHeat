@@ -12,6 +12,7 @@ import type { ControlEvent } from '../../race/control';
 import type { LapTrace } from '../../race/lap';
 import { keepFile } from '../../race/lapTool';
 import { lapsIn, mistakeTable } from '../../race/stats';
+import { tableText } from '../../data/csvPlain';
 import { autoMap, type MappingHints } from '../../data/automap';
 import { loader } from '../../data/loader';
 import { useStore } from '../../state/store';
@@ -153,7 +154,7 @@ export async function loadLapFiles(files: Iterable<LapFile>, after?: () => void)
         laps.push(named(readForzaTelemetry(JSON.parse(await gunzip(file)), file.name), f));
       else {
         if (!LAP_FILE.test(file.name)) throw new UnreadableLap(t('race.ui.load.notLaps', { file: file.name }));
-        const read = readLaps(await file.text(), file.name).map((lap) => named(lap, f));
+        const read = readLaps(await tableText(file), file.name).map((lap) => named(lap, f));
         for (const lap of read) keepFile(lap, file);
         laps.push(...read);
       }

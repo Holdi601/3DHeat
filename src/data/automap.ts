@@ -312,9 +312,9 @@ const MAX_SIDE_VALUES = 32;
 const PER_FILE_CONSTANT_SCORE = 600;
 
 /** Patterns are ordered: earlier entries win. */
-const X_NAMES = [/^x$/i, /(^|[_\s])x$/i, /pos.*x/i, /x.*pos/i, /loc.*x/i, /^lon/i, /longitude/i];
-const Y_NAMES = [/^y$/i, /(^|[_\s])y$/i, /pos.*y/i, /y.*pos/i, /loc.*y/i, /^lat/i, /latitude/i];
-const Z_NAMES = [/^z$/i, /(^|[_\s])z$/i, /pos.*z/i, /z.*pos/i, /loc.*z/i, /alt/i, /height/i, /elev/i];
+const X_NAMES = [/^x$/i, /(^|[_\s])x$/i, /pos.*x/i, /x.*pos/i, /loc.*x/i, /^lon/i, /longitude/i, /^l(ä|ae)ngengrad$/i];
+const Y_NAMES = [/^y$/i, /(^|[_\s])y$/i, /pos.*y/i, /y.*pos/i, /loc.*y/i, /^lat/i, /latitude/i, /^breitengrad$/i];
+const Z_NAMES = [/^z$/i, /(^|[_\s])z$/i, /pos.*z/i, /z.*pos/i, /loc.*z/i, /alt/i, /height/i, /elev/i, /^h(ö|oe)he$/i];
 
 const TIME_NAMES = [
   /^time$/i,
@@ -327,6 +327,7 @@ const TIME_NAMES = [
   /^when$/i,
   /^tick$/i,
   /frame/i,
+  /^(zeit|zeitpunkt|zeitstempel|sekunden?)$/i,
   // Elapsed-since-start axes. Lower priority than a real instant, but often the
   // more useful one: they align every match at its own start instead of
   // scattering them across wall-clock time.
@@ -374,6 +375,7 @@ const PERSON_NAMES = [
   // Racing telemetry has no players in it. What moves continuously — the thing
   // a track is drawn for — is the car, so that is the "person" here. Last in the
   // list so a file with both a driver and a car column picks the driver.
+  /^(spieler|person_?id|fahrer)(_?(id|name))?$/i,
   /^driver(_?id|_?name)?$/i,
   /^car(_?id|_?name)?$/i,
 ];
@@ -440,6 +442,7 @@ const TEAM_NAMES = [
   /^clan/i,
   /^party/i,
   /^alliance/i,
+  /^(mannschaft|seite)$/i,
   // What splits racing data the way a team splits a shooter: the class a car
   // runs in. Spelled out rather than matching a bare `class`, which means
   // something different in most other datasets and would collide with them.

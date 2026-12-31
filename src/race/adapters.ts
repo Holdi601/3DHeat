@@ -493,6 +493,15 @@ const CSV_FIELDS: Record<string, string> = {
   distance: 'distance',
   elapsed: 'time',
   time: 'time',
+  // As German programs name them.
+  zeit: 'time',
+  strecke: 'distance',
+  distanz: 'distance',
+  geschwindigkeit: 'speed',
+  gas: 'throttle',
+  bremse: 'brake',
+  lenkung: 'steer',
+  gang: 'gear',
 };
 
 /**
@@ -541,7 +550,7 @@ function fromCsv(text: string, source: string): LapTrace[] {
     .map((name, index) => ({ index, to: CSV_FIELDS[name] ?? canonicalColumn(original[index]) }))
     .filter((c): c is { index: number; to: string } => !!c.to);
   if (at('x') < 0 || at('z') < 0) throw new UnreadableLap(t('race.ui.lapFile.noXz', { file: source }));
-  const lapColumn = at('lap');
+  const lapColumn = Math.max(at('lap'), at('runde'));
   const groups = new Map<string, string[][]>();
   for (let i = 1; i < lines.length; i++) {
     const row = splitCsvLine(lines[i], delimiter);

@@ -617,11 +617,24 @@ fn beside_match_doc(path: &Path, m: &mut Meta) {
     }
 }
 
+/// The text of a table's head, in whatever character set a spreadsheet wrote it (as `src/data/csvPlain.ts`).
+fn table_text(b: &[u8]) -> String {
+    let words = |of: fn([u8; 2]) -> u16| String::from_utf16_lossy(&b[2..].chunks_exact(2).map(|p| of([p[0], p[1]])).collect::<Vec<_>>());
+    match b {
+        [0xff, 0xfe, ..] => words(u16::from_le_bytes),
+        [0xfe, 0xff, ..] => words(u16::from_be_bytes),
+        _ => String::from_utf8_lossy(b).trim_start_matches('\u{feff}').to_string(),
+    }
+}
+
 /// A delimited text table: its columns.
 pub fn read_csv(path: &Path) -> Result<Meta> {
-    let mut first = String::new();
-    BufReader::new(File::open(path)?).take(1 << 16).read_line(&mut first)?;
-    let sep = if first.matches('\t').count() > first.matches(',').count() { '\t' } else { ',' };
+    let mut head = vec![];
+    File::open(path)?.take(1 << 16).read_to_end(&mut head)?;
+    let text = table_text(&head);
+    // A spreadsheet may say the separator in a line of its own first (`sep=;`).
+    let first = text.lines().find(|l| !(l.len() <= 6 && l.to_ascii_lowercase().starts_with("sep="))).unwrap_or("");
+    let sep = [',', ';', '\t', '|'].into_iter().rev().max_by_key(|s| first.matches(*s).count()).unwrap_or(',');
     let cols: Vec<String> = first.trim_end().split(sep).map(|c| c.trim().trim_matches('"').to_ascii_lowercase()).collect();
     // A telemetry table has positions: x/y(/z), lat/lon, or prefixed forms of them (`pos_x`, `posX`).
     let has = |names: &[&str]| cols.iter().any(|c| names.iter().any(|n| c == n || c.ends_with(&format!("_{n}")) || c.ends_with(&format!(".{n}"))));
@@ -1228,6 +1241,31 @@ pub fn full_hash(path: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Tables a spreadsheet saved in German were not listed: their columns were not found.
+    #[test]
+    fn a_table_from_a_spreadsheet_in_another_language() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("export.csv");
+        let table = "zeit;x;y;Spieler\r\n0;1,5;2,5;M\u{fc}ller\r\n";
+        let utf16 = |of: fn(u16) -> [u8; 2]| "\u{feff}".encode_utf16().chain(table.encode_utf16()).flat_map(of).collect::<Vec<u8>>();
+        for bytes in [
+            table.as_bytes().to_vec(),
+            format!("\u{feff}{table}").into_bytes(),
+            format!("sep=;\r\n{table}").into_bytes(),
+            table.chars().map(|c| c as u8).collect(),
+            utf16(u16::to_le_bytes),
+            utf16(u16::to_be_bytes),
+        ] {
+            std::fs::write(&path, bytes).unwrap();
+            let m = read_csv(&path).unwrap();
+            assert!(!m.skip);
+            assert_eq!(m.extra["columns"], 4);
+        }
+        // No positions: no telemetry.
+        std::fs::write(&path, "name;punkte\r\nA;3\r\n").unwrap();
+        assert!(read_csv(&path).unwrap().skip);
+    }
 
     #[test]
     fn source_sidecar_fills_event_teams_title_tags() {
