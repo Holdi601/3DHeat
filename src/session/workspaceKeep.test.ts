@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mayLoadData, onceTrue, readWorkspace, worthRestoring, writeWorkspace, type KeptWorkspace } from './workspaceKeep';
+import { mayLoadData, onceTrue, readWorkspace, stoppedTooOften, worthRestoring, writeWorkspace, type KeptWorkspace } from './workspaceKeep';
 import { SESSION_SCHEMA, type SessionFile } from './sessionFile';
 
 // FB12-R2: a reload or a restart lost everything loaded; the workspace is kept and put back.
@@ -30,6 +30,25 @@ const file = (o: Partial<SessionFile> = {}): SessionFile => ({
   ...o,
 });
 const ws = (o: Partial<KeptWorkspace> = {}): KeptWorkspace => ({ v: 1, savedAt: Date.now(), tab: 'heat', file: file(), ...o });
+
+describe('a page the app loads again because it stood still', () => {
+  const min = 60_000;
+  it('gets its work back once, and is asked the second time', () => {
+    const s = memory();
+    expect(stoppedTooOften(10 * min, s)).toBe(false);
+    expect(stoppedTooOften(11.2 * min, s)).toBe(true);
+    // Put back by hand, and it stands still again: once more by itself, then asked again; never in a loop.
+    expect(stoppedTooOften(12.4 * min, s)).toBe(false);
+    expect(stoppedTooOften(13.6 * min, s)).toBe(true);
+  });
+  it('is not taken for one that was loaded again an hour ago, nor does a broken note matter', () => {
+    const s = memory();
+    stoppedTooOften(10 * min, s);
+    expect(stoppedTooOften(70 * min, s)).toBe(false);
+    s.setItem('heat3d.workspace.reloads', '{oops');
+    expect(stoppedTooOften(71 * min, s)).toBe(false);
+  });
+});
 
 describe('the kept workspace', () => {
   it('is written when it changed and read back as it was', () => {

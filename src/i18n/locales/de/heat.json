@@ -979,6 +979,8 @@
   "heat.unload.newTitle": "Daten und Level weglegen, leer anfangen, dann ein anderes Level und andere Daten wählen.",
   "heat.restored.data": "Deine letzte Arbeit ist zurück: Level, Daten und Ansicht.",
   "heat.restored.view": "Dein letztes Level und deine Ansicht sind zurück.",
+  "heat.restored.offered": "3DHeat ist mit deiner letzten Arbeit zweimal stehen geblieben und hat deshalb diesmal leer gestartet. Nichts ist verloren.",
+  "heat.restored.putBack": "Zurückholen",
   "heat.restored.startEmpty": "Leer starten",
   "heat.restored.setting": "Einstellungen",
   "heat.restored.settingTitle": "Wähle, ob 3DHeat beim Start deine letzte Arbeit zurückholt",

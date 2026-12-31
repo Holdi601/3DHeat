@@ -42,7 +42,9 @@ async fn the_maps_of_the_users_matches_come_first_and_all_only_when_asked_for() 
     releases.lock().unwrap().by_repo.insert("Holdi601/Fake-heat3d-new".into(), fake::release("heat3d-new", "2.0.0", &fake::fake_exe()));
     let levels = dir.join("levels");
     std::fs::create_dir_all(&levels).unwrap();
+    // Where the plugin finds the game, and where the fake tool has it.
     std::fs::create_dir_all(dir.join("data/fake-game")).unwrap();
+    std::fs::create_dir_all(dir.join("fake-game")).unwrap();
     let all: Vec<String> = (1..=30).map(|i| format!("m{i:02}")).collect();
     std::fs::write(levels.join(".fake-install.txt"), all.join("\n")).unwrap();
     let m = Arc::new(
@@ -78,7 +80,7 @@ async fn the_maps_of_the_users_matches_come_first_and_all_only_when_asked_for() 
     while !content_watch::look_as_scheduled(&m, "heat3d-new").await {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert_eq!(here(&levels), ["m17", "m28"]);
+    assert_eq!(here(&levels), ["m17", "m28"], "{}", content_watch::state(&m));
     assert!(m.settings().all_maps.is_empty());
 
     // All of them asked for, and then a match opened on the last: that one next, the others after it.

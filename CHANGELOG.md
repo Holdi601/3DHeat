@@ -27,6 +27,7 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 - **An old add-on does not end it:** when a replay cannot be read and a newer version of its game's add-on is out, one click gets it and tries again.
 - **A game 3DHeat does not find:** **Add a game folder…** and **Show where it is…** are in **Your games** of the classic layout too, and in the line over a match whose map cannot be fetched because the game was not found.
 - **Library, the wrong folder:** adding a folder that is not there, or one with nothing in it that 3DHeat knows, says so in plain words.
+- **No endless restart:** when the app's page stands still twice in a row with your last work, for example a big map on a computer that draws without its graphics card, it starts empty and offers **Put it back**. Before, it brought the same work back every minute.
 - **Race, a file without a lap:** dropped on the **Race** tab, it opens in the **Heatmap** tab instead of leaving a small line.
 - **Library, conversions in plain words:** a replay's card says *Being converted* or *Waiting* while it is, the queue button counts both apart, and the queue no longer shows a converter's command line.
 - **Tables from Excel in any language:** a `.csv` saved with semicolons and decimal commas (`12,5`), in UTF-16 or in the old Windows characters opens like any other; matches, laps and the Library read it. Before, its numbers were not found and names lost their umlauts.

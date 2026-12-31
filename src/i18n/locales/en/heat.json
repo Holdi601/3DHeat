@@ -984,6 +984,8 @@
   "heat.unload.newTitle": "Put the data and the level away, start empty, then pick another level and other data.",
   "heat.restored.data": "Your last work is back: the level, the data and the view.",
   "heat.restored.view": "Your last level and view are back.",
+  "heat.restored.offered": "3DHeat stood still twice with your last work, so it started empty this time. Nothing is lost.",
+  "heat.restored.putBack": "Put it back",
   "heat.restored.startEmpty": "Start empty",
   "heat.restored.setting": "Settings",
   "heat.restored.settingTitle": "Choose whether 3DHeat puts your last work back when it starts",

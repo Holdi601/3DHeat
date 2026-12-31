@@ -8,7 +8,7 @@ import { useEffect } from "react";
 import { t, useLang } from "../../i18n";
 import { useShell } from "../shell/shellStore";
 import { startEmpty } from "../../session/unload";
-import { useRestored } from "../../session/workspaceKeep";
+import { restoreNow, useRestored } from "../../session/workspaceKeep";
 import "./restoredBar.css";
 
 /** How long the note stays when nobody uses it. */
@@ -18,7 +18,8 @@ export function RestoredBar() {
   useLang();
   const what = useRestored((s) => s.what);
   useEffect(() => {
-    if (!what) return;
+    // An offer waits for its answer.
+    if (!what || what === "offered") return;
     const id = window.setTimeout(
       () => useRestored.setState({ what: null }),
       RESTORED_SHOW_MS,
@@ -27,6 +28,30 @@ export function RestoredBar() {
   }, [what]);
   if (!what) return null;
   const close = () => useRestored.setState({ what: null });
+  if (what === "offered")
+    return (
+      <div className="restored-bar" role="status" data-testid="restored-bar">
+        <span>{t("heat.restored.offered")}</span>
+        <button
+          type="button"
+          className="primary small"
+          onClick={() => void restoreNow()}
+          data-testid="restore-now"
+          data-usage="cmd:restoreNow"
+        >
+          {t("heat.restored.putBack")}
+        </button>
+        <button
+          type="button"
+          className="ghost small"
+          onClick={close}
+          aria-label={t("shell.close")}
+          title={t("shell.close")}
+        >
+          ×
+        </button>
+      </div>
+    );
   return (
     <div className="restored-bar" role="status" data-testid="restored-bar">
       <span>

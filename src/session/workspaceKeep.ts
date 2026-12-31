@@ -13,7 +13,8 @@
  *
  * Put back when the page starts, once the engine runs and the app's own session (the host's) has settled. A page
  * that died while it was loading its data back (`RESTORE_MARK` still set) gets its view and board but not its data
- * by itself, so a load that crashes the page is not repeated in a loop: the data panel offers it instead.
+ * by itself, so a load that crashes the page is not repeated in a loop: the data panel offers it instead. A page the
+ * app loaded again and again because it stood still (`stoppedTooOften`) starts empty, and offers all of it.
  */
 
 import type { Engine } from '../render/engine';
@@ -100,6 +101,33 @@ export function mayLoadData(s: Storage | null = storage()): boolean {
   } catch {
     return true;
   }
+}
+
+/** When the app's page was loaded again with work to put back: the times, newest last. */
+const RELOADS = 'heat3d.workspace.reloads';
+const RELOADS_WITHIN_MS = 5 * 60_000;
+
+/**
+ * Notes a page loaded again, and whether that is the second time within five minutes. The app loads a page that stood
+ * still for 45 s again by itself (crash.rs), and the work that held it up came back with it, every minute, for good
+ * (2026-12-31, a big map drawn without a graphics card).
+ */
+export function stoppedTooOften(now = Date.now(), s: Storage | null = storage()): boolean {
+  try {
+    const before = JSON.parse(s?.getItem(RELOADS) ?? '[]') as unknown;
+    const times = (Array.isArray(before) ? before : []).filter((t): t is number => typeof t === 'number' && t <= now && now - t < RELOADS_WITHIN_MS);
+    const often = times.length >= 1;
+    s?.setItem(RELOADS, JSON.stringify(often ? [] : [...times, now]));
+    return often;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether this page is one loaded again, not a start. */
+function loadedAgain(): boolean {
+  const nav = typeof performance === 'undefined' ? undefined : (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined);
+  return nav?.type === 'reload';
 }
 
 function setMark(on: boolean): void {
@@ -248,9 +276,10 @@ let keptEngine: Engine | null = null;
 
 /**
  * The last work was put back at this start: the view says so once, with Start empty (`ui/panels/RestoredBar.tsx`).
- * `what` is what came back ('view': the level, view and board; 'data': with the data).
+ * `what` is what came back ('view': the level, view and board; 'data': with the data), or 'offered': nothing yet
+ * (`stoppedTooOften`), a click puts it back (`restoreNow`).
  */
-export const useRestored = create<{ what: 'view' | 'data' | null }>(() => ({ what: null }));
+export const useRestored = create<{ what: 'view' | 'data' | 'offered' | null }>(() => ({ what: null }));
 
 /**
  * Kept now, whatever was put back or is still on its way (Unload, New: `session/unload.ts`): the next start brings
@@ -340,15 +369,24 @@ async function sessionSettled(maxMs = 10_000): Promise<void> {
 
 /**
  * Puts the kept workspace back, once (App, after the engine started). Data comes back by itself where it can (the
- * app's kept files), unless the last page died doing so.
+ * app's kept files), unless the last page died doing so. `asked`: by a click (`restoreNow`).
  */
-export async function restoreWorkspace(engine: Engine): Promise<'none' | 'view' | 'data'> {
+export async function restoreWorkspace(engine: Engine, asked = false): Promise<'none' | 'view' | 'data'> {
   try {
     if (isLibraryPage()) return 'none';
     const kept = readWorkspace();
     // "When 3DHeat starts: put my last work back" switched off (`restorePref.ts`): every start is an empty one.
     if (!kept || !worthRestoring(kept) || !restoreOnStart()) {
       resumeKeeping(null);
+      return 'none';
+    }
+    if (!asked && tauri() && loadedAgain() && stoppedTooOften()) {
+      // What was kept stays kept until something else is on the screen.
+      onceTrue(() => !!useStore.getState().dataset || !!useStore.getState().level, (fn) => useStore.subscribe(fn), () => {
+        restoring = false;
+        if (useRestored.getState().what === 'offered') useRestored.setState({ what: null });
+      });
+      useRestored.setState({ what: 'offered' });
       return 'none';
     }
     await sessionSettled();
@@ -359,7 +397,7 @@ export async function restoreWorkspace(engine: Engine): Promise<'none' | 'view' 
     }
     resumeKeeping(kept);
     if (kept.tab !== useRaceStore.getState().tab) useRaceStore.getState().setTab(kept.tab);
-    const auto = mayLoadData();
+    const auto = asked || mayLoadData();
     const want = kept.file.data.length > 0;
     const files = !want ? [] : tauri() ? (auto ? await restoreAppFiles() : []) : await restoreBrowserFiles(auto);
     if (files.length) setMark(true);
@@ -382,6 +420,12 @@ export async function restoreWorkspace(engine: Engine): Promise<'none' | 'view' 
     restoring = false;
     return 'none';
   }
+}
+
+/** "Put it back" (`RestoredBar`): the work that was offered, now. */
+export async function restoreNow(): Promise<void> {
+  useRestored.setState({ what: null });
+  if (keptEngine) await restoreWorkspace(keptEngine, true);
 }
 
 /**
