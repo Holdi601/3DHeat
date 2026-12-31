@@ -4,6 +4,8 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 
 ## 0.3.0
 
+- **Following somebody who dies or is arrested no longer freezes 3DHeat:** where a recording goes on long after a person's last known place, picking that person stopped the whole page for 20 seconds and more, and the app could lose its picture.
+- **No invisible units:** a unit whose model cannot be loaded was not drawn at all; it shows as a simple figure.
 - **New replays turn into matches by themselves:** finish a match, and it is in the Library. For each game you say whether it is watched, whether new replays are converted right away, and whether the original stays, moves into your library or goes to the recycle bin (only after the match was checked, and never as the default). The Watcher shows the same settings and does it while 3DHeat is closed ([The Library](docs/library.md#new-replays-by-themselves)).
 - **One library folder:** 3DHeat asks where your library should be and sorts matches and maps there by game and map, so it makes sense in your file browser too. Folders you already have stay as they are until you say otherwise.
 - **Finer level surfaces at Full detail:** a level whose extractor writes its surface maps beside it (`<Level>.surfaces.glb`, Rainbow Six Siege first) gets relief, shine and sharper large surfaces when **Level detail** is **Full detail**; Automatic and Simplified stay as light as before. The level stays drawn while they are read.
