@@ -280,6 +280,13 @@ function defaultGroups(ds: Dataset): GroupUi[] {
   return [{ id: gid(), label: t('versus.allRows'), filter: '' }];
 }
 
+/** The groups the window starts with on `ds`: null while those there are the user's, or its teams already. */
+export function startGroups(ui: Pick<VersusUi, 'groups' | 'touched'>, ds: Dataset): GroupUi[] | null {
+  if (ui.touched && ui.groups.length) return null;
+  const g = defaultGroups(ds);
+  return g.length === ui.groups.length && g.every((x, i) => x.filter === ui.groups[i].filter && x.label === ui.groups[i].label) ? null : g;
+}
+
 function binds(schema: Schema, expr: string): boolean {
   try {
     bindMetric(expr, schema);
@@ -332,11 +339,12 @@ function VersusBody() {
     return builtinMetrics({ ...dataset, attrs }).filter((m) => binds(schema, m.expr));
   }, [dataset, schema, later]);
   const allMetrics = useMemo(() => [...builtins, ...ui.user], [builtins, ui.user]);
-  // First open on a dataset: the teams as groups, the usual statistics.
+  // On a dataset: its teams as groups (another match has others) until the user made their own, the usual statistics.
   useEffect(() => {
     if (!dataset) return;
     const s = useVersus.getState();
-    if (!s.groups.length) s.set({ groups: defaultGroups(dataset), touched: false });
+    const groups = startGroups(s, dataset);
+    if (groups) s.set({ groups, touched: false });
     if (!s.chosen) s.set({ chosen: DEFAULT_METRICS.filter((id) => builtins.some((m) => m.id === id)) });
   }, [dataset, builtins]);
   const chosen = useMemo(() => (ui.chosen ?? []).map((id) => allMetrics.find((m) => m.id === id)).filter((m): m is MetricDef => !!m), [ui.chosen, allMetrics]);
@@ -412,8 +420,9 @@ function VersusBody() {
       clearTimeout(timer);
       ctl.abort();
     };
+    // The dataset beside the key: another match of the same teams, all of it shown, has the same key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [dataset, key]);
 
   const [tip, setTip] = useState<{ x: number; y: number; lines: string[] } | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
