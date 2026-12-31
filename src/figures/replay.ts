@@ -29,6 +29,7 @@ import { finish, newKit, placeFrame, poseFrame, TemplateCache, type Template } f
 import { ring } from './parts';
 import { wingmanOffset } from './formation';
 import { planesAt } from '../data/squadrons';
+import { recordedAnimAt, recordedAnimsSoon, type RecordedAnims } from './recordedAnims';
 import { heldFigure, loadPackFigures, modelPackIndexStamp, ownGameModel, ownGameModelNamed, packFigureIndexed, packFigurePending, packFigureSource, packGameOf, packItemFigure } from './figurepack';
 import { builtFigure } from './packModels';
 import { registerTemplateHolder } from './meshBudget';
@@ -452,6 +453,7 @@ export class FigureReplay {
     this.gearRows = undefined;
     this.frameDeaths = null;
     this.frameActions = null;
+    this.frameAnims = null;
     this.frameClips = null;
     this.framePeople = null;
     this.detailHeld.clear();
@@ -931,6 +933,8 @@ export class FigureReplay {
 
   private frameDeaths: Deaths | null = null;
   private frameActions: PersonActions | null = null;
+  /** The game's own animations the rows name (`recordedAnims.ts`), this frame. */
+  private frameAnims: RecordedAnims | null = null;
   private frameClips: ClipActions | null = null;
   private frameTint: TeamTint = 2;
   /** The stance column's labels read once each. */
@@ -1195,8 +1199,11 @@ export class FigureReplay {
       }
       const [act, prog] = Number.isFinite(dead) ? [0, 0] : actionAt(this.frameActions, id, t);
       s.kick = act === ACTION.fire ? 1 - prog : 0;
-      s.over = act === ACTION.reload && !this.frameStill ? 'swat/reload' : '';
-      s.overAt = prog;
+      // The game's own clip of the animation the row names (a revolver's reload, a magazine check, cuffing), where the
+      // pack has it; else a reload as the generic one.
+      const rec = this.frameStill || Number.isFinite(dead) ? null : recordedAnimAt(this.frameAnims, id, t, (c) => own.poser.clips.get(c)?.seconds ?? 0);
+      s.over = rec ? rec.clip : act === ACTION.reload && !this.frameStill ? 'swat/reload' : '';
+      s.overAt = rec ? rec.at : prog;
       const away = itemAway(ACTION.weapon, arms ? arms[row] : 0) || (this.cuffedCol?.(row) ?? 0) > 0 || (this.surrenderCol?.(row) ?? 0) > 0;
       if (!own.poser.pose(s, away, poseStore.live.set.data, slot.at * POSE_WORDS)) return null;
       slot.key = key;
@@ -1463,6 +1470,7 @@ export class FigureReplay {
     // What every person's pose words read this frame (`personWords`), looked up once.
     this.frameDeaths = deaths;
     this.frameActions = o.time !== undefined && d.personId ? actionsSoon(d) : null;
+    this.frameAnims = o.time !== undefined && d.personId ? recordedAnimsSoon(d) : null;
     this.framePeople = o.time !== undefined ? personMotions(d, o.session ?? -1) : null;
     // Worked out only where a figure has clips to show it with.
     this.frameClips = o.time !== undefined && d.personId && anyClips() ? clipActionsSoon(d, abilityFacts) : null;
