@@ -7289,34 +7289,23 @@ export class Engine {
     this.followClear = clearM * size;
   }
 
-  private clearOf = { person: -1, dataset: null as Dataset | null, metres: 0 };
   /** How far the figures' cut stays clear of the unit followed, metres at true size: its own size by its shape. */
   private followClearOf(person: number): number {
-    const d = this.dataset;
-    const c = this.clearOf;
-    if (c.person === person && c.dataset === d) return c.metres;
-    c.person = person;
-    c.dataset = d;
-    c.metres = this.followShapeClear(person);
-    return c.metres;
-  }
-
-  private followShapeClear(person: number): number {
-    const shape = this.followShape(person);
-    return FIGURE_CUT_CLEAR_M[shape] ?? FIGURE_CUT_CLEAR_M.ground;
+    return FIGURE_CUT_CLEAR_M[this.followShape(person)] ?? FIGURE_CUT_CLEAR_M.ground;
   }
 
   private shapeOf = { person: -1, dataset: null as Dataset | null, shape: 'ground' as string };
-  /** The unit's shape (person, ground, jet...) for the follow camera, kept while it stays the same unit. */
+  /** The unit's shape (person, ground, jet...) for the follow camera, kept while it stays the same unit; asked again until the units are worked out. */
   private followShape(person: number): string {
     const d = this.dataset;
     const c = this.shapeOf;
     if (c.person === person && c.dataset === d) return c.shape;
     const index = d ? unitsSoon(d) : null;
-    const u = index?.units[index.personUnit[person]];
+    if (!d || !index) return 'ground';
+    const u = index.units[index.personUnit[person]];
     c.person = person;
     c.dataset = d;
-    c.shape = d && u ? unitShape(d, u) : 'ground';
+    c.shape = u ? unitShape(d, u) : 'ground';
     return c.shape;
   }
 
