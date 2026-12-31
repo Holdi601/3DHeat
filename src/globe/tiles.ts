@@ -158,6 +158,8 @@ export class GlobeTiles {
     // Every tile on screen is wanted again with the new look; the old ones stand in meanwhile.
     for (const e of this.entries.values()) e.lastUsed = -1;
     this.stale = new Set(this.entries.keys());
+    // Come in the old look and not taken up yet: taken up now they would count as built in the new one.
+    for (const e of this.arrived.splice(0)) e.tile.image?.close();
     this.source.drop([...this.inFlight.values()].map((f) => f.id));
     this.inFlight.clear();
     this.byId.clear();

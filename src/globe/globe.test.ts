@@ -554,6 +554,15 @@ describe('the tile budget', () => {
     // A new look (flat instead of terrain) has other heights: they are learnt again.
     set.setOptions({ flat: true, buildings: true, imagery: false });
     expect(set.heightRange(12, 2075, 1409)).toBeNull();
+    // A tile that came in the old look, not taken up yet when the look changed, is no tile of the new one.
+    set.update([leaf], 4);
+    done!({ id: ids.at(-1)!.id, kind: 'done', tile: empty() });
+    expect(set.arrived.length).toBe(1);
+    set.setOptions({ flat: false, buildings: true, imagery: true });
+    for (const e of set.arrived.splice(0)) set.adopt(e);
+    const before = ids.length;
+    set.update([leaf], 5);
+    expect(ids.slice(before).map((r) => r.z)).toContain(12);
   });
 });
 
