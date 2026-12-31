@@ -70,8 +70,8 @@
   "units.look.fov": "Ancho del cono de visión",
   "units.look.fovLine": "Solo la línea",
   "units.look.fovHint": "Campo de visión horizontal de los conos trazados desde los ojos de cada jugador; 0 dibuja solo la línea de visión.",
-  "units.look.full": "Full view cones",
-  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
+  "units.look.full": "Conos de visión completos",
+  "units.look.fullTitle": "Dibuja el cono de visión de cada jugador a la longitud fijada, con sus bordes. Apagado: un contorno corto y tenue cerca del jugador, y ninguno para los muertos.",
   "units.look.cones": "Hacia dónde miran los jugadores",
   "units.look.conesTitle": "Un cono de visión desde los ojos de cada jugador según sus ángulos de visión (con la dirección de la mirada activada en el visor de equipos)",
   "units.look.needsTeam": "Activa «Mostrar la dirección de la mirada» en el visor de equipos para verlos.",
@@ -89,9 +89,9 @@
   "units.buildings.solidTitle": "Los edificios del nivel sólidos, con sus propios colores",
   "units.buildings.seeThrough": "Transparentes",
   "units.buildings.seeThroughTitle": "Los edificios como carcasas transparentes, como los dibuja el mapa de calor, para que se vea lo que hay dentro",
-  "units.roofs.title": "Roofs",
-  "units.roofs.open": "Open",
-  "units.roofs.openTitle": "Without what lies above the people: look into the rooms from above, and see people through walls and floors. Following someone, the level is open down to the floor they are on.",
-  "units.roofs.closed": "Closed",
-  "units.roofs.closedTitle": "The whole level, with its roofs; people only where they are in sight"
+  "units.roofs.title": "Techos",
+  "units.roofs.open": "Abiertos",
+  "units.roofs.openTitle": "Sin lo que hay encima de las personas: mira dentro de las habitaciones desde arriba, y ve a las personas a través de paredes y suelos. Al seguir a alguien, el nivel está abierto hasta el suelo en el que están.",
+  "units.roofs.closed": "Cerrados",
+  "units.roofs.closedTitle": "Todo el nivel, con sus techos; solo se ven las personas donde son visibles"
 }

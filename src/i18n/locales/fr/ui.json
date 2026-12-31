@@ -33,9 +33,9 @@
   "ui.sort.difference": "Différence",
   "ui.sort.lap": "Tour",
   "ui.sort.importance": "Importance",
-  "ui.teamTint.label": "Team colour on people",
-  "ui.teamTint.title": "How much of their team's colour people take: strong shows the side from far away, subtle keeps more of their own look, off shows only their own colours.",
-  "ui.teamTint.strong": "Strong",
-  "ui.teamTint.subtle": "Subtle",
-  "ui.teamTint.off": "Off"
+  "ui.teamTint.label": "Couleur d'équipe sur les personnages",
+  "ui.teamTint.title": "À quel point les personnages prennent la couleur de leur équipe : fort montre le camp de loin, subtil garde plus l'apparence du personnage, désactivé ne montre que ses propres couleurs.",
+  "ui.teamTint.strong": "Fort",
+  "ui.teamTint.subtle": "Subtil",
+  "ui.teamTint.off": "Désactivé"
 }

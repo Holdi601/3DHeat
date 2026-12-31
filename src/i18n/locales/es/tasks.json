@@ -98,7 +98,7 @@
   "tactics.task.screen": "Vigilancia",
   "tactics.taskHint.screen": "Vigila un flanco y avisa: un sector.",
   "tactics.task.guard": "Protege a una unidad o lugar, y lucha por él: un sector.",
-  "tactics.taskHint.guard": "Protect a unit or a place, and fight for it: a sector.",
+  "tactics.taskHint.guard": "Protege una unidad o un lugar, y lucha por él: un sector.",
   "tactics.task.recon": "Reconocimiento / observar",
   "tactics.taskHint.recon": "Vigila un sector; sin dirección, sigue los fotogramas clave del sensor.",
   "tactics.task.follow": "Seguir",

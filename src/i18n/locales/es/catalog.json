@@ -26,7 +26,7 @@
   "catalog.models.game": "Modelos del juego (todo el detalle)",
   "catalog.models.simple": "Figuras simples",
   "catalog.models.inUse": "Modelos del juego para {used} de {all} unidades.",
-  "catalog.models.borrowed": "{count} of them are the same vehicle from another game.",
+  "catalog.models.borrowed": "{count} son el mismo vehículo de otro juego.",
   "catalog.models.loading": "Aún cargando: {count}.",
   "catalog.models.failed": "No se pudieron cargar: {count} (se muestran como figuras simples).",
   "catalog.models.notUsed": "Los modelos de {game} están en este PC pero no se usan.",
@@ -48,7 +48,7 @@
   "catalog.models.note": "{status} Cámbialo en {where}.",
   "catalog.models.other": "Modelos de {game}",
   "catalog.models.otherHint": "Los vehículos que {game} también tiene se ven como los modelos de {game}. El resto mantiene su aspecto habitual.",
-  "catalog.models.distance": "Figure detail distance",
-  "catalog.models.distanceHint": "How far away figures keep their detailed model. Higher looks better from further away but needs a faster computer. Only on your screen.",
-  "catalog.models.distanceLowered": "Lowered to {now} for now to keep the picture smooth (many units on screen)."
+  "catalog.models.distance": "Distancia del detalle de la figura",
+  "catalog.models.distanceHint": "A qué distancia las figuras mantienen su modelo detallado. Más alto se ve mejor desde lejos, pero necesita un ordenador más rápido. Solo en tu pantalla.",
+  "catalog.models.distanceLowered": "Bajada a {now} por ahora para que la imagen vaya fluida (hay muchas unidades en pantalla)."
 }
