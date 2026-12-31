@@ -68,7 +68,7 @@ describe('a section and its place', () => {
 
   it('names each bar of a tab that can move once per tab', () => {
     const src = text('src/App.tsx') + text('src/ui/tactics/TacticsPanel.tsx') + text('src/ui/panels/HeatDisplayBar.tsx');
-    for (const id of MOVABLES) expect(src, id).toContain(`<Movable id="${id}">`);
+    for (const id of MOVABLES) expect(src, id).toMatch(new RegExp(`<Movable id="${id.replace(".", "\\.")}"[ >]`));
   });
 
   it('is looked for by the page lookups wherever it is', () => {

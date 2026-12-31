@@ -78,7 +78,8 @@ export function HeatDisplayBar() {
         <Segmented value={display} options={options} onChange={(v) => patchHeat({ display: v })} />
       )}
       {/* In the docks the choice stands in the bar over the view, what belongs to it on the Display page. */}
-      <Movable id="bar.heatDisplay">
+      {/* The tips and settings of the display belong to the Display page only (DESIGN.md RA-3 re-take): never in the lens bar. */}
+      <Movable id="bar.heatDisplay" onlyPlaced={docks}>
       {docks && tipsRow}
       {docks && mode === 'heat-lines' && <Segmented value={display} options={options} onChange={(v) => patchHeat({ display: v })} />}
       {tips.shown && (

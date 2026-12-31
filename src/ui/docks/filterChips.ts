@@ -4,6 +4,7 @@
  * them by name, per game, so it fits the next match of that game.
  */
 
+import { teamName } from '../replay/replayView';
 import { create } from 'zustand';
 import { CANON, EVENT_COLUMN, eventKindOf } from '../../data/canonical';
 import { wonLostKept } from '../../data/wonLost';
@@ -67,7 +68,7 @@ export function chipWords(d: Dataset, f: FilterSpec, units?: UnitsLeft): string 
     const hidden = units ? units.hidden.length : d.personLabels.length - f.allowed.length;
     return shown.length <= 2 ? t('docks.filter.only', { names: shown.join(', ') || '—' }) : t('docks.filter.hidden', { count: hidden });
   }
-  return t('docks.filter.only', { names: few(f.allowed.map((i) => d.teamLabels[i] ?? String(i))) });
+  return t('docks.filter.only', { names: few(f.allowed.map((i) => teamName(d, i) || (d.teamLabels[i] ?? String(i)))) });
 }
 
 /** The filters there are chips for: what restricts something. The six buttons' choice is one of them. */

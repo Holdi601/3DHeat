@@ -4,6 +4,8 @@
  * scale. One frame is read back when asked for, never on the frame path.
  */
 
+import { valueLabel } from '../../data/valueWords';
+import { teamName } from '../replay/replayView';
 import { int, num, t } from '../../i18n';
 import type { Engine } from '../../render/engine';
 import { useStore } from '../../state/store';
@@ -23,13 +25,13 @@ export function filterWords(d: Dataset, f: FilterSpec): string {
   if (f.kind === 'range') return `${f.column}: ${num(f.min, 1)} – ${num(f.max, 1)}`;
   if (f.kind === 'categories') {
     const col = d.attrs.find((a) => a.name === f.column);
-    return `${f.column}: ${few(f.allowed.map((i) => col?.categories?.[i] || '—')) || '—'}`;
+    return `${f.column}: ${few(f.allowed.map((i) => (col?.categories?.[i] ? valueLabel(f.column, col.categories[i]) : '—'))) || '—'}`;
   }
   const labels = f.kind === 'teams' ? d.teamLabels : d.personLabels;
   // Only a few hidden of many: who is left out says more than who is in.
   const all = labels.length;
   if (f.kind === 'persons' && f.allowed.length > all / 2) return t('docks.picture.without', { n: int(all - f.allowed.length) });
-  return few(f.allowed.map((i) => labels[i] ?? String(i)));
+  return few(f.allowed.map((i) => (f.kind === 'teams' ? teamName(d, i) || labels[i] : labels[i]) ?? String(i)));
 }
 
 const MODE: Record<string, string> = { 'heat-difference': 'difference', 'heat-teams': 'teamHeat', 'heat-lines': 'lineHeat' };
@@ -59,7 +61,7 @@ export function pictureWords(playhead: number): { title: string; rest: string[] 
     );
   }
   if (d) {
-    const hidden = Object.entries(s.teamVisibility).filter(([, on]) => on === false).map(([i]) => d.teamLabels[Number(i)] ?? i);
+    const hidden = Object.entries(s.teamVisibility).filter(([, on]) => on === false).map(([i]) => teamName(d, Number(i)) || (d.teamLabels[Number(i)] ?? i));
     if (hidden.length) rest.push(t('docks.picture.noTeam', { names: few(hidden) }));
     for (const f of s.filters) rest.push(filterWords(d, f));
   }

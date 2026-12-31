@@ -137,8 +137,10 @@ export function Placed({ place, children }: { place: Placement | null; children:
 export const MOVABLES = ['bar.heatModes', 'bar.heatDisplay', 'bar.difference', 'bar.matchView', 'bar.matches', 'bar.planHead', 'bar.missionFlow'] as const;
 
 /** A bar of a tab that a slot may take, as it takes a section. */
-export function Movable({ id, children }: { id: (typeof MOVABLES)[number]; children: ReactNode }) {
-  return <Placed place={usePlacement(id)}>{children}</Placed>;
+export function Movable({ id, children, onlyPlaced = false }: { id: (typeof MOVABLES)[number]; children: ReactNode; /** Shown only in its slot: with the slot's page closed, nowhere (not in place, where it would crowd a bar). */ onlyPlaced?: boolean }) {
+  const place = usePlacement(id);
+  if (!place && onlyPlaced) return null;
+  return <Placed place={place}>{children}</Placed>;
 }
 
 // ---------------------------------------------------------------- hosts

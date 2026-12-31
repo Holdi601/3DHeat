@@ -10,6 +10,7 @@
  * mass (render/heatScale.ts): worked out when a setting changes, never per frame.
  */
 
+import { teamName } from './replay/replayView';
 import { useMemo } from 'react';
 import { heatModeFor } from '../data/lines';
 import { wonLostOf } from '../data/wonLost';
@@ -139,7 +140,8 @@ export function HeatLegend() {
   const two = difference && dataset ? roundsOfSplit(split, dataset) : null;
   const labels = dataset?.teamLabels ?? channels;
   const teamNames = (ix: number[]) => {
-    const names = ix.map((i) => String(labels[i] ?? i));
+    // Bare colours in the reader's language (DESIGN.md RA-8): never "red" in a German legend.
+    const names = ix.map((i) => (dataset ? teamName(dataset, i) || String(labels[i] ?? i) : String(labels[i] ?? i)));
     return names.length > 2 ? t('heat.legend.teams', { first: names[0], more: names.length - 1 }) : names.join(', ');
   };
   const pair = split.kind === 'categories' ? split.pair : undefined;
