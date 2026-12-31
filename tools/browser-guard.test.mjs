@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { getPriority } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { chromium, guardProcess, treeOf } from './browser-guard.mjs';
+import { chromium, guardProcess, steadyArgs, treeOf } from './browser-guard.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const scripts = ['tools', 'native/tools'].flatMap((d) =>
@@ -33,6 +33,13 @@ const until = async (f, ms = 60_000) => {
 };
 
 describe('the memory guard of a test browser', () => {
+  it('starts one that draws with the processor without the engine that keeps memory for every blurred picture, one on the card as it is', () => {
+    const soft = ['--use-gl=angle', '--use-angle=swiftshader'];
+    expect(steadyArgs(soft)).toEqual([...soft, '--disable-skia-graphite']);
+    expect(steadyArgs([...soft, '--enable-skia-graphite'])).toEqual([...soft, '--enable-skia-graphite']);
+    expect(steadyArgs(['--use-angle=d3d11'])).toEqual(['--use-angle=d3d11']);
+  });
+
   it('counts what a program started, at any depth, and nothing else', () => {
     const all = [[1, 0], [10, 1], [11, 10], [12, 11], [20, 1], [21, 20]].map(([pid, ppid]) => ({ pid, ppid, bytes: 1 }));
     expect(treeOf(all, new Set([10])).map((p) => p.pid).sort()).toEqual([10, 11, 12]);

@@ -10,6 +10,8 @@
  * Past the limit (10 GB; HEAT3D_BROWSER_LIMIT_GB, or `guardGb` in the launch options) that browser's processes are
  * ended, nothing else, and the script ends as failed. On Windows a small program of its own looks and ends it
  * (browser-guard-watch.ps1): it goes on while the script is busy.
+ *
+ * It also keeps a browser that draws with the processor from filling the memory by itself (`steadyArgs`).
  */
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -163,13 +165,22 @@ export function guardProcess(mark, { port = 0, limitGb = Number(process.env.HEAT
   return g;
 }
 
+/**
+ * A browser that draws with the processor keeps memory for every picture that has a blurred panel over it
+ * (`backdrop-filter`) and never gives it back: about 100 MB a second on our start page, 200 with six such panels, on a
+ * page with nothing of ours too (Chrome 159, its Graphite engine on SwiftShader; found 2026-12-31). The engine before
+ * it holds still, as fast on that page (slower only with many blurs on top of each other: six give 25 pictures a
+ * second instead of 60). `check-browser-guard.mjs` looks whether it does.
+ */
+export const steadyArgs = (args) => (args.some((a) => /swiftshader/i.test(a)) && !args.some((a) => /skia-graphite/i.test(a)) ? [...args, '--disable-skia-graphite'] : args);
+
 /** `go(args with a mark)` starts the browser or a context with a browser of its own. */
 async function guarded({ guardGb, onTooBig, args = [], ...options }, go) {
   const mark = `--heat3d-guard-${process.pid}-${randomBytes(6).toString('hex')}`;
   let started;
   const g = guardProcess(mark, { ...(guardGb ? { limitGb: guardGb } : {}), onEnd: onTooBig && ((why) => (fail(), onTooBig(why))), end: () => started?.close().catch(() => {}) });
   try {
-    started = await go({ ...options, args: [...args, mark] });
+    started = await go({ ...options, args: [...steadyArgs(args), mark] });
   } catch (e) {
     g.close();
     throw e;
