@@ -106,7 +106,7 @@ const HIT_AT = 20;
 function fight() {
   const rows = ['t,player,team,type,event,other,x,y,z'];
   const N = 4000;
-  const say = (t, i, event, other) => rows.push(`${t},u${i},${i % 80 < 40 ? 'red' : 'blue'},Tank,${event},${other},${(i % 80) * 40 - 1580},${Math.floor(i / 80) * 40 - 980},0`);
+  const say = (t, i, event, other) => rows.push(`${t},u${i},${i % 80 < 40 ? 'red' : 'blue'},Tank,${event},${other},${(i % 80) * 12 - 474},0,${Math.floor(i / 80) * 12 - 294}`);
   for (let t = 0; t <= 40; t += 2) {
     for (let i = 0; i < N; i++) say(t, i, 'position', '');
     if (t === HIT_AT) for (let i = 0; i < N; i += 2) say(t, i, i % 4 ? 'hit' : 'death', `u${(i + 41) % N}`);
@@ -130,22 +130,16 @@ const browser = await chromium.launch({
   args: [...GUARD_ARGS, '--enable-unsafe-webgpu', ...(has('soft') ? SOFT : ['--use-angle=d3d11', '--ignore-gpu-blocklist'])],
 });
 
-/** Named in a profile, so a time the page read can be found in it (`profileText`). */
-const MARK = `globalThis.probeMark = function probeMark() { const t = performance.now(); while (performance.now() - t < 5); return t; }`;
-
 /**
  * A profile's functions by their own time and by the time in them and what they call, ms; `span`: only those of
- * `ms` from `at` on, by the page's clock, which read `mark` as `probeMark` began.
+ * `ms` from `at` on, by the page's clock, which began at `nav` (microseconds of the profile's clock).
  */
 function profileText(whole, top = 14, span = null) {
   let p = whole;
   if (span) {
-    const marks = new Set(whole.nodes.filter((n) => n.callFrame.functionName === 'probeMark').map((n) => n.id));
-    let t = 0, zero = null;
-    const at = whole.timeDeltas.map((d) => (t += d / 1000));
-    whole.samples.some((id, i) => marks.has(id) && ((zero = at[i]), true));
-    if (zero === null) return '    (no mark in the profile)';
-    const from = zero + span.at - span.mark, keep = at.map((x) => x >= from && x < from + span.ms);
+    let t = whole.startTime;
+    const at = whole.timeDeltas.map((d) => (t += d));
+    const from = span.nav + span.at * 1000, keep = at.map((x) => x >= from && x < from + span.ms * 1000);
     p = { nodes: whole.nodes, samples: whole.samples.filter((_, i) => keep[i]), timeDeltas: whole.timeDeltas.filter((_, i) => keep[i]) };
   }
   const byId = new Map(p.nodes.map((n) => [n.id, n]));
@@ -175,10 +169,9 @@ function profileText(whole, top = 14, span = null) {
 async function open() {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   page.setDefaultTimeout(180_000);
-  page.on('console', (m) => ['warning', 'error'].includes(m.type()) && !/ERR_NAME_NOT_RESOLVED|404/.test(m.text()) && log(`  the page says: ${m.text().slice(0, 300)}`));
+  page.on('console', (m) => ['warning', 'error'].includes(m.type()) && !/ERR_NAME_NOT_RESOLVED|404|READ-usage buffer|powerPreference/.test(m.text()) && log(`  the page says: ${m.text().slice(0, 300)}`));
   page.on('pageerror', (e) => fail(`page error: ${e.message.slice(0, 300)}`));
   await page.addInitScript(() => localStorage.setItem('heat3d.crash.settings', JSON.stringify({ send: false, told: true })));
-  await page.addInitScript(MARK);
   // What the page says of files it leaves out, before the next word replaces it.
   await page.addInitScript(() => { globalThis.probeSaid = new Set(); setInterval(() => { const l = globalThis.__3dheat?.useStore.getState().load.label; if (l && /skip/i.test(l)) globalThis.probeSaid.add(l); }, 20); });
   await page.goto(`http://127.0.0.1:${PORT}/?backend=${BACKEND}`, { waitUntil: 'domcontentloaded' });
@@ -186,6 +179,8 @@ async function open() {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Profiler.enable');
   await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
+  await cdp.send('Performance.enable');
+  const nav = (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'NavigationStart').value * 1e6;
   /** `work` run with the main thread's profile taken (`--profile`), which goes to the log after `say(result)`. */
   const profiled = async (work, say) => {
     if (has('profile')) await cdp.send('Profiler.start');
@@ -193,7 +188,7 @@ async function open() {
     const p = has('profile') ? (await cdp.send('Profiler.stop')).profile : null;
     say(r);
     if (p) log(profileText(p));
-    if (p && r.max > 50) log(`  in the longest frame (${r.max.toFixed(0)} ms):\n${profileText(p, 10, { at: r.start, ms: r.max, mark: r.mark })}`);
+    if (p && r.max > 50) log(`  in the longest frame (${r.max.toFixed(0)} ms):\n${profileText(p, 10, { at: r.start, ms: r.max, nav })}`);
     return r;
   };
   /** The frames of `secs` seconds with the view turning. */
@@ -203,7 +198,7 @@ async function open() {
       () =>
         page.evaluate(async (secs) => {
           const e = globalThis.__3dheat_engine;
-          const dts = [], mark = globalThis.probeMark(), took = new Map();
+          const dts = [], took = new Map();
           const t0 = performance.now();
           for (let last = t0; performance.now() - t0 < secs * 1000; ) {
             e.camera.setOrientationDegrees(e.camera.yawDegrees + 0.4, e.camera.pitchDegrees);
@@ -215,7 +210,7 @@ async function open() {
             last = performance.now();
           }
           dts.sort((a, b) => a - b);
-          return { n: dts.length, p50: dts[dts.length >> 1], p99: dts[Math.floor(dts.length * 0.99)], max: dts[dts.length - 1], start: took.get(dts[dts.length - 1]), mark };
+          return { n: dts.length, p50: dts[dts.length >> 1], p99: dts[Math.floor(dts.length * 0.99)], max: dts[dts.length - 1], start: took.get(dts[dts.length - 1]) };
         }, secs),
       (r) => {
         log(`${name}: ${r.n} frames, p50 ${r.p50.toFixed(1)} / p99 ${r.p99.toFixed(1)} / longest ${r.max.toFixed(1)} ms (PC ${(busy * 100).toFixed(0)} % busy)`);
@@ -348,7 +343,6 @@ const parts = {
               turn();
               await frame();
             }
-            const mark = globalThis.probeMark();
             const t0 = performance.now();
             const dts = [];
             let last = t0, shown = 0;
@@ -362,7 +356,7 @@ const parts = {
               if (!shown && k > 1 && !e.live.filtersPending) shown = now - t0;
             }
             const top = [...dts].sort((a, b) => b - a);
-            return { max: top[0], next: top.slice(1, 4), p99: top[Math.floor(top.length * 0.01)], at: dts.indexOf(top[0]), start: t0 + dts.slice(0, dts.indexOf(top[0])).reduce((a, b) => a + b, 0), mark, shown };
+            return { max: top[0], next: top.slice(1, 4), p99: top[Math.floor(top.length * 0.01)], at: dts.indexOf(top[0]), start: t0 + dts.slice(0, dts.indexOf(top[0])).reduce((a, b) => a + b, 0), shown };
           }, filters),
         (r) => {
           log(`filter, ${name}: longest frame ${r.max.toFixed(1)} ms (frame ${r.at} after it; then ${r.next.map((x) => x.toFixed(0)).join(', ')}), p99 ${r.p99.toFixed(1)}, drawn after ${r.shown.toFixed(0)} ms (PC ${(busy * 100).toFixed(0)} % busy)`);
@@ -385,6 +379,7 @@ const parts = {
       s.setPlaying(false);
       s.setMode('team');
       s.patchTimeline({ mode: 'play' });
+      (await h.modules['state/replayStore']()).useReplayStore.setState({ labels: false });
       s.patchTeam({ trailSeconds: 0, effects: 'all', hitMarks: false, fires: false });
       s.seek(s.dataset.timeRange[0] + at - 0.5);
     }, HIT_AT);

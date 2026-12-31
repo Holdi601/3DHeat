@@ -21,6 +21,7 @@ import { LUT_HEIGHT, LUT_WIDTH, teamPaletteIndex } from '../colors';
 import { GROUND_LINES } from '../quietGround';
 import { filterColumnData, packSignTables, secondTable, signTableWidth } from '../filterTables';
 import { FilterStaging, type StageOps } from '../filterStaging';
+import { FieldReader } from './fieldRead';
 import { halfToFloat } from '../half';
 import {
   BLOCK_TEX_WIDTH,
@@ -2343,10 +2344,8 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
 
   private lineHeatQueued = false;
 
-  /** The pixel buffer `readHeatField` reads into, its size, and whether a read is under way. */
-  private fieldPbo: WebGLBuffer | null = null;
-  private fieldPboBytes = 0;
-  private fieldReading = false;
+  /** Reads the heat back for the exposure; made with the first read. */
+  private fieldReader: FieldReader | null = null;
 
   /** The line heat program, compiled on first use; null where it would not compile. */
   private lineHeat(): Prog | null {
@@ -4917,107 +4916,31 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
   }
 
   /**
-   * Read the heat target and return the magnitudes, subsampled.
-   *
-   * One read of the whole target rather than many small ones, and without
-   * waiting for it: the pixels go to a pixel buffer, a fence marks them, and the
-   * fence is polled between frames. A plain `readPixels` waits for the GPU to
-   * finish everything queued before it, and the exposure metering after a
-   * dataset arrived was a frame lost that way.
+   * Read the heat target and return the magnitudes, subsampled on an even grid, without
+   * waiting for the graphics card (`FieldReader`).
    */
   async readHeatField(maxSamples: number, allChannels = false): Promise<Float32Array | null> {
-    const gl = this.gl;
-    if (!this.heatFbo || this.heatWidth <= 0 || this.heatHeight <= 0) return null;
-    if (this.fieldReading) return null;
-
+    if (!this.heatFbo) return null;
     // The cloud of volume heat leaves the heat target empty: its densest value along each ray is metered instead.
-    const target = !allChannels ? (this.world?.meterTarget ?? null) : null;
-    const meter = target?.fbo ?? null;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, meter ?? this.heatFbo);
-    if (this.readFormat === 0 && !meter) {
-      this.readFormat = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_FORMAT) as number;
-      this.readType = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE) as number;
-    }
-    // The meter, and every channel for the probes comparing the heat paths: as floats, which a float target always reads.
-    const format = meter || allChannels ? gl.RGBA : this.readFormat;
-    const type = meter || allChannels ? gl.FLOAT : this.readType;
-    const channels = format === gl.RED ? 1 : format === gl.RG ? 2 : 4;
-    const bytes = type === gl.FLOAT ? 4 : type === gl.HALF_FLOAT ? 2 : type === gl.UNSIGNED_BYTE ? 1 : 0;
-    const w = target ? target.w : this.heatWidth;
-    const h = target ? target.h : this.heatHeight;
-    const texels = w * h;
-    if (bytes === 0) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      return null;
-    }
-    while (gl.getError() !== gl.NO_ERROR) {
-      /* drain, so the check below refers to this read */
-    }
-
-    const size = texels * channels * bytes;
-    this.fieldPbo ??= gl.createBuffer();
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.fieldPbo);
-    if (this.fieldPboBytes < size) {
-      gl.bufferData(gl.PIXEL_PACK_BUFFER, size, gl.STREAM_READ);
-      this.fieldPboBytes = size;
-    }
-    gl.readPixels(0, 0, w, h, format, type, 0);
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (gl.getError() !== gl.NO_ERROR) return null;
-    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    if (!sync) return null;
-    gl.flush();
-
-    this.fieldReading = true;
-    let read: ((i: number) => number) | null = null;
-    let all: Float32Array | null = null;
-    try {
-      for (;;) {
-        const state = gl.clientWaitSync(sync, 0, 0);
-        if (state === gl.ALREADY_SIGNALED || state === gl.CONDITION_SATISFIED) break;
-        if (state === gl.WAIT_FAILED || gl.isContextLost()) return null;
-        await new Promise((r) => setTimeout(r, 4));
-      }
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.fieldPbo);
-      if (type === gl.FLOAT) {
-        const buf = new Float32Array(texels * channels);
-        gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, buf);
-        all = buf;
-        read = (i) => buf[i * channels];
-      } else if (type === gl.HALF_FLOAT) {
-        const buf = new Uint16Array(texels * channels);
-        gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, buf);
-        read = (i) => halfToFloat(buf[i * channels]);
-      } else {
-        const buf = new Uint8Array(texels * channels);
-        gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, buf);
-        read = (i) => buf[i * channels] / 255;
-      }
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-    } catch {
-      read = null;
-    } finally {
-      gl.deleteSync(sync);
-      this.fieldReading = false;
-    }
+    const target = (!allChannels && this.world?.meterTarget) || { fbo: this.heatFbo, w: this.heatWidth, h: this.heatHeight };
+    const ch = this.heatChannels;
+    this.fieldReader ??= new FieldReader(this.gl, this.float.renderF32);
+    const read = await this.fieldReader.read(target.fbo, target.w, target.h, allChannels ? Infinity : maxSamples);
     if (!read) return null;
-    // Every channel the target has, signed, every texel.
-    if (allChannels && all) {
-      const ch = this.heatChannels;
+    const { data } = read;
+    const texels = read.w * read.h;
+    // Every channel the target has, signed, every texel: for the probes comparing the heat paths.
+    if (allChannels) {
       const out = new Float32Array(texels * ch);
-      for (let i = 0; i < texels; i++) for (let c = 0; c < ch; c++) out[i * ch + c] = all[i * 4 + c];
+      for (let i = 0; i < texels; i++) for (let c = 0; c < ch; c++) out[i * ch + c] = data[i * 4 + c];
       return out;
     }
-
-    const stride = Math.max(1, Math.floor(texels / Math.max(1, maxSamples)));
-    const out = new Float32Array(Math.ceil(texels / stride));
-    let n = 0;
-    for (let i = 0; i < texels; i += stride) {
-      const v = read(i);
-      out[n++] = Number.isFinite(v) ? Math.abs(v) : 0;
+    const out = new Float32Array(texels);
+    for (let i = 0; i < texels; i++) {
+      const v = data[i * 4];
+      out[i] = Number.isFinite(v) ? Math.abs(v) : 0;
     }
-    return out.subarray(0, n);
+    return out;
   }
 
   private ensureGrid(params: FrameParams): void {
