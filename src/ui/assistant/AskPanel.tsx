@@ -7,7 +7,7 @@
  * a service shows what it sends and waits for a yes.
  */
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import {
   agreeAndSend,
@@ -27,13 +27,15 @@ import {
   useAssistant,
   type Exchange,
 } from '../../assistant/store';
-import { ideasOf, NO_IDEAS, RACE_IDEAS } from '../../assistant/ideas';
+import { ideasSteps, NO_IDEAS, RACE_IDEAS, type Idea } from '../../assistant/ideas';
+import { inFrames } from '../../data/slices';
 import { linesOf, type Cite } from '../../assistant/numbers';
 import { didChange, type Step } from '../../commands/runner';
 import { int, t, useLang } from '../../i18n';
 import { aiReady, useAi } from '../../insights/ai/settings';
 import { useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
+import type { Dataset } from '../../state/types';
 import { useEngine } from '../EngineContext';
 import { AiSettingsDialog, OpenLine } from '../insights/AiSettings';
 import { columnLabel } from '../panels/FilterPanel';
@@ -202,7 +204,20 @@ export function AskBody() {
 function Ideas({ onPick }: { onPick: (q: string) => void }) {
   const ds = useStore((s) => s.dataset);
   const race = useRaceStore((s) => s.laps.length > 1 && (s.tab === 'race' || !ds));
-  const list = useMemo(() => (race ? RACE_IDEAS : ds ? ideasOf(ds) : NO_IDEAS), [ds, race]);
+  const [found, setFound] = useState<{ of: Dataset; list: readonly Idea[] } | null>(null);
+  useEffect(() => {
+    if (!ds || race) return;
+    let gone = false;
+    void inFrames(ideasSteps(ds), true).then(
+      (list) => gone || setFound({ of: ds, list }),
+      // No memory for it: no questions are offered.
+      () => {},
+    );
+    return () => {
+      gone = true;
+    };
+  }, [ds, race]);
+  const list = race ? RACE_IDEAS : ds && found?.of === ds ? found.list : NO_IDEAS;
   return (
     <div className="ask-ideas">
       {list.map(({ key, column }) => {

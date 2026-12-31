@@ -30,15 +30,27 @@ const FILLED = 0.8;
 const VEHICLE = /^(vehicle|aircraft|airframe|plane|ship|tank)$/i;
 const ONE_SIDED = /plant/i;
 
+/** Rows looked at in one step. */
+const STEP = 1 << 16;
+
 const known = new WeakMap<Dataset, readonly Idea[]>();
 
-export function ideasOf(ds: Dataset): readonly Idea[] {
+/** In steps, for the frames between: every row is looked at, and there may be a hundred million. */
+export function* ideasSteps(ds: Dataset): Generator<void, readonly Idea[], void> {
   let list = known.get(ds);
-  if (!list) known.set(ds, (list = find(ds).slice(0, SHOWN)));
+  if (!list) known.set(ds, (list = (yield* find(ds)).slice(0, SHOWN)));
   return list;
 }
 
-function find(ds: Dataset): Idea[] {
+export function ideasOf(ds: Dataset): readonly Idea[] {
+  const g = ideasSteps(ds);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+function* find(ds: Dataset): Generator<void, Idea[], void> {
   const canon = ds.attrs.find((a) => a.name === CANON.event && a.categories);
   const raw = ds.attrs.find((a) => /^event$/i.test(a.name.trim()) && a.categories) ?? canon;
   const kindOf = canon ? rowReader(canon) : null;
@@ -51,6 +63,7 @@ function find(ds: Dataset): Idea[] {
   const shots: number[] = [];
   let [deaths, hits, arrests, goals] = [0, 0, 0, 0];
   for (let r = 0; r < ds.count && kindOf && rawOf; r++) {
+    if (r && r % STEP === 0) yield;
     const k = kindOf(r);
     const q = rawOf(r);
     if (k === kill) kills.push(r);

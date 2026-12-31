@@ -167,6 +167,49 @@ function isKnownLoss(known: Losses, e: Ev): boolean {
   return sum > 0.5 * e.value;
 }
 
+interface Pair {
+  a: Ev;
+  b: Ev;
+  c: number;
+  /** The game's number says it. */
+  byId: boolean;
+}
+
+/** How many others are looked at for the place of one shot. */
+const MOST_MOVED = 64;
+
+/**
+ * Of the possible pairs (the likeliest first) those that hold: each event in one. `all`: where one would be left over
+ * only because its partner went to a neighbour that could have another, they move up. In a burst the nearest is now
+ * and then the next round's, and the one left at its end was a shot nobody fired.
+ */
+function nearestFirst(pairs: readonly Pair[], all: boolean): Iterable<Pair> {
+  const ofA = new Map<Ev, Pair>();
+  const ofB = new Map<Ev, Pair>();
+  const can = new Map<Ev, Pair[]>();
+  for (const p of pairs) {
+    (can.get(p.b) ?? can.set(p.b, []).get(p.b)!).push(p);
+    if (ofA.has(p.a) || ofB.has(p.b)) continue;
+    ofA.set(p.a, p);
+    ofB.set(p.b, p);
+  }
+  if (!all) return ofB.values();
+  const place = (b: Ev, met: Set<Ev>): boolean => {
+    for (const p of can.get(b)!) {
+      if (met.has(p.a) || met.size >= MOST_MOVED) continue;
+      met.add(p.a);
+      const q = ofA.get(p.a);
+      if (q && (q.byId || !place(q.b, met))) continue;
+      ofA.set(p.a, p);
+      ofB.set(b, p);
+      return true;
+    }
+    return false;
+  };
+  for (const b of can.keys()) if (!ofB.has(b)) place(b, new Set());
+  return ofB.values();
+}
+
 export function planMerge(input: PlanInput[]): MergePlan {
   if (input.length > MAX_RECORDINGS) throw new Error('too many recordings of one match');
   const files: PlanFile[] = input.map((i) => ({ keep: new Uint8Array(i.facts.rows), seen: new Uint32Array(i.facts.rows), differs: new Map() }));
@@ -354,7 +397,7 @@ export function planMerge(input: PlanInput[]): MergePlan {
       const tol = toleranceOf(kind, Math.max(input[f].sure, 0));
       const free: Ev[] = [];
       // The nearest first over the whole list, not the first that fits: a burst keeps its order.
-      const pairs: { a: Ev; b: Ev; c: number; byId: boolean }[] = [];
+      const pairs: Pair[] = [];
       const idWith = input.map((_, g) => sameNumbers(f, g, key.slice(0, cut)));
       const byId = (a: Ev, b: Ev) => idWith[a.file] && Number.isFinite(a.id) && Number.isFinite(b.id);
       let lo = 0;
@@ -374,8 +417,7 @@ export function planMerge(input: PlanInput[]): MergePlan {
       }
       pairs.sort((p, q) => p.c - q.c || p.b.t - q.b.t || p.a.t - q.a.t || p.b.row - q.b.row || p.a.row - q.a.row);
       const paired = new Set<Ev>();
-      for (const { a, b, byId: numberSaysIt } of pairs) {
-        if (paired.has(b) || a.seen & (1 << f)) continue;
+      for (const { a, b, byId: numberSaysIt } of nearestFirst(pairs, OWN_KNOWS.has(kind))) {
         paired.add(b);
         a.seen |= 1 << f;
         counts.twice++;

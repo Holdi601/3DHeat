@@ -65,8 +65,7 @@ async function match(seed: number): Promise<{ apart: boolean; wrong: string[]; b
     kill: w.kills.filter((k) => saw(k.t, -1)).length,
     death: w.kills.filter((k) => saw(k.t, -1)).length,
     hurt: w.hits.filter((h) => saw(h.t, h.person)).length,
-    // Three with numbers of their own for the shots: `plan.ts`, on its way.
-    ...(n < 3 ? { shot: w.shots.filter((s) => saw(s.t, s.person)).length } : {}),
+    shot: w.shots.filter((s) => saw(s.t, s.person)).length,
     doorOpen: w.doors.filter((d) => saw(d.t, -1)).length,
   };
   for (const [e, k] of Object.entries(events)) {
@@ -107,7 +106,9 @@ describe('matches drawn at random', () => {
     const bad: string[] = [];
     let apart = 0;
     let withBots = 0;
-    for (let seed = from; seed < to; seed++) {
+    // Two where the nearest shot of a burst was the next one's, and one was left over at its end.
+    const seeds = [...Array.from({ length: to - from }, (_, i) => from + i), ...(process.env.RANDOM_MATCHES ? [] : [71, 549])];
+    for (const seed of seeds) {
       const m = await match(seed);
       if (m.apart) apart++;
       if (m.bots) withBots++;

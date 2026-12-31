@@ -93,7 +93,7 @@ const hitsOnly = new WeakMap<Dataset, string>();
  * The hits that are half of a share, as a condition: not those of a weapon whose misses nobody writes. A flight
  * recording tells a missile's end either way, but a gun's shells only where they hit.
  */
-function countedHits(d: Dataset): string {
+function* countedHits(d: Dataset): Generator<void, string, void> {
   let text = hitsOnly.get(d);
   if (text === undefined) {
     const ev = d.attrs.find((a) => a.name === CANON.event)!;
@@ -101,6 +101,7 @@ function countedHits(d: Dataset): string {
     const [hit, miss] = ['hit', 'miss'].map((k) => ev.categories!.indexOf(k));
     const rows: [number[], number[]] = [[], []];
     for (let r = 0; r < d.count; r++) {
+      if (r && r % 65_536 === 0) yield;
       const k = kindOf(r);
       if (k === hit) rows[0].push(r);
       else if (k === miss) rows[1].push(r);
@@ -378,7 +379,7 @@ export function viewerHost(getEngine: () => Engine | null): Host {
       const shots = !!kinds?.includes('hit') && kinds.includes('miss');
       const metrics = builtinMetrics(d).filter((m) => (COUNTED as readonly string[]).includes(m.id) || (shots && (m.id === 'ev:hit' || m.id === 'ev:miss')));
       const half = metrics.find((m) => m.id === 'ev:hit');
-      if (shots && half) metrics.push({ ...half, id: 'hit:told', expr: countedHits(d) });
+      if (shots && half) metrics.push({ ...half, id: 'hit:told', expr: await inFrames(countedHits(d), true) });
       const p = prepare(
         d,
         {
