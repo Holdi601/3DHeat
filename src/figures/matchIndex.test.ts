@@ -32,4 +32,17 @@ describe('the figure catalogue index', () => {
     expect(matchIndexBuilt()).toBe(true);
     off();
   }, 60_000);
+
+  it("looks a name's beginning up in one short list, not in every name", async () => {
+    const { figureForName } = await import('./match');
+    figureForName('F-16C');
+    const looked = vi.spyOn(String.prototype, 'startsWith');
+    // A name the catalogue does not know: a data set of such names asked tens of thousands of comparisons for each.
+    expect(figureForName('Qzkx vehicle')).toBeNull();
+    const calls = looked.mock.calls.length;
+    looked.mockRestore();
+    expect(calls).toBeLessThan(200);
+    // The shortest name that begins with it, as before.
+    expect(figureForName('Mi-24P')).toBe('mi-24p-hind');
+  }, 60_000);
 });

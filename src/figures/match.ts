@@ -17,6 +17,8 @@ const norm = (s: string) => s.toLowerCase().replace(/[авекмнорстухі
 
 let index: Map<string, string> | null = null;
 let byClass: Map<string, string> | null = null;
+/** The index's names by their first four characters, each list in the index's order: a name's beginning is looked up in one list, not in tens of thousands. */
+let byHead: Map<string, string[]> | null = null;
 /** The one build under way (`matchIndexSteps`): every caller steps it on, none starts over. */
 let building: Generator<void, void, void> | null = null;
 
@@ -67,7 +69,17 @@ function* indexSteps(): Generator<void, void, void> {
     const name = ALIASES[alias];
     if (CATALOG[name] && !alias.includes(':') && !own.has(norm(alias))) ix.set(norm(alias), name);
   }
+  const heads = new Map<string, string[]>();
+  for (const key of ix.keys()) {
+    if (++n % NAMES_STEP === 0) yield;
+    if (key.length < 4) continue;
+    const head = key.slice(0, 4);
+    const of = heads.get(head);
+    if (of) of.push(key);
+    else heads.set(head, [key]);
+  }
   index = ix;
+  byHead = heads;
   byClass = cl;
   building = null;
 }
@@ -109,9 +121,9 @@ export function figureForName(label: string): string | null {
   }
   // "Mi-24P" -> "mi-24p-hind": the shortest figure name that begins with it.
   if (n.length >= 4) {
-    let best: [string, string] | null = null;
-    for (const [key, name] of index!) if (key.startsWith(n) && (!best || key.length < best[0].length)) best = [key, name];
-    if (best) return best[1];
+    let best = '';
+    for (const key of byHead!.get(n.slice(0, 4)) ?? []) if (key.startsWith(n) && (!best || key.length < best.length)) best = key;
+    if (best) return index!.get(best)!;
   }
   const rest = bySuffix(label);
   if (rest) return rest;
