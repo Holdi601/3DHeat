@@ -211,6 +211,11 @@ export class Inspector {
   private buildToken = 0;
   private pickId = 0;
 
+  /** The level the rays are cast against. */
+  get drawnLevel(): Level | null {
+    return this.level;
+  }
+
   /** Follow the level in the store; a new one drops the old index and any surface pick on it. */
   setLevel(level: Level | null): void {
     if (level === this.level) return;

@@ -28,6 +28,8 @@ import { useStore } from '../state/store';
 import { aimSoon, type AimNow } from '../figures/aim';
 import { LIGHT_CONE_METRES, cameraGlyph, cameraTracks, fovAt, lightCone, personConeLength, viewCone, type LookFrame } from './lookAids';
 import { nearFaded } from './lineFade';
+import { PERSON_CLIP_M } from './personEye';
+import { domainOf } from '../ui/replay/kindFields';
 import { deadAt, deathsSoon } from '../data/deaths';
 import { pointAt, recordedColumns, slotsAt, withSlots } from '../ranges/recorded';
 import { detectRangeGame, type GameCatalogue } from '../ranges/catalog';
@@ -55,14 +57,20 @@ const STRIDE = 7;
 /** How far ahead a cockpit view clips (metres at true size): past the unit's own nose, short of anything else. */
 const CLIP: Record<string, number> = { air: 30, ground: 8, sea: 150, weapon: 4 };
 
-/** The cockpit view's near plane for a person (data units at true size): its own figure is clipped away. */
+/** The cockpit view's near plane for a person (metres at true size): its own figure is clipped away. */
 export function cockpitClip(d: Dataset | null, person: number): number {
   if (!d) return 0;
   // A recorded camera has no figure of its own to clip away.
-  if (cameraTracks(d).persons[person]) return 0.05 * unitsPerMetre(d);
+  if (cameraTracks(d).persons[person]) return 0.05;
+  if (onFoot(d, person)) return PERSON_CLIP_M;
   const index = unitsSoon(d);
   const u = index?.units[index.personUnit[person]];
-  return (u ? CLIP[unitCategory(d, u)] : CLIP.ground) * unitsPerMetre(d);
+  return u ? CLIP[unitCategory(d, u)] : CLIP.ground;
+}
+
+/** Whether a person of the table is somebody on foot: said so, or never faster than one (an "officer" is no word this page knows). */
+export function onFoot(d: Dataset | null, person: number): boolean {
+  return !!d && domainOf(d, person) === 'person';
 }
 
 /** The unit's forward, up and right in the world: from its attitude, else its heading and pitch. */

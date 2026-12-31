@@ -96,7 +96,9 @@ import { FAR_MODE_ID, governDart, symbolThreshold } from './symbols/lod';
 import { Domain, isEffectDomain, isWeaponDomain } from '../figures/symbolClass';
 import { sideTable, SYMBOL_STYLE_ID } from './symbols/affiliation';
 import type { MemberFigures, MemberTris, SymbolParams } from './types';
-import { TacticalLayer, axesOfTrack, cockpitClip } from './tactical';
+import { TacticalLayer, axesOfTrack, cockpitClip, onFoot } from './tactical';
+import { eyeOverPoint, pointOverFloor } from './personEye';
+import { cameraTracks } from './lookAids';
 import { RangeLayer } from '../ranges/layer';
 import { aimSoon } from '../figures/aim';
 import { setGroundProbe } from '../tactics/groundPath';
@@ -6886,6 +6888,24 @@ export class Engine {
     return { ...last, x: p.x, y: p.y, z: p.z };
   }
 
+  private overFloor: { d: Dataset; level: unknown; m: number } | null = null;
+
+  /** How far over the floor this recording's people points lie, m (`personEye.ts`), from those alive now; asked once a recording and level. */
+  private peopleOverFloor(units: number): number | null {
+    const d = this.dataset;
+    if (!d) return null;
+    const level = this.inspector.drawnLevel;
+    if (this.overFloor?.d === d && this.overFloor.level === level) return this.overFloor.m;
+    const people = this.liveTracks.filter((x) => onFoot(d, x.person)).slice(0, 48);
+    const m = pointOverFloor(people.length, (i) => {
+      const { x, y, z } = people[i];
+      const hit = this.inspector.firstSolid(x, y + 0.3 * units, z, x, y - 2.7 * units, z);
+      return hit === null ? null : hit * 3 - 0.3;
+    });
+    if (m !== null) this.overFloor = { d, level, m };
+    return m;
+  }
+
   private followTrack(s: ReturnType<typeof snapshot>, dt: number): void {
     const r = useReplayStore.getState();
     const follow = r.follow;
@@ -6917,17 +6937,20 @@ export class Engine {
       const tt = r.targetPerson !== null ? this.liveTracks.find((x) => x.person === r.targetPerson && x.person !== follow) : undefined;
       // The eye a little ahead of the unit's middle and above it, as far as its figure is drawn bigger.
       const size = this.figureScaleAt(follow) * units;
+      // Somebody on foot looks from eye height, straight over the feet however far the head is down.
+      const eyes = (rigMode === 'cockpit' || rigMode === 'padlock') && !(this.dataset && cameraTracks(this.dataset).persons[follow]) && onFoot(this.dataset, follow);
+      const lift = eyes ? eyeOverPoint(this.peopleOverFloor(units)) * size : 0;
       const zoom = this.followRig.update(c, {
         mode: rigMode,
         person: follow,
-        pos: [t.x * mx, t.y * my, t.z * mz],
+        pos: [t.x * mx, (t.y + lift) * my, t.z * mz],
         fwd: m(ax.fwd),
         up: m(ax.up),
         target: tt ? [tt.x * mx, tt.y * my, tt.z * mz] : null,
         distance: Math.max(1, r.followDistance) * units,
         units,
         eyeAhead: 0,
-        eyeUp: 0.5 * size,
+        eyeUp: eyes ? 0 : 0.5 * size,
         reset: r.viewReset,
       });
       if (rigMode === 'cockpit' || rigMode === 'padlock') this.rigNear = cockpitClip(this.dataset, follow) * size;
