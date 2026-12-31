@@ -2,7 +2,7 @@
 
 What changed for people who use the viewer, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/). Releases of the app are tagged `v<version>`; the sections before them are dated.
 
-## Unreleased
+## 0.3.0
 
 - **Abilities have effects:** in Dota 2, Deadlock, VALORANT and Rainbow Six a hero glows in the ability's colour while casting, a beam or a trail goes to the target, a burst shows where it lands, and fire, smoke and lightning look like that. The new switch **Effects** beside **Abilities** in the row *On the map* turns them off. They are plain signs of 3DHeat's own, not the game's pictures.
 - **App, the ground of abilities is filled as in the browser:** the area an ability covers has its fill, its dotted cast range and its dashes there too, also for a friend who watches your picture. In both it lies under the heroes now, so their legs keep their colours.
@@ -80,9 +80,10 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 - **Reports hold no part of a file's name any more:** of a path with spaces in its last name (`Jane vs Max.dem`) some words were left.
 - **Compare:** columns still waiting in the files are offered too, and a group read from one is no longer empty.
 - **Where should your library be?** The question now says why it suggests a drive (it has the most room) and tells you when the drive of your folders is nearly full; the new folder is ticked then.
-
-## 0.3.0
-
+- **The view you are given stays:** a camera from a session, a link or a saved view is no longer replaced a moment later by the overview of the freshly loaded data.
+- **Second round and notes on units** stand where the player stood; in Counter-Strike they jumped to where the player's shot struck.
+- **Back to the data's map** works on maps with tiled terrain too, and a map you pick while another is still loading is the one you get.
+- **What stands out** forgets the findings of a file when you open the next one.
 - **New replays turn into matches by themselves:** finish a match, and it is in the Library. For each game you say whether it is watched, whether new replays are converted right away, and whether the original stays, moves into your library or goes to the recycle bin (only after the match was checked, and never as the default). The Watcher shows the same settings and does it while 3DHeat is closed ([The Library](docs/library.md#new-replays-by-themselves)).
 - **One library folder:** 3DHeat asks where your library should be and sorts matches and maps there by game and map, so it makes sense in your file browser too. Folders you already have stay as they are until you say otherwise.
 - **Finer level surfaces at Full detail:** a level whose extractor writes its surface maps beside it (`<Level>.surfaces.glb`, Rainbow Six Siege first) gets relief, shine and sharper large surfaces when **Level detail** is **Full detail**; Automatic and Simplified stay as light as before. The level stays drawn while they are read.
