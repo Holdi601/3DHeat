@@ -139,7 +139,7 @@ The same value is shown at the bottom right of the view (perspective only): the 
 | **Inspect** | | The camera readout, click-to-pick, the yaw convention and *Go to a point*; see [Inspecting the view](#inspecting-the-view). |
 | **Mouse wheel** | Zooms | *Zooms* toward the pointer, `Ctrl`+wheel sets the fly speed; *Sets fly speed* the other way round. Kept in this browser. |
 | **Frame the action (F)**, **Frame everything (Shift+F)** | | Fits the action ([Framing](#framing)), or the whole extent, to the view (in the Race analysis tab: the laps), keeping the current direction. The camera is placed at r / tan(fov / 2) from the centre, r being half the diagonal of the box. |
-| **Grid**, **Axes** | on, on | A ground grid with a 1/2/5 × 10ⁿ spacing of about 1/40 of the data's span (extending to 1.5 × the data, between 8 and 120 grid steps), and coloured axes. |
+| **Grid**, **Show the axes** | on, off | A ground grid with a 1/2/5 × 10ⁿ spacing of about 1/40 of the data's span (extending to 1.5 × the data, between 8 and 120 grid steps), and coloured axes. |
 | **Invert world axis** X, Y, Z | off | See below. |
 
 ### Pose

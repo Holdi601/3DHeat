@@ -22,6 +22,7 @@ import { selectAndFollow } from './ReplayOverlay';
 import { HeaderValue, useCountValue } from '../sectionValue';
 import { useShell } from '../shell/shellStore';
 import { PartFold } from '../docks/PartMore';
+import { KeysButton } from '../docks/KeysButton';
 import { domainsOf } from '../docks/mapRow';
 import { aidTicks, aidsFor, AID_FOR, forPatch, type AidTick } from './aidTicks';
 
@@ -47,13 +48,13 @@ function ScopeSelect({
   // Which columns are missing, and for a file converted before its converter wrote them, that converting it again adds them.
   const detail = why ? t(why.olderConverter ? 'ranges.recording.olderConverter' : 'ranges.recording.noColumn', { columns: why.columns }) : '';
   return (
-    <div className="field scope-field" title={detail ? `${title}\n\n${detail}` : title}>
+    // DESIGN.md RA-16: what the recording lacks cannot be set; the reason is the tooltip, and the line goes last.
+    <div className={`field scope-field${missing ? ' missing' : ''}`} title={missing ? `${title}\n\n${detail || t('replay.aids.notInData')}` : title}>
       <div className="label">
         <span>{label}</span>
         {missing && <span className="dim">{t('replay.aids.notInData')}</span>}
       </div>
-      {detail && <div className="hint">{detail}</div>}
-      <select value={value} onChange={(e) => onChange(e.target.value as Scope)}>
+      <select value={missing ? 'off' : value} disabled={!!missing} onChange={(e) => onChange(e.target.value as Scope)}>
         {SCOPES.map((s) => (
           <option key={s} value={s}>
             {t(`replay.scope.${s}`)}
@@ -168,12 +169,14 @@ export function DisplayPanel() {
           onChange={(v) => set({ pilotSight: v })}
           missing={has.missing.sight}
         />
-        <Check
-          label={t('replay.aids.lockLabels')}
-          checked={aids.lockLabels}
-          onChange={(v) => set({ lockLabels: v })}
-          title={t('replay.aids.lockLabelsTitle')}
-        />
+        <div className="aids-lock-row">
+          <Check
+            label={t('replay.aids.lockLabels')}
+            checked={aids.lockLabels}
+            onChange={(v) => set({ lockLabels: v })}
+            title={t('replay.aids.lockLabelsTitle')}
+          />
+        </div>
         {shown('engagements') && <ScopeSelect
           label={t('replay.aids.engagements')}
           title={t('replay.aids.engagementsTitle')}
@@ -283,7 +286,7 @@ export function DisplayPanel() {
             {chartOpen ? t('replay.chart.hide') : t('replay.chart.open')}
           </button>
         )}
-        <div className="hint">{t('replay.aids.keys')}</div>
+        {docks ? <KeysButton id="aids" hint={t('replay.aids.keys')} /> : <div className="hint">{t('replay.aids.keys')}</div>}
       </PartFold>
     </Section>
   );

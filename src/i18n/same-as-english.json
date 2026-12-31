@@ -369,7 +369,6 @@
     "heat.teamsList.visible",
     "heat.timeline.pauseKey",
     "heat.timeline.seriesSession",
-    "heat.viewPanel.camera.axes",
     "heat.viewPanel.camera.fovPreset.normal",
     "heat.viewPanel.camera.metresPerSecond",
     "heat.viewPanel.camera.perspective",

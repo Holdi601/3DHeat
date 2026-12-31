@@ -229,11 +229,12 @@ export function Clock({ dataset, range, span, isAll }: PlaySpan) {
   useAnimationFrame(() => {
     if (!engine || !dataset || !clock.current) return;
     const head = engine.live.playhead;
+    const fine = useStore.getState().timeline.speed < TENTHS_BELOW;
     const txt = isAll
       ? t('heat.timeline.allClock', { span: formatClock(span) })
       : dataset.timeLabel
-        ? `${formatClock(head + (dataset.timeOrigin ?? 0))} / ${formatClock(range[1] + (dataset.timeOrigin ?? 0))} ${dataset.timeLabel}${seriesClock(dataset, head)}`
-        : `${formatClock(head - range[0])} / ${formatClock(span)}${
+        ? `${formatClock(head + (dataset.timeOrigin ?? 0), fine)} / ${formatClock(range[1] + (dataset.timeOrigin ?? 0))} ${dataset.timeLabel}${seriesClock(dataset, head)}`
+        : `${formatClock(head - range[0], fine)} / ${formatClock(span)}${
           dataset.epochMs
             ? `   ${new Date(dataset.epochMs + head * 1000).toISOString().slice(11, 19)}Z`
             : ''
@@ -465,16 +466,18 @@ function seriesClock(d: Dataset, head: number): string {
   }`;
 }
 
-function formatClock(seconds: number): string {
+/** Slower than this, the time is gone through frame by frame: then the clock shows tenths (DESIGN.md RA-21). */
+export const TENTHS_BELOW = 0.3;
+
+/** "00:30", or "00:30.4" with `tenths` (the language's decimal mark); hours when there are any. */
+export function formatClock(seconds: number, tenths = false): string {
   const s = Math.max(0, seconds);
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const sec = s % 60;
   const pad = (v: number) => String(Math.floor(v)).padStart(2, '0');
-  // Tenths of a second behind the language's decimal mark.
-  return h > 0
-    ? `${h}:${pad(m)}:${pad(sec)}`
-    : `${pad(m)}:${num(Math.floor(sec * 10) / 10, 1).padStart(4, '0')}`;
+  if (h > 0) return `${h}:${pad(m)}:${pad(sec)}`;
+  return tenths ? `${pad(m)}:${num(Math.floor(sec * 10) / 10, 1).padStart(4, '0')}` : `${pad(m)}:${pad(sec)}`;
 }
 
 /** The slider's drag ends wherever the pointer is let go; outside the component, whose match it would keep. */

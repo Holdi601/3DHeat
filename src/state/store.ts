@@ -1058,7 +1058,7 @@ const store = create<AppState>((set) => ({
     backend: 'none',
   },
   showGrid: true,
-  showAxes: true,
+  showAxes: false,
 
   setDataset: (d, opts) => {
     if (opts?.keepView) {

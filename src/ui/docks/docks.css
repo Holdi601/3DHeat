@@ -2043,6 +2043,40 @@
   color: var(--text-dim);
 }
 
+/* DESIGN.md RA-15: the small "Keyboard shortcuts" button where a wall of key hints stood. */
+.keys-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  margin: 4px 0;
+  padding: 2px 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+/* DESIGN.md RA-16: lines the recording cannot fill are greyed and go to the end of their part; "Lock labels" on its own row. */
+.app.docks [data-part-more='aids'] > .part-more-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.app.docks [data-part-more='aids'] > .part-more-body > button {
+  align-self: flex-start;
+}
+
+.app.docks [data-part-more='aids'] > .part-more-body > .scope-field.missing {
+  order: 1;
+}
+
+.scope-field.missing {
+  opacity: 0.55;
+}
+
+.aids-lock-row {
+  margin: 8px 0;
+}
+
 /* DESIGN.md RA-22: the "On the map" switches at the top of the Display page, wrapping, always in view. */
 .display-map-row {
   position: sticky;

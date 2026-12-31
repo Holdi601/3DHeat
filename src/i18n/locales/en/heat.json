@@ -659,7 +659,7 @@
   "heat.viewPanel.camera.invertY": "Invert Y",
   "heat.viewPanel.camera.frame": "Frame dataset ({key})",
   "heat.viewPanel.camera.grid": "Grid",
-  "heat.viewPanel.camera.axes": "Axes",
+  "heat.viewPanel.camera.axes": "Show the axes",
   "heat.viewPanel.camera.mirror": "Invert world axis",
   "heat.viewPanel.camera.mirrorTitle": "Draw the world with {axis} reversed",
   "heat.viewPanel.camera.mirrorHint": "For your own tables that come out mirrored. Only the drawing changes, never the data.",

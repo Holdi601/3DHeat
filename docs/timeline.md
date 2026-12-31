@@ -29,7 +29,7 @@ Choosing **All** also stops playback.
 | ▶ / ❚❚ | paused | Play or pause; also `K`. |
 | ◀ **Play backwards (J)** | | Plays the data in reverse. Shown in the **Figure overlay** mode only; the key `J` works in every mode (see [Keyboard](#keyboard)). |
 | ⏮ | | Back to the start of the range. |
-| Clock | | `elapsed / total` as `mm:ss.s` (or `h:mm:ss`), and, when the time column is an absolute timestamp, the wall-clock time of day of the playhead as `HH:MM:SSZ` (UTC). |
+| Clock | | `elapsed / total` as `mm:ss` (or `h:mm:ss`); tenths (`mm:ss.s`) while playing slower than 0.3×, frame by frame, and, when the time column is an absolute timestamp, the wall-clock time of day of the playhead as `HH:MM:SSZ` (UTC). |
 | **Speed** | 1× | Dataset seconds per real second. The menu has 17 steps from 0.01× to 1800× (0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256, 600, 1800), plus **Custom…**: type any speed from 0.001× to 3600× (for example 0.3 or 12) and press Enter; Esc keeps the current speed. The last speed is remembered for the next visit (see [Stored settings](ref-settings-storage.md)). |
 | **History** | Cumulative | What counts as visible at the playhead: *Cumulative*, *Window* or *Lifetime* (below). |
 | **Span** (Window; in Lines mode also Lifetime) | 30 s | Length of the window ending at the playhead; at least 0.01 s. In [Line heat](line-heat.md#playback) it is the tail length. |

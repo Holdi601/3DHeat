@@ -18,6 +18,7 @@ import { SortControl, SortTh } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 import { useContourPrefs } from '../../render/volumeContours';
 import { VolumeCharts } from '../signs/VolumeCharts';
+import { KeysButton } from '../docks/KeysButton';
 import { AreaGroup } from '../versus/AreaGroup';
 import { SubsetNote } from './WholeMatches';
 
@@ -228,7 +229,11 @@ export function VolumePanel() {
         ))}
       </div>
       {drawing === 'ngon' && <NumberField label={t('volumes.tool.sides')} value={ngonSides} step={1} onChange={vs.setNgonSides} />}
-      <div className="hint">{drawing ? t(`volumes.hint.${drawing}`) : volumes.length ? t('volumes.hint.edit') : t('volumes.hint.start')}</div>
+      {docks && !drawing && volumes.length ? (
+        <KeysButton id="areas" hint={t('volumes.hint.edit')} />
+      ) : (
+        <div className="hint">{drawing ? t(`volumes.hint.${drawing}`) : volumes.length ? t('volumes.hint.edit') : t('volumes.hint.start')}</div>
+      )}
 
       <Segmented<VolumeFilter>
         value={filter}
