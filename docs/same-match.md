@@ -20,6 +20,8 @@ If 3DHeat is not sure, it asks: "These two recordings look like the same match. 
 
 If you kept two recordings apart and change your mind, the same place has **Kept apart: show it as one match**.
 
+In the [Library](library.md) such recordings are one entry with "2 recordings" on its card when the game's own match number proves it, and open as one match.
+
 In a [shared session](multiplayer.md) everybody sees the merged match. Each recording is sent once; every computer lays them together itself.
 
 ## How it knows

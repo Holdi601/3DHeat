@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::db::{self, Filter};
-use crate::{intake, jobs, setup, Library};
+use crate::{intake, jobs, same_match, setup, Library};
 
 /// What an answer carries.
 pub enum Body {
@@ -84,6 +84,8 @@ struct Ids {
     sort: Option<String>,
     desc: Option<bool>,
     force: bool,
+    /// Opening: every player's recording of these matches with them (`same_match`).
+    together: bool,
 }
 
 impl Ids {
@@ -213,8 +215,19 @@ fn route(lib: &Arc<Library>, method: &str, path: &str, query: &[(String, String)
             ok(json!({ "at": db::bookmarks(&*lib.reader()?, &b.ids)? }))
         }
         ("POST", ["open"]) => {
-            let ids: Ids = body(req)?;
-            let ids = ids.resolve(lib)?;
+            let ask: Ids = body(req)?;
+            let mut ids = ask.resolve(lib)?;
+            // Two people's recordings of one match are opened as one.
+            let mut same = 0;
+            if ask.together {
+                let c = lib.reader()?;
+                let mut have: std::collections::HashSet<i64> = ids.iter().copied().collect();
+                for id in ids.clone() {
+                    let more = same_match::others(&c, id)?;
+                    same += usize::from(!more.is_empty());
+                    ids.extend(more.into_iter().filter(|m| have.insert(*m)));
+                }
+            }
             let rows = db::rows_by_id(&*lib.reader()?, &ids)?;
             let mut out = Vec::new();
             let mut not = Vec::new();
@@ -245,7 +258,7 @@ fn route(lib: &Arc<Library>, method: &str, path: &str, query: &[(String, String)
                 }
             }
             not.retain(|n| n["opened"] != true);
-            ok(json!({ "files": out, "skipped": not }))
+            ok(json!({ "files": out, "skipped": not, "same": same }))
         }
         ("GET", ["collections"]) => ok(db::collections(&*lib.reader()?)?),
         ("POST", ["collections"]) => {

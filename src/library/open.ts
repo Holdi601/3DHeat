@@ -13,6 +13,7 @@ import { t } from '../i18n';
 import { openMass, useMass } from '../mass/client';
 import { useSessionStore } from '../session/store';
 import { useRaceStore } from '../state/raceStore';
+import { expectSameMatch } from '../state/sameMatch';
 import { useStore } from '../state/store';
 import { forgetWaiting } from '../ui/shell/fullPage';
 import type { PickedFile } from '../data/filePick';
@@ -111,7 +112,9 @@ export async function openItems(ids: number[], how: OpenHow = 'view'): Promise<v
 export async function openHere(ids: number[], how: OpenHow): Promise<void> {
   let r;
   try {
-    r = await lib.open(ids);
+    // The mass analysis counts files: only the entry's own. The view shows a match's recordings as one.
+    r = await lib.open(ids, how !== 'mass');
+    if (r.same) expectSameMatch();
   } catch (e) {
     toast((e as Error).message, 'bad', 4000);
     return;

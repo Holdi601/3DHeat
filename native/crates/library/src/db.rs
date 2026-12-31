@@ -169,6 +169,7 @@ pub fn open(path: &Path) -> Result<Connection> {
         }
     }
     c.execute_batch(crate::intake::SCHEMA)?;
+    c.execute_batch(crate::same_match::SCHEMA)?;
     c.execute_batch("CREATE INDEX IF NOT EXISTS items_event ON items(event); CREATE INDEX IF NOT EXISTS items_type ON items(type);")?;
     c.execute("INSERT INTO kv(key, value) VALUES ('schema', ?1) ON CONFLICT(key) DO NOTHING", params![SCHEMA_VERSION.to_string()])?;
     // Levels read before their map was the game's own name (a DCS region is its
@@ -578,6 +579,11 @@ impl Filter {
         if w.is_empty() {
             w.push("1".into());
         }
+        if self.folds() {
+            // Several players' recordings are one entry only where the one standing for them is listed too.
+            w.push(crate::same_match::folded(&w.join(" AND ")));
+            p.extend(p.clone());
+        }
         Ok((w.join(" AND "), p))
     }
 }
@@ -624,6 +630,8 @@ pub struct Row {
     pub score: Option<Value>,
     /// How it ended for the player who recorded it: `won`, `lost`, `draw`; none where the file does not say.
     pub own: Option<String>,
+    /// Players whose recordings of this match are in the Library (`same_match`): 1 for nearly every entry.
+    pub recordings: i64,
 }
 
 const ROW_COLS: &str = "i.id, i.kind, i.format, i.name, i.title, i.game, i.map, i.mode, i.started, i.duration, i.players, i.outcome, i.size, i.has_thumb, i.rating, i.flag, i.label, i.missing, i.conv, i.converter, i.converter_version, i.type, i.event, i.teams, json_extract(i.extra, '$.rows'), \
@@ -631,7 +639,8 @@ const ROW_COLS: &str = "i.id, i.kind, i.format, i.name, i.title, i.game, i.map, 
         (SELECT o.id FROM items o WHERE o.source = i.id AND o.has_thumb = 1 AND o.missing = 0 LIMIT 1), \
         (SELECT l.id FROM items l WHERE l.game = i.game AND l.map = i.map COLLATE NOCASE AND l.kind = 'level' AND l.has_thumb = 1 LIMIT 1)) END, \
     i.kind = 'match' AND i.source IS NOT NULL AND EXISTS (SELECT 1 FROM items r WHERE r.id = i.source AND r.missing = 0), \
-    i.title IS NOT NULL AND i.title IS NOT i.stem, json_extract(i.extra, '$.score'), i.own";
+    i.title IS NOT NULL AND i.title IS NOT i.stem, json_extract(i.extra, '$.score'), i.own, \
+    (SELECT max(1, count(DISTINCT t.recorder)) FROM same_match s JOIN same_match t ON t.same = s.same JOIN items o ON o.id = t.item AND o.missing = 0 WHERE s.item = i.id AND s.recorder IS NOT NULL)";
 
 fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
     Ok(Row {
@@ -665,6 +674,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
         named: r.get::<_, i64>(27)? != 0,
         score: r.get::<_, Option<String>>(28).ok().flatten().and_then(|s| serde_json::from_str(&s).ok()),
         own: r.get(29)?,
+        recordings: r.get(30)?,
     })
 }
 

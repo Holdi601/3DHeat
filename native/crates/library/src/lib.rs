@@ -6,6 +6,7 @@
 //! - `naming`: a match's mode and type, in the words of the converters' file names;
 //! - `db`: the SQLite catalogue, its filters, facets, search and collections;
 //! - `scan`: walking folders, the fast and the deep pass;
+//! - `same_match`: several players' recordings of one match as one entry;
 //! - `thumb`: the thumbnails; `extractors` and `jobs`: the installed
 //!   converters and the conversion queue;
 //! - `api`: the JSON interface the page talks to (mounted by `heat3d-server`).
@@ -27,6 +28,7 @@ pub mod kinds;
 pub mod meta;
 pub mod naming;
 pub mod provenance;
+pub mod same_match;
 pub mod scan;
 pub mod settings;
 pub mod setup;
@@ -229,6 +231,7 @@ impl Library {
     pub fn relink(&self) -> Result<()> {
         let all = self.extractors();
         let c = self.writer()?;
+        same_match::refresh(&c)?;
         db::relink(&c, &|conv, ver| extractors::output_current(&all, conv, ver))
     }
 

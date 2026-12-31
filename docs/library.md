@@ -222,6 +222,8 @@ Tacview recordings, `.3dheat` files, tables and Watcher sessions open as they ar
 | Open and share in a session | opened, and the session panel shown, where the host shares the loaded data with the session's members (with their consent tick, as always) |
 | Move into the library folder | moves the selected files (with a match's side files) into `<library folder>\<game>\`; the catalogue follows them |
 
+Several players' recordings of one match are **one entry**, with "2 recordings" on its card, and open as one match ([One match, several recordings](same-match.md)). The Library joins them only when both files carry the game's own match number (War Thunder, World of Warships, World of Tanks) and name different recorders; anything less certain stays two entries, and you are asked when you open both together. Where a folder, a search, a tag or your stars fit only one of the recordings, that one is listed.
+
 Over the viewer, the Library closes and the files load in that window. In the Library's own window, they open in a new viewer window. A replay opens as its newest converted match, and the Library says how many were not converted yet.
 
 The app hands the files to the native core by their path, so the core reads them in place ([The native app](native-app.md)).

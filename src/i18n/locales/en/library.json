@@ -459,6 +459,8 @@
   "library.act.originalsDone.move": "{count, plural, one {# original moved} other {# originals moved}}",
   "library.act.originalsDone.delete": "{count, plural, one {# original} other {# originals}} in the recycle bin",
   "library.act.originalsKept": "{count} stayed: {reason}",
+  "library.mark.recordings": "{count, plural, one {# recording} other {# recordings}}",
+  "library.mark.recordingsTitle": "Several players recorded this match. It opens as one match.",
   "library.mark.original": "Replay kept",
   "library.mark.originalTitle": "The replay this match was made from is in your Library too. A better converter can read it again later.",
   "library.facet.moreFilters": "More filters",

@@ -441,6 +441,8 @@
   "library.act.originalsDone.move": "{count, plural, one {# Original verschoben} other {# Originale verschoben}}",
   "library.act.originalsDone.delete": "{count, plural, one {# Original} other {# Originale}} im Papierkorb",
   "library.act.originalsKept": "{count} blieben: {reason}",
+  "library.mark.recordings": "{count, plural, one {# Aufnahme} other {# Aufnahmen}}",
+  "library.mark.recordingsTitle": "Mehrere Spieler haben dieses Match aufgenommen. Es öffnet sich als ein Match.",
   "library.mark.original": "Replay behalten",
   "library.mark.originalTitle": "Das Replay, aus dem dieses Match gemacht wurde, liegt auch in deiner Bibliothek. Ein besserer Konverter kann es später noch einmal lesen.",
   "library.facet.moreFilters": "Mehr Filter",

@@ -112,7 +112,7 @@ export const Card = memo(function Card({ it, index, selected, focused, token }: 
         {it.flag === -1 && <span className="lib-flag reject" aria-label={t('library.flag.reject')} />}
         {it.duration ? <span className="lib-dur">{length(it.duration)}</span> : null}
         {/* What belongs to this match besides the match itself; "2 recordings" has its place here too. */}
-        <span className="lib-marks">{it.original ? <span className="lib-mark" title={t('library.mark.originalTitle')}>{t('library.mark.original')}</span> : null}</span>
+        <span className="lib-marks">{it.original ? <span className="lib-mark" title={t('library.mark.originalTitle')}>{t('library.mark.original')}</span> : null}{(it.recordings ?? 1) > 1 && <span className="lib-mark" title={t('library.mark.recordingsTitle')}>{t('library.mark.recordings', { count: it.recordings })}</span>}</span>
         {it.missing && <span className="lib-missing">{t('library.missing')}</span>}
       </div>
       <div className="lib-meta">

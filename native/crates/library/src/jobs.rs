@@ -115,6 +115,7 @@ fn worker(lib: &Library) {
                     };
                     let _ = tx.execute("UPDATE intake SET state = ?2, reason = ?3, job = ?4, version = ?5, owner = NULL, updated = ?6 WHERE path = ?1", params![p, to, why, id, job.version, now_ms()]);
                 }
+                let _ = crate::same_match::refresh(&tx);
                 let _ = db::relink(&tx, &|conv, ver| extractors::output_current(&all, conv, ver));
                 let _ = tx.commit();
             }

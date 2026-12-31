@@ -53,6 +53,8 @@ export interface Item {
   score?: unknown;
   /** How it ended for the player who recorded it: `won`, `lost`, `draw`; none where the file does not say. */
   own?: string | null;
+  /** Players whose recordings of this match are in the Library: one entry, opened as one match. */
+  recordings?: number;
 }
 
 export interface Filter {
@@ -291,7 +293,8 @@ export const lib = {
   startMove: (what: string[]) => call('POST', 'setup/move', { what }),
   stopMove: () => call('POST', 'setup/move', { stop: true }),
   move: (ids: number[]) => call<{ moved: number; failed: Array<{ id: number; error: string }>; to: string }>('POST', 'move', { ids }),
-  open: (ids: number[]) => call<{ files: OpenFile[]; skipped: Array<{ id: number; name: string; kind: string; conv?: Conv | null; missing?: boolean }> }>('POST', 'open', { ids }),
+  /** `together`: with every player's recording of these matches; `same` counts the matches that have more than one. */
+  open: (ids: number[], together = false) => call<{ files: OpenFile[]; same?: number; skipped: Array<{ id: number; name: string; kind: string; conv?: Conv | null; missing?: boolean }> }>('POST', 'open', { ids, together }),
   /** The bookmarks (metres along the course) kept with these laps; `at` puts one list in place of theirs. */
   bookmarks: (ids: number[], at?: number[]) => call<{ at: number[] }>('POST', 'bookmarks', { ids, at }),
   link: (ids: number[], kind: 'session' | 'analysis' | 'note' | 'shared', label: string, target = '') => call('POST', 'links', { ids, kind, label, target }),
