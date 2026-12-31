@@ -1991,6 +1991,14 @@ button.link:disabled {
   max-width: min(560px, calc(100vw - 32px));
 }
 
+/* The long notices beside the coordinate box (top left) when it is open: they start right of it and wrap, never under it. */
+.inspect-hud:has(.cam-readout) ~ :is(.auto-level-mismatch, .auto-level-error) {
+  left: 340px;
+  transform: none;
+  white-space: normal;
+  max-width: min(720px, calc(100% - 352px));
+}
+
 .auto-level-error {
   border-color: var(--bad, #c0392b);
   color: var(--text);
