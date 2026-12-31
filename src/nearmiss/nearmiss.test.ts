@@ -16,7 +16,7 @@ import type { ActiveFilter } from '../render/types';
 import { missesAt, NearMissLayer } from '../render/nearMissLines';
 import { kindsOfEvent } from '../ui/docks/jump';
 import { summarisePlace } from '../ui/heatInspect/placeSummary';
-import { unitMisses } from './unit';
+import { missesOnUnit, unitMisses } from './unit';
 import { rowShare, sourceRow } from '../data/rowPart';
 import { filterColumnData, PERSON_FILTER_COLUMN } from '../render/filterTables';
 
@@ -38,6 +38,25 @@ describe('near-miss rows', () => {
     expect(eventKindOf('miss')).toBe('miss');
     expect(isNearMissLabel('NearMiss')).toBe(true);
     expect(isNearMissLabel('miss')).toBe(false);
+  });
+
+  it('round a unit are those the filters of its hits let through', () => {
+    const rows = tankRows(12).map((r, i) => ({ ...r, match: i % 2 ? 'A' : 'B', weaponName: r.weapon === '88mm_gun' ? 'KwK 36' : 'Rh 120' }));
+    const all = readNearMisses(datasetOf(rows)).misses;
+    const on = (f: object, keep: ((x: number, y: number, z: number) => boolean) | null = null) =>
+      missesOnUnit(all, 'us_m1_abrams', 'x', { matches: null, shooters: null, weapons: null, areaBy: 'victim', ...f }, keep);
+    expect(on({}).length).toBe(12);
+    // Until 2026-12-31 the misses of every match, gun and shooter stood round the hits of the one picked.
+    expect(on({ matches: ['A'] }).length).toBe(6);
+    expect(on({ shooters: ['Far'] }).length).toBe(3);
+    // By the name the filter's list offers, which is the hits'.
+    expect(on({ weapons: ['Rh 120'] }).length).toBe(3);
+    expect(on({ weapons: [] }).length).toBe(0);
+    // The area by the one missed, or by who shot.
+    const near = (_x: number, _y: number, z: number) => Math.abs(z) < 700;
+    expect(on({}, near).length).toBe(12);
+    expect(on({ areaBy: 'shooter' }, near).length).toBe(9);
+    expect(missesOnUnit(all, 'other', 'x', { matches: null, shooters: null, weapons: null, areaBy: 'victim' }, null).length).toBe(0);
   });
 
   it('are read with kinds, roles, offsets and places', () => {

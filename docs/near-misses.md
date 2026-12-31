@@ -50,7 +50,8 @@ yellow cube where cover stopped it, and an orange ring flat on the ground where 
 the surface, so a miss never reads as a hit; the colours stay apart for the common kinds of colour blindness, and the
 shape alone tells the kind as well. Where many passed the marks are bigger and less see-through. A legend over the view
 names the kinds the unit has and how many of each are drawn. A miss is never painted on the armour. The camera frames
-them too. The **Filter** page has a **Miss distance** range for them.
+them too. The **Filter** page has a **Miss distance** range for them, and its picks of matches, shooters, weapons and
+the area hold for them as for the hits.
 
 The **Analyse** page has **How far shots pass by**: the sentence and histogram for this unit, then the same per
 distance band (for example *Usually 1.1 m too low, at over 800 m*), weapon, shooter or unit.

@@ -9,6 +9,28 @@
 import type { Vec3 } from '../race/geometry';
 import type { NearMiss } from './model';
 
+/** What the Vehicles filters pick: the lists the hits are picked by, and the area with whose place counts in it. */
+export interface UnitPick {
+  matches: readonly string[] | null;
+  shooters: readonly string[] | null;
+  weapons: readonly string[] | null;
+  areaBy: 'victim' | 'shooter';
+}
+
+/**
+ * The near misses of a unit (of every person for a person's figure) that the filters of its hits let through: with one
+ * match or one gun picked, all the others' misses stood round the hits of that one.
+ */
+export function missesOnUnit(misses: readonly NearMiss[], vehicle: string, figure: string | null, f: UnitPick, keep: ((x: number, y: number, z: number) => boolean) | null): NearMiss[] {
+  const ms = f.matches && new Set(f.matches), ss = f.shooters && new Set(f.shooters), ws = f.weapons && new Set(f.weapons);
+  return misses.filter((m) => {
+    if (figure !== 'soldier' && m.vehicle !== vehicle) return false;
+    if ((ms && !ms.has(m.match)) || (ss && !ss.has(m.shooter)) || (ws && !ws.has(m.weaponSaid))) return false;
+    const p = keep && (f.areaBy === 'shooter' ? m.from : m.at);
+    return !keep || (!!p && keep(p[0], p[1], p[2]));
+  });
+}
+
 export interface UnitMiss {
   miss: NearMiss;
   /** Where it is drawn, in the figure's frame (m). */
