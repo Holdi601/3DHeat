@@ -279,7 +279,7 @@ export function LibrarySide({ folded = false }: { folded?: boolean }) {
         )}
         <RatingFilter />
         {plan.main.map((d) => (
-          <Facet key={d} dim={d} title={title(d)} open={!folded && (d === 'game' || d === 'map' || d === 'mode')} max={d === 'game' ? 10 : 8} />
+          <Facet key={d} dim={d} title={title(d)} open={!folded && (d === 'game' || d === 'map' || d === 'mode' || d === 'type')} max={d === 'game' ? 10 : 8} />
         ))}
         <button type="button" className={`lib-more-filters${more ? ' open' : ''}`} aria-expanded={more} onClick={() => setMoreOpen(!more)} data-usage="cmd:lib.moreFilters">
           <span>{t('library.facet.moreFilters')}</span>

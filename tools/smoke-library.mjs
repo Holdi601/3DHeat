@@ -124,7 +124,10 @@ try {
   await shot('05-inspector');
 
   // ---------------------------------------------------------- convert
-  await page.locator('.lib-check', { hasText: 'Replay' }).first().click();
+  // Kind is a rare filter: under "More filters", closed until asked for.
+  await page.locator('.lib-more-filters').click();
+  await page.locator('.lib-facet-head', { hasText: 'Kind' }).click();
+  await page.locator('.lib-facet .lib-check', { hasText: 'Replay' }).first().click();
   await until('replays listed', async () => (await cards()) >= 5);
   await page.locator('.lib-card:not(.placeholder)').first().click();
   await page.keyboard.press('Control+A');
