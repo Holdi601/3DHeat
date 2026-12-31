@@ -11,7 +11,8 @@ upgrade that tightens the spread, a consumable that was running, a gunner who wa
 flashed, or a hero's slow. The **shot card** lists them under **What affected this shot**. Each line shows a sign,
 the name and the size in the game's own numbers ("Spread 7 % tighter"). The sign is ▲ when it helps, ▼ when it
 hinders, and ◆ when it does both or the game does not say. A line also shows who caused it where someone did. A
-second list shows what the target had against shots fired at it. In World of Warships, for example, Concealment
+second list shows what the target had against shots fired at it. The **unit card** in the replay lists what is on
+the unit at the current moment. In World of Warships, for example, Concealment
 System Modification 1 makes shells fired at the ship spread 5 % wider.
 
 Nothing is guessed. A line is either something the recording says, or something that follows from it plus the
@@ -24,7 +25,7 @@ nothing of this kind, the section does not show.
 |---|---|---|
 | World of Warships | upgrades, signals and commander skills that change the main battery's spread, reload, range or turret speed; the spotter plane and the reload booster while they work; Concealment System Modification 1 on shots fired at the ship | when a skill's triggered part was on, combat instructions, map buffs, damaged turrets |
 | War Thunder | (converter work under way) crew hurt or knocked out, damaged barrel, breech or turret drive, the speed while firing | crew skill; how much a damaged part or firing on the move changes the spread |
-| CS2 | (converter work under way) walking, in the air, crouched, scoped, recoil in a burst, flashed | how much a hit slowed the player (not read yet) |
+| CS2 | in the air (worse aim), crouched, shift-walking, scoped, flashed (you see less, the weapon is unchanged): from the state columns every converted demo has, good to an eighth of a second | how much each changes the spread (in the weapon files, not read); recoil in a burst; how much a hit slowed the player |
 | World of Tanks | (converter work under way) moving and turning while aiming | aim circle, stun, damaged gun or crew: in the replay but not read yet |
 | Ready or Not | crouched, leaning, aiming through the sights, flashbanged, gassed, tased, pepper-sprayed, stunned, wounded, reloading: read from the state columns the files already have | stamina, bleeding, recoil and sway; how much a stun or a wound changes the aim |
 | Squad | crouched and prone, bipod down (the makers say: the sights line up faster), aiming through the sights, bleeding, a bot's stamina (`influence` rows, reader 0.10.0). Files of an older reader: stance and sights only, no direction | suppression, a player's stamina and held breath, recoil and sway: the player's own PC works them out |
