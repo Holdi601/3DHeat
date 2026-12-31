@@ -149,6 +149,16 @@ describe('a plan written back into its DCS mission', () => {
     expect(first.airdromeId).toBe(13);
   });
 
+  it('keeps an orbit where the board put it, away from its waypoints, over a second save', () => {
+    for (const points of [[{ x: 5000, y: 6000, z: 7000 }], [{ x: 5000, y: 6000, z: 7000 }, { x: 9000, y: 6000, z: 7000 }]]) {
+      const plan = planOf(fixture());
+      plan.tasks.find((t) => t.kind === 'orbit')!.points = points;
+      const once = patchDcsMissionText(fixture(), planToMission(plan)).text;
+      expect(read(once).groups[0].route[1].tasks?.find((t) => t.kind === 'orbit')?.points).toEqual(points);
+      expect(patchDcsMissionText(once, planToMission(planOf(once))).text).toBe(once);
+    }
+  });
+
   it('changes a task where the board changed it and keeps the rest of the list', () => {
     const text = fixture();
     const plan = planOf(text);

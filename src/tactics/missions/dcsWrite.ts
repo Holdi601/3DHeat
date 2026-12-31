@@ -299,10 +299,9 @@ function taskSig(t: MissionTask): string {
   return [t.kind ?? '', t.kind ? '' : t.name, t.state ?? '', (t.points ?? []).map((p) => `${Math.round(p.x)},${Math.round(p.z)}`).join(';'), r1(t.altitude), r1(t.speed), r1(t.range), r1(t.duration), t.target ?? ''].join('|');
 }
 
-/** A task read from the file as the board gets it in `missionToPlan`: an orbit's racetrack to the next waypoint, a task needing a point at its waypoint. */
-function asBoardHasIt(t: MissionTask, at: { x: number; y: number; z: number }, next: { x: number; y: number; z: number } | null): MissionTask {
+/** A task read from the file as the board gets it in `missionToPlan`: a task needing a point at its waypoint. */
+function asBoardHasIt(t: MissionTask, at: { x: number; y: number; z: number }): MissionTask {
   const out = { ...t };
-  if (out.kind === 'orbit' && out.points?.length === 1 && next) out.points = [at, next];
   if (!out.points && out.kind && (taskDef(out.kind).min > 0 || out.kind === 'orbit')) out.points = [at];
   return out;
 }
@@ -564,8 +563,8 @@ function patchTasks(p: MissionPatch, pt: LuaTable, w: MissionWaypoint, next: Lua
   const combo = luaTable(pt.task);
   const list = combo && luaStr(combo.id) === 'ComboTask' ? luaTable(luaTable(combo.params)?.tasks) : null;
   const orig = p.entries(list).map((e) => {
-    const t = dcsTask(e.v, at);
-    return { e, sig: t ? taskSig(asBoardHasIt(t, at, nextAt)) : null };
+    const t = dcsTask(e.v, at, nextAt);
+    return { e, sig: t ? taskSig(asBoardHasIt(t, at)) : null };
   });
   const wanted = w.tasks ?? [];
   const used = new Set<number>();

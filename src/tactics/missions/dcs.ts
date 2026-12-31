@@ -82,8 +82,9 @@ export function targetTypes(params: LuaTable | null | undefined): string[] {
  * what it may engage), the ROE and alarm state options as weapons and alarm
  * states, anything else by its DCS id. Null for what the board does not
  * see: an entry switched off, an option it has no state for, the list itself.
+ * `next` is the route's next waypoint: where a racetrack without places of its own turns back.
  */
-export function dcsTask(tv: LuaValue | undefined, at: { x: number; y: number; z: number }): MissionTask | null {
+export function dcsTask(tv: LuaValue | undefined, at: { x: number; y: number; z: number }, next?: { x: number; y: number; z: number } | null): MissionTask | null {
   const t = luaTable(tv);
   if (!t || t.enabled === false) return null;
   const id = luaStr(t.id);
@@ -104,7 +105,7 @@ export function dcsTask(tv: LuaValue | undefined, at: { x: number; y: number; z:
   if (!id || id === 'ComboTask') return null;
   if (id === 'ControlledTask') {
     // A task with a stop condition: the task, for as long as its stop says.
-    const inner = dcsTask({ enabled: true, ...(luaTable(params?.task) ?? {}) }, at);
+    const inner = dcsTask({ enabled: true, ...(luaTable(params?.task) ?? {}) }, at, next);
     const d = luaNum(luaTable(params?.stopCondition)?.duration, 0);
     return inner ? { ...inner, ...(d > 0 ? { duration: d } : {}) } : null;
   }
@@ -125,8 +126,8 @@ export function dcsTask(tv: LuaValue | undefined, at: { x: number; y: number; z:
     if (speed > 0) task.speed = speed;
     const p1 = luaTable(params?.point);
     const p2 = luaTable(params?.point2);
-    if (p1 && p2) task.points = [{ x: luaNum(p1.x), y: at.y, z: luaNum(p1.y) }, { x: luaNum(p2.x), y: at.y, z: luaNum(p2.y) }];
-    else if (luaStr(params?.pattern) === 'Race-Track') task.points = [at];
+    if (p1) task.points = [p1, ...(p2 ? [p2] : [])].map((p) => ({ x: luaNum(p.x), y: at.y, z: luaNum(p.y) }));
+    else if (luaStr(params?.pattern) === 'Race-Track') task.points = next ? [at, next] : [at];
   } else if (pt && kind) task.points = [pt];
   if (kind === 'suppress' && params) task.range = luaNum(params.radius, 0) || undefined;
   if (id === 'Land' && params) {
@@ -136,11 +137,14 @@ export function dcsTask(tv: LuaValue | undefined, at: { x: number; y: number; z:
   return task;
 }
 
+/** Where a waypoint of the file is, board coordinates. */
+const pointAt = (p: LuaTable) => ({ x: luaNum(p.x), y: luaNum(p.alt), z: luaNum(p.y) });
+
 /** A waypoint's tasks (`task.params.tasks`, a ComboTask's list), each as `dcsTask` reads it. */
-export function dcsWaypointTasks(p: LuaTable, at: { x: number; y: number; z: number }): MissionTask[] {
+export function dcsWaypointTasks(p: LuaTable, at: { x: number; y: number; z: number }, next?: LuaTable): MissionTask[] {
   const out: MissionTask[] = [];
   for (const tv of luaList(luaTable(luaTable(p.task)?.params)?.tasks)) {
-    const task = dcsTask(tv, at);
+    const task = dcsTask(tv, at, next ? pointAt(next) : null);
     if (task) out.push(task);
   }
   return out;
@@ -248,13 +252,13 @@ export function readDcsMission(mission: LuaTable, dictionary: LuaTable | null, n
           const route = luaList(luaTable(g.route)?.points)
             .map((pv) => luaTable(pv))
             .filter((p): p is LuaTable => !!p)
-            .map((p) => {
+            .map((p, i, all) => {
               const airdrome = luaNum(p.airdromeId, -1);
-              const at = { x: luaNum(p.x), y: luaNum(p.alt), z: luaNum(p.y) };
+              const at = pointAt(p);
               if (airdrome >= 0 && !airbases.has(airdrome)) airbases.set(airdrome, { ...at, side: s.id });
               const eta = p.ETA_locked === true ? luaNum(p.ETA, -1) : -1;
               const speed = luaNum(p.speed, 0);
-              const tasks = dcsWaypointTasks(p, at);
+              const tasks = dcsWaypointTasks(p, at, all[i + 1]);
               return {
                 at,
                 ...(speed > 0 ? { speed } : {}),
@@ -264,8 +268,6 @@ export function readDcsMission(mission: LuaTable, dictionary: LuaTable | null, n
                 ...(luaStr(p.type) ? { kind: luaStr(p.type) } : {}),
               };
             });
-          // A racetrack runs from its waypoint to the next one.
-          route.forEach((w, i) => w.tasks?.forEach((t) => t.kind === 'orbit' && t.points && route[i + 1] && (t.points = [w.at, route[i + 1].at])));
           if (!units.length) continue;
           const main = luaStr(g.task);
           const task: MissionTask | undefined = main && main !== 'Nothing' ? { name: main, ...(DCS_MAIN[main] ? { kind: DCS_MAIN[main] } : {}) } : undefined;
