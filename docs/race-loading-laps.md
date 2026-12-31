@@ -82,7 +82,11 @@ own first complete lap starts at: the closest sample of each pass within 15 m,
 heading the same way; between two passes a complete lap, before the first and
 after the last a partial run (kept when 300 m or longer). A session with no
 complete lap of its own keeps each other car as one partial run. An other car
-is named as the file names it (a replay's driver), else `#<id>`.
+is named as the file names it (a replay's driver), else `#<id>`. How far the next car
+ahead is (`carAhead`) needs to know when each lap begins on the other cars'
+clock: a lap says it as `lap.start`, in seconds. Without it the clock is taken
+to begin with the first lap, unless that is a whole lap: then something was
+left out before it, and no distance is worked out.
 
 **Layouts.** An Assetto Corsa track's layouts are separate courses: a lap of
 `ks_nurburgring` on `layout_gp_a` is of the course `ks_nurburgring
