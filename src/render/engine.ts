@@ -4383,6 +4383,7 @@ export class Engine {
     if (position) {
       const p = this.mirrorPoint(position.x, position.y, position.z);
       c.position.set(p.x, p.y, p.z);
+      if (this.framing) this.framing.placed = true;
     }
     if (forward) {
       const f = this.mirrorPoint(forward.x, forward.y, forward.z);
@@ -4607,7 +4608,7 @@ export class Engine {
   // ------------------------------------------------------------------- frame
 
   /** A new dataset's action box on its way (`actionBoundsJob`), framed by `stepFraming` once it is there. */
-  private framing: { dataset: Dataset; steps: Generator<void, Bounds, void> } | null = null;
+  private framing: { dataset: Dataset; steps: Generator<void, Bounds, void>; placed?: boolean } | null = null;
 
   /**
    * A fresh dataset resets to the default three-quarter view over its action (render/actionFrame.ts) rather than
@@ -4626,7 +4627,8 @@ export class Engine {
     if (!r.done) return;
     this.framing = null;
     const box = r.value;
-    this.camera.frame(this.toDisplay(box), s.camera.fov, false);
+    // Not where the camera was placed meanwhile: an opened session's view, a jump, a follow.
+    if (!job.placed) this.camera.frame(this.toDisplay(box), s.camera.fov, false);
     // The fly speed of the load's calibration (data/calibrate.ts: twelve
     // seconds to cross), but across the action rather than the whole
     // extent: airfields twenty kilometres out made it kilometres a second.
