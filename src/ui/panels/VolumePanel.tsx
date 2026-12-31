@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, NumberField, Section, Segmented, Slider } from '../controls';
+import { Check, NumberField, Section, Segmented } from '../controls';
 import { useEngine } from '../EngineContext';
 import { num, t, useLang } from '../../i18n';
 import { useShell } from '../shell/shellStore';
@@ -21,6 +21,17 @@ import { VolumeCharts } from '../signs/VolumeCharts';
 import { AreaGroup } from '../versus/AreaGroup';
 import { SubsetNote } from './WholeMatches';
 
+/** DESIGN.md RA-14: the lines' width in words, not pixels; each word stands for one width (device pixels). */
+export const LINE_WIDTHS = { thin: 1, normal: 1.5, thick: 3 } as const;
+export type LineWidth = keyof typeof LINE_WIDTHS;
+
+/** The word for a kept width: the nearest one (widths kept before the words were any number). */
+export function lineWidthOf(px: number): LineWidth {
+  let best: LineWidth = 'normal';
+  for (const w of Object.keys(LINE_WIDTHS) as LineWidth[]) if (Math.abs(LINE_WIDTHS[w] - px) < Math.abs(LINE_WIDTHS[best] - px)) best = w;
+  return best;
+}
+
 /** The lines where the volumes cut the level (render/volumeContours.ts): on or off, and how wide. */
 function ContourControls() {
   const engine = useEngine();
@@ -34,7 +45,16 @@ function ContourControls() {
     <>
       <Check label={t('analysis.contours.toggle')} checked={on} onChange={(v) => set({ on: v })} title={t('analysis.contours.title')} />
       {on && (
-        <Slider label={t('analysis.contours.width')} value={width} min={0.5} max={6} step={0.25} onChange={(v) => set({ width: v })} format={(v) => t('analysis.contours.px', { v: num(v, 2) })} />
+        <div className="field">
+          <div className="label">
+            <span>{t('analysis.contours.width')}</span>
+          </div>
+          <Segmented<LineWidth>
+            value={lineWidthOf(width)}
+            options={(Object.keys(LINE_WIDTHS) as LineWidth[]).map((w) => ({ value: w, label: t(`analysis.contours.${w}`) }))}
+            onChange={(w) => set({ width: LINE_WIDTHS[w] })}
+          />
+        </div>
       )}
     </>
   );

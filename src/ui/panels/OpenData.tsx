@@ -17,7 +17,7 @@ import { filesFromDataTransfer, type PickedFile } from '../../data/filePick';
 import { pickData } from '../../data/fileHandles';
 import { listLevels } from '../../data/levelLibrary';
 import { generatePerfData } from '../../data/perfData';
-import { t, useLang } from '../../i18n';
+import { t, useLang, dateTime } from '../../i18n';
 import { useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
 import { handPicked } from '../../session/dataRefs';
@@ -112,7 +112,7 @@ export function RecentSession() {
       title={t('app.empty.start.restoreTitle')}
       onClick={restoreLastSession}
     >
-      {t('app.empty.start.restore', { time: new Date(auto.savedAt).toLocaleString() })}
+      {t('app.empty.start.restore', { time: dateTime(auto.savedAt) })}
     </button>
   );
 }

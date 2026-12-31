@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { t, useLang } from '../i18n';
+import { t, useLang, dateTime } from '../i18n';
 import { useLibrary } from '../library/store';
 import {
   actOn,
@@ -210,7 +210,7 @@ export function ContentWatchBar() {
   if (!state?.tools.length) return null;
   const skipped = skippedLines(state);
   const now = workingLine(state) ?? pausedLine(state);
-  const when = state.lastRound ? new Date(state.lastRound * 1000).toLocaleString() : null;
+  const when = state.lastRound ? dateTime(state.lastRound * 1000) : null;
   return (
     <section className="cw-bar" aria-label={t('content.title')}>
       <div className="cw-bar-row">

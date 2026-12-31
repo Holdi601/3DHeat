@@ -6,7 +6,8 @@
  */
 
 import { num, t } from '../i18n';
-import type { ChartData, MeasureKind, ValueFormat } from './types';
+import { valueLabel } from '../data/valueWords';
+import type { ChartData, ChartEntity, MeasureKind, ValueFormat } from './types';
 
 /** A value as its format says it; `short` compacts big counts (12.9K). */
 export function fmtValue(v: number, f: ValueFormat, short = false): string {
@@ -118,10 +119,15 @@ export function markFew(d: ChartData, measure: MeasureKind): ChartData {
   return d;
 }
 
+/** A bar's or a series' name in words: a class value from the data ("tank") through the word list (DESIGN.md RA-14). */
+function sayEntity(e: ChartEntity): string {
+  return e.filter?.kind === 'category' ? valueLabel(e.filter.column, e.label) : sayLabel(e.label);
+}
+
 /** A chart's labels said in the viewer's language, in place. */
 export function localizeChart(d: ChartData): ChartData {
-  for (const e of d.groups) e.label = sayLabel(e.label);
-  for (const e of d.series) e.label = sayLabel(e.label);
+  for (const e of d.groups) e.label = sayEntity(e);
+  for (const e of d.series) e.label = sayEntity(e);
   d.valueLabel = sayLabel(d.valueLabel);
   if (d.axis) d.axis = { ...d.axis, label: sayLabel(d.axis.label) };
   if (d.yAxis) d.yAxis = { ...d.yAxis, label: sayLabel(d.yAxis.label) };

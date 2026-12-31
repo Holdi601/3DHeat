@@ -9,7 +9,7 @@
 import { useHoldText } from './RoomPrompts';
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import { int, t, useLang } from '../../i18n';
+import { int, t, useLang, dateTime } from '../../i18n';
 import { httpUrl, session } from '../../session/client';
 import { loadHostData, publishData } from '../../session/assets';
 import { appInvoke } from '../../appHost';
@@ -935,7 +935,7 @@ function Invites() {
         </div>
       )}
       {link && <CopyLink testId="invite-link" label={netLink ? t('session.net.linkLan') : null} link={link} />}
-      {link && last && last.expires > 0 && <p className="session-hint">{t('session.invite.until', { time: new Date(last.expires).toLocaleString() })}</p>}
+      {link && last && last.expires > 0 && <p className="session-hint">{t('session.invite.until', { time: dateTime(last.expires) })}</p>}
       {invites.length > 0 && (
         <ul className="session-list">
           {invites.map((i) => (
@@ -1395,7 +1395,7 @@ export function SessionFiles() {
       </label>
       {auto && mayOpen && (
         <button type="button" className="small" onClick={() => void restoreSession(engine, auto, [])}>
-          {t('session.file.restoreAuto', { time: new Date(auto.savedAt).toLocaleString() })}
+          {t('session.file.restoreAuto', { time: dateTime(auto.savedAt) })}
         </button>
       )}
       <SessionOpenReport />

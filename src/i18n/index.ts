@@ -152,6 +152,13 @@ export function int(value: number): string {
   return numbers(0, true).format(Math.round(value));
 }
 
+/** A moment (ms since 1970, an ISO time or a Date) as a date and a time written the current language's way, never the browser's (DESIGN.md RA-14). */
+export function dateTime(at: number | string | Date): string {
+  const d = at instanceof Date ? at : new Date(at);
+  if (!Number.isFinite(d.getTime())) return '—';
+  return d.toLocaleString(current, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
 /**
  * Items joined the language's way: "a, b and c" (`and`), "a, b or c" (`or`),
  * or one after the other with the language's comma (`unit`: "a, b, c",

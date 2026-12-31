@@ -21,7 +21,7 @@ import { exprToChartData, readChartData } from '../charts/convert';
 import { localizeChart } from '../charts/format';
 import { colorChart, LIGHT_THEME } from '../charts/palette';
 import type { ChartData } from '../charts/types';
-import { int, num, t } from '../i18n';
+import { int, num, t, dateTime } from '../i18n';
 import { anchorSubject, type Anchor } from './anchors';
 import { esc, inline, markdownToHtml, plainText } from './markdown';
 import { IMAGE_DATA_URL, NOTE_COLORS, type AnalysisDoc, type DataNote, type DocBlock, type NotesBook } from './model';
@@ -113,7 +113,7 @@ export function blockHtml(b: DocBlock | undefined, ctx: RenderContext): string {
       const title = b.spec.title || b.spec.measure.name || b.spec.measure.expr;
       const png = ctx.interactive ? null : chartPicture(blockChartData(b));
       const body = b.data
-        ? `${ctx.interactive ? chartSlot(b.id) : png ? img(png, title, 'chart-img') : exprChartSvg(b.spec, b.data, { other: t('notes.chart.other'), empty: t('notes.chart.empty') })}<details><summary>${esc(t('notes.chart.table'))}</summary>${markdownToHtml(exprChartTable(b.data, t('notes.chart.other')))}</details><div class="dim">${esc(t('notes.chart.counted', { rows: int(b.data.rows), dataset: b.data.dataset || '–', when: new Date(b.data.at).toLocaleString() }))}</div>`
+        ? `${ctx.interactive ? chartSlot(b.id) : png ? img(png, title, 'chart-img') : exprChartSvg(b.spec, b.data, { other: t('notes.chart.other'), empty: t('notes.chart.empty') })}<details><summary>${esc(t('notes.chart.table'))}</summary>${markdownToHtml(exprChartTable(b.data, t('notes.chart.other')))}</details><div class="dim">${esc(t('notes.chart.counted', { rows: int(b.data.rows), dataset: b.data.dataset || '–', when: dateTime(b.data.at) }))}</div>`
         : `<div class="dim">${esc(t('notes.chart.notCounted'))}</div>`;
       return `<figure class="block chart"><figcaption><b>${esc(title)}</b> <code>${esc(b.spec.measure.expr)}</code>${button(ctx, 'chart-refresh', b.id, t('notes.chart.refresh'))}${button(ctx, 'chart-edit', b.id, t('notes.chart.edit'))}</figcaption>${body}</figure>`;
     }
@@ -212,7 +212,7 @@ export function docToHtml(doc: AnalysisDoc, book: NotesBook): string {
   const body = docBodyHtml(doc, { book, interactive: false });
   // Links inside the viewer mean nothing in a file: their words stay, the link goes.
   const flat = body.replace(/<a href="#" class="inner-link" data-link="[^"]*">([\s\S]*?)<\/a>/g, '<span class="inner-link">$1</span>');
-  const meta = esc(t('notes.export.byline', { author: doc.author || '–', when: new Date(doc.updated).toLocaleString() }));
+  const meta = esc(t('notes.export.byline', { author: doc.author || '–', when: dateTime(doc.updated) }));
   return `<!doctype html>
 <html lang="en">
 <head>

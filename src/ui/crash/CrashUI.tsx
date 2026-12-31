@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { t, useLang } from '../../i18n';
+import { t, useLang, dateTime } from '../../i18n';
 import { Dialog } from '../shell/kit';
 import { scrubReport } from '../../crash/report';
 import { namesToRedact } from '../../crash/trail';
@@ -186,7 +186,7 @@ function CrashWindow({ onClose }: { onClose: () => void }) {
             {list.map((r) => (
               <li key={r.id}>
                 <button type="button" className={r.id === current?.id ? 'active' : ''} onClick={() => useCrashReports.setState({ shown: r.id })}>
-                  <b>{t(`crash.kind.${r.report.kind}`)}</b> {new Date(r.savedAt).toLocaleString()}
+                  <b>{t(`crash.kind.${r.report.kind}`)}</b> {dateTime(r.savedAt)}
                   <small>{t(stateKey(r, send), { issue: r.issue ?? 0 })}</small>
                 </button>
               </li>

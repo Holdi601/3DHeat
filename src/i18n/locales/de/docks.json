@@ -247,7 +247,7 @@
   "docks.jump.corners": "Kurven",
   "docks.jump.mistakes": "Fehler",
   "docks.laps.bookmarkTitle": "Lesezeichen auf der Strecke setzen, wo die Autos sind; noch einmal an derselben Stelle nimmt es weg",
-  "docks.rail.areaTag": "Deine Fläche · {long} × {short}",
+  "docks.rail.areaTag": "Deine Fläche · {long} × {short} m",
   "docks.rail.areaGone": "Diese Fläche entfernen",
   "docks.show.team": "Spieler",
   "docks.show.heat-simple": "Heat",

@@ -11,7 +11,7 @@
  * hit regions, for the tooltip and for a click that filters the view.
  */
 
-import { t } from '../i18n';
+import { num, t } from '../i18n';
 import { clock, compact, dateText, dateTicks, fmtValue, niceTicks } from './format';
 import { inkOn, mix, type ChartTheme } from './palette';
 import type { ChartAxis, ChartData, ValueFormat } from './types';
@@ -137,7 +137,7 @@ export function ciText(d: ChartData, s: number, g: number, f: ValueFormat): stri
   const iv = ciOf(d, s, g);
   if (!iv || !d.ci) return '';
   const l = d.ci.level * 100;
-  return t('charts.tip.ci', { level: `${Number.isInteger(l) ? l : l.toFixed(1)} %`, lo: fmtValue(iv[0], f), hi: fmtValue(iv[1], f), method: t(`charts.ci.${d.ci.method}`) });
+  return t('charts.tip.ci', { level: `${num(l, Number.isInteger(l) ? 0 : 1)} %`, lo: fmtValue(iv[0], f), hi: fmtValue(iv[1], f), method: t(`charts.ci.${d.ci.method}`) });
 }
 
 /** An error bar: a hairline between two points with short caps across it. */
@@ -892,6 +892,6 @@ export function tableOf(d: ChartData): { head: string[]; rows: string[][] } {
 /** A table's note on its intervals and greyed rows. */
 function ciHead(d: ChartData): string {
   const l = (d.ci?.level ?? 0.95) * 100;
-  const base = t('charts.table.ci', { level: `${Number.isInteger(l) ? l : l.toFixed(1)} %`, method: t(`charts.ci.${d.ci?.method ?? 'wilson'}`) });
+  const base = t('charts.table.ci', { level: `${num(l, Number.isInteger(l) ? 0 : 1)} %`, method: t(`charts.ci.${d.ci?.method ?? 'wilson'}`) });
   return d.minN ? `${base} · ${t('charts.table.lowN', { n: fmtValue(d.minN, 'int', true) })}` : base;
 }

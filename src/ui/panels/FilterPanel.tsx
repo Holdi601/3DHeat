@@ -2,7 +2,9 @@ import { AbilityHeat } from '../replay/AbilityHeat';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../../state/store';
 import { CANON, isCanonical } from '../../data/canonical';
-import { END_REASON, endReasonKey, outcomeKind, ROUND_NUMBER } from '../../data/outcome';
+import { END_REASON, outcomeKind, ROUND_NUMBER } from '../../data/outcome';
+import { valueLabel } from '../../data/valueWords';
+export { valueLabel };
 import { activeFilterFlags } from '../../render/filterTables';
 import { retryColumn, useColumnStore, type ColumnEntry } from '../../data/columnStore';
 import { tallyKnown, tallySteps, withData } from '../../data/packed';
@@ -482,12 +484,6 @@ function SiegePresets({ attrs, filters, setFilters }: { attrs: AttributeColumn[]
 const SEARCH_FROM = 12;
 
 /** The message key part for each column the load adds (`data/canonical.ts`). */
-const CANON_KEY: Record<string, string> = {
-  [CANON.event]: 'event',
-  [CANON.actor]: 'actor',
-  [CANON.vehicleClass]: 'vehicleClass',
-  [CANON.targetClass]: 'vehicleClass',
-};
 
 /** Where a column is listed: the viewer's own columns first, then the outcome (`data/outcome.ts`), then the rest. */
 function listOrder(a: AttributeColumn): number {
@@ -534,16 +530,6 @@ export const KNOWN_COLUMNS: Readonly<Record<string, string>> = {
   event: 'eventRaw', events: 'eventRaw', eventname: 'eventRaw',
 };
 
-/** A value as the panel says it: an added column's or an end reason in the viewer's language, else as the data has it. */
-export function valueLabel(column: string, value: string): string {
-  const k = CANON_KEY[column];
-  if (k && value) return t(`heat.filterPanel.${k}.${value}`);
-  if (value && END_REASON.test(column.trim())) {
-    const r = endReasonKey(value);
-    if (r) return t(`heat.filterPanel.reason.${r}`);
-  }
-  return value;
-}
 
 function fmt(v: number): string {
   if (!Number.isFinite(v)) return '—';

@@ -15,7 +15,7 @@
 import { pickData, useReopen } from '../../data/fileHandles';
 import { loadHeatFile } from '../../globe/heatActions';
 import { useLibrary } from '../../library/store';
-import { t } from '../../i18n';
+import { t, dateTime } from '../../i18n';
 import { connect } from '../../live/live';
 import { openGames } from '../../plugins/gamesStore';
 import type { Engine } from '../../render/engine';
@@ -106,7 +106,7 @@ export function openCommands(engine: Engine | null): OpenCommand[] {
   if (last && ss.state !== 'joined')
     out.push({
       id: 'lastSession',
-      label: t('app.empty.start.restore', { time: new Date(last.savedAt).toLocaleString() }),
+      label: t('app.empty.start.restore', { time: dateTime(last.savedAt) }),
       title: t('app.empty.start.restoreTitle'),
       icon: 'clock',
       recent: true,

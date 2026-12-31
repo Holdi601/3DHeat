@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { t, useLang } from '../i18n';
+import { t, useLang, int } from '../i18n';
 import { toast } from '../ui/shell/kit';
 import { lib, type ItemDetail } from './api';
 import { date, formatName, gameName, kindName, length, size } from './games';
@@ -225,7 +225,7 @@ export function LibraryInspector() {
         <Row k={t('library.insp.teams')} v={d.teams?.join(', ')} />
         <Row k={t('library.col.outcome')} v={d.outcome ? t('library.insp.won', { side: d.outcome }) : null} />
         <Row k={t('library.insp.mission')} v={acmi.Title ?? (typeof extra.mission === 'string' ? extra.mission : null)} />
-        <Row k={t('library.insp.rows')} v={rows !== null ? rows.toLocaleString() : null} />
+        <Row k={t('library.insp.rows')} v={rows !== null ? int(rows) : null} />
         <Row k={t('library.insp.models')} v={models} />
         <Row k={t('library.insp.gameVersion')} v={d.gameVersion} />
         <Row k={t('library.insp.converter')} v={d.converter ? `${d.converter}${d.converterVersion ? ` ${d.converterVersion}` : ''}` : null} />

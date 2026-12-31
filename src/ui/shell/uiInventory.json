@@ -3674,6 +3674,9 @@
    "vhits.vehicle.platesPending"
   ],
   "volumes.title": [
+   "analysis.contours.normal",
+   "analysis.contours.thick",
+   "analysis.contours.thin",
    "analysis.contours.toggle",
    "analysis.contours.width",
    "breakdown.open",

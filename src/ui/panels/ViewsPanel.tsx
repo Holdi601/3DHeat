@@ -5,7 +5,7 @@
  */
 
 import { useRef, useState } from 'react';
-import { int, t, useLang } from '../../i18n';
+import { int, t, useLang, dateTime } from '../../i18n';
 import { applyView, captureView, readViews, useSavedViews, viewsToJson, type SavedView } from '../../state/savedViews';
 import { useStore } from '../../state/store';
 import { Section } from '../controls';
@@ -99,7 +99,7 @@ export function ViewsPanel() {
                   </button>
                 </div>
                 <div className="dim">
-                  {new Date(v.savedAt).toLocaleString()}
+                  {dateTime(v.savedAt)}
                   {v.dataset ? ` · ${v.dataset}` : ''}
                 </div>
                 {v.note && <div className="view-note-text">{v.note}</div>}

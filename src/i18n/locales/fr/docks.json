@@ -247,7 +247,7 @@
   "docks.jump.corners": "Corners",
   "docks.jump.mistakes": "Mistakes",
   "docks.laps.bookmarkTitle": "Set a bookmark on the course where the cars are; once more at the same place takes it away",
-  "docks.rail.areaTag": "Your area · {long} × {short}",
+  "docks.rail.areaTag": "Your area · {long} × {short} m",
   "docks.rail.areaGone": "Remove this area",
   "docks.show.team": "Players",
   "docks.show.heat-simple": "Heat",

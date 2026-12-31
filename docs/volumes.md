@@ -72,7 +72,7 @@ Each visible volume draws a line in its colour where it cuts the level: along th
 | Control | Default | Meaning |
 |---|---|---|
 | **Lines on the level** | on | Draw them. Remembered in this browser. |
-| **Line width** | 1.5 px | 0.5-6 px. |
+| **Line width** | Normal | **Thin**, **Normal** or **Thick**. |
 
 The lines are drawn in every mode (heat, replay, tactics...), over the picture and so over the heat, for every visible volume the GPU tests (the same ones the filter applies). They are computed on the GPU from the scene's depth each frame: the world position of each pixel is rebuilt and each volume's boundary function (zero on its surface) is evaluated there; a pixel the boundary crosses is lit, with the width measured in pixels so the line keeps its width at any distance. Where the next pixel is a different surface (an edge in the depth, the sky) no line is drawn. Nothing is read back and no geometry is built ([`volumeContours.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/render/volumeContours.ts)).
 

@@ -21,7 +21,7 @@ import { GAMES, gamePreset } from '../../tactics/games';
 import { figureLabel } from '../../tactics/names';
 import type { ArrowStyle, Plan } from '../../tactics/plan';
 import { clock } from '../../tactics/timing';
-import { has, num, t, useLang } from '../../i18n';
+import { has, num, t, useLang, dateTime } from '../../i18n';
 import { useHelpStore } from '../../state/helpStore';
 import { useEngine } from '../EngineContext';
 import { SortControl } from '../sort/SortControl';
@@ -433,7 +433,7 @@ export function TacticsPanel({ load, present }: { load?: ReactNode; present?: Re
             <span>{t('tactics.author')}</span>
             <input type="text" value={author} placeholder={t('tactics.authorPlaceholder')} onChange={(e) => store().setAuthor(e.target.value)} />
           </label>
-          {plan.savedAt && <div className="hint">{t('tactics.savedBy', { who: plan.savedBy ?? '-', at: new Date(plan.savedAt).toLocaleString() })}</div>}
+          {plan.savedAt && <div className="hint">{t('tactics.savedBy', { who: plan.savedBy ?? '-', at: dateTime(plan.savedAt) })}</div>}
           <div className="hint">
             {autosave.full
               ? t('tactics.autosave.full')

@@ -1062,7 +1062,7 @@ export function LevelPanel() {
               <Home id="map.look" at={21}>
               {pc.plants > 0 && (
                 <Check
-                  label={t('heat.levelPanel.plants', { count: pc.plants.toLocaleString(), kinds: pc.plantKinds })}
+                  label={t('heat.levelPanel.plants', { count: int(pc.plants), kinds: pc.plantKinds })}
                   checked={mdl.showPlants !== false}
                   onChange={(showPlants) => patchLevel({ showPlants })}
                   title={t('heat.levelPanel.plantsTitle')}
@@ -1148,7 +1148,7 @@ export function LevelPanel() {
                         total: partClasses.length,
                       })}`
                     : ''}
-                  {pc.structures > 0 ? ` ${t('heat.levelPanel.placedStructures', { count: pc.structures.toLocaleString(), kinds: pc.structureKinds })}` : ''}
+                  {pc.structures > 0 ? ` ${t('heat.levelPanel.placedStructures', { count: int(pc.structures), kinds: pc.structureKinds })}` : ''}
                 </div>
               </div>
 

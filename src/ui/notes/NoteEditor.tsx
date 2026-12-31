@@ -8,7 +8,7 @@
 import { ShareToggle } from '../session/ShareToggle';
 import { merge3 } from '../../session/textMerge';
 import { useMemo, useState } from 'react';
-import { t, useLang } from '../../i18n';
+import { t, useLang, dateTime } from '../../i18n';
 import { anchorSubject, resolveAnchor } from '../../notes/anchors';
 import { thumbnail } from '../../notes/capture';
 import { titler } from '../../notes/export';
@@ -162,7 +162,7 @@ function Editor({ note, isNew }: { note: DataNote; isNew: boolean }) {
           </div>
         </div>
         {shot && <img className="note-shot" src={shot} alt={t('notes.editor.shot')} />}
-        <div className="dim">{t('notes.editor.byline', { author: note.author || t('notes.anonymous'), when: new Date(note.updated).toLocaleString() })}</div>
+        <div className="dim">{t('notes.editor.byline', { author: note.author || t('notes.anonymous'), when: dateTime(note.updated) })}</div>
       </div>
       <div className="dialog-actions">
         {!isNew && (

@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { num, t, useLang } from '../../i18n';
+import { num, t, useLang, dateTime } from '../../i18n';
 import { hello } from '../../reports/client';
 import { gather, itemsOf, type Content, type ContentId } from '../../reports/kit';
 import { addReply, addReport, markRead, openReports, pause, refresh, removeReport, sendReports, unread, unreadOf, useReports, useReportsWindow, type Mine, type Topic } from '../../reports/store';
@@ -332,7 +332,7 @@ function Words({ who, at, text }: { who: 'you' | 'developer'; at: Date | null; t
   return (
     <div className={`reports-said ${who}`}>
       <small>
-        {t(who === 'you' ? 'reports.you' : 'reports.developer')} · {at ? at.toLocaleString() : t('reports.reply.waiting')}
+        {t(who === 'you' ? 'reports.you' : 'reports.developer')} · {at ? dateTime(at) : t('reports.reply.waiting')}
       </small>
       <div>{text}</div>
     </div>

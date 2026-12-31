@@ -1,5 +1,6 @@
 {
   "de": [
+    "analysis.contours.normal",
     "analysis.path.namePlaceholder",
     "analysis.views.name",
     "app.matchView.heat",

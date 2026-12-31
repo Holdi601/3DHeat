@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { t, useLang } from '../../i18n';
+import { t, useLang, dateTime } from '../../i18n';
 import { anchorSubject } from '../../notes/anchors';
 import { titler } from '../../notes/export';
 import { markdownToHtml } from '../../notes/markdown';
@@ -116,7 +116,7 @@ function PinCard({ id, x, y, onClose }: { id: string; x: number; y: number; onCl
         <CloseX way="note" beside onClose={onClose} />
       </div>
       {note.text && <div className="doc-render note-pin-text" dangerouslySetInnerHTML={{ __html: markdownToHtml(note.text, { title: titler(book) }) }} />}
-      <div className="dim">{note.author || t('notes.anonymous')} · {new Date(note.updated).toLocaleString()}</div>
+      <div className="dim">{note.author || t('notes.anonymous')} · {dateTime(note.updated)}</div>
       <div className="row" style={{ gap: 4, marginTop: 6 }}>
         <button
           type="button"

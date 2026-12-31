@@ -16,6 +16,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTween } from '../motion';
+import { num } from '../../i18n';
 
 /** The panel's surface and inks. */
 export const INK = { surface: '#14171c', text: '#dfe4ec', dim: '#8d96a5', faint: '#616b7a', grid: '#262c35', good: '#46d17f', bad: '#ff5d5d' };
@@ -220,7 +221,7 @@ export function BarChart({ data, ev, horizontal, mode, height = 260 }: { data: C
       const op = a * dimmed(ev.focus, s.key, c.key);
       const lines = [series.length > 1 ? `${c.label} · ${s.label}` : c.label, cell && fin(cell.v) ? data.fmt(cell.v) : '—'];
       if (cell && fin(cell.lo) && fin(cell.hi)) lines.push(`95%: ${data.fmt(cell.lo)} – ${data.fmt(cell.hi)}`);
-      if (mode === 'percent') lines.push(`${(v * 100).toFixed(1)}%`);
+      if (mode === 'percent') lines.push(`${num(v * 100, 1)}%`);
       marks.push(
         <g key={`${c.key}|${s.key}`} opacity={op} onMouseMove={(e) => ev.tip(e, lines)} onMouseLeave={() => ev.tip(null)} onClick={() => ev.pick(c.key, s.key)} style={{ cursor: 'pointer' }}>
           <rect x={x} y={y} width={w} height={h} rx={Math.min(3, thick / 3)} fill={data.catColor ? c.color : s.color} />
