@@ -22,7 +22,7 @@ import { aimRequest } from '../../figures/aim';
 import { gearColumnNames } from '../../figures/gearstate';
 import { Domain } from '../../figures/symbolClass';
 import { postureRequest } from '../../figures/personMotion';
-import { personLeg } from './store';
+import { trackLeg } from './store';
 
 /** Words a person's entry takes in the core's answer: first key, count, chunk (u32), span (6 x f32), t0, t1 (f32), flags. */
 export const PERSON_U32 = 12;
@@ -95,7 +95,7 @@ function coreAimRequest(d: Dataset, s?: GpuTrackStore): Pick<CoreTracksRequest, 
     const seeds = new Array<number>(n).fill(0);
     for (let i = 0; i < s.tracks; i++) {
       if (!(s.trackData[i * TRACK_U32 + 5] & FLAG_PERSON)) continue;
-      legs[s.personOf[i]] = personLeg(s.meshes[s.trackData[i * TRACK_U32 + 3] & 0xffff]);
+      legs[s.personOf[i]] = trackLeg(s.trackData, i * TRACK_U32, s.meshes);
       seeds[s.personOf[i]] = i;
     }
     if (legs.some((v) => v)) out.people = { legs, seeds, ...postureRequest(d) };

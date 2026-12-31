@@ -76,7 +76,7 @@ import { gunWords } from './guns';
 import { packPerson } from './people';
 import { legWord } from '../../figures/meshVertices';
 import { personNow, POSTURE_COLUMNS, postureColumns, trackSteps } from '../../figures/personMotion';
-import { keyAct } from './personWord';
+import { keyAct, LEAN_LEG } from './personWord';
 import { flagColumn, armCodes } from '../../figures/personActions';
 import { CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../../data/postureColumns';
 
@@ -111,7 +111,10 @@ export const FLAG_GAPS = 16;
 export const FLAG_NOSE = 32;
 /** The track's turrets turn by their own rows (`guns`): its instance names its track instead of one turret yaw. */
 export const FLAG_GUNS = 64;
-/** The track is a person with joints: its keys' words in `keysAim` say how they hold themselves (`people.ts`). */
+/**
+ * The track is a person with joints: its keys' words in `keysAim` say how they hold themselves (`people.ts`). One whose
+ * model is still to come has it too: the words go over with the keys, and only the table goes again with the model.
+ */
 export const FLAG_PERSON = 128;
 /**
  * The rings under people's feet in their team's colour (`figures/replay.ts` `teamRingMesh`), thin then wide, kept
@@ -1007,11 +1010,17 @@ function* fillSteps(d: Dataset, was: GpuTrackStore): SliceJob<GpuTrackStore | nu
     const only = i < from ? undefined : l.extraKinds[i - from];
     const kind = only === undefined ? figures.kindAt(row) : only;
     if (!kind || !came.has(kind)) continue;
-    const keep = table[o8 + 5] & (FLAG_GAPS | FLAG_AIM | FLAG_GUNS);
+    const keep = table[o8 + 5] & (FLAG_GAPS | FLAG_AIM | FLAG_GUNS | FLAG_PERSON);
     figures.recount(table, o8);
     if (only === undefined) figures.place(table, f32, o8, was.personOf[i], row, !!d.yaw);
     else figures.place(table, f32, o8, was.personOf[i], row, true, null, true, only);
     table[o8 + 5] |= keep | (only === undefined ? 0 : FLAG_AIR);
+    // Its keys' words say what its kind promised, a person's or a turret's; where the model is the other, all of it anew.
+    const m = table[o8 + 3];
+    if (m && i < from && !!figures.meshes[m & 0xffff].person !== !!(keep & FLAG_PERSON)) {
+      table[o8 + 5] &= ~FLAG_PERSON;
+      l.rebuild = true;
+    }
     if (i >= from) {
       if (only === undefined) l.rebuild = true;
     } else if (was.guns?.[1 + i] && figures.gunsOf(kind)) {
@@ -1511,6 +1520,9 @@ const NO_KIND = '-';
 /** A person's legs, metres, by their figure's own (`legWord`). */
 export const personLeg = (m: FigureMesh): number => Math.max(0.05, Math.floor(-legWord(m)) / 1000);
 
+/** The legs of the person on the track at `o`: their figure's, a soldier's while it is not here. */
+export const trackLeg = (trackData: Uint32Array, o: number, meshes: readonly FigureMesh[]): number => (trackData[o + 3] ? personLeg(meshes[trackData[o + 3] & 0xffff]) : LEAN_LEG);
+
 /**
  * The turret and gun at each key, where the data has them, and an aircraft's landing gear up where it is
  * (`GEAR_UP_WORD` on a key with no aim); a person's stride and stance (`people.ts`); marks the tracks that have them.
@@ -1525,9 +1537,13 @@ function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks
     const dom = (trackData[i * TRACK_U32 + 15] >>> 16) & 15;
     if (dom === Domain.Air || dom === Domain.Heli) flying.push(i);
   }
-  // The people whose figures have joints.
+  // The people whose figures have joints, and those whose figures are not here (late, on a busy computer): left out,
+  // they stood stiff on no ring from then on, as only the table goes again with the models (2026-12-31).
   const people: number[] = [];
-  for (let i = 0; i < extraFrom; i++) if (meshes[trackData[i * TRACK_U32 + 3] & 0xffff]?.person) people.push(i);
+  for (let i = 0; i < extraFrom; i++) {
+    const o = i * TRACK_U32;
+    if (trackData[o + 3] ? meshes[trackData[o + 3] & 0xffff]?.person : ((trackData[o + 15] >>> 16) & 15) === Domain.Person) people.push(i);
+  }
   if (!aim && !flying.length && !people.length) return null;
   const out = new Uint32Array(keyRow.length);
   const now: AimNow = { yaw: NaN, pitch: NaN };
@@ -1574,7 +1590,7 @@ function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks
       const o = i * TRACK_U32;
       const first = trackData[o];
       const count = trackData[o + 1];
-      const leg = personLeg(meshes[trackData[o + 3] & 0xffff]);
+      const leg = trackLeg(trackData, o, meshes);
       if ((since += count) > 0x1000) {
         since = 0;
         yield;

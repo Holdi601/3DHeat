@@ -27,6 +27,10 @@
  * has; the ring under a person's feet is part of their silhouette on both paths (the GPU drew none until 2026-12-22,
  * and the CPU's rings alone took the agreement to 0.89).
  *
+ * A third run has the unit models come late, as on a busy computer: the GPU's units are placed before their figures are
+ * here (`MODEL_PATIENCE_MS`), and at the held moment they must stand as the CPU's all the same (2026-12-31: people whose
+ * model came late stood stiff with no ring, at random; the check passed two of three such builds).
+ *
  *   node tools/check-figure-flicker.mjs --target app --exe <3dheat-app.exe> [--hidden | --at x,y]
  *   node tools/check-figure-flicker.mjs --target webgl2|webgpu [--url http://127.0.0.1:5273/ | --serve] [--software]
  *     --serve               starts its own dev server (port 5287) instead of --url (CI: `native.yml`)
@@ -35,6 +39,8 @@
  *     --gpu-tracks on|off|both   the figures placed by the GPU, by the CPU, or each in turn (default both)
  *     --frames <n>          frames a part (default 180)
  *     --parts a,b           only these parts
+ *     --late-models <ms>    how much later the unit models come in the third run (default 4000, 0: no such run)
+ *     --browser <exe>       another Chromium than Playwright's own
  *     --shots               write the failing frames and their neighbours as PNG
  *
  * Exit 0: no frame lost its figures; 1: a frame did (printed with its part and number), or the GPU's
@@ -64,6 +70,7 @@ const FRAMES = Number(arg('frames', 180));
 const PARTS = String(arg('parts', 'still,line-up,orbit,pause')).split(',');
 const TRACKS = arg('gpu-tracks', 'both') === 'both' ? ['on', 'off'] : [arg('gpu-tracks', 'both')];
 const SHOTS = has('shots');
+const LATE = Number(arg('late-models', 4000));
 const HIDDEN = has('hidden');
 const [AT_X, AT_Y] = String(arg('at', '0,0')).split(',').map((v) => Math.round(Number(v) || 0));
 const W = 1280;
@@ -158,14 +165,39 @@ async function openBrowser() {
       : software
         ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
         : ['--ignore-gpu-blocklist', '--enable-gpu'];
-  const browser = await chromium.launch({ channel: 'chromium', args });
+  const browser = await chromium.launch({ ...(arg('browser', null) ? { executablePath: arg('browser') } : { channel: 'chromium' }), args });
   const page = await browser.newPage({ viewport: { width: W, height: H } });
   await page.goto(`${URL}${URL.includes('?') ? '&' : '?'}backend=${TARGET}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine) && Boolean(globalThis.__3dheat), null, { timeout: 120_000 });
   return { page, close: () => browser.close().catch(() => {}), log: () => '' };
 }
 
-async function load(page) {
+/** In the page: every answer of the unit models' workers is handed on `ms` later. */
+function lateModels(ms) {
+  const Real = globalThis.Worker;
+  globalThis.__lateAnswers = 0;
+  globalThis.__lateLast = 0;
+  globalThis.Worker = class extends Real {
+    constructor(url, o) {
+      super(url, o);
+      this.late = /modelWorker/i.test(String(url));
+    }
+    get onmessage() {
+      return super.onmessage;
+    }
+    set onmessage(f) {
+      const give = (e) => {
+        globalThis.__lateAnswers++;
+        globalThis.__lateLast = performance.now();
+        f(e);
+      };
+      super.onmessage = this.late && f ? (e) => setTimeout(() => give(e), ms) : f;
+    }
+  };
+}
+
+async function load(page, late = 0) {
+  if (late > 0) await page.evaluate(lateModels, late);
   await page.evaluate(() => {
     const i = document.createElement('input');
     i.type = 'file';
@@ -198,7 +230,7 @@ async function load(page) {
 // ---- one run: the parts, each frame's figure pixels
 
 /** In the page: sets the view up, then reads `frames` frames a part back and counts the figure pixels of each. */
-async function runParts([parts, frames, gpuTracks, shots, still, held_tries]) {
+async function runParts([parts, frames, gpuTracks, shots, still, held_tries, late]) {
   globalThis.__heat3dGpuTracks = gpuTracks === 'on';
   const eng = globalThis.__3dheat_engine;
   const useStore = globalThis.__heat3dNative ? await globalThis.__heat3dNative.store() : globalThis.__3dheat.useStore;
@@ -304,6 +336,11 @@ async function runParts([parts, frames, gpuTracks, shots, still, held_tries]) {
   globalThis.__flickerPics = keep;
   // One moment held, its frame and figure pixels kept: the same in every run, for the poses (`poseAgreement`).
   let held = null;
+  // Models that come late: all of them here, one worker's coming one after the other, each `late` ms after it is built.
+  for (let i = 0; late > 0 && i < 180; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    if (globalThis.__lateAnswers && performance.now() - globalThis.__lateLast > 2 * late + 2000) break;
+  }
   if (still) {
     if (st().dataset !== d0) useStore.setState({ dataset: d0 });
     st().patchTimeline({ playing: false });
@@ -329,7 +366,7 @@ async function runParts([parts, frames, gpuTracks, shots, still, held_tries]) {
       }
     }
   }
-  return { counts: out, switches, gpuTracks: !!eng.live.gpuTracks, held, why };
+  return { counts: out, switches, gpuTracks: !!eng.live.gpuTracks, held, why, lateAnswers: globalThis.__lateAnswers ?? 0 };
 }
 
 /**
@@ -382,10 +419,11 @@ export const POSE_POOR = 0.5;
 /**
  * The least median agreement of the figures' silhouettes, and the most figures that may stand otherwise. The app's run
  * of 2026-12-22: 0.84 with 6 of 53 under 0.5 while the GPU drew its people running flat out, 0.96 with none once it
- * took their speed as the CPU does.
+ * took their speed as the CPU does. People standing stiff with no ring: 0.90 to 0.92 with 2 or 3 of about 50, sound
+ * runs 0.96 to 0.97 with none (2026-12-31): the limits lie between.
  */
-export const POSE_MEDIAN = 0.9;
-export const POSE_POOR_SHARE = 0.05;
+export const POSE_MEDIAN = 0.94;
+export const POSE_POOR_SHARE = 0.025;
 
 /**
  * How well the figures placed by the GPU stand as those placed by the CPU on the same frame: `gpu` and `cpu` their
@@ -536,20 +574,24 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const unjudgedParts = {};
   /** Per tracks setting, the held moment's figure pixels (`poseAgreement`). */
   const held = {};
-  for (const tracks of TRACKS) {
+  // The runs: the GPU's, the CPU's, and the GPU's with the models late, whose held moment alone is looked at.
+  const late = LATE > 0 && TRACKS.length > 1;
+  for (const tracks of [...TRACKS, ...(late ? ['late'] : [])]) {
+    const parts = tracks === 'late' ? [] : PARTS;
     let r = null;
     try {
       // A start that never showed its page is started once more: that judges nothing, the parts below still do.
       r = TARGET === 'app' ? await openApp(tracks).catch((e) => (e?.launch ? (sleep(3000).then(() => openApp(`${tracks}-again`))) : Promise.reject(e))) : await openBrowser();
-      const loaded = await load(r.page);
-      console.log(`${TARGET} (${loaded.backend}, ${loaded.gpu}), ${loaded.rows} rows, figures placed by the ${tracks === 'on' ? 'GPU' : 'CPU'}`);
-      const run = await r.page.evaluate(runParts, [PARTS, FRAMES, tracks, SHOTS, TRACKS.length > 1, HELD_TRIES]);
+      const loaded = await load(r.page, tracks === 'late' ? LATE : 0);
+      console.log(`${TARGET} (${loaded.backend}, ${loaded.gpu}), ${loaded.rows} rows, figures placed by the ${tracks === 'off' ? 'CPU' : 'GPU'}${tracks === 'late' ? `, their models ${LATE} ms late` : ''}`);
+      const run = await r.page.evaluate(runParts, [parts, FRAMES, tracks === 'off' ? 'off' : 'on', SHOTS, TRACKS.length > 1, HELD_TRIES, tracks === 'late' ? LATE : 0]);
+      if (tracks === 'late' && !run.lateAnswers) throw new Error('no unit model came from a worker: nothing came late');
       if (run.held) {
         const h = run.held;
         held[tracks] = { width: h.width, height: h.height, mask: new Uint8Array(Buffer.from(h.mask, 'base64')) };
-        png(join(OUT, `pose-${tracks === 'on' ? 'gpu' : 'cpu'}.png`), { width: h.width, height: h.height, rgba: new Uint8Array(Buffer.from(h.rgba, 'base64')) });
+        png(join(OUT, `pose-${{ on: 'gpu', off: 'cpu', late: 'gpu-late' }[tracks]}.png`), { width: h.width, height: h.height, rgba: new Uint8Array(Buffer.from(h.rgba, 'base64')) });
       }
-      if (PARTS.includes('line-up')) console.log(`  the line-up switched the dataset ${run.switches} time(s)`);
+      if (parts.includes('line-up')) console.log(`  the line-up switched the dataset ${run.switches} time(s)`);
       if (SHOTS) {
         mkdirSync(OUT, { recursive: true });
         const f = await r.page.evaluate(() => {
@@ -609,29 +651,30 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (unjudgedParts.on?.has(part)) unjudged--;
   }
   // The same figures in the same poses: the held moment's silhouettes, figure by figure.
-  if (TRACKS.length > 1) {
-    const a = held.on;
+  for (const tracks of TRACKS.length > 1 ? ['on', ...(late ? ['late'] : [])] : []) {
+    const part = tracks === 'late' ? 'poses, models late' : 'poses';
+    const a = held[tracks];
     const b = held.off;
     const both = a && b ? alignHeld(a, b) : null;
     if (!both) {
       unjudged++;
       console.log(
         !a || !b
-          ? `  ??   poses: the held moment was not read back in the ${!a && !b ? 'two runs' : !a ? "GPU's run" : "CPU's run"} (${HELD_TRIES} tries)`
-          : `  ??   poses: the two runs' windows differ in height (${a.width}x${a.height}, ${b.width}x${b.height}): their views do not match`,
+          ? `  ??   ${part}: the held moment was not read back in the ${!a && !b ? 'two runs' : !a ? "GPU's run" : "CPU's run"} (${HELD_TRIES} tries)`
+          : `  ??   ${part}: the two runs' windows differ in height (${a.width}x${a.height}, ${b.width}x${b.height}): their views do not match`,
       );
-    } else {
-      if (both.cropped) console.log(`  the two runs' windows were ${a.width} and ${b.width} px wide: both compared on the middle ${both.width} px`);
-      const p = poseAgreement(both.a, both.b, both.width, both.height);
-      const ok = posesAgree(p);
-      if (!p.figures) unjudged++;
-      else if (!ok) failed++;
-      console.log(
-        `  ${!p.figures ? '??  ' : ok ? 'ok  ' : 'FAIL'} poses: ${p.figures} figures, silhouettes of the GPU's on the CPU's: median ${p.median.toFixed(2)} (overlap ${p.iou.toFixed(2)}), ${p.poor} under ${POSE_POOR}` +
-          ` (limits median ${POSE_MEDIAN}, at most ${POSE_POOR_SHARE * 100} % under; pose-gpu.png, pose-cpu.png)`,
-      );
-      results.push({ target: TARGET, part: 'poses', ...p });
+      continue;
     }
+    if (both.cropped) console.log(`  the two runs' windows were ${a.width} and ${b.width} px wide: both compared on the middle ${both.width} px`);
+    const p = poseAgreement(both.a, both.b, both.width, both.height);
+    const ok = posesAgree(p);
+    if (!p.figures) unjudged++;
+    else if (!ok) failed++;
+    console.log(
+      `  ${!p.figures ? '??  ' : ok ? 'ok  ' : 'FAIL'} ${part}: ${p.figures} figures, silhouettes of the GPU's on the CPU's: median ${p.median.toFixed(2)} (overlap ${p.iou.toFixed(2)}), ${p.poor} under ${POSE_POOR}` +
+        ` (limits median ${POSE_MEDIAN}, at most ${POSE_POOR_SHARE * 100} % under; pose-gpu${tracks === 'late' ? '-late' : ''}.png, pose-cpu.png)`,
+    );
+    results.push({ target: TARGET, part, ...p });
   }
   writeFileSync(join(OUT, 'flicker.json'), JSON.stringify(results));
   console.log(failed ? `FAIL: figures vanished and came back, or the GPU drew far fewer or stood otherwise, in ${failed} part(s)` : unjudged ? `NOT JUDGED: ${unjudged} part(s) drew no figures or read nothing back` : 'ok: no frame lost its figures');

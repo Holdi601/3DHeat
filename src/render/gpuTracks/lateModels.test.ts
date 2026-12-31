@@ -119,6 +119,79 @@ describe('units before their models', () => {
     expect(frames(20_000)).toBe(third);
   });
 
+  it('people whose model comes late walk and take their stances all the same, on their ring', async () => {
+    // A busy computer (the app's figure check, 2026-12-31): the soldiers' model came after the store was built, so no
+    // key said how they stand, and they stood stiff with no ring under them until the match was loaded again.
+    const slices = await import('../../data/slices');
+    const { gpuTrackStore, gpuTrackStoreSliced, FLAG_AIM, FLAG_PERSON, MODEL_PATIENCE_MS, RING_MESH, TRACK_U32, sameRows, takeModelAnswers } = await import('./store');
+    const { coreTracksRequest } = await import('./coreKeys');
+    const { personInstance } = await import('./people');
+    const { emptyPose, evaluateTrack } = await import('./evaluate');
+    const { personMeshes, trackRuns } = await import('./gpuLayout');
+    const { FigureReplay } = await import('../../figures/replay');
+    const { meshOf } = await import('../../figures/instances');
+    /** The kind's real models, as the worker answers them. */
+    const models = (kind: string) => {
+      const t = new FigureReplay().templateOf(kind)!;
+      const m = (x: typeof t | undefined) => (x ? { ...meshOf(x), data: meshOf(x).data.slice() } : null);
+      return { full: m(t), coarse: m(t.coarse?.()), far: m(t.far?.()), longest: Math.max(t.max[0] - t.min[0], t.max[1] - t.min[1], t.max[2] - t.min[2]), air: false };
+    };
+    SlowWorker.take = takeModelAnswers;
+    slices.sliceBudget.ms = 8;
+    const squad = (id: string): Dataset => {
+      const persons = 4;
+      const n = persons * 81;
+      const at = (f: (p: number, t: number) => number) => Float32Array.from({ length: n }, (_, i) => f(i % persons, Math.floor(i / persons) / 8));
+      const cat = (name: string, categories: string[], f: (p: number, t: number) => number) => ({ name, kind: 'category', categories, data: Uint32Array.from(at(f)), min: 0, max: categories.length - 1 });
+      return {
+        ...mission(), id, count: n, px: at((p, t) => p * 100 + (p === 3 ? 0 : (1 + p) * t)), py: at(() => 0), pz: at(() => 0), time: at((_, t) => t), yaw: at(() => Math.PI / 2),
+        personId: Uint32Array.from({ length: n }, (_, i) => i % persons), personLabels: ['a', 'b', 'c', 'truck'],
+        attrs: [cat('kind', ['soldier', 'truck'], (p) => (p === 3 ? 1 : 0)), cat('stance', ['stand', 'crouch'], (p, t) => (p === 1 && t > 4 ? 1 : 0))],
+      } as unknown as Dataset;
+    };
+    // The same people with their models there from the start: what they should look like.
+    const whole = gpuTrackStore(squad('whole'), { maxKeys: 1e6 })!;
+    const d = squad('late');
+    const frames = (ms: number) => {
+      let s: ReturnType<typeof gpuTrackStoreSliced>;
+      for (let t = 0; t < ms; t += 16) {
+        vi.advanceTimersByTime(16);
+        slices.sliceFrame();
+        s = gpuTrackStoreSliced(d, { maxKeys: 1e6 });
+      }
+      return s!;
+    };
+    const first = frames(MODEL_PATIENCE_MS + 2000);
+    expect(first).toBeTruthy();
+    // Nothing drawn as a person yet: no ring's room, no mesh; the core is asked for their words too.
+    expect(personMeshes(first)).toEqual([]);
+    expect(trackRuns(first, 1e9).runRoom[RING_MESH]).toBe(0);
+    expect(coreTracksRequest(d, 1e6, first).people?.legs.map((v) => v > 0.5 && v < 1.5)).toEqual([true, true, true, false]);
+    for (const kind of new Set(askedAll())) SlowWorker.all.find((x) => x.asked.includes(kind))!.onmessage!({ data: { kind, models: models(kind) } });
+    takeModelAnswers(Infinity);
+    const late = frames(4000);
+    // Not one key sent again.
+    expect(sameRows(first, late)).toBe(true);
+    const flags = (s: typeof late, i: number) => s.trackData[i * TRACK_U32 + 5] & (FLAG_PERSON | FLAG_AIM);
+    const pose = emptyPose();
+    const [a, b] = [[0, 0, 0], [0, 0, 0]];
+    for (let i = 0; i < late.tracks; i++) {
+      expect(late.trackData[i * TRACK_U32 + 3], `track ${i} has its model`).toBeGreaterThan(0);
+      expect(flags(late, i), `track ${i}`).toBe(flags(whole, i));
+      if (late.personOf[i] === 3) continue;
+      for (const t of [2, 6, 8]) {
+        expect(evaluateTrack(late, i, t, Infinity, pose)).toBe(true);
+        personInstance(late, i, t, pose, 1, NaN, a);
+        personInstance(whole, i, t, pose, 1, NaN, b);
+        // Speed, lean, arms and stance the same; the stride a little further on or back.
+        expect(Math.floor(a[0])).toBe(Math.floor(b[0]));
+        expect(a.slice(1)).toEqual(b.slice(1));
+      }
+    }
+    expect(personMeshes(late).length).toBeGreaterThan(0);
+    expect(trackRuns(late, 1e9).runRoom[RING_MESH]).toBe(3);
+  });
+
   it('come for the units alive in the view first, a few workers side by side', async () => {
     workerCount = 1;
     const slices = await import('../../data/slices');

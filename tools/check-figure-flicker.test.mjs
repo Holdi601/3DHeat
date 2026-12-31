@@ -107,6 +107,9 @@ describe('figure flicker gate', () => {
     // The app's frames of 2026-12-22: the GPU's people running flat out, then as the CPU has them.
     expect(posesAgree({ figures: 53, median: 0.84, iou: 0.53, poor: 6 })).toBe(false);
     expect(posesAgree({ figures: 53, median: 0.96, iou: 0.68, poor: 0 })).toBe(true);
+    // People whose model came late, stiff with no ring, which 0.9 and 5 % let through (2026-12-31); the sound runs.
+    for (const [median, poor] of [[0.92, 3], [0.91, 2], [0.9, 2], [0.96, 2]]) expect(posesAgree({ figures: 47, median, iou: 0.6, poor })).toBe(false);
+    for (const [median, poor] of [[0.96, 0], [0.97, 0], [0.96, 1]]) expect(posesAgree({ figures: 47, median, iou: 0.7, poor })).toBe(true);
     // Two in six lying where the CPU has them stand: a third of the figures, past the share that may.
     const some = poseAgreement(frame(xs.map((x, i) => ({ x, lying: i < 2 }))), cpu, W, H);
     expect(some.median).toBe(1);
