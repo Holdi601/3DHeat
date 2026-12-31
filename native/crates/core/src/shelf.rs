@@ -72,11 +72,10 @@ struct At {
     whole: usize,
 }
 
-/// A stretch of a column, as `packed.rs` has it.
+/// A stretch of a column: numbers as `packed.rs` has them, ids as they are (they press well).
 enum Held {
     Same(f64),
     Whole(At),
-    Narrow(At),
     Sparse { rest: f64, presence: At, elem: Elem, values: At },
 }
 
@@ -206,10 +205,6 @@ fn write_at(f: &File, b: &[u8], from: u64) -> std::io::Result<()> {
     std::os::unix::fs::FileExt::write_all_at(f, b, from)
 }
 
-fn bytes_of<T: Copy, const N: usize>(v: &[T], of: impl Fn(T) -> [u8; N]) -> Vec<u8> {
-    v.iter().flat_map(|&x| of(x)).collect()
-}
-
 impl Shelf {
     /// An empty one, its file in `dir`.
     pub fn new(dir: &Path, hold: usize) -> Result<Self> {
@@ -237,17 +232,19 @@ impl Shelf {
         zstd::bulk::decompress(&read_at(&self.file, at)?, at.whole)
     }
 
-    fn put(&self, v: View<'_>) -> Result<Held> {
-        Ok(match packed::pack(v) {
-            Packed::Whole => Held::Whole(self.write(&match v {
-                View::F32(s) => bytes_of(s, f32::to_le_bytes),
-                View::U32(s) => bytes_of(s, u32::to_le_bytes),
-                _ => unreachable!("numbers or ids"),
-            })?),
+    fn put_numbers(&self, v: &[f32]) -> Result<Held> {
+        Ok(match packed::pack(View::F32(v)) {
             Packed::Same(x) => Held::Same(x),
-            Packed::Narrow(b) => Held::Narrow(self.write(&b)?),
             Packed::Sparse { rest, presence, elem, values, .. } => Held::Sparse { rest, presence: self.write(&packed::le_bytes(&presence))?, elem, values: self.write(&values)? },
+            _ => Held::Whole(self.write(&v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>())?),
         })
+    }
+
+    fn put_ids(&self, v: &[u32]) -> Result<Held> {
+        if v.iter().all(|x| *x == v[0]) {
+            return Ok(Held::Same(v[0] as f64));
+        }
+        Ok(Held::Whole(self.write(&v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>())?))
     }
 
     /// One stretch of a column of `src`, its ids those of the shelf.
@@ -257,7 +254,7 @@ impl Shelf {
         if !c.id {
             let mut v = vec![0f32; n];
             src.numbers(from, start, &mut v).map_err(said)?;
-            return self.put(View::F32(&v));
+            return self.put_numbers(&v);
         }
         let mut v = vec![0u32; n];
         src.ids(from, start, &mut v).map_err(said)?;
@@ -265,7 +262,7 @@ impl Shelf {
             // One past the list is nobody's here as it is on the page.
             v.iter_mut().for_each(|x| *x = m.get(*x as usize).copied().unwrap_or(u32::MAX));
         }
-        self.put(View::U32(&v))
+        self.put_ids(&v)
     }
 
     /// Puts a recording behind the others.
@@ -347,7 +344,6 @@ impl Shelf {
         let l = Arc::new(match held {
             Held::Same(x) => kept(Form::Same(*x)),
             Held::Whole(at) => Loaded::Whole(self.read(*at)?),
-            Held::Narrow(at) => kept(Form::Narrow(own(*at)?)),
             Held::Sparse { rest, presence, elem, values } => kept(Form::Sparse { rest: *rest, presence: own(*presence)?, elem: *elem, values: own(*values)? }),
         });
         let mut h = self.hand.lock().unwrap();
