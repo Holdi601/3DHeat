@@ -152,6 +152,8 @@ export interface Item {
 export interface Settings {
   autoUpdate: boolean;
   skip: Record<string, string>;
+  /** "Extract new content automatically"; missing from an older manager. */
+  autoExtractNew?: boolean;
 }
 
 export interface State {

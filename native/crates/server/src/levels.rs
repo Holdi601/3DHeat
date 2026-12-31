@@ -49,6 +49,10 @@ impl Levels {
         if let (Some(m), Some(lib)) = (l.manager.clone(), &l.library) {
             lib.follow_levels(move |d| m.set_levels(d.to_path_buf()));
         }
+        // And they bring the maps of the matches the Library knows before any other (`my_maps`).
+        if let (Some(m), Some(lib)) = (&l.manager, l.library.clone()) {
+            m.set_played(Arc::new(move || lib.maps_played()));
+        }
         l
     }
 

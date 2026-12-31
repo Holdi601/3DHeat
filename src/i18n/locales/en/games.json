@@ -94,7 +94,7 @@
   "games.welcome.hello": "3DHeat shows where things happened in your games as a heatmap, on the real map.",
   "games.welcome.which": "Which games do you play?",
   "games.welcome.none": "No game for this computer yet. You can still open files.",
-  "games.welcome.maps": "Also get their maps now",
+  "games.welcome.maps": "Also get the maps of my matches",
   "games.welcome.later": "You can add or remove games any time under “Your games”.",
   "games.welcome.skip": "Not now",
   "games.welcome.install": "{count, plural, one {Add # game} other {Add # games}}",

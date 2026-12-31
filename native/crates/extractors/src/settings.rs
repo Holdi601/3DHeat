@@ -5,7 +5,7 @@
 //! by hand (`folders`). Nothing else, and nothing of it
 //! goes into a session or shared file.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -30,6 +30,10 @@ pub struct Settings {
     /// replace one waits for the user's click.
     #[serde(default = "on")]
     pub auto_extract_new: bool,
+    /// The extractors the user asked for every map of. Without it only the maps of their own matches
+    /// come by themselves (`my_maps`).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub all_maps: BTreeSet<String>,
     /// The games the user showed the folder of (`folders`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub games: Vec<GivenGame>,
@@ -41,7 +45,7 @@ fn on() -> bool {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { auto_update: false, skip: BTreeMap::new(), welcomed: false, auto_extract_new: true, games: vec![] }
+        Settings { auto_update: false, skip: BTreeMap::new(), welcomed: false, auto_extract_new: true, all_maps: BTreeSet::new(), games: vec![] }
     }
 }
 

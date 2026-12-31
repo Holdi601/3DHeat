@@ -217,6 +217,17 @@ impl Library {
         *self.levels_follow.lock().unwrap() = Some(Box::new(f));
     }
 
+    /// The game and map of every replay and match there is, each pair once.
+    pub fn maps_played(&self) -> Vec<(String, String)> {
+        let Ok(c) = self.reader() else { return vec![] };
+        let read = || -> rusqlite::Result<Vec<(String, String)>> {
+            c.prepare("SELECT DISTINCT game, map FROM items WHERE kind IN ('replay', 'recording', 'match') AND missing = 0 AND game IS NOT NULL AND map IS NOT NULL AND map <> ''")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect()
+        };
+        read().unwrap_or_default()
+    }
+
     pub fn extractors(&self) -> Vec<extractors::Extractor> {
         self.extractors.read().unwrap().clone()
     }

@@ -15,7 +15,7 @@ use heat3d_plugins::{self as hp, Cap, Manifest};
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::maps::{Counts, ExtractRequest};
+use crate::maps::Counts;
 use crate::manager::Manager;
 use crate::version;
 
@@ -152,15 +152,13 @@ impl Manager {
                 let manual = m.capabilities.maps.as_ref().is_some_and(|c| c.manual);
                 if !manual && self.installed(&prog).is_some() {
                     set("extracting", None);
-                    let status = self.map_status(&prog, true).await;
-                    let new: u64 = status.games.iter().filter(|g| g.found).map(|g| g.counts.new).sum();
-                    if new > 0 {
-                        if let Err(e) = self.extract(&prog, ExtractRequest { new: true, ..Default::default() }).await {
-                            return set("failed", Some(e));
-                        }
-                        while self.extracting(&prog) {
-                            tokio::time::sleep(Duration::from_millis(500)).await;
-                        }
+                    self.map_status(&prog, true).await;
+                    // A small game whole; of a big one the maps the user has matches on (`my_maps`).
+                    if let Err(e) = self.extract_mine(&prog).await {
+                        return set("failed", Some(e));
+                    }
+                    while self.extracting(&prog) || self.queued(&prog) > 0 {
+                        tokio::time::sleep(Duration::from_millis(500)).await;
                     }
                 }
             }

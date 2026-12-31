@@ -88,6 +88,14 @@ pub(crate) async fn said(out: &mut (impl tokio::io::AsyncBufRead + Unpin)) -> Op
 /// Runs `c` on a leash to its end: at most `limit` bytes of what it writes are kept. `timeout`
 /// counts only the time it was let run; `hold` says, twice a second, whether it has to keep still.
 pub async fn run(c: std::process::Command, low: bool, timeout: Duration, limit: usize, hold: impl Fn() -> bool) -> Result<Said, String> {
+    run_until(c, low, timeout, limit, hold, || false).await
+}
+
+/// Why a program was ended before it was through (`run_until`).
+pub const ENDED_EARLY: &str = "it made room for something more urgent";
+
+/// The same, ended as soon as `end` says so (looked at twice a second).
+pub async fn run_until(c: std::process::Command, low: bool, timeout: Duration, limit: usize, hold: impl Fn() -> bool, end: impl Fn() -> bool) -> Result<Said, String> {
     #[allow(unused_mut)]
     let mut c = c;
     #[cfg(unix)]
@@ -124,6 +132,9 @@ pub async fn run(c: std::process::Command, low: bool, timeout: Duration, limit: 
             Ok(s) => break s.map_err(|e| format!("it was lost: {e}"))?,
             Err(_) if !still => ran += LOOK,
             Err(_) => {}
+        }
+        if end() {
+            return Err(ENDED_EARLY.into());
         }
         if ran >= timeout {
             // Dropped: the program ends with its leash.

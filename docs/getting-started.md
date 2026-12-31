@@ -27,8 +27,8 @@ The first time 3DHeat opens, a **Welcome to 3DHeat** window asks **"Which games 
 ![The welcome: the games found on this computer are at the top and already ticked](assets/img/en/games-welcome.webp)
 
 - The games found on this computer are at the top, marked **On this computer**, and already ticked.
-- Tick or untick what you like, and leave **"Also get their maps now"** on.
-- Click **Add 2 games** (the button counts the games you ticked). 3DHeat downloads what it needs for each game, checks every download against the checksums of its release, and then reads the maps out of your own copy of the game. Each game shows how far it is; this keeps going if you close the window, and you can already look around.
+- Tick or untick what you like, and leave **"Also get the maps of my matches"** on. Then the map of a match comes by itself when you open the match. All maps of a game come only when you ask for them on **Your games** (**Get all maps…**); that can take hours.
+- Click **Add 2 games** (the button counts the games you ticked). 3DHeat downloads what it needs for each game, checks every download against the checksums of its release, and then reads the maps you have matches on out of your own copy of the game (all maps where a game has only a few). Each game shows how far it is; this keeps going if you close the window, and you can already look around.
 - When it is done, **See your games** goes to the page below. **Not now** closes the welcome without adding anything; it does not come back by itself.
 
 Before anything is open, Heatmap, Match and Race are drawn dim in the top bar; pointing at one says what to open first (a match, a table or a race lap). They can still be clicked.
@@ -47,6 +47,7 @@ On **Your games** each game has one card. The badges at the top say where it sta
 | Installed 0.7.0 | **Remove**, **Open its own window** (the game's tool with all its options) |
 | Update to 0.7.1 | **Update to 0.7.1** shows what is new; **Update now**, **Later** or **Skip this version** |
 | 3 new maps | **Get them** - a game update brought new maps |
+| Ready: the map of a match comes when you open it | nothing to do; **Get all maps…** fetches the rest and says first how long it takes |
 | Vehicles and weapons, 3D models | **Get the vehicle and weapon list** / **Get the 3D models** (or **Update ...** when the game changed them); once they are there the card says they are up to date, and **Get again** makes them anew |
 | Not for this computer | nothing yet: there is no version of that game's plugin for your system |
 
@@ -58,7 +59,7 @@ Nothing is updated without asking you, unless you tick **Update automatically** 
 
 ## 3. Open a replay
 
-Press **Open files** on the start screen and pick a replay or demo as your game wrote it, or drop it anywhere on the window. 3DHeat reads it with that game's plugin; a window in the middle says how far it is, and the match opens when it is done, on the game's own map once that map has been fetched. **Go on in the background** closes the window: a line with **Open** tells you when the match is ready. If the game's plugin is missing, the same window offers to add it.
+Press **Open files** on the start screen and pick a replay or demo as your game wrote it, or drop it anywhere on the window. 3DHeat reads it with that game's plugin; a window in the middle says how far it is, and the match opens when it is done, on the game's own map. If that map is not there yet, 3DHeat fetches it first of all, and a line over the view says so. **Go on in the background** closes the window: a line with **Open** tells you when the match is ready. If the game's plugin is missing, the same window offers to add it.
 
 For many replays, open the [Library](library.md) (the books in the top bar, or `3DHeat Library` in the start menu), click **Add a folder** and pick the folder your game keeps its replays in. There you can filter them, pick some and convert them all at once.
 

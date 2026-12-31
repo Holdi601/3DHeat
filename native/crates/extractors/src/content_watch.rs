@@ -1130,10 +1130,11 @@ fn read_status_file(m: &Manager, id: &str) -> Option<Result<ToolContent, String>
     Some(std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| parse_status_file(&b, id)))
 }
 
-/// Runs a program of the look; `yields`: held still while the page plays or shares.
-async fn output(m: &Manager, mut c: std::process::Command, timeout: Duration, limit: usize, yields: bool) -> Result<(bool, Vec<u8>), String> {
+/// Runs a program of the look at tool `id`; `yields`: held still while the page plays or shares. It ends when
+/// somebody waits for a map of the tool (`Manager::hurried`).
+async fn output(m: &Manager, id: &str, mut c: std::process::Command, timeout: Duration, limit: usize, yields: bool) -> Result<(bool, Vec<u8>), String> {
     c.env("HEAT3D_NO_UPDATE", "1");
-    let said = crate::leash::run(c, true, timeout, limit, || yields && m.watch.quiet().is_some()).await?;
+    let said = crate::leash::run_until(c, true, timeout, limit, || yields && m.watch.quiet().is_some() && !m.hurried(id), || m.hurried(id)).await?;
     Ok((said.status.success(), said.stdout))
 }
 
@@ -1150,7 +1151,7 @@ async fn verb_of(m: &Manager, t: &Tool, yields: bool) -> Option<Verb> {
     let verb = match m.command_as(&t.id, true) {
         Ok((_, mut c)) => {
             c.arg("--help");
-            match output(m, c, Duration::from_secs(60), MAX_HELP_OUT, yields).await {
+            match output(m, &t.id, c, Duration::from_secs(60), MAX_HELP_OUT, yields).await {
                 Ok((_, out)) => verb_from_help(&out).or(status.then_some(Verb::Status)),
                 Err(_) => return None, // not kept: asked again next time
             }
@@ -1181,7 +1182,7 @@ async fn check_new(m: &Arc<Manager>, t: &Tool, games: &[Option<String>], auto: b
         if let Some(g) = game {
             c.args(["--game", g]);
         }
-        let (ok, _) = output(m, c, if auto { EXTRACT_TIMEOUT } else { LOOK_TIMEOUT }, 16 << 20, yields).await.map_err(|e| format!("the check: {e}"))?;
+        let (ok, _) = output(m, &t.id, c, if auto { EXTRACT_TIMEOUT } else { LOOK_TIMEOUT }, 16 << 20, yields).await.map_err(|e| format!("the check: {e}"))?;
         if !ok {
             return Err("the check ended with an error".into());
         }
@@ -1198,7 +1199,7 @@ async fn add_new(m: &Arc<Manager>, t: &Tool, games: &[Option<String>], levels: &
         }
         let (_, mut c) = m.command_as(&t.id, true).map_err(|e| e.to_string())?;
         c.arg("extract").args(&ids).args(["--game", &game]);
-        let (ok, _) = output(m, c, EXTRACT_TIMEOUT, 16 << 20, yields).await.map_err(|e| format!("extracting again: {e}"))?;
+        let (ok, _) = output(m, &t.id, c, EXTRACT_TIMEOUT, 16 << 20, yields).await.map_err(|e| format!("extracting again: {e}"))?;
         if !ok {
             return Err("extracting again what was cut off ended with an error".into());
         }
@@ -1210,14 +1211,16 @@ async fn add_new(m: &Arc<Manager>, t: &Tool, games: &[Option<String>], levels: &
         let records = read_records(levels, &mut m.watch.inner.lock().unwrap().records);
         skip_existing(&mut new, |game, id| names.has(&records, &t.id, game, id))
     };
+    // A game nobody asked for whole: only the maps of the user's own matches (`my_maps`).
+    let left = only_wanted(m, t, &mut new).await;
     if !new.is_empty() {
         cut_off::begin(levels, &t.id, &new).map_err(|e| format!("the levels folder: {e}"))?;
-        if there {
+        if there || left {
             // Only the truly new ones, by name; then the plain look again, so the status file follows.
             for (game, ids) in &new {
                 let (_, mut c) = m.command_as(&t.id, true).map_err(|e| e.to_string())?;
                 c.arg("extract").args(ids).args(["--game", game]);
-                let (ok, _) = output(m, c, EXTRACT_TIMEOUT, 16 << 20, yields).await.map_err(|e| format!("extracting what is new: {e}"))?;
+                let (ok, _) = output(m, &t.id, c, EXTRACT_TIMEOUT, 16 << 20, yields).await.map_err(|e| format!("extracting what is new: {e}"))?;
                 if !ok {
                     return Err("extracting what is new ended with an error".into());
                 }
@@ -1229,6 +1232,42 @@ async fn add_new(m: &Arc<Manager>, t: &Tool, games: &[Option<String>], levels: &
     }
     cut_off::done(levels, &t.id);
     Ok(())
+}
+
+/// Takes out of `new` the maps that wait for the user's word (`Manager::come_by_themselves`): true when it took any.
+async fn only_wanted(m: &Arc<Manager>, t: &Tool, new: &mut cut_off::Ids) -> bool {
+    let maps = |ids: &BTreeSet<String>| ids.iter().filter(|id| !id.starts_with("content:")).count() as u64;
+    if m.wants_all(&t.id) || new.values().all(|ids| maps(ids) <= crate::my_maps::FEW) {
+        return false;
+    }
+    // How many of its maps are there: the tool's own count.
+    let status = m.run_status_as(&t.id, true).await;
+    let wanted = m.come_by_themselves(&t.id, &status);
+    let mut took = false;
+    for (game, ids) in new.iter_mut() {
+        let before = ids.len();
+        ids.retain(|id| id.starts_with("content:") || wanted.get(game).is_some_and(|w| w.contains(id)));
+        took |= ids.len() != before;
+    }
+    new.retain(|_, ids| !ids.is_empty());
+    took
+}
+
+/// An extract was stopped in the middle: the maps it did not finish are noted as an ended app's are (`cut_off`).
+pub(crate) fn cut_short(m: &Manager, id: &str, req: &crate::maps::ExtractRequest) {
+    let ids: cut_off::Ids = {
+        let inner = m.inner.lock().unwrap();
+        let done = |x: &str| inner.extracts.get(id).is_some_and(|e| e.maps.iter().any(|d| d.state == "ok" && d.id == x));
+        let Some(status) = inner.status.get(id) else { return };
+        let games = status.games.iter().filter(|g| req.game.as_ref().is_none_or(|k| *k == g.game));
+        games
+            .map(|g| (g.game.clone(), g.maps.iter().filter(|x| x.state == "new" && (req.new || req.maps.contains(&x.id)) && !done(&x.id)).map(|x| x.id.clone()).collect::<BTreeSet<_>>()))
+            .filter(|(_, ids)| !ids.is_empty())
+            .collect()
+    };
+    if !ids.is_empty() {
+        let _ = cut_off::add(&m.levels(), id, ids);
+    }
 }
 
 /// Takes out of `new` the map ids whose files are there already (`exists(game, id)`, `Names::has`): true when it took any.
@@ -1316,6 +1355,11 @@ async fn ask_tool(m: &Arc<Manager>, t: &Tool, auto: bool, yields: bool) -> ToolR
         }
     }
     m.watch.inner.lock().unwrap().checking.remove(&t.id);
+    // It made room for a map somebody waits for: looked at again soon.
+    if run.error.as_deref().is_some_and(|e| e.ends_with(crate::leash::ENDED_EARLY)) {
+        run.error = None;
+        run.skipped = Some("busy".into());
+    }
     // An Update clicked while it looked waited for the look.
     m.start_queued(&t.id);
     run

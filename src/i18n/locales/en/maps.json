@@ -1,0 +1,21 @@
+{
+  "maps.get": "Get this map",
+  "maps.addAndGet": "Add {game} and get this map",
+  "maps.adding": "Adding {game}, then its map comes…",
+  "maps.getting": "Getting the map {map} from your game. This can take a few minutes.",
+  "maps.stop": "Stop",
+  "maps.again": "Try again",
+  "maps.failed": "The map {map} did not come: {error}",
+  "maps.unknown": "{game} on this computer has no map called {map}.",
+  "maps.noGame": "3DHeat did not find {game} on this computer. Maps come from your own copy of the game.",
+  "maps.noReason": "its helper program ended without saying why.",
+  "maps.minutes": "{count, plural, one {about # minute} other {about # minutes}}",
+  "maps.hours": "{count, plural, one {about an hour} other {about # hours}}",
+  "maps.all.title": "Get all maps?",
+  "maps.all.ask": "{game} has {count} more maps. All of them need {time}, longer on a slow computer, and about {size} on your disk. You do not have to: the map of a match comes by itself when you open the match.",
+  "maps.all.tight": "Only {free} are free there.",
+  "maps.all.ok": "Get all maps",
+  "maps.all.button": "Get all maps…",
+  "maps.all.line": "Ready: the map of a match comes when you open it",
+  "maps.all.lineHeld": "{held, plural, one {# map is here} other {# maps are here}}, the map of a match comes when you open it"
+}

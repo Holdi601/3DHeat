@@ -17,6 +17,7 @@ import {
   checkNow,
   dismiss,
   findContent,
+  news,
   noticeButton,
   noticesOf,
   noticeText,
@@ -136,7 +137,7 @@ export function ContentWatchHost() {
   const state = useContentWatch();
   const libraryOpen = useLibrary((s) => s.open);
   const [closed, setClosed] = useState<string>('');
-  const list = state?.notices ?? [];
+  const list = news(state);
   const keyOfSet = list.map((n) => n.sig).join(',');
   const working = workingLine(state);
   const hidden = !list.length || closed === keyOfSet;
@@ -172,7 +173,7 @@ export function ContentInbox() {
   const state = useContentWatch();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
-  const list = state?.notices ?? [];
+  const list = news(state);
   useEffect(() => {
     if (!open) return;
     const close = (e: PointerEvent) => {

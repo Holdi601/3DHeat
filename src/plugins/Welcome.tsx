@@ -150,6 +150,8 @@ function Welcome() {
             onClick={() => {
               const ids = [...picked];
               setStarted(ids);
+              // Without the tick no map comes by itself, later neither.
+              if (!maps) void act('POST', '/content/settings?autoExtractNew=0').catch(() => undefined);
               void act('POST', '/plugins/setup', {
                 plugins: ids,
                 extract: maps,

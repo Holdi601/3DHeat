@@ -166,7 +166,7 @@ pub fn parse_status(stdout: &[u8]) -> Status {
 
 /// Which maps to extract: those of some states, or named ones; of one game, or every game.
 /// `content` names content entries (`catalog`, ...), extracted as `content:<id>`.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct ExtractRequest {
     pub game: Option<String>,
@@ -175,6 +175,25 @@ pub struct ExtractRequest {
     pub outdated: bool,
     pub maps: Vec<String>,
     pub content: Vec<String>,
+    /// Someone waits for it (the map of the match on the screen): before what waits, and what runs makes room.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub first: bool,
+}
+
+impl ExtractRequest {
+    /// Every new map of the tool or of one of its games.
+    fn all_new(&self) -> bool {
+        self.new && self.maps.is_empty() && self.content.is_empty()
+    }
+
+    /// What is left of it once `done` came out; none when that was all.
+    fn rest(mut self, done: &[MapDone]) -> Option<ExtractRequest> {
+        let ok = |id: &str| done.iter().any(|d| d.state == "ok" && d.id == id);
+        self.maps.retain(|m| !ok(m));
+        self.content.retain(|c| !ok(&format!("content:{c}")));
+        let flags = self.new || self.changed || self.outdated;
+        (flags || !self.maps.is_empty() || !self.content.is_empty()).then_some(self)
+    }
 }
 
 /// The command line for an extract, every game key and map id one the last status listed.
@@ -374,16 +393,11 @@ impl Manager {
         }
         let status = self.map_status(id, false).await;
         let args = extract_args(&req, &status)?;
+        if req.all_new() && !self.wants_all(id) {
+            self.change(|s| _ = s.all_maps.insert(id.into()))?;
+        }
         if self.extracting(id) {
-            let mut inner = self.inner.lock().unwrap();
-            let q = inner.queued.entry(id.into()).or_default();
-            if !q.contains(&req) {
-                if q.len() >= MAX_QUEUED {
-                    return Err("too many extracts wait already".into());
-                }
-                q.push_back(req);
-            }
-            return Ok(());
+            return self.wait_in_line(id, req);
         }
         // The notices this starts (their sets, the tool's version, the games' builds), kept once it ended.
         let tried = crate::content_watch::acting_on(self, id, &req);
@@ -401,6 +415,7 @@ impl Manager {
             }
             inner.extracts.insert(id.into(), Extract { running: true, ..Default::default() });
             inner.cancels.insert(id.into(), cancel.clone());
+            inner.at_work.insert(id.into(), req.clone());
         }
         let (m, id) = (self.clone(), id.to_string());
         tokio::spawn(async move {
@@ -424,7 +439,24 @@ impl Manager {
                 }
             }
             let ended = tokio::time::timeout(Duration::from_secs(30), child.wait()).await;
-            m.inner.lock().unwrap().cancels.remove(&id);
+            // Made room for a map someone waits for: what is left of it comes right after that one.
+            let gave_way = {
+                let mut inner = m.inner.lock().unwrap();
+                inner.cancels.remove(&id);
+                inner.at_work.remove(&id);
+                let gave_way = inner.gave_way.remove(&id) && cancelled;
+                let done = inner.extracts.get(&id).map(|x| x.maps.clone()).unwrap_or_default();
+                if let Some(rest) = req.clone().rest(&done).filter(|_| gave_way) {
+                    let q = inner.queued.entry(id.clone()).or_default();
+                    let at = q.iter().take_while(|r| r.first).count();
+                    q.insert(at, rest);
+                }
+                gave_way
+            };
+            if cancelled {
+                // A map cut off in the middle left files behind: noted, so the next look makes it again.
+                crate::content_watch::cut_short(&m, &id, &req);
+            }
             // The counts after the extract, taken before it is said to be over: whoever follows the
             // extract (the panel) reads the new counts with its end.
             m.map_status(&id, true).await;
@@ -438,7 +470,9 @@ impl Manager {
                 let mut inner = m.inner.lock().unwrap();
                 if let Some(x) = inner.extracts.get_mut(&id) {
                     x.running = false;
-                    if cancelled {
+                    if gave_way {
+                        x.error = None;
+                    } else if cancelled {
                         x.error = Some("stopped".into());
                     } else if !x.finished {
                         x.error = Some(match ended {
@@ -453,6 +487,39 @@ impl Manager {
             m.start_queued(&id);
         });
         Ok(())
+    }
+
+    /// The tool is in use: the extract waits, one somebody waits for (`first`) before all others; for that
+    /// one the extract under way makes room, and goes on after it.
+    fn wait_in_line(&self, id: &str, req: ExtractRequest) -> Result<(), String> {
+        let mut inner = self.inner.lock().unwrap();
+        let inner = &mut *inner;
+        if inner.at_work.get(id) == Some(&req) {
+            return Ok(());
+        }
+        let q = inner.queued.entry(id.into()).or_default();
+        if q.contains(&req) {
+            return Ok(());
+        }
+        if q.len() >= MAX_QUEUED {
+            return Err("too many extracts wait already".into());
+        }
+        if !req.first {
+            q.push_back(req);
+            return Ok(());
+        }
+        q.insert(q.iter().take_while(|r| r.first).count(), req);
+        if inner.at_work.get(id).is_some_and(|r| !r.first) && inner.gave_way.insert(id.into()) {
+            if let Some(c) = inner.cancels.get(id) {
+                c.notify_one();
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether somebody waits for a map of this tool while the regular look uses it.
+    pub(crate) fn hurried(&self, id: &str) -> bool {
+        self.inner.lock().unwrap().queued.get(id).is_some_and(|q| q.front().is_some_and(|r| r.first))
     }
 
     /// Starts the next extract that waited for the tool (none while it is still in use).
@@ -479,6 +546,7 @@ impl Manager {
     pub fn cancel_extract(&self, id: &str) -> bool {
         let mut inner = self.inner.lock().unwrap();
         let waited = inner.queued.remove(id).is_some_and(|q| !q.is_empty());
+        inner.gave_way.remove(id);
         inner.cancels.get(id).map(|c| c.notify_one()).is_some() || waited
     }
 }

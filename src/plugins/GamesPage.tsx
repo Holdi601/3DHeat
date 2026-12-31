@@ -32,6 +32,8 @@ import {
 } from './plugins';
 import { extractWords } from './extractWords';
 import { GameLines, GameSide } from './GameLines';
+import { wholeGame } from './gameLine';
+import { askAllMaps, someMapsWords } from './getMap';
 import './games.css';
 
 const APP_RELEASES = 'https://github.com/Holdi601/3DHeat/releases/latest';
@@ -291,6 +293,15 @@ export function Card({ p, state, inside = false }: { p: Plugin; state: PluginsSt
     act('POST', `/plugins/install/${encodeURIComponent(p.id)}?extract=1${only ? `&only=${only}` : ''}`).catch((e) =>
       toast(String((e as Error).message ?? e), 'bad', 6000),
     );
+  const post = (path: string, json?: unknown) => act('POST', path, json).catch((e) => toast(String((e as Error).message ?? e), 'bad', 6000));
+  const getNew = async () => {
+    if (counts && wholeGame(counts) && !(await askAllMaps(p, state.free))) return;
+    await post(`/extract/${encodeURIComponent(p.maps!.program)}`, { new: true });
+  };
+  // Whatever its programs fetch can be ended, at any time.
+  const stop = () => {
+    for (const x of new Set([p.maps, p.models, p.catalogue].filter((c) => c?.extract?.running).map((c) => c!.program))) void post(`/cancel/${encodeURIComponent(x)}`);
+  };
   return (
     <section className={`games-card is-${status}`} data-plugin={p.id} data-status={status}>
       {!inside && (
@@ -332,20 +343,21 @@ export function Card({ p, state, inside = false }: { p: Plugin; state: PluginsSt
       {!inside && status === 'extracting' && !getting && (
         <div className="hint">{extractWords(p.maps?.extract)}</div>
       )}
+      {!inside && status === 'extracting' && (
+        <button type="button" className="small" onClick={stop} data-testid={`games-stop-${p.id}`}>
+          {t('maps.stop')}
+        </button>
+      )}
       {err && !(notOut && !p.installed) && <div className="games-error">{errorSentence(err)}</div>}
       {!inside && p.installed && counts && counts.new > 0 && !busy && (
         <div className="games-new">
-          {t('games.newMaps', { count: counts.new })}{' '}
+          {wholeGame(counts) ? someMapsWords(p) : t('games.newMaps', { count: counts.new })}{' '}
           <button
             type="button"
             className="link"
-            onClick={() =>
-              void act('POST', `/extract/${encodeURIComponent(p.maps!.program)}`, { new: true }).catch((e) =>
-                toast(String((e as Error).message ?? e), 'bad', 6000),
-              )
-            }
+            onClick={() => void getNew()}
           >
-            {t('games.getMaps')}
+            {t(wholeGame(counts) ? 'maps.all.button' : 'games.getMaps')}
           </button>
         </div>
       )}

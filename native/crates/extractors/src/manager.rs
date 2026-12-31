@@ -230,6 +230,9 @@ pub(crate) struct Inner {
     pub(crate) status: HashMap<String, Status>,
     pub(crate) extracts: HashMap<String, Extract>,
     pub(crate) cancels: HashMap<String, Arc<tokio::sync::Notify>>,
+    /// What each tool extracts now, and the ones that made room for a map someone waits for (`maps.rs`).
+    pub(crate) at_work: HashMap<String, crate::maps::ExtractRequest>,
+    pub(crate) gave_way: std::collections::HashSet<String>,
     /// Extracts asked for while the tool was busy extracting or looking: started one after the other.
     pub(crate) queued: HashMap<String, std::collections::VecDeque<crate::maps::ExtractRequest>>,
     settings: Settings,
@@ -253,6 +256,8 @@ pub struct Manager {
     pub(crate) lap: crate::lap_tool::Slot,
     /// The levels folder the user picked in the app (`set_levels`), in place of `cfg.levels`.
     levels: std::sync::RwLock<Option<PathBuf>>,
+    /// The games and maps of the user's own matches (`my_maps`).
+    pub(crate) played: std::sync::RwLock<Option<crate::my_maps::Played>>,
     /// The extractors' own settings folder where it is not the user's (`set_tool_settings`).
     pub(crate) tool_settings: std::sync::RwLock<Option<PathBuf>>,
 }
@@ -310,7 +315,7 @@ impl Manager {
         let settings = Settings::load(&cfg.data.join("extractors").join("manager.json"));
         let watch = crate::content_watch::Watch::load(&cfg.data.join("extractors"));
         let updating = crate::update_watch::UpdateWatch::load(&cfg.data.join("extractors"));
-        Ok(Manager { cfg, http, inner: Mutex::new(Inner { settings, ..Default::default() }), watch, updating, lap: Default::default(), levels: Default::default(), tool_settings: Default::default() })
+        Ok(Manager { cfg, http, inner: Mutex::new(Inner { settings, ..Default::default() }), watch, updating, lap: Default::default(), levels: Default::default(), tool_settings: Default::default(), played: Default::default() })
     }
 
     /// This process's manager, made on first use; `None` where it cannot work (no data folder, no build for this platform).

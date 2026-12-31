@@ -122,6 +122,9 @@ export function noticeWarning(n: Notice): string | null {
   return n.replaces && n.action ? t('content.notice.replaces') : null;
 }
 
+/** Without "150 new maps" of a game whose maps come one by one with the matches (`wholeGame`): its line offers them all. */
+export const news = (s: ContentState | null): Notice[] => (s?.notices ?? []).filter((n) => !(n.kind === 'maps' && n.count > 5));
+
 /** The notices of one tool (an extractor card's badge). */
 export const noticesOf = (s: ContentState | null, tool: string) => (s?.notices ?? []).filter((n) => n.tool === tool);
 

@@ -1,0 +1,21 @@
+{
+  "maps.get": "Diese Karte holen",
+  "maps.addAndGet": "{game} hinzufügen und diese Karte holen",
+  "maps.adding": "{game} wird hinzugefügt, danach kommt die Karte…",
+  "maps.getting": "Die Karte {map} wird aus deinem Spiel geholt. Das kann ein paar Minuten dauern.",
+  "maps.stop": "Abbrechen",
+  "maps.again": "Nochmal versuchen",
+  "maps.failed": "Die Karte {map} ist nicht gekommen: {error}",
+  "maps.unknown": "{game} auf diesem Computer hat keine Karte namens {map}.",
+  "maps.noGame": "3DHeat hat {game} auf diesem Computer nicht gefunden. Karten kommen aus deinem eigenen Spiel.",
+  "maps.noReason": "Das Hilfsprogramm hat aufgehört und nicht gesagt, warum.",
+  "maps.minutes": "{count, plural, one {etwa # Minute} other {etwa # Minuten}}",
+  "maps.hours": "{count, plural, one {etwa eine Stunde} other {etwa # Stunden}}",
+  "maps.all.title": "Alle Karten holen?",
+  "maps.all.ask": "{game} hat noch {count} Karten. Alle zusammen brauchen {time}, auf einem langsamen Computer länger, und etwa {size} auf deiner Festplatte. Nötig ist das nicht: Die Karte eines Matches kommt von selbst, wenn du das Match öffnest.",
+  "maps.all.tight": "Dort sind nur noch {free} frei.",
+  "maps.all.ok": "Alle Karten holen",
+  "maps.all.button": "Alle Karten holen…",
+  "maps.all.line": "Bereit: Die Karte eines Matches kommt, wenn du es öffnest",
+  "maps.all.lineHeld": "{held, plural, one {# Karte ist da} other {# Karten sind da}}, die Karte eines Matches kommt, wenn du es öffnest"
+}

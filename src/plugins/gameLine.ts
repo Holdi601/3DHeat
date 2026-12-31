@@ -5,11 +5,11 @@
  */
 
 import type { CatalogItem } from '../data/catalogIndex';
-import { mapCounts, type MapGame, type MapState } from '../extractors/manager';
+import { mapCounts, type MapCounts, type MapGame, type MapState } from '../extractors/manager';
 import { contentAction, pluginError, pluginStatus, type Plugin } from './plugins';
 
 /** What the button does; `where` asks for the folder the game is in (GameFolder.tsx). */
-export type Step = 'add' | 'finish' | 'retry' | 'update' | 'newMaps' | 'changedMaps' | 'models' | 'catalogue' | 'cancel' | 'check' | 'where' | null;
+export type Step = 'add' | 'finish' | 'retry' | 'update' | 'newMaps' | 'allMaps' | 'changedMaps' | 'models' | 'catalogue' | 'cancel' | 'check' | 'where' | null;
 
 /** In the list: something to do, something running, all there, not on this computer. */
 export type Dot = 'todo' | 'busy' | 'bad' | 'good' | 'off';
@@ -30,14 +30,18 @@ export function gameLine(p: Plugin): GameLine {
   if (status === 'missing') return { dot: 'off', step: 'add' };
   if (status === 'update') return { dot: 'todo', step: 'update' };
   const c = p.maps?.counts;
-  if (c?.new) return { dot: 'todo', step: 'newMaps' };
+  if (c?.new && !wholeGame(c)) return { dot: 'todo', step: 'newMaps' };
   if (c && c.changed + c.outdated > 0) return { dot: 'todo', step: 'changedMaps' };
   // Its tool is here, the game is not: none of its maps can be read.
   if (p.kind === 'game' && !p.detected && c && !c.current && p.maps?.status && !p.maps.status.games.some((g) => g.found)) return { dot: 'off', step: 'where' };
   if (contentAction(p.models) !== 'none' && contentAction(p.models) !== 'ready') return { dot: 'todo', step: 'models' };
   if (contentAction(p.catalogue) !== 'none' && contentAction(p.catalogue) !== 'ready') return { dot: 'todo', step: 'catalogue' };
-  return { dot: 'good', step: 'check' };
+  // Most of its maps were never fetched: nothing to do, the ones of the user's matches come by themselves.
+  return { dot: 'good', step: c && wholeGame(c) ? 'allMaps' : 'check' };
 }
+
+/** More maps are missing than are there, and not just a few: they come only when asked for (`by_themselves` in my_maps.rs). */
+export const wholeGame = (c: Pick<MapCounts, 'new' | 'changed' | 'outdated' | 'current'>): boolean => c.new > Math.max(5, c.current + c.changed + c.outdated);
 
 const ORDER: Record<Dot, number> = { bad: 0, busy: 1, todo: 2, good: 3, off: 4 };
 

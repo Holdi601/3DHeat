@@ -10,6 +10,7 @@ import { fetchCatalogIndex, type CatalogItem } from '../data/catalogIndex';
 import { formatBytes } from '../data/memory';
 import { ask } from '../extractors/manager';
 import { setAutoExtract, useContent } from '../extractors/content';
+import { news } from '../extractors/content';
 import { ContentNoticeList, useContentWatch } from '../extractors/ContentNotices';
 import { t, useLang, dateOnly } from '../i18n';
 import { Check } from '../ui/controls';
@@ -20,6 +21,7 @@ import { failedLine, foldLines, gameLine, mapLines, mapsHeld, orderLines, withNe
 import { Card, contentWords, getContent, UpdateDialog } from './GamesPage';
 import { chooseFolder, FolderDialog, FolderOf } from './GameFolder';
 import { useGames } from './gamesStore';
+import { askAllMaps, someMapsWords } from './getMap';
 import { errorSentence, holdOf, pluginProgress, pluginStatus, type Plugin, type PluginsState } from './plugins';
 
 const say = (e: unknown) => toast(String((e as Error).message ?? e), 'bad', 6000);
@@ -78,7 +80,8 @@ const restWords = (rest: Plugin[]) => {
 /** What the regular look found, while it waits for an answer (src/extractors/ContentNotices.tsx). */
 function NewThings() {
   const state = useContentWatch();
-  return state?.notices.length ? <ContentNoticeList list={state.notices} max={3} /> : null;
+  const list = news(state);
+  return list.length ? <ContentNoticeList list={list} max={3} /> : null;
 }
 
 /** The list at the left of the page: every game with its state's dot, and looking for games again. */
@@ -150,6 +153,8 @@ export function stateWords(p: Plugin): string {
       return t('games.line.tool', { to: p.updates[0]?.to ?? '' });
     case 'newMaps':
       return p.maps?.status && mapsHeld(p)?.held ? t('games.line.new', { count: c!.new }) : t('games.newMaps', { count: c!.new });
+    case 'allMaps':
+      return someMapsWords(p);
     case 'changedMaps':
       return t('games.line.changed', { count: c!.changed + c!.outdated });
     case 'models':
@@ -181,6 +186,9 @@ export async function nextStep(p: Plugin): Promise<void> {
       return;
     case 'newMaps':
       await act(`/extract/${maps}`, { new: true });
+      return;
+    case 'allMaps':
+      if (await askAllMaps(p, useGames.getState().state?.free ?? null)) await act(`/extract/${maps}`, { new: true });
       return;
     case 'changedMaps':
       await act(`/extract/${maps}`, { changed: true, outdated: true });
@@ -239,6 +247,8 @@ function stepWords(p: Plugin): string {
       return t('games.step.update');
     case 'newMaps':
       return t('games.step.new', { count: c!.new });
+    case 'allMaps':
+      return t('maps.all.button');
     case 'changedMaps':
       return t('games.step.changed', { count: c!.changed + c!.outdated });
     case 'models':

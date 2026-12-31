@@ -49,6 +49,15 @@ pub fn begin(levels: &Path, tool: &str, ids: &Ids) -> std::io::Result<()> {
     std::fs::write(f, serde_json::to_vec(ids)?)
 }
 
+/// Notes these too, beside what is noted already: an extract that was stopped.
+pub fn add(levels: &Path, tool: &str, ids: Ids) -> std::io::Result<()> {
+    let mut all = json(&note(levels, tool)).and_then(|v| serde_json::from_value::<Ids>(v).ok()).unwrap_or_default();
+    for (game, ids) in ids {
+        all.entry(game).or_default().extend(ids);
+    }
+    begin(levels, tool, &all)
+}
+
 /// The extract ended well: nothing is half done.
 pub fn done(levels: &Path, tool: &str) {
     let _ = std::fs::remove_file(note(levels, tool));
@@ -106,6 +115,11 @@ mod tests {
         assert_eq!(cut, Ids::from([("g".to_string(), BTreeSet::from(["half".to_string()]))]));
         done(&dir, "t");
         assert!(half_done(&dir, "t", &found(&["later"])).is_empty());
+        // Stopped by hand, or making room for another map: noted beside what is there.
+        add(&dir, "t", new_ids(&found(&["half"]))).unwrap();
+        add(&dir, "t", new_ids(&found(&["other"]))).unwrap();
+        assert_eq!(half_done(&dir, "t", &found(&["later"]))["g"], BTreeSet::from(["half".to_string(), "other".to_string()]));
+        done(&dir, "t");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

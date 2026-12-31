@@ -301,7 +301,7 @@ export function gameOfLevel(items: readonly CatalogItem[], name: string): string
 
 /** The levels folder of a game whose files give it another id (`r6siege` matches, levels in `r6`). */
 const FOLDER_OF: Record<string, string> = { r6siege: 'r6', dota2: 'dota', 'war-thunder': 'warthunder' };
-const levelFolderOf = (game: string | null): string | null => (game ? (FOLDER_OF[game.toLowerCase()] ?? game) : null);
+export const levelFolderOf = (game: string | null): string | null => (game ? (FOLDER_OF[game.toLowerCase()] ?? game) : null);
 
 /** Games played on one map: their matches need not name it. */
 const ONE_MAP_GAMES = new Set(['dota', 'deadlock']);
