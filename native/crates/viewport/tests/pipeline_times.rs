@@ -14,34 +14,33 @@ use heat3d_viewport::wgpu;
 use std::io::Write;
 use std::time::Duration;
 
-/// Each part's most CPU time, in references: about four times the most it took in 20 runs on 2026-12-22 (on 32
-/// cores and on 4; a runner's shared cores make a part's CPU time longer than the reference's), at least 4 (the
-/// thread clock ticks in 15.6 ms). The regressions this is for were hundreds of references (27 s
-/// and 41 s against 75 ms). A part not named here fails: give it its budget.
-/// "heat" and "overlays" went to 4-6 references here, 12 on CI, with 256 volumes (2026-12-30): not the loops but the
-/// volumes' uniform block of 48 KiB, which FXC compiles the slower the larger it is (the same code with the block at
-/// 1 KiB: 1.5-2 references). The block is a texture since 2026-12-31 (`src/volumes/gpu.ts`); the budgets are back,
-/// and `src/render/native/uniformSize.test.ts` keeps big uniform blocks out.
+/// Each part's most CPU time, in references: about twice what it took on a 4-core CI runner on 2026-12-31 (run
+/// 52893107745, the first green run that printed them: figures 68.7, tracks 29.9, heat bin list 20.7, terrain 16.1,
+/// heat bin 13.4, plants 8.4, occ 8.0, scene 4.9, overlays 3.1, ranges 2.8, heat 2.7, post 1.1, modes 1.0; on 32 cores
+/// fewer), at least 4 (the thread clock ticks in 15.6 ms). A part that doubles fails, not only one many times
+/// longer: the volumes' 48 KiB uniform block (heat and overlays four times as long, 2026-12-30) went by under the
+/// old budgets of four times on 32 cores until CI's slower runner showed it. A part not named here fails: give it
+/// its budget. Green runs print the numbers (`say!`): set a budget from those.
 const BUDGET: &[(&str, f64)] = &[
-    ("figures", 190.0),
-    ("tracks", 100.0),
-    ("heat bin list", 75.0),
-    ("heat bin", 45.0),
-    ("terrain", 40.0),
-    ("plants", 18.0),
+    ("figures", 140.0),
+    ("tracks", 60.0),
+    ("heat bin list", 42.0),
+    ("heat bin", 27.0),
+    ("terrain", 33.0),
+    ("plants", 17.0),
     ("occ", 16.0),
-    ("scene", 12.0),
-    ("heat", 8.0),
-    ("ranges", 9.0),
-    ("overlays", 9.0),
-    ("post", 6.0),
-    ("modes", 6.0),
+    ("scene", 10.0),
+    ("heat", 6.0),
+    ("ranges", 6.0),
+    ("overlays", 7.0),
+    ("post", 4.0),
+    ("modes", 4.0),
     ("world heat", 4.0),
 ];
 
 /// All of the process's CPU time while the renderer is made (its device and everything besides the parts too),
-/// in references: 125 to 170 on 2026-12-22.
-const TOTAL: f64 = 450.0;
+/// in references: about twice the 211 of the CI run above.
+const TOTAL: f64 = 420.0;
 
 /// The reference: a compute shader whose 128 words of workgroup memory wgpu zero-fills, a loop DX12's shader
 /// compiler unrolls as it did in the two shaders that held the start (75 ms here). `seed` makes each one new to
