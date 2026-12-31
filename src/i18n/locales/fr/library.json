@@ -266,7 +266,6 @@
   "library.status.deep": "{count} fichiers encore lus en arrière-plan",
   "library.status.outdated": "{count, plural, one {# fait par un ancien convertisseur} other {# faits par un ancien convertisseur}}",
   "library.status.unconverted": "{count, plural, one {# replay non converti} other {# replays non convertis}}",
-  "library.status.lastScan": "Dernière recherche : {count} fichiers en {seconds} s",
   "library.maps.needs": "a besoin de {id}",
   "library.hint.retry": "Le journal dit ce qui a mal tourné. Corrigez cela, puis appuyez sur Réessayer.",
   "library.welcome.maps": "Configurez d'abord les cartes de vos jeux",
@@ -403,5 +402,12 @@
   "library.act.originalsAsk": "Put the original replays of {count, plural, one {# match} other {# matches}} into the recycle bin? A later, better converter can then not read more from them. Every match is checked first; where anything is missing, the original stays.",
   "library.act.originalsDone.move": "{count, plural, one {# original moved} other {# originals moved}}",
   "library.act.originalsDone.delete": "{count, plural, one {# original} other {# originals}} in the recycle bin",
-  "library.act.originalsKept": "{count} stayed: {reason}"
+  "library.act.originalsKept": "{count} stayed: {reason}",
+  "library.mark.original": "Replay kept",
+  "library.mark.originalTitle": "The replay this match was made from is in your Library too. A better converter can read it again later.",
+  "library.facet.moreFilters": "More filters",
+  "library.facet.unfold": "Show replays beside their matches",
+  "library.queue.waitingN": "{count} waiting",
+  "library.queue.failedN": "{count} failed",
+  "library.act.pickFirst": "Pick replays first"
 }

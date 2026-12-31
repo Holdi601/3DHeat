@@ -43,6 +43,10 @@ export interface Item {
   teams: string[] | null;
   /** Rows of its table (moments of telemetry); null where the file does not say without being read whole. */
   rows: number | null;
+  /** The item whose picture stands for this one: its own, else its converted match's, else its level's. */
+  thumbOf?: number | null;
+  /** A match whose replay (the original it was made from) is in the Library too. */
+  original?: boolean;
 }
 
 export interface Filter {
@@ -72,6 +76,8 @@ export interface Filter {
   root?: number;
   missing?: boolean;
   dupes?: boolean;
+  /** One entry per match (the default, `folded`): a replay whose converted match is listed is not shown beside it. `false`: every file. */
+  fold?: boolean;
 }
 
 export interface FacetValue {
@@ -220,6 +226,11 @@ export function filterQuery(f: Filter, extra: Record<string, string | number | b
   return q;
 }
 
+/** A listing shows one entry per match unless the filter says otherwise. */
+export function folded(f: Filter): Filter {
+  return f.fold === undefined ? { ...f, fold: true } : f;
+}
+
 export const lib = {
   status: () => call<Status>('GET', 'status'),
   roots: () => call<Root[]>('GET', 'roots'),
@@ -229,10 +240,10 @@ export const lib = {
   rescan: (id?: number) => (id === undefined ? call('POST', 'scan') : call('POST', `roots/${id}/scan`)),
   setWatch: (id: number, watch: boolean) => call('POST', `roots/${id}/watch`, { watch }),
   items: (f: Filter, sort: string, desc: boolean, offset: number, limit: number) =>
-    call<{ total: number; offset: number; items: Item[] }>('GET', 'items', undefined, filterQuery(f, { sort, desc, offset, limit })),
-  ids: (f: Filter, sort: string, desc: boolean) => call<{ ids: number[] }>('GET', 'ids', undefined, filterQuery(f, { sort, desc })),
-  facets: (f: Filter) => call<FacetAnswer>('GET', 'facets', undefined, filterQuery(f)),
-  groups: (f: Filter) => call<{ groups: Group[] }>('GET', 'groups', undefined, filterQuery(f)),
+    call<{ total: number; offset: number; items: Item[] }>('GET', 'items', undefined, filterQuery(folded(f), { sort, desc, offset, limit })),
+  ids: (f: Filter, sort: string, desc: boolean) => call<{ ids: number[] }>('GET', 'ids', undefined, filterQuery(folded(f), { sort, desc })),
+  facets: (f: Filter) => call<FacetAnswer>('GET', 'facets', undefined, filterQuery(folded(f))),
+  groups: (f: Filter) => call<{ groups: Group[] }>('GET', 'groups', undefined, filterQuery(folded(f))),
   item: (id: number) => call<ItemDetail>('GET', `item/${id}`),
   edit: (e: { ids: number[]; rating?: number; flag?: number; label?: string | null; note?: string | null; addTags?: string[]; removeTags?: string[] }) => call('POST', 'edit', e),
   collections: () => call<Collection[]>('GET', 'collections'),

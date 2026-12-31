@@ -362,6 +362,9 @@ pub struct Filter {
     pub root: Option<i64>,
     pub missing: Option<bool>,
     pub dupes: Option<bool>,
+    /// One entry per match: a replay whose converted match is in the Library is not listed beside it.
+    /// Asking for replays, for a state of conversion, for copies or for missing files shows them all the same.
+    pub fold: Option<bool>,
 }
 
 /// One dimension of the filter, so facets can leave their own out.
@@ -386,7 +389,15 @@ pub enum Dim {
     None,
 }
 
+/// A replay with its converted match in the Library: left out of a folded listing (`items_source` answers it).
+const FOLDED: &str = "NOT (i.kind = 'replay' AND EXISTS (SELECT 1 FROM items o WHERE o.source = i.id AND o.missing = 0))";
+
 impl Filter {
+    /// Whether this listing shows one entry per match.
+    pub fn folds(&self) -> bool {
+        self.fold == Some(true) && self.conv.is_empty() && !self.kind.iter().any(|k| k == "replay") && self.dupes != Some(true) && self.missing != Some(true)
+    }
+
     /// Parses `a=b&a=c&rating=3` (the URL's query).
     pub fn from_query(pairs: &[(String, String)]) -> Self {
         let mut f = Filter::default();
@@ -422,6 +433,7 @@ impl Filter {
                 "root" => f.root = v.parse().ok(),
                 "missing" => f.missing = Some(v == "1" || v == "true"),
                 "dupes" => f.dupes = Some(v == "1" || v == "true"),
+                "fold" => f.fold = Some(v == "1" || v == "true"),
                 _ => {}
             }
         }
@@ -528,6 +540,9 @@ impl Filter {
         if self.dupes == Some(true) {
             w.push("i.qhash IN (SELECT qhash FROM items WHERE qhash IS NOT NULL AND qhash NOT LIKE 'd:%' AND missing = 0 GROUP BY qhash HAVING count(*) > 1)".into());
         }
+        if self.folds() {
+            w.push(FOLDED.into());
+        }
         if let Some(cid) = self.collection {
             let smart: Option<(i64, Option<String>)> = c.query_row("SELECT smart, query FROM collections WHERE id = ?1", params![cid], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
             match smart {
@@ -592,9 +607,17 @@ pub struct Row {
     pub teams: Option<Value>,
     /// The rows of its table (moments of telemetry), as its manifest, its summary or a Parquet footer says; none where nothing does.
     pub rows: Option<i64>,
+    /// The item whose picture stands for this one: its own, else its converted match's, else its level's (same game and map).
+    pub thumb_of: Option<i64>,
+    /// A match whose replay (the original it was made from) is in the Library too.
+    pub original: bool,
 }
 
-const ROW_COLS: &str = "i.id, i.kind, i.format, i.name, i.title, i.game, i.map, i.mode, i.started, i.duration, i.players, i.outcome, i.size, i.has_thumb, i.rating, i.flag, i.label, i.missing, i.conv, i.converter, i.converter_version, i.type, i.event, i.teams, json_extract(i.extra, '$.rows')";
+const ROW_COLS: &str = "i.id, i.kind, i.format, i.name, i.title, i.game, i.map, i.mode, i.started, i.duration, i.players, i.outcome, i.size, i.has_thumb, i.rating, i.flag, i.label, i.missing, i.conv, i.converter, i.converter_version, i.type, i.event, i.teams, json_extract(i.extra, '$.rows'), \
+    CASE WHEN i.has_thumb = 1 THEN i.id ELSE coalesce( \
+        (SELECT o.id FROM items o WHERE o.source = i.id AND o.has_thumb = 1 AND o.missing = 0 LIMIT 1), \
+        (SELECT l.id FROM items l WHERE l.game = i.game AND l.map = i.map COLLATE NOCASE AND l.kind = 'level' AND l.has_thumb = 1 LIMIT 1)) END, \
+    i.kind = 'match' AND i.source IS NOT NULL AND EXISTS (SELECT 1 FROM items r WHERE r.id = i.source AND r.missing = 0)";
 
 fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
     Ok(Row {
@@ -623,6 +646,8 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Row> {
         event: r.get(22)?,
         teams: r.get::<_, Option<String>>(23)?.and_then(|t| serde_json::from_str(&t).ok()),
         rows: r.get::<_, Option<i64>>(24).ok().flatten().filter(|n| *n > 0),
+        thumb_of: r.get(25)?,
+        original: r.get::<_, i64>(26)? != 0,
     })
 }
 
@@ -1255,6 +1280,87 @@ pub(crate) mod tests {
         facets(&c, &f).unwrap();
         assert!(n > 0);
         // Generous for a debug build on a busy machine; the release build answers in milliseconds.
+        assert!(t.elapsed().as_millis() < 3000, "{:?}", t.elapsed());
+    }
+
+    /// A match and the replay it was made from are one entry; the picture of an item without one is its match's or its level's.
+    #[test]
+    fn a_match_and_its_replay_are_one_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = open(&dir.path().join("lib.sqlite")).unwrap();
+        let mut replay = scanned("r/one.wrpl", "warthunder", "Made_Up_Field", 1000);
+        replay.kind = "replay";
+        let mut lonely = scanned("r/two.wrpl", "warthunder", "Made_Up_Field", 2000);
+        lonely.kind = "replay";
+        let mut level = scanned("l/made_up_field.glb", "warthunder", "made_up_field", 0);
+        level.kind = "level";
+        level.thumb = Some(vec![1, 2, 3]);
+        let mut m = scanned("m/one.3dheat", "warthunder", "Made_Up_Field", 1000);
+        m.thumb = Some(vec![4, 5, 6]);
+        let ids = upsert(&mut c, &[replay, lonely, level, m, scanned("m/other.3dheat", "cs2", "nowhere", 5)]).unwrap();
+        let (replay, lonely, level, m, other) = (ids[0], ids[1], ids[2], ids[3], ids[4]);
+        c.execute("UPDATE items SET source = ?1 WHERE id = ?2", params![replay, m]).unwrap();
+        let all = Filter::default();
+        let fold = Filter { fold: Some(true), ..Default::default() };
+        assert_eq!(list(&c, &all, "started", true, 0, 10).unwrap().0, 5);
+        let (n, rows) = list(&c, &fold, "started", true, 0, 10).unwrap();
+        assert_eq!(n, 4, "the converted replay is not its own entry");
+        assert!(rows.iter().all(|r| r.id != replay));
+        let by = |id: i64| rows.iter().find(|r| r.id == id).unwrap();
+        assert!(by(m).original, "the match says its replay is kept");
+        assert!(!by(other).original);
+        assert_eq!(by(m).thumb_of, Some(m));
+        assert_eq!(by(lonely).thumb_of, Some(level), "a replay not converted yet shows its level, whatever the case of the map's name");
+        assert_eq!(by(other).thumb_of, None);
+        // Counts and totals follow the same rule.
+        assert_eq!(facets(&c, &fold).unwrap()["totals"]["items"], 4);
+        assert_eq!(ids_of(&c, &fold).len(), 4);
+        // Asking for replays, a state of conversion, copies or missing files shows every file.
+        assert_eq!(list(&c, &Filter { kind: vec!["replay".into()], ..fold.clone() }, "started", true, 0, 10).unwrap().0, 2);
+        assert!(!Filter { conv: vec!["current".into()], ..fold.clone() }.folds());
+        assert!(!Filter { dupes: Some(true), ..fold.clone() }.folds());
+        assert!(!Filter { missing: Some(true), ..fold.clone() }.folds());
+        // The full list shows the replay with its match's picture.
+        let rows = list(&c, &all, "started", true, 0, 10).unwrap().1;
+        assert_eq!(rows.iter().find(|r| r.id == replay).unwrap().thumb_of, Some(m));
+        // A match that went missing gives its replay back.
+        c.execute("UPDATE items SET missing = 1 WHERE id = ?1", params![m]).unwrap();
+        assert!(list(&c, &Filter { missing: Some(false), ..fold.clone() }, "started", true, 0, 10).unwrap().1.iter().any(|r| r.id == replay));
+        assert_eq!(Filter::from_query(&[("fold".into(), "1".into())]).fold, Some(true));
+    }
+
+    fn ids_of(c: &Connection, f: &Filter) -> Vec<i64> {
+        ids(c, f, "started", true).unwrap()
+    }
+
+    /// 10,000 matches with their replays: the folded listing and each picture's stand-in are answered through indexes.
+    #[test]
+    fn one_entry_per_match_stays_quick() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = open(&dir.path().join("lib.sqlite")).unwrap();
+        let mut batch: Vec<Scanned> = Vec::new();
+        for i in 0..10_000 {
+            let mut r = scanned(&format!("r/{i}"), "cs2", &format!("map{}", i % 37), i as i64 * 1000);
+            r.kind = "replay";
+            batch.push(r);
+            batch.push(scanned(&format!("m/{i}"), "cs2", &format!("map{}", i % 37), i as i64 * 1000));
+        }
+        upsert(&mut c, &batch).unwrap();
+        c.execute_batch("UPDATE items SET source = id - 1 WHERE kind = 'match'").unwrap();
+        let fold = Filter { fold: Some(true), ..Default::default() };
+        let (w, p) = fold.sql(&c, Dim::None).unwrap();
+        let sql = format!("EXPLAIN QUERY PLAN SELECT {ROW_COLS} FROM items i WHERE {w} ORDER BY {} LIMIT 200", order_by("started", true));
+        let plan: Vec<String> = c.prepare(&sql).unwrap().query_map(params_from_iter(p.iter()), |r| r.get::<_, String>(3)).unwrap().collect::<rusqlite::Result<_>>().unwrap();
+        let plan = plan.join(" | ");
+        assert!(plan.contains("items_source"), "{plan}");
+        // The level of a map: among the levels only (hundreds), never among the matches of the game (thousands).
+        assert!(plan.contains("SEARCH l USING INDEX items_kind"), "{plan}");
+        assert!(!plan.contains("SCAN o") && !plan.contains("SCAN l") && !plan.contains("SCAN r"), "{plan}");
+        let t = std::time::Instant::now();
+        let (n, rows) = list(&c, &fold, "started", true, 0, 200).unwrap();
+        facets(&c, &fold).unwrap();
+        assert_eq!((n, rows.len()), (10_000, 200));
+        // Generous for a debug build on a busy machine.
         assert!(t.elapsed().as_millis() < 3000, "{:?}", t.elapsed());
     }
 }

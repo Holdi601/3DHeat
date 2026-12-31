@@ -10,6 +10,7 @@ import { t, useLang } from '../i18n';
 import { thumbSrc, type Item } from './api';
 import { date, formatName, gameMark, gameName, kindName, length, size } from './games';
 import { openItems } from './open';
+import { pictureOf } from './look';
 import { itemAt, loadPage, PAGE, useLibrary } from './store';
 
 const GAP = 12;
@@ -76,7 +77,8 @@ export function Stars({ n, onSet }: { n: number; onSet?: (n: number) => void }) 
 /** The picture of an item: its thumbnail, else its game's mark on a quiet ground. */
 export function Thumb({ it, token }: { it: Item; token: string | undefined }) {
   const [broken, setBroken] = useState(false);
-  if (it.thumb && token && !broken) return <img className="lib-thumb-img" src={thumbSrc(token, it.id)} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBroken(true)} />;
+  const of = pictureOf(it);
+  if (of !== null && token && !broken) return <img className="lib-thumb-img" src={thumbSrc(token, of)} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBroken(true)} />;
   const { mark, hue } = gameMark(it.game);
   return (
     <div className="lib-thumb-none" style={{ ['--hue' as string]: String(hue) }}>
@@ -106,6 +108,8 @@ const Card = memo(function Card({ it, index, selected, focused, token }: { it: I
         {it.flag === 1 && <span className="lib-flag pick" aria-label={t('library.flag.pick')} />}
         {it.flag === -1 && <span className="lib-flag reject" aria-label={t('library.flag.reject')} />}
         {it.duration ? <span className="lib-dur">{length(it.duration)}</span> : null}
+        {/* What belongs to this match besides the match itself; "2 recordings" has its place here too. */}
+        <span className="lib-marks">{it.original ? <span className="lib-mark" title={t('library.mark.originalTitle')}>{t('library.mark.original')}</span> : null}</span>
         {it.missing && <span className="lib-missing">{t('library.missing')}</span>}
       </div>
       <div className="lib-meta">

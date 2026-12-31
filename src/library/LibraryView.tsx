@@ -26,6 +26,7 @@ import { LibraryGroups } from './LibraryGroups';
 import { editTargets, LibraryInspector } from './LibraryInspector';
 import { LibraryDupes, LibraryMaps, LibrarySettings } from './LibraryMaps';
 import { convertItems, LibraryQueue } from './LibraryQueue';
+import { statusParts } from './look';
 import { LibrarySide } from './LibrarySide';
 import { LibraryTable } from './LibraryTable';
 import { LibraryTree } from './LibraryTree';
@@ -243,10 +244,10 @@ function TopBar({ docked }: { docked: boolean }) {
         <>
           <button type="button" className={`lib-queue-btn${jobs && (jobs.running || jobs.queued) ? ' busy' : ''}`} onClick={() => set({ queueOpen: !useLibrary.getState().queueOpen })} data-usage="cmd:lib.queue">
             {t('library.queue.button')}
-            {jobs && jobs.running + jobs.queued > 0 && <span className="lib-count on">{jobs.running + jobs.queued}</span>}
-            {jobs && jobs.failed > 0 && <span className="lib-count bad">{jobs.failed}</span>}
+            {jobs && jobs.running + jobs.queued > 0 && <span className="lib-count on">{t('library.queue.waitingN', { count: jobs.running + jobs.queued })}</span>}
+            {jobs && jobs.failed > 0 && <span className="lib-count bad">{t('library.queue.failedN', { count: jobs.failed })}</span>}
           </button>
-          <button type="button" disabled={!n} onClick={() => void convertItems(targets())} data-usage="cmd:lib.convert">
+          <button type="button" disabled={!n} title={n ? undefined : t('library.act.pickFirst')} onClick={() => void convertItems(targets())} data-usage="cmd:lib.convert">
             {t('library.act.convertN', { count: n })}
           </button>
           <span className="lib-split">
@@ -335,6 +336,7 @@ function StatusLine() {
   const error = useLibrary((s) => s.error);
   if (!status) return null;
   const sc = status.scan;
+  const parts = statusParts(total, facets?.totals?.bytes, facets?.totals?.seconds);
   return (
     <footer className="lib-status" aria-live="polite">
       {busy ? (
@@ -344,7 +346,8 @@ function StatusLine() {
       ) : (
         <span>
           {t('library.status.items', { count: total })}
-          {facets?.totals ? ` · ${size(facets.totals.bytes)} · ${t('library.status.hours', { hours: hours(facets.totals.seconds) })}` : ''}
+          {parts.size ? ` · ${size(facets?.totals?.bytes ?? 0)}` : ''}
+          {parts.hours !== null ? ` · ${t('library.status.hours', { hours: hours(facets?.totals?.seconds ?? 0) })}` : ''}
           {facets?.totals?.from ? ` · ${date(facets.totals.from, false)} – ${date(facets.totals.to, false)}` : ''}
         </span>
       )}
@@ -363,7 +366,6 @@ function StatusLine() {
       <ContentInbox />
       <span className="lib-spacer" />
       {error && <span className="lib-bad">{error}</span>}
-      {sc.last && !sc.running && <span className="lib-hint">{t('library.status.lastScan', { count: sc.last.files, seconds: (sc.last.totalMs / 1000).toFixed(1) })}</span>}
     </footer>
   );
 }

@@ -107,7 +107,7 @@
   "library.coll.create": "Erstellen",
   "library.coll.saveFilter": "Filter als smarte Sammlung speichern",
   "library.coll.removeFrom": "Aus {name} entfernen",
-  "library.facet.none": "(keine)",
+  "library.facet.none": "Nicht bekannt",
   "library.facet.find": "Finden",
   "library.facet.more": "{count} weitere",
   "library.facet.fewer": "Weniger",
@@ -264,7 +264,6 @@
   "library.status.deep": "{count} Dateien werden im Hintergrund gelesen",
   "library.status.outdated": "{count, plural, one {# von einem älteren Konverter erstellt} other {# von einem älteren Konverter erstellt}}",
   "library.status.unconverted": "{count, plural, one {# Replay nicht konvertiert} other {# Replays nicht konvertiert}}",
-  "library.status.lastScan": "Letzter Scan: {count} Dateien in {seconds} s",
   "library.maps.needs": "braucht {id}",
   "library.hint.retry": "Im Protokoll steht, was schiefging. Behebe das und drücke dann auf Wiederholen.",
   "library.welcome.maps": "Richte zuerst die Karten deiner Spiele ein",
@@ -436,5 +435,12 @@
   "library.act.originalsAsk": "Die Original-Replays von {count, plural, one {# Match} other {# Matches}} in den Papierkorb legen? Ein späterer, besserer Konverter kann dann nicht mehr herauslesen. Jedes Match wird vorher geprüft; wo etwas fehlt, bleibt das Original.",
   "library.act.originalsDone.move": "{count, plural, one {# Original verschoben} other {# Originale verschoben}}",
   "library.act.originalsDone.delete": "{count, plural, one {# Original} other {# Originale}} im Papierkorb",
-  "library.act.originalsKept": "{count} blieben: {reason}"
+  "library.act.originalsKept": "{count} blieben: {reason}",
+  "library.mark.original": "Replay behalten",
+  "library.mark.originalTitle": "Das Replay, aus dem dieses Match gemacht wurde, liegt auch in deiner Bibliothek. Ein besserer Konverter kann es später noch einmal lesen.",
+  "library.facet.moreFilters": "Mehr Filter",
+  "library.facet.unfold": "Replays neben ihren Matches zeigen",
+  "library.queue.waitingN": "{count} warten",
+  "library.queue.failedN": "{count} fehlgeschlagen",
+  "library.act.pickFirst": "Wähle zuerst Replays aus"
 }

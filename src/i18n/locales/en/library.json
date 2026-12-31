@@ -114,7 +114,7 @@
   "library.coll.create": "Create",
   "library.coll.saveFilter": "Save the filter as a smart collection",
   "library.coll.removeFrom": "Remove from {name}",
-  "library.facet.none": "(none)",
+  "library.facet.none": "Not known",
   "library.facet.find": "Find",
   "library.facet.more": "{count} more",
   "library.facet.fewer": "Fewer",
@@ -282,7 +282,6 @@
   "library.status.deep": "{count} files still read in the background",
   "library.status.outdated": "{count, plural, one {# made by an older converter} other {# made by an older converter}}",
   "library.status.unconverted": "{count, plural, one {# replay not converted} other {# replays not converted}}",
-  "library.status.lastScan": "Last look: {count} files in {seconds} s",
   "library.maps.needs": "needs {id}",
   "library.hint.retry": "The log says what went wrong. Fix that, then press Retry.",
   "library.welcome.maps": "Set up the maps of your games first",
@@ -454,5 +453,12 @@
   "library.act.originalsAsk": "Put the original replays of {count, plural, one {# match} other {# matches}} into the recycle bin? A later, better converter can then not read more from them. Every match is checked first; where anything is missing, the original stays.",
   "library.act.originalsDone.move": "{count, plural, one {# original moved} other {# originals moved}}",
   "library.act.originalsDone.delete": "{count, plural, one {# original} other {# originals}} in the recycle bin",
-  "library.act.originalsKept": "{count} stayed: {reason}"
+  "library.act.originalsKept": "{count} stayed: {reason}",
+  "library.mark.original": "Replay kept",
+  "library.mark.originalTitle": "The replay this match was made from is in your Library too. A better converter can read it again later.",
+  "library.facet.moreFilters": "More filters",
+  "library.facet.unfold": "Show replays beside their matches",
+  "library.queue.waitingN": "{count} waiting",
+  "library.queue.failedN": "{count} failed",
+  "library.act.pickFirst": "Pick replays first"
 }

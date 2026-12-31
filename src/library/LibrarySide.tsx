@@ -11,6 +11,7 @@ import { confirmDialog, toast } from '../ui/shell/kit';
 import { lib, type FacetValue, type Filter } from './api';
 import { date, gameName, kindName, size } from './games';
 import { openTogether } from './groups';
+import { anyFilter, facetPlan, hasChoice, moreIsSet, type FacetKey } from './look';
 import { refreshSide, targets, useLibrary } from './store';
 
 type ListKey = 'game' | 'map' | 'mode' | 'type' | 'outcome' | 'kind' | 'format' | 'tag' | 'player' | 'converter' | 'year' | 'conv' | 'event' | 'team';
@@ -32,7 +33,7 @@ function Facet({ dim, title, open: start = false, max = 8 }: { dim: ListKey; tit
   const [find, setFind] = useState('');
   const values = ((facets?.[dim] as FacetValue[] | undefined) ?? []).filter((x) => !(dim === 'conv' && x.v === 'na'));
   const picked = (filter[dim] as string[] | undefined) ?? [];
-  if (!values.length && !picked.length) return null;
+  if (!hasChoice(dim, values, picked)) return null;
   const shown = values.filter((x) => !find || label(dim, String(x.v ?? '')).toLowerCase().includes(find.toLowerCase()));
   const list = all ? shown : shown.slice(0, max);
   const toggle = (v: string) => {
@@ -155,6 +156,8 @@ function Collections() {
   const setFilter = useLibrary((s) => s.setFilter);
   const patch = useLibrary((s) => s.patchFilter);
   const [naming, setNaming] = useState<null | 'manual' | 'smart'>(null);
+  // Saving a filter is offered once there is one.
+  const any = anyFilter(filter);
   const [name, setName] = useState('');
   const create = async () => {
     const n = name.trim();
@@ -234,11 +237,11 @@ function Collections() {
             {t('library.coll.create')}
           </button>
         </form>
-      ) : (
+      ) : any ? (
         <button type="button" className="lib-link" onClick={() => setNaming('smart')} data-usage="cmd:lib.saveFilter">
           {t('library.coll.saveFilter')}
         </button>
-      )}
+      ) : null}
     </section>
   );
 }
@@ -249,8 +252,13 @@ export function LibrarySide({ folded = false }: { folded?: boolean }) {
   const facets = useLibrary((s) => s.facets);
   const filter = useLibrary((s) => s.filter);
   const setFilter = useLibrary((s) => s.setFilter);
-  const any = Object.entries(filter).some(([k, v]) => k !== 'collection' && k !== 'root' && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length));
+  const any = anyFilter(filter);
   const totals = facets?.totals;
+  const plan = facetPlan(facets as Record<string, unknown> | null, filter);
+  const [moreOpen, setMoreOpen] = useState(false);
+  // An active filter is never hidden in a closed fold.
+  const more = moreOpen || moreIsSet(filter);
+  const title = (d: FacetKey) => t(`library.facet.${d}`);
   return (
     <aside className="lib-side" aria-label={t('library.side.label')}>
       <Sources />
@@ -270,29 +278,33 @@ export function LibrarySide({ folded = false }: { folded?: boolean }) {
           </div>
         )}
         <RatingFilter />
-        <Facet dim="game" title={t('library.facet.game')} open={!folded} max={10} />
-        <Facet dim="map" title={t('library.facet.map')} open={!folded} />
-        <Facet dim="mode" title={t('library.facet.mode')} open={!folded} />
-        <Facet dim="type" title={t('library.facet.type')} open={!folded} />
-        <Facet dim="kind" title={t('library.facet.kind')} open={!folded} />
-        <Facet dim="conv" title={t('library.facet.conv')} open={!folded} />
-        <Facet dim="outcome" title={t('library.facet.outcome')} />
-        <Facet dim="event" title={t('library.facet.event')} />
-        <Facet dim="team" title={t('library.facet.team')} />
-        <Facet dim="year" title={t('library.facet.year')} />
-        <Facet dim="tag" title={t('library.facet.tag')} />
-        <Facet dim="player" title={t('library.facet.player')} />
-        <Facet dim="converter" title={t('library.facet.converter')} />
-        <Facet dim="format" title={t('library.facet.format')} />
-        <DateRange />
-        <label className="lib-check">
-          <input type="checkbox" checked={filter.dupes === true} onChange={(e) => setFilter({ ...filter, dupes: e.target.checked || undefined })} />
-          <span className="lib-check-label">{t('library.facet.dupes')}</span>
-        </label>
-        <label className="lib-check">
-          <input type="checkbox" checked={filter.missing === true} onChange={(e) => setFilter({ ...filter, missing: e.target.checked || undefined })} />
-          <span className="lib-check-label">{t('library.facet.missing')}</span>
-        </label>
+        {plan.main.map((d) => (
+          <Facet key={d} dim={d} title={title(d)} open={!folded && (d === 'game' || d === 'map' || d === 'mode')} max={d === 'game' ? 10 : 8} />
+        ))}
+        <button type="button" className={`lib-more-filters${more ? ' open' : ''}`} aria-expanded={more} onClick={() => setMoreOpen(!more)} data-usage="cmd:lib.moreFilters">
+          <span>{t('library.facet.moreFilters')}</span>
+          <span className="lib-caret" aria-hidden="true" />
+        </button>
+        {more && (
+          <div className="lib-more-body">
+            <DateRange />
+            {plan.more.map((d) => (
+              <Facet key={d} dim={d} title={title(d)} />
+            ))}
+            <label className="lib-check">
+              <input type="checkbox" checked={filter.fold === false} onChange={(e) => setFilter({ ...filter, fold: e.target.checked ? false : undefined })} />
+              <span className="lib-check-label">{t('library.facet.unfold')}</span>
+            </label>
+            <label className="lib-check">
+              <input type="checkbox" checked={filter.dupes === true} onChange={(e) => setFilter({ ...filter, dupes: e.target.checked || undefined })} />
+              <span className="lib-check-label">{t('library.facet.dupes')}</span>
+            </label>
+            <label className="lib-check">
+              <input type="checkbox" checked={filter.missing === true} onChange={(e) => setFilter({ ...filter, missing: e.target.checked || undefined })} />
+              <span className="lib-check-label">{t('library.facet.missing')}</span>
+            </label>
+          </div>
+        )}
       </section>
     </aside>
   );

@@ -2411,3 +2411,46 @@ button.lib-chip {
 .lib-setup .lib-modal-foot {
   gap: var(--sp-2);
 }
+
+/* What belongs to a match besides the match itself ("Replay kept", "2 recordings"): small marks at the lower left of its picture. */
+.lib-marks {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: flex;
+  gap: 4px;
+  max-width: calc(100% - 70px);
+  overflow: hidden;
+}
+
+.lib-mark {
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  background: rgba(0, 0, 0, 0.65);
+  color: #e6ebf2;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+/* The filters few searches need wait under one line. */
+.lib-more-filters {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  color: var(--text-dim, var(--text-faint));
+  padding: var(--sp-2);
+  cursor: pointer;
+}
+
+.lib-more-filters > span:first-child {
+  flex: 1;
+  text-align: left;
+}
+
+.lib-more-filters.open .lib-caret {
+  transform: rotate(45deg);
+}
