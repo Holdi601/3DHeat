@@ -59,9 +59,11 @@ import { OutAsk } from './OutAsk';
 import { dataOut, shareEntries, sizeText } from './shareFlow';
 import { ShareStoppedToast } from './ShareState';
 
-/** What the room says of a part; a member sees the data and the laps without a name until the host shares them. */
+/** What the room says of a part; a member sees the map, the data and the laps without a name until the host shares them. */
 const needLabel = (n: { kind: string; name: string; game: string; files?: number; units?: number }) =>
-  !n.name && (n.kind === 'data' || n.kind === 'laps')
+  !n.name && n.kind === 'level'
+    ? t('session.room.kind.levelBare')
+    : !n.name && (n.kind === 'data' || n.kind === 'laps')
     ? t(`session.room.kind.${n.kind}Bare`, { n: (n.kind === 'data' ? n.files : n.units) ?? 1 })
     : n.kind === 'laps'
     ? t('session.room.kind.laps', { name: n.name, n: n.units ?? 1 })

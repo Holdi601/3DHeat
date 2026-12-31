@@ -6,8 +6,10 @@ import { useStore } from '../state/store';
 import { useShareIndex, type CatalogEntry } from './assets';
 import { useLacks, setMyLacks, myLacks } from './lacks';
 import * as lapShare from './lapShare';
+import { sameLevel } from './levelRequest';
+import { isLevelOf } from './needIds';
 import { usePackListings } from './neededModels';
-import { hostRoom, needId, needSource, offerCovers, packPlans, publishRoom, unsharedLacks, updateHostAsk, useHostAsk, useRoom } from './room';
+import { hostRoom, needId, needName, needSource, offerCovers, packPlans, publishRoom, unsharedLacks, updateHostAsk, useHostAsk, useRoom } from './room';
 import { useSessionStore } from './store';
 
 const item = (path: string, kind: CatalogEntry['kind'], game: string, name: string, size = 1000, extra: Partial<CatalogEntry> = {}): CatalogEntry => ({
@@ -46,16 +48,37 @@ describe('the host room', () => {
     loadLevel(null);
   });
 
-  it('names the loaded map with its game catalogue and model pack, never a path', () => {
+  it('says which map is loaded by its id, with its game catalogue and model pack, never a path', () => {
     loadLevel('berlin.glb');
     const r = hostRoom();
     expect(r.needs.map((n) => n.kind)).toEqual(['level', 'catalog', 'model-pack']);
     expect(r.level).toBe(needId('level', 'berlin'));
-    expect(r.needs[0]).toMatchObject({ name: 'berlin', game: 'wt', size: 2000 });
+    expect(r.needs[0]).toMatchObject({ name: '?', game: 'wt', size: 2000 });
+    expect(needName(r.needs[0])).toBe('berlin');
     expect(JSON.stringify(r)).not.toContain('/');
     // A map of another game takes that game's (none here).
     loadLevel('dust.glb');
     expect(hostRoom().needs.map((n) => n.kind)).toEqual(['level']);
+  });
+
+  it('says the name of a map only with the map; who has the map finds it by the id', () => {
+    const told = () => (publishRoom(), hostRoom().needs.find((n) => n.kind === 'level')!.name);
+    loadLevel('berlin.glb');
+    expect(told()).toBe('?');
+    expect(JSON.stringify(hostRoom())).not.toMatch(/berlin/i);
+    const shared = { id: 'x1', kind: 'level' as const, game: 'wt', name: 'berlin', size: 2000, files: 3, manifest: 'a'.repeat(64), path: 'wt/berlin/berlin.glb' };
+    useShareIndex.setState({ index: { available: true, items, blocked: 0, shared: [shared] }, at: 1 });
+    expect(told()).toBe('berlin');
+    // One opened by hand, which is in no folder to share from.
+    loadLevel('My Town.obj');
+    expect(told()).toBe('?');
+    const id = hostRoom().level;
+    expect(isLevelOf(id, { name: 'my town.obj' })).toBe(true);
+    expect(isLevelOf(id, { name: 'x', path: 'towns/My Town.obj' })).toBe(true);
+    expect(isLevelOf(id, { name: 'other' })).toBe(false);
+    expect(isLevelOf(needId('level', 'dust.png'), { name: 'Dust' })).toBe(true);
+    // Nothing is a level without a name.
+    expect(sameLevel('', { name: 'any' })).toBe(false);
   });
 
   it('ids are short and safe to travel in presence', () => {

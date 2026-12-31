@@ -29,7 +29,7 @@ import { loadedData } from './dataRefs';
 import { dataKey, dataName, publishedData, type DataProgress } from './dataShare';
 import { dataId, dataMayGo, dataShared, lapsMayGo, lapsShared, saidNo } from './goesOut';
 import { useHostOpen } from './goesOutState';
-import { dataNeedId, needId } from './needIds';
+import { dataNeedId, needId, isLevelOf } from './needIds';
 import { lapsBytes, lapsTag, loadPublishedLaps, publishedLaps } from './lapShare';
 import { sameLevel } from './levelRequest';
 import { setMyLacks, useLacks } from './lacks';
@@ -117,6 +117,12 @@ export interface RoomState {
   version?: string;
 }
 
+/**
+ * What a level not shared is called in the room: a member finds its own copy by the need's id (`isLevelOf`). Not empty:
+ * an older member would take any level of its own for it.
+ */
+const UNNAMED = '?';
+
 /** At most this many stand-in names travel in the room. */
 export const STAND_INS_MAX = 100;
 
@@ -152,7 +158,7 @@ function readRoom(v: unknown): RoomState {
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : 0);
   const needs = (Array.isArray(o.needs) ? o.needs : [])
     .filter((n) => n && typeof n.id === 'string' && ['level', 'catalog', 'model-pack', 'cars', 'figure-pack', 'data', 'laps'].includes(n.kind))
-    .map((n) => ({ id: n.id, kind: n.kind, name: str(n.name), game: str(n.game), size: num(n.size), ...(num(n.files) > 1 ? { files: num(n.files) } : {}), ...(num(n.units) > 0 ? { units: num(n.units) } : {}), ...(/^[\w-]{1,40}$/.test(str(n.tag)) ? { tag: str(n.tag) } : {}) }));
+    .map((n) => ({ id: n.id, kind: n.kind, name: n.kind === 'level' && n.name === UNNAMED ? '' : str(n.name), game: str(n.game), size: num(n.size), ...(num(n.files) > 1 ? { files: num(n.files) } : {}), ...(num(n.units) > 0 ? { units: num(n.units) } : {}), ...(/^[\w-]{1,40}$/.test(str(n.tag)) ? { tag: str(n.tag) } : {}) }));
   const offers = (Array.isArray(o.offers) ? o.offers : [])
     .filter((x) => x && typeof x.id === 'string' && typeof x.need === 'string' && /^[0-9a-f]{64}$/.test(str(x.manifest)))
     .map((x) => ({
@@ -192,8 +198,12 @@ export function needSource(id: string): CatalogEntry | undefined {
   return sources.get(id);
 }
 
-/** A need's name on the host's own screen: the data's and the laps' too, which the others are told once they are shared. */
-export function needName(n: Pick<Need, 'kind' | 'name'>): string {
+/** The host's levels on screen so far, by their need: the others are told the name with the level. */
+const levelNames = new Map<string, string>();
+
+/** A need's name on the host's own screen: the level's, the data's and the laps' too, which the others are told once they are shared. */
+export function needName(n: Pick<Need, 'id' | 'kind' | 'name'>): string {
+  if (n.kind === 'level') return levelNames.get(n.id) ?? n.name;
   if (n.name) return n.name;
   if (n.kind === 'data') return dataName(loadedData().picked);
   return n.kind === 'laps' ? lapsName() : '';
@@ -334,7 +344,9 @@ export function hostRoom(): RoomState {
     // A level by name: also one the host has no catalogue item of (members may have it in their own folder).
     const name = it?.name ?? level.name.replace(/\.(glb|gltf)$/i, '');
     const id = needId('level', name);
-    needs.push({ id, kind: 'level', name, game: it?.game ?? '', size: it ? itemBytes(it) : 0 });
+    levelNames.set(id, name);
+    const named = !!it && !!index?.shared.some((s) => s.path === it.path);
+    needs.push({ id, kind: 'level', name: named ? name : UNNAMED, game: it?.game ?? '', size: it ? itemBytes(it) : 0 });
     if (it) {
       sources.set(id, it);
       game = it.game;
@@ -645,9 +657,12 @@ function setStatus(id: string, s: NeedStatus): void {
   useMemberRoom.setState({ status: { ...st, [id]: s } });
 }
 
+/** By its id, or its name where the room has it (an older host makes the same id; a level of another name in its list may fit by name). */
+const isLevel = (n: Need, entry: { name: string; path?: string }) => isLevelOf(n.id, entry) || sameLevel(n.name, entry);
+
 function haveLevel(n: Need): boolean {
   const lv = useStore.getState().level;
-  if (!lv || !sameLevel(n.name, { name: lv.name.replace(/\.(glb|gltf)$/i, '') })) return false;
+  if (!lv || !isLevel(n, { name: lv.name.replace(/\.(glb|gltf)$/i, '') })) return false;
   // Two games may have a map of one name.
   const mine = isHostLevel(lv) ? null : currentCatalogSelection().level;
   return !mine || !n.game || sameGame(mine.game, n.game);
@@ -689,11 +704,11 @@ async function ownPack(n: Need): Promise<boolean> {
   return !!(await fetchModelPackIndex())?.packs.some((p) => p.game === n.game);
 }
 
-/** The member's own levels folder (the local server's index), by the level's name: loaded when it is there. */
+/** The member's own levels folder (the local server's index), by the need: loaded when it is there. */
 async function localLevel(n: Need): Promise<boolean> {
   try {
     const { catalogLevel } = await import('../ui/panels/CatalogSection');
-    const item = await catalogLevel((i) => sameLevel(n.name, i) && (!n.game || sameGame(i.game, n.game)));
+    const item = await catalogLevel((i) => isLevel(n, i) && (!n.game || sameGame(i.game, n.game)));
     if (!item) return false;
     const { loadCatalogLevel } = await import('../ui/panels/autoLevel');
     await loadCatalogLevel(item, true);

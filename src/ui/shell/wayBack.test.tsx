@@ -86,7 +86,7 @@ const MENUS: Record<string, string> = {
 };
 
 /** Questions of a shared session over the view: answered by their own "No", never by an Esc meant for the view. */
-const QUESTIONS = new Set(['ui/session/RoomPrompts.tsx']);
+const QUESTIONS = new Set(['ui/session/RoomPrompts.tsx', 'ui/session/OutAsk.tsx']);
 
 /** The quick wheel has every key while it is open, Esc among them (RadialWheel.tsx). */
 const OWN_KEYS = new Set(['ui/shell/RadialWheel.tsx']);

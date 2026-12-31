@@ -13,13 +13,14 @@ import { COLLECTIONS } from '../tactics/ops';
 import { hasContent } from '../tactics/autosave';
 import { gamePreset } from '../tactics/games';
 import { usePlanStore } from '../state/planStore';
+import { useStore } from '../state/store';
 import { useNotes } from '../notes/store';
 import { EMPTY_BOOK, readBook, type NotesBook } from '../notes/model';
 import { registerSharedDoc } from './shared';
 import { MARK_COLLS, emptyMarks, useMarks, type MarksState } from './marks';
 import { tilePickFiles, useTileHeatShare } from '../render/heatTiles/tileHeat';
 import { filesTag, mayGoOut, nothingOut } from './goesOut';
-import { namesOff, namesOn } from './noteNames';
+import { namesOff, namesOn, planOff } from './noteNames';
 import { useSessionStore } from './store';
 import { useVolumeStore, volumeGlides } from '../volumes/store';
 import { parseVolume, type Volume } from '../volumes/volume';
@@ -67,10 +68,13 @@ export function registerBuiltInDocs(): void {
     // board's own title is not in a collection and stays the last one typed.
     text: { notes: ['text'], layers: ['name'], figures: ['label'], areas: ['label'], tasks: ['label'], codes: ['name'] },
     // Under fog of war the whole plan is the document (the server sends each member their side's part of it).
-    get: () => usePlanStore.getState().full ?? usePlanStore.getState().plan,
+    get: () => planOff(usePlanStore.getState().full ?? usePlanStore.getState().plan),
     set: (state) => {
       const s = usePlanStore.getState();
-      const whole = state as Plan;
+      // The level it is drawn on comes without its name: this board's own, else the one on screen here.
+      const sent = state as Plan;
+      const level = sent.level || s.plan.level || (useStore.getState().level?.name ?? '');
+      const whole = level === sent.level ? sent : { ...sent, level };
       const fog = !!whole.fog?.on;
       const plan = fog ? redactPlan(whole, s.view) : whole;
       usePlanStore.setState({

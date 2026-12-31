@@ -254,12 +254,11 @@ async function folder() {
     check('... and told how many matches', out.includes('2'), out);
     await shot(host, 'asked');
     const before = await S(anna, () => JSON.stringify(window.__heat3dSession.room.useRoom.getState().doc) + document.body.textContent);
-    // The level on screen has its name in the room: who has it too loads their own.
-    const told = [...others, ...theirs, dir].map((f) => basename(f)).filter((n) => n !== 'town.obj' && before.includes(n));
+    const told = [...others, ...theirs, dir].map((f) => basename(f)).filter((n) => before.includes(n));
     check('the member reads no name before the yes', !told.length && !(await S(anna, () => !!window.__3dheat.useStore.getState().dataset)), told.map((n) => `${n}: ...${before.slice(Math.max(0, before.indexOf(n) - 80), before.indexOf(n) + 40)}`).join(' | '));
     check('the member gets the matches', await share(host, anna, ['data']));
     await loaded(anna);
-    const names = (v) => use(v, ['session/dataRefs.ts'], (m) => m.loadedData().source.map((p) => p.file.name).sort().join());
+    const names = (v) => use(v, ['session/dataRefs.ts'], (m) => (m.loadedData().source ?? m.loadedData().picked).map((p) => p.file.name).sort().join());
     const got = await names(anna);
     await shot(anna, 'arrived');
     check('the host picked all of them', (await names(host)).split(',').length === others.length + theirs.length);

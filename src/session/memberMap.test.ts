@@ -22,8 +22,8 @@ vi.mock('../ui/panels/autoLevel', () => ({
 
 const map = (game: string) => ({ kind: 'level', game, name: 'north', path: `${game}/north.glb` }) as CatalogItem;
 const id = needId('level', 'north');
-const hostHas = async (game: string) => {
-  useRoom.setState({ doc: { level: id, needs: [{ id, kind: 'level', name: 'north', game, size: 1 }], offers: [] } });
+const hostHas = async (game: string, name = 'north') => {
+  useRoom.setState({ doc: { level: id, needs: [{ id, kind: 'level', name, game, size: 1 }], offers: [] } });
   checkMemberRoom();
   await vi.waitFor(() => expect(['have', 'missing']).toContain(useMemberRoom.getState().status[id]));
   await new Promise((r) => setTimeout(r, 20));
@@ -53,4 +53,15 @@ it('is missed where only another game has one of that name', async () => {
   expect(loaded).toEqual([]);
   // The host says no game (an older version, or a map picked by hand): the name decides.
   expect(await hostHas('')).toBe('have');
+});
+
+it('is found by its id while the host has not said its name', async () => {
+  mine.push({ ...map('one'), name: 'south', path: 'one/south.glb' }, map('one'));
+  show(mine[0]);
+  expect(await hostHas('one', '')).toBe('have');
+  expect(loaded).toEqual(['one/north.glb']);
+  mine.pop();
+  resetMemberRoom();
+  show(mine[0]);
+  expect(await hostHas('one', '')).toBe('missing');
 });

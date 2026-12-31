@@ -644,6 +644,7 @@
   "session.share.dataAgain": "The others then also see the names, hits and heat maps made from these matches. Not included: a live match, a video of your view, and matches you load later. You are asked about each of those separately.",
   "session.room.kind.dataBare": "{n, plural, one {match data (# file)} other {match data (# files)}}",
   "session.room.kind.lapsBare": "{n, plural, one {# lap of the race view} other {# laps of the race view}}",
+  "session.room.kind.levelBare": "the map on its screen",
   "session.out.title": "Show this to the others too?",
   "session.out.hits": "The Vehicles tab shows hits from {n, plural, one {# match} other {# matches}} that you have not shared. If you show them, the others get the hits on the vehicle you look at. They do not get the match files.",
   "session.out.tiles": "This heat map is made from {n, plural, one {# file} other {# files}} that you have not shared. If you show it, the others see the heat map. They do not get the files.",

@@ -56,6 +56,7 @@ export function settleLevelRequest(nonce: number, found: boolean): void {
 /** Whether a catalogue or library entry is the level of that name: its file name, or the name without the extension. */
 export function sameLevel(want: string, entry: { name: string; path?: string }): boolean {
   const w = want.toLowerCase();
+  if (!w) return false;
   const stem = w.replace(/\.(glb|gltf|png|jpe?g|webp)$/, '');
   const file = (entry.path ?? '').split('/').pop()?.toLowerCase() ?? '';
   const n = entry.name.toLowerCase();

@@ -16,6 +16,17 @@ export function shortHash(s: string): string {
   return h.toString(36);
 }
 
+const PICTURE_OR_MODEL = ['glb', 'gltf', 'png', 'jpg', 'jpeg', 'webp'];
+
+/**
+ * Whether a level of this machine is the one a room's need is about, told by the need's id: what the host has on screen
+ * is called by its name only once it is shared. The same names as `sameLevel` (`levelRequest.ts`) fit.
+ */
+export function isLevelOf(id: string, entry: { name: string; path?: string }): boolean {
+  const file = entry.path?.split('/').pop();
+  return [entry.name, ...(file ? [file] : []), ...PICTURE_OR_MODEL.map((e) => `${entry.name}.${e}`)].some((n) => !!n && needId('level', n) === id);
+}
+
 /** The data need's id of a pick: the same for the same files on any machine. */
 export function dataNeedId(picked: Parameters<typeof dataKey>[0], links?: Parameters<typeof dataKey>[1]): string {
   return needId('data', dataKey(picked, links));
