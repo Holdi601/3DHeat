@@ -274,12 +274,15 @@ export function DisplayPanel() {
         )}
         {/* The new layout has the small map as a part of its own (`SmallMapPanel`). */}
         {!docks && <SmallMapControls />}
-        <button
-          onClick={() => r().setChart({ open: !chartOpen })}
-          title={t('replay.chart.openTitle')}
-        >
-          {chartOpen ? t('replay.chart.hide') : t('replay.chart.open')}
-        </button>
+        {/* Charts are the Analyse entry's in the new layout (DESIGN.md RA-22). */}
+        {!docks && (
+          <button
+            onClick={() => r().setChart({ open: !chartOpen })}
+            title={t('replay.chart.openTitle')}
+          >
+            {chartOpen ? t('replay.chart.hide') : t('replay.chart.open')}
+          </button>
+        )}
         <div className="hint">{t('replay.aids.keys')}</div>
       </PartFold>
     </Section>

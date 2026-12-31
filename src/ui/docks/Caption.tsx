@@ -56,7 +56,8 @@ export function Caption() {
 }
 
 /** The kinds that are there, and their switches as they stand. */
-function MapRow({ d }: { d: Dataset }) {
+/** `keys`: the row over the view owns the keys; the copy at the top of the Display page (DESIGN.md RA-22) only shows and switches. */
+export function MapRow({ d, keys: owner = true }: { d: Dataset; keys?: boolean }) {
   const engine = useEngine();
   const shown = useShown();
   const objectives = useObjectivesHeld();
@@ -68,7 +69,7 @@ function MapRow({ d }: { d: Dataset }) {
   const now = settingsNow(d, shown);
 
   useEffect(() => {
-    if (!engine) return;
+    if (!engine || !owner) return;
     const press = (key: string) => {
       const kind = kinds.find((k) => ROW_KEYS[k] === key);
       if (kind) step(kind, d, engine.effectsShown);
@@ -88,7 +89,7 @@ function MapRow({ d }: { d: Dataset }) {
       window.removeEventListener('keydown', onKey, true);
       unbind();
     };
-  }, [engine, d, kinds]);
+  }, [engine, d, kinds, owner]);
 
   if (!kinds.length) return null;
   return (

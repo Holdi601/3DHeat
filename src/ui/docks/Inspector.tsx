@@ -13,6 +13,8 @@ import { useEffect, useRef, useState } from 'react';
 import { int, t, useLang } from '../../i18n';
 import { useRaceStore } from '../../state/raceStore';
 import { useStore } from '../../state/store';
+import { MapRow } from './Caption';
+import { useRowsDataset } from '../replay/hooks';
 import { Slider } from '../controls';
 import { useDash } from '../../dashboards/store';
 import { Icon, type IconName } from '../shell/Icon';
@@ -98,6 +100,7 @@ export function PageHead() {
         </button>
       </div>
       {page === 'display' && all > 0 && <FindSetting tab={tab as Workspace} page={page} />}
+      {page === 'display' && tab === 'match' && <DisplayMapRow />}
       {page === 'display' && MAP_TABS.includes(tab) && <MapBrightness />}
       {page === 'analyse' && (tab === 'heat' || tab === 'match') && <AnalyseHead />}
       {page === 'list' && tab === 'match' && <YouHead />}
@@ -216,5 +219,19 @@ export function CloseCue() {
       <span>{t('docks.page.closed', { page: name })}</span>
       <Icon name="chevron" size={14} />
     </button>
+  );
+}
+
+/**
+ * What a match viewer switches all the time (names, trails, shots, sight lines, ranges, gadgets...) at the top of the
+ * Display page, always in view while it is open: the same switches as the row over the view (DESIGN.md RA-22).
+ */
+function DisplayMapRow() {
+  const d = useRowsDataset();
+  if (!d) return null;
+  return (
+    <div className="dock-page-bar display-map-row" style={{ order: -1 }} data-testid="display-map-row">
+      <MapRow d={d} keys={false} />
+    </div>
   );
 }

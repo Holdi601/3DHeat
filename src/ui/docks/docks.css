@@ -2041,3 +2041,18 @@
   margin: 0 0 4px;
   color: var(--text-dim);
 }
+
+/* DESIGN.md RA-22: the "On the map" switches at the top of the Display page, wrapping, always in view. */
+.display-map-row {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel);
+}
+
+.display-map-row .map-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  white-space: normal;
+}
