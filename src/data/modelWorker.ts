@@ -12,6 +12,8 @@ import { buffersIn } from './transferables';
 import { takeApart, type Hole } from './bufferPieces';
 import { shapeHash } from './shapeHash';
 import { packParts, partBuffers, type PackedParts } from './partTable';
+import { placedSurfaceSteps, type ModelLevel } from '../render/level';
+import { levelIndexBuffers, runToEnd, surfaceIndexSteps, type LevelIndex } from '../render/levelIndex';
 
 /**
  * Model parsing, classification and simplification, off the main thread.
@@ -132,6 +134,8 @@ export type ModelResponse =
     }
   /** One big buffer of the result, ahead of it (`bufferPieces.ts`); the page asks for the next (`ModelNext`). */
   | { id: number; kind: 'piece'; buffer: ArrayBuffer }
+  /** The level's surface index (`levelIndex.ts`), after `done`: made here so the page has it when the camera first follows. */
+  | { id: number; kind: 'index'; index: LevelIndex }
   | { id: number; kind: 'error'; message: Msg | string };
 
 /** The page drew a frame since the last piece: send the next. */
@@ -401,6 +405,17 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest | ModelNext>) => {
       );
       return;
     }
+    // The surface index's own copy of what it needs, the placed structures in it (`placedSurfaceSteps`), made before
+    // the level's arrays go to the page; the grids over it after, while the page already draws the level.
+    const own = { kind: 'model', vertices: packed.vertices, indices: groundIndices, structureIndices, waterIndices, navIndices, plants: raw.plants ?? null } as unknown as ModelLevel;
+    const placed = runToEnd(placedSurfaceSteps(own));
+    const forIndex = {
+      vertices: placed === own ? packed.vertices.slice() : placed.vertices,
+      indices: groundIndices.slice(),
+      structureIndices: placed === own ? structureIndices.slice() : (placed.structureIndices ?? new Uint32Array(0)),
+      waterIndices: waterIndices.slice(),
+      navIndices: navIndices.slice(),
+    };
     await handOver(
       {
         id,
@@ -455,6 +470,8 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest | ModelNext>) => {
         ]),
       ],
     );
+    const index = runToEnd(surfaceIndexSteps(forIndex));
+    post({ id, kind: 'index', index }, levelIndexBuffers(index));
   } catch (err) {
     post({ id, kind: 'error', message: errorMsg(err) });
   }

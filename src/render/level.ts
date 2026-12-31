@@ -7,6 +7,7 @@ import type { MirroredGame } from '../data/frames';
 import { partOfCorners, placedCorner, placedOnce } from './plantHides';
 import { PLANT_FLOATS, plantStructures, plantsTextured, type LevelPlants } from './plants';
 import { unmarked } from './levelTint';
+import type { LevelIndexHolder } from './levelIndex';
 
 /**
  * Background geometry: the map under the heat.
@@ -68,6 +69,8 @@ export interface ModelLevel {
   fromHost?: string;
   kind: 'model';
   name: string;
+  /** The surface index the model worker made for it, filled when it arrives (`levelIndex.ts`); absent: built on the page. */
+  lineIndex?: LevelIndexHolder | null;
   /** The level's climate where its file says it (`asset.extras.env`: `winter`, `desert`, ...): picks the models' looks (`figures/looks.ts`). */
   env?: string;
   /** The game, where it is one whose files were in mirror image (`data/frames.ts`). */

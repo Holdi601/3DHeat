@@ -55,7 +55,7 @@ describe("a model taking its stand-in's place", () => {
     sliceBudget.ms = Infinity;
   });
 
-  it('fades in over the stand-in, with no frame of a box and nothing showing through', async () => {
+  it('shows no stand-in box while the model is on its way, then fades the model in (Ready or Not boxes, 2026-12-31)', async () => {
     const name = 'tiger-i-e';
     vi.stubGlobal('fetch', async () => new Response(encodePackFigure(boxFigure()).slice().buffer, { status: 200 }));
     installFigurePackIndex(CATALOG, { version: 1, figures: { [name]: 'a1' }, units: {} }, FIGURES, ALIASES);
@@ -70,29 +70,23 @@ describe("a model taking its stand-in's place", () => {
       f.build(d, cubes, 1, rows, { scale: 1, unknown: 'box', time: 5 });
       return drawn(f);
     };
-    let first = frame();
-    for (let i = 0; i < 50 && !first.length; i++) first = frame();
-    expect(first.length).toBe(1);
-    const standIn = first[0].mesh;
+    // While its model is on its way: nothing drawn of it, never the stand-in.
+    for (let i = 0; i < 50; i++) expect(frame().filter((x) => x.alpha > 0)).toEqual([]);
 
     await loadPackFigures([name]);
-    const seen: { model: number; standIn: number }[] = [];
+    const seen: number[] = [];
     for (let i = 0; i <= 40; i++, now += 10) {
       // In frames whose own work left no time to build anything, as while a recording plays.
       sliceBudget.ms = 2;
       sliceFrame(now - 20);
-      const all = frame();
-      seen.push({ model: all.find((x) => x.mesh !== standIn)?.alpha ?? 0, standIn: all.find((x) => x.mesh === standIn)?.alpha ?? 0 });
+      const all = frame().filter((x) => x.alpha > 0);
+      // Only ever the model: one mesh at most.
+      expect(new Set(all.map((x) => x.mesh)).size).toBeLessThanOrEqual(1);
+      seen.push(all[0]?.alpha ?? 0);
     }
-    // Never a frame without the unit's figure, one of the two always whole.
-    for (const s of seen) expect(Math.max(s.model, s.standIn)).toBeCloseTo(1, 5);
-    // Both in the middle, no step between frames larger than the time between them explains.
-    expect(seen.some((s) => s.model > 0.2 && s.model < 0.8 && s.standIn === 1)).toBe(true);
-    expect(seen.some((s) => s.standIn > 0.2 && s.standIn < 0.8 && s.model === 1)).toBe(true);
-    for (let i = 1; i < seen.length; i++) {
-      expect(Math.abs(seen[i].model - seen[i - 1].model)).toBeLessThan(0.1);
-      expect(Math.abs(seen[i].standIn - seen[i - 1].standIn)).toBeLessThan(0.1);
-    }
-    expect(seen[seen.length - 1]).toEqual({ model: 1, standIn: 0 });
+    // It fades in, no step between frames larger than the time between them explains, and ends whole.
+    expect(seen.some((a) => a > 0.2 && a < 0.8)).toBe(true);
+    for (let i = 1; i < seen.length; i++) expect(Math.abs(seen[i] - seen[i - 1])).toBeLessThan(0.1);
+    expect(seen[seen.length - 1]).toBeCloseTo(1, 5);
   });
 });

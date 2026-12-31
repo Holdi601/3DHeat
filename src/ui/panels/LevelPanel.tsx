@@ -182,6 +182,8 @@ export function modelLevelFrom(name: string, m: LoadedModel): ModelLevel {
     // On where it exists: a texture is in the file because it was exported to
     // be seen. See `ModelLevel.showTexture`.
     showTexture: !!levelAtlas(m),
+    // The surface index the worker makes after it (`levelIndex.ts`): the follow camera's wall check from the start.
+    ...(m.lineIndex ? { lineIndex: m.lineIndex } : {}),
     indices: m.indices,
     structureIndices: m.structureIndices,
     ...(m.structureGlass ? { structureGlass: m.structureGlass } : {}),

@@ -1299,20 +1299,21 @@ export class FigureReplay {
       // `madeKinds` keeps it: a pack model comes with all its builds made, and made here again a slice at a time the
       // unit was a box for a frame just as its model arrived.
       const t = this.templates.get(kind, e.build);
-      if (was && was !== t && motionOn()) this.swaps.set(kind, { was, since: performance.now() });
+      // Its stand-in was never shown: the model fades in alone.
+      if (was && was !== t && motionOn()) this.swaps.set(kind, { was, since: performance.now(), hidden: true });
       return t;
     } else if (!this.interim.has(kind) && packFigurePending(kind)) this.interim.add(kind);
     return this.templates.get(kind, e.build);
   }
 
   /** Kinds whose model just took its stand-in's place: the stand-in, and when (wall clock, ms). */
-  private readonly swaps = new Map<string, { was: Template; since: number }>();
+  private readonly swaps = new Map<string, { was: Template; since: number; hidden?: boolean }>();
 
   /**
    * The stand-in still drawn over a kind's new model, and both their strengths: the model fades in over the stand-in,
    * then the stand-in out over the model, so nothing behind shows through at any moment. Null outside a change.
    */
-  private swapNow(kind: string): { was: Template; model: number; standIn: number } | null {
+  private swapNow(kind: string): { was: Template; model: number; standIn: number; hidden: boolean } | null {
     const s = this.swaps.get(kind);
     if (!s) return null;
     const k = Math.max(0, (performance.now() - s.since) / SWAP_MS);
@@ -1321,7 +1322,7 @@ export class FigureReplay {
       return null;
     }
     markSlicePending(); // another frame, also in a paused scene
-    return { was: s.was, model: Math.min(1, 2 * k), standIn: Math.min(1, 2 - 2 * k) };
+    return { was: s.was, model: Math.min(1, 2 * k), standIn: Math.min(1, 2 - 2 * k), hidden: !!s.hidden };
   }
 
   /** The packs' index `madeKinds` were last held against (`takeNewPacks`). */
@@ -1632,6 +1633,12 @@ export class FigureReplay {
         }
       }
       const whole = (look ? look.figure : 1) * fade;
+      // A game model still on its way is not drawn as its stand-in (a grey box figure nobody should see): the unit
+      // shows when its figure is here, fading in (`swapNow`). One whose model never comes is drawn as built.
+      if (!this.cpuPlace && this.interim.has(kind!)) {
+        this.placed.push({ box: i, row: given, kind: kind!, fr, scale, min: t.min, max: t.max, shown: false });
+        continue;
+      }
       const swap = this.cpuPlace ? null : this.swapNow(kind!);
       const alpha = swap ? whole * swap.model : whole;
       let standInDrawn = !swap;
@@ -1674,7 +1681,7 @@ export class FigureReplay {
         if (swap) {
           standInDrawn = true;
           const wm = meshOf(buildAt(swap.was, level, 0));
-          this.batches.add(wm, words && wm.person ? rf : level0, scale, team, whole * swap.standIn, words && wm.person ? words[0] : 0, words && wm.person ? words[1] : roll);
+          this.batches.add(wm, words && wm.person ? rf : level0, scale, team, whole * swap.standIn * (swap.hidden ? 0 : 1), words && wm.person ? words[0] : 0, words && wm.person ? words[1] : roll);
         }
         const was = pose.prev ? this.template(pose.prev) : null;
         if (was && pose.blend < 1) {
@@ -1716,7 +1723,7 @@ export class FigureReplay {
         const joints = !!aim && o.time !== undefined && hasJoints(swap.was);
         if (joints) aim.at(row, o.time!, aimNow);
         const pitch = joints && Number.isFinite(aimNow.pitch) ? aimNow.pitch : NO_PITCH;
-        this.batches.add(meshOf(buildAt(swap.was, level, 0)), relativeFrame(fr, o.origin), s, team, whole * swap.standIn, joints && Number.isFinite(aimNow.yaw) ? aimNow.yaw : 0, dead ? spinPitch(0) : pitch);
+        this.batches.add(meshOf(buildAt(swap.was, level, 0)), relativeFrame(fr, o.origin), s, team, whole * swap.standIn * (swap.hidden ? 0 : 1), joints && Number.isFinite(aimNow.yaw) ? aimNow.yaw : 0, dead ? spinPitch(0) : pitch);
       }
       if (!dead && !this.cpuPlace && CATALOG[kind!]?.domain === 'person') this.notePerson(fr.o, scale, shown, whole);
       this.placed.push({ box: i, row: given, kind: kind!, fr, scale, min: t.min, max: t.max, shown: !this.interim.has(kind!), limbs });

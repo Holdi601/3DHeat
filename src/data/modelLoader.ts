@@ -6,6 +6,7 @@ import { msg as message, say } from './msg';
 import type { Breakables } from './breakables';
 import type { MirroredGame } from './frames';
 import type { LevelPlants } from '../render/plants';
+import type { LevelIndexHolder } from '../render/levelIndex';
 import { unpackParts } from './partTable';
 import { rememberShape } from './shapeHash';
 
@@ -15,6 +16,8 @@ export interface ModelProgress {
 }
 
 export interface LoadedModel {
+  /** The surface index the worker makes after the level (`levelIndex.ts`): filled when it arrives. */
+  lineIndex?: LevelIndexHolder;
   /** The level's shape (`data/shapeHash.ts`); also kept by its vertex array (`shapeOf`). */
   shape?: string;
   /**
@@ -105,6 +108,8 @@ export class ModelLoader {
   /** The atlas ceiling of the renderer the levels are drawn with (`atlasCeiling`); set when it starts. */
   atlasMax: number | undefined;
   private worker: Worker | null = null;
+  /** The last level's worker, kept until it sends the level's surface index (`levelIndex.ts`); a new load ends it. */
+  private indexWorker: Worker | null = null;
   private nextId = 1;
   private active: {
     id: number;
@@ -132,8 +137,16 @@ export class ModelLoader {
 
     return new Promise<LoadedModel>((resolve, reject) => {
       this.active = { id, resolve, reject, onProgress };
+      // The level's surface index, a little after the level: put in its holder, then the worker is done.
+      let holder: LevelIndexHolder | null = null;
       worker.onmessage = (ev: MessageEvent<ModelResponse>) => {
         const msg = ev.data;
+        if (msg.kind === 'index') {
+          if (holder && msg.id === id) holder.index = msg.index;
+          worker.terminate();
+          if (this.indexWorker === worker) this.indexWorker = null;
+          return;
+        }
         if (!this.active || msg.id !== this.active.id) return;
         if (msg.kind === 'progress') {
           this.active.onProgress?.({ label: say(msg.label), fraction: msg.fraction });
@@ -146,9 +159,14 @@ export class ModelLoader {
         }
         const done = this.active;
         this.active = null;
-        worker.terminate();
         if (this.worker === worker) this.worker = null;
         if (msg.kind === 'done' && msg.holes) putTogether(msg.holes.map((h) => (h.holder ? h : { ...h, holder: msg })) as Hole[], pieces);
+        // A level read whole: its worker goes on to make the surface index; otherwise it is done.
+        if (msg.kind === 'done' && !msg.sameShape && msg.vertices.length > 0) {
+          holder = { index: null, vertexCount: msg.vertices.length };
+          this.indexWorker?.terminate();
+          this.indexWorker = worker;
+        } else worker.terminate();
         if (msg.kind === 'error') done.reject(new Error(say(msg.message)));
         else {
           const parts = unpackParts(msg.parts, say);
@@ -190,6 +208,7 @@ export class ModelLoader {
         groundBand: msg.groundBand,
             ...(msg.plants ? { plants: msg.plants } : {}),
             ...(msg.plantTileRects ? { plantTileRects: msg.plantTileRects } : {}),
+            ...(holder ? { lineIndex: holder } : {}),
           });
         }
       };

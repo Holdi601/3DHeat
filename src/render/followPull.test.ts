@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { FollowPull, PULL_MARGIN_M, PULL_MIN_M, clearDistance } from './followPull';
 import { Inspector } from './inspector';
 import type { ModelLevel } from './level';
+import { levelIndexBuffers, prebuiltIndex, runToEnd, surfaceIndexSteps, type LevelIndexHolder } from './levelIndex';
 
 describe('the follow camera pulled in front of a wall', () => {
   it('stays where it was set while nothing is in the way', () => {
@@ -131,5 +132,36 @@ describe('the line from the unit to the camera, on the level', () => {
     // Without a level, nothing.
     const none = new Inspector();
     expect(none.firstSolid(0, 0.9, 0, 0, 2, 10)).toBeNull();
+  });
+
+  it("has the wall from the first frame when the level came with the worker's index (Ready or Not door, 2026-12-31)", () => {
+    // As the model worker makes it: over copies of the level's sets, handed over whole.
+    const level = room();
+    const index = runToEnd(surfaceIndexSteps({ vertices: level.vertices.slice(), indices: level.indices.slice(), structureIndices: level.structureIndices!.slice() }));
+    expect(levelIndexBuffers(index).length).toBeGreaterThan(2);
+    const holder: LevelIndexHolder = { index: null, vertexCount: level.vertices.length };
+    const withIndex = { ...level, lineIndex: holder } as ModelLevel;
+    const inspector = new Inspector();
+    inspector.setLevel(withIndex);
+    // Not arrived yet: nothing to ask (the page's own build is started meanwhile).
+    expect(inspector.firstSolid(0, 0.9, 0, 0, 2, 10)).toBeNull();
+    // Arrived: the very next question meets the wall, with no idle time in between.
+    holder.index = index;
+    expect(inspector.firstSolid(0, 0.9, 0, 0, 2, 10)).toBeCloseTo(0.5, 3);
+    // A replay's struck parts make a new level object over the same vertices: it keeps the index.
+    const struck = { ...withIndex, indices: level.indices.slice() } as ModelLevel;
+    const again = new Inspector();
+    again.setLevel(struck);
+    expect(again.firstSolid(0, 0.9, 0, 0, 2, 10)).toBeCloseTo(0.5, 3);
+    // An index made for other vertices is never taken.
+    expect(prebuiltIndex({ vertices: new Float32Array(6), lineIndex: holder })).toBeNull();
+  });
+
+  it('the model worker sends the index after the level, and the loader hands it on', () => {
+    const worker = readFileSync('src/data/modelWorker.ts', 'utf8');
+    expect(worker).toContain("kind: 'index'");
+    expect(worker.indexOf("kind: 'index', index")).toBeGreaterThan(worker.lastIndexOf("kind: 'done'"));
+    expect(readFileSync('src/data/modelLoader.ts', 'utf8')).toContain('lineIndex: holder');
+    expect(readFileSync('src/ui/panels/LevelPanel.tsx', 'utf8')).toContain('lineIndex: m.lineIndex');
   });
 });

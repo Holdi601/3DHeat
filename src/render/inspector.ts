@@ -1,6 +1,7 @@
 import { useInspectStore, type PickedSurface } from '../state/inspectStore';
 import type { Dataset } from '../state/types';
 import { mapQuadFromAnchors, placedSurfaceSteps, type Level, type ModelLevel } from './level';
+import { buildLevelIndex, IDLE_SLICE_ROWS, prebuiltIndex, type LevelIndex } from './levelIndex';
 import {
   buildSurfaceIndex,
   nearestDrawnRow,
@@ -120,8 +121,6 @@ export function runSliced<T>(
 const IDLE_MARGIN_MS = 2;
 const IDLE_FORCED_MS = 3;
 const IDLE_TIMEOUT_MS = 250;
-/** The level index's steps between idle checks: under a millisecond (200k, the default, ran 5-9 ms past the idle time). */
-const IDLE_SLICE_ROWS = 20_000;
 
 /** The ground router's probe, and the first solid surface on a segment as a share of it (`Inspector.firstSolid`). */
 type LineProbe = GroundProbe & { first(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number | null };
@@ -141,53 +140,6 @@ const LOCAL_SPAN = 64;
 const LOCAL_COARSE = 32;
 /** Triangles looked at between yields, a multiple of three. */
 const LOCAL_STEP = 3 * 20_000;
-
-/**
- * The level's indexes: what is drawn, and the navigation mesh, which is not; over `level`, the level with its placed
- * structures in it (`placedSurfaceSteps`), whose vertices their triangles index.
- */
-interface LevelIndex {
-  main: SurfaceIndex;
-  nav: SurfaceIndex | null;
-  level: ModelLevel;
-}
-
-/** Both indexes, built one after the other, progress over the pair. */
-function* buildLevelIndex(drawn: ModelLevel): Generator<{ fraction: number }, LevelIndex, void> {
-  // The placed buildings in it first, as a click and the objectives meet them (`placedSurfaceSteps`).
-  const placed = placedSurfaceSteps(drawn);
-  let level: ModelLevel;
-  for (;;) {
-    const r = placed.next();
-    if (r.done) {
-      level = r.value;
-      break;
-    }
-    yield { fraction: 0 };
-  }
-  const sets = [
-    { name: 'ground' as const, indices: level.indices },
-    { name: 'structure' as const, indices: level.structureIndices ?? new Uint32Array(0) },
-    { name: 'water' as const, indices: level.waterIndices ?? new Uint32Array(0) },
-  ];
-  const nav = level.navIndices ?? new Uint32Array(0);
-  const share = level.indices.length + (level.structureIndices?.length ?? 0) + (level.waterIndices?.length ?? 0);
-  const k = share / Math.max(1, share + nav.length);
-  const main = buildSurfaceIndex(level.vertices, sets, IDLE_SLICE_ROWS);
-  for (;;) {
-    const r = main.next();
-    if (r.done) {
-      if (nav.length === 0) return { main: r.value, nav: null, level };
-      const navGen = buildSurfaceIndex(level.vertices, [{ name: 'nav', indices: nav }], IDLE_SLICE_ROWS);
-      for (;;) {
-        const n = navGen.next();
-        if (n.done) return { main: r.value, nav: n.value, level };
-        yield { fraction: k + (1 - k) * n.value.fraction };
-      }
-    }
-    yield { fraction: k * r.value.fraction };
-  }
-}
 
 /**
  * Answers clicks: the drawn sample under the pointer, or failing that the
@@ -590,9 +542,10 @@ export class Inspector {
   groundProbe(): LineProbe | null {
     const level = this.level;
     if (level?.kind !== 'model') return null;
-    if (!level.terrain && !this.index && !this.building) this.ensureIndex(level, () => {}).catch(() => undefined);
+    if (!level.terrain && !this.takePrebuilt(level) && !this.building) this.ensureIndex(level, () => {}).catch(() => undefined);
     const tiles = () => this.tiles;
-    const index = () => (level === this.level ? this.index : null);
+    // The worker's index may arrive after the probe is made: taken at the first question after that.
+    const index = () => (level === this.level && this.takePrebuilt(level) ? this.index : null);
     const isWater = (ix: LevelIndex, set: number) => ix.main.sets[set]?.name === 'water';
     // Trees and bushes are neither ground nor in the way: a tank pushes through them, people walk between them.
     const names = level.partNames ?? [];
@@ -653,8 +606,23 @@ export class Inspector {
     };
   }
 
+  /**
+   * The index the level came with from the model worker (`levelIndex.ts`), once it has arrived: taken in place of
+   * one built here, and any build here stopped. Whether there is an index now.
+   */
+  private takePrebuilt(level: ModelLevel): boolean {
+    if (this.index) return true;
+    if (level !== this.level) return false;
+    const ready = prebuiltIndex(level);
+    if (!ready) return false;
+    this.index = ready;
+    this.building = null;
+    this.buildToken++;
+    return true;
+  }
+
   private ensureIndex(level: ModelLevel, onProgress: (f: number) => void): Promise<LevelIndex | null> {
-    if (this.index && this.level === level) return Promise.resolve(this.index);
+    if (this.takePrebuilt(level) && this.level === level) return Promise.resolve(this.index);
     if (!this.building) {
       const token = this.buildToken;
       this.buildFraction = 0;
@@ -667,7 +635,8 @@ export class Inspector {
         10,
         true,
       ).then((index) => {
-        if (token !== this.buildToken) return null;
+        // Stopped for the one the worker made: that one answers.
+        if (token !== this.buildToken) return this.level === level ? this.index : null;
         this.index = index;
         this.building = null;
         return index;
