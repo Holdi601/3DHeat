@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { analyse } from './analysis';
 import { readIbt, UnreadableIbt } from './ibt';
 
-/** A small .ibt: `laps` laps round a 100 m circle at 30 m/s, plus half a lap. */
-function makeIbt(laps = 2): ArrayBuffer {
+/**
+ * A small .ibt: `laps` laps round a 100 m circle at 30 m/s, plus `rest` of a lap; `resetAt` puts the car into the pits
+ * just before the line at that part of its second lap; `official` is iRacing's own time of a lap.
+ */
+function makeIbt(laps = 2, { rest = 0.5, resetAt = 0, official = -1 } = {}): ArrayBuffer {
   const vars: [string, number][] = [
     ['SessionTime', 5],
     ['Lap', 2],
@@ -24,6 +27,7 @@ function makeIbt(laps = 2): ArrayBuffer {
     ['dcBrakeBias', 4],
     ['LFbrakeLinePress', 4],
     ['EngineWarnings', 3],
+    ['LapLastLapTime', 4],
   ];
   const size = [1, 1, 4, 4, 4, 8];
   let rowLen = 0;
@@ -37,8 +41,7 @@ function makeIbt(laps = 2): ArrayBuffer {
   const yamlBytes = new TextEncoder().encode(yaml);
   const circumference = 2 * Math.PI * 100;
   const hz = 60;
-  const perLap = Math.round((circumference / 30) * hz);
-  const rows = perLap * laps + Math.round(perLap / 2);
+  const rows = Math.round((circumference / 30) * hz * (laps + rest));
   const varHeaderOffset = 144;
   const yamlOffset = varHeaderOffset + vars.length * 144;
   const start = yamlOffset + yamlBytes.length + 16;
@@ -68,7 +71,9 @@ function makeIbt(laps = 2): ArrayBuffer {
   const deg = 180 / Math.PI / 6371008.8;
   for (let r = 0; r < rows; r++) {
     const t = r / hz;
-    const s = 30 * t;
+    let s = 30 * t;
+    // The rest of the lap skipped, but for its last 3 %.
+    if (resetAt && s > (1 + resetAt) * circumference) s += (0.97 - resetAt) * circumference;
     const lap = Math.floor(s / circumference);
     const pct = (s % circumference) / circumference;
     const a = pct * 2 * Math.PI;
@@ -91,6 +96,7 @@ function makeIbt(laps = 2): ArrayBuffer {
       54,
       pct * 10,
       7,
+      lap > 0 && pct > 0.05 ? official : -1,
     ];
     vars.forEach(([, type], i) => {
       const at = start + r * rowLen + offsets[i];
@@ -137,6 +143,23 @@ describe('iRacing .ibt', () => {
     const laps = readIbt(makeIbt(2), 'test.ibt');
     const result = analyse(laps);
     expect(Math.abs(result.alignment.laps[1].channels.delta[100])).toBeLessThan(0.1);
+  });
+
+  it('times a lap from line to line, not from sample to sample', () => {
+    const exact = (2 * Math.PI * 100) / 30;
+    // Until 2026-12-31 the last sample before the line ended a lap: up to a sixtieth of a second short.
+    for (const lap of readIbt(makeIbt(3), 'test.ibt')) expect(Math.abs(lap.seconds - exact)).toBeLessThan(0.0005);
+    // iRacing's own time where the file has it and it is this lap's.
+    expect(readIbt(makeIbt(2, { official: 20.95 }), 'test.ibt')[1].seconds).toBeCloseTo(20.95, 5);
+    expect(Math.abs(readIbt(makeIbt(2, { official: 19 }), 'test.ibt')[1].seconds - exact)).toBeLessThan(0.0005);
+  });
+
+  it('holds no lap the file ends in, and none the car was reset to the pits in', () => {
+    // 97 % of the third lap: it was the quickest of the file, and three per cent short.
+    expect(readIbt(makeIbt(2, { rest: 0.97 }), 'test.ibt')).toHaveLength(2);
+    // A tenth of the second lap driven, then put into the pits and over the line: a lap of three seconds.
+    const laps = readIbt(makeIbt(3, { resetAt: 0.1 }), 'test.ibt');
+    expect(Math.min(...laps.map((l) => l.seconds))).toBeGreaterThan(20);
   });
 
   it('refuses a file that is not one', () => {
