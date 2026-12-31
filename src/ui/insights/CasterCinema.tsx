@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from 'react';
 import { int, t, useLang } from '../../i18n';
 import { CameraSpring, azimuthTo, craneLift, easeFov, ORBIT_DEG_S, pixelsAcross, poseMoved, shotFor, smoothFor, type Pose, type Shot, type Subject } from '../../insights/cast/cinema';
 import type { Beat, Moment } from '../../insights/cast/moments';
-import { trackAt } from '../../insights/cast/source';
+import { trackAt, type CastSource } from '../../insights/cast/source';
 import { useReplayStore } from '../../state/replayStore';
 import { useStore } from '../../state/store';
 import { useAnimationFrame, useEngine } from '../EngineContext';
@@ -70,6 +70,14 @@ export function beatAt(beats: Beat[], now: number): number {
 function castOf(m: Moment, b: Beat | null): { player: number; cls: string }[] {
   const out = b ? [{ player: b.killer, cls: b.killerClass }, { player: b.victim, cls: b.victimClass }] : [{ player: m.actor, cls: '' }, { player: m.other, cls: '' }];
   return out.filter((x) => x.player >= 0);
+}
+
+/**
+ * The track of each of the cast, in the cast's order; -1 for one without any place in the recording. Left out, the one
+ * shot stood in the killer's place, with the killer's name and ring.
+ */
+export function tracksOf(src: CastSource, cast: readonly { player: number }[], time: number): number[] {
+  return cast.map((c) => trackAt(src, c.player, time)?.track ?? -1);
 }
 
 /** The caption next to the one acting: a few plain words for what happens. */
@@ -165,17 +173,11 @@ export function CasterCinema() {
 
     // The subjects: the life each is in at the kill (or now), where the engine draws it.
     const cast = castOf(m, b);
-    const tracks: number[] = [];
-    const sizes: number[] = [];
-    for (const c of cast) {
-      const at = trackAt(s, c.player, b ? b.time : now);
-      if (!at) continue;
-      tracks.push(at.track);
-      sizes.push((AIR.has(c.cls) ? SIZE_AIR : SIZE_GROUND) * k);
-    }
+    const tracks = tracksOf(s, cast, b ? b.time : now);
+    const sizes = cast.map((c) => (AIR.has(c.cls) ? SIZE_AIR : SIZE_GROUND) * k);
     castTracks.clear();
-    for (const p of tracks) castTracks.add(p);
-    const placed = tracks.map((p) => engine.trackOf(p) ?? null);
+    for (const p of tracks) if (p >= 0) castTracks.add(p);
+    const placed = tracks.map((p) => (p < 0 ? null : (engine.trackOf(p) ?? null)));
     const subjects: Subject[] = [];
     placed.forEach((p, i) => p && subjects.push({ x: p.x, y: p.y, z: p.z, size: sizes[i] }));
     if (!subjects.length) subjects.push({ x: m.x, y: m.y, z: m.z, size: SIZE_GROUND * k });

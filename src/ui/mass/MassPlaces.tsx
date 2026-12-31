@@ -440,7 +440,11 @@ export function NichesTab() {
         base: path.base,
       },
       'niche',
-    ).then((r) => live && setKids(r));
+    ).then(
+      (r) => live && setKids(r),
+      // Said as nothing found, not "working" for ever.
+      () => live && setKids({ base: null, children: [] }),
+    );
     return () => {
       live = false;
     };
