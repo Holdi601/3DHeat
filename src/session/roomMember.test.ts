@@ -201,8 +201,8 @@ describe('a member and a model pack shared in part', () => {
   });
 });
 
-describe('a member and the host’s data', () => {
-  it('has it, whether the host names the matches’ files or, a version before 2026-12-31, the whole pick', async () => {
+describe('a member and the hostâ€™s data', () => {
+  it('has it, whether the host names the matchesâ€™ files or, a version before 2026-12-31, the whole pick', async () => {
     const { noteDataFiles } = await import('./dataRefs');
     const { dataNeedId } = await import('./room');
     const f = (name: string) => ({ file: new File([name], name), relativePath: `m/${name}` });
