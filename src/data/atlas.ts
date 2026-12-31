@@ -152,10 +152,14 @@ export function chipCover(mask: number, share: number): number {
  * vertex's weights that is its share (`BLEND_LAYER_VEC4`). A vertex of a set carries the set's head's tile number
  * instead of its image's; the shaders blend the layers by its weights (`sampleAtlasBlend`), and a reader without the
  * weights - the alpha passes - draws its first layer. A layer whose image did not become a tile is left out; a set
- * with none left gets tile 0 (its vertices keep their own image's tile).
+ * with none left gets tile 0 (its vertices keep their own image's tile). A set with tinted layers (`RawBlendSet`) gets
+ * one vec4 more a layer after them, its tint's rgb, the head's y pointing at the first (`blendTint` in the shaders);
+ * a set without tints takes nothing more and its head's y stays 0.
  */
 export function blendTable(
-  sets: ReadonlyArray<{ layers: ReadonlyArray<{ image: number; slot: number; uv: readonly number[]; mask?: boolean }> }>,
+  sets: ReadonlyArray<{
+    layers: ReadonlyArray<{ image: number; slot: number; uv: readonly number[]; mask?: boolean; tint?: readonly number[] }>;
+  }>,
   tileOfImage: (image: number) => number,
   rects: Float32Array,
 ): { rects: Float32Array; setTile: Uint16Array } {
@@ -164,13 +168,17 @@ export function blendTable(
   sets.forEach((set, s) => {
     const layers = set.layers.filter((l) => tileOfImage(l.image) > 0 && l.slot >= 0 && l.slot < 4 && l.uv.length === 6);
     const head = out.length / 4;
-    if (!layers.length || head + 1 + layers.length * BLEND_LAYER_VEC4 > 0xffff) return;
-    out.push(head + 1, 0, BLEND_MARK + layers.length, 0);
+    const tinted = layers.some((l) => !l.mask && l.tint);
+    const size = 1 + layers.length * BLEND_LAYER_VEC4 + (tinted ? layers.length : 0);
+    if (!layers.length || head + size > 0xffff) return;
+    // The head's y: where the set's tints start (one vec4 a layer after its layers), 0 for a set without any.
+    out.push(head + 1, tinted ? head + 1 + layers.length * BLEND_LAYER_VEC4 : 0, BLEND_MARK + layers.length, 0);
     for (const l of layers) {
       const t = tileOfImage(l.image) - 1;
       out.push(rects[t * 4], rects[t * 4 + 1], rects[t * 4 + 2], rects[t * 4 + 3]);
       out.push(l.uv[0], l.uv[1], l.uv[2], l.uv[3], l.uv[4], l.uv[5], l.slot, l.mask ? BLEND_MASK : 0);
     }
+    if (tinted) for (const l of layers) out.push(...(!l.mask && l.tint ? l.tint.slice(0, 3) : [1, 1, 1]), 0);
     setTile[s] = head + 1;
   });
   return { rects: new Float32Array(out), setTile };

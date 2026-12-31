@@ -1216,9 +1216,15 @@ float blendMaskCoverage(float mask, float share) {
   float edge = 1.0 + ${BLEND_MASK_SOFT.toFixed(3)} - (0.5 + ${BLEND_MASK_SOFT.toFixed(3)}) * clamp(share, 0.0, 1.0);
   return smoothstep(edge - 0.5 * ${BLEND_MASK_SOFT.toFixed(3)}, edge + 0.5 * ${BLEND_MASK_SOFT.toFixed(3)}, mask);
 }
+// A blend layer's tint, as ATLAS_WGSL: the head's y is the table index of one vec4 a layer (rgb, above 1 too), 0 none.
+vec3 blendTint(vec4 head, int j) {
+  if (head.y < 0.5) return vec3(1.0);
+  return tableAt(int(head.y + 0.5) + j).xyz;
+}
 vec4 sampleBlendLayer(sampler2D atlas, vec2 uv, vec4 head, int j, vec2 dx, vec2 dy) {
   int at = blendLayerAt(head, j);
-  return sampleAtlasGrad(atlas, blendUv(at, uv), tableAt(at), blendDuv(at, dx), blendDuv(at, dy));
+  vec4 s = sampleAtlasGrad(atlas, blendUv(at, uv), tableAt(at), blendDuv(at, dx), blendDuv(at, dy));
+  return vec4(s.rgb * blendTint(head, j), s.a);
 }
 vec4 sampleAtlas(sampler2D atlas, vec2 uv, vec4 tile) {
   vec2 dx = dFdx(uv);

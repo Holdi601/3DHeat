@@ -134,9 +134,24 @@ export interface RawBlendSet {
   /**
    * `mask`: not a colour layer but the chip mask of the layer at `slot` (an `extras.layers` entry with role "mask"
    * and `shapes`): that layer gives way to the others where the mask is darker than its share asks, chips widening
-   * as the game draws plaster over brick, instead of a crossfade (`blendTable`).
+   * as the game draws plaster over brick, instead of a crossfade (`blendTable`). `tint`: rgb the layer's texels are
+   * multiplied by (an entry's `tint`, any value from 0, above 1 too): one picture drawn in the many colours a game
+   * paints it, rather than a copy of it per colour; left out where it changes nothing.
    */
-  layers: Array<{ image: number; slot: number; uv: number[]; mask?: boolean }>;
+  layers: Array<{ image: number; slot: number; uv: number[]; mask?: boolean; tint?: number[] }>;
+}
+
+/** Painted materials a file blends per pixel at most (`RawBlendSet`); past that one draws its own texture alone. */
+export const MAX_BLEND_SETS = 8192;
+
+/** The highest tint factor a layer keeps; above it an entry's value is taken as this. */
+export const LAYER_TINT_MAX = 16;
+
+/** An `extras.layers` entry's `tint` as three factors, or null where it has none, is not three numbers or changes nothing. */
+export function layerTint(raw: unknown): number[] | null {
+  if (!Array.isArray(raw) || raw.length < 3 || !raw.slice(0, 3).every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
+  const t = (raw as number[]).slice(0, 3).map((x) => Math.min(LAYER_TINT_MAX, Math.max(0, x)));
+  return t.every((x) => Math.abs(x - 1) < 1e-3) ? null : t;
 }
 
 /** A base-colour image's material's other maps (indices into the file's images) and constants. */
@@ -1294,13 +1309,14 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
       const raw = (gltf.materials?.[prim.material] as { extras?: { layers?: unknown } } | undefined)?.extras?.layers;
       const layers: RawBlendSet['layers'] = [];
       if (Array.isArray(raw)) {
-        for (const l of raw as Array<{ texture?: unknown; slot?: unknown; uv?: unknown; role?: unknown; shapes?: unknown }>) {
+        for (const l of raw as Array<{ texture?: unknown; slot?: unknown; uv?: unknown; role?: unknown; shapes?: unknown; tint?: unknown }>) {
           const source = typeof l?.texture === 'number' ? gltf.textures?.[l.texture]?.source : undefined;
           const mask = l?.role === 'mask';
           const slot = mask ? (typeof l?.shapes === 'number' ? l.shapes : -1) : typeof l?.slot === 'number' ? l.slot : -1;
           const uv = Array.isArray(l?.uv) && l.uv.length === 6 && l.uv.every((x) => typeof x === 'number' && Number.isFinite(x)) ? (l.uv as number[]) : null;
           if (source === undefined || !builder.images[source]?.bytes.length || !uv || slot < 0 || slot > 3) continue;
-          layers.push(mask ? { image: source, slot, uv, mask } : { image: source, slot, uv });
+          const tint = !mask ? layerTint(l?.tint) : null;
+          layers.push(mask ? { image: source, slot, uv, mask } : tint ? { image: source, slot, uv, tint } : { image: source, slot, uv });
         }
         // A mask alone, or one whose layer is not there, shapes nothing.
         for (let i = layers.length - 1; i >= 0; i--) {
@@ -1308,8 +1324,8 @@ function parseGltfJson(jsonText: string, bin: ArrayBuffer | null, opts: ParseOpt
           if (m.mask && !layers.some((l) => !l.mask && l.slot === m.slot)) layers.splice(i, 1);
         }
       }
-      // 255 sets at most: past that a painted material draws its own texture alone.
-      if (layers.length && builder.blendSets.length < 255) {
+      // MAX_BLEND_SETS at most: past that a painted material draws its own texture alone.
+      if (layers.length && builder.blendSets.length < MAX_BLEND_SETS) {
         set = builder.blendSets.length;
         builder.blendSets.push({ layers });
       }

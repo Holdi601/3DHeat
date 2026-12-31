@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BLEND_LAYER_VEC4, BLEND_MARK, BLEND_MASK, blendImageUvs, blendTable, chipCover, chipEdge, planAtlas, planTiling } from './atlas';
-import { parseGlb } from './modelParse';
+import { layerTint, parseGlb } from './modelParse';
 import { compactGeometry } from './simplify';
 import { slabPlan, slabVertices, spillMesh } from '../render/levelSlabs';
 import { meshMessage } from '../render/native/levelMessages';
@@ -191,6 +191,85 @@ describe('painted ground: a chip mask (plaster over brick)', () => {
       const surface = s.slice(s.indexOf('sampleSurfaceBlend('));
       expect(surface.slice(0, surface.indexOf('\n}'))).toMatch(/blendIsMask\(at\)/);
     }
+  });
+});
+
+describe('painted ground: tinted layers (one picture in the many colours a game paints it)', () => {
+  const two = (t0: unknown, t1: unknown) => [
+    { slot: 0, texture: 0, uv: [1, 0, 0, 1, 0, 0], tint: t0 },
+    { slot: 1, texture: 1, uv: [1, 0, 0, 1, 0, 0], tint: t1 },
+    { slot: -1, role: 'mask', shapes: 1, texture: 2, uv: [1, 0, 0, 1, 0, 0], tint: [0, 0, 0] },
+  ];
+
+  it('reads each layer its tint, above 1 too; none where it changes nothing or is not three numbers, never on a mask', () => {
+    const mesh = parseGlb(glbPainted(two([1.37, 0.5, 0], [1, 1, 1])));
+    expect(mesh.blendSets![0].layers).toEqual([
+      { image: 0, slot: 0, uv: [1, 0, 0, 1, 0, 0], tint: [1.37, 0.5, 0] },
+      { image: 1, slot: 1, uv: [1, 0, 0, 1, 0, 0] },
+      { image: 2, slot: 1, uv: [1, 0, 0, 1, 0, 0], mask: true },
+    ]);
+    expect(layerTint([0.2, 'x', 1])).toBeNull();
+    expect(layerTint([2])).toBeNull();
+    expect(layerTint(undefined)).toBeNull();
+    expect(layerTint([-1, 0.5, 99])).toEqual([0, 0.5, 16]);
+  });
+
+  const rects = new Float32Array([0, 0, 0.5, 0.5, 0.5, 0, 0.5, 0.5, 0, 0.5, 0.5, 0.5]);
+  const uv = [1, 0, 0, 1, 0, 0];
+  const tinted = { layers: [{ image: 0, slot: 0, uv, tint: [1.37, 0.6, 0.2] }, { image: 1, slot: 1, uv }, { image: 2, slot: 1, uv, mask: true }] };
+  const plain = { layers: [{ image: 0, slot: 0, uv }, { image: 1, slot: 1, uv }] };
+
+  it('puts a tinted set its tints after its layers, the head pointing at them; an untinted set takes nothing more', () => {
+    const { rects: out, setTile } = blendTable([plain, tinted], (i) => i + 1, rects);
+    const head = (s: number) => Array.from(out.subarray((setTile[s] - 1) * 4, setTile[s] * 4));
+    expect(head(0)[1]).toBe(0);
+    expect(setTile[1] - setTile[0]).toBe(1 + 2 * BLEND_LAYER_VEC4);
+    const h = head(1);
+    expect(h[1]).toBe(h[0] + 3 * BLEND_LAYER_VEC4);
+    const tint = (j: number) => Array.from(out.subarray((h[1] + j) * 4, (h[1] + j) * 4 + 3));
+    expect(tint(0)[0]).toBeCloseTo(1.37, 5);
+    expect(tint(0)[1]).toBeCloseTo(0.6, 5);
+    expect(tint(1)).toEqual([1, 1, 1]);
+    expect(tint(2)).toEqual([1, 1, 1]);
+    expect(out.length).toBe(12 + 4 * (1 + 2 * BLEND_LAYER_VEC4) + 4 * (1 + 3 * BLEND_LAYER_VEC4 + 3));
+  });
+
+  it('every renderer multiplies each colour layer by the same tint, unclamped, and reads nothing for an untinted set', () => {
+    const { rects: out, setTile } = blendTable([plain, tinted], (i) => i + 1, rects);
+    const run = (src: string, head: RegExp) => {
+      const at = src.search(head);
+      expect(at).toBeGreaterThan(-1);
+      const body = src
+        .slice(src.indexOf('{', at) + 1, src.indexOf('\n}', at))
+        .replace(/vec3(<f32>)?\(1\.0\)/g, '[1, 1, 1]')
+        .replace(/\b(u32|int)\(/g, 'Math.floor(')
+        .replace(/(tiles\[|tableAt\()(.*?)(\]|\))\.xyz/g, 'T($2)')
+        .replace(/if \((.*?)\) (return [^;]*;|\{ return [^;]*; \})/g, 'if ($1) { $2 }');
+      return new Function('head', 'j', 'T', body) as (h: { y: number }, j: number, T: (i: number) => number[]) => number[];
+    };
+    let reads = 0;
+    const T = (i: number) => {
+      reads++;
+      return Array.from(out.subarray(i * 4, i * 4 + 3));
+    };
+    for (const f of [run(MESH_WGSL, /fn blendTint\(/), run(MESH_NATIVE_WGSL, /fn blendTint\(/), run(MESH_FS, /vec3 blendTint\(/)]) {
+      const h = { y: out[(setTile[1] - 1) * 4 + 1] };
+      expect(f(h, 0, T)[0]).toBeCloseTo(1.37, 5);
+      expect(f(h, 1, T)).toEqual([1, 1, 1]);
+      reads = 0;
+      expect(f({ y: out[(setTile[0] - 1) * 4 + 1] }, 1, T)).toEqual([1, 1, 1]);
+      expect(reads).toBe(0);
+    }
+    for (const s of [MESH_WGSL, MESH_NATIVE_WGSL]) {
+      const colour = s.slice(s.indexOf('fn sampleAtlasBlend('));
+      const body = colour.slice(0, colour.indexOf('\n}'));
+      // Every colour sample is tinted (the mask is sampled bare); the fallback to the first layer too.
+      expect(body.match(/blendTinted\(/g)!.length).toBe(2);
+      const first = s.slice(s.indexOf('fn sampleAtlas('));
+      expect(first.slice(0, first.indexOf('\n}'))).toContain('blendTinted(');
+    }
+    const layer = MESH_FS.slice(MESH_FS.indexOf('vec4 sampleBlendLayer('));
+    expect(layer.slice(0, layer.indexOf('\n}'))).toContain('s.rgb * blendTint(head, j)');
   });
 });
 

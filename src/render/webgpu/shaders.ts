@@ -159,12 +159,20 @@ fn blendMaskCoverage(mask : f32, share : f32) -> f32 {
   return smoothstep(edge - 0.5 * ${BLEND_MASK_SOFT.toFixed(3)}, edge + 0.5 * ${BLEND_MASK_SOFT.toFixed(3)}, mask);
 }
 
+// A blend layer's tint (data/atlas.ts blendTable): the head's y is the table index of one vec4 a layer, its rgb
+// multiplying the layer's texels (any value, above 1 too); 0 for a set without tints, which then reads nothing more.
+fn blendTint(head : vec4<f32>, j : u32) -> vec3<f32> {
+  if (head.y < 0.5) { return vec3<f32>(1.0); }
+  return tiles[u32(head.y) + j].xyz;
+}
+fn blendTinted(s : vec4<f32>, head : vec4<f32>, j : u32) -> vec4<f32> { return vec4<f32>(s.rgb * blendTint(head, j), s.a); }
+
 fn sampleAtlas(uv : vec2<f32>, tile : vec4<f32>) -> vec4<f32> {
   let dx = dpdx(uv);
   let dy = dpdy(uv);
   if (tile.z >= BLEND_MARK) {
     let at = blendLayerAt(tile, 0u);
-    return sampleAtlasGrad(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy));
+    return blendTinted(sampleAtlasGrad(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy)), tile, 0u);
   }
   return sampleAtlasGrad(uv, tile, dx, dy);
 }
@@ -192,7 +200,7 @@ fn sampleAtlasBlend(uv : vec2<f32>, tile : vec4<f32>, weights : vec4<f32>) -> ve
     let at = blendLayerAt(tile, j);
     let w = select(blendShare(at, weights), 0.0, blendIsMask(at));
     if (w > 0.002) {
-      let s = sampleAtlasGrad(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy));
+      let s = blendTinted(sampleAtlasGrad(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy)), tile, j);
       if (min(u32(tiles[at + 2u].z), 3u) == maskSlot) {
         masked = s;
         maskedW = w;
@@ -208,7 +216,7 @@ fn sampleAtlasBlend(uv : vec2<f32>, tile : vec4<f32>, weights : vec4<f32>) -> ve
   }
   if (total <= 0.0) {
     let at = blendLayerAt(tile, 0u);
-    return sampleAtlasGrad(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy));
+    return blendTinted(sampleAtlasGrad(blendUv(at, uv), tiles[at], blendDuv(at, dx), blendDuv(at, dy)), tile, 0u);
   }
   return sum / total;
 }
