@@ -86,10 +86,18 @@ export function casOf(tas: number, h: number): number {
  *
  * `span`: the shortest time the samples may cover. Two updates 0.03 s apart after a second without any say nothing of
  * the speed (a destroyer read 235 km/h): the nearest samples around are taken in until they cover it.
+ *
+ * Long runs without a value (a man dead for the rest of the round, whose rows hold no place of their own) are stepped
+ * over, not walked: walked at every sample, following one such person stood the page still for twenty seconds.
  */
 export function windowSlope(t: ArrayLike<number>, v: ArrayLike<number>, half: number, seg?: ArrayLike<number>, span = 0): Float64Array {
   const n = t.length;
   const out = new Float64Array(n).fill(NaN);
+  // The nearest sample with a value at or before each (-1: none), and at or after it (n: none).
+  const back = new Int32Array(n);
+  const on = new Int32Array(n + 1).fill(n);
+  for (let i = 0; i < n; i++) back[i] = Number.isFinite(v[i]) ? i : i ? back[i - 1] : -1;
+  for (let i = n - 1; i >= 0; i--) on[i] = Number.isFinite(v[i]) ? i : on[i + 1];
   let lo = 0;
   let hi = 0;
   for (let i = 0; i < n; i++) {
@@ -100,13 +108,11 @@ export function windowSlope(t: ArrayLike<number>, v: ArrayLike<number>, half: nu
     let b = hi;
     if (span) {
       // From the first to the last sample with a value.
-      while (a < b && !Number.isFinite(v[a])) a++;
-      while (b > a && !Number.isFinite(v[b])) b--;
+      a = Math.min(b, on[a]);
+      b = Math.max(a, back[b]);
       while (t[b] - t[a] < span) {
-        let p = a - 1;
-        while (p >= 0 && (!seg || seg[p] === seg[i]) && !Number.isFinite(v[p])) p--;
-        let q = b + 1;
-        while (q < n && (!seg || seg[q] === seg[i]) && !Number.isFinite(v[q])) q++;
+        const p = a > 0 ? back[a - 1] : -1;
+        const q = on[b + 1];
         const before = p >= 0 && (!seg || seg[p] === seg[i]) ? t[i] - t[p] : Infinity;
         const after = q < n && (!seg || seg[q] === seg[i]) ? t[q] - t[i] : Infinity;
         if (before === Infinity && after === Infinity) break;
@@ -119,8 +125,7 @@ export function windowSlope(t: ArrayLike<number>, v: ArrayLike<number>, half: nu
     let sn = 0;
     let st = 0;
     let sv = 0;
-    for (let j = a; j <= b; j++) {
-      if (!Number.isFinite(v[j])) continue;
+    for (let j = on[a]; j <= b; j = on[j + 1]) {
       sn++;
       st += t[j];
       sv += v[j];
@@ -130,8 +135,7 @@ export function windowSlope(t: ArrayLike<number>, v: ArrayLike<number>, half: nu
     const vm = sv / sn;
     let num = 0;
     let den = 0;
-    for (let j = a; j <= b; j++) {
-      if (!Number.isFinite(v[j])) continue;
+    for (let j = on[a]; j <= b; j = on[j + 1]) {
       const dt = t[j] - tm;
       num += dt * (v[j] - vm);
       den += dt * dt;
