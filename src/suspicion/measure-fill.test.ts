@@ -4,6 +4,7 @@
  * unless SUS_IN and SUS_CACHE are set; local data only, nothing of it belongs in the repository.
  *
  * SUS_IN=folder[;folder...] (searched for `<match>.view.parquet` beside `<match>.parquet`, and for `.3dheat` files)
+ *   or a .tsv list: a name and the paths the match may be at (the first that exists counts), one match a line
  * SUS_CACHE=folder  SUS_INJECT=1 (one helped player a match, the kinds in turn)
  * SUS_MULTI=n (also n players of each kind helped in every match of theirs)  SUS_LIMIT=n  SUS_FREE_GB=n (waits below it: 10)
  * npx vitest run src/suspicion/measure-fill.test.ts
@@ -34,18 +35,26 @@ function under(dir: string): string[] {
 
 const asFile = async (p: string) => new File([await openAsBlob(p)], p.split(/[\\/]/).pop()!);
 
+/** The matches of SUS_IN: name, and where it may be (files of a list can be moved while this runs). */
+const matchesIn = (p: string): [string, string[]][] => /\.tsv$/i.test(p)
+  ? readFileSync(p, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => l.split('\t')).map(([name, ...at]) => [name, at])
+  : under(p).filter((f) => /\.3dheat$/i.test(f) || (/\.view\.parquet$/.test(f) && existsSync(f.replace(/\.view\.parquet$/, '.parquet'))))
+    .map((f) => [f.split(/[\\/]/).pop()!.replace(/\.(view\.parquet|3dheat)$/i, ''), [f]]);
+
+const found = (at: string[]) => at.find((p) => existsSync(p)) ?? at[0];
+
 async function filesOf(p: string): Promise<File[]> {
   if (/\.3dheat$/i.test(p)) return expandContainerFiles([await asFile(p)]);
   return [await asFile(p.replace(/\.view\.parquet$/, '.parquet')), await asFile(p)];
 }
 
 /** Who is helped in all their matches: the players seen most often, the kinds in turn. */
-async function plan(list: string[]): Promise<Record<string, HelpKind>> {
+async function plan(list: [string, string[]][]): Promise<Record<string, HelpKind>> {
   const file = join(CACHE!, `plan-${MULTI}.json`);
   if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')) as Record<string, HelpKind>;
   const count = new Map<string, number>();
-  for (const p of list) {
-    const g = await cs2Game.matches(await filesOf(p));
+  for (const [, at] of list) {
+    const g = await cs2Game.matches(await filesOf(found(at)));
     if (!g.length) continue;
     const { meta } = await tableMeta(g[0][1]);
     for (const q of parseViewMeta(meta.key_value_metadata?.find((kv) => kv.key === 'heat3d')?.value)?.players ?? []) count.set(q.steamid, (count.get(q.steamid) ?? 0) + 1);
@@ -59,17 +68,16 @@ async function plan(list: string[]): Promise<Record<string, HelpKind>> {
 
 it.skipIf(!IN || !CACHE)('reads the matches and runs the signals', async () => {
   mkdirSync(CACHE!, { recursive: true });
-  const list = IN!.split(';').flatMap(under).filter((p) => /\.3dheat$/i.test(p) || (/\.view\.parquet$/.test(p) && existsSync(p.replace(/\.view\.parquet$/, '.parquet')))).slice(0, Number(process.env.SUS_LIMIT ?? 1e9));
+  const list = IN!.split(';').flatMap(matchesIn).slice(0, Number(process.env.SUS_LIMIT ?? 1e9));
   const helpedAlways = MULTI ? await plan(list) : {};
-  for (const [index, p] of list.entries()) {
-    const stem = p.split(/[\\/]/).pop()!.replace(/\.(view\.parquet|3dheat)$/i, '');
+  for (const [index, [stem, at]] of list.entries()) {
     const out = join(CACHE!, `${stem}.v${ANALYSIS_VERSION}.bin`);
     if (existsSync(out)) continue;
     // Other programs come first: wait while memory is short.
     while (freemem() < Number(process.env.SUS_FREE_GB ?? 10) * 1e9) await new Promise((r) => setTimeout(r, 20_000));
     const t0 = Date.now();
     try {
-      const g = await cs2Game.matches(await filesOf(p));
+      const g = await cs2Game.matches(await filesOf(found(at)));
       if (!g.length) continue;
       const input = await cs2Game.load(g[0]);
       input.match = stem;

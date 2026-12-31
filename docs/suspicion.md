@@ -188,6 +188,10 @@ the repository), all taken as fair. The numbers behind the test (how alike one p
 apart) were set from 325 matches (471 players). The numbers below are from **385 other matches (939 players)**. Many players are in both, so it is a fresh look at their matches, not
 always at the people.
 
+**Being counted again:** 4 of the 385 and 2 of the 325 matches turned out to be converted with wrong player commands
+(see the game's update of late 2026 below), and `silent` now leaves out shots right after a hit. The numbers here are
+still those from before both.
+
 **False alarms:** how many of these players came out high.
 
 | Checked | 10 % or more | 50 % or more | 90 % or more |
