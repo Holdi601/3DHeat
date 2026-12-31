@@ -6,6 +6,7 @@ import { useJogDrag } from './Jog';
 import { num, t } from '../i18n';
 import { unitPrefs } from '../state/unitsStore';
 import { FT } from '../units/units';
+import { rulerMetresPerUnit } from '../data/worldUnits';
 
 /**
  * Fly speed, over the viewport, draggable.
@@ -68,7 +69,7 @@ export function SpeedOverlay() {
     // the store catches up a frame later, so reading the store here would show
     // a number that lags every notch.
     const v = engine.camera.speed;
-    setText(readout, format(v));
+    setText(readout, speedText(v, rulerMetresPerUnit(useStore.getState().dataset)));
     // What that speed means in time rather than in units — the number people
     // actually want when deciding whether to slow down. A metre-scale level and
     // a centimetre-scale one produce the same reading here.
@@ -121,19 +122,23 @@ export function SpeedFlash() {
     if (!engine || !fl) return;
     const lit = speedJustSet(engine.camera.speedSetAt);
     fl.classList.toggle('on', lit);
-    if (lit) setText(flash, t('heat.speedOverlay.flash', { speed: format(engine.camera.speed), key: 'Ctrl+wheel' }));
+    if (lit) setText(flash, t('heat.speedOverlay.flash', { speed: speedText(engine.camera.speed, rulerMetresPerUnit(useStore.getState().dataset)), key: 'Ctrl+wheel' }));
   }, !!engine);
   return <div ref={flash} className="speed-flash" aria-live="polite" />;
 }
 
 /**
+ * The camera's speed in metres (or feet) a second; `units` data units a second, of `metres` each: on a map in
+ * centimetres it read 47 km/s for a brisk flight.
+ *
  * Enough precision to see a change at every magnitude, and no more.
  *
  * Two centimetres a second and twenty thousand are both legitimate here, so a
  * fixed number of decimals is either noise at one end or a value that appears
  * frozen while it is being dragged at the other.
  */
-function format(v: number): string {
+export function speedText(units: number, metres: number): string {
+  const v = units * metres;
   if (!Number.isFinite(v)) return '—';
   if (unitPrefs().altitude === 'ft') {
     // Feet a second where lengths are in feet: a camera's pace, not a vehicle's.
