@@ -13,7 +13,7 @@
   "compare.view.bars": "Søjler",
   "compare.view.time": "Gennem kampen",
   "compare.view.visits": "Besøg",
-  "compare.view.flow": "Flow",
+  "compare.view.flow": "Strøm",
   "compare.measure": "Mål",
   "compare.sortHint": "Klik på overskriften for en volumen for at sortere målene efter afstanden til den første volumen; klik på Mål for den almindelige rækkefølge.",
   "compare.effectTitle": "Effektstørrelse mod den første volumen: Cohens d over kampene (d), eller Cliffs delta over besøgene (δ).",
@@ -66,6 +66,6 @@
   "compare.flow.start": "Start",
   "compare.flow.end": "Slut",
   "compare.flow.matrix": "Overgange",
-  "compare.flow.ribbons": "Flow",
+  "compare.flow.ribbons": "Strøm",
   "compare.legend": "Klik på en volumen for at flyve derhen."
 }

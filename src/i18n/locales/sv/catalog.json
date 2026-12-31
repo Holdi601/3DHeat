@@ -3,6 +3,8 @@
   "catalog.pick": "Välj mapp…",
   "catalog.pickTitle": "Indexera en mapp med extraherade banor, layouter och paket (utan den lokala servern)",
   "catalog.hashing": "{count} filer får fortfarande fingeravtryck",
+  "catalog.armaNoLevel": "Ingen bana för {world} (Arma Reforger) i banmappen: inspelningen visas utan en, på sina egna höjder. Extrahera världen med Reforger-verktyget för att se den på marken.",
+  "catalog.armaNoLevel3": "Ingen bana för {world} (Arma 3) i banmappen: inspelningen visas på platt mark, med sina egna höjder. Extrahera världen med Arma 3-verktyget för att se den på sin riktiga mark.",
   "catalog.game": "Spel",
   "catalog.gameOption": "{game} ({count, plural, one {# karta} other {# kartor}})",
   "catalog.map": "Karta",

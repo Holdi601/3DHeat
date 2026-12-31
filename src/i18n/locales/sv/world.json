@@ -56,13 +56,13 @@
   "heat.world.stream.button": "Strömma krigsskådeplatsen",
   "heat.world.stream.buttonTitle": "Terräng, marktäcke, vägar, flygfält och byggnader strömmas runt kameran medan den flyger: grovt långt bort, finare nära, över hela skådeplatsen och längre. Bara det som inte redan finns i cachen hämtas.",
   "heat.world.stream.status": "Strömning: {drawn} rutor ritade, {loading} laddas, {kept} sparade ({size}); {downloaded} hämtat.",
-  "heat.world.stream.name": "{game} {theatre}, streamed",
+  "heat.world.stream.name": "{game} {theatre}, streamad",
   "heat.world.imagery": "Satellitbilder (EOX Sentinel-2 cloudless 2016)",
   "heat.world.imageryTitle": "Lägg en molnfri satellitbild, omkring 10 m per pixel, över terrängen i stället för det målade marktäcket. CC BY 4.0; hämtas vid behov och sparas i cachen.",
-  "heat.world.credit.mapterhorn": "Elevation: © Mapterhorn; produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA",
-  "heat.world.credit.eox": "EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0",
-  "heat.world.credit.usgs": "Imagery: USDA, USGS The National Map: Orthoimagery (public domain)",
-  "heat.world.credit.ign": "Orthophotos: © IGN – BD ORTHO, Licence Ouverte 2.0",
+  "heat.world.credit.mapterhorn": "Höjd: © Mapterhorn; producerad med Copernicus WorldDEM-30 © DLR e.V. 2010-2014 och © Airbus Defence and Space GmbH 2014-2018 tillhandahållen via COPERNICUS av Europeiska unionen och ESA",
+  "heat.world.credit.eox": "EOxCloudless https://cloudless.eox.at av EOX IT Services GmbH (Innehåller modifierade Copernicus Sentinel-data 2016 & 2017), CC BY 4.0",
+  "heat.world.credit.usgs": "Bilder: USDA, USGS The National Map: Orthobilder (public domain)",
+  "heat.world.credit.ign": "Orthofoton: © IGN – BD ORTHO, Öppen licens 2.0",
   "heat.world.dcs.label": "DCS-terräng från spelet",
   "heat.world.dcs.open": "Öppna DCS-bana…",
   "heat.world.dcs.openTitle": "Filerna .glb och .json som DCS-konverteraren (heat3d-dcs-maps level) skrev från din egen installation: spelets terräng, så att inspelade flygplan står på marken de flög över. Välj båda filerna. Flera områden av samma krigsskådeplats kan väljas tillsammans, varje .glb med sin .json.",
@@ -75,5 +75,7 @@
   "heat.world.dcs.otherTheatre": "Banan är {level}, men inspelningen ligger på {data}.",
   "heat.world.dcs.loaded": "{theatre} från spelet: {triangles}, {towns} städer, {airfields} flygfält.",
   "heat.world.dcs.status": "På spelets mark: {real} rutor visar den verkliga världen, {game} spelets egen mark; den verkliga världen flyttades upp till {shift} m till spelets banor.",
-  "heat.world.dcs.name": "{theatre} från spelet ({level})"
+  "heat.world.dcs.name": "{theatre} från spelet ({level})",
+  "heat.world.hintAround": "Inspelningen ligger runt {lat}°, {lon}° (filens referenspunkt är {refLat}°, {refLon}°). Kakor laddas ner vid behov och sparas i webbläsaren, så samma område kan laddas igen offline.",
+  "heat.world.hintAroundIn": "Inspelningen ligger runt {lat}°, {lon}°, i {theatre} (filens referenspunkt är {refLat}°, {refLon}°). Kakor laddas ner vid behov och sparas i webbläsaren, så samma område kan laddas igen offline."
 }

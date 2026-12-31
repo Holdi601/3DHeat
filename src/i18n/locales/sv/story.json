@@ -58,7 +58,7 @@
   "insights.legend": "På kartan: den ljusblå kanten är platsen; varje gult kryss är en av de {n} händelser som det här fyndet räknar.",
   "insights.legendNoPlace": "På kartan: varje gult kryss är en av händelserna som det här fyndet räknar.",
   "insights.left": "{n} fynd togs bort: deras siffror höll inte, eller kunde inte kontrolleras, när de räknades om från repriset.",
-  "analysis.ins.kinds.kill": "kills",
+  "analysis.ins.kinds.kill": "dödande",
   "analysis.ins.kinds.death": "dödsfall",
   "analysis.ins.kinds.fire": "skott",
   "analysis.ins.kinds.launch": "avfyrningar",

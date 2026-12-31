@@ -46,7 +46,7 @@
   "data.native.reading": "Lettura di {count, plural, one {# file} other {# file}} con tutti i core",
   "data.native.packing": "Preparazione dei blocchi per la GPU",
   "data.native.taking": "Caricamento delle colonne",
-  "data.native.deriving": "Working out event types, vehicle classes and values",
+  "data.native.deriving": "Calcolo dei tipi di evento, delle classi dei veicoli e dei valori",
   "data.native.thinned": "La vista tiene {ord, select, one {una riga ogni {step}} two {una riga ogni {step}} few {una riga ogni {step}} other {una riga ogni {step}}} ({rows} di {total}) per tracce, replay e analisi; il calore le disegna tutte.",
   "data.loader.crashed": "Il worker di importazione si è bloccato.",
   "data.loader.cancelled": "Annullato.",

@@ -56,13 +56,13 @@
   "heat.world.stream.button": "Strijdtoneel streamen",
   "heat.world.stream.buttonTitle": "Terrein, bodembedekking, wegen, vliegvelden en gebouwen worden rond de camera geladen terwijl hij vliegt: grof in de verte, fijner dichtbij, over het hele strijdtoneel en verder. Alleen wat nog niet in de cache staat, wordt gedownload.",
   "heat.world.stream.status": "Streamen: {drawn} tegels getekend, {loading} laden, {kept} bewaard ({size}); {downloaded} gedownload.",
-  "heat.world.stream.name": "{game} {theatre}, streamed",
+  "heat.world.stream.name": "{game} {theatre}, gestreamd",
   "heat.world.imagery": "Satellietbeelden (EOX Sentinel-2 cloudless 2016)",
   "heat.world.imageryTitle": "Een wolkenvrij satellietbeeld, ongeveer 10 m per pixel, over het terrein leggen in plaats van de geschilderde bodembedekking. CC BY 4.0; gedownload wanneer nodig en bewaard in de cache.",
-  "heat.world.credit.mapterhorn": "Elevation: © Mapterhorn; produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA",
-  "heat.world.credit.eox": "EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0",
-  "heat.world.credit.usgs": "Imagery: USDA, USGS The National Map: Orthoimagery (public domain)",
-  "heat.world.credit.ign": "Orthophotos: © IGN – BD ORTHO, Licence Ouverte 2.0",
+  "heat.world.credit.mapterhorn": "Hoogte: © Mapterhorn; gemaakt met Copernicus WorldDEM-30 © DLR e.V. 2010-2014 en © Airbus Defence and Space GmbH 2014-2018, beschikbaar via COPERNICUS van de Europese Unie en ESA",
+  "heat.world.credit.eox": "EOxCloudless https://cloudless.eox.at door EOX IT Services GmbH (Bevat aangepaste Copernicus Sentinel-data 2016 & 2017), CC BY 4.0",
+  "heat.world.credit.usgs": "Beeldmateriaal: USDA, USGS The National Map: Orthobeelden (publiek domein)",
+  "heat.world.credit.ign": "Orthobeelden: © IGN – BD ORTHO, Open Licentie 2.0",
   "heat.world.dcs.label": "DCS-terrein uit de game",
   "heat.world.dcs.open": "DCS-level openen…",
   "heat.world.dcs.openTitle": "De .glb en .json die de DCS-converter (heat3d-dcs-maps level) uit je eigen installatie heeft geschreven: het terrein van de game, zodat opgenomen vliegtuigen staan op de grond waarover ze vlogen. Kies beide bestanden. Meerdere gebieden van één strijdtoneel kunnen samen gekozen worden, elke .glb met zijn .json.",
@@ -75,5 +75,7 @@
   "heat.world.dcs.otherTheatre": "Het level is {level}, maar de opname bevindt zich op {data}.",
   "heat.world.dcs.loaded": "{theatre} uit de game: {triangles}, {towns} steden, {airfields} vliegvelden.",
   "heat.world.dcs.status": "Op de grond van de game: {real} tegels tonen de echte wereld, {game} de eigen grond van de game; de echte wereld is tot {shift} m verschoven naar de banen van de game.",
-  "heat.world.dcs.name": "{theatre} uit de game ({level})"
+  "heat.world.dcs.name": "{theatre} uit de game ({level})",
+  "heat.world.hintAround": "De opname ligt rond {lat}°, {lon}° (het referentiepunt van het bestand is {refLat}°, {refLon}°). Tegels worden bij behoefte gedownload en in deze browser bewaard, zodat hetzelfde gebied offline opnieuw laadt.",
+  "heat.world.hintAroundIn": "De opname ligt rond {lat}°, {lon}°, in {theatre} (het referentiepunt van het bestand is {refLat}°, {refLon}°). Tegels worden bij behoefte gedownload en in deze browser bewaard, zodat hetzelfde gebied offline opnieuw laadt."
 }

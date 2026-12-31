@@ -38,6 +38,21 @@
   "heat.inspect.class.structure": "struttura",
   "heat.inspect.class.water": "acqua",
   "heat.inspect.class.map": "immagine della mappa",
+  "heat.inspect.summary.head": "Cosa fa il calore qui: {rows} righe{units, plural, =0 {} one {, # unità} other {, # unità}}{matches, plural, one {} other {, da # partite}}; ogni quota pesa quanto la riga aggiunge al calore.",
+  "heat.inspect.summary.events": "Cosa è successo",
+  "heat.inspect.summary.vehicles": "Unità",
+  "heat.inspect.summary.weapons": "Armi",
+  "heat.inspect.summary.people": "Chi",
+  "heat.inspect.summary.teams": "Squadre",
+  "heat.inspect.summary.shareTitle": "{rows} righe, {share} del calore delle righe che lo indicano",
+  "heat.inspect.summary.kd": "Uccisioni / morti qui",
+  "heat.inspect.summary.killsOnly": "{kills} uccisioni fatte qui",
+  "heat.inspect.summary.noDeathRowsTitle": "I dati registrano le uccisioni con le loro vittime ma non le proprie morti: la morte di una vittima è dove si trovava l'ultima volta, e il Riepilogo la conta.",
+  "heat.inspect.summary.deathsFiltered": "{kills} uccisioni; morti filtrate fuori",
+  "heat.inspect.summary.deathsFilteredTitle": "Il filtro Tipo evento esclude le morti dalla vista, quindi non ce ne sono tra le righe qui. Il Riepilogo le conta comunque tutte.",
+  "heat.inspect.summary.row": "Questa riga",
+  "heat.inspect.summary.team": "squadra {team}",
+  "heat.inspect.summary.allColumns": "Tutte le colonne ({n})",
   "heat.inspect.distance": "distanza dalla telecamera",
   "heat.inspect.distanceValue": "{value} m",
   "heat.inspect.copyPickTitle": "Copia tutti i valori mostrati, e le coordinate come x, y, z",
@@ -69,5 +84,5 @@
   "heat.inspect.jump.badAngle": "Imbardata e beccheggio devono essere numeri, in gradi.",
   "heat.inspect.jump.hint": "Le coordinate sono coordinate del mondo, le stesse della lettura e della posa qui sopra. {key} apre una casella per questo sopra la vista.",
   "heat.inspect.jump.hintDataFrame": "Le coordinate sono nel sistema proprio dei dati caricati, come nella loro tabella - le stesse della lettura e della posa qui sopra. {key} apre una casella per questo sopra la vista.",
-  "heat.inspect.latLon": "Lat / long"
+  "heat.inspect.latLon": "Lat / lon"
 }

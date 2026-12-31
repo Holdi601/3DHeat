@@ -3,6 +3,8 @@
   "catalog.pick": "Escolher pasta…",
   "catalog.pickTitle": "Indexar uma pasta de níveis, disposições e pacotes extraídos (sem o servidor local)",
   "catalog.hashing": "{count} ficheiros ainda a receber impressão digital",
+  "catalog.armaNoLevel": "Nenhum nível de {world} (Arma Reforger) na pasta dos níveis: a gravação aparece sem ele, nas suas próprias alturas. Extrai o mundo com a ferramenta Reforger para vê-lo no seu terreno.",
+  "catalog.armaNoLevel3": "Nenhum nível de {world} (Arma 3) na pasta dos níveis: a gravação aparece num chão plano, nas suas próprias alturas. Extrai o mundo com a ferramenta Arma 3 para vê-lo no seu terreno.",
   "catalog.game": "Jogo",
   "catalog.gameOption": "{game} ({count, plural, one {# mapa} other {# mapas}})",
   "catalog.map": "Mapa",

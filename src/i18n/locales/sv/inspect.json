@@ -38,6 +38,21 @@
   "heat.inspect.class.structure": "struktur",
   "heat.inspect.class.water": "vatten",
   "heat.inspect.class.map": "kartbild",
+  "heat.inspect.summary.head": "Vad som skapar värmen här: {rows} rader{units, plural, =0 {} one {, # enhet} other {, # enheter}}{matches, plural, one {} other {, från # matcher}}; varje andel väger vad raden bidrar till värmen.",
+  "heat.inspect.summary.events": "Vad som hände",
+  "heat.inspect.summary.vehicles": "Enheter",
+  "heat.inspect.summary.weapons": "Vapen",
+  "heat.inspect.summary.people": "Vem",
+  "heat.inspect.summary.teams": "Lag",
+  "heat.inspect.summary.shareTitle": "{rows} rader, {share} av värmen från raderna som säger det",
+  "heat.inspect.summary.kd": "Dödande / dödsfall här",
+  "heat.inspect.summary.killsOnly": "{kills} dödande gjorda här",
+  "heat.inspect.summary.noDeathRowsTitle": "Dataposten loggar dödande med sina offer men inga egna dödsfall: ett offers död är där det senast var, vilket Nedbrytningen räknar.",
+  "heat.inspect.summary.deathsFiltered": "{kills} dödande; dödsfall filtrerade bort",
+  "heat.inspect.summary.deathsFilteredTitle": "Händelsetypfiltret tar bort dödsfall från vyn, så inga finns bland raderna här. Uppdelningen räknar dem ändå.",
+  "heat.inspect.summary.row": "Den här raden",
+  "heat.inspect.summary.team": "lag {team}",
+  "heat.inspect.summary.allColumns": "Alla kolumner ({n})",
   "heat.inspect.distance": "avstånd från kameran",
   "heat.inspect.distanceValue": "{value} m",
   "heat.inspect.copyPickTitle": "Kopiera alla visade värden, och koordinaterna som x, y, z",
@@ -69,5 +84,5 @@
   "heat.inspect.jump.badAngle": "Gir och nick måste vara tal, i grader.",
   "heat.inspect.jump.hint": "Koordinaterna är världskoordinater, samma som i kameravisningen och kameraläget ovan. {key} öppnar en ruta för detta över vyn.",
   "heat.inspect.jump.hintDataFrame": "Koordinaterna är i inlästa datas egen ram, som i dess tabell - samma som i kameravisningen och kameraläget ovan. {key} öppnar en ruta för detta över vyn.",
-  "heat.inspect.latLon": "Lat / long"
+  "heat.inspect.latLon": "Lat / lon"
 }

@@ -26,7 +26,7 @@
   "crash.kind.session": "Sessão",
   "crash.kind.memory": "Sem memória",
   "crash.kind.load": "Carregando",
-  "crash.freeze.stuck": "3DHeat did not respond for {s} seconds. A report was saved. If it is still slow, reload the page: your workspace comes back.",
-  "crash.freeze.ended": "Last time 3DHeat stopped responding ({s} seconds or more) and the page was closed. A report was saved.",
-  "crash.freeze.reload": "Reload (keeps your workspace)"
+  "crash.freeze.stuck": "O 3DHeat não respondeu durante {s} segundos. Um relatório foi guardado. Se ainda estiver lento, recarrega a página: o teu espaço de trabalho volta.",
+  "crash.freeze.ended": "Da última vez o 3DHeat parou de responder ({s} segundos ou mais) e a página foi fechada. Um relatório foi guardado.",
+  "crash.freeze.reload": "Recarregar (mantém o teu espaço de trabalho)"
 }

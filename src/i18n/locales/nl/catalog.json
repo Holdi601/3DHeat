@@ -3,6 +3,8 @@
   "catalog.pick": "Map kiezen…",
   "catalog.pickTitle": "Een map met uitgepakte levels, indelingen en pakketten indexeren (zonder de lokale server)",
   "catalog.hashing": "{count} bestanden krijgen nog een vingerafdruk",
+  "catalog.armaNoLevel": "Geen level van {world} (Arma Reforger) in de levels-map: de opname wordt zonder level getoond, op zijn eigen hoogtes. Haal de wereld uit met de Reforger-tool om hem op zijn grond te zien.",
+  "catalog.armaNoLevel3": "Geen level van {world} (Arma 3) in de levels-map: de opname wordt op vlakke grond getoond, op zijn eigen hoogtes. Haal de wereld uit met de Arma 3-tool om hem op zijn grond te zien.",
   "catalog.game": "Spel",
   "catalog.gameOption": "{game} ({count, plural, one {# kaart} other {# kaarten}})",
   "catalog.map": "Kaart",

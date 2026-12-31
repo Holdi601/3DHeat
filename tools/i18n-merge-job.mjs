@@ -17,6 +17,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tagsOf, untranslatedKeys } from '../src/i18n/untranslated.ts';
 import { argumentNames, messageParts } from '../src/i18n/message.ts';
+import { lostChoice } from './i18n-choices.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -55,6 +56,7 @@ function keepsShape(source, text) {
     return false;
   }
   if ([...argumentNames(source)].sort().join() !== [...argumentNames(text)].sort().join()) return false;
+  if (lostChoice(source, text)) return false;
   return tagsOf(source).join() === tagsOf(text).join();
 }
 

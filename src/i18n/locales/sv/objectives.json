@@ -21,7 +21,7 @@
   "objectives.modeAll": "Alla",
   "objectives.modeAllTitle": "Varje inläst match, oavsett läge",
   "objectives.modeTitle": "Bara matcherna i {mode}",
-  "objectives.label.spawn": "spawn",
+  "objectives.label.spawn": "startpunkt",
   "objectives.label.spawnCount": "spawnar: {count}",
   "objectives.label.airfield": "flygfält",
   "objectives.label.helipad": "helikopterplatta",

@@ -9,6 +9,7 @@
   "breakdown.region.volume": "Objętość",
   "breakdown.region.all": "Wszystko",
   "breakdown.radius": "Promień",
+  "breakdown.radiusUnit": "m (jednostki świata)",
   "breakdown.refresh": "Policz ponownie",
   "breakdown.failed": "Zestawienie się nie powiodło: {error}",
   "breakdown.counting": "Liczenie… {pct}%",

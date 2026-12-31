@@ -56,13 +56,13 @@
   "heat.world.stream.button": "Strumieniuj teatr działań",
   "heat.world.stream.buttonTitle": "Rzeźba terenu, pokrycie terenu, drogi, lotniska i budynki są wczytywane wokół lecącej kamery: z daleka zgrubnie, z bliska dokładniej, w całym teatrze i poza nim. Pobierane jest tylko to, czego nie ma jeszcze w pamięci podręcznej.",
   "heat.world.stream.status": "Strumieniowanie: {drawn} kafelków narysowanych, {loading} w trakcie, {kept} zachowanych ({size}); pobrano {downloaded}.",
-  "heat.world.stream.name": "{game} {theatre}, streamed",
+  "heat.world.stream.name": "{game} {theatre}, na żywo",
   "heat.world.imagery": "Zdjęcia satelitarne (EOX Sentinel-2 cloudless 2016)",
   "heat.world.imageryTitle": "Nałóż na teren bezchmurne zdjęcie satelitarne, ok. 10 m na piksel, zamiast malowanego pokrycia terenu. CC BY 4.0; pobierane w miarę potrzeby i trzymane w pamięci podręcznej.",
-  "heat.world.credit.mapterhorn": "Elevation: © Mapterhorn; produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA",
-  "heat.world.credit.eox": "EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0",
-  "heat.world.credit.usgs": "Imagery: USDA, USGS The National Map: Orthoimagery (public domain)",
-  "heat.world.credit.ign": "Orthophotos: © IGN – BD ORTHO, Licence Ouverte 2.0",
+  "heat.world.credit.mapterhorn": "Wysokość: © Mapterhorn; wyprodukowano przy użyciu Copernicus WorldDEM-30 © DLR e.V. 2010-2014 i © Airbus Defence and Space GmbH 2014-2018, udostępnione w ramach programu COPERNICUS przez Unię Europejską i ESA",
+  "heat.world.credit.eox": "EOxCloudless https://cloudless.eox.at od EOX IT Services GmbH (zawiera zmodyfikowane dane Copernicus Sentinel z 2016 i 2017 r.), CC BY 4.0",
+  "heat.world.credit.usgs": "Obrazy: USDA, USGS The National Map: Orthoimagery (domena publiczna)",
+  "heat.world.credit.ign": "Zdjęcia ortorektyfikowane: © IGN – BD ORTHO, Licencja Otwarta 2.0",
   "heat.world.dcs.label": "Teren DCS z gry",
   "heat.world.dcs.open": "Otwórz poziom DCS…",
   "heat.world.dcs.openTitle": "Pliki .glb i .json, które konwerter DCS (heat3d-dcs-maps level) zapisał z Twojej własnej instalacji: teren gry, dzięki czemu nagrane samoloty stoją na ziemi, nad którą latały. Wybierz oba pliki. Można wybrać razem kilka obszarów jednego teatru działań, każdy .glb z jego .json.",
@@ -75,5 +75,7 @@
   "heat.world.dcs.otherTheatre": "Poziom to {level}, ale nagranie jest na {data}.",
   "heat.world.dcs.loaded": "{theatre} z gry: {triangles}, miast: {towns}, lotnisk: {airfields}.",
   "heat.world.dcs.status": "Na gruncie gry: {real} kafelków pokazuje prawdziwy świat, {game} własny grunt gry; prawdziwy świat przesunięto do {shift} m na pasy gry.",
-  "heat.world.dcs.name": "{theatre} z gry ({level})"
+  "heat.world.dcs.name": "{theatre} z gry ({level})",
+  "heat.world.hintAround": "Nagranie znajduje się w okolicach {lat}°, {lon}° (punkt odniesienia pliku to {refLat}°, {refLon}°). Kafelki są pobierane na żądanie i zapisywane w tej przeglądarce, więc ten sam obszar wczyta się ponownie offline.",
+  "heat.world.hintAroundIn": "Nagranie znajduje się w okolicach {lat}°, {lon}°, w teatrze {theatre} (punkt odniesienia pliku to {refLat}°, {refLon}°). Kafelki są pobierane na żądanie i zapisywane w tej przeglądarce, więc ten sam obszar wczyta się ponownie offline."
 }

@@ -3,6 +3,8 @@
   "catalog.pick": "Velg mappe…",
   "catalog.pickTitle": "Indekser en mappe med uttrukne baner, oppsett og pakker (uten den lokale serveren)",
   "catalog.hashing": "{count} filer får fortsatt fingeravtrykk",
+  "catalog.armaNoLevel": "Ingen bane for {world} (Arma Reforger) i banemappen: opptaket vises uten en, på sine egne høyder. Hent ut verdenen med Reforger-verktøyet for å se den på bakken.",
+  "catalog.armaNoLevel3": "Ingen bane for {world} (Arma 3) i banemappen: opptaket vises på flat bakke, på sine egne høyder. Hent ut verdenen med Arma 3-verktøyet for å se den på bakken.",
   "catalog.game": "Spill",
   "catalog.gameOption": "{game} ({count, plural, one {# kart} other {# kart}})",
   "catalog.map": "Kart",

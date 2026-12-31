@@ -3,6 +3,8 @@
   "catalog.pick": "Wybierz folder…",
   "catalog.pickTitle": "Zindeksuj folder z wyodrębnionymi poziomami, układami i pakietami (bez lokalnego serwera)",
   "catalog.hashing": "{count} plików wciąż otrzymuje odcisk",
+  "catalog.armaNoLevel": "Brak poziomu dla {world} (Arma Reforger) w folderze poziomów: nagranie wyświetla się bez niego, na własnych wysokościach. Wyodrębnij świat narzędziem Reforger, aby zobaczyć go na jego terenie.",
+  "catalog.armaNoLevel3": "Brak poziomu dla {world} (Arma 3) w folderze poziomów: nagranie wyświetla się na płaskim terenie, na własnych wysokościach. Wyodrębnij świat narzędziem Arma 3, aby zobaczyć go na jego terenie.",
   "catalog.game": "Gra",
   "catalog.gameOption": "{game} ({count, plural, one {# mapa} few {# mapy} many {# map} other {# mapy}})",
   "catalog.map": "Mapa",

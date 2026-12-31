@@ -18,7 +18,7 @@
   "versus.refTitle": "Referencen: forskelle tages fra denne gruppe",
   "versus.groupName": "Gruppenavn",
   "versus.removeGroup": "Fjern gruppen",
-  "versus.filter": "Filter",
+  "versus.filter": "Filtrér",
   "versus.filterPlaceholder": "team == \"Allies\" and vehicle == \"T-34\" (tom: alle rækker)",
   "versus.sourceTitle": "Kun rækkerne fra disse filer eller kampe",
   "versus.anySource": "Enhver kilde",
