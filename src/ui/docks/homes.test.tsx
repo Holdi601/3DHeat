@@ -38,7 +38,7 @@ describe('the homes', () => {
   it('are where the design has them', () => {
     const at = (section: string, label: string) => homeOf(`heat.${section}`, label);
     expect(at('sourcePanel.title', 'live.open')).toBe('open.menu');
-    expect(at('sourcePanel.title', 'session.report.findFolder')).toBe('data.gaps');
+    expect(at('sourcePanel.title', 'session.report.findIt')).toBe('data.gaps');
     expect(at('sourcePanel.title', 'heat.unload.data')).toBe('sheet.unload');
     expect(at('levelPanel.title', 'heat.unload.level')).toBe('sheet.unload');
     expect(at('sourcePanel.title', 'wholeMatches.order.random')).toBe('data.much');

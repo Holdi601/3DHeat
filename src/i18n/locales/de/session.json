@@ -150,7 +150,6 @@
   "session.report.ok": "Alles in der Datei ist vorhanden.",
   "session.report.title": "Geöffnet, mit Lücken",
   "session.report.views": "{n, plural, one {# gespeicherte Ansicht hinzugefügt} other {# gespeicherte Ansichten hinzugefügt}}",
-  "session.report.missing": "Daten, auf denen es basiert, sind nicht geladen:",
   "session.report.whereData": "Wähle den Ordner mit den Dateien: Nur die Daten dieser Session (gleicher Name, Größe und Inhalt) werden geladen. Markierungen, Notizen und die Tafel sind schon wieder da.",
   "session.report.loadPacked": "{n, plural, one {Eingepackte Datendatei laden} other {Die # eingepackten Datendateien laden}}",
   "session.report.level": "It was made on the level {name}: load it in the level panel.",
@@ -449,7 +448,6 @@
   "session.sync.viewerHint": "Du schaust nur zu (Zuschauer): Du siehst, was die anderen ändern, aber deine Änderungen bleiben nur auf deinem Bildschirm.",
   "session.file.hint": "Deine Arbeit als eine Datei auf diesem Computer: Ansichten, Notizen, die Tafel und welche Daten und welches Level verwendet wurden. Kein Server nötig.",
   "session.report.dataOk": "{n, plural, one {Seine Datendatei ist geladen.} other {Alle # seiner Datendateien sind geladen.}}",
-  "session.report.findFolder": "Fehlende Daten laden…",
   "session.report.findFolderTitle": "Wähle den Ordner mit den Daten: Die Dateien dieser Session (gleicher Name, Größe und Inhalt) werden darin gefunden und geladen; nichts anderes.",
   "session.report.findFiles": "Dateien wählen…",
   "session.report.findKept": "Aus {folder}",
@@ -616,5 +614,7 @@
   "session.share.memberHint": "Jede Datei wird vor der Nutzung gegen ihren Inhalts-Hash geprüft. Karten und Modelle des Hosts bleiben nur da, solange der Host sie teilt und die Session läuft; auf diesem Computer wird nichts davon gespeichert.",
   "session.public.mode.cloudflare": "Cloudflare Tunnel",
   "session.share.filter": "Filter",
-  "session.share.loading": "{done}/{all}"
+  "session.share.loading": "{done}/{all}",
+  "session.report.needs": "{n, plural, one {Diese Session braucht 1 Datei, die hier nicht ist: {name}.} other {Diese Session braucht # Dateien, die hier nicht sind, zuerst {name}.}}",
+  "session.report.findIt": "Suchen…"
 }

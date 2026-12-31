@@ -151,7 +151,6 @@
   "session.report.ok": "Everything in the file is here.",
   "session.report.title": "Opened, with gaps",
   "session.report.views": "{n, plural, one {# saved view added} other {# saved views added}}",
-  "session.report.missing": "Data it was made on, not loaded here:",
   "session.report.whereData": "Load those files in the data panel (same name and size); the marks and the board are already back.",
   "session.report.loadPacked": "{n, plural, one {Load the packed data file} other {Load the # packed data files}}",
   "session.report.level": "It was made on the level {name}: load it in the level panel.",
@@ -159,7 +158,6 @@
   "session.report.unknown": "Layers this viewer does not know (kept in the file): {list}",
   "session.report.invites": "{n, plural, one {Make the invite link again} other {Make the # invite links again}}",
   "session.report.dataOk": "{n, plural, one {Its data file is loaded.} other {All # of its data files are loaded.}}",
-  "session.report.findFolder": "Load the missing data…",
   "session.report.findFolderTitle": "Pick the folder that holds the data: the files that are this session's (same name, size and content) are found in it and loaded; nothing else is.",
   "session.report.findFiles": "Pick files…",
   "session.report.findKept": "From {folder}",
@@ -616,5 +614,7 @@
   "session.shareState.findMaps": "Find my maps",
   "session.shareState.stopped": "{who} stopped sharing the map and models. You see your own copy, or simple figures on flat ground.",
   "session.shareState.host": "The host",
-  "session.share.memberHint": "Every file is checked against its content hash before it is used. The host's maps and models are kept only while the host shares them and the session lasts; nothing of them is saved on this computer."
+  "session.share.memberHint": "Every file is checked against its content hash before it is used. The host's maps and models are kept only while the host shares them and the session lasts; nothing of them is saved on this computer.",
+  "session.report.needs": "{n, plural, one {This session needs 1 file that is not here: {name}.} other {This session needs # files that are not here, first {name}.}}",
+  "session.report.findIt": "Find it…"
 }

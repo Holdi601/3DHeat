@@ -151,7 +151,6 @@
   "session.report.ok": "Alt i filen er her.",
   "session.report.title": "Åbnet, med huller",
   "session.report.views": "{n, plural, one {# gemt visning tilføjet} other {# gemte visninger tilføjet}}",
-  "session.report.missing": "Data det var lavet på, ikke indlæst her:",
   "session.report.whereData": "Vælg mappen der indeholder dem: kun filerne der er denne sessions data (samme navn, størrelse og indhold) indlæses. Mærkerne, noterne og tavlen er allerede tilbage.",
   "session.report.loadPacked": "{n, plural, one {Indlæs den pakkede datafil} other {Indlæs de # pakkede datafiler}}",
   "session.report.level": "It was made on the level {name}: load it in the level panel.",
@@ -159,7 +158,6 @@
   "session.report.unknown": "Lag denne visning ikke kender (gemt i filen): {list}",
   "session.report.invites": "{n, plural, one {Lav inviteringslinket igen} other {Lav de # inviteringslinks igen}}",
   "session.report.dataOk": "{n, plural, one {Dens datafil er indlæst.} other {Alle # af dens datafiler er indlæst.}}",
-  "session.report.findFolder": "Indlæs de manglende data…",
   "session.report.findFolderTitle": "Vælg den mappe, der indeholder dataene: filerne, der hører til denne session (samme navn, størrelse og indhold), findes i den og indlæses; intet andet gør.",
   "session.report.findFiles": "Vælg filer…",
   "session.report.findKept": "Fra {folder}",
@@ -616,5 +614,7 @@
   "session.shareState.findMaps": "Find my maps",
   "session.shareState.stopped": "{who} stopped sharing the map and models. You see your own copy, or simple figures on flat ground.",
   "session.shareState.host": "The host",
-  "session.share.memberHint": "Every file is checked against its content hash before it is used. The host's maps and models are kept only while the host shares them and the session lasts; nothing of them is saved on this computer."
+  "session.share.memberHint": "Every file is checked against its content hash before it is used. The host's maps and models are kept only while the host shares them and the session lasts; nothing of them is saved on this computer.",
+  "session.report.needs": "{n, plural, one {This session needs 1 file that is not here: {name}.} other {This session needs # files that are not here, first {name}.}}",
+  "session.report.findIt": "Find it…"
 }

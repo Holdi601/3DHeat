@@ -151,7 +151,6 @@
   "session.report.ok": "Wszystko z pliku jest tutaj.",
   "session.report.title": "Otwarto, z brakami",
   "session.report.views": "{n, plural, one {Dodano # zapisany widok} few {Dodano # zapisane widoki} many {Dodano # zapisanych widoków} other {Dodano # zapisanych widoków}}",
-  "session.report.missing": "Dane, na których powstało, nie wczytane tutaj:",
   "session.report.whereData": "Wybierz folder z danymi: wczytamy tylko te pliki, które pasują do tej sesji (ta sama nazwa, rozmiar i zawartość). Znaczniki, notatki i tablica już są.",
   "session.report.loadPacked": "{n, plural, one {Wczytaj spakowany plik danych} few {Wczytaj # spakowane pliki danych} many {Wczytaj # spakowanych plików danych} other {Wczytaj # spakowanych plików danych}}",
   "session.report.level": "It was made on the level {name}: load it in the level panel.",
@@ -159,7 +158,6 @@
   "session.report.unknown": "Warstwy, których ten program nie zna (zostały w pliku): {list}",
   "session.report.invites": "{n, plural, one {Zrób nowy link zaproszenia} few {Zrób nowe # linki zaproszenia} many {Zrób nowych # linków zaproszenia} other {Zrób nowych # linków zaproszenia}}",
   "session.report.dataOk": "{n, plural, one {Jego plik danych jest wczytany.} few {Wszystkie # jego pliki danych są wczytane.} many {Wszystkich # jego plików danych jest wczytanych.} other {Wszystkich # jego plików danych jest wczytanych.}}",
-  "session.report.findFolder": "Wczytaj brakujące dane…",
   "session.report.findFolderTitle": "Wybierz folder z danymi: znajdziemy w nim i wczytamy tylko te pliki, które pasują do tej sesji (ta sama nazwa, rozmiar i zawartość); nic innego.",
   "session.report.findFiles": "Wybierz pliki…",
   "session.report.findKept": "Z {folder}",
@@ -616,5 +614,7 @@
   "session.shareState.findMaps": "Find my maps",
   "session.shareState.stopped": "{who} stopped sharing the map and models. You see your own copy, or simple figures on flat ground.",
   "session.shareState.host": "The host",
-  "session.share.memberHint": "Every file is checked against its content hash before it is used. The host's maps and models are kept only while the host shares them and the session lasts; nothing of them is saved on this computer."
+  "session.share.memberHint": "Every file is checked against its content hash before it is used. The host's maps and models are kept only while the host shares them and the session lasts; nothing of them is saved on this computer.",
+  "session.report.needs": "{n, plural, one {This session needs 1 file that is not here: {name}.} other {This session needs # files that are not here, first {name}.}}",
+  "session.report.findIt": "Find it…"
 }

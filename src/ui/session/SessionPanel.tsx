@@ -1440,14 +1440,8 @@ export function SessionOpenReport() {
       {r.data.length > 0 && !missing.length && <div data-testid="session-report-data-ok">{t('session.report.dataOk', { n: r.data.length })}</div>}
       {missing.length > 0 && (
         <div data-testid="session-report-missing">
-          {t('session.report.missing')}
-          <ul>
-            {missing.map((m) => (
-              <li key={m.fingerprint}>
-                {m.name} ({int(Math.round(m.size / 1024))} KiB)
-              </li>
-            ))}
-          </ul>
+          {/* One line and one button (DESIGN.md RA-12): what is missing, by name, and "Find it…"; the other ways under More. */}
+          <div>{t('session.report.needs', { n: missing.length, name: missing[0].name })}</div>
           {(reopen.offer === 'ask' || reopen.offer === 'busy') && (
             <div className="session-actions">
               <button type="button" className="primary small" disabled={busy || loading || reopen.offer === 'busy'} onClick={() => void reopenNow()} title={t('session.report.reopenTitle')} data-testid="reopen-files">
@@ -1462,19 +1456,33 @@ export function SessionOpenReport() {
             </div>
           )}
           <div className="session-actions">
-            <button type="button" className={reopen.offer === 'ask' ? 'small' : 'primary small'} disabled={busy || loading} onClick={() => void findMissingData('folder')} title={t('session.report.findFolderTitle')}>
-              {t('session.report.findFolder')}
+            <button type="button" className={reopen.offer === 'ask' ? 'small' : 'primary small'} disabled={busy || loading} onClick={() => void findMissingData('folder')} title={t('session.report.findFolderTitle')} data-testid="session-find-it">
+              {t('session.report.findIt')}
             </button>
-            <button type="button" className="small" disabled={busy || loading} onClick={() => void findMissingData('files')}>
-              {t('session.report.findFiles')}
-            </button>
-            {kept && (
-              <button type="button" className="small" disabled={busy || loading} onClick={() => void findMissingData('kept')} title={t('session.report.findKeptTitle')}>
-                {t('session.report.findKept', { folder: kept })}
-              </button>
-            )}
           </div>
-          <div className="session-hint">{t('session.report.whereData')}</div>
+          <details className="session-more">
+            <summary>{t('shell.more.more')}</summary>
+            {missing.length > 1 && (
+              <ul>
+                {missing.map((m) => (
+                  <li key={m.fingerprint}>
+                    {m.name} ({int(Math.round(m.size / 1024))} KiB)
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="session-actions">
+              <button type="button" className="small" disabled={busy || loading} onClick={() => void findMissingData('files')}>
+                {t('session.report.findFiles')}
+              </button>
+              {kept && (
+                <button type="button" className="small" disabled={busy || loading} onClick={() => void findMissingData('kept')} title={t('session.report.findKeptTitle')}>
+                  {t('session.report.findKept', { folder: kept })}
+                </button>
+              )}
+            </div>
+            <div className="session-hint">{t('session.report.whereData')}</div>
+          </details>
         </div>
       )}
       {busy && <div>{t('session.report.finding')}</div>}
