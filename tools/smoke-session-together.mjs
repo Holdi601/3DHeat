@@ -116,6 +116,9 @@ async function apart(host, v) {
     // How they differ, in numbers: the values are people's names.
     const [x, y] = [f.values, b.filters?.filters?.[i]?.values];
     if (x && y && new Set([...x, ...y]).size !== Math.min(new Set(x).size, new Set(y).size)) console.log(`  filter ${i + 1}: ${x.length} values (${new Set(x).size} different) and ${y.length} (${new Set(y).size}), ${x.filter((n) => !y.includes(n)).length} only in the first, ${y.filter((n) => !x.includes(n)).length} only in the second`);
+    // Since 2026-12-21 a match's own units (aircraft, torpedoes) are its "who" where the file names them; before, only the
+    // players: an older version then says fewer of the same names.
+    if (x && y?.length && a.filters.filters[i].by === 'person' && y.every((n) => x.includes(n))) f.values = y;
   }
   if (v.label === 'older version') for (const s of [a, b]) for (const f of s.filters?.filters ?? []) f.values?.sort();
   for (const k of Object.keys(a)) if (k in b) diff(a[k], b[k], k, k.endsWith('play'));

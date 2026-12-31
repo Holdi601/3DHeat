@@ -39,7 +39,6 @@ const check = (name, ok, detail = '') => {
 };
 
 const browser = await chromium.launch({
-  guardGb: 8,
   args: [...(args.includes('--gpu') ? ['--use-angle=d3d11', '--enable-gpu'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
 });
 const errors = [];
