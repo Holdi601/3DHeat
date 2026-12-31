@@ -1,6 +1,8 @@
 /** The start asks where the maps are only when it found some, and never over the games question (2026-12-31: a new user, who has none, got both at once, at every start). */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useSessionStore } from '../../session/store';
+import { useRaceStore } from '../../state/raceStore';
 import { askAtStart, choose, gamesQuestionFirst, useLevels, type FoundFolder, type LevelsStatus } from './LevelsFolder';
 
 const folder = (path: string, maps: number, why: string[], exists = true): FoundFolder => ({ path, exists, maps, games: 0, modelPacks: 0, why });
@@ -43,6 +45,19 @@ describe('another maps folder', () => {
     reload = app(() => folder('E:/other', 0, ['current']));
     await choose('E:/other');
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start the page again over loaded laps or a session', async () => {
+    const reload = app(() => folder('E:/more', 3, ['current']));
+    useRaceStore.setState({ laps: [{} as never] });
+    await choose('E:/more');
+    useRaceStore.setState({ laps: [] });
+    useSessionStore.setState({ state: 'joined' });
+    await choose('E:/more');
+    useSessionStore.setState({ state: 'off' });
+    expect(reload).not.toHaveBeenCalled();
+    // The line that says a restart takes the unit models over too.
+    expect(useLevels.getState().restart).toBe(true);
   });
 
   it('that is not there is said in words', async () => {
