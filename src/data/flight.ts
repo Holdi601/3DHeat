@@ -17,6 +17,7 @@
  */
 
 import { unitsPerMetreOf } from './worldUnits';
+import { keptReader, type RowRead } from './packed';
 import { sortByKeySteps } from './sortSteps';
 import type { Dataset } from '../state/types';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from './slices';
@@ -341,11 +342,11 @@ function unitsPerMetre(d: Dataset): number {
   return unitsPerMetreOf(d);
 }
 
-/** A numeric attribute by any of `names`, case-insensitive. */
-function numericAttr(d: Dataset, names: string[]): Float32Array | null {
+/** Reads a numeric attribute by any of `names`, case-insensitive; held for the dataset's life, so by row. */
+function numericAttr(d: Dataset, names: string[]): RowRead | null {
   for (const n of names) {
     const a = d.attrs.find((x) => x.kind === 'number' && x.name.trim().toLowerCase() === n.toLowerCase());
-    if (a) return a.data as Float32Array;
+    if (a) return keptReader(a);
   }
   return null;
 }
@@ -395,9 +396,9 @@ export interface TrackInput {
 }
 
 /** A dataset's columns behind each parameter, found once (names compared case-insensitively). */
-const paramColumns = new WeakMap<Dataset, { id: string; cols: Float32Array[]; sum: boolean }[]>();
+const paramColumns = new WeakMap<Dataset, { id: string; cols: RowRead[]; sum: boolean }[]>();
 
-function columnsOf(d: Dataset): { id: string; cols: Float32Array[]; sum: boolean }[] {
+function columnsOf(d: Dataset): { id: string; cols: RowRead[]; sum: boolean }[] {
   let out = paramColumns.get(d);
   if (out) return out;
   out = [];
@@ -406,7 +407,7 @@ function columnsOf(d: Dataset): { id: string; cols: Float32Array[]; sum: boolean
       const col = numericAttr(d, p.columns);
       if (col) out.push({ id: p.id, cols: [col], sum: false });
     } else if (p.sumColumns) {
-      const cols = d.attrs.filter((a) => a.kind === 'number' && p.sumColumns!.test(a.name.trim())).map((a) => a.data as Float32Array);
+      const cols = d.attrs.filter((a) => a.kind === 'number' && p.sumColumns!.test(a.name.trim())).map(keptReader);
       if (cols.length) out.push({ id: p.id, cols, sum: true });
     }
   }
@@ -474,10 +475,10 @@ export function* gatherTrackSteps(
     z[i] = d.pz[r] / k;
     if ((i & (GATHER_STEP - 1)) === GATHER_STEP - 1) yield;
   }
-  function* fromColumn(col: ArrayLike<number>): Generator<void, Float64Array, void> {
+  function* fromColumn(col: RowRead): Generator<void, Float64Array, void> {
     const out = new Float64Array(n);
     for (let i = 0; i < n; i++) {
-      out[i] = col[rows[i]];
+      out[i] = col(rows[i]);
       if ((i & (GATHER_STEP - 1)) === GATHER_STEP - 1) yield;
     }
     return out;
@@ -489,9 +490,9 @@ export function* gatherTrackSteps(
     if (!sum) v = yield* fromColumn(cols[0]);
     else {
       v = new Float64Array(n).fill(NaN);
-      for (const data of cols) {
+      for (const read of cols) {
         for (let i = 0; i < n; i++) {
-          const x0 = data[rows[i]];
+          const x0 = read(rows[i]);
           if (Number.isFinite(x0)) v[i] = (Number.isFinite(v[i]) ? v[i] : 0) + x0;
           if ((i & (GATHER_STEP - 1)) === GATHER_STEP - 1) yield;
         }
@@ -510,8 +511,8 @@ export function* gatherTrackSteps(
     z,
     values,
     altitude: altCol ? yield* fromColumn(altCol) : null,
-    yaw: d.yaw ? yield* fromColumn(d.yaw) : null,
-    pitch: d.pitch ? yield* fromColumn(d.pitch) : null,
+    yaw: d.yaw ? yield* fromColumn((r) => d.yaw![r]) : null,
+    pitch: d.pitch ? yield* fromColumn((r) => d.pitch![r]) : null,
   };
 }
 

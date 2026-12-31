@@ -7,6 +7,7 @@ import { personState, PeopleClips, PersonPoser, styleSet, WAYS, type PersonSkele
 import { Changes, peopleTrackSteps, styleColumns, TWIST, type PeopleTrack } from './peopleTrack';
 import { postureColumns, trackSteps, type PathRows } from './personMotion';
 import { LIVE_ROWS, LivePoses, POSE_ROWS, PoseStore } from './poseStore';
+import { flagColumn } from './personActions';
 import { WEAPON } from './personRig';
 import type { SliceJob } from '../data/slices';
 
@@ -107,7 +108,7 @@ function all<T>(g: SliceJob<T>): T {
     if (r.done) return r.value;
   }
 }
-const flags = (d: Dataset, name: string) => d.attrs.find((a) => a.name === name)?.data ?? null;
+const flags = (d: Dataset, name: string) => flagColumn(d.attrs.find((a) => a.name === name));
 function track(rows: Row[], arms?: number[]): PeopleTrack {
   const d = table(rows);
   const r: PathRows = { rows: rows.map((_, i) => i), from: 0, to: rows.length };

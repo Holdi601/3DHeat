@@ -154,7 +154,7 @@ describe("the page's memory beside the core's rows", () => {
   it('is in no filter row of the panel', () => {
     // React keeps the last tree: a row's function that named the column held its rows after they had gone back to the files.
     const panel = readFileSync(new URL('../ui/panels/FilterPanel.tsx', import.meta.url), 'utf8');
-    expect(panel).toMatch(/listed\(dataset\.attrs\)\.map\(\(a\) => \{[^}]*const attr = \{ \.\.\.a, data: NO_ROWS \};\s*return <FilterRow (?:(?!\ba\b[.,)]).)*\/>;/s);
+    expect(panel).toMatch(/listed\(dataset\.attrs\)\.map\(\(a\) => \{[^}]*const attr = withData\(a, NO_ROWS\);\s*return <FilterRow (?:(?!\ba\b[.,)]).)*\/>;/s);
   });
 
   it('is let go by the level surface follower', () => {

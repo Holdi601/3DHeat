@@ -11,6 +11,7 @@
  */
 
 import { insideCut } from '../../cut/draw';
+import { keptReader } from '../../data/packed';
 import type { Dataset } from '../../state/types';
 import { fallbackWord } from '../../figures/symbolClass';
 import { FADE_FROM, farLook, WEAPON_PX } from '../symbols/lod';
@@ -168,7 +169,10 @@ const spinCache = new WeakMap<Dataset, ((row: number) => number) | null>();
 function spinOf(d: Dataset): ((row: number) => number) | null {
   let f = spinCache.get(d);
   if (f !== undefined) return f;
-  const col = (re: RegExp) => d.attrs.find((a) => a.kind !== 'category' && re.test(a.name.trim()))?.data as Float32Array | undefined;
+  const col = (re: RegExp) => {
+    const a = d.attrs.find((x) => x.kind !== 'category' && re.test(x.name.trim()));
+    return a && keptReader(a);
+  };
   const thr = col(/^throttle$/i);
   const rpm = col(/^rpm$/i);
   // A dead unit's rotors stand still, whatever its last throttle said.
@@ -176,8 +180,8 @@ function spinOf(d: Dataset): ((row: number) => number) | null {
   f =
     thr || alive
       ? (row: number) => {
-          if ((alive && alive[row] < 0.5) || (rpm && rpm[row] <= 0)) return spinPitch(0);
-          const t = thr ? thr[row] : NaN;
+          if ((alive && alive(row) < 0.5) || (rpm && rpm(row) <= 0)) return spinPitch(0);
+          const t = thr ? thr(row) : NaN;
           return Number.isFinite(t) ? spinPitch(0.3 + 0.7 * Math.min(1, Math.max(0, t > 1.5 ? t / 100 : t))) : NO_PITCH;
         }
       : null;

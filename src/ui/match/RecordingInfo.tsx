@@ -9,6 +9,7 @@
 import { useMemo } from 'react';
 import { lang, t, useLang } from '../../i18n';
 import { useStore } from '../../state/store';
+import { cell } from '../../data/packed';
 import type { Dataset } from '../../state/types';
 import { Section } from '../controls';
 import { SortControl } from '../sort/SortControl';
@@ -43,7 +44,6 @@ export function recordingInfo(d: Dataset, session: number): Record<string, strin
   const a = d.attrs.find((x) => x.kind === 'category' && x.name === 'RecordingInfo' && x.categories);
   let out: Record<string, string> | null = null;
   if (a) {
-    const ids = a.data as Uint32Array;
     let pick = -1;
     if (session >= 0 && d.sessionId) {
       // From the session's end backwards (rows are in time order): a few rows, not the whole load.
@@ -60,8 +60,8 @@ export function recordingInfo(d: Dataset, session: number): Record<string, strin
         from = Math.min(d.count - 1, lo);
       }
       for (let r = from; r >= 0; r--) {
-        if (d.sessionId[r] === session && a.categories![ids[r]]) {
-          pick = ids[r];
+        if (d.sessionId[r] === session && a.categories![cell(a, r)]) {
+          pick = cell(a, r);
           break;
         }
       }

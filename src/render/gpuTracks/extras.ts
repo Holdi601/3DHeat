@@ -140,7 +140,7 @@ export function* storeEvents(s: GpuTrackStore, drops: readonly DropPath[], mount
   const list = new EventList();
   const from = [0, 0, 0];
   const ids = matchIds(d)?.ids ?? null;
-  const match = (row: number) => (ids ? ids[row] : 0);
+  const match = (row: number) => (ids ? ids(row) : 0);
   yield* eventsSteps(d, units, null, kindOfRow, {
     shot(x) {
       let o: readonly number[] = x.o;

@@ -19,6 +19,7 @@ import { useSessionStore } from '../../session/store';
 import { rowsOf } from '../../state/lineage';
 import { useAbilityHeat } from '../../state/abilityHeatStore';
 import { useStore } from '../../state/store';
+import { withData } from '../../data/packed';
 import type { AttributeColumn, Dataset, FilterSpec } from '../../state/types';
 import { columnLabel, FilterRow, filtersLocked } from '../panels/FilterPanel';
 import { useAutoLevel } from '../panels/autoLevel';
@@ -339,7 +340,7 @@ function Menu({ d, game, column, filters, onColumn, onClose }: { d: Dataset; gam
     const a = d.attrs.find((x) => x.name === column);
     if (!a) return null;
     // Its rows in no prop (FilterPanel.tsx, NO_ROWS).
-    const attr: AttributeColumn = { ...a, data: NO_ROWS };
+    const attr: AttributeColumn = withData(a, NO_ROWS);
     const spec = filters.find((f) => (f.kind === 'range' || f.kind === 'categories') && f.column === column);
     return (
       <div className="dock-pop filter-pop edit" ref={place} role="dialog" aria-label={columnLabel(column)} data-testid="filter-edit">

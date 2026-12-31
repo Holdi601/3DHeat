@@ -10,7 +10,8 @@ import { unitsPerMetreOf } from '../../data/worldUnits';
 import { EVENT_KINDS } from '../../data/canonical';
 import { deathsOf } from '../../data/deaths';
 import { isUnassignedLabel } from '../../render/colors';
-import type { Dataset } from '../../state/types';
+import { copyRows } from '../../data/packed';
+import type { AttributeColumn, Dataset } from '../../state/types';
 import type { CompareScope } from '../../volumes/compare';
 import { chunkAt, COMPARE_CHUNK, prepareCompare } from '../../volumes/compareRun';
 import { analysisScope } from '../run';
@@ -21,7 +22,7 @@ const IN_FLIGHT = 3;
 /** Columns naming the unit that fired or launched a row's weapon (as `../run.ts`). */
 const SHOOTER_COLUMNS = ['Shooter', 'Launcher', 'shooter', 'launcher', 'attacker', 'Attacker'];
 
-function shooterOf(ds: Dataset): { col: Uint32Array; map: Int32Array } | null {
+function shooterOf(ds: Dataset): { col: AttributeColumn; map: Int32Array } | null {
   const a = SHOOTER_COLUMNS.map((n) => ds.attrs.find((x) => x.name === n && x.categories)).find(Boolean);
   if (!a || !a.categories) return null;
   const byLabel = new Map<string, number>();
@@ -32,7 +33,7 @@ function shooterOf(ds: Dataset): { col: Uint32Array; map: Int32Array } | null {
     if (id) byId.set(id, byId.has(id) ? -1 : i);
   });
   const map = Int32Array.from(a.categories, (c) => byLabel.get(c) ?? byId.get(/#[0-9a-f]+$/i.exec(c)?.[0] ?? '') ?? -1);
-  return map.some((v) => v >= 0) ? { col: a.data as Uint32Array, map } : null;
+  return map.some((v) => v >= 0) ? { col: a, map } : null;
 }
 
 /** The options the pass needs from the dataset. */
@@ -83,7 +84,7 @@ export function runManeuvers(ds: Dataset, sc: CompareScope, opts: { signal?: Abo
         const { chunk, transfer } = chunkAt(cmp, next, n);
         let sh: Uint32Array | null = null;
         if (shooter) {
-          sh = shooter.col.slice(next, next + n);
+          sh = copyRows(shooter.col, next, next + n) as Uint32Array;
           transfer.push(sh.buffer as ArrayBuffer);
         }
         worker.postMessage({ type: 'chunk', chunk: { ...chunk, target: null, shooter: sh } }, transfer);

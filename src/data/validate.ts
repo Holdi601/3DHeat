@@ -1,5 +1,6 @@
 import { int, t } from '../i18n';
 import { MAX_GROUPS } from '../render/types';
+import { rowsIn, tally } from './packed';
 import type { AttributeColumn, ColumnMapping, Dataset, SplitRule, ViewMode } from '../state/types';
 import { SOURCE_COLUMN } from './builder';
 import type { SourcePreview } from './sourcePreview';
@@ -259,28 +260,16 @@ export function splitHasTwoSides(rule: SplitRule, ds: Dataset | null): boolean {
 }
 
 /** Rows per category id, cached per column: see `categoryRowCounts`. */
-const CATEGORY_COUNTS = new WeakMap<ArrayLike<number>, Uint32Array>();
-
 /**
  * How many rows carry each value of a category column, by category id.
  *
- * One pass over the column, cached against its data array, so the split panel
+ * One pass over the column, kept with it (`packed.ts` `tally`), so the split panel
  * can show the size of each side and the default split can skip values no row
  * has. Null for a numeric column, or one passed without its rows.
  */
 export function categoryRowCounts(attr: AttributeColumn): Uint32Array | null {
-  if (attr.kind !== 'category' || !attr.categories || attr.data.length === 0) return null;
-  const hit = CATEGORY_COUNTS.get(attr.data);
-  if (hit && hit.length === attr.categories.length) return hit;
-  const n = attr.categories.length;
-  const counts = new Uint32Array(n);
-  const data = attr.data;
-  for (let i = 0; i < data.length; i++) {
-    const c = Math.round(data[i]);
-    if (c >= 0 && c < n) counts[c]++;
-  }
-  CATEGORY_COUNTS.set(attr.data, counts);
-  return counts;
+  if (attr.kind !== 'category' || !attr.categories || rowsIn(attr) === 0) return null;
+  return tally(attr);
 }
 
 /**

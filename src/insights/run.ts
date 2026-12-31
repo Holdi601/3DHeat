@@ -9,7 +9,8 @@
 import { unitsPerMetreOf } from '../data/worldUnits';
 import { ACTORS, CANON, EVENT_KINDS, VEHICLE_CLASSES } from '../data/canonical';
 import type { ModelLevel, Level } from '../render/level';
-import type { Dataset } from '../state/types';
+import { copyRows } from '../data/packed';
+import type { AttributeColumn, Dataset } from '../state/types';
 import { ghostRowsSteps } from '../data/deaths';
 import { inFrames } from '../data/slices';
 import type { CompareScope } from '../volumes/compare';
@@ -70,7 +71,7 @@ interface Prep {
   names: InsightNames;
   info: ReportInfo;
   lens: LensOptions;
-  shooterCol: Uint32Array | null;
+  shooterCol: AttributeColumn | null;
   /** Round and loadout columns for the behaviour analysis, where the data has them. */
   bcols: BehaviourColumns | null;
   /** Rows left out of every count: a death said again, a wreck's positions (`ghostRows`). */
@@ -142,27 +143,32 @@ function chunk(p: Prep, lo: number, n: number): { chunk: InsightChunk; transfer:
   if (p.ghost) for (let j = 0; j < n; j++) if (p.ghost[lo + j]) c.px[j] = NaN;
   let target: Uint32Array | null = null;
   if (p.meta.targetMap) {
-    const col = p.ds.attrs.find((a) => a.name === CANON.targetClass)?.data as Uint32Array | undefined;
+    const col = p.ds.attrs.find((a) => a.name === CANON.targetClass);
     if (col) {
-      target = col.slice(lo, lo + n);
+      target = copyRows(col, lo, lo + n) as Uint32Array;
       transfer.push(target.buffer as ArrayBuffer);
     }
   }
   // The launching unit of weapon rows, for the lens (`lensMetrics.ts`: launch ranges, kill chain).
   let shooter: Uint32Array | null = null;
   if (p.shooterCol) {
-    shooter = p.shooterCol.slice(lo, lo + n);
+    shooter = copyRows(p.shooterCol, lo, lo + n) as Uint32Array;
     transfer.push(shooter.buffer as ArrayBuffer);
   }
   // Rounds and loadouts, for the behaviour analysis (`behaviour/feed.ts`).
   const b = p.bcols;
-  const part = <T extends Float32Array | Uint8Array>(a: T | null): T | null => {
+  const part = (a: AttributeColumn | null): Float32Array | null => {
     if (!a) return null;
-    const s = a.slice(lo, lo + n) as T;
+    const s = copyRows(a, lo, lo + n) as Float32Array;
     transfer.push(s.buffer as ArrayBuffer);
     return s;
   };
-  const extra = b ? { bround: part(b.round), bequip: part(b.equip), blive: part(b.live) } : {};
+  let blive: Uint8Array | null = null;
+  if (b?.clock) {
+    blive = Uint8Array.from(copyRows(b.clock, lo, lo + n), (v) => (v >= 0 ? 1 : 0));
+    transfer.push(blive.buffer as ArrayBuffer);
+  }
+  const extra = b ? { bround: part(b.round), bequip: part(b.equip), blive } : {};
   return { chunk: { ...({ ...c, target, shooter } as InsightChunk), ...extra }, transfer };
 }
 
@@ -173,7 +179,7 @@ const SHOOTER_COLUMNS = ['Shooter', 'Launcher', 'shooter', 'launcher', 'attacker
  * The shooter column's categories as person indices: by the whole label, else
  * by its trailing object id (`#5702`), as Tacview-derived labels carry one.
  */
-function shooterOf(ds: Dataset): { col: Uint32Array; map: Int32Array } | null {
+function shooterOf(ds: Dataset): { col: AttributeColumn; map: Int32Array } | null {
   const a = SHOOTER_COLUMNS.map((n) => ds.attrs.find((x) => x.name === n && x.categories)).find(Boolean);
   if (!a || !a.categories) return null;
   const byLabel = new Map<string, number>();
@@ -185,7 +191,7 @@ function shooterOf(ds: Dataset): { col: Uint32Array; map: Int32Array } | null {
     if (id) byId.set(id, byId.has(id) ? -1 : i);
   });
   const map = Int32Array.from(a.categories, (c) => byLabel.get(c) ?? byId.get(/#[0-9a-f]+$/i.exec(c)?.[0] ?? '') ?? -1);
-  return map.some((v) => v >= 0) ? { col: a.data as Uint32Array, map } : null;
+  return map.some((v) => v >= 0) ? { col: a, map } : null;
 }
 
 /** The people the report names by index, named; the matches counted where no column names them. */

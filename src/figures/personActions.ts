@@ -16,7 +16,7 @@ import { sliced, type SliceJob } from '../data/slices';
 import { ACTION, EMPTY_HANDS, firePart, SWING_LETS_GO, swingPart, WEAPON, WEAPON_WAYS, weaponWay } from './personRig';
 import { AIMING_COLUMNS, BEHAVIOUR_COLUMNS, CLIMB_COLUMNS, WEAPON_STATE_COLUMNS } from '../data/postureColumns';
 import { siegeUsesSteps } from '../match/siegeUses';
-import { cell, rowReader } from '../data/packed';
+import { cell, keptReader, type RowRead, rowReader, rowsIn } from '../data/packed';
 
 const FIRE = /^(fire|fired|shot|shots|shoot|weapon_?fire|attack|gunshot)$/i;
 const RELOAD = /^(weapon_?)?reload(ed|ing)?$/i;
@@ -181,16 +181,15 @@ export function actionAt(a: PersonActions | null, p: number, t: number): [number
  * cuffed gave up first); none: [0, 0]. The flags are whole: the arms are there at once.
  */
 /**
- * A yes/no column as numbers, 1 where it says yes: as it is when numeric; a category column ("1"/"0", "true"/"false",
- * "yes"/"no": a file's 0/1 flags may load as categories) read through its words. Null where there is none.
+ * Reads a yes/no column by row, 1 where it says yes: as it is when numeric; a category column ("1"/"0", "true"/"false",
+ * "yes"/"no": a file's 0/1 flags may load as categories) through its words. Null where there is none.
  */
-export function flagColumn(a: { kind: string; data: ArrayLike<number>; categories?: readonly string[] | null } | undefined): ArrayLike<number> | null {
+export function flagColumn(a: { kind: string; data: ArrayLike<number>; categories?: readonly string[] | null } | undefined): RowRead | null {
   if (!a) return null;
-  if (a.kind !== 'category') return a.data;
+  const read = keptReader(a);
+  if (a.kind !== 'category') return read;
   const yes = (a.categories ?? []).map((c) => (/^(1|true|yes|y|on)$/i.test(String(c).trim()) || Number(c) > 0 ? 1 : 0));
-  const out = new Float32Array(a.data.length);
-  for (let i = 0; i < out.length; i++) out[i] = yes[cell(a, i)] ?? 0;
-  return out;
+  return (r) => yes[read(r)] ?? 0;
 }
 
 /** Source 2's number for moving on a ladder (`MOVETYPE_LADDER`). */
@@ -208,10 +207,11 @@ export function climbColumn(attrs: readonly ({ name: string } & WordColumn)[], p
     const words = a.kind === 'category' ? (a.categories ?? []).map((c) => (/^(|none|nan|null)$/i.test(String(c).trim()) ? -1 : says(c) ? 1 : 0)) : null;
     if (words && !words.includes(1)) continue;
     const last = new Uint8Array(Math.max(1, persons));
-    const out = new Uint8Array(a.data.length);
+    const out = new Uint8Array(rowsIn(a));
+    const read = rowReader(a);
     let any = false;
     for (let i = 0; i < out.length; i++) {
-      const x = a.data[i];
+      const x = read(i);
       const v = words ? (words[x] ?? -1) : Number.isNaN(x) ? -1 : says(x) ? 1 : 0;
       const p = person ? person[i] : 0;
       out[i] = v < 0 ? (person && p < last.length ? last[p] : 0) : v;
@@ -226,10 +226,10 @@ export function climbColumn(attrs: readonly ({ name: string } & WordColumn)[], p
 /** Seconds onto a ladder and off it. */
 export const CLIMB_S = 0.25;
 
-export function heldArms(cuffed: ArrayLike<number> | null, surrender: ArrayLike<number> | null, row: number): [number, number] {
+export function heldArms(cuffed: RowRead | null, surrender: RowRead | null, row: number): [number, number] {
   if (row < 0) return [0, 0];
-  if (cuffed && cuffed[row] > 0) return [ACTION.cuffed, 1];
-  if (surrender && surrender[row] > 0) return [ACTION.surrender, 1];
+  if (cuffed && cuffed(row) > 0) return [ACTION.cuffed, 1];
+  if (surrender && surrender(row) > 0) return [ACTION.surrender, 1];
   return [0, 0];
 }
 
@@ -265,7 +265,7 @@ export function weaponCodes(a: WordColumn | undefined, behaviour?: WordColumn | 
   const cower = behaviour && behaviour.kind === 'category' ? (behaviour.categories ?? []).map((c) => cowers(String(c))) : null;
   const any = (codes && codes.some((c) => c > 0)) || (cower && cower.some((c) => c));
   if (!any) return null;
-  const n = (a ?? behaviour)!.data.length;
+  const n = rowsIn((a ?? behaviour)!);
   const out = new Uint8Array(n);
   for (let i = 0; i < n; i++) out[i] = cower && cower[cell(behaviour!, i)] ? WEAPON.cower : codes ? (codes[cell(a!, i)] ?? 0) : 0;
   return out;
@@ -282,11 +282,13 @@ export function armCodes(attrs: readonly ({ name: string } & WordColumn)[]): Uin
   if (!a || !aims) return null;
   const known = a.kind === 'category' ? (a.categories ?? []).map((c) => String(c).trim() !== '') : null;
   let any = false;
-  const out = Uint8Array.from(aims, (v, i) => {
-    if (known ? !known[a.data[i]] : !(v >= 0)) return 0;
+  const out = new Uint8Array(rowsIn(a));
+  for (let i = 0; i < out.length; i++) {
+    const v = aims(i);
+    if (known ? !known[cell(a, i)] : !(v >= 0)) continue;
     any ||= v > 0;
-    return v > 0 ? WEAPON.ads : WEAPON.ready;
-  });
+    out[i] = v > 0 ? WEAPON.ads : WEAPON.ready;
+  }
   return any ? out : null;
 }
 

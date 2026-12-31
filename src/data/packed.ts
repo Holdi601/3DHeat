@@ -109,7 +109,8 @@ function readerOf(k: Kept): (row: number) => number {
   }
   if (k.kind === 'gather') {
     const order = k.order;
-    const inner = rowReader(k.of);
+    // Kept for as long as the column is: it must not hold a whole array of the other's.
+    const inner = keptReader(k.of);
     return (r) => inner(order[r]);
   }
   if (k.kind === 'parts') return k.parts.reader();
@@ -123,7 +124,25 @@ function readerOf(k: Kept): (row: number) => number {
   };
 }
 
-/** Reads a column by row, without making its whole array. */
+export type RowRead = (row: number) => number;
+
+/** One reader an array, so who compares readers finds the same column the same. */
+const plainReads = new WeakMap<object, RowRead>();
+
+/**
+ * Reads a column by row, for who holds the reader for longer than a pass: it holds no whole array made for another
+ * reader (`rowReader` may), and one column's is always the same function.
+ */
+export function keptReader(a: { data: ArrayLike<number> }): RowRead {
+  const read = (a as { [READ]?: RowRead })[READ];
+  if (read) return read;
+  const d = a.data;
+  let f = plainReads.get(d);
+  if (!f) plainReads.set(d, (f = (r) => d[r]));
+  return f;
+}
+
+/** Reads a column by row, for one pass over it, without making its whole array. */
 export function rowReader(a: { data: ArrayLike<number> }): (row: number) => number {
   const h = holders.get(a);
   if (!h) {
@@ -154,33 +173,101 @@ function wholeOf(h: Holder): Values {
   return out;
 }
 
-/** Rows `from` to `to` of a kept column into `out`. */
-function fill(out: Values, k: Kept, from: number, to: number): void {
+/** Rows `from` to `to` of a column as an array of their own, to hand on; the whole array is not made for them. */
+export function copyRows(a: AttributeColumn, from: number, to: number): Float32Array | Uint32Array {
+  const h = holders.get(a);
+  const end = Math.min(to, h ? h.rows : a.data.length);
+  const n = Math.max(0, end - from);
+  const out = a.kind === 'number' ? new Float32Array(n) : new Uint32Array(n);
+  if (!h) out.set(a.data.subarray(from, end));
+  else if (h.whole) out.set(h.whole.subarray(from, end));
+  else if (h.kept.kind === 'parts') {
+    const read = keptReader(a);
+    for (let i = 0; i < n; i++) out[i] = read(from + i);
+  } else fill(out, h.kept, from, end, from);
+  return out;
+}
+
+/** How many rows a column has; its array is not made to ask. */
+export const rowsIn = (a: { data: ArrayLike<number> }): number => holders.get(a)?.rows ?? a.data.length;
+
+/** What a column is told apart by, for what is worked out from it: its array, or the column where that comes and goes. */
+export const columnKey = (a: AttributeColumn): object => (holders.has(a) ? a : a.data);
+
+/** Rows a step of `tallySteps` counts. */
+const TALLY_STEP = 1 << 20;
+const tallies = new WeakMap<object, Uint32Array>();
+
+/** How many rows hold each of a text column's values, once worked out; null before. */
+export const tallyKnown = (a: AttributeColumn): Uint32Array | null => {
+  const hit = tallies.get(columnKey(a));
+  return hit && hit.length === (a.categories?.length ?? 0) ? hit : null;
+};
+
+/** How many rows hold each of a text column's values, a million rows a step; kept with the column. */
+export function* tallySteps(a: AttributeColumn): Generator<void, Uint32Array, void> {
+  const known = tallyKnown(a);
+  if (known) return known;
+  const out = new Uint32Array(a.categories?.length ?? 0);
+  const key = columnKey(a);
+  const k = holders.get(a)?.kept;
+  const n = rowsIn(a);
+  // Only the rows that hold another value than the most common one are looked at.
+  const values = k?.kind === 'sparse' ? k.values : null;
+  if (k?.kind === 'same' || k?.kind === 'sparse') {
+    const rest = k.kind === 'same' ? k.value : k.rest;
+    if (rest < out.length) out[rest] += n - (values?.length ?? 0);
+  }
+  if (k?.kind !== 'same') {
+    const read: RowRead = values ? (i) => values[i] : rowReader(a);
+    const rows = values ? values.length : n;
+    for (let i = 0; i < rows; i++) {
+      // A value kept as a decimal number is the nearest whole one.
+      const v = Math.round(read(i));
+      if (v >= 0 && v < out.length) out[v]++;
+      if (i % TALLY_STEP === TALLY_STEP - 1) yield;
+    }
+  }
+  tallies.set(key, out);
+  return out;
+}
+
+/** `tallySteps` at once. */
+export function tally(a: AttributeColumn): Uint32Array {
+  const g = tallySteps(a);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** Rows `from` to `to` of a kept column into `out`, whose first row is `base`. */
+function fill(out: Values, k: Kept, from: number, to: number, base = 0): void {
   if (k.kind === 'parts') k.parts.into(out);
-  else if (k.kind === 'dense') out.set(k.data.subarray(from, to), from);
-  else if (k.kind === 'same') out.fill(k.value, from, to);
+  else if (k.kind === 'dense') out.set(k.data.subarray(from, to), from - base);
+  else if (k.kind === 'same') out.fill(k.value, from - base, to - base);
   else if (k.kind === 'gather') {
     const { order } = k;
     const h = holders.get(k.of);
     const src = h ? (h.whole ?? (h.kept.kind === 'dense' ? h.kept.data : null)) : k.of.data;
-    if (src) for (let r = from; r < to; r++) out[r] = src[order[r]];
+    if (src) for (let r = from; r < to; r++) out[r - base] = src[order[r]];
     else {
       const at = readerOf(h!.kept);
-      for (let r = from; r < to; r++) out[r] = at(order[r]);
+      for (let r = from; r < to; r++) out[r - base] = at(order[r]);
     }
   } else {
-    out.fill(k.rest, from, to);
+    out.fill(k.rest, from - base, to - base);
     const { bits, before } = k.at;
     const { values } = k;
     for (let w = from >>> 5; w << 5 < to; w++) {
       let b = bits[w];
       if (!b) continue;
       let at = before[w];
-      const base = w << 5;
+      const first = w << 5;
       while (b) {
         const low = b & -b;
-        const r = base + 31 - Math.clz32(low);
-        if (r >= from && r < to) out[r] = values[at];
+        const r = first + 31 - Math.clz32(low);
+        if (r >= from && r < to) out[r - base] = values[at];
         at++;
         b ^= low;
       }
@@ -295,6 +382,14 @@ export function columnBuffers(a: AttributeColumn): Set<ArrayBufferLike> {
   buffersOf(h.kept, out);
   if (h.whole) out.add(h.whole.buffer);
   return out;
+}
+
+/** What a column is, over other rows. (`{ ...a, data }` would first make the whole array of `a`, to throw it away.) */
+export function withData(a: AttributeColumn, data: Values): AttributeColumn {
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(a)) if (k !== 'data') out[k] = (a as unknown as Record<string, unknown>)[k];
+  out.data = data;
+  return out as unknown as AttributeColumn;
 }
 
 /** Whether every row of a column is known to hold the same value. */

@@ -3,6 +3,7 @@
  * lean overlay's decode workers (`overlay/lean/scan.ts`) can write it without loading them.
  */
 
+import { type RowRead } from '../../data/packed';
 import { ACTION, AIM_STEP, EMPTY_HANDS, gaitStride, speedQ, SPEED_STEPS } from '../../figures/personRig';
 import type { PersonNow } from '../../figures/personMotion';
 
@@ -35,10 +36,10 @@ export function stridesBetween(way: number, dt: number, back: number): number {
  * The arms' state of a row for a GPU person's key (`KEY_ACT`): cuffed 8, hands up 7, else
  * the weapon state 1..6; 0 nothing known. The same order as the CPU figures (`replay.ts`: cuffed, surrender, weapon).
  */
-export function keyAct(cuffed: ArrayLike<number> | null, surrender: ArrayLike<number> | null, weapon: ArrayLike<number> | null, row: number): number {
+export function keyAct(cuffed: RowRead | null, surrender: RowRead | null, weapon: ArrayLike<number> | null, row: number): number {
   if (row < 0) return 0;
-  if (cuffed && cuffed[row] > 0) return KEY_ACT.cuffed;
-  if (surrender && surrender[row] > 0) return KEY_ACT.surrender;
+  if (cuffed && cuffed(row) > 0) return KEY_ACT.cuffed;
+  if (surrender && surrender(row) > 0) return KEY_ACT.surrender;
   if (!weapon) return 0;
   const w = weapon[row];
   const st = Math.min(6, w & 7);

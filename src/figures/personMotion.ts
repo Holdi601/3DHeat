@@ -26,7 +26,7 @@ import { gaitStride, SPEED_STEPS, speedQ } from './personRig';
 import { MotionModel, positionRows } from './motion';
 
 import { AIR_COLUMNS, CROUCH_COLUMNS, DOWN_COLUMNS, GROUND_COLUMNS, POSTURE_COLUMNS, PRONE_COLUMNS } from '../data/postureColumns';
-import { cell } from '../data/packed';
+import { cell, keptReader, type RowRead } from '../data/packed';
 
 export { POSTURE_COLUMNS };
 
@@ -60,12 +60,13 @@ export interface PostureColumns {
   stance: AttributeColumn | null;
   /** The stance column's labels read once each. */
   codes: (number | null)[] | null;
-  crouch: Float32Array | null;
-  prone: Float32Array | null;
-  downed: Float32Array | null;
+  /** Read by row, as the numbers below: held as long as the data, whose whole columns would be held with them. */
+  crouch: RowRead | null;
+  prone: RowRead | null;
+  downed: RowRead | null;
   lean: AttributeColumn | null;
   leans: number[] | null;
-  air: Float32Array | null;
+  air: RowRead | null;
   /** `air` says when it is on the ground. */
   ground: boolean;
 }
@@ -80,7 +81,10 @@ function numericColumn(d: Dataset, names: readonly string[]): AttributeColumn | 
   return null;
 }
 
-const numeric = (d: Dataset, names: readonly string[]): Float32Array | null => (numericColumn(d, names)?.data as Float32Array | undefined) ?? null;
+const numeric = (d: Dataset, names: readonly string[]): RowRead | null => {
+  const a = numericColumn(d, names);
+  return a && keptReader(a);
+};
 
 /** The posture columns by name and their words' values, as the native core reads them itself (`gpuTracks/coreKeys.ts`). */
 export function postureRequest(d: Dataset): {
@@ -141,7 +145,7 @@ export function postureColumns(d: Dataset): PostureColumns | null {
 /** The stance a row says, as a code (0 stand, 1 crouch, 2 prone, 3 supine); null where it says none. */
 export function stanceCode(c: PostureColumns | null, row: number): number | null {
   if (!c || row < 0) return null;
-  const down = c.downed ? c.downed[row] : NaN;
+  const down = c.downed ? c.downed(row) : NaN;
   const said = wordCode(c, row);
   // Down lies face up, unless the word says face down (one cuffed where they fell: hands bound on the back).
   if (down > 0) return said === CODE.prone ? CODE.prone : CODE.supine;
@@ -184,7 +188,7 @@ export function postureHeld(c: PostureColumns | null): { held: PostureWord[]; mi
  */
 export function postureSign(c: PostureColumns | null, row: number): PostureSign | null {
   if (!c || row < 0) return null;
-  const a = c.air ? c.air[row] : NaN;
+  const a = c.air ? c.air(row) : NaN;
   if (Number.isFinite(a) && (c.ground ? a === 0 : a > 0)) return 'air';
   const code = stanceCode(c, row);
   if (code === CODE.supine) return null;
@@ -201,8 +205,8 @@ function leanAt(c: PostureColumns, row: number): number {
 
 /** The level a row says (0 standing, 1 crouched, 2 lying); NaN where it says none. */
 function shareAt(c: PostureColumns, row: number): number {
-  const k = c.crouch ? c.crouch[row] : NaN;
-  const p = c.prone ? c.prone[row] : NaN;
+  const k = c.crouch ? c.crouch(row) : NaN;
+  const p = c.prone ? c.prone(row) : NaN;
   if (!Number.isFinite(k) && !Number.isFinite(p)) return NaN;
   const lie = Number.isFinite(p) ? Math.max(0, Math.min(1, p)) : 0;
   return lie > 0 ? 1 + lie : Math.max(0, Math.min(1, k || 0));
@@ -611,7 +615,7 @@ function* posture(d: Dataset, c: PostureColumns | null, out: PersonTrack, every:
       if (shares) {
         // The word beside a share says which way up a lying person is, and all there is where the share is empty.
         if (code !== null && code >= 2) out.back.add(t[i], code === 3 ? 1 : 0);
-        const w = c.downed && c.downed[r] > 0 ? 2 : Number.isFinite(v) ? v : code === null ? NaN : Math.min(2, code);
+        const w = c.downed && c.downed(r) > 0 ? 2 : Number.isFinite(v) ? v : code === null ? NaN : Math.min(2, code);
         if (Number.isFinite(w)) {
           if (!started) out.level.add(t[i], w);
           else follow(out.level, before, t[i], w, SHARE_S);
@@ -634,7 +638,7 @@ function* posture(d: Dataset, c: PostureColumns | null, out: PersonTrack, every:
         leanStarted = true;
       }
     }
-    const said = c?.air ? c.air[r] : NaN;
+    const said = c?.air ? c.air(r) : NaN;
     if (Number.isFinite(said)) air(before, t[i], (said > 0.5) !== c!.ground ? 1 : 0);
     else if (c?.air) air(before, t[i], 0);
   }
@@ -673,7 +677,7 @@ export interface Fall {
 }
 
 /** When a person is down with no heading told but 0 (`PersonMotions.fallHeading`). */
-export function falls(d: Dataset, downed: ArrayLike<number>, r: PathRows): Fall[] {
+export function falls(d: Dataset, downed: RowRead, r: PathRows): Fall[] {
   const out: Fall[] = [];
   let up = NaN;
   let at = 0;
@@ -682,8 +686,8 @@ export function falls(d: Dataset, downed: ArrayLike<number>, r: PathRows): Fall[
     const k = r.rows[i];
     const y = d.yaw![k];
     // Rows of events say neither.
-    if (!Number.isFinite(y) || !(downed[k] >= 0)) continue;
-    if (downed[k] > 0) {
+    if (!Number.isFinite(y) || !(downed(k) >= 0)) continue;
+    if (downed(k) > 0) {
       if (y !== 0) {
         // The recording tells it after all.
         if (now) now.to = d.time![k];
@@ -726,7 +730,8 @@ export class PersonMotions {
     const x = this.columns;
     const y = postureColumns(d);
     if (!x || !y) return x === y;
-    return x.stance?.data === y.stance?.data && x.crouch === y.crouch && x.prone === y.prone && x.lean?.data === y.lean?.data && x.air === y.air;
+    const one = (a: AttributeColumn | null, b: AttributeColumn | null) => (a && b ? keptReader(a) === keptReader(b) : a === b);
+    return one(x.stance, y.stance) && x.crouch === y.crouch && x.prone === y.prone && one(x.lean, y.lean) && x.air === y.air;
   }
 
   /** Person `p` for legs `leg` metres long; null while they are worked out, a slice a frame. */

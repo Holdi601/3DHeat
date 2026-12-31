@@ -9,6 +9,7 @@
  */
 
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
+import { keptReader, type RowRead } from '../data/packed';
 import { rowsOf } from '../state/lineage';
 import type { Dataset } from '../state/types';
 import { sessionsAreLives } from '../data/sessions';
@@ -27,7 +28,7 @@ export const SCOPE_NONE = -2;
 
 export interface Together {
   /** Each row's match; null: the data is one. */
-  ids: Uint32Array | null;
+  ids: RowRead | null;
   labels: string[];
   /** The most matches that play at one moment. */
   atOnce: number;
@@ -36,13 +37,13 @@ export interface Together {
 }
 
 /** The column that says which match a row is of, as the replay plays them: sessions (that are no lives), an overlay's groups, a match column. */
-export function matchIds(d: Dataset): { ids: Uint32Array; labels: string[] } | null {
+export function matchIds(d: Dataset): { ids: RowRead; labels: string[] } | null {
   // (Past a number of sessions their labels are not kept.)
-  if (d.sessionId && d.sessionLabels?.length !== 1 && !sessionsAreLives(d)) return { ids: d.sessionId, labels: d.sessionLabels ?? [] };
+  if (d.sessionId && d.sessionLabels?.length !== 1 && !sessionsAreLives(d)) return { ids: keptReader({ data: d.sessionId }), labels: d.sessionLabels ?? [] };
   const name = isOverlay(d) && d.attrs.some((a) => a.name === 'session' && a.kind === 'category') ? 'session' : matchColumn(d);
   const a = name ? d.attrs.find((x) => x.name === name && x.kind === 'category') : undefined;
   // The empty word every column of words has is no match.
-  return a?.categories && a.categories.filter((c) => c.trim()).length > 1 ? { ids: a.data as Uint32Array, labels: a.categories } : null;
+  return a?.categories && a.categories.filter((c) => c.trim()).length > 1 ? { ids: keptReader(a), labels: a.categories } : null;
 }
 
 const STEP = 1 << 17;
@@ -54,12 +55,12 @@ export function* togetherSteps(d: Dataset): SliceJob<Together> {
   const m = d.series ? null : matchIds(d);
   if (!m || !d.time) return { ids: null, labels: [], atOnce: 1, ofPerson: of.fill(0) };
   let n = m.labels.length;
-  if (!n) for (let r = 0; r < d.count; r++) n = Math.max(n, m.ids[r] + 1);
+  if (!n) for (let r = 0; r < d.count; r++) n = Math.max(n, m.ids(r) + 1);
   const start = new Float64Array(n).fill(Infinity);
   const end = new Float64Array(n).fill(-Infinity);
   for (let r = 0; r < d.count; r++) {
     if (r % STEP === STEP - 1) yield;
-    const g = m.ids[r];
+    const g = m.ids(r);
     const t = d.time[r];
     if (t < start[g]) start[g] = t;
     if (t > end[g]) end[g] = t;
@@ -115,5 +116,5 @@ export function effectScopeOf(m: Together | null, scope: EffectScope, session: n
   if (!m.ids || session >= 0 || scope === 'all' || (scope === 'auto' && m.atOnce <= (person < 0 ? ALL_UP_TO : 1))) return SCOPE_ALL;
   if (person < 0) return m.atOnce > 1 ? SCOPE_NONE : SCOPE_ALL;
   const g = m.ofPerson[person] ?? -1;
-  return g >= 0 ? g : row >= 0 ? m.ids[row] : SCOPE_NONE;
+  return g >= 0 ? g : row >= 0 ? m.ids(row) : SCOPE_NONE;
 }

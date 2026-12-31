@@ -15,7 +15,7 @@ import type { Dataset } from '../state/types';
 import { ABILITY_COLUMNS } from './abilityColumns';
 import { SHOWN_KINDS } from './abilityShown';
 import { abilityUses, placeOf, type Use } from './abilityUses';
-import { cell, rowReader } from '../data/packed';
+import { cell, rowReader, withData } from '../data/packed';
 
 export type Hit = 'hero' | 'unit' | 'none';
 export type Place = 'cast' | 'landed';
@@ -42,7 +42,7 @@ export function castsOf(d: Dataset): Cast[] {
   const col = (name: string) => d.attrs.find((a) => a.name.trim().toLowerCase() === name);
   const numbers = (name: string) => {
     const a = col(name);
-    return a && a.kind !== 'category' ? (a.data as Float32Array) : null;
+    return a && a.kind !== 'category' ? rowReader(a) : null;
   };
   const words = (name: string) => {
     const a = col(name);
@@ -79,7 +79,7 @@ export function castsOf(d: Dataset): Cast[] {
         hit = 'unit';
       }
     // The converter's own point (heat3d-dota 0.12), else the order's row (older tables).
-    const p = to[0] && to[1] && to[2] ? { x: to[0][u.row], y: to[1][u.row], z: to[2][u.row] } : null;
+    const p = to[0] && to[1] && to[2] ? { x: to[0](u.row), y: to[1](u.row), z: to[2](u.row) } : null;
     let at: Cast['at'] = null;
     if (p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)) {
       const w = dataToWorld(p, d.axes);
@@ -143,7 +143,12 @@ export function castDataset(d: Dataset, casts: readonly Cast[], place: Place): {
   const [[minX, maxX], [minY, maxY], [minZ, maxZ]] = [span(px), span(py), span(pz)];
   Object.assign(data, {
     id: `${d.id}|casts|${place}`, count: n, px, py, pz, pyTrue: undefined, native: undefined, columnSource: undefined, lifetime: null, sessionRows: null,
-    attrs: d.attrs.map((a) => ({ ...a, data: pick(a.data as Float32Array) })),
+    attrs: d.attrs.map((a) => {
+      const read = rowReader(a);
+      const out = a.kind === 'number' ? new Float32Array(n) : new Uint32Array(n);
+      for (let i = 0; i < n; i++) out[i] = read(rows[i]);
+      return withData(a, out);
+    }),
     bounds: n ? { ...d.bounds, minX, maxX, minY, maxY, minZ, maxZ } : d.bounds,
   });
   const out = data as unknown as Dataset;

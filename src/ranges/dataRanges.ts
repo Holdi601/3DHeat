@@ -153,8 +153,8 @@ export function* dataRangeSteps(d: Dataset): Generator<void, DataRangeSet | null
   const txt = (c: AttributeColumn | null) => {
     if (!c) return () => '';
     if (c.kind === 'category' && c.categories) {
-      const ids = c.data as Uint32Array, cats = c.categories;
-      return (r: number) => cats[ids[r]] ?? '';
+      const ids = rowReader(c), cats = c.categories;
+      return (r: number) => cats[ids(r)] ?? '';
     }
     const v = rowReader(c);
     return (r: number) => (Number.isFinite(v(r)) ? String(v(r)) : '');

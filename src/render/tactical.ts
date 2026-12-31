@@ -32,7 +32,7 @@ import { deadAt, deathsSoon } from '../data/deaths';
 import { pointAt, recordedColumns, slotsAt, withSlots } from '../ranges/recorded';
 import { detectRangeGame, type GameCatalogue } from '../ranges/catalog';
 import { gameSensors, sensorsFor, type SensorSpec } from '../ranges/sensors';
-import { cell } from '../data/packed';
+import { cell, keptReader, type RowRead } from '../data/packed';
 
 export type Vec3 = [number, number, number];
 
@@ -202,33 +202,33 @@ function norm(a: Vec3): Vec3 {
 
 /** The ACMI properties the aids read, found once per dataset. */
 interface Columns {
-  radarMode: Float32Array | null;
-  radarAz: Float32Array | null;
-  radarEl: Float32Array | null;
-  radarRoll: Float32Array | null;
-  radarRange: Float32Array | null;
-  radarH: Float32Array | null;
-  radarV: Float32Array | null;
-  gateAz: Float32Array | null;
-  gateEl: Float32Array | null;
-  gateMin: Float32Array | null;
-  gateMax: Float32Array | null;
-  gateH: Float32Array | null;
-  gateV: Float32Array | null;
-  lockMode: Float32Array | null;
-  lockAz: Float32Array | null;
-  lockEl: Float32Array | null;
-  lockRange: Float32Array | null;
+  radarMode: RowRead | null;
+  radarAz: RowRead | null;
+  radarEl: RowRead | null;
+  radarRoll: RowRead | null;
+  radarRange: RowRead | null;
+  radarH: RowRead | null;
+  radarV: RowRead | null;
+  gateAz: RowRead | null;
+  gateEl: RowRead | null;
+  gateMin: RowRead | null;
+  gateMax: RowRead | null;
+  gateH: RowRead | null;
+  gateV: RowRead | null;
+  lockMode: RowRead | null;
+  lockAz: RowRead | null;
+  lockEl: RowRead | null;
+  lockRange: RowRead | null;
   /** LockedTarget, LockedTarget2..9: hex object ids. */
   locked: AttributeColumn[];
   focused: AttributeColumn | null;
   /** Parent (a weapon's launcher) and Next (the following waypoint): hex object ids. */
   parent: AttributeColumn | null;
   next: AttributeColumn | null;
-  engage: { mode: Float32Array | null; range: Float32Array; vertical: Float32Array | null }[];
+  engage: { mode: RowRead | null; range: RowRead; vertical: RowRead | null }[];
   /** Where the pilot looks, against the unit's axes (PilotHeadYaw, PilotHeadPitch, or a head or view yaw and pitch). */
-  headYaw: Float32Array | null;
-  headPitch: Float32Array | null;
+  headYaw: RowRead | null;
+  headPitch: RowRead | null;
   /** Hex object id (as ACMI writes it) -> person. */
   byId: Map<string, number>;
   any: boolean;
@@ -239,11 +239,11 @@ const colCache = new WeakMap<Dataset, Columns>();
 function columnsOf(d: Dataset): Columns {
   const hit = colCache.get(d);
   if (hit) return hit;
-  const num = (name: string): Float32Array | null => {
+  const num = (name: string): RowRead | null => {
     const a = d.attrs.find(
       (x) => x.kind === 'number' && x.name.trim().toLowerCase() === name.toLowerCase(),
     );
-    return a ? (a.data as Float32Array) : null;
+    return a ? keptReader(a) : null;
   };
   const cat = (name: string): AttributeColumn | null =>
     d.attrs.find(
@@ -397,22 +397,22 @@ const CAMERA_COLOUR = [1, 0.85, 0.3];
 /** Where a vehicle's player looks (`aimLines`): dashed, near white. */
 const VIEW_COLOUR = [0.92, 0.94, 0.97];
 
-const zoomCols = new WeakMap<Dataset, Float32Array | null>();
+const zoomCols = new WeakMap<Dataset, RowRead | null>();
 
 /** A camera's magnification at a row (War Thunder's `zoom`), or NaN. */
 function zoomAt(d: Dataset, row: number): number {
   let z = zoomCols.get(d);
   if (z === undefined) {
     const a = d.attrs.find((x) => x.kind === 'number' && /^zoom$/i.test(x.name.trim()));
-    z = a ? (a.data as Float32Array) : null;
+    z = a ? keptReader(a) : null;
     zoomCols.set(d, z);
   }
-  return z && row >= 0 ? z[row] : NaN;
+  return z && row >= 0 ? z(row) : NaN;
 }
 
-const fin = (a: Float32Array | null, row: number, d = NaN) => {
+const fin = (a: RowRead | null, row: number, d = NaN) => {
   if (!a || row < 0) return d;
-  const v = a[row];
+  const v = a(row);
   return Number.isFinite(v) ? v : d;
 };
 

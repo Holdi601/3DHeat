@@ -4,6 +4,7 @@
  * changed, going down, and the feet of one who turns on the spot. Nothing here depends on the frames drawn before.
  */
 
+import { keptReader, type RowRead } from '../data/packed';
 import type { AttributeColumn, Dataset } from '../state/types';
 import { MOVE_STYLE_COLUMNS } from '../data/postureColumns';
 import type { SliceJob } from '../data/slices';
@@ -91,17 +92,17 @@ const HOLD_LIST: readonly Hold[] = ['ready', 'ads', 'low_ready', 'high_ready', '
 /** The columns the clips are chosen by. */
 export interface StyleColumns {
   /** Per row's category its set (index into `sets`), -1 where it says none; null: no such column. */
-  style: { data: ArrayLike<number>; code: Int16Array } | null;
+  style: { at: RowRead; code: Int16Array } | null;
   sets: string[];
   /** `WEAPON` codes a row (`armCodes`, `heldItems`). */
   arms: ArrayLike<number> | null;
-  downed: ArrayLike<number> | null;
+  downed: RowRead | null;
   /** Rows of those bound and of those who gave up: that is how they move, whatever the style still says. */
-  cuffed: ArrayLike<number> | null;
-  surrender: ArrayLike<number> | null;
+  cuffed: RowRead | null;
+  surrender: RowRead | null;
 }
 
-export function styleColumns(d: Dataset, arms: ArrayLike<number> | null, downed: ArrayLike<number> | null, cuffed: ArrayLike<number> | null = null, surrender: ArrayLike<number> | null = null): StyleColumns {
+export function styleColumns(d: Dataset, arms: ArrayLike<number> | null, downed: RowRead | null, cuffed: RowRead | null = null, surrender: RowRead | null = null): StyleColumns {
   const a = d.attrs.find((x: AttributeColumn) => x.kind === 'category' && x.categories && MOVE_STYLE_COLUMNS.includes(x.name.trim().toLowerCase()));
   const sets: string[] = ['swat', 'unarmed', 'cuffed', 'comply', 'cowering'];
   const code = a
@@ -113,7 +114,7 @@ export function styleColumns(d: Dataset, arms: ArrayLike<number> | null, downed:
         return i;
       })
     : null;
-  return { style: a && code ? { data: a.data as ArrayLike<number>, code } : null, sets, arms, downed, cuffed, surrender };
+  return { style: a && code ? { at: keptReader(a), code } : null, sets, arms, downed, cuffed, surrender };
 }
 
 const wrap = (a: number) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
@@ -283,15 +284,15 @@ export function* peopleTrackSteps(d: Dataset, path: PersonTrack, r: PathRows, c:
     if (speaks && speaks[k] !== k) continue;
     const at = every === r ? t[i - every.from] : d.time![k];
     const arm = c.arms ? c.arms[k] : 0;
-    const told = c.cuffed && c.cuffed[k] > 0 ? CUFFED : c.surrender && c.surrender[k] > 0 ? COMPLY : arm < EMPTY_HANDS && (arm & 7) === WEAPON.cower ? COWERING : -1;
-    const said = told >= 0 ? told : c.style ? c.style.code[c.style.data[k]] : -1;
+    const told = c.cuffed && c.cuffed(k) > 0 ? CUFFED : c.surrender && c.surrender(k) > 0 ? COMPLY : arm < EMPTY_HANDS && (arm & 7) === WEAPON.cower ? COWERING : -1;
+    const said = told >= 0 ? told : c.style ? c.style.code[c.style.at(k)] : -1;
     // No style said: one with a weapon in hand moves as the armed do.
     if (said >= 0) out.style.add(at, said);
     else if (!out.style.t.length || !c.style) out.style.add(at, arm & 7 && (arm & 7) !== WEAPON.holstered && arm < EMPTY_HANDS ? 0 : 1);
     const h = arm >= EMPTY_HANDS ? 'none' : HOLDS[arm & 7];
     if (h) out.hold.add(at, HOLD_LIST.indexOf(h));
     if (c.downed) {
-      const v = c.downed[k];
+      const v = c.downed(k);
       if (v > 0 && down < 0) down = at;
       else if (v === 0 && down >= 0) {
         out.downs.push([down, at]);

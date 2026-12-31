@@ -14,6 +14,7 @@ import { ACTORS, CANON, EVENT_KINDS, VEHICLE_CLASSES } from '../data/canonical';
 import { filterColumnData } from '../render/filterTables';
 import { valueColumnsOf } from '../data/cost';
 import { lowerBound } from '../render/sampling';
+import { copyRows } from '../data/packed';
 import type { Dataset } from '../state/types';
 import { createCompare, finishCompare, packYaw, stepCompare, type CompareChunk, type CompareMeta, type CompareResult, type CompareScope } from './compare';
 import { dwellCapOf } from './stats';
@@ -113,7 +114,15 @@ export function chunkAt(p: ComparePrep, lo: number, n: number): { chunk: Compare
     transfer.push(c.buffer as ArrayBuffer);
     return c;
   };
-  const cat = (name: string) => (ds.attrs.find((a) => a.name === name)?.data as Uint32Array | undefined) ?? null;
+  // Of a column only these rows: its whole array is not made for them.
+  const col = (name: string): Float32Array | Uint32Array | null => {
+    const a = ds.attrs.find((x) => x.name === name);
+    if (!a) return null;
+    const c = copyRows(a, lo, hi);
+    transfer.push(c.buffer as ArrayBuffer);
+    return c;
+  };
+  const cat = (name: string) => col(name) as Uint32Array | null;
   let dir = cut(p.dir);
   if (!dir && ds.yaw && p.meta.hasDir) {
     dir = packYaw(ds.yaw.subarray(lo, hi));
@@ -129,15 +138,16 @@ export function chunkAt(p: ComparePrep, lo: number, n: number): { chunk: Compare
     person: cut(ds.personId),
     team: cut(ds.teamId),
     session: cut(ds.sessionId),
-    event: p.meta.eventMap ? cut(cat(CANON.event)) : null,
-    actor: p.meta.actorMap ? cut(cat(CANON.actor)) : null,
-    cls: p.meta.classMap ? cut(cat(CANON.vehicleClass)) : null,
+    event: p.meta.eventMap ? cat(CANON.event) : null,
+    actor: p.meta.actorMap ? cat(CANON.actor) : null,
+    cls: p.meta.classMap ? cat(CANON.vehicleClass) : null,
     dir,
     filt: p.scope.filters.map((f) => {
+      if (ds.attrs.some((a) => a.name === f.column)) return col(f.column);
       const d = filterColumnData(ds, f.column);
       return d ? cut(d as Float32Array | Uint32Array) : null;
     }),
-    values: (p.meta.values ?? []).map((name) => cut(ds.attrs.find((a) => a.name === name)?.data as Float32Array | undefined)),
+    values: (p.meta.values ?? []).map((name) => col(name) as Float32Array | null),
   };
   return { chunk, transfer };
 }

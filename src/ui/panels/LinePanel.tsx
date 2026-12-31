@@ -1,3 +1,4 @@
+import { tally } from '../../data/packed';
 import { useEffect, useMemo, useState } from 'react';
 import { suggestLineSettings, suggestMaxJump, type LineSettings } from '../../data/lines';
 import { useStore } from '../../state/store';
@@ -33,9 +34,7 @@ export function LinePanel() {
   // The column's values, the most frequent first, with how many rows each has.
   const values = useMemo(() => {
     if (!column?.categories) return [];
-    const counts = new Float64Array(column.categories.length);
-    const data = column.data as Uint32Array;
-    for (let i = 0; i < data.length; i++) counts[data[i]]++;
+    const counts = tally(column);
     return column.categories
       .map((value, i) => ({ value, count: counts[i] }))
       .filter((v) => v.value !== '' && v.count > 0)

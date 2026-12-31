@@ -6,7 +6,7 @@
  * (`behaviourColumns`: a CS2 demo's round and equipment value).
  */
 
-import type { Dataset } from '../../state/types';
+import type { AttributeColumn, Dataset } from '../../state/types';
 import type { CompareScope } from '../../volumes/compare';
 import { rowShown } from '../../volumes/compare';
 import type { LensChunk, LensEvents } from '../lensMetrics';
@@ -18,10 +18,10 @@ import type { BehaviourMetrics } from './types';
 const NOT_UNIT = new Set([13, 14, 15]);
 
 export interface BehaviourColumns {
-  round: Float32Array | null;
-  equip: Float32Array | null;
-  /** 1 once the round's buying is over (its clock at or past zero). */
-  live: Uint8Array | null;
+  round: AttributeColumn | null;
+  equip: AttributeColumn | null;
+  /** The round's clock: at or past zero its buying is over. */
+  clock: AttributeColumn | null;
 }
 
 /** Chunk columns the behaviour analysis adds to the insight chunk (`run.ts`). */
@@ -40,14 +40,13 @@ export function behaviourColumns(ds: Dataset): BehaviourColumns | null {
   const num = (names: string[]) => {
     for (const n of names) {
       const a = ds.attrs.find((c) => c.name === n && !c.categories);
-      if (a) return a.data as Float32Array;
+      if (a) return a;
     }
     return null;
   };
   const round = num(ROUND);
   if (!round) return null;
-  const clock = num(CLOCK);
-  return { round, equip: num(EQUIP), live: clock ? Uint8Array.from(clock, (v) => (v >= 0 ? 1 : 0)) : null };
+  return { round, equip: num(EQUIP), clock: num(CLOCK) };
 }
 
 export interface BehaviourJob {

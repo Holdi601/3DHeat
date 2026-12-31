@@ -21,6 +21,7 @@
  * times over, strided, were 30-50 ms of that frame on ten million rows.
  */
 
+import { rowsIn } from '../data/packed';
 import type { Bounds, Dataset } from '../state/types';
 
 /** The share of the rows (or fights) the box holds. */
@@ -111,7 +112,7 @@ export function* actionBoundsJob(d: Dataset): Generator<void, Bounds, void> {
   const hit = cache.get(d);
   if (hit) return hit;
   const col = d.attrs.find((a) => a.name === EVENT_COLUMN && a.kind === 'category');
-  const fights = col?.categories && col.data.length >= d.count ? fightCodes(col.categories) : null;
+  const fights = col?.categories && rowsIn(col) >= d.count ? fightCodes(col.categories) : null;
   const box = yield* actionBoundsSteps(d.px, d.py, d.pz, d.count, d.bounds, fights ? { codes: col!.data, fights } : null);
   cache.set(d, box);
   return box;

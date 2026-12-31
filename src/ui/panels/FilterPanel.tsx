@@ -5,6 +5,7 @@ import { CANON, isCanonical } from '../../data/canonical';
 import { END_REASON, endReasonKey, outcomeKind, ROUND_NUMBER } from '../../data/outcome';
 import { activeFilterFlags } from '../../render/filterTables';
 import { retryColumn, useColumnStore, type ColumnEntry } from '../../data/columnStore';
+import { tallyKnown, tallySteps, withData } from '../../data/packed';
 import type { AttributeColumn, Dataset, FilterSpec } from '../../state/types';
 import { Section, Segmented } from '../controls';
 import { int, num, t } from '../../i18n';
@@ -113,7 +114,7 @@ export function FilterPanel() {
 
       {listed(dataset.attrs).map((a) => {
         // The rows' own array in no prop and no function: the last tree drawn would keep a column given back (1.2 GB of them on 30 million rows).
-        const attr = { ...a, data: NO_ROWS };
+        const attr = withData(a, NO_ROWS);
         return <FilterRow key={attr.name} attr={attr} spec={filterFor(attr.name)} onChange={(next) => replace(attr.name, next)} />;
       })}
 
@@ -555,8 +556,6 @@ function fmt(v: number): string {
 }
 
 /** Rows counted per slice of the time-sliced count, so a frame never waits on it. */
-const COUNT_SLICE = 2_000_000;
-const countCache = new WeakMap<object, Uint32Array>();
 
 /**
  * How many rows hold each value of a category column, counted only when the
@@ -566,36 +565,17 @@ const countCache = new WeakMap<object, Uint32Array>();
 function useCategoryCounts(column: string, wanted: boolean): Uint32Array | null {
   const dataset = useStore((s) => s.dataset);
   const attr = wanted ? dataset?.attrs.find((a) => a.name === column && a.kind === 'category') : undefined;
-  const [counts, setCounts] = useState<{ data: object; counts: Uint32Array } | null>(null);
+  const [counted, setCounted] = useState<AttributeColumn | null>(null);
   useEffect(() => {
-    if (!attr) return;
-    const cached = countCache.get(attr.data);
-    if (cached) {
-      setCounts({ data: attr.data, counts: cached });
-      return;
-    }
-    const data = attr.data;
-    const out = new Uint32Array(attr.categories?.length ?? 0);
-    const rows = Math.min(data.length, dataset?.count ?? data.length);
-    // Category columns are integer indices (32 bits, 16 from the app's core); one stored as f32 is read as numbers.
-    const ints = !(data instanceof Float32Array);
-    let at = 0;
+    if (!attr || tallyKnown(attr)) return;
+    const steps = tallySteps(attr);
     let timer = 0;
     const step = () => {
-      const end = Math.min(rows, at + COUNT_SLICE);
-      for (let r = at; r < end; r++) {
-        const v = ints ? data[r] : Math.round(data[r]);
-        if (v < out.length) out[v]++;
-      }
-      at = end;
-      if (at < rows) timer = window.setTimeout(step, 0);
-      else {
-        countCache.set(data, out);
-        setCounts({ data, counts: out });
-      }
+      if (steps.next().done) setCounted(attr);
+      else timer = window.setTimeout(step, 0);
     };
     timer = window.setTimeout(step, 0);
     return () => window.clearTimeout(timer);
-  }, [attr, dataset]);
-  return attr && counts && counts.data === attr.data ? counts.counts : null;
+  }, [attr, counted]);
+  return attr ? tallyKnown(attr) : null;
 }

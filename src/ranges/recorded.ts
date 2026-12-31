@@ -26,7 +26,7 @@
 import type { AttributeColumn, Dataset } from '../state/types';
 import { toWorld, type Vec3 } from '../match/objectives';
 import type { SensorKind, SensorSpec } from './sensors';
-import { cell } from '../data/packed';
+import { cell, keptReader, type RowRead } from '../data/packed';
 
 export interface SensorSlot {
   optical: boolean;
@@ -71,9 +71,9 @@ export function withSlots(spec: readonly SensorSpec[], slots: readonly SensorSlo
 export interface RecordedColumns {
   sensors: AttributeColumn | null;
   locks: AttributeColumn | null;
-  lock: [Float32Array, Float32Array, Float32Array] | null;
-  sight: [Float32Array, Float32Array, Float32Array] | null;
-  optic: [Float32Array, Float32Array, Float32Array] | null;
+  lock: [RowRead, RowRead, RowRead] | null;
+  sight: [RowRead, RowRead, RowRead] | null;
+  optic: [RowRead, RowRead, RowRead] | null;
   /** Any of them. */
   any: boolean;
 }
@@ -87,10 +87,10 @@ export function recordedColumns(d: Dataset): RecordedColumns {
   if (hit) return hit;
   const num = (n: string) => {
     const a = d.attrs.find((x) => x.kind === 'number' && x.name === n);
-    return a ? (a.data as Float32Array) : null;
+    return a ? keptReader(a) : null;
   };
   const cat = (n: string) => d.attrs.find((x) => x.kind === 'category' && x.name === n) ?? null;
-  const point = (p: string): [Float32Array, Float32Array, Float32Array] | null => {
+  const point = (p: string): [RowRead, RowRead, RowRead] | null => {
     const x = num(`${p}X`), y = num(`${p}Y`), z = num(`${p}Z`);
     return x && y && z ? [x, y, z] : null;
   };
@@ -122,7 +122,7 @@ export function slotsAt(d: Dataset, row: number): SensorSlot[] | null {
 export function pointAt(d: Dataset, which: 'lock' | 'sight' | 'optic', row: number): Vec3 | null {
   const p = recordedColumns(d)[which];
   if (!p || row < 0) return null;
-  const x = p[0][row], y = p[1][row], z = p[2][row];
+  const x = p[0](row), y = p[1](row), z = p[2](row);
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
   return toWorld([x, y, z], d.axes);
 }

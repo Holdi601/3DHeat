@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AttributeColumn, Dataset } from '../state/types';
 import {
-  cell, columnBuffers, ColumnPacker, ColumnParts, constantColumn, expandedBytes, expandStats, heldBytes, isPacked, keptColumn, narrowIds,
-  openColumns, ownData, partsColumn, postedBuffers, rowReader, sealColumns, SWEEP_MS, sweepColumns, wholeSteps, type Values,
+  cell, columnBuffers, columnKey, ColumnPacker, ColumnParts, constantColumn, copyRows, expandedBytes, expandStats, heldBytes, isPacked, keptColumn, keptReader, narrowIds,
+  openColumns, ownData, partsColumn, postedBuffers, rowReader, rowsIn, sealColumns, SWEEP_MS, sweepColumns, tally, tallyKnown, tallySteps, wholeSteps, type Values,
 } from './packed';
 
 const N = 5000;
@@ -157,6 +157,61 @@ describe('packed columns', () => {
     const a = number('a', f32((i) => (i % 90 === 0 ? i : NaN)));
     const copy = { ...a };
     expect(cell(copy, 90)).toBe(90);
+  });
+
+  it('hands on some rows of any form without making the whole array', () => {
+    for (const c of CASES) {
+      const a = c.labels ? text(c.name, c.data, c.labels) : number(c.name, c.data);
+      const made = expandStats.made;
+      for (const [from, to] of [[0, N], [1000, 1001], [77, 3210], [N - 5, N + 5]]) {
+        const got = copyRows(a, from, to);
+        expect([...got]).toEqual([...c.data.subarray(from, to)]);
+        expect(got.buffer.byteLength).toBe(got.length * 4);
+      }
+      expect(rowsIn(a)).toBe(c.data.length);
+      expect(expandStats.made).toBe(made);
+    }
+    const order = u32((i) => N - 1 - i, 100);
+    const of = number('of', f32((i) => (i % 90 === 0 ? i : NaN)));
+    const g = keptColumn({ name: 'g', kind: 'number', min: 0, max: 1 }, 100, { kind: 'gather', order, of });
+    expect([...copyRows(g, 40, 60)]).toEqual([...Array(20).keys()].map((i) => ((N - 41 - i) % 90 === 0 ? N - 41 - i : NaN)));
+  });
+
+  it('counts a text column once, and knows the count again after its whole array has come and gone', () => {
+    for (const c of CASES.filter((x) => x.labels)) {
+      const a = text(c.name, c.data, c.labels!);
+      const want = new Uint32Array(c.labels!);
+      for (const v of c.data) want[v]++;
+      expect(tallyKnown(a)).toBeNull();
+      expect([...tally(a)]).toEqual([...want]);
+      const had = tallyKnown(a);
+      const key = columnKey(a);
+      void a.data;
+      sweepColumns();
+      sweepColumns();
+      expect(tallyKnown(a)).toBe(had);
+      expect(columnKey(a)).toBe(key);
+    }
+    // A plain column of more than a step of rows, its ids kept as decimal numbers.
+    const plain = { name: 'p', kind: 'category', categories: ['x', 'y'], data: f32((i) => i % 2, (1 << 20) + 3) } as unknown as AttributeColumn;
+    const g = tallySteps(plain);
+    expect(g.next().done).toBe(false);
+    expect([...(g.next().value as Uint32Array)]).toEqual([(1 << 19) + 2, (1 << 19) + 1]);
+    expect(tallyKnown(plain)).not.toBeNull();
+  });
+
+  it('a reader that is kept is one a column and holds no whole array', () => {
+    const a = number('a', f32((i) => (i % 90 === 0 ? i : NaN)));
+    // Made while the whole array is there: it reads the kept form all the same.
+    a.data.fill(5);
+    const read = keptReader(a);
+    expect(read(90)).toBe(90);
+    expect(keptReader(a)).toBe(read);
+    const g = keptColumn({ name: 'g', kind: 'number', min: 0, max: 1 }, 2, { kind: 'gather', order: u32((i) => i * 90, 2), of: a });
+    expect(keptReader(g)(1)).toBe(90);
+    const plain = { name: 'p', kind: 'number', data: f32((i) => i) } as unknown as AttributeColumn;
+    expect(keptReader(plain)).toBe(keptReader({ ...plain }));
+    expect(keptReader(plain)(9)).toBe(9);
   });
 
   it('narrows ids to the labels there are', () => {

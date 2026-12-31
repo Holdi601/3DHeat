@@ -98,9 +98,10 @@ function posAt(d: Dataset, tr: { off: Int32Array; rows: Int32Array }, p: number,
   return [d.px[r], d.py[r], d.pz[r]];
 }
 
-/** The numeric column whose name matches, or null. */
-function column(d: Dataset, re: RegExp): ArrayLike<number> | null {
-  return d.attrs.find((a) => a.kind === 'number' && re.test(a.name.trim()))?.data ?? null;
+/** Reads the numeric column whose name matches; null without one. */
+function column(d: Dataset, re: RegExp): ((row: number) => number) | null {
+  const a = d.attrs.find((x) => x.kind === 'number' && re.test(x.name.trim()));
+  return a ? rowReader(a) : null;
 }
 
 export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<number, Engagements, void> {
@@ -146,7 +147,7 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
     const col = d.attrs.find((a) => SHOOTER.test(a.name.trim()) && a.categories);
     if (!col) return null;
     const by = new Map(d.personLabels.map((l, i) => [l, i]));
-    return { data: col.data as Uint32Array, person: Int32Array.from(col.categories!, (c) => by.get(c) ?? -1) };
+    return { at: rowReader(col), person: Int32Array.from(col.categories!, (c) => by.get(c) ?? -1) };
   })();
   const team = (p: number) => index.units[index.personUnit[p]]?.team ?? -1;
   const isWeapon = (p: number) => index.units[index.personUnit[p]]?.kind === 'weapon';
@@ -160,7 +161,7 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
     const dk = deathKind[evData(r)];
     if (dk === 1) died.set(pid[r], time[r]);
     let a = pid[r];
-    if (isWeapon(a) && launcher) a = launcher.person[launcher.data[r]];
+    if (isWeapon(a) && launcher) a = launcher.person[launcher.at(r)];
     let b = otherAt(r);
     if (b >= 0 && isWeapon(b) && launcher) b = -1;
     if (dk === 2 && b >= 0) died.set(b, time[r]);
@@ -204,7 +205,7 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
   };
   const ammo = column(d, /^(ammo|ammunition|rounds?|bullets?)(_left|_remaining)?$/i);
   const fuel = column(d, /^fuel(_?(kg|frac|fraction|left|remaining|level))?$/i);
-  const valueAt = (col: ArrayLike<number>, p: number, t: number) => {
+  const valueAt = (col: (row: number) => number, p: number, t: number) => {
     let lo = tr.off[p];
     let hi = tr.off[p + 1] - 1;
     if (hi < lo || t < time[tr.rows[lo]]) return NaN;
@@ -213,7 +214,7 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
       if (time[tr.rows[m]] <= t) lo = m;
       else hi = m - 1;
     }
-    return col[tr.rows[lo]];
+    return col(tr.rows[lo]);
   };
   // Per exchange, who else fought each side in it: to tell a retreat from being outnumbered.
   const sides = (x: Exchange, p: number) => {

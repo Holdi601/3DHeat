@@ -12,7 +12,7 @@ import { matchColumn, sessionsAreMatches } from '../data/matchColumn';
 import { useStore } from '../state/store';
 import { rowsOf } from '../state/lineage';
 import type { Bounds, Dataset, FilterSpec } from '../state/types';
-import { cell } from '../data/packed';
+import { cell, type RowRead, rowReader } from '../data/packed';
 
 export { matchColumn };
 
@@ -78,9 +78,9 @@ export function* matchesSteps(d: Dataset): Generator<void, MatchSet, void> {
     out = { via: 'whole', entries: [{ index: 0, id: d.series.campaign, start: d.timeRange[0], end: d.timeRange[1], rows: d.count, bounds: d.bounds }] };
   } else if (column) {
     const a = d.attrs.find((x) => x.name === column)!;
-    out = { via: 'column', column, entries: (yield* groups(d, a.data as Uint32Array, a.categories!)).filter((e) => e.id !== '') };
+    out = { via: 'column', column, entries: (yield* groups(d, rowReader(a), a.categories!)).filter((e) => e.id !== '') };
   } else if (d.sessionId && (d.sessionLabels.length > 1 || sessionsAreMatches(d))) {
-    out = { via: 'session', entries: yield* groups(d, d.sessionId, d.sessionLabels) };
+    out = { via: 'session', entries: yield* groups(d, rowReader({ data: d.sessionId }), d.sessionLabels) };
   } else {
     out = { via: 'whole', entries: [{ index: 0, id: d.sessionLabels[0] ?? d.name, start: d.timeRange[0], end: d.timeRange[1], rows: d.count, bounds: d.bounds }] };
   }
@@ -92,7 +92,7 @@ export function* matchesSteps(d: Dataset): Generator<void, MatchSet, void> {
 }
 
 /** Each group's time span, rows and extent, in one pass; the empty ones left out. */
-function* groups(d: Dataset, ids: Uint32Array, labels: string[]): Generator<void, MatchEntry[], void> {
+function* groups(d: Dataset, ids: RowRead, labels: string[]): Generator<void, MatchEntry[], void> {
   const n = labels.length;
   const start = new Float64Array(n).fill(Infinity);
   const end = new Float64Array(n).fill(-Infinity);
@@ -104,7 +104,7 @@ function* groups(d: Dataset, ids: Uint32Array, labels: string[]): Generator<void
     if (from) yield;
     const to = Math.min(d.count, from + STEP_ROWS);
     for (let i = from; i < to; i++) {
-      const c = ids[i];
+      const c = ids(i);
       if (!rows[c]++) first[c] = i;
       const t = d.time ? d.time[i] : 0;
       if (t < start[c]) start[c] = t;

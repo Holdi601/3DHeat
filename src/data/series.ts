@@ -5,7 +5,7 @@
  */
 
 import type { Dataset } from '../state/types';
-import { cell } from './packed';
+import { cell, rowReader } from './packed';
 
 export interface SeriesPlace {
   /** The session's index in the series (0-based), or of the next one during a break. */
@@ -74,7 +74,7 @@ export function seriesStanding(d: Dataset): SeriesStanding[] {
   const taken = new Uint32Array(s.length);
   const num = (name: string) => {
     const a = d.attrs.find((x) => x.name === name && x.kind !== 'category');
-    return a ? (a.data as Float32Array) : null;
+    return a ? rowReader(a) : null;
   };
   const hr = num('heldRed');
   const hb = num('heldBlue');
@@ -83,8 +83,8 @@ export function seriesStanding(d: Dataset): SeriesStanding[] {
   for (let i = 0; i < d.count; i++) {
     const k = at.get(d.sessionId[i]);
     if (k === undefined) continue;
-    if (hr && Number.isNaN(red[k]) && Number.isFinite(hr[i])) red[k] = hr[i];
-    if (hb && Number.isNaN(blue[k]) && Number.isFinite(hb[i])) blue[k] = hb[i];
+    if (hr && Number.isNaN(red[k]) && Number.isFinite(hr(i))) red[k] = hr(i);
+    if (hb && Number.isNaN(blue[k]) && Number.isFinite(hb(i))) blue[k] = hb(i);
     if (between >= 0 && cell(inf!, i) === between) taken[k]++;
   }
   const out = s.map((x, i) => ({ index: i, start: x.start, end: x.end, realStart: x.realStart, red: red[i], blue: blue[i], taken: taken[i] }));

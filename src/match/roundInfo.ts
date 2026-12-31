@@ -19,7 +19,7 @@ import { rowsOf } from '../state/lineage';
 import { endReasonKey, outcomeColumns, roundNumberColumn, WINNER } from '../data/outcome';
 import { TEAM_RAW } from '../data/teamSides';
 import { roundsOf } from './rounds';
-import { cell, rowReader } from '../data/packed';
+import { cell, keptReader, rowReader } from '../data/packed';
 
 /** How a round ended, as the icon that says it: a Siege defuser is its bomb. */
 export type RoundEndKind = 'elimination' | 'bomb' | 'defuse' | 'time' | 'objective' | 'surrender' | 'draw' | 'other';
@@ -223,12 +223,12 @@ function roundSlots(d: Pick<Dataset, 'sessionId' | 'sessionLabels' | 'roleColumn
   const slots = Math.max(1, sessions) * per;
   // Not a round number after all (an id): nothing to step through.
   if (!(slots > 0 && slots <= 1 << 20)) return null;
-  const data = col.data;
+  const read = keptReader(col);
   const ids = sessions ? d.sessionId : null;
   return {
     slots,
     slotOf: (i) => {
-      const v = numbers ? numbers[data[i]] : data[i];
+      const v = numbers ? numbers[read(i)] : read(i);
       return v >= 1 && v < per ? (ids ? ids[i] : 0) * per + Math.floor(v) : -1;
     },
     of: (s) => {

@@ -17,6 +17,7 @@
  * (0.56 of the range), the least-range band for a hundredth (0.32).
  */
 
+import { keptReader, type RowRead } from '../data/packed';
 import type { Dataset } from '../state/types';
 import { localUnit, type GameCatalogue } from './catalog';
 
@@ -114,24 +115,24 @@ export interface RecordedRadar {
 
 export class RecordedRadars {
   private d: Dataset | null = null;
-  private cols: { mode: Float32Array | null; range: Float32Array | null; az: Float32Array | null; el: Float32Array | null; h: Float32Array | null; v: Float32Array | null } | null = null;
+  private cols: { mode: RowRead | null; range: RowRead | null; az: RowRead | null; el: RowRead | null; h: RowRead | null; v: RowRead | null } | null = null;
 
   at(d: Dataset, row: number): RecordedRadar | null {
     if (d !== this.d) {
       this.d = d;
       const col = (n: string) => {
         const a = d.attrs.find((x) => x.name === n && x.kind !== 'category');
-        return a ? (a.data as Float32Array) : null;
+        return a ? keptReader(a) : null;
       };
       const range = col('RadarRange');
       this.cols = range ? { mode: col('RadarMode'), range, az: col('RadarAzimuth'), el: col('RadarElevation'), h: col('RadarHorizontalBeamwidth'), v: col('RadarVerticalBeamwidth') } : null;
     }
     const c = this.cols;
     if (!c || row < 0) return null;
-    const range = c.range![row];
-    const mode = c.mode ? c.mode[row] : 1;
+    const range = c.range!(row);
+    const mode = c.mode ? c.mode(row) : 1;
     if (!(range > 0) || mode === 0) return null;
-    const f = (a: Float32Array | null, dflt: number) => (a && Number.isFinite(a[row]) ? a[row] : dflt);
+    const f = (a: RowRead | null, dflt: number) => (a && Number.isFinite(a(row)) ? a(row) : dflt);
     return { range, az: f(c.az, 0), el: f(c.el, 0), h: f(c.h, NaN), v: f(c.v, NaN) };
   }
 }

@@ -5,6 +5,7 @@ import { heatModeFor } from '../../data/lines';
 import { buildSplitTable } from '../../render/filterTables';
 import { useStore } from '../../state/store';
 import { useSplitStatus } from '../../state/splitStatus';
+import { withData } from '../../data/packed';
 import type { AttributeColumn, SplitRule } from '../../state/types';
 import { Check, NumberField, Rich, Section, Segmented, Select, Slider } from '../controls';
 import { outcomeColumns } from '../../data/outcome';
@@ -268,7 +269,7 @@ export function SplitPanel() {
   // renders the moment the mode changes.
   const attrs = dataset?.attrs ?? EMPTY_ATTRS;
   const teamCount = dataset?.teamLabels.length ?? 0;
-  const byName = useMemo(() => new Map(attrs.map((a) => [a.name, { ...a, data: NO_ROWS }])), [attrs]);
+  const byName = useMemo(() => new Map(attrs.map((a) => [a.name, withData(a, NO_ROWS)])), [attrs]);
   const lang = useLang();
   const options = useMemo(
     () => [

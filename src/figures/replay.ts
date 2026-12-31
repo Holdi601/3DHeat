@@ -79,7 +79,7 @@ import { carryOfWeapon, hiddenRow, loadoutColumns, loadoutFigure, tacticalColumn
 import { drawPlacedGadgets } from './gadgetLayer';
 import { LEAN_MAX, leanFrom, posed, stanceFrom } from './posture';
 import { motionOn } from '../ui/motion';
-import { cell } from '../data/packed';
+import { cell, type RowRead } from '../data/packed';
 
 export const NAME_COLUMN = /^(name|hero|agent|vehicle|vehicle.?name|unit|unit.?name|unit.?type|model|aircraft|plane|tank|ship|craft|loadout|kit|figure)$/i;
 /**
@@ -281,11 +281,11 @@ export class FigureReplay {
   private stanceCol: AttributeColumn | null = null;
   private leanCol: AttributeColumn | null = null;
   /** Hands up and hands bound, flags per row (`SURRENDER_COLUMNS`, `CUFFED_COLUMNS`): the arms' action while set. */
-  private surrenderCol: ArrayLike<number> | null = null;
-  private cuffedCol: ArrayLike<number> | null = null;
+  private surrenderCol: RowRead | null = null;
+  private cuffedCol: RowRead | null = null;
   /** On a ladder, per row (`CLIMB_COLUMNS`). */
   private climbCol: Uint8Array | null = null;
-  private zipCol: ArrayLike<number> | null = null;
+  private zipCol: RowRead | null = null;
   private weaponCol: ArrayLike<number> | null = null;
   /** What each person holds (`heldItems.ts`), with the packs' stamp it was worked out against. */
   private held: HeldItems | null = null;
@@ -754,10 +754,10 @@ export class FigureReplay {
     const cols = this.names.length + this.types.length;
     let quick = -1;
     if (cols <= 2) {
-      const a = (this.names[0] ?? this.types[0]).data as Uint32Array;
-      const b = cols === 2 ? ((this.names[1] ?? this.types[this.names.length === 1 ? 0 : 1]).data as Uint32Array) : null;
-      if (a[row] < 1 << 26 && (!b || b[row] < 1 << 26)) {
-        quick = a[row] * (1 << 26) + (b ? b[row] : 0);
+      const a = cell(this.names[0] ?? this.types[0], row);
+      const b = cols === 2 ? cell(this.names[1] ?? this.types[this.names.length === 1 ? 0 : 1], row) : 0;
+      if (a < 1 << 26 && b < 1 << 26) {
+        quick = a * (1 << 26) + b;
         const known = this.kindsByIndex.get(quick);
         if (known !== undefined) return known;
       }
@@ -985,7 +985,7 @@ export class FigureReplay {
     // Hands bound or up while the row says so, where nothing is being done; up they go in half a second.
     if (!dead && !act) {
       [act, prog] = heldArms(this.cuffedCol, this.surrenderCol, row);
-      if (act === ACTION.surrender && own) prog = changeAt(d.time!, own, time, HANDS_UP_S, (r) => (this.surrenderCol![r] > 0 ? 1 : 0)).share;
+      if (act === ACTION.surrender && own) prog = changeAt(d.time!, own, time, HANDS_UP_S, (r) => (this.surrenderCol!(r) > 0 ? 1 : 0)).share;
     }
     // On a ladder both hands are on it, the item put away.
     let climb = 0;
@@ -1040,7 +1040,7 @@ export class FigureReplay {
     const track = this.framePeople?.track(id, USUAL_LEG_M * big) ?? null;
     const at = Number.isFinite(since) ? Math.min(time, since) : time;
     const every = this.zipCol ? (this.framePeople?.everyRowOf(id) ?? null) : null;
-    const zip = every && !this.frameStill ? changeAt(d.time!, every, at, ARMS_S, (r) => (this.zipCol![r] > 0 ? 1 : 0)) : null;
+    const zip = every && !this.frameStill ? changeAt(d.time!, every, at, ARMS_S, (r) => (this.zipCol!(r) > 0 ? 1 : 0)) : null;
     const poses = clipPoses(clips.set, {
       time,
       speed: track && !this.frameStill ? track.at(at, fr.o[0] / units, fr.o[2] / units, this.now).speed / big : 0,
@@ -1146,7 +1146,7 @@ export class FigureReplay {
       s.kick = act === ACTION.fire ? 1 - prog : 0;
       s.over = act === ACTION.reload && !this.frameStill ? 'swat/reload' : '';
       s.overAt = prog;
-      const away = itemAway(ACTION.weapon, arms ? arms[row] : 0) || (this.cuffedCol?.[row] ?? 0) > 0 || (this.surrenderCol?.[row] ?? 0) > 0;
+      const away = itemAway(ACTION.weapon, arms ? arms[row] : 0) || (this.cuffedCol?.(row) ?? 0) > 0 || (this.surrenderCol?.(row) ?? 0) > 0;
       if (!own.poser.pose(s, away, poseStore.live.set.data, slot.at * POSE_WORDS)) return null;
       slot.key = key;
       poseStore.live.wrote(slot);

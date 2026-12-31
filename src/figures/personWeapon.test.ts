@@ -44,6 +44,6 @@ describe('how the hands hold the weapon', () => {
       expect(Math.round(p.progress * 63)).toBe(code);
     }
     // Bound or raised hands come first (the reader asks for them before the weapon).
-    expect(heldArms(Float32Array.from([1]), null, 0)).toEqual([ACTION.cuffed, 1]);
+    expect(heldArms(() => 1, null, 0)).toEqual([ACTION.cuffed, 1]);
   });
 });

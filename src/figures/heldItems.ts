@@ -16,6 +16,7 @@
  */
 
 import { HELD_ITEM_COLUMNS } from '../data/postureColumns';
+import { rowReader, rowsIn } from '../data/packed';
 import type { Dataset } from '../state/types';
 import { modelPackIndexStamp, packItems, type PackItem } from './figurepack';
 import { armCodes } from './personActions';
@@ -128,8 +129,8 @@ export function heldItems(d: ItemTable, items: readonly PackItem[]): HeldItems |
   const col = itemColumn(d.attrs);
   if (!col || !items.length || !d.personId) return null;
   const cats = col.categories ?? [];
-  const data = col.data as ArrayLike<number>;
-  const rows = data.length;
+  const read = rowReader(col);
+  const rows = rowsIn(col);
   const arm = armCodes(d.attrs);
   // Each item name once: its unit (an index into `units`), -1 none.
   const units: PackItem[] = [];
@@ -150,8 +151,9 @@ export function heldItems(d: ItemTable, items: readonly PackItem[]): HeldItems |
   const unit = new Int16Array(rows);
   for (let r = 0; r < rows; r++) {
     const p = d.personId[r];
-    if (!unsaid[data[r]] && p < persons) carry[p] = unitOf[data[r]] ?? -1;
-    unit[r] = p < persons ? carry[p] : (unitOf[data[r]] ?? -1);
+    const c = read(r);
+    if (!unsaid[c] && p < persons) carry[p] = unitOf[c] ?? -1;
+    unit[r] = p < persons ? carry[p] : (unitOf[c] ?? -1);
   }
   // The rows each person holds each item in the hands (not put away).
   const nu = Math.max(1, units.length);
@@ -159,7 +161,7 @@ export function heldItems(d: ItemTable, items: readonly PackItem[]): HeldItems |
   const missing = new Map<string, number>();
   const unmatched = new Uint32Array(cats.length);
   for (let r = 0; r < rows; r++) {
-    const c = data[r];
+    const c = read(r);
     const u = unitOf[c] ?? -1;
     if (u < 0) {
       unmatched[c]++;

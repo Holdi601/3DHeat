@@ -334,7 +334,7 @@ export function stanceAssumed(d: Dataset, p: number, row: number): boolean {
   if (postureHeld(c).held.some((w) => w === 'crouch' || w === 'prone')) return false;
   if (d.attrs.some((a) => /^(hero|champion)$/i.test(a.name.trim())) || domainOf(d, p) !== 'person') return false;
   // Knocked out is said.
-  return !(c?.downed && row >= 0 && c.downed[row] > 0);
+  return !(c?.downed && row >= 0 && c.downed(row) > 0);
 }
 
 /** Whether any of the first tracks is such a person: what the Display page says of the whole recording. */

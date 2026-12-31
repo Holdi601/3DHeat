@@ -5785,7 +5785,7 @@ export class Engine {
         if (s.team.gadgets !== false) this.effects.build(d, cursorAt, s.team.session, units, (row) => {
           const p = d.personId ? d.personId[row] : 0;
           return unitColor(d, p);
-        }, fr.tris, (row) => this.effectScope === SCOPE_ALL || (this.effectScope !== SCOPE_NONE && this.together?.ids?.[row] === this.effectScope));
+        }, fr.tris, (row) => this.effectScope === SCOPE_ALL || (this.effectScope !== SCOPE_NONE && this.together?.ids?.(row) === this.effectScope));
         this.figureTris = { data: fr.tris.data, count: fr.tris.count };
         this.figureBatches = fr.batches.list;
         let verts = 0;

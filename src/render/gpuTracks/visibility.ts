@@ -10,6 +10,7 @@
  * span - so a click tests a handful of tracks, not every one.
  */
 
+import { rowReader } from '../../data/packed';
 import type { Dataset, FilterSpec } from '../../state/types';
 import { keyTime, trackFloats, TRACK_U32, type GpuTrackStore } from './store';
 import { hiddenUnitPersons, UNIT_GROUPS } from '../../data/unitGroups';
@@ -50,12 +51,12 @@ export function trackVisibility(s: GpuTrackStore, d: Dataset, team: Record<numbe
         if (a.categories && f.allowed.length === a.categories.length) continue;
         const ok = new Uint8Array(Math.max(1, a.categories?.length ?? 0));
         for (const v of f.allowed) if (v < ok.length) ok[v] = 1;
-        const data = a.data as Uint32Array;
-        tests.push((r) => ok[data[r]] === 1);
+        const read = rowReader(a);
+        tests.push((r) => ok[read(r)] === 1);
       } else if (f.kind === 'range' && a.kind !== 'category') {
         if (f.min <= a.min && f.max >= a.max) continue;
-        const data = a.data as Float32Array;
-        tests.push((r) => data[r] >= f.min && data[r] <= f.max);
+        const read = rowReader(a);
+        tests.push((r) => read(r) >= f.min && read(r) <= f.max);
       }
     }
   }
@@ -145,7 +146,7 @@ function flagSpans(s: GpuTrackStore, d: Dataset, name: string, on: (v: number) =
   let out: FlagSpans | null = null;
   const a = d.attrs.find((x) => x.kind === 'number' && x.name === name);
   if (a && s.keyRow && (on(a.min) || on(a.max) || !Number.isFinite(a.min))) {
-    const v = a.data as Float32Array;
+    const v = rowReader(a);
     const T = s.trackData;
     const tracks: number[] = [];
     const spans: Float64Array[] = [];
@@ -157,7 +158,7 @@ function flagSpans(s: GpuTrackStore, d: Dataset, name: string, on: (v: number) =
       let from = NaN;
       for (let k = first; k < end; k++) {
         const r = s.keyRow[k];
-        const hit = r >= 0 && on(v[r]);
+        const hit = r >= 0 && on(v(r));
         if (hit && Number.isNaN(from)) from = keyTime(s, b, k);
         else if (!hit && !Number.isNaN(from)) {
           (list ??= []).push(from, keyTime(s, b, k));

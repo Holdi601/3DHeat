@@ -189,7 +189,7 @@ function* spansSteps(d: Dataset, idx: Lists | null): Generator<void, Deaths, voi
 function* byMatchSteps(d: Dataset, idx: Lists): Generator<void, Lists, void> {
   const column = matchColumn(d);
   const a = column ? d.attrs.find((x) => x.name === column) : null;
-  const ids = a ? (a.data as Uint32Array) : d.sessionId && (d.sessionLabels?.length ?? 0) > 1 ? d.sessionId : null;
+  const ids = a ? rowReader(a) : d.sessionId && (d.sessionLabels?.length ?? 0) > 1 ? rowReader({ data: d.sessionId }) : null;
   const n = a ? a.categories!.length : (d.sessionLabels?.length ?? 0);
   if (!ids || n < 2) return idx;
   const start = [0];
@@ -204,7 +204,7 @@ function* byMatchSteps(d: Dataset, idx: Lists): Generator<void, Lists, void> {
         done = 0;
         yield;
       }
-      const m = ids[idx.rows[k]];
+      const m = ids(idx.rows[k]);
       if (!count[m]++) met.push(m);
     }
     // Where each match's rows start, then the rows into their places: their order in time stays.
@@ -220,7 +220,7 @@ function* byMatchSteps(d: Dataset, idx: Lists): Generator<void, Lists, void> {
         done = 0;
         yield;
       }
-      rows[count[ids[idx.rows[k]]]++] = idx.rows[k];
+      rows[count[ids(idx.rows[k])]++] = idx.rows[k];
     }
     for (const m of met) count[m] = 0;
   }

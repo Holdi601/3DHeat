@@ -1,4 +1,5 @@
 import { unitColor } from '../render/colors';
+import { keptReader, type RowRead } from './packed';
 import type { Dataset } from '../state/types';
 import { lowerBound, upperBound } from '../render/sampling';
 import { bodyAt, type Bodies } from './bodies';
@@ -49,8 +50,8 @@ export class TrackCursor {
    * a virtual object), Disabled 1 is out of combat but not destroyed - drawn
    * greyed. Neither ends it; NaN is unsaid, visible and active.
    */
-  private readonly visibleCol: Float32Array | null;
-  private readonly disabledCol: Float32Array | null;
+  private readonly visibleCol: RowRead | null;
+  private readonly disabledCol: RowRead | null;
 
   /** First row with time > playhead. */
   private head = 0;
@@ -105,7 +106,7 @@ export class TrackCursor {
 
     const flag = (name: string) => {
       const a = dataset.attrs.find((x) => x.kind === 'number' && x.name === name);
-      return a ? (a.data as Float32Array) : null;
+      return a ? keptReader(a) : null;
     };
     this.visibleCol = flag('Visible');
     this.disabledCol = flag('Disabled');
@@ -384,7 +385,7 @@ export class TrackCursor {
       if (a < 0) continue;
       if (!visible(p)) continue;
       // Hidden by the recording (Visible=0) until a row shows it again.
-      if (shown && shown[a] < 0.5) continue;
+      if (shown && shown(a) < 0.5) continue;
       const b = this.nextRow[p];
       const ta = time[a];
 
@@ -443,7 +444,7 @@ export class TrackCursor {
       out[o + 3] = this.colors[p * 3];
       out[o + 4] = this.colors[p * 3 + 1];
       out[o + 5] = this.colors[p * 3 + 2];
-      if (disabled && disabled[a] >= 0.5) {
+      if (disabled && disabled(a) >= 0.5) {
         // Out of combat: its colour half way to grey.
         for (let c = 3; c < 6; c++) out[o + c] = out[o + c] * 0.5 + 0.25;
       }

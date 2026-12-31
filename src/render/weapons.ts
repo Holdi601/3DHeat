@@ -246,7 +246,7 @@ interface Events {
   longestShot: number;
   longestBurst: number;
   /** Each row's match (`matchIds`); null: one. */
-  matches: Uint32Array | null;
+  matches: ((row: number) => number) | null;
 }
 
 const cache = new WeakMap<Dataset, Events>();
@@ -441,7 +441,7 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
   };
 
   // A shot's number within its own match: the matches of an overlay count theirs from the start again.
-  const shotKey = (r: number): number => (shotCol ? shotCol(r) + (matches ? matches[r] * 2 ** 32 : 0) : NaN);
+  const shotKey = (r: number): number => (shotCol ? shotCol(r) + (matches ? matches(r) * 2 ** 32 : 0) : NaN);
 
   // Impacts by shot id, for where a shot ends.
   const impactAt = new Map<number, Vec3>();
@@ -464,7 +464,7 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
     if (!list) return -1;
     // Two matches played together may both have a player of that name: the row's own match first.
     if (matches && list.length > 1) {
-      const own = list.filter((p) => firstRow[p] >= 0 && matches[firstRow[p]] === matches[at]);
+      const own = list.filter((p) => firstRow[p] >= 0 && matches(firstRow[p]) === matches(at));
       if (own.length) list = own;
     }
     if (list.length === 1 || !motion) return list[0];
@@ -498,7 +498,7 @@ export function* eventsSteps(d: Dataset, units: number, motion: MotionModel | nu
       now = time[r];
       nowRows.length = 0;
     }
-    for (const q of nowRows) if (d.px[q] === d.px[r] && d.py[q] === d.py[r] && d.pz[q] === d.pz[r] && ev.ids(q) === ev.ids(r) && (!matches || matches[q] === matches[r])) return true;
+    for (const q of nowRows) if (d.px[q] === d.px[r] && d.py[q] === d.py[r] && d.pz[q] === d.pz[r] && ev.ids(q) === ev.ids(r) && (!matches || matches(q) === matches(r))) return true;
     nowRows.push(r);
     return false;
   };
@@ -647,7 +647,7 @@ export class WeaponLayer {
     // Of the match played alone, and of the one whose effects are shown where several play together.
     const scope = view.scope ?? SCOPE_ALL;
     const matches = e.matches;
-    const inSession = (row: number) => (view.session < 0 || !d.sessionId || d.sessionId[row] === view.session) && (scope === SCOPE_ALL || (matches ? matches[row] === scope : scope !== SCOPE_NONE)) && (!view.rowShown || view.rowShown(row));
+    const inSession = (row: number) => (view.session < 0 || !d.sessionId || d.sessionId[row] === view.session) && (scope === SCOPE_ALL || (matches ? matches(row) === scope : scope !== SCOPE_NONE)) && (!view.rowShown || view.rowShown(row));
 
     // Weapons in flight: smoke behind them; bullets and shells as streaks; explosions as fireballs.
     const m = view.motion;

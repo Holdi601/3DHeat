@@ -196,7 +196,7 @@ describe('matches played together', () => {
     expect(effectScopeOf(few, 'auto', -1, 1)).toBe(1);
     expect(effectScopeOf(few, 'one', -1, 1)).toBe(1);
     // A person in several matches: the match of the row it is at.
-    expect(effectScopeOf({ ids: Uint32Array.of(4, 5), labels: [], atOnce: 9, ofPerson: Int32Array.of(-1) }, 'auto', -1, 0, 1)).toBe(5);
+    expect(effectScopeOf({ ids: (row) => [4, 5][row], labels: [], atOnce: 9, ofPerson: Int32Array.of(-1) }, 'auto', -1, 0, 1)).toBe(5);
   });
 
   it('asks for the unit index a slice a frame, and lets go of the match when it goes', () => {
