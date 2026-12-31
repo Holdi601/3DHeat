@@ -6,7 +6,7 @@
  *   (`data/drops.ts`), from where it is let go to where it comes down. Tracks like any other, so every backend
  *   places, culls and draws them with no work of its own;
  * - the turrets of ships with several (`guns.ts`);
- * - shots, muzzle flashes at the gun that fired, impacts and where drops come down (`events.ts`).
+ * - shots, muzzle flashes at the gun that fired, impacts, hits, kills and where drops come down (`events.ts`).
  *
  * All from the page's rows: a load the page holds only a share of has none of these, rather than some of its shots
  * shown as if they were all; the overlay's copy by the keys holds every event row and has them (`eventsOnPage`).
@@ -21,8 +21,8 @@ import { wingmanOffset } from '../../figures/formation';
 import { dropFigure } from '../../figures/unitFigures';
 import { FLASH_SECONDS, flashRadius, muzzleOf, type GunNow, type GunTable, type Mounts } from '../../figures/mounts';
 import { quatOfFrame } from '../../figures/motion';
-import { CLOUDS, DROP_BURST, POPS, dropDir, dropEnds, dropPoint, eventsSteps } from '../weapons';
-import { EV_CLOUD, EV_FIREBALL, EV_FLASH, EV_POP, EV_WATER, EVENT_CLASSES, EventList, type TrackEvents } from './events';
+import { CLOUDS, DROP_BURST, HIT_LOOK, KILL_LOOK, POPS, ROUND_LOOK, dropDir, dropEnds, dropPoint, eventsSteps } from '../weapons';
+import { EV_CLOUD, EV_FIREBALL, EV_FLASH, EV_HIT, EV_POP, EV_ROUND, EV_WATER, EVENT_CLASSES, EventList, type TrackEvents } from './events';
 import { matchIds } from '../../match/together';
 import { emptyPose, evaluateTrack } from './evaluate';
 import type { GpuTrackStore } from './store';
@@ -31,7 +31,7 @@ import type { GpuTrackStore } from './store';
 export const DROP_KEYS = 6;
 
 /** Columns the shots and drops are read from, which a load may have left in the files. */
-export const EVENT_COLUMNS: readonly string[] = ['event', 'shot', 'toX', 'toY', 'toZ', 'targetX', 'targetY', 'targetZ', 'value', 'weapon', 'ammoType', 'gun', 'seconds', 'reason', 'calibre', 'markKind', 'type', 'effect', 'ammo', 'ammoName', 'item', 'detail', 'other'];
+export const EVENT_COLUMNS: readonly string[] = ['event', 'shot', 'toX', 'toY', 'toZ', 'targetX', 'targetY', 'targetZ', 'value', 'weapon', 'ammoType', 'gun', 'seconds', 'reason', 'calibre', 'markKind', 'type', 'effect', 'ammo', 'ammoName', 'item', 'detail', 'other', 'attacker', 'killer', 'victim', 'target', 'ammunition'];
 
 /** The place of a person at a time from its own rows, straight between two of them; false: not there then. */
 export type PlaceAt = (person: number, t: number, out: number[]) => boolean;
@@ -131,7 +131,52 @@ export function wingTrack(lead: Float64Array, n: number, ways: (i: number, f: nu
 }
 
 /**
- * The store's events: the table's shots, impacts and weapons' ends (`eventsSteps`), a flash at the muzzle of each gun
+ * Hits and kills as the weapons layer draws them (`WeaponLayer`): a flash on the unit hit, going with it; an explosion
+ * where a vehicle died (a person's death is their figure's fall); and with no shots in the data the rounds inferred
+ * from a hit, dashed. Each names the track it struck, so hiding that unit hides it. `struck`: six numbers each.
+ */
+function* struckEvents(s: GpuTrackStore, list: EventList, struck: readonly number[], inferRounds: boolean, match: (row: number) => number, at: PlaceAt): SliceJob<void> {
+  const pose = emptyPose();
+  /** Where a unit is drawn at `t`, else where its rows put it. */
+  const place = (person: number, t: number, out: number[]): boolean => {
+    if (!evaluateTrack(s, s.trackOf[person], t, 30, pose, undefined, false)) return at(person, t, out);
+    out[0] = pose.x;
+    out[1] = pose.y;
+    out[2] = pose.z;
+    return true;
+  };
+  const v = [0, 0, 0];
+  const w = [0, 0, 0];
+  const speed = ROUND_LOOK.speed * s.units;
+  for (let i = 0; i < struck.length; i += 6) {
+    if (i % 1536 === 1530) yield;
+    const [t, row, victim, attacker, how, gun] = [struck[i], struck[i + 1], struck[i + 2], struck[i + 3], struck[i + 4], struck[i + 5]];
+    const track = s.trackOf[victim] ?? -1;
+    if (track < 0) continue;
+    const kill = (how & 1) === 1;
+    const person = (how & 2) === 2;
+    const g = match(row);
+    if (place(victim, t, v)) {
+      if (!kill) {
+        if (!place(victim, t + HIT_LOOK.seconds, w)) for (let j = 0; j < 3; j++) w[j] = v[j];
+        list.add(v[0], v[1], v[2], t, w[0], w[1], w[2], HIT_LOOK.seconds, EV_HIT, (person ? HIT_LOOK.person : HIT_LOOK.vehicle).r, g, track + 1);
+      } else if (!person) list.add(v[0], v[1], v[2], t, 0, 0, 0, KILL_LOOK.seconds, EV_FIREBALL, KILL_LOOK.r, g, track + 1);
+    }
+    const shooter = attacker >= 0 && attacker !== victim ? (s.trackOf[attacker] ?? -1) : -1;
+    if (!inferRounds || !gun || shooter < 0) continue;
+    for (let k = 0; k < ROUND_LOOK.rounds; k++) {
+      const arrive = t - k * ROUND_LOOK.gap;
+      if (!place(attacker, arrive, w) || !place(victim, arrive, v)) break;
+      const dist = Math.hypot(v[0] - w[0], v[1] - w[1], v[2] - w[2]);
+      if (dist > ROUND_LOOK.reach * s.units || dist < 1e-3) break;
+      const fired = arrive - dist / speed;
+      if (place(attacker, fired, w)) list.add(w[0], w[1], w[2], fired, v[0], v[1], v[2], dist / speed, EV_ROUND, shooter + 1, g, track + 1);
+    }
+  }
+}
+
+/**
+ * The store's events: the table's shots, impacts, hits, kills and weapons' ends (`eventsSteps`), a flash at the muzzle of each gun
  * that fired (`gunfire` rows, `Mounts.shots`) with its turret where it pointed then, and where the drops come down.
  */
 export function* storeEvents(s: GpuTrackStore, drops: readonly DropPath[], mounts: Mounts | null, gunsOf: (track: number) => GunTable | null, kindOfRow: (row: number) => string | null, at: PlaceAt): SliceJob<TrackEvents | null> {
@@ -141,8 +186,15 @@ export function* storeEvents(s: GpuTrackStore, drops: readonly DropPath[], mount
   const from = [0, 0, 0];
   const ids = matchIds(d)?.ids ?? null;
   const match = (row: number) => (ids ? ids(row) : 0);
+  let shots = 0;
+  // Who struck whom, six numbers each, until the whole table says whether it has shots of its own.
+  const struck: number[] = [];
   yield* eventsSteps(d, units, kindOfRow, {
+    struck(h) {
+      struck.push(h.t, h.row, h.victim, h.attacker, (h.kill ? 1 : 0) | (h.person ? 2 : 0), h.gun ? 1 : 0);
+    },
     shot(x) {
+      shots++;
       let o: readonly number[] = x.o;
       let end = x.end;
       if (end) {
@@ -162,6 +214,7 @@ export function* storeEvents(s: GpuTrackStore, drops: readonly DropPath[], mount
       list.add(w.x, w.y, w.z, w.t, 0, 0, 0, 2.5, EV_FIREBALL, w.r, match(w.row));
     },
   });
+  yield* struckEvents(s, list, struck, shots === 0, match, at);
   for (const { drop: k, to } of drops) {
     const water = k.group === 'depth_charge' ? 8 : k.group === 'torpedo' ? 3 : 0;
     list.add(to[0], to[1], to[2], k.t + k.fall, 0, 0, 0, DROP_BURST, water ? EV_WATER : EV_FIREBALL, water || (k.group === 'bomb' ? 14 : 6), match(k.row));

@@ -405,7 +405,7 @@ export class GlTracks {
   drawEvents(p: GpuTracksParams, viewProj: Float32Array, camera: ArrayLike<number>): void {
     const up = this.up;
     const scope = p.effectScope ?? SCOPE_ALL;
-    if (!up?.events || !this.eventProg || (p.weapons ?? 1.5) <= 0 || scope === SCOPE_NONE || p.eventKinds === 'none') return;
+    if (!up?.events || !this.eventProg || (p.weapons ?? 1.5) <= 0 || scope === SCOPE_NONE) return;
     const [first, count] = eventRange(p.store.events, p.t);
     if (count <= 0) return;
     const gl = this.gl;
@@ -419,6 +419,12 @@ export class GlTracks {
     gl.uniform4f(E.loc('uPx'), p.focalPx, p.orthoPx, 0, 0);
     gl.uniform4f(E.loc('uLod'), p.store.units, p.scale, 0, 0);
     gl.uniform1f(E.loc('uScope'), scope + EVENT_PART[p.eventKinds ?? 'all']);
+    // Whose hits are shown: the units' own bits, sent as they were placed (`draw`).
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, up.vis);
+    E.i1('uVis', 0);
+    E.i1('uAllShown', p.visible ? 0 : 1);
+    E.i1('uW', up.width);
     putCut(gl, E, p.cut);
     gl.bindVertexArray(up.eventVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, up.events);
@@ -426,6 +432,7 @@ export class GlTracks {
     gl.drawArraysInstanced(gl.TRIANGLES, 0, EVENT_VERTS, count);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
     gl.bindVertexArray(null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
   }

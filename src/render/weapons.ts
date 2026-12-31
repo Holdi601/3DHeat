@@ -86,6 +86,8 @@ export interface WeaponView {
   explosions?: boolean;
   /** Whether what a row says is drawn (the World map's charts leave some units out); absent: all of it. */
   rowShown?: (row: number) => boolean;
+  /** Whether a unit is shown (teams and filters): one that is not has no hits either; absent: all are. */
+  personShown?: (person: number) => boolean;
   /** Kinds switched off in the legend (`data/unitGroups.ts`): their drops are not drawn. */
   unitsHidden?: readonly string[];
 }
@@ -107,6 +109,8 @@ const HIT = /^(hit|hit_.*|struck|hurt|player_hurt|damaged|module_destroyed|hasbe
 const DEATH = /^(death|died|killed|destroyed|player_death|hasbeendestroyed)$/i;
 const KILL = /^(kill|kills)$/i;
 const LAUNCH = /^(launch|launched|release|released|drop|dropped|hasfired)$/i;
+/** Whether an event label says something was hit, killed or died. */
+export const isStruckLabel = (label: string): boolean => [HIT, DEATH, KILL].some((re) => re.test(label.trim()));
 /** Weapons whose hits are not gunfire: no tracers to a hit by these. */
 const EXPLOSIVE = /bomb|^de_sc|^sc_?\d|^sd_?\d|fab_?\d|an_?m\d|ofab|^m\d{2}_|rocket|^rs_?\d|^rp_|hvar|tiny_tim|torpedo|missile|aim_|^r_\d|ffar|^pc_|^ab_\d|^kh_/i;
 const MS = 1;
@@ -121,6 +125,12 @@ const TRACER: Rgb = [1.0, 0.82, 0.32];
 const TRACER_INFERRED: Rgb = [1.0, 0.86, 0.45];
 export const FIRE: Rgb = [1.0, 0.55, 0.15];
 export const FIRE_CORE: Rgb = [1.0, 0.9, 0.55];
+/** A round inferred from a hit: its streak's colour, alpha, width (m) and fewest pixels; how many a hit, so far apart (s), and their speed (m/s) and reach (m). */
+export const ROUND_LOOK = { col: TRACER_INFERRED, alpha: 0.95, width: 0.25, px: 2.5, rounds: 5, gap: 0.09, speed: 850, reach: 2000 };
+/** A hit's flash: seconds, and its radius (m) and fewest pixels on a vehicle and on a person on foot. */
+export const HIT_LOOK = { seconds: 0.7, vehicle: { r: 2.5, px: 7 }, person: { r: 0.35, px: 3 } };
+/** A kill's explosion: radius (m) and seconds. */
+export const KILL_LOOK = { r: 7, seconds: 3 };
 /** A muzzle flash: its core's share of its size, and how thick the flame around it is. */
 export const FLASH_CORE = 0.6;
 export const FLASH_FLAME = 0.55;
@@ -205,7 +215,7 @@ export interface Cloud {
   seconds: number;
 }
 
-interface Struck {
+export interface Struck {
   t: number;
   row: number;
   victim: number;
@@ -256,12 +266,13 @@ const cache = new WeakMap<Dataset, Events>();
 
 /**
  * Where a dataset's shots, bursts and weapon ends go one by one instead of into lists (`gpuTracks/events.ts`: an
- * overlay of hundreds of matches has millions of them); its hits and releases are left out then.
+ * overlay of hundreds of matches has millions of them); its releases are left out then.
  */
 export interface EventSink {
   shot(s: Shot): void;
   burst(b: Burst): void;
   end(w: WeaponEnd): void;
+  struck(h: Struck): void;
 }
 
 function category(d: Dataset, re: RegExp): { ids: (row: number) => number; labels: string[] } | null {
@@ -288,18 +299,33 @@ function directionOf(d: Dataset, row: number): Vec3 | null {
 /** Persons by every name they go by: the track label, its name before " #", a player column's value. */
 function* namesOf(d: Dataset): Generator<void, Map<string, number[]>, void> {
   const out = new Map<string, number[]>();
+  const many = new Map<number[], Set<number>>();
   const add = (name: string, p: number) => {
     const k = name.trim().toLowerCase();
     if (!k) return;
     const list = out.get(k);
-    if (!list) out.set(k, [p]);
-    else if (list[list.length - 1] !== p && !list.includes(p)) list.push(p);
+    if (!list) {
+      out.set(k, [p]);
+      return;
+    }
+    // Asked of a set once a name has many bearers: fifty thousand "Rifleman" looked through for each held a frame for seconds.
+    if (list[list.length - 1] === p) return;
+    let has = many.get(list);
+    if (!has && list.length > 32) many.set(list, (has = new Set(list)));
+    if (has ? has.has(p) : list.includes(p)) return;
+    has?.add(p);
+    list.push(p);
   };
-  d.personLabels.forEach((l, p) => {
+  for (let p = 0; p < d.personLabels.length; p++) {
+    if ((p & 4095) === 4095) yield;
+    const l = d.personLabels[p];
     add(l, p);
     const cut = l.lastIndexOf(' #');
     if (cut > 0) add(l.slice(0, cut), p);
-  });
+    // In an overlay a label ends with its match.
+    const group = l.lastIndexOf(' · ');
+    if (group > 0) add(l.slice(0, group), p);
+  }
   const player = category(d, /^(player|name|pilot|unit|player.?name)$/i);
   if (player && d.personId) {
     const seen = new Uint8Array(d.personLabels.length);
@@ -462,19 +488,37 @@ export function* eventsSteps(d: Dataset, units: number, kindOfRow: (row: number)
     } else if (shotCol && /^tracer$/i.test(labels[id]) && Number.isFinite(shotCol(r))) tracerIds.add(shotKey(r));
   }
 
-  /** The person of a name in the match of row `at`, the one there at `t` where several bear it. */
-  const who = (name: string, t: number, at: number): number => {
-    let list = names?.get(name.trim().toLowerCase());
+  /** The bearers of a name by match, worked out once a name: a thousand matches have a thousand "Medic". */
+  const byMatch = new Map<number[], Map<number, number[]>>();
+  const inMatch = (list: number[], at: number): number[] => {
+    let m = byMatch.get(list);
+    if (!m) {
+      byMatch.set(list, (m = new Map()));
+      for (const p of list) {
+        if (firstRow[p] < 0) continue;
+        const g = matches!(firstRow[p]);
+        const l = m.get(g);
+        if (l) l.push(p);
+        else m.set(g, [p]);
+      }
+    }
+    return m.get(matches!(at)) ?? list;
+  };
+  /** The other party's names as they are looked up, once a label. */
+  const otherNames: (number[] | undefined | null)[] = [];
+  /** The person a row names (its other party) in its own match, the one there at `t` where several bear it. */
+  const who = (at: number, t: number): number => {
+    const id = other!.ids(at);
+    let list = otherNames[id];
+    if (list === undefined) otherNames[id] = list = names!.get((other!.labels[id] ?? '').trim().toLowerCase()) ?? null;
     if (!list) return -1;
     // Two matches played together may both have a player of that name: the row's own match first.
-    if (matches && list.length > 1) {
-      const own = list.filter((p) => firstRow[p] >= 0 && matches(firstRow[p]) === matches(at));
-      if (own.length) list = own;
-    }
+    if (matches && list.length > 1) list = inMatch(list, at);
     if (list.length === 1) return list[0];
     let best = list[0];
     let bestGap = Infinity;
     for (const p of list) {
+      // By its rows, not the motion model: the model may hold one match alone, the events are the whole load's.
       if (firstRow[p] < 0) continue;
       const gap = Math.max(0, time[firstRow[p]] - t, t - time[lastRow[p]]);
       if (gap < bestGap) {
@@ -513,6 +557,7 @@ export function* eventsSteps(d: Dataset, units: number, kindOfRow: (row: number)
   // A smoke screen puff by puff, each for as long as it stood. Not for a thousand matches at once (`sink`).
   const isScreen = !sink && numeric(d, /^smoke.?id$/i) ? labels.map((l) => /^smoke$/i.test(l)) : null;
   const lasting = isScreen?.some(Boolean) ? numeric(d, /^seconds$/i) : null;
+  let last: Struck | null = null;
   // Torpedoes that are units of their own (`data/unitTracks.ts`) run as their figures: their launch rows draw no streak.
   const torpedoUnits = !!unitGroups?.includes(1 + UNIT_GROUPS.indexOf('torpedo'));
   for (let r = 0; r < d.count; r++) {
@@ -600,20 +645,20 @@ export function* eventsSteps(d: Dataset, units: number, kindOfRow: (row: number)
       if (again(r)) continue;
       const b = blast(r, labels[id], onFoot(pid[r]));
       if (b && !dropped(r)) addBurst({ t, row: r, x: d.px[r], y: d.py[r], z: d.pz[r], ...b });
-    } else if (sink) continue;
-    else if (isHit[id] || isDeath[id] || (!hasDeath && isKill[id])) {
+    } else if (isHit[id] || isDeath[id] || (!hasDeath && isKill[id])) {
       // At the victim, the attacker named; for a kill row at the killer, the other way round.
       const reversed = !hasDeath && isKill[id];
-      const named = other ? who(other.labels[other.ids(r)] ?? '', t, r) : -1;
+      const named = other ? who(r, t) : -1;
       const victim = reversed ? named : pid[r];
       const attacker = reversed ? pid[r] : named;
       if (victim < 0) continue;
       const w = weapon ? (weapon.labels[weapon.ids(r)] ?? '') : '';
-      const last = e.struck[e.struck.length - 1];
       // The same hit written twice (War Thunder's severe and critical rows): one marker.
       if (last && last.t === t && last.victim === victim && last.kill === !isHit[id]) continue;
-      e.struck.push({ t, row: r, victim, attacker, kill: !isHit[id], gun: !EXPLOSIVE.test(w), person: onFoot(victim) });
-    } else if (isLaunch[id] && weaponTracks === 0) {
+      last = { t, row: r, victim, attacker, kill: !isHit[id], gun: !EXPLOSIVE.test(w), person: onFoot(victim) };
+      if (sink) sink.struck(last);
+      else e.struck.push(last);
+    } else if (!sink && isLaunch[id] && weaponTracks === 0) {
       const w = (weapon ? (weapon.labels[weapon.ids(r)] ?? '') : '').toLowerCase();
       const kind = /bomb/.test(w) ? 'bomb' : /rocket/.test(w) ? 'rocket' : /torpedo/.test(w) ? 'torpedo' : /missile/.test(w) ? 'missile' : null;
       if (kind) e.launches.push({ t, row: r, launcher: pid[r], kind });
@@ -759,25 +804,25 @@ export class WeaponLayer {
     for (let i = lowerBound(struck, t - 3); i < struck.length && struck[i].t <= t + 2.5; i++) {
       const h = struck[i];
       if (!m) break;
-      if (!inSession(h.row)) continue;
-      if (showShots && inferRounds && h.gun && h.attacker >= 0 && h.attacker !== h.victim) n += this.inferredBurst(out, h, view, units);
+      if (!inSession(h.row) || (view.personShown && !view.personShown(h.victim))) continue;
+      if (showShots && inferRounds && h.gun && h.attacker >= 0 && h.attacker !== h.victim && (!view.personShown || view.personShown(h.attacker))) n += this.inferredBurst(out, h, view, units);
       if (h.t > t) continue;
       const age = t - h.t;
       if (h.kill) {
         // A person's death is no explosion: their figure falls and the death's mark shows where (`deaths.ts`).
-        if (h.person || age > 3) continue;
+        if (h.person || age > KILL_LOOK.seconds) continue;
         // Where it died, not where its wreck went.
         if (!m.at(h.victim, h.t, view.session, this.s)) continue;
-        this.explosion(out, [this.s.x, this.s.y, this.s.z], age, 7, 3, view, units);
+        this.explosion(out, [this.s.x, this.s.y, this.s.z], age, KILL_LOOK.r, KILL_LOOK.seconds, view, units);
         n++;
       } else {
-        if (age > 0.7) continue;
+        if (age > HIT_LOOK.seconds) continue;
         // On the unit hit, as it flies on.
         if (!m.at(h.victim, t, view.session, this.s)) continue;
         const at: Vec3 = [this.s.x, this.s.y, this.s.z];
         // A person on foot: a small flash at the body, not a vehicle's.
-        const r = h.person ? Math.max(0.35 * units, 3 * px(at[0], at[1], at[2])) * (0.6 + age) : Math.max(2.5 * units, 7 * px(at[0], at[1], at[2])) * (0.6 + age);
-        ball(out, at, r, FIRE_CORE, 0.85 * (1 - age / 0.7));
+        const look = h.person ? HIT_LOOK.person : HIT_LOOK.vehicle;
+        ball(out, at, Math.max(look.r * units, look.px * px(at[0], at[1], at[2])) * (0.6 + age), FIRE_CORE, 0.85 * (1 - age / HIT_LOOK.seconds));
         n++;
       }
     }
@@ -910,18 +955,18 @@ export class WeaponLayer {
   /** Rounds from the attacker that arrive on the victim at the hit: five, 90 ms apart, dashed. */
   private inferredBurst(out: VertexBuffer, h: Struck, view: WeaponView, units: number): number {
     const m = view.motion!;
-    const speed = 850 * units;
+    const speed = ROUND_LOOK.speed * units;
     const t = view.t;
     let n = 0;
-    for (let k = 0; k < 5; k++) {
-      const arrive = h.t - k * 0.09;
+    for (let k = 0; k < ROUND_LOOK.rounds; k++) {
+      const arrive = h.t - k * ROUND_LOOK.gap;
       if (arrive < t - 0.05) continue;
       if (!m.at(h.attacker, arrive, view.session, this.s) || !m.at(h.victim, arrive, view.session, this.s2)) return n;
       const dx = this.s2.x - this.s.x;
       const dy = this.s2.y - this.s.y;
       const dz = this.s2.z - this.s.z;
       const dist = Math.hypot(dx, dy, dz);
-      if (dist > 2000 * units || dist < 1e-3) return n;
+      if (dist > ROUND_LOOK.reach * units || dist < 1e-3) return n;
       const fired = arrive - dist / speed;
       if (t < fired) continue;
       // The gun is where the attacker was when it fired; the round goes to where the victim is when it arrives.
@@ -940,7 +985,7 @@ export class WeaponLayer {
       for (let j = 0; j < 3; j++) {
         const s0 = tail + ((head - tail) * j) / 3;
         const s1 = s0 + ((head - tail) / 3) * 0.55;
-        this.streak(out, at(s0), at(s1), view, TRACER_INFERRED, 0.95, 0.25 * units, 2.5);
+        this.streak(out, at(s0), at(s1), view, TRACER_INFERRED, ROUND_LOOK.alpha, ROUND_LOOK.width * units, ROUND_LOOK.px);
       }
       n++;
     }

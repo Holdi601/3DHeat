@@ -153,6 +153,8 @@ struct Store {
     args_bytes: u64,
     instances: wgpu::Buffer,
     vis: wgpu::Buffer,
+    /// The events' uniform and the shown tracks' bits: a hit goes with the unit it struck.
+    event_group: wgpu::BindGroup,
     trail: wgpu::Buffer,
     trail_room: TrailRoom,
     runs: wgpu::Buffer,
@@ -204,7 +206,6 @@ pub struct Tracks {
     marks: wgpu::ComputePipeline,
     trail_pipeline: wgpu::RenderPipeline,
     event_pipeline: wgpu::RenderPipeline,
-    event_group: wgpu::BindGroup,
     /// This frame's events under way: the first and how many.
     events: (u32, u32),
     gun_layout: wgpu::BindGroupLayout,
@@ -353,10 +354,9 @@ impl Tracks {
             multiview_mask: None,
             cache: None,
         });
-        let event_group = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("tracks events"), layout: &event_pipeline.get_bind_group_layout(0), entries: &[e(0, &uniform)] });
         let gun_layout = crate::figures::gun_layout(device);
         let trail_read = (buf("track trails needed", 16, wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST), Arc::new(AtomicU8::new(READ_FREE)), 0);
-        Self { place, finish, marks, trail_pipeline, event_pipeline, event_group, events: (0, 0), gun_layout, uniform, mesh_count, trail_read, store: None, held: None, from_held: false, core: None, placed: false, trails_on: false, people_on: false }
+        Self { place, finish, marks, trail_pipeline, event_pipeline, events: (0, 0), gun_layout, uniform, mesh_count, trail_read, store: None, held: None, from_held: false, core: None, placed: false, trails_on: false, people_on: false }
     }
 
     /// GPU bytes the stores hold (the held one too).
@@ -562,6 +562,11 @@ impl Tracks {
         queue.write_buffer(&args_init, 0, bytemuck::cast_slice(args));
         let instances = buf("track instances", (total * INSTANCE_STRIDE as u64 * 4).max(64), s | wgpu::BufferUsages::VERTEX);
         let vis = buf("track visibility", vis_words * 4, s | dst);
+        let event_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("tracks events"),
+            layout: &self.event_pipeline.get_bind_group_layout(0),
+            entries: &[e(0, &self.uniform), e(1, &vis)],
+        });
         let trail_room = TrailRoom::new(tracks, device.limits().max_storage_buffer_binding_size.into());
         let trail = buf("track trails", trail_room.room as u64 * TRAIL_VERTEX_BYTES, s | wgpu::BufferUsages::VERTEX);
         let trail_args = buf("track trail draw", 32, s | wgpu::BufferUsages::INDIRECT | dst | wgpu::BufferUsages::COPY_SRC);
@@ -580,7 +585,7 @@ impl Tracks {
         let owned = |i: usize| reuse.is_none() || OWN_ON_RETABLE.contains(&i);
         let bytes = bufs.iter().enumerate().filter(|(i, _)| owned(*i)).map(|(_, b)| b.size()).sum::<u64>() + runs_buf.size() + counts.size() + 2 * args_bytes + instances.size() + vis.size() + trail.size();
         let need = reuse.map_or(want, |(_, n)| n);
-        Store { id, tracks, meshes, guns, run_first, run_room, gun_group, glyph_first: runs[m * 2], bufs, want, need, got, counts, args: args_buf, args_init, args_bytes, instances, vis, trail, trail_room, runs: runs_buf, trail_args, people, people_args, place_group, finish_group, marks, bytes }
+        Store { id, tracks, meshes, guns, run_first, run_room, gun_group, glyph_first: runs[m * 2], bufs, want, need, got, counts, args: args_buf, args_init, args_bytes, instances, vis, event_group, trail, trail_room, runs: runs_buf, trail_args, people, people_args, place_group, finish_group, marks, bytes }
     }
 
     /// What writes into the trail buffer `trail`: the place pass's bindings and the marks'.
@@ -816,7 +821,7 @@ impl Tracks {
             return;
         }
         pass.set_pipeline(&self.event_pipeline);
-        pass.set_bind_group(0, &self.event_group, &[]);
+        pass.set_bind_group(0, &s.event_group, &[]);
         pass.set_vertex_buffer(0, s.bufs[EVENTS].slice(..));
         pass.draw(0..TRACKS_EVENT_VERTS, first..last);
     }

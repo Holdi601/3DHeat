@@ -6201,6 +6201,7 @@ export class Engine {
             const tpl = fr.templateOf(k);
             return tpl ? meshOf(tpl) : null;
           },
+          personShown: visible,
           unitsHidden: s.team.unitsHidden,
         };
         const live: LiveBoxes = { cubes: liveCubes, stride: CUBE_STRIDE, count: liveCount, rows: this.cursor.cubeRows, kinds: fr.kindsDrawn };

@@ -12,6 +12,7 @@ struct U {
   cutSlab : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : U;
+@group(0) @binding(1) var<storage, read> vis : array<u32>;
 
 fn cutAway(p : vec3<f32>) -> bool {
   if (any(p < u.cutLo.xyz) || any(p > u.cutHi.xyz)) { return true; }
@@ -30,6 +31,10 @@ fn pxAt(p : vec3<f32>) -> f32 {
   if (u.px.x > 0.0) { return distance(p, u.cam.xyz) / u.px.x; }
   return u.px.y;
 }
+// Whether a track is shown: all are (writeTracksUniform, word 37), or its bit says so.
+fn SHOWN(i : u32) -> bool {
+  return bitcast<u32>(u.rest[2].y) == 1u || ((vis[i >> 5u] >> (i & 31u)) & 1u) == 1u;
+}
 fn EMIT(p : vec3<f32>, colour : vec4<f32>, disc : vec3<f32>) -> EventOut {
   return EventOut(u.viewProj * vec4<f32>(p, 1.0), colour, disc, p);
 }
@@ -43,10 +48,15 @@ fn vsEvent(@builtin(vertex_index) vid : u32, @location(0) eo : vec4<f32>, @locat
   // Another match's than the one shown (-1: all are).
   let whose = floor(scope);
   if (whose > -0.5 && abs(ek.z - whose) > 0.5) { return NONE; }
-  // The fraction: the shots and their flashes alone, or the explosions alone (EVENT_PART).
+  // The fraction: the shots and their flashes alone, the explosions alone, or neither (EVENT_PART). A hit's flash stays.
   let part = scope - whose;
-  if (part > 0.1 && part < 0.4 && ek.x > 8.5) { return NONE; }
-  if (part > 0.4 && ek.x < 8.5) { return NONE; }
+  let round = ek.x > 12.5 && ek.x < 13.5;
+  let burst = ek.x > 8.5 && ek.x < 12.5;
+  if (burst && ((part > 0.1 && part < 0.4) || part > 0.6)) { return NONE; }
+  if (part > 0.4 && (round || ek.x < 8.5)) { return NONE; }
+  // A hit goes with the unit it struck: not shown, no hit; and a round with who fired it too.
+  if (ek.w > 0.5 && !SHOWN(u32(ek.w) - 1u)) { return NONE; }
+  if (round && ek.y > 0.5 && !SHOWN(u32(ek.y) - 1u)) { return NONE; }
   let age = cam.w - eo.w;
   let kind = ek.x;
   let q = vid / 6u;
@@ -99,6 +109,23 @@ fn vsEvent(@builtin(vertex_index) vid : u32, @location(0) eo : vec4<f32>, @locat
     let half_ = 0.5 * max(width, least * pxAt(at));
     return EMIT(at + w / wl * side * half_, vec4<f32>(col, alpha * mix(0.35, 1.0, along)), vec3<f32>(0.0));
   }
+  if (round) {
+    // A round nobody wrote down, from a hit: dashed (three pieces with gaps), arriving where the unit struck was.
+    if (q > 2u || age < 0.0 || age > ee.w + 0.05) { return NONE; }
+    let range = distance(ee.xyz, eo.xyz);
+    let head = range * min(1.0, age / ee.w);
+    let tail = max(0.0, head - 30.0 * units);
+    let third = (head - tail) / 3.0;
+    if (range < 1e-6 || third <= 0.0) { return NONE; }
+    let a = mix(eo.xyz, ee.xyz, (tail + third * f32(q)) / range);
+    let b = mix(eo.xyz, ee.xyz, (tail + third * (f32(q) + 0.55)) / range);
+    let w = cross(b - a, (a + b) * 0.5 - cam.xyz);
+    let wl = length(w);
+    if (wl < 1e-9) { return NONE; }
+    let at = mix(a, b, along);
+    let half_ = 0.5 * max(0.25 * units, 2.5 * pxAt(at));
+    return EMIT(at + w / wl * side * half_, vec4<f32>(vec3<f32>(1.0, 0.86, 0.45), 0.95 * mix(0.35, 1.0, along)), vec3<f32>(0.0));
+  }
   // Balls: a flash its flame and its core, a fireball its core, its fire and the smoke out of it, water one.
   if (age < 0.0 || age > ee.w || q > 2u) { return NONE; }
   var at = eo.xyz;
@@ -114,6 +141,12 @@ fn vsEvent(@builtin(vertex_index) vid : u32, @location(0) eo : vec4<f32>, @locat
       r = r * 0.6;
       col = vec4<f32>(vec3<f32>(1.0, 0.9, 0.55), 0.95 * left);
     }
+  } else if (kind == 14.0) {
+    // On the unit hit, as it goes on; a person's smaller than a vehicle's.
+    if (q > 0u) { return NONE; }
+    at = mix(eo.xyz, ee.xyz, age / ee.w);
+    r = max(ek.y * units, select(7.0, 3.0, ek.y < 1.0) * pxAt(at)) * (0.6 + age);
+    col = vec4<f32>(vec3<f32>(1.0, 0.9, 0.55), 0.85 * left);
   } else if (kind == 10.0) {
     if (q > 0u) { return NONE; }
     let up = min(1.0, age / 0.4);

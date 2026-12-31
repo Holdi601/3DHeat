@@ -154,7 +154,7 @@ export function writeTracksUniform(
   // Which of the store's events may be under way now (`events.ts`): the first and how many; none while weapons are hidden.
   const scope = f.effectScope ?? SCOPE_ALL;
   const kinds = f.eventKinds ?? 'all';
-  const [first, count] = weapons > 0 && kinds !== 'none' && scope !== SCOPE_NONE ? eventRange(s.events, f.t) : [0, 0];
+  const [first, count] = weapons > 0 && scope !== SCOPE_NONE ? eventRange(s.events, f.t) : [0, 0];
   ui[48] = first;
   ui[49] = count;
   // Whose (`match/together.ts`), and in its fraction which kinds (`events.ts` EVENT_PART).

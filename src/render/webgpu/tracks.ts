@@ -98,6 +98,7 @@ interface Uploaded {
   gunGroup: GPUBindGroup | null;
   guns: GPUBuffer | null;
   events: GPUBuffer | null;
+  eventGroup: GPUBindGroup | null;
   /** The visibility bits last sent, to send them again only when they change. */
   visSent: Uint32Array | null | undefined;
   marks: GPUBuffer | null;
@@ -117,7 +118,6 @@ export class GpuTracks {
   private readonly u = new ArrayBuffer(U_BYTES);
   private readonly trailPipeline: GPURenderPipeline;
   private readonly eventPipeline: GPURenderPipeline;
-  private readonly eventGroup: GPUBindGroup;
   /** This frame's events under way: the first and how many. */
   private events: [number, number] = [0, 0];
   private trailsOn = false;
@@ -141,7 +141,6 @@ export class GpuTracks {
     this.trailPipeline = p.trail;
     this.uniform = device.createBuffer({ label: 'tracks uniforms', size: U_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.eventPipeline = p.events;
-    this.eventGroup = device.createBindGroup({ label: 'tracks events', layout: p.events.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.uniform } }] });
     this.trailRead = { buffer: device.createBuffer({ label: 'track trails needed', size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), state: 'free', of: null };
     this.meshCountBuf = device.createBuffer({ label: 'tracks mesh count', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
@@ -260,8 +259,9 @@ export class GpuTracks {
     });
     const guns = from ? from.guns : s.guns ? buf('track guns', s.guns, S) : null;
     const events = from ? from.events : s.events ? buf('track events', s.events.data, GPUBufferUsage.VERTEX) : null;
+    const eventGroup = events ? dev.createBindGroup({ label: 'tracks events', layout: this.eventPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.uniform } }, { binding: 1, resource: { buffer: vis } }] }) : null;
     const bytes = (guns?.size ?? 0) + (events?.size ?? 0) + tracks.size + keysA.size + keysA1.size + keysB.size + runs.size + counts.size + args.size + instances.size + trail.size + vis.size + (marks?.size ?? 0) + (markColour?.size ?? 0);
-    return { store: s, tracks, keysA, keysA1, keysB, runs, runFirst, runRoom, counts, args, argsInit, people: personMeshes(s), peopleArgs: null, instances, trail, trailRoom, trailArgs, vis, guns, gunGroup: null, events, visSent: undefined, marks, markColour, ...trailGroups, finishGroup, bytes };
+    return { store: s, tracks, keysA, keysA1, keysB, runs, runFirst, runRoom, counts, args, argsInit, people: personMeshes(s), peopleArgs: null, instances, trail, trailRoom, trailArgs, vis, guns, gunGroup: null, events, eventGroup, visSent: undefined, marks, markColour, ...trailGroups, finishGroup, bytes };
   }
 
   private trailBuffer(vertices: number): GPUBuffer {
@@ -405,9 +405,9 @@ export class GpuTracks {
   /** The shots, flashes and bursts under way (`gpuTracks/events.ts`), inside the scene pass after everything solid and the see-through level: one instanced draw. */
   drawEvents(pass: GPURenderPassEncoder): void {
     const up = this.up;
-    if (!up?.events || !this.events[1] || this.writes.length > 0) return;
+    if (!up?.events || !up.eventGroup || !this.events[1] || this.writes.length > 0) return;
     pass.setPipeline(this.eventPipeline);
-    pass.setBindGroup(0, this.eventGroup);
+    pass.setBindGroup(0, up.eventGroup);
     pass.setVertexBuffer(0, up.events);
     pass.draw(EVENT_VERTS, this.events[1], 0, this.events[0]);
   }
