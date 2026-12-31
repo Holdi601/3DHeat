@@ -54,6 +54,14 @@ export class Glides<T extends object> {
     return this.going.size > 0;
   }
 
+  /** For the one who draws the frames: whether this one differs from the last - something on its way, or just there. */
+  step(): boolean {
+    const was = this.stepped;
+    this.stepped = this.moving();
+    return was || this.stepped;
+  }
+  private stepped = false;
+
   /** Moved here by hand: at once. */
   stop(id: string): void {
     this.going.delete(id);

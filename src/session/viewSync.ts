@@ -895,7 +895,9 @@ export class ViewSync {
       return;
     }
     const id = ++this.bigId;
-    for (const part of cutBig(json, id, kind, VIEW_BYTES)) this.outbox.push({ key: same, kind: kind === 'state' ? 'state' : 'change', json: part, to });
+    // A watcher's request too: the server keeps back what it says as a change.
+    const as = kind === 'state' || (kind === 'ask' && this.readOnly()) ? 'state' : 'change';
+    for (const part of cutBig(json, id, kind, VIEW_BYTES)) this.outbox.push({ key: same, kind: as, json: part, to });
     this.note(`pieces ${key}: ${this.outbox.length}`);
   }
 
@@ -951,7 +953,7 @@ export class ViewSync {
       case 'change':
         // The rest of the whole view this viewer asked for: as that is, its versions as they are.
         if (msg.st === 1 && this.took?.from === from && this.peek === null) {
-          if (this.enabled) this.put(this.unkept(this.entries(msg, at), this.took.all), from, false, true);
+          if (this.enabled) this.put(this.unkept(this.entries(msg, at), this.took.all, this.took.mend), from, false, true);
           return null;
         }
         this.change(from, msg, at);
@@ -972,15 +974,26 @@ export class ViewSync {
   whole<K extends string>(from: number, kind: K, json: string): { kind: K | 'change' | 'state' | 'ask'; json: string } | null {
     if (kind !== 'change' && kind !== 'state') return { kind, json };
     const w = this.parts.take(from, json, this.env.now());
+    // The server lets a member who only watches say its view and ask, not change: its pieces make no change either.
+    if (w?.kind === 'change' && kind !== 'change') return null;
     return w === undefined ? { kind, json } : w;
   }
 
   /** Whose whole view was last taken (`takeState`): what comes after it as its rest goes in the same way. */
-  private took: { from: number; all: boolean } | null = null;
+  private took: { from: number; all: boolean; mend: boolean } | null = null;
 
-  private unkept(entries: PendingChange['slices'], all: boolean): PendingChange['slices'] {
+  private unkept(entries: PendingChange['slices'], all: boolean, mend: boolean): PendingChange['slices'] {
+    if (all || this.peek !== null) return entries;
     // The parts this viewer keeps to itself stay as they are (unless it asked for the whole view).
-    if (!all && this.peek === null) for (const k of this.own) delete entries[k];
+    for (const k of this.own) delete entries[k];
+    // The view taken again to mend a difference: what changed here since it was said stays (still different once
+    // things are calm, it is asked for again).
+    if (mend)
+      for (const [k, e] of Object.entries(entries)) {
+        if (!newer(this.ver.get(k), e.ver) && !this.fresh(k)) continue;
+        delete entries[k];
+        this.tried.delete(k);
+      }
     return entries;
   }
 
@@ -1290,16 +1303,8 @@ export class ViewSync {
       return;
     }
     if (typeof msg.l === 'number' && Number.isSafeInteger(msg.l) && msg.l > this.lamport) this.lamport = msg.l;
-    const entries = this.unkept(this.entries(msg, at), all);
-    // The view taken again to mend a difference: what changed here since it was said stays (still different once
-    // things are calm, it is asked for again).
-    if (!remember && !all && this.peek === null)
-      for (const [k, e] of Object.entries(entries)) {
-        if (!newer(this.ver.get(k), e.ver) && !this.fresh(k)) continue;
-        delete entries[k];
-        this.tried.delete(k);
-      }
-    this.took = { from, all };
+    const entries = this.unkept(this.entries(msg, at), all, !remember);
+    this.took = { from, all, mend: !remember };
     // Its versions as they are: this viewer takes the session's view, and what it changed
     // meanwhile on its own does not outrank the next change anyone makes.
     this.put(entries, from, remember, true);

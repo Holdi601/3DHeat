@@ -21,6 +21,20 @@ describe('what someone else moves glides', () => {
     expect(g.moving()).toBe(false);
   });
 
+  it('is drawn once more when it is there: the last picture on the way is a little short of the place', () => {
+    let now = 0;
+    const g = new Glides<{ x: number }>(() => now);
+    expect(g.step()).toBe(false);
+    g.note('s', { x: 0 }, { x: 10 });
+    expect(g.step()).toBe(true);
+    now = GLIDE_MS - 10;
+    expect(g.step()).toBe(true);
+    now = GLIDE_MS + 6;
+    expect(g.moving()).toBe(false);
+    expect(g.step()).toBe(true);
+    expect(g.step()).toBe(false);
+  });
+
   it('nothing to do where nothing moved, forms differ, or a hand here took it', () => {
     const g = new Glides<{ p: number[]; kind: string }>(() => 0);
     const a = { p: [1, 2], kind: 'a' };

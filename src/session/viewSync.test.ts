@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cutBig } from './viewParts';
 import { shaped, ViewSync, type ClockAnchor, type ViewSlice } from './viewSync';
 import { datasetOrigin, lineClock, sharedClock, type LineClock } from './sharedTime';
 import { readFileSync } from 'node:fs';
@@ -729,6 +730,57 @@ describe('two members changing different settings of one slice at once', () => {
     const kept = JSON.parse((b.sync as unknown as { base: Map<string, string> }).base.get('heat')!) as object;
     expect(Object.keys(kept).length).toBeLessThanOrEqual(10_000);
     expect(heat(b).radius).toBe(1);
+  });
+});
+
+describe('a view too big for one message', () => {
+  const big = Array.from({ length: 20_000 }, (_, i) => i / 7);
+
+  it("pieces do what the message they came in may do: a member who only watches changes nobody's view", () => {
+    const w = world(2);
+    w.step(300);
+    const host = w.peers[0];
+    const change = JSON.stringify({ l: 90, s: { mode: 'team' }, ver: { mode: [90, 2] } });
+    // The server passes on a watcher's `state` (an answer to "send me your view"), never its `change`.
+    // As the client reads it: whole first, then by what it is.
+    const take = (kind: 'state' | 'change', id: number) => {
+      for (const part of cutBig(change, id, 'change', 44 * 1024)) {
+        const m = host.sync.whole(2, kind, part);
+        if (m) host.sync.receive(2, m.kind, m.json, 0);
+      }
+    };
+    take('state', 1);
+    expect(host.state.mode).toBe('heat');
+    take('change', 2);
+    expect(host.state.mode).toBe('team');
+  });
+
+  it("a watcher's request that needs pieces goes as what the server lets a watcher send, and is a request", () => {
+    const w = world(2);
+    w.step(300);
+    const [host, b] = w.peers;
+    b.sync.readOnly = () => true;
+    b.state.heat = { radius: 2, ramp: big };
+    b.sync.ask([1]);
+    const said: { kind: string; json: string }[] = [];
+    for (let i = 0; i < 100; i++) {
+      b.sync.tick();
+      said.push(...w.outbox.splice(0));
+    }
+    expect(said.length).toBeGreaterThan(1);
+    expect(new Set(said.map((m) => m.kind))).toEqual(new Set(['state']));
+    expect(said.map((m) => host.sync.whole(2, m.kind, m.json)).at(-1)?.kind).toBe('ask');
+  });
+
+  it('what this viewer just changed stays when the rest of the view it asked for comes after', () => {
+    const w = world(2);
+    w.step(300);
+    const b = w.peers[1];
+    b.state.heat = { radius: 8, ramp: [0, 1] };
+    w.stepSome([2], 100);
+    b.sync.takeState(1, JSON.stringify({ l: 1, s: { mode: 'lines' }, ver: {} }), 0, false);
+    b.sync.receive(1, 'change', JSON.stringify({ l: 1, s: { heat: { radius: 3, ramp: [0, 1] } }, ver: {}, st: 1 }), 0);
+    expect([b.state.mode, b.state.heat.radius]).toEqual(['lines', 8]);
   });
 });
 

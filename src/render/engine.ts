@@ -5175,7 +5175,7 @@ export class Engine {
     let volumeSig = '';
     if (!raceTab && (vols.volumes.length > 0 || volGest.busy)) {
       // One someone else in the session moves glides there; what is counted and filtered goes by where it is already.
-      const gliding = volumeGlides.moving();
+      const gliding = volumeGlides.step();
       const drawn = shownVolumes();
       if (gliding) {
         this.volumeRev++;
