@@ -10,6 +10,7 @@ import { toast } from '../shell/kit';
 import { useMatchStore } from '../../state/matchStore';
 import type { MatchDoc } from '../../match/matchDoc';
 import type { GameMatch } from '../../match/wtMatch';
+import { beginsWithName, bestNamed } from '../../data/matchNames';
 import { int, t, useLang } from '../../i18n';
 import { Check, Section, Segmented } from '../controls';
 import { SortControl } from '../sort/SortControl';
@@ -187,7 +188,7 @@ function useOverlayGroups(base: Dataset | null): OverlayGroups | null | undefine
 
 /** A round's or match's name, from the summaries loaded; else its id. */
 function groupName(id: string, games: GameMatch[], docs: MatchDoc[]): string {
-  const g = games.find((x) => id === x.match || id.startsWith(x.match));
+  const g = bestNamed(games, (x) => x.match === id, (x) => beginsWithName(id, x.match));
   if (g) return `${g.map} · ${g.started.replace('T', ' ').replace(/\+.*$/, '')}`;
   const round = /^(.*) #(\d+)$/.exec(id);
   const doc = docs.find((x) => x.match === (round ? round[1] : id));

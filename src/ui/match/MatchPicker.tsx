@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { int, t } from '../../i18n';
 import { matchOfRow } from '../../data/matchRows';
-import { isOfMatch, matchesSteps, pickedMatches, type MatchEntry } from '../../match/matches';
+import { beginsWithName, bestNamed } from '../../data/matchNames';
+import { entriesOfMatch, matchesSteps, pickedMatches, type MatchEntry, type MatchSet } from '../../match/matches';
 import { pickMatches } from '../../match/pick';
 import { useSoon } from '../useSoon';
 import { killWeapon, type GameMatch } from '../../match/wtMatch';
@@ -31,7 +32,7 @@ function duration(seconds: number): string {
 
 /** A match's name and second line: from its summary when one is loaded, else its id. */
 function describe(e: MatchEntry, games: GameMatch[], docs: MatchDoc[]): { name: string; sub: string } {
-  const g = games.find((x) => x.match === e.id || e.id.startsWith(x.match));
+  const g = bestNamed(games, (x) => x.match === e.id, (x) => beginsWithName(e.id, x.match));
   if (g) return { name: `${g.map} · ${g.mission || g.battleClass}`, sub: g.started.replace('T', ' ').replace(/\+.*$/, '') };
   const doc = docs.find((d) => d.match === e.id);
   if (doc) return { name: `${doc.teams.join(` ${t('match.matches.vs')} `)}`, sub: doc.map };
@@ -201,12 +202,17 @@ export function GameOverview() {
   if (!games.length) return null;
   // The summaries of the matches being played; every one when the data says nothing of matches.
   const picked = set ? pickedMatches(set, filters, session) : null;
-  const ids = set && set.via !== 'whole' ? set.entries.filter((e) => picked === null || picked.includes(e.index)).map((e) => e.id) : null;
-  const shown = ids ? games.filter((g) => ids.some((id) => id === g.match || id.startsWith(g.match))) : games;
+  const shown = shownGames(games, set, picked);
   const list = shown.length ? shown : games;
   // The number the rows have for a summary's match, where several are loaded (`matchOfRow`).
-  const matchOf = (g: GameMatch) => (set && set.entries.length > 1 ? (set.entries.find((e) => isOfMatch(e, g.match))?.index ?? null) : null);
+  const matchOf = (g: GameMatch) => (set && set.entries.length > 1 ? (entriesOfMatch(set.entries, g.match)[0]?.index ?? null) : null);
   return <GameList list={list} matchOf={matchOf} dataset={dataset} engine={engine} />;
+}
+
+/** The summaries of the matches picked (`null`: all of the data's); every one where the data says nothing of matches. */
+export function shownGames(games: GameMatch[], set: MatchSet | null, picked: readonly number[] | null): GameMatch[] {
+  if (!set || set.via === 'whole') return games;
+  return games.filter((g) => entriesOfMatch(set.entries, g.match).some((e) => picked === null || picked.includes(e.index)));
 }
 
 /** The summaries, one more a frame (`useStagedCount`): seventeen matches' scoreboards were laid out in one frame. */

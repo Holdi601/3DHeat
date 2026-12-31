@@ -19,7 +19,8 @@
 
 import type { Dataset, FilterSpec } from '../state/types';
 import type { GameMatch } from '../match/wtMatch';
-import { fileStem, isOfMatch, matchesOf, matchesSteps, pickedMatches, type MatchSet } from '../match/matches';
+import { entriesOfMatch, fileStem, matchesOf, matchesSteps, pickedMatches, type MatchSet } from '../match/matches';
+import { beginsWithName } from '../data/matchNames';
 import { SOURCE_COLUMN } from '../data/builder';
 import { OBJECTIVE_LAYERS as OBJECTIVE_LAYER_LIST, siteActive, toWorld, zoneAt, zoneShown, type Objective, type ObjectiveLayer, type ObjectiveTimeline, type Vec3 } from '../match/objectives';
 import { ShapeUtils, Vector2 } from 'three';
@@ -213,15 +214,16 @@ export function objectiveSources(
     } else set = matchesOf(d);
     if (set.via !== 'whole') {
       const picked = pickedMatches(set, filters, session);
-      const entries = set.entries.filter((e) => picked === null || picked.includes(e.index));
+      const all = set.entries;
+      const entries = all.filter((e) => picked === null || picked.includes(e.index));
       shown = withObjectives.filter((g) => {
-        const e = entries.find((x) => isOfMatch(x, g.match, g.file));
+        const e = entriesOfMatch(all, g.match, g.file).find((x) => entries.includes(x));
         if (e) idOf.set(g, e.id);
         return !!e;
       });
     } else {
       const id = set.entries[0]?.id ?? '';
-      const one = withObjectives.filter((g) => id === g.match || id.startsWith(g.match));
+      const one = withObjectives.filter((g) => beginsWithName(id, g.match));
       if (one.length) shown = one;
     }
   }
@@ -230,7 +232,7 @@ export function objectiveSources(
   if (d && byFile && byFile.kind === 'categories') {
     const labels = d.attrs.find((a) => a.name === SOURCE_COLUMN)?.categories ?? [];
     const allowed = byFile.allowed.map((i) => labels[i] ?? '');
-    shown = shown.filter((g) => allowed.some((l) => l.startsWith(g.match) || (!!g.file && fileStem(l) === g.file)));
+    shown = shown.filter((g) => allowed.some((l) => beginsWithName(l, g.match) || (!!g.file && fileStem(l) === g.file)));
   }
   return shown.map((g) => ({
     match: g.match,

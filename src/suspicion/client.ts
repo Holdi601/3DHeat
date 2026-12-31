@@ -16,6 +16,7 @@ import { DEFAULT_PRIOR, type Scored } from './score';
 import type { Dataset } from '../state/types';
 import { withSuspicion } from './toInsights';
 import type { MatchInfo } from './worker';
+import { beginsWithName } from '../data/matchNames';
 
 export interface MatchRef {
   game: string;
@@ -209,7 +210,7 @@ let told: unknown = null;
 
 /** Whether the loaded data has a match that was checked: the same data, or the same matches loaded again. */
 function holdsChecked(ds: Dataset, dataset: string | null, results: readonly MatchInfo[]): boolean {
-  return ds.id === dataset || !!ds.sessionLabels?.some((l) => results.some((r) => l.startsWith(r.match)));
+  return ds.id === dataset || !!ds.sessionLabels?.some((l) => results.some((r) => beginsWithName(l, r.match)));
 }
 
 /** Players worth a look go to the end of the findings, while those are about the matches that were checked. */
