@@ -440,7 +440,7 @@
   "tactics.mission.game": "Spill",
   "tactics.mission.pick": "Velg en {ext}-fil…",
   "tactics.mission.missing": "{name} er ikke åpnet i denne økten: velg den igjen for å skrive inn i den, eller skriv et nytt oppdrag.",
-  "tactics.mission.other": "{name} er et annet oppdrag enn det planen kommer fra: Planens grupper legges til, og dets egne blir som de er.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "Lagre {ext}",
   "tactics.mission.setOn": "Foregår på {map}.",
   "tactics.mission.levelFound": "Nivået, {name}, lastes inn fra nivåmappen.",

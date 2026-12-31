@@ -443,7 +443,7 @@
   "tactics.mission.game": "Игра",
   "tactics.mission.pick": "Выбрать файл {ext}…",
   "tactics.mission.missing": "{name} не открыт в этом сеансе: выберите его снова, чтобы записать в него, или запишите новую миссию.",
-  "tactics.mission.other": "{name} — другая миссия, не та, из которой взят этот план: группы плана добавляются, а её собственные остаются как есть.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "Сохранить {ext}",
   "tactics.mission.setOn": "Место действия: {map}.",
   "tactics.mission.levelFound": "Её уровень, {name}, загружен из папки уровней.",

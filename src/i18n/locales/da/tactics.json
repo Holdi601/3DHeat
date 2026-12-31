@@ -443,7 +443,7 @@
   "tactics.mission.game": "Spil",
   "tactics.mission.pick": "Vælg en {ext}-fil…",
   "tactics.mission.missing": "{name} er ikke åben i denne session: vælg den igen for at skrive ind i den, eller skriv en ny mission.",
-  "tactics.mission.other": "{name} er en anden mission end den, planen kommer fra: Planens grupper føjes til, og dens egne bliver, som de er.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "Gem {ext}",
   "tactics.mission.setOn": "Foregår på {map}.",
   "tactics.mission.levelFound": "Dens bane, {name}, er indlæst fra banemappen.",

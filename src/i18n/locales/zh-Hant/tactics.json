@@ -440,7 +440,7 @@
   "tactics.mission.game": "遊戲",
   "tactics.mission.pick": "選取 {ext} 檔案…",
   "tactics.mission.missing": "{name} 在本次工作階段中未開啟：請重新選取它以寫入其中，或寫成新任務。",
-  "tactics.mission.other": "{name} 不是此計畫所來自的任務：計畫中的編組會加進去，它自己的編組維持不變。",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "儲存 {ext}",
   "tactics.mission.setOn": "地圖：{map}。",
   "tactics.mission.levelFound": "其關卡 {name} 已從關卡資料夾載入。",

@@ -440,7 +440,7 @@
   "tactics.mission.game": "Žaidimas",
   "tactics.mission.pick": "Pasirinkti {ext} failą…",
   "tactics.mission.missing": "{name} šioje sesijoje neatidarytas: pasirinkite jį dar kartą, kad galėtumėte į jį įrašyti, arba įrašykite naują misiją.",
-  "tactics.mission.other": "{name} yra kita misija, ne ta, iš kurios kilo šis planas: plano grupės pridedamos, o jos pačios lieka, kokios yra.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "Įrašyti {ext}",
   "tactics.mission.setOn": "Žemėlapis: {map}.",
   "tactics.mission.levelFound": "Jos lygis {name} įkeliamas iš lygių aplanko.",

@@ -440,7 +440,7 @@
   "tactics.mission.game": "Leikur",
   "tactics.mission.pick": "Velja {ext}-skrá…",
   "tactics.mission.missing": "{name} er ekki opin í þessari lotu: veldu hana aftur til að skrifa inn í hana, eða skrifaðu nýjan leiðangur.",
-  "tactics.mission.other": "{name} er annað verkefni en það sem áætlunin kemur úr: hópum áætlunarinnar er bætt við og þess eigin haldast óbreyttir.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "Vista {ext}",
   "tactics.mission.setOn": "Gerist á {map}.",
   "tactics.mission.levelFound": "Borð hans, {name}, er hlaðið úr borðamöppunni.",

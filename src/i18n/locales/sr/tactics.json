@@ -440,7 +440,7 @@
   "tactics.mission.game": "Игра",
   "tactics.mission.pick": "Изабери {ext} фајл…",
   "tactics.mission.missing": "{name} није отворен у овој сесији: изаберите га поново да бисте уписали у њега или упишите нову мисију.",
-  "tactics.mission.other": "{name} је друга мисија, а не она из које је овај план: групе плана се додају, а њене остају какве јесу.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "Сачувај {ext}",
   "tactics.mission.setOn": "Место радње: {map}.",
   "tactics.mission.levelFound": "Њен ниво, {name}, учитава се из фасцикле нивоа.",

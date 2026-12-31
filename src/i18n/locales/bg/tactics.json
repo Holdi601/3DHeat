@@ -440,7 +440,7 @@
   "tactics.mission.game": "Игра",
   "tactics.mission.pick": "Избор на файл {ext}…",
   "tactics.mission.missing": "{name} не е отворен в тази сесия: изберете го отново, за да запишете в него, или запишете нова мисия.",
-  "tactics.mission.other": "{name} е друга мисия, а не тази, от която е този план: групите на плана се добавят, а нейните остават, както са.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "Запазване на {ext}",
   "tactics.mission.setOn": "Действието е на {map}.",
   "tactics.mission.levelFound": "Нейното ниво, {name}, е заредено от папката с нива.",

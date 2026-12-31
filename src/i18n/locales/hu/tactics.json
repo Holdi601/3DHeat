@@ -440,7 +440,7 @@
   "tactics.mission.game": "Játék",
   "tactics.mission.pick": "{ext}-fájl kiválasztása…",
   "tactics.mission.missing": "{name} nincs megnyitva ebben a munkamenetben: válaszd ki újra, hogy beleírhass, vagy írj új küldetést.",
-  "tactics.mission.other": "A(z) {name} más küldetés, mint amelyből ez a terv származik: a terv csoportjai hozzáadódnak, a saját csoportjai maradnak, ahogy vannak.",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "{ext} mentése",
   "tactics.mission.setOn": "Pálya: {map}.",
   "tactics.mission.levelFound": "A pályája, {name}, a pályák mappájából töltődik be.",

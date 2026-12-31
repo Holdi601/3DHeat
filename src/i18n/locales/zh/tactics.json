@@ -440,7 +440,7 @@
   "tactics.mission.game": "游戏",
   "tactics.mission.pick": "选择 {ext} 文件…",
   "tactics.mission.missing": "{name} 在本次会话中未打开：请重新选择它以写入其中，或写成新任务。",
-  "tactics.mission.other": "{name} 不是此计划所来自的任务：计划中的编组会添加进去，它自己的编组保持不变。",
+  "tactics.mission.other": "{name} is another mission than the one this plan came from: the plan's groups are added to it, and its own stay as they are.",
   "tactics.mission.write": "保存 {ext}",
   "tactics.mission.setOn": "地图：{map}。",
   "tactics.mission.levelFound": "其关卡 {name} 已从关卡文件夹加载。",
