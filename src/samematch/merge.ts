@@ -73,10 +73,16 @@ const WHAT_THEY_ARE = /^(vehicle|vehicle.?name|type|kind|class|operator|figure|s
 
 type Raw = ArrayLike<unknown>;
 
-/** A column's raw values over some rows of a table. */
-async function readRaw(table: File, names: string[], from: number, to: number, metadata: Awaited<ReturnType<typeof parquetMetadataAsync>>): Promise<Map<string, unknown[]>> {
-  const out = new Map(names.map((n) => [n, new Array<unknown>(to - from).fill(null)]));
-  if (to <= from) return out;
+type Numbers = Float64Array | Float32Array | Int32Array | BigInt64Array;
+const isNumbers = (a: Raw | undefined): a is Numbers => a instanceof Float64Array || a instanceof Float32Array || a instanceof Int32Array || a instanceof BigInt64Array;
+const numbersLike = (a: Numbers, n: number): Numbers => new (a.constructor as new (n: number) => Numbers)(n);
+
+/** Columns' raw values over some rows of a table; one without an empty cell stays the packed numbers it was read as. */
+async function readRaw(table: File, names: string[], from: number, to: number, metadata: Awaited<ReturnType<typeof parquetMetadataAsync>>): Promise<Map<string, Raw>> {
+  const n = to - from;
+  const out = new Map<string, Raw>();
+  const got = new Map<string, number>();
+  if (n <= 0) return new Map(names.map((c) => [c, []]));
   await parquetRead({
     file: asyncBufferFromFile(table),
     metadata,
@@ -85,14 +91,27 @@ async function readRaw(table: File, names: string[], from: number, to: number, m
     rowEnd: to,
     compressors: COMPRESSORS,
     onChunk: (c) => {
-      const a = out.get(c.columnName);
-      if (!a) return;
       const d = c.columnData as Raw;
       const lo = Math.max(0, from - c.rowStart);
       const hi = Math.min(d.length, to - c.rowStart);
-      for (let i = lo; i < hi; i++) a[c.rowStart + i - from] = d[i];
+      if (hi <= lo) return;
+      // One block that holds them all is taken as it is.
+      if (hi - lo === n && !out.has(c.columnName)) {
+        out.set(c.columnName, isNumbers(d) ? d.subarray(lo, hi) : lo === 0 && d.length === n ? d : Array.from({ length: n }, (_, i) => d[lo + i]));
+        got.set(c.columnName, n);
+        return;
+      }
+      let a = out.get(c.columnName) as unknown[] | Numbers | undefined;
+      if (a && isNumbers(a) && a.constructor !== (d as object).constructor) a = Array.from(a as ArrayLike<unknown>);
+      a ??= isNumbers(d) ? numbersLike(d, n) : new Array<unknown>(n).fill(null);
+      out.set(c.columnName, a);
+      got.set(c.columnName, (got.get(c.columnName) ?? 0) + hi - lo);
+      if (isNumbers(a)) (a as Float64Array).set((d as Float64Array).subarray(lo, hi), c.rowStart + lo - from);
+      else for (let i = lo; i < hi; i++) a[c.rowStart + i - from] = d[i];
     },
   });
+  // Rows nothing was read for are empty, not 0.
+  for (const c of names) if ((got.get(c) ?? 0) < n && (!out.has(c) || isNumbers(out.get(c)))) throw new Error(`column ${c} could not be read whole`);
   return out;
 }
 
@@ -247,10 +266,13 @@ export async function mergeRecordings(parts: MergePart[], onProgress: (fraction:
   const roles = parts.map((p) => p.rec.facts.roles);
   const timeName = roles[0].time!;
   const schema = new Map<string, SchemaElement>();
+  /** Columns written as the files have them. */
+  const asIs = new Set<string>();
   for (const c of columns) {
     const all = elements.map((e) => e.get(c)).filter((e): e is SchemaElement => !!e);
     const base = all[0];
     const same = all.every((e) => sameType(e, base));
+    if (same && c !== timeName) asIs.add(c);
     const numeric = all.every((e) => e.type !== 'BYTE_ARRAY' && e.type !== 'FIXED_LEN_BYTE_ARRAY' && e.type !== 'BOOLEAN');
     schema.set(
       c,
@@ -397,7 +419,6 @@ export async function mergeRecordings(parts: MergePart[], onProgress: (fraction:
         const part = rows.slice(k, k + WINDOW);
         const columnData = columns.map((c) => {
           const src = raw.get(c);
-          const out: unknown[] = new Array<unknown>(part.length);
           const role = roles[f];
           const map =
             c === role.person || (i0(roles, c) && f > 0)
@@ -414,13 +435,9 @@ export async function mergeRecordings(parts: MergePart[], onProgress: (fraction:
           const one = oneWord.get(c);
           const known = said.get(c);
           const round = f > 0 && c === role.round && times[f].rounds.size ? times[f].rounds : null;
-          for (let j = 0; j < part.length; j++) {
-            const r = part[j];
+          const cell = (r: number): unknown => {
             let v = src ? src[r - from] : null;
-            if (c === timeName) {
-              out[j] = f === 0 ? cast(c, v) : times[f].of(facts.time[r]) / first.facts.second;
-              continue;
-            }
+            if (c === timeName) return f === 0 ? cast(c, v) : times[f].of(facts.time[r]) / first.facts.second;
             let who = f;
             if (known && empty(v)) for (const i of fillAt[f].get(r) ?? []) if (!empty(known[i])) {
               v = known[i];
@@ -434,9 +451,17 @@ export async function mergeRecordings(parts: MergePart[], onProgress: (fraction:
             }
             if (one?.size && facts.person?.ids[r] && !empty(v)) v = one.get(labelMaps[f].get(facts.person.labels[facts.person.ids[r]])!) ?? v;
             if (round && typeof v === 'number') v = round.get(v) ?? v;
-            out[j] = cast(c, v);
+            return cast(c, v);
+          };
+          // Most columns are copied: only what another recording fills in is worked out.
+          if (asIs.has(c) && !map && !isMatch && !swap?.size && !one?.size && !round) {
+            const out = isNumbers(src) ? numbersLike(src, part.length) : new Array<unknown>(part.length);
+            if (src) for (let j = 0; j < part.length; j++) (out as unknown[])[j] = src[part[j] - from] ?? null;
+            else (out as unknown[]).fill(null);
+            if (known) for (const [j, r] of part.entries()) if (fillAt[f].has(r) && empty(out[j])) (out as unknown[])[j] = cell(r);
+            return { name: c, data: out };
           }
-          return { name: c, data: out };
+          return { name: c, data: part.map(cell) };
         });
         columnData.push({ name: RECORDED_BY, data: part.map((r) => whoSaw(seen[r])) });
         if (plan.counts.differ) columnData.push({ name: DIFFERS, data: part.map((r) => differs.get(r) ?? '') });
