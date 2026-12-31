@@ -325,6 +325,9 @@ export function highGOf(s: FlightSeries): Pick<InfluenceSpan, 'row' | 'from' | '
   return out.filter((x) => x.to > x.from);
 }
 
+/** The spans of each series: a label asks for them every frame. */
+const turns = new WeakMap<FlightSeries, InfluenceSpan[]>();
+
 /**
  * When an aircraft of any flight recording (DCS, IL-2, Tacview) pulled `HIGH_G` or more; null while its track is still being
  * worked out (ask again next frame). For aircraft alone: the caller knows what the unit is.
@@ -332,7 +335,9 @@ export function highGOf(s: FlightSeries): Pick<InfluenceSpan, 'row' | 'from' | '
 export function highGSpans(d: Dataset, person: number, session = -1): InfluenceSpan[] | null {
   const s = flightSeriesSoon(d, person, session);
   if (!s) return null;
-  return highGOf(s).map((x) => ({
+  const had = turns.get(s);
+  if (had) return had;
+  const spans = highGOf(s).map((x): InfluenceSpan => ({
     ...x,
     session: d.sessionId ? d.sessionId[x.row] : 0,
     unit: d.personLabels[person] ?? '',
@@ -349,4 +354,6 @@ export function highGSpans(d: Dataset, person: number, session = -1): InfluenceS
     levelColumn: '',
     changes: [],
   }));
+  turns.set(s, spans);
+  return spans;
 }

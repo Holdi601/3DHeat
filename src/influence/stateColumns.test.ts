@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setColumnAsk } from '../data/columnWant';
-import type { FlightSeries } from '../data/flight';
+import { flightSeries, type FlightSeries } from '../data/flight';
 import { sliceBudget, sliceFrame } from '../data/slices';
 import type { Dataset } from '../state/types';
-import { HIGH_G, highGOf, stateSpans } from './stateColumns';
+import { HIGH_G, highGOf, highGSpans, stateSpans } from './stateColumns';
 import { influencesOf } from './store';
 import { influenceSources, registerInfluenceSource } from './types';
 
@@ -159,5 +159,24 @@ describe('high G', () => {
     expect(highGOf(series([1, 9, 1, 1, 1, HIGH_G, 6.5, 3.9, 5, 1, 1, NaN, 2]))).toEqual([{ row: 5, from: 2.5, to: 4, level: 6.5, source: 'worked' }]);
     expect(highGOf(series([5, 5], 'data'))[0].source).toBe('recorded');
     expect(highGOf({ ...series([]), values: {} })).toEqual([]);
+  });
+
+  it('is worked out once a track: labels ask every frame', () => {
+    // 200 m/s round a circle of 500 m: about 8 g.
+    const n = 400;
+    const a = (i: number) => (i * 0.1 * 200) / 500;
+    const d = {
+      ...table('DCS', Array.from({ length: n }, (_, i) => ({ t: i / 10, who: 'A', event: 'position' }))),
+      px: Float32Array.from({ length: n }, (_, i) => 500 * Math.cos(a(i))),
+      py: new Float32Array(n).fill(2000),
+      pz: Float32Array.from({ length: n }, (_, i) => 500 * Math.sin(a(i))),
+      sessionLabels: ['1'],
+    } as Dataset;
+    flightSeries(d, 0, 0);
+    const spans = highGSpans(d, 0, 0);
+    expect(spans).toHaveLength(1);
+    expect(spans![0].level).toBeGreaterThan(7);
+    expect(spans![0].level).toBeLessThan(10);
+    expect(highGSpans(d, 0, 0)).toBe(spans);
   });
 });
