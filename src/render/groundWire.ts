@@ -27,7 +27,7 @@ export interface GroundSpan {
 /** Floats a vertex of a level takes (`ModelLevel.vertices`: position and normal). */
 const STRIDE = 6;
 /** Triangles looked at, at most, spread over the ground. */
-const SAMPLED = 20_000;
+const SAMPLED = 5_000;
 /** Of the edges looked at, the length this share of them is shorter than: a fine battle area inside a coarse surround counts. */
 const SHORT_SHARE = 0.1;
 

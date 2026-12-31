@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PLANT_FLOATS, PLANT_SPAN, PLANT_UPLOAD_BYTES, buildPlants, plantPlacement, plantShapes, type PlantKind, type PlantShape } from '../plants';
+import type { MadeBytes } from './messageParts';
 import { wholeMessage } from './wholeMessage';
 import { LEVEL_PLANTS, LEVEL_PLANT_TREES, NativePlants, PLANTS_HEAD, plantsMessage } from './nativePlants';
 
@@ -59,6 +60,14 @@ describe('native plants', () => {
     expect(Array.from(u.subarray(uvAt + 12, uvAt + 18))).toEqual([0, 0, 0, 1, 1, 1]);
     expect(Array.from(f.subarray(uvAt + 18, uvAt + 26))).toEqual(Array.from(p.tileRects));
     expect(u.length).toBe(uvAt + 26 + s.indices.length);
+    // Tiles and the UVs of a shape without any are made as they are copied, in any range: made first, 134 ms on a big level.
+    const made = plantsMessage(p).filter((x): x is MadeBytes => !(x instanceof Uint8Array) && !(x instanceof Blob));
+    expect(made.length).toBeGreaterThanOrEqual(3);
+    for (const x of made) {
+      const all = x.part(0, x.byteLength);
+      expect(all.length).toBe(x.byteLength);
+      for (const [from, n] of [[0, 4], [3, 6], [5, x.byteLength - 5]]) expect(Array.from(x.part(from, n))).toEqual(Array.from(all.subarray(from, from + n)));
+    }
   });
 
   it('sends the trees a slice a frame, then nothing; a new level sends again', () => {

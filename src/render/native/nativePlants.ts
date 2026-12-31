@@ -48,10 +48,24 @@ function movedIndices(indices: Uint32Array, by: number): MessagePiece {
   } satisfies MadeBytes;
 }
 
+/** `n` 32-bit words made a range at a time by `of` (a new array of the words `a` to `b`). */
+function madeWords(n: number, of: (a: number, b: number) => Uint32Array | Float32Array): MadeBytes {
+  return {
+    byteLength: n * 4,
+    part(from, count) {
+      const a = from >> 2;
+      return new Uint8Array(of(a, (from + count + 3) >> 2).buffer, from - a * 4, count);
+    },
+  };
+}
+
+/** A shape's tiles as words, 0 where it has none. */
+const tileWords = (tiles: PlantShape['tiles'], n: number) => madeWords(n, (a, b) => (tiles ? Uint32Array.from(tiles.subarray(a, b)) : new Uint32Array(b - a)));
+
 /**
  * `LEVEL_PLANTS` for `p` (none: the empty message that lets them go), its pieces in order: the shapes' own arrays, copied
- * as the message goes out a few milliseconds a task (`messageParts.ts`). Joined first, a big level's 0.5 to 1.9 GB held
- * one frame for seconds.
+ * as the message goes out a few milliseconds a task (`messageParts.ts`), and what has to be made for it made then.
+ * Joined first, a big level's 0.5 to 1.9 GB held one frame for seconds; its tiles made first, 134 ms.
  */
 export function plantsMessage(p: LevelPlants | null): MessagePiece[] {
   if (!p || !p.count) return [bytesOf(new Uint32Array(PLANTS_HEAD).fill(0).fill(LEVEL_PLANTS, 0, 1))];
@@ -64,14 +78,14 @@ export function plantsMessage(p: LevelPlants | null): MessagePiece[] {
   head.set(l.spans, PLANTS_HEAD);
   head.set(l.kindAt, PLANTS_HEAD + l.spans.length);
   const corners = l.shapes.map((s) => s.vertices.length / 6);
-  const each = (of: (s: PlantShape, corners: number) => ArrayBufferView) => l.shapes.map((s, i) => bytesOf(of(s, corners[i])));
+  const each = (of: (s: PlantShape, corners: number) => MessagePiece) => l.shapes.map((s, i) => of(s, corners[i]));
   let at = 0;
   return [
     bytesOf(head),
-    ...each((s) => s.vertices),
-    ...each((s, n) => s.colours.subarray(0, n * 3)),
-    ...(l.uvs ? each((s, n) => s.uvs?.subarray(0, n * 2) ?? new Float32Array(n * 2).fill(-1)) : []),
-    ...(tiled ? each((s, n) => (s.tiles ? Uint32Array.from(s.tiles.subarray(0, n)) : new Uint32Array(n))) : []),
+    ...each((s) => bytesOf(s.vertices)),
+    ...each((s, n) => bytesOf(s.colours.subarray(0, n * 3))),
+    ...(l.uvs ? each((s, n) => (s.uvs ? bytesOf(s.uvs.subarray(0, n * 2)) : madeWords(n * 2, (a, b) => new Float32Array(b - a).fill(-1)))) : []),
+    ...(tiled ? each((s, n) => tileWords(s.tiles, n)) : []),
     bytesOf(rects),
     ...l.shapes.map((s, i) => movedIndices(s.indices, (at += corners[i]) - corners[i])),
   ];
