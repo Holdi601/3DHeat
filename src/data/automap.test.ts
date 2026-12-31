@@ -302,3 +302,14 @@ describe('a winner column', () => {
     expect(m.extra).toContain('winning_faction');
   });
 });
+
+describe('an event column', () => {
+  it('is kept when the rows sampled only say where units stand', () => {
+    // 4,000 units write 4,000 position rows before the first hit: longer than any sample.
+    const columns = ['t', 'player', 'team', 'event', 'other', 'x', 'y', 'z'];
+    const rows = Array.from({ length: 200 }, (_, i) => ['0', `u${i}`, i % 2 ? 'red' : 'blue', 'position', '', String(i), '0', String(i * 2)]);
+    const m = autoMap({ columns, rows, numeric: [true, false, false, false, false, true, true, true] });
+    expect(m.extra).toEqual(expect.arrayContaining(['event', 'other']));
+    expect(m.extraNumeric.event).toBe(false);
+  });
+});

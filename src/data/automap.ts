@@ -768,6 +768,15 @@ export function autoMap(input: AutoMapInput): ColumnMapping {
     mapping.extraNumeric[c] = !!numeric[columns.indexOf(c)];
   }
 
+  // What happened in each row: a table of many units says only where they stand in the rows sampled, and its hits, kills
+  // and shots were never drawn or listed.
+  for (let i = 0; i < columns.length; i++) {
+    const c = columns[i];
+    if (!/^events?$/i.test(c.trim()) || numeric[i] || used.has(c) || mapping.extra.includes(c)) continue;
+    mapping.extra.push(c);
+    mapping.extraNumeric[c] = false;
+  }
+
   // What a hero's abilities are read from (where it was aimed, at whom): empty in the first rows, so never picked above.
   for (const { name: c, number } of abilityColumnsOf(columns)) {
     if (used.has(c)) continue;

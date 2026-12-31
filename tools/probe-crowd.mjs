@@ -322,7 +322,8 @@ const parts = {
       const until = performance.now() + 120_000;
       while (performance.now() < until && (e.live.residentRows < ds.count || e.renderer.dataPending)) await new Promise((r) => requestAnimationFrame(r));
     }, ROWS);
-    await frames(`filter, ${(ROWS / 1e6).toFixed(0)}M rows before`, 5, false);
+    // The view settles first: just after a load WebGL2 turned at 115 ms a picture for seconds, and a filter then was judged by that.
+    for (let k = 0; k < 12; k++) if ((await frames(`filter, ${(ROWS / 1e6).toFixed(0)}M rows before`, 5, false)).p50 < 25) break;
     const kinds = {
       'a number range': [{ kind: 'range', column: 'stage', min: 0, max: 49 }],
       'the same range moved': [{ kind: 'range', column: 'stage', min: 20, max: 49 }],
@@ -381,7 +382,7 @@ const parts = {
       s.patchTimeline({ mode: 'play' });
       (await h.modules['state/replayStore']()).useReplayStore.setState({ labels: false });
       s.patchTeam({ trailSeconds: 0, effects: 'all', hitMarks: false, fires: false });
-      s.seek(s.dataset.timeRange[0] + at - 0.5);
+      s.seek(s.dataset.timeRange[0] + at - 6);
     }, HIT_AT);
     await placed();
     await page.evaluate(() => {
@@ -390,34 +391,38 @@ const parts = {
       e.frameDataset(true, true);
     });
     await page.waitForTimeout(3000);
-    /** Pixels of the view that are fire by their colour, left and right half. */
-    const fire = async (name) => {
+    const picture = async (name, at) => {
+      await page.evaluate((t) => {
+        const s = globalThis.__3dheat.useStore.getState();
+        s.seek(s.dataset.timeRange[0] + t);
+      }, at);
       await page.waitForTimeout(700);
-      const png = await page.locator('.stage canvas').first().screenshot({ path: path.join(OUT, `hits-${BACKEND}-${name}.png`) });
-      return page.evaluate(async (b64) => {
-        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
-        const g = new OffscreenCanvas(img.width, img.height).getContext('2d');
-        g.drawImage(img, 0, 0);
-        const p = g.getImageData(0, 0, img.width, img.height).data;
+      return (await page.locator('.stage canvas').first().screenshot({ path: path.join(OUT, `hits-${BACKEND}-${name}.png`) })).toString('base64');
+    };
+    /** Pixels, left and right half, that the hits turned to the colour of fire: against the same view before them, as one side is red itself. */
+    const fire = async (name, at = HIT_AT + 0.2) => {
+      const was = await picture(`${name}-0`, HIT_AT - 6), is = await picture(name, at);
+      return page.evaluate(async (two) => {
+        const [a, b] = await Promise.all(two.map(async (b64) => {
+          const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+          const g = new OffscreenCanvas(img.width, img.height).getContext('2d');
+          g.drawImage(img, 0, 0);
+          return { w: img.width, p: g.getImageData(0, 0, img.width, img.height).data };
+        }));
         let left = 0, right = 0;
+        const p = b.p;
         for (let i = 0; i < p.length; i += 4) {
           if (p[i] <= 170 || p[i + 1] <= 90 || p[i] - p[i + 2] <= 70) continue;
-          if ((i / 4) % img.width < img.width / 2) left++;
+          if (Math.abs(p[i] - a.p[i]) + Math.abs(p[i + 1] - a.p[i + 1]) + Math.abs(p[i + 2] - a.p[i + 2]) < 60) continue;
+          if ((i / 4) % b.w < b.w / 2) left++;
           else right++;
         }
         return { left, right };
-      }, png.toString('base64'));
+      }, [was, is]);
     };
-    const seek = (dt) =>
-      page.evaluate((t) => {
-        const s = globalThis.__3dheat.useStore.getState();
-        s.seek(s.dataset.timeRange[0] + t);
-      }, HIT_AT + dt);
-    const before = await fire('before');
-    await seek(0.2);
     const both = await fire('both');
-    log(`hits (${BACKEND}): fire on the picture, left/right half: before ${before.left}/${before.right}, at the hits ${both.left}/${both.right}`);
-    if (both.left < before.left + 200 || both.right < before.right + 200) fail('hits and kills are not drawn in a crowd');
+    log(`hits (${BACKEND}): fire on the picture, left/right half: ${both.left}/${both.right}`);
+    if (both.left < 200 || both.right < 200) fail('hits and kills are not drawn in a crowd');
     // A side switched off in the legend, then the same by a filter: none of its hits either.
     for (const [how, on] of [['switched off', true], ['filtered', false]]) {
       await page.evaluate((legend) => {
@@ -426,15 +431,13 @@ const parts = {
       }, on);
       const one = await fire(on ? 'one-side-off' : 'one-side-filtered');
       log(`  one side ${how}: ${one.left}/${one.right}`);
-      const [gone, kept] = [Math.min(one.left - before.left, one.right - before.right), Math.max(one.left - before.left, one.right - before.right)];
-      if (gone > 0.05 * Math.min(both.left, both.right)) fail(`a side ${how} still shows its hits`);
-      if (kept < 200) fail(`with a side ${how} the other side's hits are gone too`);
+      if (Math.min(one.left, one.right) > 0.05 * Math.min(both.left, both.right)) fail(`a side ${how} still shows its hits`);
+      if (Math.max(one.left, one.right) < 200) fail(`with a side ${how} the other side's hits are gone too`);
     }
     await page.evaluate(() => globalThis.__3dheat.useStore.setState({ teamVisibility: {}, filters: [] }));
-    await seek(8);
-    const after = await fire('after');
+    const after = await fire('after', HIT_AT + 8);
     log(`  eight seconds later: ${after.left}/${after.right}`);
-    if (after.left > before.left + 200 || after.right > before.right + 200) fail('hits stay on the picture');
+    if (after.left > 200 || after.right > 200) fail('hits stay on the picture');
     await page.close();
   },
 };
