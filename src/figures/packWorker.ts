@@ -313,39 +313,51 @@ async function fileOf(url: string): Promise<{ bytes: Uint8Array; scale: number }
   return r.status === 200 ? { bytes: new Uint8Array(await r.arrayBuffer()), scale: scale > 0 ? scale : 1 } : null;
 }
 
-/** The shared clips handed to the page already. */
-const libraries = new Set<string>();
+/**
+ * The shared clips on their way to the page or there already: done once they are there, failed where they could not be
+ * had (the next person asked for fetches them then). A person's own answer goes after them: without them the page
+ * cannot use it, and it asks once.
+ */
+const libraries = new Map<string, Promise<void>>();
+
+/** `work` with whether it is to fetch the shared clips as well; else once they are with the page. */
+async function withLibrary(shared: string, work: (first: boolean) => Promise<void>): Promise<void> {
+  for (let p = libraries.get(shared); p; p = libraries.get(shared)) {
+    try {
+      await p;
+      return work(false);
+    } catch {
+      if (libraries.get(shared) === p) libraries.delete(shared);
+    }
+  }
+  const p = work(true);
+  libraries.set(shared, p);
+  return p;
+}
 /** Keys a second they are read at: a run's step takes a quarter of a second. */
 const PEOPLE_FPS = 30;
 
 /** A person's joints and builds, for the clips every person of the pack shares (`peoplePose.ts`). */
-async function answerPerson(name: string, from: ClipSource, t: Template): Promise<[PackAnswer, Transferable[]]> {
+async function answerPerson(name: string, from: ClipSource, t: Template, first: boolean): Promise<[PackAnswer, Transferable[]]> {
   const v = encodeURIComponent(from.tag);
-  const first = !libraries.has(from.shared!);
-  if (first) libraries.add(from.shared!);
-  try {
-    const [skin, clips] = await Promise.all([fileOf(`${from.skin}?v=${v}`), first ? fileOf(`${from.clips}?v=${v}`) : null]);
-    if (!skin || (first && !clips)) throw new Error("its files are not there");
-    const m = readSkeleton(skin.bytes, skin.scale);
-    if (!m) throw new Error("no joints");
-    const library = clips ? readClipFile(clips.bytes.buffer as ArrayBuffer, PEOPLE_FPS) : undefined;
-    const [meshes, at] = clipBuilds(t, m, name);
-    const lights = clipLights(m, name);
-    const k = m.skeleton;
-    const skeleton: PersonSkeleton = {
-      names: k.names,
-      parent: k.parent,
-      rest: Float32Array.from(k.rest.flatMap((r) => r.t.map((x) => x * m.scale))),
-      inverseBind: Float32Array.from(k.inverseBind.flatMap((a) => Array.from(a, (x, i) => (i % 4 === 3 ? x * m.scale : x)))),
-    };
-    return [
-      { name, clips: true, person: { skeleton, shared: from.shared!, ...(library ? { library } : {}) }, meshes, coarse: at[1], far: at[2], ...(lights.length ? { lights } : {}) },
-      [...meshes.map((x) => x.data.buffer as ArrayBuffer), ...(library?.clips.map((c) => c.data.buffer as ArrayBuffer) ?? [])],
-    ];
-  } catch (e) {
-    if (first) libraries.delete(from.shared!);
-    throw e;
-  }
+  const [skin, clips] = await Promise.all([fileOf(`${from.skin}?v=${v}`), first ? fileOf(`${from.clips}?v=${v}`) : null]);
+  if (!skin || (first && !clips)) throw new Error("its files are not there");
+  const m = readSkeleton(skin.bytes, skin.scale);
+  if (!m) throw new Error("no joints");
+  const library = clips ? readClipFile(clips.bytes.buffer as ArrayBuffer, PEOPLE_FPS) : undefined;
+  const [meshes, at] = clipBuilds(t, m, name);
+  const lights = clipLights(m, name);
+  const k = m.skeleton;
+  const skeleton: PersonSkeleton = {
+    names: k.names,
+    parent: k.parent,
+    rest: Float32Array.from(k.rest.flatMap((r) => r.t.map((x) => x * m.scale))),
+    inverseBind: Float32Array.from(k.inverseBind.flatMap((a) => Array.from(a, (x, i) => (i % 4 === 3 ? x * m.scale : x)))),
+  };
+  return [
+    { name, clips: true, person: { skeleton, shared: from.shared!, ...(library ? { library } : {}) }, meshes, coarse: at[1], far: at[2], ...(lights.length ? { lights } : {}) },
+    [...meshes.map((x) => x.data.buffer as ArrayBuffer), ...(library?.clips.map((c) => c.data.buffer as ArrayBuffer) ?? [])],
+  ];
 }
 
 /** The figure's poses and its builds bound to joints: built again here, as their triangles stayed behind (`packed`). */
@@ -361,7 +373,7 @@ async function answerClips(name: string): Promise<void> {
     const t = packFigureLoaded(name) ? CATALOG[name]?.build() : null;
     if (from.skin) {
       if (!t) throw new Error("its model is not there");
-      post(...(await answerPerson(name, from, t)));
+      await withLibrary(from.shared!, async (first) => post(...(await answerPerson(name, from, t, first))));
       return;
     }
     const v = encodeURIComponent(from.tag);
