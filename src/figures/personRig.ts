@@ -1515,6 +1515,14 @@ export function packRigOf(name: string): PersonRig | undefined {
 }
 
 /**
+ * The rig a figure's builds were made by: a pack unit's own, or for a person holding an item (`heldName.ts`) the
+ * person's, as `holdItem` placed the item's grip by it. The clip builds bind the item to the hand's joint by it.
+ */
+export function heldRigOf(name: string): PersonRig | undefined {
+  return packRigs.get(name) ?? packRigs.get(splitHeld(name)?.person ?? '');
+}
+
+/**
  * Gives a person figure its rig (`Template.rig`): its pack's, else one from its shape; its coarse and finest
  * builds the same (they share its frame), never its far or tiny builds. Figures that do not stand get none.
  */

@@ -15,7 +15,7 @@ import { sharedFigureBytes } from "./sharedFigure";
 import { meshOf } from "./instances";
 import { muzzlesOf, turretParts } from "./mounts";
 import { turretOf } from "./turret";
-import { attachRig, packRigOf, readyGrip } from "./personRig";
+import { attachRig, heldRigOf, readyGrip } from "./personRig";
 import { readClipFile, readClips, type Clip } from "./clips";
 import { bakePoses, clipMesh, readSkeleton, type HeldPart, type ModelSkeleton, type PoseSet } from "./clipFigure";
 import { ITEM_JOINT, type PersonSkeleton } from "./peoplePose";
@@ -349,7 +349,8 @@ function clipBuilds(t: Template, m: ModelSkeleton, name: string): [PackMesh[], n
     const mesh = meshOf(joint < 0 ? b : { ...b, rig: undefined });
     let held: HeldPart | undefined;
     if (b.held && joint >= 0) {
-      const rig = packRigOf(name);
+      // A held figure's name is no unit's: its person's rig, which placed the item's grip.
+      const rig = heldRigOf(name);
       const grip = rig && readyGrip(rig, b.min[1]);
       const n = b.fixed.length / 7;
       if (grip) held = { from: n - b.held, to: n, joint, grip };
