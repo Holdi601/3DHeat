@@ -183,6 +183,17 @@ describe('for the figures', () => {
     expect(ridesNow(r, person(d, 'Truck #1'), 3)).toBe(false);
   });
 
+  it('who rides in one match is on foot in the other one loaded, at the same moment', () => {
+    const both = [0, 1, 2, 3, 4, 5, 6].flatMap((time) => [
+      { time, who: 'Truck #1', RidingUnit: '', Riding: '' },
+      { time, who: 'Ann', RidingUnit: time >= 2 && time <= 4 ? 'Truck #1' : '', Riding: time >= 2 && time <= 4 ? 'Truck' : '' },
+      { time, who: 'Ann', RidingUnit: '', Riding: '' },
+    ]);
+    const d = Object.assign(made(both), { sessionId: Uint32Array.from(both, (_, i) => (i % 3 === 2 ? 1 : 0)), sessionLabels: ['one', 'two'] });
+    const r = ridersOf(d)!;
+    expect([ridesNow(r, person(d, 'Ann'), 3, 0), ridesNow(r, person(d, 'Ann'), 3, 1)]).toEqual([true, false]);
+  });
+
   it('looks out of the hatch only where the row says so', () => {
     const d = made([{ time: 0, who: 'Ann', states: '' }, { time: 1, who: 'Ann', states: 'inVehicle+turnedOut' }, { time: 2, who: 'Ann', states: 'inVehicle' }]);
     expect([0, 1, 2].map((r) => looksOut(d)!(r))).toEqual([false, true, false]);

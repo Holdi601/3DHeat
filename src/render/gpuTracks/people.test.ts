@@ -147,6 +147,17 @@ describe('GPU tracks: people', () => {
     const aboard = (p: number, t: number) => tracks.filter((i) => s.personOf[i] === p && evaluateTrack(s, i, t, Infinity, pose)).map(() => isAboard(s.keysAim![pose.key]));
     expect([2, 8, 15].map((t) => aboard(0, t)[0])).toEqual([false, true, false]);
     expect(aboard(1, 8)[0]).toBe(false);
+    // Another match loaded, where the same person walks at that moment: on foot in its keys.
+    const other = (i: number) => d.personId![i] === 0 && Math.round(d.time![i] * HZ) % 2 === 1;
+    const two = gpuTrackStore({ ...d, timeSorted: true, sessionId: Uint32Array.from({ length: d.count }, (_, i) => (other(i) ? 1 : 0)), sessionLabels: ['a', 'b'], attrs: [...d.attrs, { ...cat('RidingUnit', `u${PEOPLE}`), data: Uint32Array.from({ length: d.count }, (_, i) => (inside(i) && !other(i) ? 1 : 0)) }, { ...cat('Riding', 'Truck'), data: Uint32Array.from({ length: d.count }, (_, i) => (inside(i) && !other(i) ? 1 : 0)) }] } as Dataset, { maxKeys: 1 << 20 })!;
+    let seen = 0;
+    for (let k = 0; k < two.keyRow!.length; k++) {
+      const row = two.keyRow![k];
+      if (d.personId![row] !== 0) continue;
+      if (other(row)) seen++;
+      if (other(row) || inside(row)) expect(isAboard(two.keysAim![k]), `row ${row}`).toBe(!other(row));
+    }
+    expect(seen).toBeGreaterThan(0);
     const i = tracks.find((k) => s.personOf[k] === 0)!;
     for (let t = 4; t < 5; t += 0.05) {
       evaluateTrack(s, i, t, Infinity, pose);

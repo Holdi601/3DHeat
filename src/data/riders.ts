@@ -333,8 +333,8 @@ export function seatIn(r: Riders, ride: Ride, t: number): { carrier: number; nth
 }
 
 /** Whether a person is in a vehicle that has places of its own to be drawn at: its track, or that of the one who drives it. */
-export function ridesNow(r: Riders, person: number, t: number): boolean {
-  const ride = rideAt(r, person, t);
+export function ridesNow(r: Riders, person: number, t: number, session = -1): boolean {
+  const ride = rideAt(r, person, t, session);
   if (!ride?.key) return false;
   const { carrier } = seatIn(r, ride, t);
   return carrier >= 0 && carrier !== person;

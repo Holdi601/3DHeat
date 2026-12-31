@@ -1604,7 +1604,7 @@ function* aimKeys(d: Dataset, keyRow: Int32Array, trackData: Uint32Array, tracks
         tr.at(time[r], NaN, NaN, n);
         const pitch = aim ? (aim.at(r, time[r], now), now.pitch) : NaN;
         out[first + k] = packPerson(n, k > 0 && tr.strides[k] < tr.strides[k - 1], pitch, acts ? keyAct(cuffed, surrender, weapon, r) : 0);
-        if (riders?.byRider.size && ridesNow(riders, d.personId![r], time[r])) out[first + k] = (out[first + k] | KEY_ABOARD) >>> 0;
+        if (riders?.byRider.size && ridesNow(riders, d.personId![r], time[r], d.sessionId ? d.sessionId[r] : -1)) out[first + k] = (out[first + k] | KEY_ABOARD) >>> 0;
       }
       trackData[o + 5] = ((trackData[o + 5] | FLAG_PERSON) & ~FLAG_AIM) >>> 0;
     }
