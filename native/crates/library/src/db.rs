@@ -567,7 +567,8 @@ impl Filter {
         }
         let q = self.q.trim();
         if !q.is_empty() {
-            let terms: Vec<String> = q.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-')).map(str::to_owned).filter(|t| !t.is_empty()).map(|t| format!("\"{}\"*", t.replace('"', ""))).collect();
+            // A dash between two names ("One - Two") is no word: asked for, it is found nowhere.
+            let terms: Vec<String> = q.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '-')).map(str::to_owned).filter(|t| t.chars().any(char::is_alphanumeric)).map(|t| format!("\"{}\"*", t.replace('"', ""))).collect();
             if !terms.is_empty() {
                 w.push("i.id IN (SELECT rowid FROM items_fts WHERE items_fts MATCH ?)".into());
                 p.push(Sql::Text(terms.join(" AND ")));
@@ -1198,6 +1199,8 @@ pub(crate) mod tests {
         assert_eq!(rows.iter().map(|r| r.rows).collect::<Vec<_>>(), [Some(1200), None, None]);
         // A point or a slash parts words, as in a date or a file name ("2026.04", "p/one").
         assert_eq!(count(Filter { q: "made.up masters/2026".into(), ..Default::default() }), 1);
+        // A dash on its own is no word.
+        assert_eq!(count(Filter { q: "made.up - masters".into(), ..Default::default() }), 1);
         // Search finds the event and a team.
         assert_eq!(count(Filter { q: "masters".into(), ..Default::default() }), 1);
         assert_eq!(count(Filter { q: "charlie".into(), ..Default::default() }), 1);
