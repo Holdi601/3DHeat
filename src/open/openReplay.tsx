@@ -3,7 +3,8 @@
  * Race tab or the Library: converted by its game's plugin where that is
  * needed, and then shown. A window in the middle says all the while what
  * happens, and what is missing where it cannot be done - the game's plugin (one
- * click adds it), the app (a browser cannot convert), the file's place.
+ * click adds it), what the plugin itself wants to fetch (asked with its size),
+ * the app (a browser cannot convert), the file's place.
  *
  * In the app a picked file has a token (`data/native/files.ts`); the Library
  * takes the file in where it lies (`POST bring`), converts it, and `openHere`
@@ -12,10 +13,12 @@
  */
 
 import { create } from 'zustand';
+import { formatBytes } from '../data/memory';
 import { inNativeApp } from '../data/native/core';
 import { nativeTokens } from '../data/native/files';
 import { t, useLang } from '../i18n';
 import { lib, type Brought, type Job } from '../library/api';
+import { answerDownload, DownloadFacts, downloadOf, together, type Download } from '../library/download';
 import { openHere, type OpenHow } from '../library/open';
 import { useLibrary } from '../library/store';
 import { useGames } from '../plugins/gamesStore';
@@ -37,6 +40,7 @@ export type Step =
   /** `plugins`: any of these reads such a file. */
   | { is: 'needs'; plugins: string[] }
   | { is: 'adding'; plugin: string; progress: number | null }
+  | { is: 'download'; what: Download }
   | { is: 'failed'; why: string; hint: string | null }
   | { is: 'many' }
   | { is: 'web' }
@@ -119,6 +123,26 @@ function agreed(r: number): Promise<boolean> {
   });
 }
 
+let fetchIt: ((yes: boolean) => void) | null = null;
+/** The user's answer to the question of a download. */
+export const answerFetch = (yes: boolean): void => fetchIt?.(yes);
+/** Whether what the plugin needs may be downloaded; a window closed meanwhile comes back by the line's button. */
+function mayDownload(r: number, what: Download): Promise<boolean> {
+  step(r, { is: 'download', what });
+  const now = useOpening.getState().now;
+  if (now?.hidden) {
+    const back = () => useOpening.setState((s) => (mine(r) && s.now ? { now: { ...s.now, hidden: false } } : s));
+    toast(t('opening.downloadAsks', { size: formatBytes(what.bytes) }), 'warn', 60_000, undefined, { label: t('opening.look'), run: back });
+  }
+  return new Promise((go) => {
+    fetchIt = (yes) => {
+      fetchIt = null;
+      if (yes || what.optional) step(r, { is: 'looking' });
+      go(yes);
+    };
+  });
+}
+
 /** Asks for the files to be made ready, and waits for it. */
 async function follow(r: number, ask: () => Promise<{ items: Brought[] }>): Promise<void> {
   let items: Brought[];
@@ -162,6 +186,18 @@ async function converted(r: number, ids: number[], ready: boolean): Promise<bool
     for (const j of q.jobs) if (j.kind === 'convert' && j.item !== null && ids.includes(j.item) && (of.get(j.item)?.id ?? 0) < j.id) of.set(j.item, j);
     const jobs = [...of.values()];
     const open = jobs.filter((j) => j.state === 'queued' || j.state === 'running');
+    const asks = jobs.filter((j) => j.state === 'failed' && downloadOf(j.hint));
+    if (!open.length && asks.length) {
+      const yes = await mayDownload(r, together(asks.map((j) => downloadOf(j.hint)!)));
+      if (!mine(r)) return false;
+      try {
+        await answerDownload(asks, yes);
+      } catch (e) {
+        fail(r, (e as Error).message);
+        return false;
+      }
+      continue;
+    }
     if (!open.length) {
       const bad = jobs.find((j) => j.state === 'failed');
       if (ready || jobs.some((j) => j.state === 'done') || !bad) {
@@ -270,6 +306,14 @@ function Actions({ s }: { s: Step }) {
           ))}
         </>
       );
+    case 'download':
+      return (
+        <>
+          <button type="button" onClick={closeOpening}>{t('opening.later')}</button>
+          {s.what.optional && <button type="button" onClick={() => answerFetch(false)}>{t('library.download.without')}</button>}
+          <button type="button" className="primary" data-testid="opening-download" onClick={() => answerFetch(true)}>{t('library.download.go', { size: formatBytes(s.what.bytes) })}</button>
+        </>
+      );
     case 'many':
       return (
         <>
@@ -316,6 +360,8 @@ export function stepWords(s: Step, count: number): string {
       return t('opening.adding', { game: nameOf(s.plugin) });
     case 'failed':
       return t('opening.failed', { count });
+    case 'download':
+      return t(s.what.optional ? 'opening.downloadMore' : 'opening.download', { count });
     case 'many':
       return t('opening.many', { count });
     case 'web':
@@ -337,6 +383,7 @@ export function OpeningHost() {
         <p className="opening-name" title={now.names.join('\n')}>{now.names.length > 1 ? t('opening.files', { count: now.names.length }) : now.names[0]}</p>
         <p>{stepWords(s, now.names.length)}</p>
         {(s.is === 'looking' || (s.is === 'converting' && !s.paused)) && <Bar value={s.is === 'converting' ? s.progress : null} />}
+        {s.is === 'download' && <DownloadFacts d={s.what} />}
         {s.is === 'adding' && <Bar value={s.progress} />}
         {s.is === 'converting' && !s.paused && <p className="hint">{t('opening.howLong')}</p>}
         {s.is === 'failed' && (s.hint === 'oodle' || s.hint === 'game') && <p>{t(`library.hint.${s.hint}`)}</p>}

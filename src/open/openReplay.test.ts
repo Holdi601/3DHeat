@@ -12,7 +12,7 @@ import { setLanguage } from '../i18n';
 import { lib, type Brought, type Job } from '../library/api';
 import { useGames } from '../plugins/gamesStore';
 import { useToasts } from '../ui/shell/kit';
-import { addAndOpen, closeOpening, LOOK, openReplays, openUnconverted, stepWords, stopOpening, useOpening } from './openReplay';
+import { addAndOpen, answerFetch, closeOpening, LOOK, openReplays, openUnconverted, stepWords, stopOpening, useOpening } from './openReplay';
 
 const demo = (name = 'made-up.dem') => new File(['made up'], name);
 const item = (state: Brought['state'], over: Partial<Brought> = {}): Brought => ({ id: 7, name: 'made-up.dem', game: 'cs2', state, extractor: 'heat3d-cs2', ...over });
@@ -111,6 +111,49 @@ describe("a game's own replay, opened", () => {
     await addAndOpen('cs2');
     // Not all its maps at once: they would keep the computer busy for hours.
     expect(act).toHaveBeenCalledWith('POST', '/plugins/setup', { plugins: ['cs2'], extract: false });
+    expect(h.opened).toHaveLength(1);
+  });
+
+  const wants = (parts: Array<[string, string, number]>, optional = false) =>
+    `download:${JSON.stringify({ bytes: parts.reduce((x, y) => x + y[2], 0), disk: 0, folder: 'D:/games', optional, parts: parts.map(([what, name, bytes]) => ({ what, name, bytes })) })}`;
+
+  it('asks before the plugin downloads something, once for all, with the size, and goes on when it may', async () => {
+    vi.spyOn(lib, 'bring').mockResolvedValue({ items: [item('converting'), item('converting', { id: 8 })] });
+    const retry = vi.spyOn(lib, 'retryJob').mockResolvedValue(undefined as never);
+    const game: [string, string, number] = ['game', 'version 3', 2e9];
+    const failed = [job('failed', { hint: wants([game]) }), job('failed', { id: 2, item: 8, hint: wants([game, ['map', 'Isle', 5e7]]) })];
+    queue(failed, [job('running'), job('running', { id: 2, item: 8 })], [job('done'), job('done', { id: 2, item: 8 })]);
+    const all = openReplays([demo(), demo('b.dem')]);
+    await vi.waitFor(() => expect(now()?.step.is).toBe('download'));
+    const s = now()!.step;
+    expect(s.is === 'download' && [s.what.bytes, s.what.parts.length, s.what.optional]).toEqual([2.05e9, 2, false]);
+    expect(retry).not.toHaveBeenCalled();
+    answerFetch(true);
+    await all;
+    expect(retry.mock.calls).toEqual([[1, true], [2, true]]);
+    expect(h.opened).toHaveLength(1);
+  });
+
+  it('downloads nothing when the window is closed at the question', async () => {
+    vi.spyOn(lib, 'bring').mockResolvedValue({ items: [item('converting')] });
+    const retry = vi.spyOn(lib, 'retryJob').mockResolvedValue(undefined as never);
+    queue([job('failed', { hint: wants([['map', 'Isle', 5e6]], true) })]);
+    void openReplays([demo()]);
+    await vi.waitFor(() => expect(now()?.step.is).toBe('download'));
+    closeOpening();
+    expect(now()).toBeNull();
+    expect(retry).not.toHaveBeenCalled();
+  });
+
+  it('opens without what is optional', async () => {
+    vi.spyOn(lib, 'bring').mockResolvedValue({ items: [item('converting')] });
+    const retry = vi.spyOn(lib, 'retryJob').mockResolvedValue(undefined as never);
+    queue([job('failed', { hint: wants([['map', 'Isle', 5e6]], true) })], [job('done')]);
+    const all = openReplays([demo()]);
+    await vi.waitFor(() => expect(now()?.step.is).toBe('download'));
+    answerFetch(false);
+    await all;
+    expect(retry).toHaveBeenCalledWith(1, false);
     expect(h.opened).toHaveLength(1);
   });
 

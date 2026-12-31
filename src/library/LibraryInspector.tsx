@@ -14,7 +14,7 @@ import { date, formatName, gameName, kindName, length, size } from './games';
 import { groupFilter, openTogether } from './groups';
 import { shownTitle } from './look';
 import { ConvTag, Stars, Thumb } from './LibraryGrid';
-import { convertItems, installHint } from './LibraryQueue';
+import { convertItems, downloadAsk, installHint } from './LibraryQueue';
 import { openItems } from './open';
 import { refreshItems, targets, useLibrary } from './store';
 
@@ -210,7 +210,7 @@ export function LibraryInspector() {
       {job && job.state === 'failed' && (
         <div className="lib-error" role="alert">
           <div>{job.message}</div>
-          {installHint(job.hint)}
+          {downloadAsk(job) ?? installHint(job.hint)}
         </div>
       )}
       {d.missing && <div className="lib-error">{t('library.insp.missing')}</div>}

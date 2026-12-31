@@ -253,7 +253,17 @@ The Library contains no converter or extractor code. It runs the programs the Ex
 | `status --json` | the maps of the user's install: `{"game": "...", "maps": [{"id": "...", "name": "...", "state": "new" \| "changed" \| "outdated" \| "current"}]}` |
 | `extract <map>... -o <levels>` | those maps into levels |
 
-The environment variables `HEAT3D_LEVELS` (the levels folder) and `HEAT3D_MANAGED=1` are set for each run. What is installed is read from the manager's folders, as the manager reads it: `<data>\extractors\<id>\current` names the version, and `<data>\extractors\<id>\<version>\<id>\<id>.exe` is the program. A list, `<data>\extractors\installed.json` (`HEAT3D_EXTRACTORS` names another one), may add or override entries, for a development setup or the tests:
+The environment variables `HEAT3D_LEVELS` (the levels folder) and `HEAT3D_MANAGED=1` are set for each run.
+
+A converter never downloads anything big by itself. `HEAT3D_DOWNLOAD` tells it what it may do: `ask` (nobody was asked yet), `yes` or `no` (the user's answer; `no` also for a replay that came in by itself). With `ask`, a converter that lacks something ends with an exit code other than 0 and this line, sizes in bytes:
+
+```json
+{"needsDownload": {"bytes": 2100000000, "disk": 2200000000, "folder": "D:\\3DHeat\\game-files\\bar", "optional": false, "parts": [{"what": "engine", "name": "Engine 1.2", "bytes": 25000000}, {"what": "game", "name": "Version 3", "bytes": 2075000000}]}}
+```
+
+3DHeat then shows the parts with their sizes and the folder, and runs the same job again with the answer. `what` is `engine`, `game`, `map` or a word of its own (then `name` is shown). With `"optional": true` the converter can also do without, and the user is offered that too. What was downloaded belongs in a folder that stays (`game-files\<game>` beside the levels folder), so it is asked for once.
+
+What is installed is read from the manager's folders, as the manager reads it: `<data>\extractors\<id>\current` names the version, and `<data>\extractors\<id>\<version>\<id>\<id>.exe` is the program. A list, `<data>\extractors\installed.json` (`HEAT3D_EXTRACTORS` names another one), may add or override entries, for a development setup or the tests:
 
 ```json
 { "extractors": [

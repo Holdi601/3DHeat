@@ -463,5 +463,11 @@
   "library.root.removeTitle": "Diesen Ordner aus der Bibliothek entfernen?",
   "library.coll.deleteTitle": "Diese Sammlung löschen?",
   "library.layoutTable": "Tabelle nach Karte, Modus und Typ",
-  "library.layoutTableShort": "Tabelle"
+  "library.layoutTableShort": "Tabelle",
+  "library.download.engine": "Das Programm, das das Replay abspielt ({name})",
+  "library.download.game": "Die Dateien des Spiels, in der Version des Replays",
+  "library.download.map": "Die Karte {name}",
+  "library.download.where": "Etwa {min} min mit einer 50-Mbit/s-Leitung. Braucht {disk} in {folder}.",
+  "library.download.go": "{size} herunterladen",
+  "library.download.without": "Ohne öffnen"
 }

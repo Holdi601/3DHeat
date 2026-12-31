@@ -1,0 +1,17 @@
+/* What a converter wants to fetch, with the sizes (download.tsx). */
+.download-parts {
+  margin: var(--sp-2) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.download-parts li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.download-parts li > :last-child {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

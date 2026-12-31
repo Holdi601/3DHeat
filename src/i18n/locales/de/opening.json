@@ -32,5 +32,9 @@
   "opening.unread": "{count, plural, one {3DHeat kann {name} nicht öffnen.} other {3DHeat kann keine dieser # Dateien öffnen.}} Es öffnet Replays deiner Spiele, Tabellen (.csv, .parquet), Tacview-Aufnahmen, GPS-Strecken und Rundendateien.",
   "opening.formats": "Replays und Demos, wie dein Spiel sie geschrieben hat, konvertierte Matches (.3dheat), Tabellen (.csv, .parquet), Tacview-Aufnahmen, GPS-Tracks und Rundendateien. Deine Dateien bleiben auf diesem Computer.",
   "opening.empty": "{count, plural, one {{name} ist leer.} other {Diese # Dateien sind leer.}}",
-  "opening.leftOut": "{count, plural, one {Ein Replay darin wurde} other {# Replays darin wurden}} nicht geöffnet. Öffne Replays ohne andere Dateien."
+  "opening.leftOut": "{count, plural, one {Ein Replay darin wurde} other {# Replays darin wurden}} nicht geöffnet. Öffne Replays ohne andere Dateien.",
+  "opening.download": "Um {count, plural, one {dieses Replay} other {diese Replays}} zu zeigen, braucht 3DHeat einige Dateien des Spiels. Sie werden einmal heruntergeladen und für die nächsten Replays behalten.",
+  "opening.downloadMore": "Etwas, das zu {count, plural, one {diesem Replay} other {diesen Replays}} gehört, ist nicht auf diesem Computer. Es geht auch ohne auf, dann ist weniger zu sehen.",
+  "opening.downloadAsks": "Dein Replay braucht einen Download von {size}. Soll er starten?",
+  "opening.look": "Zeigen"
 }

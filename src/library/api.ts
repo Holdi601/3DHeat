@@ -271,7 +271,8 @@ export const lib = {
   /** Makes replays ready to be seen: files the user picked (by the window's tokens) or items; what needs it is converted. */
   bring: (what: { tokens: string[] } | { ids: number[] }) => call<{ items: Brought[] }>('POST', 'bring', what),
   cancelJob: (id: number) => call('POST', `jobs/${id}/cancel`),
-  retryJob: (id: number) => call('POST', `jobs/${id}/retry`),
+  /** `download`: the answer to what the job asked to fetch (download.tsx). */
+  retryJob: (id: number, download?: boolean) => call('POST', `jobs/${id}/retry`, download === undefined ? undefined : { download }),
   jobLog: (id: number) => call<{ log: string | null }>('GET', `jobs/${id}/log`),
   clearJobs: () => call('POST', 'jobs/clear'),
   pause: (paused: boolean) => call('POST', paused ? 'queue/pause' : 'queue/resume'),

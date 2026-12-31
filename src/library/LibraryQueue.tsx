@@ -5,9 +5,11 @@
  */
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { formatBytes } from '../data/memory';
 import { t, useLang } from '../i18n';
 import { toast } from '../ui/shell/kit';
 import { lib, type Job } from './api';
+import { answerDownload, DownloadFacts, downloadOf } from './download';
 import { date } from './games';
 import { reveal } from '../ui/shell/commands';
 import { refreshJobs, refreshStatus, useLibrary } from './store';
@@ -65,9 +67,29 @@ export function installHint(hint: string | null): ReactNode {
   return null;
 }
 
+/** What a job asks to fetch first, with its size, and the answers. */
+export function downloadAsk(j: Pick<Job, 'id' | 'hint'>): ReactNode {
+  const d = downloadOf(j.hint);
+  if (!d) return null;
+  const answer = (yes: boolean) => void answerDownload([j], yes).then(refreshJobs);
+  return (
+    <div className="lib-download">
+      <DownloadFacts d={d} />
+      {d.optional && (
+        <button type="button" className="small" onClick={() => answer(false)}>
+          {t('library.download.without')}
+        </button>
+      )}
+      <button type="button" className="primary small" onClick={() => answer(true)}>
+        {t('library.download.go', { size: formatBytes(d.bytes) })}
+      </button>
+    </div>
+  );
+}
+
 /** What to do about a failed job: its own hint, or else the log and Retry. */
-function failedHint(hint: string | null): ReactNode {
-  return installHint(hint) ?? <div className="lib-hint">{t('library.hint.retry')}</div>;
+function failedHint(j: Job): ReactNode {
+  return downloadAsk(j) ?? installHint(j.hint) ?? <div className="lib-hint">{t('library.hint.retry')}</div>;
 }
 
 function JobRow({ j }: { j: Job }) {
@@ -108,7 +130,7 @@ function JobRow({ j }: { j: Job }) {
         </div>
       )}
       {j.message && j.state !== 'done' && <div className={`lib-job-msg ${j.state === 'failed' ? 'bad' : ''}`}>{j.message}</div>}
-      {j.state === 'failed' && failedHint(j.hint)}
+      {j.state === 'failed' && failedHint(j)}
       {j.state === 'done' && j.finished && <div className="lib-job-msg">{`${j.message ?? ''} · ${date(j.finished)}`}</div>}
       {log !== null && <pre className="lib-log">{log || t('library.job.noLog')}</pre>}
     </div>

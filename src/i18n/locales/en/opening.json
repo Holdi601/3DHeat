@@ -32,5 +32,9 @@
   "opening.unread": "{count, plural, one {3DHeat cannot open {name}.} other {3DHeat cannot open any of these # files.}} It opens replays of your games, tables (.csv, .parquet), Tacview recordings, GPS tracks and lap files.",
   "opening.formats": "Replays and demos as your game wrote them, converted matches (.3dheat), tables (.csv, .parquet), Tacview recordings, GPS tracks and lap files. Your files stay on this computer.",
   "opening.empty": "{count, plural, one {{name} is empty.} other {These # files are empty.}}",
-  "opening.leftOut": "{count, plural, one {One replay in there was} other {# replays in there were}} not opened. Open replays without other files."
+  "opening.leftOut": "{count, plural, one {One replay in there was} other {# replays in there were}} not opened. Open replays without other files.",
+  "opening.download": "To show {count, plural, one {this replay} other {these replays}}, 3DHeat needs some of the game's own files. They are downloaded once and kept for the next replays.",
+  "opening.downloadMore": "Some of what belongs to {count, plural, one {this replay} other {these replays}} is not on this computer. It also opens without, with less to see.",
+  "opening.downloadAsks": "Your replay needs a download of {size}. Shall it start?",
+  "opening.look": "Show"
 }

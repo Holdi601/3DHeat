@@ -480,5 +480,11 @@
   "library.root.removeTitle": "Remove this folder from the Library?",
   "library.coll.deleteTitle": "Delete this collection?",
   "library.layoutTable": "Table by map, mode and type",
-  "library.layoutTableShort": "Table"
+  "library.layoutTableShort": "Table",
+  "library.download.engine": "The program that plays the replay ({name})",
+  "library.download.game": "The game's files, in the version of the replay",
+  "library.download.map": "The map {name}",
+  "library.download.where": "About {min} min on a line of 50 Mbit/s. Takes {disk} in {folder}.",
+  "library.download.go": "Download {size}",
+  "library.download.without": "Open without it"
 }
