@@ -44,6 +44,6 @@
   "objectives.placeAllTitle": "Figura w każdym punkcie odrodzenia tej grupy",
   "objectives.placeHint": "Punkty odrodzenia układu: umieść tam wybraną figurę",
   "objectives.placeMore": "+{count} więcej",
-  "objectives.layoutNone": "None",
-  "objectives.layoutSeveral": "Battles of several modes are loaded. Pick a mode to see its zones, play areas and spawns."
+  "objectives.layoutNone": "Brak",
+  "objectives.layoutSeveral": "Wczytano bitwy z kilku trybów. Wybierz tryb, aby zobaczyć jego strefy, obszary gry i punkty startu."
 }

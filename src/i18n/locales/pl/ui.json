@@ -33,9 +33,9 @@
   "ui.sort.difference": "Różnica",
   "ui.sort.lap": "Okrążenie",
   "ui.sort.importance": "Ważność",
-  "ui.teamTint.label": "Team colour on people",
-  "ui.teamTint.title": "How much of their team's colour people take: strong shows the side from far away, subtle keeps more of their own look, off shows only their own colours.",
-  "ui.teamTint.strong": "Strong",
-  "ui.teamTint.subtle": "Subtle",
-  "ui.teamTint.off": "Off"
+  "ui.teamTint.label": "Kolor drużyny na ludziach",
+  "ui.teamTint.title": "Jak bardzo ludzie przyjmują kolor swojej drużyny: mocny pokazuje stronę z daleka, subtelny zachowuje więcej ich własnego wyglądu, wyłączone pokazuje tylko ich własne kolory.",
+  "ui.teamTint.strong": "Mocny",
+  "ui.teamTint.subtle": "Subtelny",
+  "ui.teamTint.off": "Wyłączone"
 }

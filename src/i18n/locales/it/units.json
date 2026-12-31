@@ -70,8 +70,8 @@
   "units.look.fov": "Ampiezza del cono visivo",
   "units.look.fovLine": "Solo linea",
   "units.look.fovHint": "Campo visivo orizzontale dei coni tracciati dagli occhi di ogni giocatore; 0 traccia solo la linea di vista.",
-  "units.look.full": "Full view cones",
-  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
+  "units.look.full": "Coni visivi completi",
+  "units.look.fullTitle": "Disegna il cono visivo di ogni giocatore alla lunghezza impostata, con i bordi. Spento: un contorno breve e tenue vicino al giocatore, e nessuno per i morti.",
   "units.look.cones": "Dove guardano i giocatori",
   "units.look.conesTitle": "Un cono visivo dagli occhi di ogni giocatore lungo i suoi angoli di visuale (con la direzione dello sguardo attiva nella vista squadre)",
   "units.look.needsTeam": "Attiva 'Mostra la direzione dello sguardo' nella vista squadre per vederli.",
@@ -89,9 +89,9 @@
   "units.buildings.solidTitle": "Gli edifici del livello pieni, nei loro colori",
   "units.buildings.seeThrough": "Trasparenti",
   "units.buildings.seeThroughTitle": "Gli edifici come gusci trasparenti, come li disegna la mappa di calore, così si vede cosa c’è dentro",
-  "units.roofs.title": "Roofs",
-  "units.roofs.open": "Open",
-  "units.roofs.openTitle": "Without what lies above the people: look into the rooms from above, and see people through walls and floors. Following someone, the level is open down to the floor they are on.",
-  "units.roofs.closed": "Closed",
-  "units.roofs.closedTitle": "The whole level, with its roofs; people only where they are in sight"
+  "units.roofs.title": "Tetti",
+  "units.roofs.open": "Aperto",
+  "units.roofs.openTitle": "Senza ciò che sta sopra le persone: guarda nelle stanze dall'alto e vedi le persone attraverso muri e pavimenti. Seguendo qualcuno, il livello è aperto fino al pavimento su cui si trova.",
+  "units.roofs.closed": "Chiuso",
+  "units.roofs.closedTitle": "Tutto il livello, con i suoi tetti; le persone solo dove sono in vista"
 }

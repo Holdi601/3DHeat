@@ -70,8 +70,8 @@
   "units.look.fov": "Szerokość stożka widzenia",
   "units.look.fovLine": "Tylko linia",
   "units.look.fovHint": "Poziome pole widzenia stożków rysowanych z oczu każdego gracza; 0 rysuje tylko linię widzenia.",
-  "units.look.full": "Full view cones",
-  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
+  "units.look.full": "Pełne stożki widzenia",
+  "units.look.fullTitle": "Rysuj stożek widzenia każdego gracza na ustawioną długość, z jego krawędziami. Wyłączone: krótki słaby kontur blisko gracza, brak dla martwych.",
   "units.look.cones": "Gdzie patrzą gracze",
   "units.look.conesTitle": "Stożek widzenia z oczu każdego gracza w kierunku jego spojrzenia (gdy w widoku drużyn włączony jest kierunek patrzenia)",
   "units.look.needsTeam": "Włącz „Pokaż kierunek patrzenia” w widoku drużyn, aby je zobaczyć.",
@@ -89,9 +89,9 @@
   "units.buildings.solidTitle": "Budynki poziomu pełne, w ich własnych kolorach",
   "units.buildings.seeThrough": "Przezroczyste",
   "units.buildings.seeThroughTitle": "Budynki jako przezroczyste powłoki, tak jak rysuje je mapa cieplna, by było widać, co jest w środku",
-  "units.roofs.title": "Roofs",
-  "units.roofs.open": "Open",
-  "units.roofs.openTitle": "Without what lies above the people: look into the rooms from above, and see people through walls and floors. Following someone, the level is open down to the floor they are on.",
-  "units.roofs.closed": "Closed",
-  "units.roofs.closedTitle": "The whole level, with its roofs; people only where they are in sight"
+  "units.roofs.title": "Dachy",
+  "units.roofs.open": "Otwarte",
+  "units.roofs.openTitle": "Bez tego, co jest nad ludźmi: patrz do pokoi z góry i widz ludzi przez ściany i podłogi. Podążając za kimś, poziom jest otwarty aż do piętra, na którym się znajduje.",
+  "units.roofs.closed": "Zamknięte",
+  "units.roofs.closedTitle": "Cały poziom z dachami; ludzie tylko tam, gdzie są w zasięgu wzroku"
 }

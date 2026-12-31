@@ -137,5 +137,6 @@
   "phits.hit.surfaces": "{n, plural, one {# powierzchnia} few {# powierzchnie} many {# powierzchni} other {# powierzchni}}: {list}",
   "phits.hit.surfaceCount": "{n, plural, one {# powierzchnia} few {# powierzchnie} many {# powierzchni} other {# powierzchni}}",
   "phits.hit.grates": "{n, plural, one {# płot lub krata} few {# płoty lub kraty} many {# płotów lub krat} other {# płotów lub krat}}",
+  "phits.hit.traced": "obliczone na podstawie obrażeń i mapy",
   "phits.hit.recorded": "zapisane przez grę"
 }

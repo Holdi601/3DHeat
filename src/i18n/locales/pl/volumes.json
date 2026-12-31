@@ -33,7 +33,7 @@
   "volumes.row.exclude": "wyklucz",
   "volumes.row.duplicate": "Duplikuj",
   "volumes.row.delete": "Usuń",
-  "volumes.row.droppedManyTitle": "Not applied to the heat filter: at most 256 volumes and 4,096 outline points in all fit the graphics card in one pass. Statistics and export still count it.",
+  "volumes.row.droppedManyTitle": "Nie zastosowano do filtra ciepła: karta graficzna mieści maksymalnie 256 wolumenów i 4096 punktów konturu w jednym przebiegu. Statystyki i eksport nadal to liczą.",
   "volumes.row.droppedTitle": "Nie zastosowano w filtrze ciepła: do GPU trafia łącznie najwyżej 8 wolumenów i 64 punkty konturu. Statystyki i eksport nadal go liczą.",
   "volumes.edit.floor": "Podłoga",
   "volumes.edit.ceil": "Sufit",

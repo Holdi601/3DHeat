@@ -54,5 +54,5 @@
   "heat.display.bricksBuilding": "Budowanie chmury ze wszystkich wierszy: {pct}",
   "heat.display.bricksNoHeight": "Ten plik nie ma kolumny wysokości, więc nie ma chmury. Ciepło zostaje płaskie.",
   "heat.display.bricksNeedGpu": "Chmura ze wszystkich wierszy wymaga WebGPU. Tutaj ciepło zostaje płaskie.",
-  "heat.display.barsLegendWidth": "Each bar is {value} wide"
+  "heat.display.barsLegendWidth": "Każdy pasek ma szerokość {value}"
 }
