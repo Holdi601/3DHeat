@@ -139,7 +139,7 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
     return at > 0 ? l.slice(at) : '';
   });
   const otherAt = (r: number): number => {
-    if (byLabel) return byLabel.person[byLabel.data[r]];
+    if (byLabel) return byLabel.person[byLabel.read(r)];
     const c = cell(otherCol!, r);
     const name = otherCol!.categories![c];
     if (!name) return -1;

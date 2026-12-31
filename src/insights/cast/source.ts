@@ -257,7 +257,7 @@ export function* castSteps(d: Dataset, m: MatchEntry, own: Uint32Array | null): 
   const roundAt = (r: number) => remap.get(roundOf.get(roundKey(r))!)!;
   const sortedRounds = order.map((i) => rounds[i]);
   // The other party of a row, as a player.
-  const otherOf = (r: number) => (other ? unitOf(other.person[other.data[r]]) : -1);
+  const otherOf = (r: number) => (other ? unitOf(other.person[other.read(r)]) : -1);
   const time = d.time;
   const byTime = (a: number, b: number) => time[a] - time[b];
   kills.sort(byTime);

@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Dataset } from '../state/types';
+import { DatasetBuilder, type SourceBlock } from '../data/builder';
+import { expandStats } from '../data/packed';
+import { coreDirsRequest } from './native/coreRows';
 import {
   bearingOf,
   computeDirections,
+  eventColumn,
   DIR_NONE,
   packBearing,
   spotDirections,
@@ -143,6 +147,30 @@ describe('directional heat', () => {
     const r = (await computeDirections(d, 'view', { by: { kill: 'other' } }))!;
     expect(unpackBearing(r.angles[0])).toBeCloseTo(1, 1);
     expect(unpackBearing(r.angles[2])).toBeCloseTo(bearingOf(1, 0), 1);
+  });
+
+  it('reads kept columns by row: no whole array of one is made, by the panel or the scan', async () => {
+    const n = 2000;
+    const number = (f: (i: number) => number) => new Float32Array(n).map((_, i) => f(i));
+    const b = new DatasetBuilder();
+    b.append({
+      rows: n, px: number((i) => i % 50), py: number(() => 0), pz: number((i) => i % 7), time: new Float64Array(n).map((_, i) => i), timeIsAbsolute: false,
+      yaw: null, pitch: null, personIds: new Uint32Array(n).map((_, i) => i % 2), personLabels: ['a', 'b'], teamIds: null, teamLabels: [], sessionIds: null, sessionLabels: [], rejected: 0,
+      attrs: [
+        { name: 'event', kind: 'category', data: new Uint32Array(n).map((_, i) => i % 3), categories: ['move', 'shot', 'kill'] },
+        { name: 'victim', kind: 'category', data: new Uint32Array(n).map((_, i) => (i % 3 === 2 ? 2 - (i % 2) : 0)), categories: ['', 'a', 'b'] },
+        { name: 'aim_x', kind: 'number', data: number((i) => (i % 5) - 2) },
+        { name: 'aim_y', kind: 'number', data: number((i) => (i % 4) - 1.5) },
+      ],
+    } as SourceBlock);
+    const d = b.finish('kept');
+    const made = expandStats.made;
+    expect(eventColumn(d)!.categories).toContain('kill');
+    const r = (await computeDirections(d, 'auto', { by: { kill: 'other', shot: 'aim' } }))!;
+    expect(r.counts.other).toBeGreaterThan(100);
+    expect(r.counts.aim).toBeGreaterThan(100);
+    coreDirsRequest(d, 'auto', { kill: 'other' });
+    expect(expandStats.made).toBe(made);
   });
 
   it('shaders carry the wedge on both backends', () => {

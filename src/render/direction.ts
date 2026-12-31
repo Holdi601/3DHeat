@@ -1,4 +1,5 @@
 import type { AttributeColumn, AxisMapping, Dataset } from '../state/types';
+import { rowReader, type RowRead } from '../data/packed';
 import { dataToWorld } from './pose';
 
 /**
@@ -69,10 +70,10 @@ const AIM_PAIRS: Array<[RegExp, RegExp]> = [
 /** Column names that name the other party of an event, by its label. */
 const OTHER_NAMES = [/^other$/i, /^victim$/i, /^target$/i, /^killer$/i, /^attacker$/i, /^shooter$/i, /^other_?(id|uid|name|player|unit)$/i];
 
-/** The aim vector's columns, or null: numeric, x and y, z when the data has one. */
-export function aimColumns(ds: Dataset): { x: Float32Array; y: Float32Array; z: Float32Array | null } | null {
+/** The aim vector's columns read by row, or null: numeric, x and y, z when the data has one. */
+export function aimColumns(ds: Dataset): { x: RowRead; y: RowRead; z: RowRead | null } | null {
   const a = aimAttrs(ds);
-  return a ? { x: a.x.data as Float32Array, y: a.y.data as Float32Array, z: a.z ? (a.z.data as Float32Array) : null } : null;
+  return a ? { x: rowReader(a.x), y: rowReader(a.y), z: a.z ? rowReader(a.z) : null } : null;
 }
 
 /** `aimColumns`' attribute columns (their names go to the core: `coreRows.ts`). */
@@ -89,7 +90,7 @@ export function aimAttrs(ds: Dataset): { x: AttributeColumn; y: AttributeColumn;
 }
 
 /** The other-party column as person indices per category, or null when the data has none that names people. */
-export function otherColumn(ds: Dataset): { name: string; data: Uint32Array; person: Int32Array } | null {
+export function otherColumn(ds: Dataset): { name: string; read: RowRead; person: Int32Array } | null {
   if (!ds.personId || ds.personLabels.length === 0) return null;
   const byLabel = new Map<string, number>();
   ds.personLabels.forEach((l, i) => byLabel.set(l, i));
@@ -105,7 +106,7 @@ export function otherColumn(ds: Dataset): { name: string; data: Uint32Array; per
         hits++;
       }
     });
-    if (hits > 0) return { name: col.name, data: col.data as Uint32Array, person };
+    if (hits > 0) return { name: col.name, read: rowReader(col), person };
   }
   return null;
 }
@@ -114,10 +115,10 @@ export function otherColumn(ds: Dataset): { name: string; data: Uint32Array; per
 const EVENT_NAMES = [/^event$/i, /^event_?type$/i, /^type$/i, /^kind$/i, /^action$/i];
 
 /** The event-kind column, or null: a category column by one of `EVENT_NAMES`. */
-export function eventColumn(ds: Dataset): { name: string; data: Uint32Array; categories: string[] } | null {
+export function eventColumn(ds: Dataset): { name: string; read: RowRead; categories: string[] } | null {
   for (const re of EVENT_NAMES) {
     const c = ds.attrs.find((a) => a.kind === 'category' && re.test(a.name) && a.categories && a.categories.length > 0);
-    if (c) return { name: c.name, data: c.data as Uint32Array, categories: c.categories! };
+    if (c) return { name: c.name, read: rowReader(c), categories: c.categories! };
   }
   return null;
 }
@@ -215,11 +216,11 @@ export async function computeDirections(
   // named there takes its own source, every other row `source`.
   const ks = kindSources(ds, opts.by);
   const kindSource = ks ? ks.sources : null;
-  const kinds = ks ? ks.column.data : null;
+  const kinds = ks ? ks.column.read : null;
   const fallback = DIR_SOURCES.indexOf(source);
   const sourceOf = (i: number) => {
     if (!kindSource) return fallback;
-    const c = kinds![i];
+    const c = kinds!(i);
     const k = c < kindSource.length ? kindSource[c] : 255;
     return k === 255 ? fallback : k;
   };
@@ -275,7 +276,7 @@ export async function computeDirections(
     for (let s = 0; s < n; s += SLICE) {
       const e = Math.min(n, s + SLICE);
       for (let i = s; i < e; i++) {
-        const b = vectorBearing(aim.x[i], aim.y[i], aim.z ? aim.z[i] : 0, ds.axes);
+        const b = vectorBearing(aim.x(i), aim.y(i), aim.z ? aim.z(i) : 0, ds.axes);
         if (Number.isNaN(b) || !ok(i, 'aim')) continue;
         angles[i] = packBearing(b);
         counts.aim++;
@@ -295,7 +296,7 @@ export async function computeDirections(
     for (let s = 0; s < n; s += SLICE) {
       const e = Math.min(n, s + SLICE);
       for (let i = s; i < e; i++) {
-        const c = other.data[i];
+        const c = other.read(i);
         const q = c < other.person.length ? other.person[c] : -1;
         if (q >= 0 && q !== pid[i]) {
           rows.push(i);
@@ -315,7 +316,7 @@ export async function computeDirections(
       for (let i = e - 1; i >= s && k >= 0; i--) {
         // The links at this row, before this row is recorded as its person's next sample.
         while (k >= 0 && rows[k] === i) {
-          const c = other.data[i];
+          const c = other.read(i);
           const q = other.person[c];
           const a = prev[k];
           const b = last[q];
