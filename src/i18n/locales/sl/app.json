@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Predznačena toplota: ena skupina ekip prišteva, druga odšteva",
   "app.mode.teamHeat.label": "Toplota ekip",
   "app.mode.teamHeat.title": "Toplota, obarvana po skupinah: vsaka skupina ima svoj odtenek, ki se meša tam, kjer se skupine prekrivajo, neprosojnost pa še vedno nosi gostoto",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Črte",
   "app.mode.lineHeat.title": "Toplota črt: črta od vsakega vzorca osebe do njenega naslednjega, med dogodki, ki traso začnejo in končajo, s toploto, ki upada vstran – kod so ljudje hodili, ne kje so stali",
   "app.mode.unavailable": "Ni na voljo – {reason}",

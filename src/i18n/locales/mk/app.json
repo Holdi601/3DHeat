@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Топлина со предзнак: едната група тимови додава, другата одзема",
   "app.mode.teamHeat.label": "Топлина по тимови",
   "app.mode.teamHeat.title": "Топлина обоена по група: по една нијанса за секоја група, измешани каде што групите се преклопуваат, а непроѕирноста и понатаму ја носи густината",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Линии",
   "app.mode.lineHeat.title": "Топлина по линии: линија од секој примерок на личноста до нејзиниот следен, меѓу настаните што започнуваат и завршуваат рута, со топлина што опаѓа настрана — каде оделе луѓето, а не каде стоеле",
   "app.mode.unavailable": "Недостапно — {reason}",

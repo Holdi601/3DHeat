@@ -636,5 +636,6 @@
   "docks.mapCheck.file.good": "La partita è completa, secondo il convertitore.",
   "docks.mapCheck.file.incomplete": "Il convertitore ha giudicato la partita incompleta:",
   "docks.mapCheck.file.positions": "{share} delle posizioni sono dentro la mappa più grande del gioco.",
-  "docks.mapCheck.file.note": "Scritto dal convertitore, che conosce il gioco ma non il livello mostrato qui."
+  "docks.mapCheck.file.note": "Scritto dal convertitore, che conosce il gioco ma non il livello mostrato qui.",
+  "docks.show.byGroup": "By group"
 }

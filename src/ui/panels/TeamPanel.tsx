@@ -24,6 +24,7 @@ import { LongList } from '../LongList';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 import { lineUpSides, saveTeamSides, sideCheckOf, teamSidesSaved, withTeamSides } from '../../data/teamSides';
+import { isEachSplit } from '../../versus/pair';
 
 export function TeamPanel() {
   useUnits();
@@ -184,7 +185,8 @@ export function TeamsList() {
   // split were still the one in force.
   const columnSplit = mode === 'heat-difference' && split.kind !== 'teams' ? (split.kind === 'categories' && split.pair ? split.pair.groups.map((g) => g.label).join(' / ') : split.column) : null;
   const difference = mode === 'heat-difference' && columnSplit === null;
-  const teams = mode === 'heat-teams';
+  // Groups of the Compare window each in their colour (R3-7) colour the heat, not the teams: these swatches keep the teams' own.
+  const teams = mode === 'heat-teams' && !isEachSplit(split);
 
   /**
    * Which colour the swatches show: the team palette's (render/colors.ts

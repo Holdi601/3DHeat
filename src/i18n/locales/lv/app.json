@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Siltums ar zīmi: viena komandu kopa pieskaita, otra atņem",
   "app.mode.teamHeat.label": "Komandu siltums",
   "app.mode.teamHeat.title": "Siltums, iekrāsots pa grupām: katrai grupai savs tonis, kas sajaucas, kur grupas pārklājas; necaurredzamība joprojām rāda blīvumu",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Līnijas",
   "app.mode.lineHeat.title": "Līniju siltums: līnija no katra personas parauga līdz nākamajam, starp notikumiem, kas maršrutu sāk un beidz, siltumam izplūstot uz sāniem — kur cilvēki gāja, nevis kur stāvēja",
   "app.mode.unavailable": "Nav pieejams — {reason}",

@@ -606,7 +606,7 @@ export interface DrawnRows {
   /** Group table, applied when `useSign`; see `frameSignTables`. */
   teamSign: Int8Array | null;
   useSign: boolean;
-  splitMode: 0 | 1 | 2;
+  splitMode: import('./types').SplitMode;
   splitColumn: string | null;
   splitSign: Int8Array | null;
   splitPositive: [number, number];
@@ -682,7 +682,7 @@ export function rowDrawn(
       if (groupSign === 0) return false;
       if (!split) return false;
       const v = split[i];
-      if (d.splitMode === 1) {
+      if (d.splitMode === 1 || d.splitMode === 3) {
         const cat = Math.round(v);
         sign = d.splitSign && cat >= 0 && cat < d.splitSign.length ? d.splitSign[cat] : 0;
       } else {
@@ -719,7 +719,7 @@ export function rowSign(ds: Dataset, i: number, d: DrawnRows, split: ArrayLike<n
   if (d.splitMode === 0) return groupSign;
   if (groupSign === 0 || !split) return 0;
   const v = split[i];
-  if (d.splitMode === 1) {
+  if (d.splitMode === 1 || d.splitMode === 3) {
     const cat = Math.round(v);
     return d.splitSign && cat >= 0 && cat < d.splitSign.length ? d.splitSign[cat] : 0;
   }

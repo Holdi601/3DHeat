@@ -23,7 +23,9 @@ export const usePair = create<PairState>(() => ({ progress: null, error: null })
 
 let running: { ds: Dataset; column: string; ctl: AbortController } | null = null;
 
-const wanted = (s: { mode: string; split: SplitRule }) => (s.mode === 'heat-difference' && s.split.kind === 'categories' && s.split.pair && isPairColumn(s.split.column) ? s.split : null);
+// Two groups against each other in the difference, or each group in its colour in the "By group" heat (R3-7).
+const wanted = (s: { mode: string; split: SplitRule }) =>
+  s.split.kind === 'categories' && s.split.pair && isPairColumn(s.split.column) && (s.split.pair.each ? s.mode === 'heat-teams' : s.mode === 'heat-difference') ? s.split : null;
 
 function look(): void {
   const s = useStore.getState();
@@ -46,17 +48,19 @@ function look(): void {
     try {
       const [{ preparePair, runPair }, { stillWaiting }] = await Promise.all([import('./pairRun'), import('./run')]);
       if (job.ctl.signal.aborted) return;
-      const p = preparePair(ds, split.pair!.groups, split.pair!.areas);
+      const each = !!split.pair!.each;
+      const p = preparePair(ds, split.pair!.groups, split.pair!.areas, each);
       if (p.error) {
         running = null;
         // A column that waits in the files is on its way now: looked at again when it is here.
         if (stillWaiting(p.p.groupErrors).length) return;
         return usePair.setState({ progress: null, error: { kind: 'expr', at: p.error } });
       }
-      const codes = await runPair(ds, p, { signal: job.ctl.signal, onProgress: (progress) => running === job && usePair.setState({ progress }) });
+      const tally = { multi: 0 };
+      const codes = await runPair(ds, p, { signal: job.ctl.signal, tally, onProgress: (progress) => running === job && usePair.setState({ progress }) });
       if (running !== job) return;
       running = null;
-      keepPair(ds, job.column, codes);
+      keepPair(ds, job.column, codes, each ? { groups: split.pair!.groups.length, multi: tally.multi } : undefined);
       usePair.setState({ progress: null, error: null });
       // Set anew, so whatever draws from the rule looks at it again.
       const now = wanted(useStore.getState());

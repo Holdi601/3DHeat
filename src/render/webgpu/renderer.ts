@@ -3277,7 +3277,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     // default to visible for groups and to rejected for categories: an unlisted
     // category belongs to neither side, and counting it as positive would add a
     // population nobody selected.
-    this.updateSigns(params.teamSign, params.splitMode === 1 ? params.splitSign : null);
+    this.updateSigns(params.teamSign, params.splitMode === 1 || params.splitMode === 3 ? params.splitSign : null);
 
     // Uniform slots are handed out fresh each frame, which keeps the bind-group
     // cache keys stable rather than growing without bound.
@@ -5346,7 +5346,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     u[101] = summed ? 0 : params.weightColumn && chunk.weightSlot >= 0 ? chunk.weightSlot : -1;
     u[102] = summed ? 1 : params.weightScale;
     // Which team palette the heat colours its groups from (render/colors.ts).
-    u[103] = teamPaletteIndex();
+    u[103] = params.heat.teamPalette ?? teamPaletteIndex();
     // A cell of the sums makes its bin cell dense (`binCfg.x`): folded from the sums, not as a sparse row.
     u[104] = summed ? 1 : 0;
     u[105] = 0;

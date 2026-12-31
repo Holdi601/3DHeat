@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Heat mat Virzeechen: eng Grupp vun Equipen addéiert, déi aner subtrahéiert",
   "app.mode.teamHeat.label": "Equipen-Heat",
   "app.mode.teamHeat.title": "Heat no Grupp gefierft: eng Faarf pro Grupp, gemëscht, wou Gruppe sech iwwerlappen, an d’Deckkraaft weist ëmmer nach d’Dicht",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Linnen",
   "app.mode.lineHeat.title": "Linnen-Heat: eng Linn vun all Moosspunkt vun enger Persoun bis bei hiren nächsten, tëscht den Evenementer, déi eng Route ufänken an ofschléissen, mat der Heat, déi op d’Säiten ofhëlt — wou d’Leit higaange sinn amplaz wou se stoungen",
   "app.mode.unavailable": "Net disponibel — {reason}",

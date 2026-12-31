@@ -253,6 +253,7 @@
   "docks.show.heat-simple": "Chaleur",
   "docks.show.heat-difference": "Comparer",
   "docks.show.heat-teams": "Par équipe",
+  "docks.show.byGroup": "By group",
   "docks.show.heat-lines": "Trajectoires",
   "docks.show.lines": "Lignes",
   "docks.show.linesTitle": "Les trajectoires en lignes : plus claires là où il y a eu plus de passages",

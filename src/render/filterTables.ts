@@ -322,6 +322,13 @@ export function buildSplitTable(
   if (!ds || rule.kind === 'teams') return NO_SPLIT;
   if (rule.kind === 'categories' && isPairColumn(rule.column)) {
     if (!pairOf(ds, rule.column)) return unusableSplit(rule.pair ? 'counting' : 'noColumn');
+    if (rule.pair?.each) {
+      // Each group in its colour (R3-7): one entry per code, 0 (in no group) never drawn, a group shown 1, hidden 0.
+      const n = rule.pair.groups.length + 1;
+      const sign = reuse && reuse.length === n ? reuse : new Int8Array(n);
+      for (let i = 0; i < n; i++) sign[i] = i > 0 && rule.positive.includes(i) ? 1 : 0;
+      return { mode: 3, column: rule.column, sign, positiveRange: [0, 0], negativeRange: [0, 0], problem: null };
+    }
     const n = PAIR_CODES.length;
     const sign = reuse && reuse.length === n ? reuse : new Int8Array(n);
     for (let i = 0; i < n; i++) sign[i] = rule.positive.includes(i) ? 1 : rule.negative.includes(i) ? -1 : 0;
@@ -396,7 +403,8 @@ export function frameSignTables(
   rule: SplitRule,
   last: SignTables,
 ): { teamSign: Int8Array | null; split: SplitTable } {
-  const split = mode === 'heat-difference' ? keptSplit(ds, rule, last) : NO_SPLIT;
+  // Each group of the Compare window in its colour is the "By group" heat's split (R3-7).
+  const split = mode === 'heat-difference' || (mode === 'heat-teams' && rule.kind === 'categories' && !!rule.pair?.each) ? keptSplit(ds, rule, last) : NO_SPLIT;
   const signed = mode === 'heat-difference' && split.mode === 0;
   const of = [ds?.teamLabels, ds?.teamId, signed, positive, negative, visibility, filters.find((f) => f.kind === 'teams')];
   if (!last.groupOf || !sameItems(of, last.groupOf)) {
@@ -584,7 +592,7 @@ export function* sideCountSteps(
     if (split.mode !== 0) {
       if (groupSign === 0) continue;
       const v = splitData![i];
-      if (split.mode === 1) {
+      if (split.mode === 1 || split.mode === 3) {
         const cat = Math.round(v);
         sign = split.sign && cat >= 0 && cat < split.sign.length ? split.sign[cat] : 0;
       } else {

@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Тепло со знаком: одна группа команд прибавляет, другая вычитает",
   "app.mode.teamHeat.label": "Тепло команд",
   "app.mode.teamHeat.title": "Тепло, окрашенное по группам: один оттенок на группу, смешанный там, где группы перекрываются; непрозрачность по-прежнему передаёт плотность",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Линии",
   "app.mode.lineHeat.title": "Тепло линий: линия от каждого отсчёта человека к следующему, между событиями, которые начинают и заканчивают маршрут, с теплом, спадающим в стороны, — где люди шли, а не где стояли",
   "app.mode.unavailable": "Недоступно — {reason}",

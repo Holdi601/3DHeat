@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Hiti með formerki: einn hópur liða leggur við, hinn dregur frá",
   "app.mode.teamHeat.label": "Liðahiti",
   "app.mode.teamHeat.title": "Hiti litaður eftir hópum: einn litblær á hvern hóp, blandaður þar sem hópar skarast, en ógegnsæið ber enn þéttleikann",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Línur",
   "app.mode.lineHeat.title": "Línuhiti: lína frá hverju sýni persónu að því næsta, milli atburðanna sem hefja og ljúka leið, og hitinn dvínar til hliðanna — hvert fólk fór frekar en hvar það stóð",
   "app.mode.unavailable": "Ekki í boði — {reason}",

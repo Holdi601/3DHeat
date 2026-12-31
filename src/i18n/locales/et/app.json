@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Märgiga soojus: üks võistkondade hulk liidab, teine lahutab",
   "app.mode.teamHeat.label": "Võistkondade soojus",
   "app.mode.teamHeat.title": "Soojus rühmade kaupa värvitud: igal rühmal oma toon, kattumiskohtades segatud, läbipaistmatus näitab endiselt tihedust",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Jooned",
   "app.mode.lineHeat.title": "Joonsoojus: joon isiku igast proovist järgmiseni, marsruuti alustavate ja lõpetavate sündmuste vahel, soojus hajumas külgedele — kus inimesed liikusid, mitte kus nad seisid",
   "app.mode.unavailable": "Pole saadaval — {reason}",

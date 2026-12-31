@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Цеплавая карта са знакам: адзін набор каманд дадае, другі адымае",
   "app.mode.teamHeat.label": "Каманды",
   "app.mode.teamHeat.title": "Цеплавая карта ў колерах груп: адно адценне на групу, змешаныя там, дзе групы перакрываюцца, а непразрыстасць па-ранейшаму паказвае шчыльнасць",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Лініі",
   "app.mode.lineHeat.title": "Лінейная цеплыня: лінія ад кожнага замеру чалавека да наступнага, паміж падзеямі, якія пачынаюць і заканчваюць маршрут, з цеплынёй, што спадае ў бакі, — куды людзі ішлі, а не дзе стаялі",
   "app.mode.unavailable": "Недаступна — {reason}",

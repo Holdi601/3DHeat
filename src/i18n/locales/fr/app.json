@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Chaleur signée : un ensemble d’équipes ajoute, l’autre soustrait",
   "app.mode.teamHeat.label": "Chaleur par équipe",
   "app.mode.teamHeat.title": "Chaleur colorée par groupe : une teinte par groupe, mélangée là où les groupes se chevauchent, l’opacité portant toujours la densité",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Lignes",
   "app.mode.lineHeat.title": "Chaleur en lignes : une ligne de chaque échantillon d’une personne au suivant, entre les événements qui commencent et terminent un parcours, la chaleur décroissant sur les côtés — là où les gens sont allés plutôt que là où ils se tenaient",
   "app.mode.unavailable": "Indisponible — {reason}",

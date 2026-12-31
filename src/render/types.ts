@@ -167,6 +167,8 @@ export interface HeatUniforms {
    * getting hues a fraction of a degree apart.
    */
   teamSlices: number;
+  /** The team palette the shaders index (`teamPaletteIndex`); unset, the viewer's. The "By group" heat takes the groups' (`groupPaletteId`). */
+  teamPalette?: number;
   /**
    * How far a mixture is pushed away from neutral. 1 leaves it alone.
    *
@@ -442,6 +444,9 @@ export interface FrameParams {
    * 0 — by group id, from `teamSign`.
    * 1 — by category of `splitColumn`, from `splitSign` indexed by category.
    * 2 — by value of `splitColumn` falling in `splitPositive` / `splitNegative`.
+   * 3 — each group of the Compare window in its own colour (R3-7, `teamColors` on): `splitColumn` holds the
+   *     row's first group + 1 (0 in none), `splitSign` 1 for a group shown and 0 hidden, and the group, not the
+   *     team, picks the hue (`teamCount` is then the number of groups).
    *
    * Modes 1 and 2 need the column's per-row values on the GPU, which reuses the
    * same lazily-uploaded per-row buffers the column filters use. In both, a row
@@ -1096,7 +1101,7 @@ export interface Renderer {
 }
 
 /** 0 = by group, 1 = by column category, 2 = by column range. */
-export type SplitMode = 0 | 1 | 2;
+export type SplitMode = 0 | 1 | 2 | 3;
 
 export interface GpuLimits {
   /** Largest 2D texture dimension the context will allocate. */

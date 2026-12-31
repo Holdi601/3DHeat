@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Θερμότητα με πρόσημο: ένα σύνολο ομάδων προσθέτει, το άλλο αφαιρεί",
   "app.mode.teamHeat.label": "Θερμότητα ομάδων",
   "app.mode.teamHeat.title": "Θερμότητα χρωματισμένη ανά ομάδα: μία απόχρωση ανά ομάδα, ανάμειξη όπου οι ομάδες επικαλύπτονται, ενώ η αδιαφάνεια εξακολουθεί να δείχνει την πυκνότητα",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Γραμμές",
   "app.mode.lineHeat.title": "Θερμότητα γραμμών: μια γραμμή από κάθε δείγμα ενός ατόμου προς το επόμενό του, ανάμεσα στα συμβάντα που ξεκινούν και τερματίζουν μια πορεία, με τη θερμότητα να εξασθενεί πλευρικά — πού πήγαν οι άνθρωποι, όχι πού στάθηκαν",
   "app.mode.unavailable": "Μη διαθέσιμο — {reason}",

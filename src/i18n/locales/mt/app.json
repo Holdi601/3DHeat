@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Sħana b'sinjal: grupp wieħed ta' timijiet iżid, l-ieħor inaqqas",
   "app.mode.teamHeat.label": "Sħana tat-tim",
   "app.mode.teamHeat.title": "Sħana kkulurita skont il-grupp: kulur wieħed għal kull grupp, imħallat fejn il-gruppi jikkoinċidu, filwaqt li l-opaċità xorta turi d-densità",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Linji",
   "app.mode.lineHeat.title": "Sħana tal-linji: linja minn kull kampjun ta' persuna sal-kampjun li jmiss, bejn l-avvenimenti li jibdew u jtemmu rotta, bis-sħana tonqos lejn il-ġnub — fejn marru n-nies minflok fejn waqfu",
   "app.mode.unavailable": "Mhux disponibbli — {reason}",

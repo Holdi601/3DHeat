@@ -340,7 +340,8 @@ export function modeBlockedReason(mode: ViewMode, cap: Capabilities, columnSplit
   if (mode === 'heat-difference' && !cap.canDifference && !columnSplit) {
     return cap.canGroup ? t('data.validate.blocked.oneGroup') : t('data.validate.blocked.noGroup');
   }
-  if (mode === 'heat-teams' && !cap.canGroup) {
+  // `columnSplit` here: groups of the Compare window, each in its colour (R3-7), need no teams in the data.
+  if (mode === 'heat-teams' && !cap.canGroup && !columnSplit) {
     return t('data.validate.blocked.teams');
   }
   if (mode === 'team' && !cap.canTracks) {

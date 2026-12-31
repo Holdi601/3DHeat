@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Varme med fortegn: én gruppe lag legger til, den andre trekker fra",
   "app.mode.teamHeat.label": "Lagvarme",
   "app.mode.teamHeat.title": "Varme farget etter gruppe: én fargetone per gruppe, blandet der gruppene overlapper, mens opasiteten fortsatt viser tettheten",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Linjer",
   "app.mode.lineHeat.title": "Linjevarme: en linje fra hver av en persons målinger til den neste, mellom hendelsene som starter og avslutter en rute, med varmen avtagende til sidene — hvor folk gikk, heller enn hvor de stod",
   "app.mode.unavailable": "Utilgjengelig — {reason}",

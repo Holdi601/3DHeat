@@ -121,6 +121,7 @@ import { NotesLayer } from './ui/notes/NotesLayer';
 import { BreakdownWindow } from './ui/breakdown/BreakdownPanel';
 import { AreaBar } from './ui/docks/AreaBar';
 import { PairBar } from './ui/versus/PairBar';
+import { isEachSplit } from './versus/pair';
 import { VersusWindow } from './ui/versus/VersusPanel';
 import { MassPanel, MassWindow } from './ui/mass/MassPanel';
 import { Timeline } from './ui/Timeline';
@@ -344,21 +345,25 @@ export function App() {
   // A column split gives difference mode its two sides on data without groups.
   const split = useStore((s) => s.split);
   const columnSplit = useMemo(() => splitHasTwoSides(split, dataset), [split, dataset]);
+  // Groups of the Compare window each in its colour (R3-7): the team heat's place says "By group" then.
+  const byGroup = isEachSplit(split);
   const modeOptions = useMemo(
     () =>
       modes().map((m) => {
-        const blocked = dataset ? modeBlockedReason(m.value, capabilities, columnSplit) : null;
+        const grouped = byGroup && m.value === 'heat-teams';
+        const blocked = dataset ? modeBlockedReason(m.value, capabilities, m.value === 'heat-teams' ? grouped : columnSplit) : null;
         return {
           ...m,
+          ...(grouped ? { label: t('app.mode.byGroup.label') } : {}),
           disabled: !!blocked,
-          title: blocked ? t('app.mode.unavailable', { reason: blocked }) : m.title,
+          title: blocked ? t('app.mode.unavailable', { reason: blocked }) : grouped ? t('app.mode.byGroup.title') : m.title,
         };
       }),
     // `lang`: the labels are words, looked up again in a new language.
-    [dataset, capabilities, columnSplit, lang],
+    [dataset, capabilities, columnSplit, byGroup, lang],
   );
   const figuresOption = modeOptions.find((m) => m.value === 'team');
-  const showOptions = docks ? SHOW.map((v) => ({ ...modeOptions.find((m) => m.value === v)!, label: t(`docks.show.${v}`) })) : modeOptions;
+  const showOptions = docks ? SHOW.map((v) => ({ ...modeOptions.find((m) => m.value === v)!, label: t(byGroup && v === 'heat-teams' ? 'docks.show.byGroup' : `docks.show.${v}`) })) : modeOptions;
 
   /**
    * Ask the host its real memory, once, at startup.

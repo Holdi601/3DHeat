@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Előjeles hő: a csapatok egyik csoportja hozzáad, a másik kivon",
   "app.mode.teamHeat.label": "Csapathő",
   "app.mode.teamHeat.title": "Csoportonként színezett hő: csoportonként egy árnyalat, keverve ott, ahol a csoportok átfedik egymást; az átlátszatlanság továbbra is a sűrűséget mutatja",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Vonalak",
   "app.mode.lineHeat.title": "Vonalhő: vonal egy személy minden mintájától a következőig, az utat indító és lezáró események között, oldalirányban lecsengő hővel — azt mutatja, merre jártak az emberek, nem azt, hol álltak",
   "app.mode.unavailable": "Nem érhető el — {reason}",

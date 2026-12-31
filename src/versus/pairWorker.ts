@@ -14,7 +14,7 @@ self.onmessage = (e: MessageEvent<Msg>) => {
     if (m.type === 'start') st = pairState(m.job);
     else if (st) {
       const codes = pairCodes(st, m.chunk);
-      post({ at: m.at, codes }, [codes.buffer]);
+      post({ at: m.at, codes, multi: st.multi }, [codes.buffer]);
     }
   } catch (err) {
     post({ error: String((err as Error)?.message ?? err) });

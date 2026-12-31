@@ -5,6 +5,8 @@
   "app.mode.difference.title": "有正負的熱度：一組隊伍相加，另一組相減",
   "app.mode.teamHeat.label": "隊伍熱度",
   "app.mode.teamHeat.title": "依群組著色的熱度：每個群組一種色相，群組重疊處混色，不透明度仍代表密度",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "線條",
   "app.mode.lineHeat.title": "線條熱度：在開始與結束一條路線的事件之間，從一個人的每個取樣畫線到下一個取樣，熱度往兩側衰減——呈現人們去了哪裡，而不是站在哪裡",
   "app.mode.unavailable": "無法使用——{reason}",

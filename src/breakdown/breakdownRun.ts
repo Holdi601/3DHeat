@@ -436,7 +436,8 @@ export function prepareBreakdown(ds: Dataset, req: BreakdownRequest): BreakdownP
     const st = buildSplitTable(ds, req.split.rule, null);
     const teamSign = buildGroupTable(ds, st.mode === 0, req.split.positiveTeams, req.split.negativeTeams, req.split.visibility, [], null);
     if (!st.problem) {
-      side = { mode: st.mode, teamSign: teamSign ? teamSign.slice() : null, sign: st.sign ? st.sign.slice() : null, positive: st.positiveRange, negative: st.negativeRange };
+      // Groups each in their colour read as categories: their table is one per group, as a category split's.
+      side = { mode: st.mode === 3 ? 1 : st.mode, teamSign: teamSign ? teamSign.slice() : null, sign: st.sign ? st.sign.slice() : null, positive: st.positiveRange, negative: st.negativeRange };
       splitColumn = st.mode !== 0 ? st.column : null;
     }
   }

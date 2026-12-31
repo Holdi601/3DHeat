@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Heat mit Vorzeichen: Eine Gruppe von Teams addiert, die andere subtrahiert",
   "app.mode.teamHeat.label": "Team-Heat",
   "app.mode.teamHeat.title": "Heat nach Gruppe gefärbt: ein Farbton pro Gruppe, gemischt, wo Gruppen sich überlagern; die Deckkraft zeigt weiterhin die Dichte",
+  "app.mode.byGroup.label": "Nach Gruppe",
+  "app.mode.byGroup.title": "Heat nach den Gruppen des Vergleichsfensters gefärbt: eine Farbe je Gruppe",
   "app.mode.lineHeat.label": "Linien",
   "app.mode.lineHeat.title": "Linien-Heat: eine Linie von jedem Messpunkt einer Person zu ihrem nächsten, zwischen den Ereignissen, die eine Route beginnen und beenden, mit seitlich abfallender Heat – wohin Leute gegangen sind, nicht wo sie standen",
   "app.mode.unavailable": "Nicht verfügbar – {reason}",

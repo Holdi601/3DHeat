@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Teas le comhartha: cuireann sraith amháin foirne leis, baineann an tsraith eile de",
   "app.mode.teamHeat.label": "Teas foirne",
   "app.mode.teamHeat.title": "Teas daite de réir grúpa: lí amháin in aghaidh an ghrúpa, measctha nuair a fhorluíonn grúpaí, agus an teimhneacht fós ag léiriú an dlúis",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Línte",
   "app.mode.lineHeat.title": "Teas líne: líne ó gach sampla de chuid duine go dtí an chéad cheann eile, idir na himeachtaí a thosaíonn agus a chríochnaíonn bealach, agus an teas ag laghdú i dtreo na dtaobhanna — cá ndeachaigh daoine seachas cá raibh siad ina seasamh",
   "app.mode.unavailable": "Níl sé ar fáil — {reason}",

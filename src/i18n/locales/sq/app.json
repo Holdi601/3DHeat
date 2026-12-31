@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Nxehtësi me shenjë: një grup ekipesh shton, tjetri zbret",
   "app.mode.teamHeat.label": "Nxehtësi ekipi",
   "app.mode.teamHeat.title": "Nxehtësi e ngjyrosur sipas grupit: një ngjyrë për grup, e përzier ku grupet mbivendosen, ndërsa opaciteti tregon ende dendësinë",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Vija",
   "app.mode.lineHeat.title": "Nxehtësi vijash: një vijë nga çdo kampion i një personi te kampioni i tij pasues, mes ngjarjeve që nisin dhe mbyllin një rrugë, me nxehtësinë që bie anash — ku shkuan njerëzit, jo ku qëndruan",
   "app.mode.unavailable": "Jo i disponueshëm — {reason}",

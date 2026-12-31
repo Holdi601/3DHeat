@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Etumerkillinen lämpö: yksi joukkueryhmä lisää, toinen vähentää",
   "app.mode.teamHeat.label": "Joukkuelämpö",
   "app.mode.teamHeat.title": "Ryhmittäin väritetty lämpö: oma sävy kullekin ryhmälle, sekoittuneena ryhmien päällekkäisillä alueilla; peittävyys kertoo yhä tiheyden",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Viivat",
   "app.mode.lineHeat.title": "Viivalämpö: viiva henkilön jokaisesta näytteestä seuraavaan, reitin aloittavien ja päättävien tapahtumien välillä, ja lämpö vaimenee sivuille — mihin ihmiset kulkivat, eikä missä he seisoivat",
   "app.mode.unavailable": "Ei käytettävissä — {reason}",

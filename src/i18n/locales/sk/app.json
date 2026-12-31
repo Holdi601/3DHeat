@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Teplo so znamienkom: jedna skupina tímov pridáva, druhá uberá",
   "app.mode.teamHeat.label": "Teplo tímov",
   "app.mode.teamHeat.title": "Teplo zafarbené podľa skupiny: jeden odtieň na skupinu, zmiešaný tam, kde sa skupiny prekrývajú; hustotu stále nesie nepriehľadnosť",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Čiary",
   "app.mode.lineHeat.title": "Teplo z čiar: čiara od každej vzorky osoby k ďalšej, medzi udalosťami, ktoré cestu začínajú a končia, s teplom slabnúcim do strán – kadiaľ ľudia išli, nie kde stáli",
   "app.mode.unavailable": "Nedostupné – {reason}",

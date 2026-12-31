@@ -5,6 +5,8 @@
   "app.mode.difference.title": "带符号热度：一组队伍相加，另一组相减",
   "app.mode.teamHeat.label": "队伍热度",
   "app.mode.teamHeat.title": "按分组着色的热度：每组一种色相，分组重叠处混色，不透明度仍表示密度",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "线条",
   "app.mode.lineHeat.title": "线条热度：在开始和结束一条路线的事件之间，从一个人员的每个样本到下一个样本画一条线，热度向两侧衰减——显示人们去了哪里，而不是站在哪里",
   "app.mode.unavailable": "不可用——{reason}",

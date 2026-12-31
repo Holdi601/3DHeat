@@ -14,6 +14,7 @@ import type { Dataset, FilterSpec } from '../../state/types';
 import { downloadBlob } from '../../volumes/export';
 import { toast } from '../shell/kit';
 import { minutes, spanText } from './SpanBar';
+import { isEachSplit } from '../../versus/pair';
 
 /** Values of a filter named before "+n". */
 const NAMED = 3;
@@ -42,7 +43,8 @@ export function pictureWords(playhead: number): { title: string; rest: string[] 
   const s = useStore.getState();
   const d = s.dataset;
   const title = [s.level?.name, d?.name].filter(Boolean).join(' · ') || '3DHeat';
-  const rest: string[] = d ? [t(s.mode === 'team' ? 'docks.picture.players' : `app.mode.${MODE[s.mode] ?? 'heat'}.label`)] : [];
+  const byGroup = s.mode === 'heat-teams' && isEachSplit(s.split);
+  const rest: string[] = d ? [t(s.mode === 'team' ? 'docks.picture.players' : byGroup ? 'app.mode.byGroup.label' : `app.mode.${MODE[s.mode] ?? 'heat'}.label`)] : [];
   if (d?.time) {
     const tl = s.timeline;
     const at = minutes(playhead - d.timeRange[0]);

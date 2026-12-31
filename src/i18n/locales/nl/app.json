@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Warmte met teken: de ene set teams telt op, de andere trekt af",
   "app.mode.teamHeat.label": "Teamwarmte",
   "app.mode.teamHeat.title": "Warmte gekleurd per groep: één tint per groep, gemengd waar groepen overlappen, terwijl de dekking nog steeds de dichtheid weergeeft",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Lijnen",
   "app.mode.lineHeat.title": "Lijnwarmte: een lijn van elk meetpunt van een persoon naar het volgende, tussen de gebeurtenissen die een route beginnen en beëindigen, met de warmte die zijwaarts afneemt – waar mensen heen gingen in plaats van waar ze stonden",
   "app.mode.unavailable": "Niet beschikbaar – {reason}",

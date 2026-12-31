@@ -233,6 +233,20 @@ export function teamBaseColor(teamIndex: number): [number, number, number] {
   return teamPaletteColor(teamIndex);
 }
 
+/**
+ * The palette groups of the Compare window take on the map, each in its own colour (R3-7): the viewer's strong
+ * palette, or `strong` where the pick is soft - the strong lists are the ones checked for colour-blind viewers.
+ */
+export function groupPaletteId(): TeamPaletteId {
+  return TEAM_PALETTES[activePalette].length ? activePalette : 'strong';
+}
+
+/** Group `i` of `n` as the "By group" heat draws it (`teamHeatLab` in the groups' palette), as CSS for its legend. */
+export function groupCss(i: number, n: number): string {
+  const [L, a, b] = teamHeatLab(i, n, groupPaletteId());
+  return rgbToCss(oklabToRgb(L, a, b));
+}
+
 /** A team's colour as CSS. */
 export function teamCss(teamIndex: number): string {
   return rgbToCss(teamPaletteColor(teamIndex));
@@ -429,10 +443,10 @@ export function teamHeatColorLinear(
  * hue circle at `TEAM_LIGHTNESS` past that. The GPU sums L as it sums a and b,
  * so a place one team holds alone is drawn in exactly that team's colour.
  */
-export function teamHeatLab(teamIndex: number, teamCount: number): [number, number, number] {
+export function teamHeatLab(teamIndex: number, teamCount: number, id: TeamPaletteId = activePalette): [number, number, number] {
   const n = Math.max(1, Math.floor(teamCount));
   // Soft has no list: every count is the circle, as it always was.
-  if (n <= TEAM_PALETTES[activePalette].length) return srgbToOklab(teamPaletteColor(((Math.floor(teamIndex) % n) + n) % n));
+  if (n <= TEAM_PALETTES[id].length) return srgbToOklab(teamPaletteColor(((Math.floor(teamIndex) % n) + n) % n, id));
   const h = ((teamSlice(teamIndex, n) + 0.5) / teamHueCount(n)) * Math.PI * 2;
   return [TEAM_LIGHTNESS, Math.cos(h) * TEAM_CHROMA, Math.sin(h) * TEAM_CHROMA];
 }

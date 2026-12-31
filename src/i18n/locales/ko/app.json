@@ -5,6 +5,8 @@
   "app.mode.difference.title": "부호 있는 히트: 한쪽 팀 집합은 더하고, 다른 쪽은 뺍니다",
   "app.mode.teamHeat.label": "팀 히트",
   "app.mode.teamHeat.title": "그룹별로 색을 입힌 히트: 그룹마다 색조 하나, 그룹이 겹치는 곳은 섞이며, 불투명도는 여전히 밀도를 나타냅니다",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "라인",
   "app.mode.lineHeat.title": "라인 히트: 경로를 시작하고 끝내는 이벤트 사이에서 한 사람의 각 샘플부터 다음 샘플까지 선을 긋고, 히트는 옆으로 갈수록 줄어듭니다 — 사람들이 서 있던 곳이 아니라 지나간 곳",
   "app.mode.unavailable": "사용할 수 없음 — {reason}",

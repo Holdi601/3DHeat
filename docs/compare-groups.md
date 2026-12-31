@@ -137,6 +137,17 @@ It also says how many of the differences called clear may still be chance.
 - A group with fewer than 30 rows is marked: take that picture as a guess.
 - When a load is so big that only a part of the rows is in the page, the bar says that it cannot be shown. The table still works.
 
+## Every group on the map, each in its colour
+
+**Each in its colour** (beside **Show on the map**, from two groups on) colours the map by all the groups at once, each in its own colour. The view's mode then reads **By group**. Where groups overlap, their colours mix, as the [team heat](team-heat.md) mixes teams. The bar over the view is the legend: each group's dot in its map colour, its name and its moments in the whole load. Click a group to hide it or show it again; **Back to the heat** ends it.
+
+- A moment in more than one group counts to the first one listed. The bar says how many moments that applies to.
+- The colours come from the strong team palette (the viewer's pick in **Settings**, or *strong* if *soft* is picked). Those palettes are checked so that their first six colours stay apart for colour-blind viewers. Past the palette's length the colours go round an even hue circle with as many hues as can be told apart, so with very many groups colours repeat. The bar always names each group.
+- Up to 255 groups at a time: a moment's group is kept in one byte.
+- It counts every row in the background, like **Show on the map**. Its cost on the graphics card grows with the rows in view, not with the number of groups.
+- Tiles of a very large load know the teams, not the groups: under **By group** only the loaded rows are drawn.
+- A saved view and a shared session carry the groups. Each member works out who is in which group on their own computer, so members can use different layouts.
+
 ## Charts
 
 ![Mean speed over the match for three teams, as grouped columns](assets/img/en/compare-groups-chart.webp)

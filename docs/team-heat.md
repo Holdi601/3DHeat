@@ -21,6 +21,8 @@ It is not the [figure overlay](box-replay.md): that draws one figure per person;
 3. If everything looks grey, raise **Colour separation**.
 4. Untick a group in the [Teams list](teams-list.md) to take it out; the other colours stay where they were.
 
+Instead of the teams, any groups made in the Compare window can colour the map, each in its own colour: **Each in its colour** there ([Compare groups](compare-groups.md#every-group-on-the-map-each-in-its-colour)). The mode then reads **By group**, the bar over the view is the legend, and the swatches here and in the Teams list keep the teams' own colours.
+
 ## Controls
 
 In the **Heat colours** section:

@@ -2394,7 +2394,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     // The group table and a category split's table, uploaded together: the
     // shader reads the groups in every split mode.
     if (this.teamSignTex) {
-      this.updateTeamSign(params.teamSign, params.splitMode === 1 ? params.splitSign : null);
+      this.updateTeamSign(params.teamSign, params.splitMode === 1 || params.splitMode === 3 ? params.splitSign : null);
     }
 
     // An idle frame recomposites the buffers it already has. They are our own
@@ -3774,7 +3774,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     u.f1('uTeamCount', Math.max(1, params.heat.teamCount));
     u.f1('uTeamNeutral', params.heat.teamNeutral);
     u.f1('uTeamSlices', Math.max(1, params.heat.teamSlices));
-    u.f1('uTeamPalette', teamPaletteIndex());
+    u.f1('uTeamPalette', params.heat.teamPalette ?? teamPaletteIndex());
     u.f1('uCenter', params.heat.centerIntensity);
     u.f1('uEdge', params.heat.edgeIntensity);
     u.f1('uFalloff', Math.max(0.01, params.heat.falloff));

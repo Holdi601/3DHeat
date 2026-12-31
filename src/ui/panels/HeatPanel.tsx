@@ -3,6 +3,7 @@ import { estimateSaturation } from '../../data/calibrate';
 import { isUnassignedLabel, rgbToCss, teamHeatColor, teamNeutralColor, teamPaletteColor, TEAM_PALETTE_PREFS, TEAM_PALETTES, type TeamPalettePref } from '../../render/colors';
 import { heatModeFor } from '../../data/lines';
 import { useStore } from '../../state/store';
+import { isEachSplit } from '../../versus/pair';
 import { DEFAULT_POSITIVE_RAMP, NEGATIVE_RAMP_PRESETS } from '../../state/types';
 import { Check, Rich, Section, Segmented, Slider } from '../controls';
 import { CurveEditor } from '../CurveEditor';
@@ -35,7 +36,9 @@ export function HeatPanel() {
   const setRamp = useStore((s) => s.setRamp);
   const setCurve = useStore((s) => s.setCurve);
   const difference = mode === 'heat-difference';
-  const teams = mode === 'heat-teams';
+  // Groups of the Compare window each in their colour (R3-7): their bar over the map is the legend, not the teams.
+  const byGroup = useStore((s) => isEachSplit(s.split));
+  const teams = mode === 'heat-teams' && !byGroup;
   const groupCount = Math.max(1, dataset?.teamLabels.length ?? 1);
   // World units a metre (a CS2 map's are inches): the radius reads and is set in true metres (user test
   // 2026-12-12, H1 - "1 m" was one of the data's units, an inch on a CS2 map).

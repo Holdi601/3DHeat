@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Căldură cu semn: un set de echipe adună, celălalt scade",
   "app.mode.teamHeat.label": "Căldură pe echipe",
   "app.mode.teamHeat.title": "Căldură colorată pe grupuri: o nuanță pentru fiecare grup, amestecate acolo unde grupurile se suprapun, iar opacitatea redă în continuare densitatea",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Linii",
   "app.mode.lineHeat.title": "Căldură pe linii: o linie de la fiecare eșantion al unei persoane la următorul, între evenimentele care încep și încheie o rută, cu căldura scăzând lateral – pe unde au mers oamenii, nu unde au stat",
   "app.mode.unavailable": "Indisponibil – {reason}",

@@ -324,6 +324,8 @@ void main() {
   if (uPassOn == 1 && texelFetch(uPassTex, tc, 0).r < 0.5) reject = true;
 
   float sgn = 1.0;
+  // The colour's group: the row's team, or under "each group in its colour" (split mode 3) its group of the Compare window.
+  uint hueId = q.w;
   if (uSigned == 1) {
     // The group's entry, from the first table. A group past it still draws.
     int g = int(q.w);
@@ -336,7 +338,15 @@ void main() {
       // group unticked in the Teams list or left out of the group filter stays
       // hidden whichever way the difference is split.
       if (groupSign == 0.0) reject = true;
-      if (uSplitMode == 1) {
+      if (uSplitMode == 3) {
+        // Each group of the Compare window in its own colour (R3-7): the column holds the row's first group + 1
+        // (0: in none), the second table which groups are shown. Every row counts 1; the group picks the hue.
+        int gi = int(texelFetch(uSplitTex, tc, 0).r + 0.5);
+        sgn = (gi > 0 && gi < uSignWidth)
+          ? texelFetch(uTeamSignTex, ivec2(gi & ${FILTER_MASK_WIDTH - 1}, (uSignWidth + gi) >> ${Math.log2(FILTER_MASK_WIDTH)}), 0).r
+          : 0.0;
+        if (gi > 0) hueId = uint(gi - 1);
+      } else if (uSplitMode == 1) {
         // The categories' signs are the second table. A value past it is rejected
         // rather than fetched outside the texture.
         int cat = int(texelFetch(uSplitTex, tc, 0).r + 0.5);
@@ -379,17 +389,17 @@ void main() {
   // each takes its own colour, lightness and all, in z.
   vTeamAB = vec3(0.0, 0.0, ${TEAM_LIGHTNESS});
   int palette = clamp(int(uTeamPalette), 0, TEAM_PAL_COUNT - 1);
-  if (uTeamColors == 1 && float(q.w) != uTeamNeutral && int(max(1.0, uTeamCount)) <= TEAM_PAL_LEN[palette]) {
-    vec3 c = TEAM_PAL[TEAM_PAL_START[palette] + int(q.w % uint(max(1.0, uTeamCount)))];
+  if (uTeamColors == 1 && float(hueId) != uTeamNeutral && int(max(1.0, uTeamCount)) <= TEAM_PAL_LEN[palette]) {
+    vec3 c = TEAM_PAL[TEAM_PAL_START[palette] + int(hueId % uint(max(1.0, uTeamCount)))];
     vTeamAB = vec3(c.y, c.z, c.x);
-  } else if (uTeamColors == 1 && float(q.w) != uTeamNeutral) {
+  } else if (uTeamColors == 1 && float(hueId) != uTeamNeutral) {
     uint groups = uint(max(1.0, uTeamCount));
     uint n = uint(max(1.0, uTeamSlices));
-    uint slice = q.w % groups;
+    uint slice = hueId % groups;
     if (n < groups) {
       // See the WGSL copy: more groups than distinguishable hues, so ids are
       // placed by repeated halving instead of in order.
-      slice = (reverse16(q.w) * n) >> 16;
+      slice = (reverse16(hueId) * n) >> 16;
     }
     float hue = (float(slice) + 0.5) / float(n) * 6.28318530718;
     vTeamAB = vec3(vec2(cos(hue), sin(hue)) * ${TEAM_CHROMA}, ${TEAM_LIGHTNESS});

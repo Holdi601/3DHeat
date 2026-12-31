@@ -5,6 +5,8 @@
   "app.mode.difference.title": "符号付きヒート：一方のチーム群が加算し、もう一方が減算します",
   "app.mode.teamHeat.label": "チームヒート",
   "app.mode.teamHeat.title": "グループ別に色分けしたヒート：グループごとに1色、グループが重なる所では色が混ざり、不透明度は引き続き密度を表します",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "ライン",
   "app.mode.lineHeat.title": "ラインヒート：ルートを開始・終了するイベントの間で、ある人物の各サンプルから次のサンプルへ線を引き、ヒートは横方向へ減衰します — 人が立っていた場所ではなく、移動した経路を示します",
   "app.mode.unavailable": "使用不可 — {reason}",

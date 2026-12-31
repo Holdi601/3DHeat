@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Toplina s predznakom: jedna skupina timova dodaje, druga oduzima",
   "app.mode.teamHeat.label": "Toplina timova",
   "app.mode.teamHeat.title": "Toplina obojena po skupinama: jedna nijansa po skupini, pomiješane ondje gdje se skupine preklapaju, a neprozirnost i dalje nosi gustoću",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Crte",
   "app.mode.lineHeat.title": "Toplina crta: crta od svakog uzorka osobe do sljedećeg, između događaja koji započinju i završavaju rutu, s toplinom koja slabi prema stranama – kuda su ljudi išli, a ne gdje su stajali",
   "app.mode.unavailable": "Nedostupno – {reason}",

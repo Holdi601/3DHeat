@@ -253,6 +253,7 @@
   "docks.show.heat-simple": "Heat",
   "docks.show.heat-difference": "Compare",
   "docks.show.heat-teams": "By team",
+  "docks.show.byGroup": "By group",
   "docks.show.heat-lines": "Paths",
   "docks.show.lines": "Lines",
   "docks.show.linesTitle": "The paths as lines: brighter where more went",

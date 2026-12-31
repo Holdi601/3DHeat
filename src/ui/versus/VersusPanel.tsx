@@ -24,7 +24,7 @@ import { PERSON_FILTER_COLUMN } from '../../render/filterTables';
 import { useStore } from '../../state/store';
 import { teamCss } from '../../render/colors';
 import { CLEAR_Q, effectWord, falseFinds, FEW_CLUSTERS, FEW_ROWS, isFew } from '../../versus/evidence';
-import { pairRecipe, pairSplit } from '../../versus/pair';
+import { groupsRecipe, groupsSplit, MAX_EACH, pairRecipe, pairSplit } from '../../versus/pair';
 import type { Volume } from '../../volumes/volume';
 import { GroupsEditor } from './GroupEditor';
 import { showPair } from './PairBar';
@@ -1075,6 +1075,18 @@ function OnMap({ ds, view, model }: { ds: Dataset; view: View; model: Model }) {
     }
     ui.set({ open: false });
   };
+  // Every group at once, each in its own colour (R3-7): with "Where" set for each, not for all of them.
+  const every = groups.map(placed);
+  const eachWhy = groups.length < 2 ? 'versus.onMapTwo' : every.some((g) => !g) ? 'versus.onMapWhere' : thinned ? 'versus.pair.thinned' : groups.length > MAX_EACH ? 'versus.groups.tooMany' : null;
+  const goEach = () => {
+    const recipe = groupsRecipe(every.filter((g): g is GroupUi => !!g), volumes);
+    showPair(() => {
+      const st = useStore.getState();
+      st.setSplit(groupsSplit(recipe));
+      st.setMode('heat-teams');
+    });
+    ui.set({ open: false });
+  };
   const select = (value: string, on: (id: string) => void, label: string, not?: string) => (
     <select value={value} aria-label={label} title={label} onChange={(e) => on(e.target.value)}>
       {groups.filter((g) => g.id !== not).map((g) => (
@@ -1096,6 +1108,11 @@ function OnMap({ ds, view, model }: { ds: Dataset; view: View; model: Model }) {
       <button type="button" className="primary" data-testid="vs-on-map" title={t(why ?? 'versus.onMapTitle')} disabled={!simple && !!why} onClick={go}>
         {t('versus.onMap')}
       </button>
+      {groups.length >= 2 && (
+        <button type="button" data-testid="vs-on-map-each" title={t(eachWhy ?? 'versus.groups.onMapTitle', { max: MAX_EACH })} disabled={!!eachWhy} onClick={goEach}>
+          {t('versus.groups.onMap')}
+        </button>
+      )}
     </span>
   );
 }

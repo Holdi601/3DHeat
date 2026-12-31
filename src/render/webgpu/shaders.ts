@@ -578,6 +578,8 @@ fn vsHeat(@builtin(vertex_index) vid : u32) -> VsOut {
   let qy = f32(packedA >> 16u);
   let qz = f32(packedB & 0xffffu);
   let team = packedB >> 16u;
+  // The colour's group: the row's team, or under "each group in its colour" (split mode 3) its group of the Compare window.
+  var hueId = team;
 
   var p = u.aabbMin.xyz + vec3<f32>(qx, qy, qz) * (1.0 / 65535.0) * u.aabbSize.xyz;
   // Inside or outside the volumes, at the row's true height: before the ground
@@ -623,7 +625,16 @@ fn vsHeat(@builtin(vertex_index) vid : u32) -> VsOut {
       if (groupSign == 0.0) { reject = true; }
       // The split column rides the same packed per-row buffer the filters use.
       let v = filterValues[splitSlot * u.filterCfg.x + row];
-      if (splitMode == 1u) {
+      if (splitMode == 3u) {
+        // Each group of the Compare window in its own colour (R3-7): the column holds the row's first group + 1
+        // (0: in none), the second table which groups are shown. Every row counts 1; the group picks the hue.
+        let gi = u32(max(0.0, v + 0.5));
+        sgn = 0.0;
+        if (gi > 0u && gi < tableSize) {
+          sgn = teamSign[tableSize + gi];
+          hueId = gi - 1u;
+        }
+      } else if (splitMode == 1u) {
         // The categories' signs are the second table. A category id past it
         // belongs to neither side and is rejected.
         let cat = u32(max(0.0, v + 0.5));
@@ -670,20 +681,20 @@ fn vsHeat(@builtin(vertex_index) vid : u32) -> VsOut {
   // which one in dirCfg2.w) each takes its own colour, lightness and all, in z.
   var teamAB = vec3<f32>(0.0, 0.0, ${TEAM_LIGHTNESS});
   let palette = min(u32(max(0.0, u.dirCfg2.w)), TEAM_PAL_COUNT - 1u);
-  if ((flags & ${FLAG_TEAM_COLORS}u) != 0u && f32(team) != u.teamCfg.x && max(1u, u32(u.aabbSize.w)) <= TEAM_PAL_LEN[palette]) {
-    let c = TEAM_PAL[TEAM_PAL_START[palette] + team % max(1u, u32(u.aabbSize.w))];
+  if ((flags & ${FLAG_TEAM_COLORS}u) != 0u && f32(hueId) != u.teamCfg.x && max(1u, u32(u.aabbSize.w)) <= TEAM_PAL_LEN[palette]) {
+    let c = TEAM_PAL[TEAM_PAL_START[palette] + hueId % max(1u, u32(u.aabbSize.w))];
     teamAB = vec3<f32>(c.y, c.z, c.x);
-  } else if ((flags & ${FLAG_TEAM_COLORS}u) != 0u && f32(team) != u.teamCfg.x) {
+  } else if ((flags & ${FLAG_TEAM_COLORS}u) != 0u && f32(hueId) != u.teamCfg.x) {
     let groups = max(1u, u32(u.aabbSize.w));
     let n = max(1u, u32(u.teamCfg.y));
-    var slice = team % groups;
+    var slice = hueId % groups;
     if (n < groups) {
       // More groups than there are hues anyone can tell apart, so ids are placed
       // by repeated halving: 0, the far side, the quarter points, the eighths.
       // Reversing the bits of the id *is* that sequence, and it puts ids that are
       // close together — which here means neighbouring landing places — as far
       // apart on the circle as it allows.
-      slice = (reverse16(team) * n) >> 16u;
+      slice = (reverse16(hueId) * n) >> 16u;
     }
     let hue = (f32(slice) + 0.5) / f32(n) * 6.28318530718;
     teamAB = vec3<f32>(vec2<f32>(cos(hue), sin(hue)) * ${TEAM_CHROMA}, ${TEAM_LIGHTNESS});

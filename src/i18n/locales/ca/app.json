@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Calor amb signe: un conjunt d'equips suma i l'altre resta",
   "app.mode.teamHeat.label": "Calor per equips",
   "app.mode.teamHeat.title": "Calor acolorida per grup: un to per grup, barrejat on els grups se superposen; l'opacitat continua indicant la densitat",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Línies",
   "app.mode.lineHeat.title": "Calor de línies: una línia de cada mostra d'una persona a la següent, entre els esdeveniments que comencen i acaben una ruta, amb la calor que s'esvaeix cap als costats: on va anar la gent, més que on era",
   "app.mode.unavailable": "No disponible: {reason}",

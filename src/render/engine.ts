@@ -110,7 +110,7 @@ import { moveMapKey, useMoveMap } from '../tactics/movemap/store';
 import { gamePreset } from '../tactics/games';
 import type { Bounds, Dataset, FilterSpec } from '../state/types';
 import { CURVE_LUT_SIZE, bakeCurveLut, curveSignature } from '../state/curve';
-import { buildColorLut, isUnassignedLabel, teamHueCount, teamMemberColor, unitColor } from './colors';
+import { buildColorLut, groupPaletteId, isUnassignedLabel, teamHueCount, teamMemberColor, teamPaletteIndex, unitColor } from './colors';
 import { levelIdOfLevel, levelLayoutSource } from './levelLayoutSource';
 import { SpawnMarkLayer, type SpawnMarkDraw } from './spawnMarks';
 import { MarkMerge, NotePinLayer } from '../notes/pins';
@@ -5064,6 +5064,10 @@ export class Engine {
       s.split,
       this.signScratch,
     );
+    // Each group of the Compare window in its colour (R3-7): the "By group" heat, coloured by the groups' column. Drawn
+    // from the rows alone: a tile pyramid knows the teams, not the groups.
+    const byGroup = heatMode === 'heat-teams' && split.mode === 3 && s.split.kind === 'categories' && !!s.split.pair?.each;
+    const groupCount = byGroup && s.split.kind === 'categories' ? (s.split.pair?.groups.length ?? 1) : 0;
     // The person filter is one of these: a slot over the person ids, so the heat
     // shows the selected people as the box replay does.
     const ownFilters = buildActiveFilters(this.dataset, filters, this.filterCache);
@@ -5325,7 +5329,7 @@ export class Engine {
     let rowFade = 1;
     let tileHole: [number, number, number, number] | null = null;
     const win = this.heatTileSource?.window ?? null;
-    if (win && win.dataset === this.dataset && this.dataset) {
+    if (win && win.dataset === this.dataset && this.dataset && !byGroup) {
       if (win.t0 < 0 && !((renderer as { dataPending?: boolean }).dataPending ?? false)) win.t0 = now;
       const a = win.t0 < 0 ? 0 : Math.min(1, (now - win.t0) / ROW_FADE_MS);
       rowFade = win.dir === 'in' ? a : 1 - a;
@@ -6208,10 +6212,10 @@ export class Engine {
     // Heat tiles for this view: LOD rings about the camera, coarse first (heatTiles/lod.ts).
     let heatTiles: FrameParams['heatTiles'] = null;
     const tileChannels = this.heatTileSource?.info?.channelNames ?? [];
-    const teamColors = heatMode === 'heat-teams' && ((this.dataset?.teamLabels.length ?? 0) > 0 || (!this.dataset && tileChannels.length > 1));
+    const teamColors = heatMode === 'heat-teams' && (byGroup || (this.dataset?.teamLabels.length ?? 0) > 0 || (!this.dataset && tileChannels.length > 1));
     // The rate map's overall share from the tiles' root when they are drawn alone (no rows to count sides in).
     let tileShare: number | null = null;
-    if (this.heatTileSource && !raceTab) {
+    if (this.heatTileSource && !raceTab && !byGroup) {
       // A split pyramid's channels under the rows' group rules (heatTiles/channels.ts).
       const tileInfo = this.heatTileSource.info;
       const rule = s.split;
@@ -6478,10 +6482,12 @@ export class Engine {
               span: Math.min(1, Math.max(0.01, h.rateSpan)),
             }
           : null,
-        // Every group, including the hidden ones. See HeatUniforms.teamCount.
-        teamCount: Math.max(1, this.dataset?.teamLabels.length ?? 1),
-        teamNeutral: this.teamPalette.neutral,
-        teamSlices: this.teamPalette.slices,
+        // Every group, including the hidden ones. See HeatUniforms.teamCount. By group: the Compare window's groups,
+        // none of them "unassigned", in the groups' palette.
+        teamCount: byGroup ? Math.max(1, groupCount) : Math.max(1, this.dataset?.teamLabels.length ?? 1),
+        teamNeutral: byGroup ? -1 : this.teamPalette.neutral,
+        teamSlices: byGroup ? teamHueCount(groupCount) : this.teamPalette.slices,
+        ...(byGroup ? { teamPalette: teamPaletteIndex(groupPaletteId()) } : {}),
         teamBoost: Math.max(0, h.teamBoost),
         smoothRamp: h.smoothRamp,
         useCurve: h.useCurve,

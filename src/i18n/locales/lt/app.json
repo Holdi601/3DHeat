@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Šiluma su ženklu: viena komandų grupė prideda, kita atima",
   "app.mode.teamHeat.label": "Komandų šiluma",
   "app.mode.teamHeat.title": "Šiluma, nuspalvinta pagal grupę: kiekviena grupė turi savo atspalvį, persidengiant jie maišosi, o nepermatomumas vis dar rodo tankį",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Linijos",
   "app.mode.lineHeat.title": "Linijų šiluma: linija nuo kiekvieno asmens mėginio iki kito, tarp įvykių, kurie pradeda ir baigia kelią, šilumai silpnėjant į šonus — kur žmonės ėjo, o ne kur stovėjo",
   "app.mode.unavailable": "Nepasiekiama — {reason}",

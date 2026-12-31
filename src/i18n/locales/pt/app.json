@@ -5,6 +5,8 @@
   "app.mode.difference.title": "Calor com sinal: um conjunto de equipas soma e o outro subtrai",
   "app.mode.teamHeat.label": "Calor por equipa",
   "app.mode.teamHeat.title": "Calor colorido por grupo: uma tonalidade por grupo, misturada onde os grupos se sobrepõem, com a opacidade a continuar a indicar a densidade",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Linhas",
   "app.mode.lineHeat.title": "Calor em linhas: uma linha de cada amostra de uma pessoa até à seguinte, entre os eventos que iniciam e terminam um percurso, com o calor a diminuir para os lados: por onde as pessoas passaram, e não onde estiveram paradas",
   "app.mode.unavailable": "Indisponível: {reason}",

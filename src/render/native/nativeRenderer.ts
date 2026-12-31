@@ -1277,7 +1277,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     const dpr = p.width / Math.max(1, r.width);
     w.open(SECTION.frame);
     // The spinning parts' clock as `pushSceneUniform` has it: seconds, wrapped before float32 loses the fraction.
-    writeFrame(w, p, teamPaletteIndex(), Math.round(r.left * dpr), Math.round(r.top * dpr), spinSeconds(), this.frameNow);
+    writeFrame(w, p, p.heat.teamPalette ?? teamPaletteIndex(), Math.round(r.left * dpr), Math.round(r.top * dpr), spinSeconds(), this.frameNow);
     w.close();
     w.open(SECTION.plan);
     writePlan(w, p.plan, NATIVE_PLAN_BLOCKS);
@@ -1381,7 +1381,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
       w.floats(p.curveLut);
       w.close();
     }
-    const splitSign = p.splitMode === 1 ? p.splitSign : null;
+    const splitSign = p.splitMode === 1 || p.splitMode === 3 ? p.splitSign : null;
     if (all || p.teamSign !== this.signsSent?.[0] || splitSign !== this.signsSent[1]) {
       this.signsSent = [p.teamSign, splitSign];
       w.open(SECTION.signs);

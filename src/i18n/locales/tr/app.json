@@ -5,6 +5,8 @@
   "app.mode.difference.title": "İşaretli ısı: takımların bir kısmı ekler, diğerleri çıkarır",
   "app.mode.teamHeat.label": "Takım ısısı",
   "app.mode.teamHeat.title": "Gruba göre renklenen ısı: her gruba bir renk tonu, grupların örtüştüğü yerde karışım; yoğunluğu yine opaklık taşır",
+  "app.mode.byGroup.label": "By group",
+  "app.mode.byGroup.title": "Heat coloured by the groups of the Compare window: one colour per group",
   "app.mode.lineHeat.label": "Çizgiler",
   "app.mode.lineHeat.title": "Çizgi ısısı: bir kişinin her örneğinden bir sonrakine, güzergâhı başlatan ve bitiren olaylar arasında çizilen, ısısı yanlara doğru azalan bir çizgi — insanların nerede durduğunu değil, nereye gittiğini gösterir",
   "app.mode.unavailable": "Kullanılamıyor — {reason}",
