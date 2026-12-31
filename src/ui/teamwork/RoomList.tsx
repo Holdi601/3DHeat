@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { list, num, t } from '../../i18n';
 import type { TeamDone } from '../../teamwork/client';
 import { useStore } from '../../state/store';
+import { TOGETHER } from '../../teamwork/entries';
 import { useTeamFloor } from '../../teamwork/floorNow';
 import { beganIn, coloursOf, roomNumbers } from '../../teamwork/paint';
 import { roomFinding, roomId } from '../../teamwork/roomShow';
@@ -24,11 +25,18 @@ const secs = (x: number): string => num(x, x < 10 ? 1 : 0);
 /** A room in words: who came in after whom, and how much of it was looked at when. */
 export function sayRoom(done: Pick<TeamDone, 'people' | 'report'>, l: RoomLog): { who: string; looked: string } {
   const name = (p: number) => done.people[p]?.name || t('teamwork.someone');
-  const [first, ...rest] = l.people;
-  const who = rest.length
-    ? t('teamwork.rooms.order', { first: name(first), rest: list(rest.map((p, i) => t('teamwork.rooms.after', { name: name(p), secs: secs(l.came[i + 1] - l.came[0]) })), 'unit') })
-    : t('teamwork.rooms.alone', { name: name(first) });
-  const looked = l.clear >= 0 ? t('teamwork.rooms.clear', { secs: secs(l.clear) }) : t('teamwork.rooms.part', { share: num(l.seen * 100, 0) });
+  // Those close behind one another went in together; who came minutes later did not.
+  let n = 1;
+  while (n < l.people.length && l.came[n] - l.came[n - 1] <= TOGETHER) n++;
+  const late = l.people.slice(n);
+  const rest = l.people.slice(1, n);
+  const who = [
+    rest.length
+      ? t('teamwork.rooms.order', { first: name(l.people[0]), rest: list(rest.map((p, i) => t('teamwork.rooms.after', { name: name(p), secs: secs(l.came[i + 1] - l.came[0]) })), 'unit') })
+      : t('teamwork.rooms.alone', { name: name(l.people[0]) }),
+    ...(late.length ? [t('teamwork.rooms.late', { names: list(late.map(name), 'unit') })] : []),
+  ].join(' ');
+  const looked = l.clear >= 0 && l.clear < 0.5 ? t('teamwork.rooms.before') : l.clear >= 0 ? t('teamwork.rooms.clear', { secs: secs(l.clear) }) : t('teamwork.rooms.part', { share: num(l.seen * 100, 0) });
   return { who, looked };
 }
 

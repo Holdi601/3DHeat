@@ -29,6 +29,8 @@
   "teamwork.rooms.order": "{first} ging zuerst hinein, dann {rest}.",
   "teamwork.rooms.after": "{name} ({secs} s später)",
   "teamwork.rooms.alone": "{name} ging allein hinein.",
+  "teamwork.rooms.late": "Später auch {names}.",
+  "teamwork.rooms.before": "Von draußen war schon alles angeschaut.",
   "teamwork.rooms.clear": "Nach {secs} s war alles angeschaut.",
   "teamwork.rooms.part": "Nur {share} % des Bodens hat je jemand angeschaut.",
   "teamwork.rooms.open": "{count, plural, one {# Stelle zum Anschauen} other {# Stellen zum Anschauen}}",

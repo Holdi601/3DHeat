@@ -15,8 +15,8 @@ export interface Paint {
   count: number;
 }
 
-/** Colours people are told apart by; none is the amber of what nobody looks at. */
-export const PEOPLE: Rgb[] = [[0.27, 0.78, 1], [1, 0.55, 0.85], [0.6, 0.95, 0.4], [0.75, 0.6, 1], [1, 1, 1], [0.3, 0.95, 0.85], [1, 0.62, 0.5], [0.55, 0.65, 1]];
+/** Colours people are told apart by; none is the amber of what nobody looks at or the white of the doors. */
+export const PEOPLE: Rgb[] = [[0.27, 0.78, 1], [1, 0.55, 0.85], [0.6, 0.95, 0.4], [0.75, 0.6, 1], [0.9, 1, 0.45], [0.3, 0.95, 0.85], [1, 0.62, 0.5], [0.55, 0.65, 1]];
 const OPEN: Rgb = [1, 0.62, 0.05];
 const WATCHED: Rgb = [0.95, 1, 0.95];
 const TONES: Record<Tone, Rgb> = { look: OPEN, good: [0.3, 0.9, 0.5], fact: [0.75, 0.82, 0.9] };

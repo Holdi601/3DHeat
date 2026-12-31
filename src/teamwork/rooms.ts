@@ -44,6 +44,9 @@ export interface RoomsIn {
 
 export const doorMark = (d: Door): Mark => ({ kind: 'door', a: [d.at[0] - (d.along[0] * d.width) / 2, d.at[1], d.at[2] - (d.along[1] * d.width) / 2], b: [d.at[0] + (d.along[0] * d.width) / 2, d.at[1], d.at[2] + (d.along[1] * d.width) / 2] });
 
+/** The corners of the box round some points. */
+const around = (pts: readonly V3[]): [V3, V3] => [Math.min, Math.max].map((f) => [0, 1, 2].map((k) => f(...pts.map((p) => p[k])))) as [V3, V3];
+
 export function roomsOf(x: RoomsIn): RoomLog[] {
   const { inp, round, tracks, sight, plan, doors, crossings, watch: w, feet, versus, add } = x;
   const of = new Map(tracks.map((t) => [t.person, t]));
@@ -187,7 +190,8 @@ export function roomsOf(x: RoomsIn): RoomLog[] {
           t0,
           t1: at(u.k1),
           facts: { door: d.name, source: d.source, room: r, secs: at(u.k1) - t0, count: people.length, foe: foe >= 0 ? 1 : 0, came: c ? 1 : 0, shut: d.leaves.length && d.leaves.every((l) => sight.leaf(l, t0, round.id)?.turn === 0) ? 1 : 0 },
-          marks: [doorMark(d)],
+          // Those in the room are in the picture, not the doorway alone: it is their views that miss it.
+          marks: [doorMark(d), { kind: 'floor', nodes: [], box: around([d.at, ...people.flatMap((p) => { const q = posAt(of.get(p)!, c ? c.t : t0); return q ? [lift(q, -feet)] : []; })]), tone: 'look' }],
           weight: Math.min(2, (at(u.k1) - t0) / 10) + (foe >= 0 ? 3 : 0) + (c ? 4 : 0),
         });
         logs.find((l) => l.round === round.id && l.side === side && l.room === r)?.findings.push(f.id);

@@ -80,6 +80,7 @@ describe('the rooms', () => {
   it('says who came after whom and when all of it had been looked at', async () => {
     await setLanguage('en');
     expect(sayRoom(done, l)).toEqual({ who: 'Ann went in first, then Ben (0.8 s later), Cid (2.0 s later).', looked: 'Looked over after 3.2 s.' });
+    expect(sayRoom(done, { ...l, came: [4, 5, 60], clear: 0 })).toEqual({ who: 'Ann went in first, then Ben (1.0 s later). Later also Cid.', looked: 'It had been looked over from outside already.' });
     expect(sayRoom(done, { ...l, people: [1], came: [4], clear: -1, seen: 0.4 })).toEqual({ who: 'Ben went in alone.', looked: 'Only 40 % of the floor was ever looked at.' });
   });
   it('a room is called by its number, one nobody went into is not', () => {
