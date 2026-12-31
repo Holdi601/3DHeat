@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FrameParams } from '../types';
 import { SECTION } from './framePacket';
-import { AGAIN, frameLost, WorldFlight, type WorldCarry } from './packetLoss';
+import { AGAIN, frameLost, GoneFlight, WorldFlight, type WorldCarry } from './packetLoss';
 
 // Of the frame's own block nothing matters here.
 vi.mock('./framePacket', async (real) => ({ ...(await real<typeof import('./framePacket')>()), writeFrame: () => {}, writePlan: () => {} }));
@@ -20,6 +20,14 @@ describe('a frame whose packet never reached the viewport', () => {
   it('is answered with the words the page looks for', () => {
     const rust = readFileSync('native/crates/viewport/src/packet.rs', 'utf8');
     expect(/pub const AGAIN: &str = r#"(.*?)"#;/.exec(rust)?.[1]).toBe(AGAIN);
+  });
+
+  it('tells the blocks to let go again, and only the lost ones', () => {
+    const f = new GoneFlight();
+    f.add(1, [4, 5]);
+    f.add(2, [6]);
+    f.add(3, []);
+    expect([f.answered(2, false), f.answered(1, true), f.answered(1, true), f.answered(3, true)]).toEqual([[], [4, 5], [], []]);
   });
 
   it('gives back the rows it laid into the heat grid, and only those', () => {

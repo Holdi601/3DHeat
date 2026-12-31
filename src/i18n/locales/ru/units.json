@@ -93,5 +93,10 @@
   "units.roofs.open": "Открыто",
   "units.roofs.openTitle": "Без того, что над людьми: смотри в комнаты сверху и видишь людей сквозь стены и полы. При слежении за кем-то уровень открыт до этажа, на котором он находится.",
   "units.roofs.closed": "Закрыто",
-  "units.roofs.closedTitle": "Весь уровень с крышами; люди видны только там, где их видно"
+  "units.roofs.closedTitle": "Весь уровень с крышами; люди видны только там, где их видно",
+  "units.inTheWay.title": "In front of the unit you follow",
+  "units.inTheWay.cut": "Cut away",
+  "units.inTheWay.cutTitle": "Trees, walls and houses between the camera and the unit you follow are not drawn, so you always see it",
+  "units.inTheWay.leave": "Leave",
+  "units.inTheWay.leaveTitle": "Everything stays, also what hides the unit"
 }

@@ -93,5 +93,10 @@
   "units.roofs.open": "Aberto",
   "units.roofs.openTitle": "Sem o que está acima dos jogadores: ver as salas de cima e ver jogadores através de paredes e pisos. Ao seguir alguém, o nível fica aberto até ao piso onde estão.",
   "units.roofs.closed": "Fechado",
-  "units.roofs.closedTitle": "O nível inteiro, com os tectos; jogadores só onde estão à vista"
+  "units.roofs.closedTitle": "O nível inteiro, com os tectos; jogadores só onde estão à vista",
+  "units.inTheWay.title": "In front of the unit you follow",
+  "units.inTheWay.cut": "Cut away",
+  "units.inTheWay.cutTitle": "Trees, walls and houses between the camera and the unit you follow are not drawn, so you always see it",
+  "units.inTheWay.leave": "Leave",
+  "units.inTheWay.leaveTitle": "Everything stays, also what hides the unit"
 }

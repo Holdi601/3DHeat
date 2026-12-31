@@ -387,10 +387,10 @@ impl Packet {
     }
 
     /// The level's side of the cut (cut/draw.ts), and the data's.
-    /// The follow cut (`FrameParams.followCut`, followCut.ts): its far end and its radius there; a radius of 0, or a
+    /// The follow cut (`FrameParams.followCut`, followCut.ts): its far end and its radius there, then the ground that stays; a radius of 0, or a
     /// frame from before it, cuts nothing.
-    pub fn follow_cut(&self) -> [f32; 4] {
-        self.frame.as_ref().and_then(|f| f.get(F_FOLLOW_CUT..F_FOLLOW_CUT + 4)).and_then(|s| s.try_into().ok()).unwrap_or([0.0; 4])
+    pub fn follow_cut(&self) -> [f32; 8] {
+        self.frame.as_ref().and_then(|f| f.get(F_FOLLOW_CUT..F_FOLLOW_CUT + 8)).and_then(|s| s.try_into().ok()).unwrap_or([0.0; 8])
     }
 
     /// The figures' follow cut (`FrameParams.figureCut`): who stands between the camera and the unit followed is

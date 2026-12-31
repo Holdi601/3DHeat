@@ -31,7 +31,7 @@ pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// How long a heat read waits for the packet it names before it takes what is drawn.
 const HEAT_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
 const SCENE_CLEAR: [f64; 3] = [0.086, 0.09, 0.102];
-const SCENE_UNIFORM_BYTES: usize = 64 + 16 * 11;
+const SCENE_UNIFORM_BYTES: usize = 64 + 16 * 12;
 const BIN_PARAM_BYTES: usize = crate::generated::BIN_PARAM_BYTES as usize;
 /// Binned only where rows outnumber texels this much (`BIN_MIN_ROWS_PER_TEXEL`).
 const BIN_MIN_ROWS_PER_TEXEL: f64 = 0.25;
@@ -2933,14 +2933,14 @@ impl Renderer {
         Self::put_cut(&mut u, &cut);
         // The follow cut (followCut.ts): what stands between the camera and who it follows is left out.
         let follow = p.follow_cut();
-        u[56 * 4..60 * 4].copy_from_slice(bytemuck::cast_slice(&follow));
+        u[56 * 4..64 * 4].copy_from_slice(bytemuck::cast_slice(&follow));
         self.ring.push(&u, 256)
     }
 
     /// Whether this frame's mesh draws discard nothing (`occlusion::plain`) for a set drawn
     /// textured or not.
     fn plain(&self, p: &Packet, textured: bool) -> bool {
-        crate::occlusion::plain(p.flag(F_CUT_LEVEL_ON) || p.follow_cut()[3] > 0.0, p.flag(F_CULL_GEOMETRY) && (p.f(F_CULL_NEAR) > 0.0 || p.f(F_CULL_FAR) > 0.0), textured)
+        crate::occlusion::plain(p.flag(F_CUT_LEVEL_ON) || p.follow_cut()[3] != 0.0, p.flag(F_CULL_GEOMETRY) && (p.f(F_CULL_NEAR) > 0.0 || p.f(F_CULL_FAR) > 0.0), textured)
     }
 
     /// The placed objects' depth-only pipeline this frame.

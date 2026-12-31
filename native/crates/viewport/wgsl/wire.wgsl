@@ -14,6 +14,8 @@ struct MeshUniforms {
   cutSlab  : vec4<f32>,
   // The follow cut (followCut.ts): its far end xyz, its radius there; 0: nobody followed.
   follow   : vec4<f32>,
+  // The ground that stays (keepGround); x 0: none.
+  followKeep : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : MeshUniforms;
 
@@ -25,12 +27,21 @@ fn cutAway(p : vec3<f32>) -> bool {
 }
 
 fn followGap(p : vec3<f32>) -> f32 {
-  if (u.follow.w <= 0.0) { return 1e20; }
+  if (u.follow.w == 0.0) { return 1e20; }
   let d = u.follow.xyz - u.camera.xyz;
   let q = p - u.camera.xyz;
   let t = dot(q, d) / max(dot(d, d), 1e-20);
-  if (t <= 0.0 || t >= 1.0) { return 1e20; }
-  return length(q - d * t) - u.follow.w * t;
+  if ((t <= 0.0 && u.follow.w > 0.0) || t >= 1.0) { return 1e20; }
+  let side = length(q - d * t) - select(-u.follow.w, u.follow.w * t, u.follow.w > 0.0);
+  if (u.followKeep.x == 0.0) { return side; }
+  let len = length(d.xz);
+  let way = select(vec2<f32>(1.0, 0.0), d.xz / max(len, 1e-6), len > 1e-6);
+  let ahead = dot(q.xz, way);
+  let aside = abs(q.x * way.y - q.z * way.x);
+  let h = abs(u.followKeep.x);
+  let toward = min(0.4, -u.followKeep.y / h) * max(0.0, h - ahead);
+  let ground = u.followKeep.y + max(0.0, 0.4 * aside - u.followKeep.z) + 0.4 * max(0.0, ahead - h) + max(u.followKeep.z + min(toward, 0.0), toward);
+  return max(side, ground - sign(u.followKeep.x) * q.y);
 }
 fn followAway(p : vec3<f32>) -> bool { return followGap(p) < 0.0; }
 fn followEdge(p : vec3<f32>, span : f32) -> f32 {

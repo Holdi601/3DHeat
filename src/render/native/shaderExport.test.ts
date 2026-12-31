@@ -30,6 +30,23 @@ function same(path: string, text: string): void {
 }
 
 describe('native viewport shaders', () => {
+  // `let u = ...` in the follow cut's function hid the uniforms `u` it reads two lines on: no browser compiled the
+  // level's shader, and every WebGPU picture was black.
+  it('no function has a variable by the name of the uniforms it reads', () => {
+    for (const [name, text] of Object.entries(nativeShaders())) {
+      for (const [, uniforms, type] of text.matchAll(/var<uniform>\s+(\w+)\s*:\s*(\w+)/g)) {
+        const struct = new RegExp(`struct ${type} \\{([^}]*)\\}`).exec(text)?.[1] ?? '';
+        const fields = [...struct.replace(/\/\/[^\n]*/g, '').matchAll(/(\w+)\s*:/g)].map((m) => m[1]);
+        for (const fn of text.split(/\bfn\s+/).slice(1)) {
+          const own = new RegExp(`\\b(?:let|var|const)\\s+${uniforms}\\s*[:=]`).exec(fn);
+          if (!own) continue;
+          const read = new RegExp(`\\b${uniforms}\\.(${fields.join('|')})\\b`).exec(fn.slice(own.index));
+          expect(read?.[0], `${name}: ${fn.slice(0, 40)}`).toBeUndefined();
+        }
+      }
+    }
+  });
+
   it('match the engine', () => {
     for (const [name, text] of Object.entries(nativeShaders())) same(join(crate, 'wgsl', name), text);
     same(join(crate, 'src', 'generated.rs'), nativeConstants());

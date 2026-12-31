@@ -10,6 +10,7 @@ import {
   followCutFor,
   followCutGap,
   frameFollowCut,
+  parallelCutFor,
 } from './followCut';
 import { MESH_FS, WIRE_FS } from './webgl2/shaders';
 import { MESH_NATIVE_WGSL, MESH_WGSL, WIRE_WGSL } from './webgpu/shaders';
@@ -58,8 +59,8 @@ describe('the follow cut', () => {
     // The wall right behind them, and anything further on along the line of sight.
     expect(followCutAway(c, eye, 0, 0.9, -0.3)).toBe(false);
     expect(followCutAway(c, eye, 0, 0.8, -5)).toBe(false);
-    // Just in front of them: they may stand against a wall, which stays.
-    expect(followCutAway(c, eye, 0, 0.9, 0.3)).toBe(false);
+    // What touches their chest.
+    expect(followCutAway(c, eye, 0, 0.9, 0.1)).toBe(false);
     // Behind the camera.
     expect(followCutAway(c, eye, 0, 1.25, 5)).toBe(false);
     expect(followCutGap(c, eye, 0, 1.25, 5)).toBe(Infinity);
@@ -113,10 +114,136 @@ describe('the follow cut', () => {
     expect(followCutAway(c, [0, -1.2, 4], 0, 0, 1)).toBe(false);
   });
 
-  it('is set only while someone is followed, in a perspective view, into the lanes kept for it', () => {
+  it('opens as wide as the unit is: the tail and the nose of a plane between trees', () => {
+    const from = [0, 12, 30];
+    const small = followCutFor(from, unit, 1, 1, new Float32Array(4))!;
+    const plane = followCutFor(from, unit, 1, 1, new Float32Array(4), 1, 10, Math.tan(Math.PI / 6))!;
+    // A tree on the line from the camera to the nose, 8 m to the side.
+    const at = [8 * 0.8, 0.9 + (12 - 0.9) * 0.2, 30 * 0.2];
+    expect(followCutAway(small, from, at[0], at[1], at[2])).toBe(false);
+    expect(followCutAway(plane, from, at[0], at[1], at[2])).toBe(true);
+  });
+
+  it('stays inside the picture however near the camera is: no hole torn open at its edge', () => {
+    const half = Math.tan((60 * Math.PI) / 360);
+    for (const d of [0.9, 1.5, 4, 12, 60, 400]) {
+      for (const reach of [0.5, 5, 12, 80]) {
+        const from = [0, 0.9, d];
+        const c = followCutFor(from, unit, 1, 1, new Float32Array(4), 1, reach, half)!;
+        const far = Math.hypot(c[0], c[1] - 0.9, c[2] - d);
+        expect(c[3] / far).toBeLessThan(half * 0.81);
+        expect(-parallelCutFor([0, 200, 0], unit, 1, new Float32Array(4), reach, d)![3]).toBeLessThan(d * 0.81);
+      }
+    }
+  });
+
+  it('does not jump from one step of the camera to the next, near or far', () => {
+    const half = Math.tan(Math.PI / 6);
+    let was = 0;
+    for (let d = 1; d < 300; d *= 1.02) {
+      const from = [0, 0.9 + d * 0.5, d];
+      const c = followCutFor(from, unit, 1, 1, new Float32Array(4), 1, 5, half)!;
+      const seen = c[3] / Math.hypot(c[0], c[1] - from[1], c[2] - d);
+      if (was) expect(Math.abs(seen / was - 1)).toBeLessThan(0.03);
+      was = seen;
+    }
+  });
+
+  it('leaves the ground in front of a tank, though the opening is as wide as the tank', () => {
+    const reach = 5;
+    const half = Math.tan(Math.PI / 6);
+    for (const [y, d] of [[4, 22], [12, 20], [40, 40], [2, 60]]) {
+      const from = [0, y, d];
+      const c = followCutFor(from, unit, 1, 1, new Float32Array(FOLLOW_CUT_LANES), 1, reach, half)!;
+      const bare = followCutFor(from, unit, 1, 1, new Float32Array(4), 1, reach, half)!;
+      let torn = 0;
+      for (let z = 0; z < d; z += 0.25) {
+        for (const x of [0, 2, 4]) {
+          // Flat ground, and ground with a bump on it.
+          expect(followCutAway(c, from, x, 0, z)).toBe(false);
+          expect(followCutAway(c, from, x, 0.2, z)).toBe(false);
+          if (followCutAway(bare, from, x, 0, z)) torn++;
+        }
+      }
+      if (y < 5) expect(torn).toBeGreaterThan(0);
+      // A tree half way, on the line to the hull and on the line to the tracks.
+      expect(followCutAway(c, from, 0, y / 2 + 0.6, d / 2)).toBe(true);
+      expect(followCutAway(c, from, 0, (y + 0.5) / 2, d / 2)).toBe(true);
+    }
+    // A hill between the camera and the tank hides it: that is opened.
+    const c = followCutFor([0, 4, 60], unit, 1, 1, new Float32Array(FOLLOW_CUT_LANES), 1, reach, half)!;
+    expect(followCutAway(c, [0, 4, 60], 0, 3, 30)).toBe(true);
+    expect(followCutAway(c, [0, 4, 60], 0, 1, 30)).toBe(false);
+  });
+
+  it('opens the bushes in front of a tank from low behind it, all but the lowest of its sides', () => {
+    const [reach, high] = [3.5, 2.4];
+    const from = [0, 4.5, 22];
+    const c = followCutFor(from, unit, 1, 1, new Float32Array(FOLLOW_CUT_LANES), 1, reach, Math.tan(Math.PI / 6))!;
+    let shows = 0, all = 0;
+    for (let x = -3.4; x <= 3.4; x += 0.2) for (let y = 0.1; y < high; y += 0.1) {
+      // Leaves all the way along the line of sight to this place on its hull.
+      let hidden = false;
+      for (let t = 0.1; t < 0.95; t += 0.02) hidden ||= !followCutAway(c, from, x * t, from[1] + (y - from[1]) * t, from[2] * (1 - t));
+      all++;
+      if (!hidden) shows++;
+    }
+    expect(shows / all).toBeGreaterThan(0.7);
+  });
+
+  it('from above opens the bush someone stands in and the crown over a tank\'s far end, down to the ground', () => {
+    const cutAt = (from: number[], reach: number) => followCutFor(from, unit, 1, 1, new Float32Array(FOLLOW_CUT_LANES), 1, reach, Math.tan(Math.PI / 6))!;
+    for (const from of [[0, 34, 6], [0, 35, 0], [0, 20, 20]]) {
+      const c = cutAt(from, 0.5);
+      expect(followCutAway(c, from, 0, 0.8, 0.2)).toBe(true);
+      const t = cutAt(from, 5);
+      expect(followCutAway(t, from, 0, 3, -3)).toBe(true);
+      // The ground stays everywhere, under them and round them.
+      for (let z = -8; z <= 8; z++) for (const x of [0, 3]) for (const cut of [c, t]) expect(followCutAway(cut, from, x, 0.1, z)).toBe(false);
+    }
+    // From its own height a wall behind it stays.
+    expect(followCutAway(cutAt([0, 1.5, 22], 5), [0, 1.5, 22], 0, 1.5, -1)).toBe(false);
+  });
+
+  it('leaves the hillside a tank stands on, from every side and height', () => {
+    const half = Math.tan(Math.PI / 6);
+    for (const slope of [0.1, 0.28]) for (const turn of [0, 1, 2, 3, 4, 5]) for (const [y, d] of [[8, 22], [20, 20], [60, 10], [150, 40]]) {
+      // The ground rises along x; the camera goes round.
+      const from = [Math.sin(turn) * d, y, Math.cos(turn) * d];
+      const ground = (x: number) => x * slope;
+      if (from[1] < ground(from[0]) + 2) continue;
+      const c = followCutFor(from, unit, 1, 1, new Float32Array(FOLLOW_CUT_LANES), 1, 5, half)!;
+      for (let x = -30; x <= 30; x += 1.5) for (let z = -30; z <= 30; z += 1.5) {
+        // Ground between the camera and the tank that stands in the line of sight to it is a hill in the way.
+        const t = (x * from[0] + z * from[2]) / (d * d);
+        if (t > 0 && ground(x) > y * t) continue;
+        expect(followCutAway(c, from, x, ground(x), z), `${slope} ${turn} ${y} at ${x} ${z}`).toBe(false);
+      }
+    }
+  });
+
+  it('the same upside down (a mirrored view)', () => {
+    const c = followCutFor([0, -4, 22], unit, 1, 1, new Float32Array(FOLLOW_CUT_LANES), -1, 5, 0.577)!;
+    for (let z = 0; z < 22; z += 0.5) expect(followCutAway(c, [0, -4, 22], 0, 0, z)).toBe(false);
+    expect(followCutAway(c, [0, -4, 22], 0, -2.6, 11)).toBe(true);
+  });
+
+  it('is a tube in a parallel view: a tree over the unit goes from its top to its foot, also one higher than the camera', () => {
+    const over = [0, 14, 0];
+    const c = frameFollowCut(1, true, over, unit, 1, new Float32Array(FOLLOW_CUT_LANES), 0.5, 20)!;
+    for (const y of [1, 5, 13, 20, 40]) {
+      expect(followCutAway(c, over, 0, y, 0)).toBe(true);
+      expect(followCutAway(c, over, 1.5, y + 4, 0)).toBe(true);
+      expect(followCutAway(c, over, 2.5, y, 0)).toBe(false);
+    }
+    // The ground it stands on stays.
+    expect(followCutAway(c, over, 0, 0.1, 0)).toBe(false);
+  });
+
+  it('is set only while someone is followed, into the lanes kept for it', () => {
     const out = new Float32Array(4);
     expect(frameFollowCut(0, false, eye, unit, 1, out)).toBeNull();
-    expect(frameFollowCut(1, true, eye, unit, 1, out)).toBeNull();
+    expect(frameFollowCut(0, true, eye, unit, 1, out, 1, 10)).toBeNull();
     const c = frameFollowCut(1, false, eye, unit, 1, out);
     expect(c).toBe(out);
     expect(out[3]).toBeGreaterThan(0);
@@ -143,15 +270,20 @@ describe('the follow cut in the shaders', () => {
   });
 
   it('cuts nothing in a program nobody told of it: a zero radius', () => {
-    expect(MESH_FS).toContain('if (uFollowCut.w <= 0.0) return 1e20;');
-    expect(MESH_WGSL).toContain('if (u.follow.w <= 0.0) { return 1e20; }');
+    expect(MESH_FS).toContain('if (uFollowCut.w == 0.0) return 1e20;');
+    expect(MESH_WGSL).toContain('if (u.follow.w == 0.0) { return 1e20; }');
   });
 
   it('makes the same test as followCutGap', () => {
     // The one line that decides, the same in both languages and in the mirror.
-    expect(MESH_FS).toContain('return length(q - d * t) - uFollowCut.w * t;');
-    expect(MESH_WGSL).toContain('return length(q - d * t) - u.follow.w * t;');
-    expect(readFileSync('src/render/followCut.ts', 'utf8')).toContain('Math.hypot(qx - dx * t, qy - dy * t, qz - dz * t) - cut[3] * t');
+    expect(MESH_FS).toContain('float side = length(q - d * t) - (uFollowCut.w > 0.0 ? uFollowCut.w * t : -uFollowCut.w);');
+    expect(MESH_WGSL).toContain('let side = length(q - d * t) - select(-u.follow.w, u.follow.w * t, u.follow.w > 0.0);');
+    expect(readFileSync('src/render/followCut.ts', 'utf8')).toContain('Math.hypot(qx - dx * t, qy - dy * t, qz - dz * t) - (cut[3] > 0 ? cut[3] * t : -cut[3])');
+    // And what of the ground stays.
+    const rest = (keep: string) => [`${keep}.y + max(0.0, 0.4 * aside - ${keep}.z) + 0.4 * max(0.0, ahead - h) + max(${keep}.z + min(toward, 0.0), toward);`, `toward = min(0.4, -${keep}.y / h) * max(0.0, h - ahead);`];
+    for (const line of rest('uFollowKeep')) expect(MESH_FS).toContain(line);
+    for (const line of rest('u.followKeep')) expect(MESH_WGSL).toContain(line);
+    expect(readFileSync('src/render/followCut.ts', 'utf8')).toContain('cut[5] + Math.max(0, FOLLOW_CUT_RISE * aside - cut[6]) + FOLLOW_CUT_RISE * Math.max(0, ahead - h) + Math.max(cut[6] + Math.min(toward, 0), toward);');
   });
 
   it('leaves no pattern of dots: no test of a pixel place', () => {
@@ -160,15 +292,15 @@ describe('the follow cut in the shaders', () => {
   });
 
   it('the scene uniform has room for its lanes on both sides of the native bridge', () => {
-    // mat4 + eleven vec4s: the mesh struct with the follow cut last, at float 56.
+    // mat4 + twelve vec4s, one slot of 256 bytes: the mesh struct with the follow cut last, at float 56.
     const ts = readFileSync('src/render/webgpu/renderer.ts', 'utf8');
-    expect(ts).toContain('const SCENE_UNIFORM_BYTES = 64 + 16 * 11;');
-    expect(ts).toContain('u.set(params.followCut ?? NO_FOLLOW_CUT, 56);');
-    expect(readFileSync('native/crates/viewport/src/renderer.rs', 'utf8')).toContain('const SCENE_UNIFORM_BYTES: usize = 64 + 16 * 11;');
+    expect(ts).toContain('const SCENE_UNIFORM_BYTES = 64 + 16 * 12;');
+    expect(ts).toContain('if (params.followCut) u.set(params.followCut, 56);');
+    expect(readFileSync('native/crates/viewport/src/renderer.rs', 'utf8')).toContain('const SCENE_UNIFORM_BYTES: usize = 64 + 16 * 12;');
     expect(readFileSync('native/crates/viewport/src/figures.rs', 'utf8')).toContain('pub const SCENE_UNIFORM_BYTES: u64 = 64 + 16 * 11;');
     const struct = MESH_WGSL.slice(MESH_WGSL.indexOf('struct MeshUniforms {'), MESH_WGSL.indexOf('};', MESH_WGSL.indexOf('struct MeshUniforms {')));
     const vec4s = (struct.match(/: vec4<f32>,/g) ?? []).length;
-    expect(64 + 16 * vec4s).toBe(64 + 16 * 11);
+    expect(64 + 16 * vec4s).toBe(256);
     expect(struct.trim().split('\n').filter((l) => /: (vec4|mat4x4)/.test(l)).pop()).toContain('follow');
   });
 
@@ -179,7 +311,7 @@ describe('the follow cut in the shaders', () => {
       expect(MESH_NATIVE_WGSL.split(line.replace('\\n', '\n')).length - 1).toBe(1);
     }
     // And the plain pipelines stand aside while the cut is on.
-    expect(readFileSync('native/crates/viewport/src/renderer.rs', 'utf8')).toContain('p.flag(F_CUT_LEVEL_ON) || p.follow_cut()[3] > 0.0');
+    expect(readFileSync('native/crates/viewport/src/renderer.rs', 'utf8')).toContain('p.flag(F_CUT_LEVEL_ON) || p.follow_cut()[3] != 0.0');
   });
 
   it('the frame packet carries it to the native viewport', () => {

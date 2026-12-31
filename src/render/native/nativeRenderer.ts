@@ -63,7 +63,7 @@ import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, 
 import { KeptTrails } from './keptTrails';
 import { watchRect } from './watchRect';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
-import { AGAIN, frameLost, WorldFlight } from './packetLoss';
+import { AGAIN, frameLost, GoneFlight, WorldFlight } from './packetLoss';
 import { INSTANCE_STRIDE, MESH_STRIDE, type FigureMesh } from '../../figures/instances';
 import { gpuEvictions, noteDrawn, releaseUndrawn } from '../../figures/meshBudget';
 import { symbolAtlas } from '../symbols/atlas';
@@ -447,6 +447,8 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
   private startOver = false;
   /** The heat grid's part of the packets under way. */
   private readonly worldFlight = new WorldFlight();
+  /** The raw samples' blocks the packets under way let go. */
+  private readonly goneFlight = new GoneFlight();
   /** A packet that drew the scene was not sent: the next one draws it (`render`). */
   private sceneOwed = false;
   /**
@@ -1271,6 +1273,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
   private failed: string | null = null;
 
   private frameAnswered(seq: number, s: unknown, err: unknown): void {
+    this.samplesGone.push(...this.goneFlight.answered(seq, frameLost(s)));
     if (frameLost(s)) this.packetLost(seq);
     else this.worldFlight.arrived(seq);
     // The viewport is there: only the packet was not.
@@ -1383,7 +1386,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
       if (this.seq === 1) {
         this.samplesGone.length = 0;
         p.sampleBoxes.lost();
-      }
+      } else if (first) p.sampleBoxes.again();
       this.samplesGone.push(...p.sampleBoxes.takeGone());
       writeSampleBoxes(w, p.sampleBoxes, this.samplesGone);
     }
@@ -1502,6 +1505,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
       this.worldFlight.add(this.seq, world);
       p.keptTrails?.sent();
       for (const d of p.sampleBoxes?.draws ?? []) p.sampleBoxes!.took(d.block);
+      this.goneFlight.add(this.seq, this.samplesGone);
       this.samplesGone.length = 0;
       this.inFlight++;
       this.sentSeq = this.seq;

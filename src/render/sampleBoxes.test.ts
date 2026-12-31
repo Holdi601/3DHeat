@@ -118,6 +118,20 @@ describe('the raw samples as boxes', () => {
     expect(settle(s, other, view({ owner: {} })).rows).toHaveLength(N);
   });
 
+  it('go again whole when a packet with some of them was lost, and the ones the card had are let go', () => {
+    const s = new SampleBoxes();
+    const card = new Card();
+    settle(s, card, view());
+    // Of the card's blocks one never came.
+    card.held.delete([...card.held.keys()][0]);
+    s.again();
+    const { rows } = settle(s, card, view());
+    expect(rows).toHaveLength(N);
+    const blocks = s.draws.length;
+    for (let i = 0; i < 40; i++) card.draw(s);
+    expect(card.held.size).toBe(blocks);
+  });
+
   it('answer a click with the nearest one drawn', () => {
     const s = new SampleBoxes();
     s.frame(view({ shown: (p) => p !== 0 }), slow());

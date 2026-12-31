@@ -1311,6 +1311,32 @@ mod tests {
         }
     }
 
+    /// Every whole shader file, read the same way: one that does not compile leaves the picture black.
+    #[test]
+    fn every_shader_file_is_valid() {
+        use wgpu::naga::{
+            front::wgsl,
+            valid::{Capabilities, ValidationFlags, Validator},
+        };
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("wgsl");
+        let (mut checked, mut bad) = (0, Vec::new());
+        for f in std::fs::read_dir(dir).unwrap().flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|x| x == "wgsl")) {
+            let name = f.file_name().unwrap().to_string_lossy().into_owned();
+            let src = std::fs::read_to_string(&f).unwrap();
+            match wgsl::parse_str(&src) {
+                Err(e) => bad.push(format!("{name}: {}", e.emit_to_string(&src))),
+                Ok(m) => {
+                    if let Err(e) = Validator::new(ValidationFlags::all(), Capabilities::all()).validate(&m) {
+                        bad.push(format!("{name}: {e:?}"));
+                    }
+                }
+            }
+            checked += 1;
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+        assert!(checked > 40, "only {checked} shader files");
+    }
+
     #[test]
     fn poses_stay_inside_their_texture() {
         let row = super::POSE_TEXELS as usize * 8;

@@ -93,5 +93,10 @@
   "units.roofs.open": "Offen",
   "units.roofs.openTitle": "Ohne das, was über den Personen liegt: von oben in die Räume sehen, und Personen durch Wände und Böden sehen. Folgt man jemandem, ist das Level bis zu dessen Stockwerk offen.",
   "units.roofs.closed": "Geschlossen",
-  "units.roofs.closedTitle": "Das ganze Level mit seinen Dächern; Personen nur dort, wo sie zu sehen sind"
+  "units.roofs.closedTitle": "Das ganze Level mit seinen Dächern; Personen nur dort, wo sie zu sehen sind",
+  "units.inTheWay.title": "Vor der verfolgten Einheit",
+  "units.inTheWay.cut": "Wegschneiden",
+  "units.inTheWay.cutTitle": "Bäume, Wände und Häuser zwischen der Kamera und der verfolgten Einheit werden nicht gezeichnet, so siehst du sie immer",
+  "units.inTheWay.leave": "Lassen",
+  "units.inTheWay.leaveTitle": "Alles bleibt, auch was die Einheit verdeckt"
 }

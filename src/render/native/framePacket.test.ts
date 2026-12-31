@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PacketWriter, SECTION, writeGeometry, writeSceneStatic } from './framePacket';
+import { FRAME_AT, FRAME_WORDS, PacketWriter, SECTION, writeFrame, writeGeometry, writeSceneStatic } from './framePacket';
+import { FIGURE_CUT_LANES, FOLLOW_CUT_LANES } from '../followCut';
+import type { FrameParams } from '../types';
 
 /** `n` vertices, seven floats each, a new colour every `band` vertices. */
 function verts(n: number, band: number): Float32Array {
@@ -132,5 +134,29 @@ describe('figures: a ship turret part by part', () => {
     expect(Array.from(u32.subarray(second, second + 4))).toEqual([(MESH_PART | 4) >>> 0, 30, 12, 1]);
     const third = second + 4 + 16;
     expect(Array.from(u32.subarray(third, third + 5))).toEqual([(LOOK_SKIN | MESH_PART | 4) >>> 0, 9, 42, 6, 1]);
+  });
+});
+
+describe("the frame's numbers", () => {
+  // Nobody followed: eight zeros went into the figures' four lanes at the block's end, "offset is out of bounds", and the
+  // desktop app drew no frame at all.
+  it('are written with somebody followed and with nobody, each cut into its own lanes', () => {
+    const p = {
+      viewProj: new Float32Array(16), viewProjRel: new Float32Array(16), proj: new Float32Array(16), cameraPos: new Float32Array(3), cameraForward: new Float32Array(3),
+      origin: [0, 0, 0], heat: { rate: null }, lifetime: null, splitPositive: [0, 0], splitNegative: [0, 0], splitScale: [0, 0],
+    } as unknown as FrameParams;
+    const lanes = (q: FrameParams) => {
+      const w = new PacketWriter();
+      w.begin(1);
+      w.open(SECTION.frame);
+      writeFrame(w, q, 0);
+      w.close();
+      const v = w.view();
+      const f = new Float32Array(v.buffer, v.byteOffset, v.byteLength / 4).subarray(6);
+      expect(f.length).toBe(FRAME_WORDS);
+      return [Array.from(f.subarray(FRAME_AT.followCut, FRAME_AT.followCut + FOLLOW_CUT_LANES)), Array.from(f.subarray(FRAME_AT.figureCut, FRAME_AT.figureCut + FIGURE_CUT_LANES))];
+    };
+    expect(lanes(p)).toEqual([new Array(8).fill(0), new Array(4).fill(0)]);
+    expect(lanes({ ...p, followCut: Float32Array.of(1, 2, 3, 4, 5, 6, 7, 8), figureCut: Float32Array.of(9, 10, 11, 12) })).toEqual([[1, 2, 3, 4, 5, 6, 7, 8], [9, 10, 11, 12]]);
   });
 });

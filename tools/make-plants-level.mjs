@@ -53,7 +53,7 @@ function cone(height, width, seg, tiers, leaf, bark) {
   return { pos, nrm, col, idx };
 }
 
-export function plantsLevel(trees, size = 4000) {
+export function plantsLevel(trees, size = 4000, clear = null) {
   const chunks = [];
   let length = 0;
   const views = [];
@@ -126,8 +126,11 @@ export function plantsLevel(trees, size = 4000) {
         const c = Math.floor(rnd() * 400);
         const cx = ((c * 7919) % 997) / 997 * size;
         const cz = ((c * 104729) % 991) / 991 * size;
-        const x = Math.min(size, Math.max(0, cx + (rnd() - 0.5) * 300));
-        const z = Math.min(size, Math.max(0, cz + (rnd() - 0.5) * 300));
+        let x, z;
+        do {
+          x = Math.min(size, Math.max(0, cx + (rnd() - 0.5) * 300));
+          z = Math.min(size, Math.max(0, cz + (rnd() - 0.5) * 300));
+        } while (clear?.(x, z));
         const y = groundAt(x, z);
         ylo = Math.min(ylo, y);
         yhi = Math.max(yhi, y);

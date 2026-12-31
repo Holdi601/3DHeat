@@ -11,12 +11,13 @@ struct SceneUniforms {
 @group(0) @binding(0) var<uniform> u : SceneUniforms;
 
 fn followGap(p : vec3<f32>) -> f32 {
-  if (u.follow.w <= 0.0) { return 1e20; }
+  if (u.follow.w == 0.0) { return 1e20; }
   let d = u.follow.xyz - u.camera.xyz;
   let q = p - u.camera.xyz;
   let t = dot(q, d) / max(dot(d, d), 1e-20);
-  if (t <= 0.0 || t >= 1.0) { return 1e20; }
-  return length(q - d * t) - u.follow.w * t;
+  if ((t <= 0.0 && u.follow.w > 0.0) || t >= 1.0) { return 1e20; }
+  let side = length(q - d * t) - select(-u.follow.w, u.follow.w * t, u.follow.w > 0.0);
+  return side;
 }
 fn followAway(p : vec3<f32>) -> bool { return followGap(p) < 0.0; }
 fn followEdge(p : vec3<f32>, span : f32) -> f32 {

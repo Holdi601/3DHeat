@@ -111,7 +111,7 @@ describe('the follow camera among people', () => {
   });
 
   it('rides in the native frame packet after the level cut', () => {
-    expect(FRAME_AT.figureCut).toBe(FRAME_AT.followCut + 4);
+    expect(FRAME_AT.figureCut).toBe(FRAME_AT.followCut + 8);
     expect(FRAME_WORDS).toBeGreaterThanOrEqual(FRAME_AT.figureCut + 4);
   });
 });

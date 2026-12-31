@@ -144,7 +144,7 @@ const DEPTH_FORMAT: GPUTextureFormat = GPU_DEPTH_FORMAT;
 // the cut's low corner + the distance cull's axis and bounds + the cut's other two
 // (cut/draw.ts) + the follow cut (followCut.ts). Shared by the line, cube, look, mesh and wire shaders; the ones
 // that do not declare the later fields simply never read them.
-const SCENE_UNIFORM_BYTES = 64 + 16 * 11;
+const SCENE_UNIFORM_BYTES = 64 + 16 * 12;
 
 /** A chunk on its way to the GPU, a slice a frame; see `flushDataUpload`. */
 interface PendingChunk {
@@ -5224,7 +5224,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     // image - so a pass over meshes that differ takes one slot for each.
     u[47] = texture ? (texture === 2 ? 2 : 1) : 0;
     // The follow cut (followCut.ts): the level's passes leave out what stands between the camera and who it follows.
-    u.set(params.followCut ?? NO_FOLLOW_CUT, 56);
+    u.set(NO_FOLLOW_CUT, 56);
+    if (params.followCut) u.set(params.followCut, 56);
     return this.uniforms.push(u, SCENE_UNIFORM_BYTES);
   }
 

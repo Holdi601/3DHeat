@@ -221,6 +221,8 @@ interface Saved {
   buildings: 'solid' | 'seeThrough';
   /** The match replay's indoor levels: open, without what lies above the people (`render/openRoofs.ts`) and people seen through walls, or whole. */
   roofs: 'open' | 'closed';
+  /** What stands between the camera and the unit it follows (a wall, trees): cut away (`render/followCut.ts`), or left. */
+  inTheWay: 'cut' | 'leave';
   /** The tactical display look (`render/tacticalLook.ts`): off unless asked. */
   look: TacticalLook;
   /** Engagement ranges (`ranges/`): off unless asked. */
@@ -256,6 +258,7 @@ function saved(): Saved {
     limits: DEFAULT_LIMITS,
     buildings: 'solid',
     roofs: 'open',
+    inTheWay: 'cut',
     look: DEFAULT_LOOK,
     ranges: DEFAULT_RANGES,
   };
@@ -289,6 +292,7 @@ function saved(): Saved {
       limits: readLimits(v.limits),
       buildings: v.buildings === 'seeThrough' ? 'seeThrough' : 'solid',
       roofs: v.roofs === 'closed' ? 'closed' : 'open',
+      inTheWay: v.inTheWay === 'leave' ? 'leave' : 'cut',
       look: readLook(v.look),
       ranges: readRanges(v.ranges),
     };
@@ -489,6 +493,7 @@ export const useReplayStore = create<ReplayState>((set, get) => {
       limits: s.limits,
       buildings: s.buildings,
       roofs: s.roofs,
+      inTheWay: s.inTheWay,
       look: s.look,
       ranges: s.ranges,
     });

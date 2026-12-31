@@ -93,5 +93,10 @@
   "units.roofs.open": "Abiertos",
   "units.roofs.openTitle": "Sin lo que hay encima de las personas: mira dentro de las habitaciones desde arriba, y ve a las personas a través de paredes y suelos. Al seguir a alguien, el nivel está abierto hasta el suelo en el que están.",
   "units.roofs.closed": "Cerrados",
-  "units.roofs.closedTitle": "Todo el nivel, con sus techos; solo se ven las personas donde son visibles"
+  "units.roofs.closedTitle": "Todo el nivel, con sus techos; solo se ven las personas donde son visibles",
+  "units.inTheWay.title": "In front of the unit you follow",
+  "units.inTheWay.cut": "Cut away",
+  "units.inTheWay.cutTitle": "Trees, walls and houses between the camera and the unit you follow are not drawn, so you always see it",
+  "units.inTheWay.leave": "Leave",
+  "units.inTheWay.leaveTitle": "Everything stays, also what hides the unit"
 }

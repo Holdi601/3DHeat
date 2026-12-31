@@ -84,7 +84,7 @@ export const HEAT_UNIFORM_BYTES = 464;
 /** The cut's test on the lanes every uniform block here calls the same. */
 const CUT_WGSL = cutWgsl('u.cutLo', 'u.cutHi', 'u.cutSlab');
 /** The follow cut's test (followCut.ts) on the level's uniforms: its lanes in `follow`, the camera in `camera`. */
-const FOLLOW_CUT_WGSL = followCutWgsl('u.follow', 'u.camera');
+const FOLLOW_CUT_WGSL = followCutWgsl('u.follow', 'u.camera', 'u.followKeep');
 
 /**
  * The level's atlas, its tiles, and how a fragment reads them: the bindings
@@ -1792,6 +1792,8 @@ struct MeshUniforms {
   cutSlab  : vec4<f32>,
   // The follow cut (followCut.ts): its far end xyz, its radius there; 0: nobody followed.
   follow   : vec4<f32>,
+  // The ground that stays (keepGround); x 0: none.
+  followKeep : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : MeshUniforms;
 ${CUT_WGSL}${FOLLOW_CUT_WGSL}
@@ -2050,6 +2052,8 @@ struct MeshUniforms {
   cutSlab  : vec4<f32>,
   // The follow cut (followCut.ts): its far end xyz, its radius there; 0: nobody followed.
   follow   : vec4<f32>,
+  // The ground that stays (keepGround); x 0: none.
+  followKeep : vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u : MeshUniforms;
 ${CUT_WGSL}${FOLLOW_CUT_WGSL}

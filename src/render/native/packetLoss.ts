@@ -3,7 +3,7 @@
  *
  * A request can reach the app without its body, and a channel that closes can take frames with it. Most of a
  * packet comes again with the next frame, but some goes over once only: the marks of a match, the trails' new
- * points, the labels' pictures, the rows laid into the surface and volume heat. Lost, they were missing until
+ * points, the labels' pictures, the raw samples' boxes, the rows laid into the surface and volume heat. Lost, they were missing until
  * the page was loaded again. The app says so (`AGAIN`), or does not answer; the page then sends everything the
  * viewport is to hold with its next packet, as with its first.
  */
@@ -20,6 +20,22 @@ export interface WorldCarry {
   publish: boolean;
   /** The grid let go. */
   release: boolean;
+}
+
+/** Blocks each packet under way told the viewport to let go: lost, they are told again, or the card would keep them. */
+export class GoneFlight {
+  private readonly sent = new Map<number, number[]>();
+
+  add(seq: number, ids: readonly number[]): void {
+    if (ids.length) this.sent.set(seq, [...ids]);
+  }
+
+  /** Packet `seq` is answered: the ids to tell again if it was `lost`. */
+  answered(seq: number, lost: boolean): number[] {
+    const ids = lost ? this.sent.get(seq) : undefined;
+    this.sent.delete(seq);
+    return ids ?? [];
+  }
 }
 
 /** Whether an answer says the frame's packet was not there: asked for again, an error, or none. */

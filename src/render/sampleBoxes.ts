@@ -123,6 +123,13 @@ export class SampleBoxes {
     this.draws.length = 0;
   }
 
+  /** What was sent may not have come: every block goes again under a new number, and the ones the renderer may hold are let go. */
+  again(): void {
+    this.waiting = Math.max(this.waiting, this.blocks.size);
+    for (const [k, b] of [...this.blocks]) this.drop(k, b);
+    this.draws.length = 0;
+  }
+
   /** The card's pipeline for them is still compiled (`webgpu/sampleBoxes.ts`, said by each frame's draw). */
   compiling = false;
 
