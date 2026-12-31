@@ -20,7 +20,7 @@ import { gameScaleOf, unitsPerMetreOf } from './worldUnits';
 import { keptReader, type RowRead } from './packed';
 import { sortByKeySteps } from './sortSteps';
 import type { Dataset } from '../state/types';
-import { markSlicePending, runSlice, sliceLeft, type SliceJob } from './slices';
+import { markSlicePending, runSlice, shared, sliceLeft, type SliceJob } from './slices';
 import { rowsOf } from '../state/lineage';
 import { heldRows, positionRows } from './positionRows';
 
@@ -403,14 +403,18 @@ export function personRows(d: Dataset): { start: Uint32Array; rows: Uint32Array 
 /** Rows a step of `personRowsSteps` goes through: well under a millisecond. */
 const ROWS_STEP = 1 << 17;
 
+type PersonRows = { start: Uint32Array; rows: Uint32Array };
+const rowIndexJobs = new WeakMap<Dataset, Generator<void, PersonRows, void>>();
+
 /** `personRows` in steps of `ROWS_STEP` rows (and a person's sort each), for work spread over frames. */
-export function* personRowsSteps(d: Dataset): Generator<void, { start: Uint32Array; rows: Uint32Array } | null, void> {
-  if (!d.personId) return null;
-  const hit = rowIndexCache.get(rowsOf(d));
-  if (hit) return hit;
+export function* personRowsSteps(d: Dataset): Generator<void, PersonRows | null, void> {
+  const pid = d.personId;
+  return pid ? yield* shared(rowIndexCache, rowIndexJobs, rowsOf(d), () => makeRows(d, pid)) : null;
+}
+
+function* makeRows(d: Dataset, pid: NonNullable<Dataset['personId']>): Generator<void, PersonRows, void> {
   const persons = Math.max(d.personLabels.length, 1);
   const start = new Uint32Array(persons + 1);
-  const pid = d.personId;
   for (let i = 0; i < d.count; i++) {
     if ((i & (ROWS_STEP - 1)) === ROWS_STEP - 1) yield;
     start[pid[i] + 1]++;
@@ -431,12 +435,7 @@ export function* personRowsSteps(d: Dataset): Generator<void, { start: Uint32Arr
       yield* sortByKeySteps(rows.subarray(start[p], start[p + 1]), time);
     }
   }
-  // Another caller may have built it meanwhile: one index per dataset.
-  const again = rowIndexCache.get(rowsOf(d));
-  if (again) return again;
-  const out = { start, rows };
-  rowIndexCache.set(rowsOf(d), out);
-  return out;
+  return { start, rows };
 }
 
 /** Units of the data in a metre (see replayData.unitsPerMetre; repeated so this module stands alone). */

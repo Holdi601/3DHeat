@@ -205,6 +205,32 @@ export function sliced<K extends object, T>(cache: WeakMap<K, T>, jobs: WeakMap<
   return r.value;
 }
 
+/**
+ * One job for whoever asks while it is under way: each asker's steps move the same one on, and its result is kept in
+ * `cache`. Several jobs of a load ask for the same index at once; each made its own, and all but one were dropped.
+ */
+export function* shared<K extends object, T, Y>(cache: WeakMap<K, T>, jobs: WeakMap<K, Generator<Y, T, void>>, key: K, make: () => Generator<Y, T, void>): Generator<Y, T, void> {
+  for (;;) {
+    if (cache.has(key)) return cache.get(key)!;
+    let g = jobs.get(key);
+    if (!g) jobs.set(key, (g = make()));
+    let r: IteratorResult<Y, T>;
+    try {
+      r = g.next();
+    } catch (e) {
+      // No memory for it: the next to ask begins again.
+      jobs.delete(key);
+      throw e;
+    }
+    if (r.done) {
+      jobs.delete(key);
+      cache.set(key, r.value);
+      return r.value;
+    }
+    yield r.value;
+  }
+}
+
 /** A job asked of `inFrames`: its generator and who waits for it. */
 interface Queued {
   g: SliceJob<unknown>;

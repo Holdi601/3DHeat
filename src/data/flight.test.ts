@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { paramKindIn, aeroAngles, bodyAxes, casOf, deriveSeries, flightSeries, flightSeriesReady, flightSeriesSoon, G0, GATHER_STEP, gatherTrack, gatherTrackSteps, isa, loadFactor, machOf, personRows, segmentsOf, valueAt, windowSlope } from './flight';
+import { paramKindIn, aeroAngles, bodyAxes, casOf, deriveSeries, flightSeries, flightSeriesReady, flightSeriesSoon, G0, GATHER_STEP, gatherTrack, gatherTrackSteps, isa, loadFactor, machOf, personRows, personRowsSteps, segmentsOf, valueAt, windowSlope } from './flight';
 import { sliceBudget, sliceFrame } from './slices';
 import type { Dataset } from '../state/types';
 
@@ -30,6 +30,36 @@ function track(samples: { t: number; x: number; y: number; z: number; heading?: 
 }
 
 describe('flight data', () => {
+  it("makes the persons' rows once however many jobs ask for them at the same time", () => {
+    const n = 1_000_000;
+    const d = { count: n, personId: new Uint32Array(n).map((_, i) => i % 7), personLabels: [...'abcdefg'], timeSorted: true, attrs: [] } as unknown as Dataset;
+    const run = (jobs: ReturnType<typeof personRowsSteps>[]) => {
+      let steps = 0;
+      const out: unknown[] = [];
+      for (let left = jobs.length; left; ) {
+        jobs.forEach((g, i) => {
+          if (out[i]) return;
+          steps++;
+          const r = g.next();
+          if (r.done) {
+            out[i] = r.value;
+            left--;
+          }
+        });
+      }
+      return { steps, out };
+    };
+    const alone = run([personRowsSteps({ ...d })]).steps;
+    const five = run(Array.from({ length: 5 }, () => personRowsSteps(d)));
+    expect(new Set(five.out).size).toBe(1);
+    expect(five.steps).toBeLessThanOrEqual(alone + 5);
+    expect(personRows(d)).toBe(five.out[0]);
+    // The one that began it stops: the next goes on from there.
+    const e = { ...d };
+    personRowsSteps(e).next();
+    expect(personRows(e)!.start[7]).toBe(n);
+  });
+
   it('has the ISA atmosphere', () => {
     expect(isa(0).T).toBeCloseTo(288.15);
     expect(isa(0).p).toBeCloseTo(101325, 0);

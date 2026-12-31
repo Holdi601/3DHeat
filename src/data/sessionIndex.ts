@@ -6,7 +6,7 @@
  */
 
 import type { Dataset } from "../state/types";
-import type { SliceJob } from "./slices";
+import { shared, type SliceJob } from "./slices";
 
 export interface SessionIndex {
   /** Session `s`'s rows are `rows[start[s]]` to `rows[start[s + 1] - 1]`. */
@@ -86,12 +86,20 @@ function readRows(
   return list;
 }
 
+const jobs = new WeakMap<ArrayLike<number>, SliceJob<SessionIndex>>();
+
 /** The index, a step at a time (`soon`/`inFrames`); null without a session column. */
 export function* sessionIndexSteps(d: Dataset): SliceJob<SessionIndex | null> {
   const sid = d.sessionId;
   if (!sid) return null;
   const hit = cache.get(sid);
-  if (hit && hit.rows.length === d.count) return hit;
+  // Of a dataset with fewer or more rows on the same column.
+  if (hit && hit.rows.length !== d.count) cache.delete(sid);
+  const ix = yield* shared(cache, jobs, sid, () => makeIndex(d, sid));
+  return ix.rows.length === d.count ? ix : yield* makeIndex(d, sid);
+}
+
+function* makeIndex(d: Dataset, sid: NonNullable<Dataset["sessionId"]>): SliceJob<SessionIndex> {
   const count = d.count;
   let sessions = Math.max(1, d.sessionLabels.length);
   let start = new Int32Array(sessions + 1);
@@ -115,7 +123,5 @@ export function* sessionIndexSteps(d: Dataset): SliceJob<SessionIndex | null> {
     if (i && i % STEP_ROWS === 0) yield;
     rows[fill[sid[i]]++] = i;
   }
-  const out = { start, rows };
-  cache.set(sid, out);
-  return out;
+  return { start, rows };
 }
