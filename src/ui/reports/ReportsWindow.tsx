@@ -285,7 +285,8 @@ function Thread({ m }: { m: Mine }) {
     <div className="reports-thread" data-testid="reports-thread">
       {m.auto && !over && <p className="reports-dim">{t('reports.auto', { kind: t(`crash.kind.${m.auto}`) })}</p>}
       {m.cleaned && <p className="reports-dim">{t('reports.state.cleaned')}</p>}
-      {!m.issue && !m.refused && !m.deleting && <p className="reports-dim">{t('reports.kept')}</p>}
+      {/* One state per report (DESIGN.md RA-26): the thank-you once it is sent, until the answer comes; while it waits the list says so. */}
+      {!!m.issue && !m.refused && !m.deleting && !m.thread.some((s) => s.who !== 'you') && <p className="reports-dim">{t('reports.kept')}</p>}
       {own && <Words who="you" at={new Date(m.at)} text={m.text} />}
       {m.thread.map((s) => (
         <Words key={s.id} who={s.who} at={new Date(s.at)} text={s.text} />
