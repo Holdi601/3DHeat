@@ -219,6 +219,10 @@ try {
         const raf = () => new Promise((r) => requestAnimationFrame(r));
         const cv = Object.assign(document.createElement('canvas'), { width: 6 * 260, height: 400 });
         const cx = cv.getContext('2d');
+        // Only their own round and match: laid over each other nobody is seen.
+        const all = st.getState().dataset;
+        const own = all.personId.indexOf(p);
+        if (all.sessionId && own >= 0) st.getState().patchTeam({ session: all.sessionId[own] });
         st.getState().seek(t);
         let u = null;
         for (let i = 0; i < 200 && !u; i++) {
@@ -286,7 +290,8 @@ try {
     console.log(`  ${kind}: person ${m.p} (${r.drawn.join(' / ')}${r.loading ? `; ${r.loading} figures still loading` : ''}${stand ? ' - NOT THEIR MODEL' : ''}) at ${m.t.toFixed(2)} s, ${(100 * r.changed).toFixed(1)} % of the picture changes${still ? ' - NOT MOVING' : ''}`);
   }
   // Everybody in view, playing the same seconds, people moving and not in turn: what the movement costs a frame.
-  const frames = await page.evaluate(async () => {
+  // Left out (`--no-times`) where another check has the card at the same time.
+  const frames = process.argv.includes('--no-times') ? null : await page.evaluate(async () => {
     const st = globalThis.__3dheat.useStore;
     const e = globalThis.__3dheat_engine;
     const { usePeopleMove } = await import('/src/ui/peopleMove.ts');
@@ -338,7 +343,7 @@ try {
     const { modelLru } = await import('/src/figures/meshBudget.ts');
     return { MB: Math.round(modelLru.bytes / 1e6), room: Math.round(modelLru.budget() / 1e6), kept: modelLru.size, letGo: modelLru.evicted };
   }))}`);
-  for (const way of ['on', 'off', 'empty']) {
+  for (const way of frames ? ['on', 'off', 'empty'] : []) {
     const x = frames[way];
     console.log(`  playing, ${frames.people} people, ${way === 'empty' ? 'movement on, no items beside them' : `movement ${way}`}: half under ${x.half.toFixed(1)} ms, 99 % under ${x.most.toFixed(1)}, longest ${x.worst.toFixed(1)}, ${x.late} of ${x.n} over 20 ms; figures ${x.cpu.toFixed(2)} ms a frame, 99 % under ${x.cpuMost.toFixed(2)}`);
   }
