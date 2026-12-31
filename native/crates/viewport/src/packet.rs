@@ -59,6 +59,9 @@ pub struct Packet {
     pub instances: Vec<f32>,
     /// The box replay's cubes, eight floats each.
     pub cubes: Vec<f32>,
+    /// The raw samples' boxes (`SECTION_SAMPLES`): applied as the packet arrives, what it draws of them left in `samples`.
+    pub sample_blocks: Option<crate::samples::SampleMsg>,
+    pub samples: Vec<[u32; 3]>,
     /// The scene's triangles, trails and overlay lines, seven floats a vertex (xyz, rgba).
     pub tris: Vec<f32>,
     pub trails: Vec<f32>,
@@ -771,6 +774,7 @@ pub fn decode(bytes: &[u8]) -> Result<Packet> {
                 let n = s.take()? as usize;
                 p.cubes = s.slice(n * 8)?.iter().map(|w| f32::from_bits(*w)).collect();
             }
+            SECTION_SAMPLES => p.sample_blocks = Some(crate::samples::read(body)?),
             SECTION_TERRAIN => {
                 let count = s.take()?;
                 let colours = s.take()? == 1;

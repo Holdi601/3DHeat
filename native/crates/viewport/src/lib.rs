@@ -34,6 +34,7 @@ pub mod post;
 pub mod presum;
 pub mod prof;
 pub mod renderer;
+pub mod samples;
 pub mod shown;
 pub mod stage;
 pub mod sync;

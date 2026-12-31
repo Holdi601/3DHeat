@@ -37,6 +37,9 @@ import { groundEdges, groundEdgesInRange } from '../groundEdges';
 import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, TileSwap, worldTileBufferBytes } from '../worldTiles';
 import type { WorldTile } from '../../world/tileSet';
 import { GpuTerrain } from './terrain';
+import { BOX_WORDS } from '../sampleBoxes';
+import { GpuSampleBoxes, boxAttributes } from './sampleBoxes';
+import { SceneGroups } from './sceneGroups';
 import { GpuBoxes, type BoxCell } from './boxes';
 import { GpuPlants, type PlantAtlas, type PlantIndices } from './plants';
 import type { PlantPlan } from '../plants';
@@ -384,6 +387,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   // Shared resources
   private readonly uniforms: UniformRing;
   private readonly bindCache = new Map<string, GPUBindGroup>();
+  private readonly sceneGroups: SceneGroups;
   private readonly blockBuffer: GPUBuffer;
   /** The filters' table (`packFilterTable`); replaced by a larger one when it outgrows it. */
   private filterMaskBuffer: GPUBuffer;
@@ -610,6 +614,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   private frameTerrain: FrameParams['terrain'] | null = null;
   /** A tiled terrain's placed objects (`boxes.ts`), and the cells of them in view this frame. */
   private boxes: GpuBoxes | null = null;
+  /** The raw samples' boxes (`sampleBoxes.ts`) and the pipelines that read them. */
+  private samples: { held: GpuSampleBoxes; cube: GPURenderPipeline; look: GPURenderPipeline } | null = null;
   /** The level's plants (`plants.ts`), made when a level has any, and this frame's draws of them. */
   private plants: GpuPlants | null = null;
   /** Whether the structures' faces are shown this frame: the plan holds the placed ones for their edges alone too. */
@@ -761,6 +767,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     // Enough slots for every draw in a frame: a handful of scene passes plus one
     // per resident chunk in the heat pass.
     this.uniforms = new UniformRing(device, 512, 'uniform ring', HEAT_UNIFORM_BYTES);
+    this.sceneGroups = new SceneGroups(device, (offset) => this.uniforms.binding(offset, SCENE_UNIFORM_BYTES));
 
     // Validation errors here produce a plausible-looking wrong picture rather
     // than an exception, so they are surfaced rather than left to be discovered.
@@ -1420,7 +1427,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     });
   }
 
-  private buildCubePipeline(): GPURenderPipeline {
+  /** `packed`: of the raw samples' boxes as they are kept (`sampleBoxes.ts`), not the frame's own. */
+  private buildCubePipeline(packed = false): GPURenderPipeline {
     const module = this.device.createShaderModule({ label: 'cube', code: CUBE_WGSL });
     return this.device.createRenderPipeline({
       label: 'cube',
@@ -1437,13 +1445,15 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
             ],
           },
           {
-            arrayStride: 32,
+            arrayStride: packed ? BOX_WORDS * 4 : 32,
             stepMode: 'instance',
-            attributes: [
-              { shaderLocation: 2, offset: 0, format: 'float32x3' },
-              { shaderLocation: 3, offset: 12, format: 'float32x3' },
-              { shaderLocation: 4, offset: 24, format: 'float32x2' },
-            ],
+            attributes: packed
+              ? boxAttributes(2)
+              : [
+                  { shaderLocation: 2, offset: 0, format: 'float32x3' },
+                  { shaderLocation: 3, offset: 12, format: 'float32x3' },
+                  { shaderLocation: 4, offset: 24, format: 'float32x2' },
+                ],
           },
         ],
       },
@@ -1453,7 +1463,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     });
   }
 
-  private buildLookPipeline(): GPURenderPipeline {
+  private buildLookPipeline(packed = false): GPURenderPipeline {
     const module = this.device.createShaderModule({ label: 'look', code: LOOK_WGSL });
     return this.device.createRenderPipeline({
       label: 'look',
@@ -1467,13 +1477,15 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
             attributes: [{ shaderLocation: 0, offset: 0, format: 'float32' }],
           },
           {
-            arrayStride: 32,
+            arrayStride: packed ? BOX_WORDS * 4 : 32,
             stepMode: 'instance',
-            attributes: [
-              { shaderLocation: 1, offset: 0, format: 'float32x3' },
-              { shaderLocation: 2, offset: 12, format: 'float32x3' },
-              { shaderLocation: 3, offset: 24, format: 'float32x2' },
-            ],
+            attributes: packed
+              ? boxAttributes(1)
+              : [
+                  { shaderLocation: 1, offset: 0, format: 'float32x3' },
+                  { shaderLocation: 2, offset: 12, format: 'float32x3' },
+                  { shaderLocation: 3, offset: 24, format: 'float32x2' },
+                ],
           },
         ],
       },
@@ -3458,7 +3470,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       this.ensureGrid(params);
       if (this.lineBuffer && this.lineVertexCount > 0) {
         pass.setPipeline(this.linePipeline);
-        pass.setBindGroup(0, this.sceneBindGroup(this.linePipeline, 'line', gridOffset));
+        pass.setBindGroup(0, this.sceneBindGroup(this.linePipeline, gridOffset));
         pass.setVertexBuffer(0, this.lineBuffer);
         pass.draw(this.lineVertexCount);
       }
@@ -3471,7 +3483,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     if (params.cubeCount > 0 && params.cubes) {
       const instances = this.uploadInstances(params.cubes, params.cubeCount);
       pass.setPipeline(this.cubePipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.cubePipeline, 'cube', cubeOffset));
+      pass.setBindGroup(0, this.sceneBindGroup(this.cubePipeline, cubeOffset));
       pass.setVertexBuffer(0, this.cubeVertexBuffer);
       pass.setVertexBuffer(1, instances);
       pass.setIndexBuffer(this.cubeIndexBuffer, 'uint16');
@@ -3479,12 +3491,13 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
 
       if (params.showLookDirection) {
         pass.setPipeline(this.lookPipeline);
-        pass.setBindGroup(0, this.sceneBindGroup(this.lookPipeline, 'look', lookOffset));
+        pass.setBindGroup(0, this.sceneBindGroup(this.lookPipeline, lookOffset));
         pass.setVertexBuffer(0, this.lookVertexBuffer);
         pass.setVertexBuffer(1, instances);
         pass.draw(2, params.cubeCount);
       }
     }
+    this.drawSamples(pass, params, cubeOffset, lookOffset);
 
     // The lines (trails, view cones, look lines, hole outlines) before the figures, writing no depth: a figure
     // drawn after stands over every line, so none crosses a person's body or face, even one in front of it
@@ -3504,7 +3517,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
         'trails',
       );
       pass.setPipeline(this.linePipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.linePipeline, 'line', dataOffset));
+      pass.setBindGroup(0, this.sceneBindGroup(this.linePipeline, dataOffset));
       pass.setVertexBuffer(0, this.trailBuffer);
       pass.draw(params.trailVertCount);
     }
@@ -3533,7 +3546,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     if (params.sceneTris && params.sceneTriVertCount > 0) {
       this.triBuffer = this.uploadLines(this.triBuffer, params.sceneTris, params.sceneTriVertCount, 'scene triangles');
       pass.setPipeline(this.triPipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.triPipeline, 'tris', dataOffset));
+      pass.setBindGroup(0, this.sceneBindGroup(this.triPipeline, dataOffset));
       pass.setVertexBuffer(0, this.triBuffer);
       pass.draw(params.sceneTriVertCount);
     }
@@ -3553,7 +3566,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     }
     if (params.sceneTris && params.sceneTriVertCount > 0 && this.triBuffer) {
       pass.setPipeline(this.triSeePipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.triSeePipeline, 'trisSee', dataOffset));
+      pass.setBindGroup(0, this.sceneBindGroup(this.triSeePipeline, dataOffset));
       pass.setVertexBuffer(0, this.triBuffer);
       pass.draw(params.sceneTriVertCount);
     }
@@ -3582,7 +3595,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
         'overlay',
       );
       pass.setPipeline(this.overlayPipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.overlayPipeline, 'overlay', plainOffset));
+      pass.setBindGroup(0, this.sceneBindGroup(this.overlayPipeline, plainOffset));
       pass.setVertexBuffer(0, this.overlayBuffer);
       pass.draw(params.overlayVertCount);
     }
@@ -3614,7 +3627,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       pass.setScissorRect(0, 0, 1, 1);
       const pipeline = this.meshPipeline;
       pass.setPipeline(pipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(pipeline, 'ground', slots.seal[m.texture !== null ? 1 : 0]));
+      pass.setBindGroup(0, this.sceneBindGroup(pipeline, slots.seal[m.texture !== null ? 1 : 0]));
       pass.setBindGroup(1, this.atlasBindGroup(pipeline, m));
       this.setMeshBuffers(pass, m);
       // `TOUCH_INDICES` a frame at most, a big slab over a few frames (`touchDraws`).
@@ -3656,7 +3669,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       pass.setPipeline(this.structDepthPipeline);
       pass.setBindGroup(
         0,
-        this.sceneBindGroup(this.structDepthPipeline, 'structdepth', slots.seal[m.texture !== null ? 1 : 0]),
+        this.sceneBindGroup(this.structDepthPipeline, slots.seal[m.texture !== null ? 1 : 0]),
       );
       pass.setBindGroup(1, this.atlasBindGroup(this.structDepthPipeline, m));
       this.setMeshBuffers(pass, m);
@@ -3665,11 +3678,11 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     }
     if (this.boxes && occ.boxes) {
       pass.setPipeline(this.boxes.depth);
-      pass.setBindGroup(0, this.sceneBindGroup(this.boxes.depth, 'structdepth:boxes', slots.seal[0]));
+      pass.setBindGroup(0, this.sceneBindGroup(this.boxes.depth, slots.seal[0]));
       pass.setBindGroup(1, this.plainAtlasGroup(this.boxes.depth));
       this.boxes.draw(pass, this.frameBoxes);
     }
-    if (occ.plants) this.drawPlantStructures(pass, this.plants?.depth ?? null, 'plants:seal', slots.seal[this.plantAtlasArrived() ? 1 : 0], 'solid');
+    if (occ.plants) this.drawPlantStructures(pass, this.plants?.depth ?? null, slots.seal[this.plantAtlasArrived() ? 1 : 0], 'solid');
   }
 
   private pushMapUniform(
@@ -3883,17 +3896,17 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     const solid = s.textured && s.faceOpacity >= 0.999;
     if (shells) {
       if (!solid) {
-        this.drawStructureFaces(pass, level, slots, this.structPipeline, 'struct');
-        this.drawPlantStructures(pass, this.plants?.shell ?? null, 'plants:shell', slots.struct[this.plantAtlasArrived() ? 1 : 0], 'solid');
+        this.drawStructureFaces(pass, level, slots, this.structPipeline);
+        this.drawPlantStructures(pass, this.plants?.shell ?? null, slots.struct[this.plantAtlasArrived() ? 1 : 0], 'solid');
       }
       this.drawLevelGlass(pass, level, slots);
-      this.drawPlantStructures(pass, this.plants?.shell ?? null, 'plants:glass', slots.glass[this.plantAtlasArrived() ? 1 : 0], 'glass');
+      this.drawPlantStructures(pass, this.plants?.shell ?? null, slots.glass[this.plantAtlasArrived() ? 1 : 0], 'glass');
       if (s.showWire) this.cutLevelEdges();
       for (const m of meshes) {
         if (m.wireCount === 0 || !(m.tile ? look.wire : s.showWire)) continue;
         if (!this.ensureStructureWire(m)) continue;
         pass.setPipeline(this.wirePipeline);
-        pass.setBindGroup(0, this.sceneBindGroup(this.wirePipeline, 'wire', slots.wire));
+        pass.setBindGroup(0, this.sceneBindGroup(this.wirePipeline, slots.wire));
         this.setMeshBuffers(pass, m);
         pass.setIndexBuffer(m.wireBuffer!, 'uint32');
         pass.drawIndexed(m.wireCount);
@@ -3902,7 +3915,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       const plantWire = this.plants?.wire;
       if (s.showWire && fp && plantWire && fp.split < fp.draws) {
         pass.setPipeline(plantWire);
-        pass.setBindGroup(0, this.sceneBindGroup(plantWire, 'plants:wire', slots.wire));
+        pass.setBindGroup(0, this.sceneBindGroup(plantWire, slots.wire));
         this.plants!.drawEdges(pass, fp);
       }
       return;
@@ -3918,7 +3931,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       pass.setPipeline(groundPipeline);
       pass.setBindGroup(
         0,
-        this.sceneBindGroup(groundPipeline, level.wireframe ? 'ground-lines' : 'ground', offset),
+        this.sceneBindGroup(groundPipeline, offset),
       );
       pass.setBindGroup(1, this.atlasBindGroup(groundPipeline, m));
       this.setMeshBuffers(pass, m);
@@ -3930,7 +3943,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       this.terrain.draw(
         pass,
         this.frameTerrain.frame,
-        this.sceneBindGroup(this.terrain.pipeline, 'terrain', slots.terrain),
+        this.sceneBindGroup(this.terrain.pipeline, slots.terrain),
         this.plainAtlasGroup(this.terrain.pipeline),
       );
     }
@@ -3941,7 +3954,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       for (const m of meshes) {
         if (!m.groundWireBuffer || m.groundWireCount === 0 || this.uploading.has(m.groundWireBuffer)) continue;
         pass.setPipeline(this.wirePipeline);
-        pass.setBindGroup(0, this.sceneBindGroup(this.wirePipeline, 'groundwire', slots.groundWire));
+        pass.setBindGroup(0, this.sceneBindGroup(this.wirePipeline, slots.groundWire));
         this.setMeshBuffers(pass, m);
         pass.setIndexBuffer(m.groundWireBuffer, 'uint32');
         pass.drawIndexed(m.groundWireCount);
@@ -3953,7 +3966,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     for (const m of meshes) {
       if (!m.waterBuffer || m.waterCount === 0 || !(m.tile ? look.water : level.water.show)) continue;
       pass.setPipeline(this.meshPipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.meshPipeline, 'water', slots.water));
+      pass.setBindGroup(0, this.sceneBindGroup(this.meshPipeline, slots.water));
       pass.setBindGroup(1, this.atlasBindGroup(this.meshPipeline, m));
       this.setMeshBuffers(pass, m);
       pass.setIndexBuffer(m.waterBuffer, 'uint32');
@@ -3966,15 +3979,15 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       const pipe = this.plants.pipeline;
       if (plan && pipe && plan.split > 0) {
         pass.setPipeline(pipe);
-        pass.setBindGroup(0, this.sceneBindGroup(pipe, 'plants', slots.plants));
+        pass.setBindGroup(0, this.sceneBindGroup(pipe, slots.plants));
         pass.setBindGroup(1, this.plants.atlasGroup(pipe, this.plantAtlas()));
         this.plants.draw(pass, plan, 0, plan.split);
       }
     }
 
     if (solid) {
-      this.drawStructureFaces(pass, level, slots, this.meshPipeline, 'struct-solid');
-      this.drawPlantStructures(pass, this.plants?.solid ?? null, 'plants:solid', slots.struct[this.plantAtlasArrived() ? 1 : 0], 'solid');
+      this.drawStructureFaces(pass, level, slots, this.meshPipeline);
+      this.drawPlantStructures(pass, this.plants?.solid ?? null, slots.struct[this.plantAtlasArrived() ? 1 : 0], 'solid');
     }
   }
 
@@ -4000,12 +4013,12 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
    * This frame's draws of the placed kinds drawn as structures (`PlantKind.structure`), `which` of their indices,
    * with one of the plants' structure pipelines and a uniform slot: as `drawStructureFaces` draws the level's own.
    */
-  private drawPlantStructures(pass: GPURenderPassEncoder, pipe: GPURenderPipeline | null, key: string, offset: number, which: PlantIndices): void {
+  private drawPlantStructures(pass: GPURenderPassEncoder, pipe: GPURenderPipeline | null, offset: number, which: PlantIndices): void {
     const plan = this.framePlants;
     const plants = this.plants;
     if (!plan || !plants || !pipe || !this.plantFaces || plan.split >= plan.draws) return;
     pass.setPipeline(pipe);
-    pass.setBindGroup(0, this.sceneBindGroup(pipe, key, offset));
+    pass.setBindGroup(0, this.sceneBindGroup(pipe, offset));
     pass.setBindGroup(1, plants.atlasGroup(pipe, this.plantAtlas()));
     plants.draw(pass, plan, plan.split, plan.draws, which);
   }
@@ -4021,7 +4034,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     for (const m of this.frameMeshes) {
       if (!m.structBuffer || m.glassCount === 0 || !(m.tile ? level.tiles.faces : s.showFaces)) continue;
       pass.setPipeline(this.structPipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.structPipeline, 'struct', slots.glass[m.texture !== null ? 1 : 0]));
+      pass.setBindGroup(0, this.sceneBindGroup(this.structPipeline, slots.glass[m.texture !== null ? 1 : 0]));
       pass.setBindGroup(1, this.atlasBindGroup(this.structPipeline, m));
       this.setMeshBuffers(pass, m);
       pass.setIndexBuffer(m.structBuffer, 'uint32');
@@ -4029,21 +4042,18 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     }
   }
 
-  /** The level's structure faces with `pipeline`, `key` its bind groups' cache key. */
+  /** The level's structure faces with `pipeline`. */
   private drawStructureFaces(
     pass: GPURenderPassEncoder,
     level: NonNullable<FrameParams['level']>,
     slots: MeshSlots,
     pipeline: GPURenderPipeline,
-    key: string,
   ): void {
     const s = level.structure;
     for (const m of this.frameMeshes) {
       if (!m.structBuffer || m.structCount === 0 || !(m.tile ? level.tiles.faces : s.showFaces)) continue;
       pass.setPipeline(pipeline);
-      // Its own cache key per pipeline: a bind group made from one pipeline's
-      // automatic layout is not valid with another's, however alike they are.
-      pass.setBindGroup(0, this.sceneBindGroup(pipeline, key, slots.struct[m.texture !== null ? 1 : 0]));
+      pass.setBindGroup(0, this.sceneBindGroup(pipeline, slots.struct[m.texture !== null ? 1 : 0]));
       pass.setBindGroup(1, this.atlasBindGroup(pipeline, m));
       this.setMeshBuffers(pass, m);
       pass.setIndexBuffer(m.structBuffer, 'uint32');
@@ -4053,7 +4063,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     if (this.boxes && this.frameBoxes.length && level.tiles.faces) {
       const boxPipe = pipeline === this.structPipeline ? this.boxes.shell : this.boxes.solid;
       pass.setPipeline(boxPipe);
-      pass.setBindGroup(0, this.sceneBindGroup(boxPipe, `${key}:boxes`, slots.struct[0]));
+      pass.setBindGroup(0, this.sceneBindGroup(boxPipe, slots.struct[0]));
       pass.setBindGroup(1, this.plainAtlasGroup(boxPipe));
       this.boxes.draw(pass, this.frameBoxes);
     }
@@ -4132,7 +4142,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       for (const m of meshes) {
         pass.setBindGroup(
           0,
-          this.sceneBindGroup(this.structDepthPipeline, 'structonly', offsets[m.texture !== null ? 1 : 0]),
+          this.sceneBindGroup(this.structDepthPipeline, offsets[m.texture !== null ? 1 : 0]),
         );
         pass.setBindGroup(1, this.atlasBindGroup(this.structDepthPipeline, m));
         this.setMeshBuffers(pass, m);
@@ -4141,11 +4151,11 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       }
       if (this.boxes && occ.boxes) {
         pass.setPipeline(this.boxes.depth);
-        pass.setBindGroup(0, this.sceneBindGroup(this.boxes.depth, 'structonly:boxes', offsets[0]));
+        pass.setBindGroup(0, this.sceneBindGroup(this.boxes.depth, offsets[0]));
         pass.setBindGroup(1, this.plainAtlasGroup(this.boxes.depth));
         this.boxes.draw(pass, this.frameBoxes);
       }
-      if (occ.plants) this.drawPlantStructures(pass, this.plants?.depth ?? null, 'plants:structonly', offsets[this.plantAtlasArrived() ? 1 : 0], 'solid');
+      if (occ.plants) this.drawPlantStructures(pass, this.plants?.depth ?? null, offsets[this.plantAtlasArrived() ? 1 : 0], 'solid');
     }
     // Ended even with nothing drawn: the pass is what clears the target to 1.0,
     // which is what "no structure in front of anything" means, and a level with
@@ -5692,14 +5702,9 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     return g;
   }
 
-  private sceneBindGroup(
-    pipeline: GPURenderPipeline,
-    label: string,
-    offset: number,
-  ): GPUBindGroup {
-    return this.cachedBindGroup(`scene:${label}:${offset}`, pipeline.getBindGroupLayout(0), () => [
-      { binding: 0, resource: this.uniforms.binding(offset, SCENE_UNIFORM_BYTES) },
-    ]);
+  /** The scene's uniforms at `offset`, for a draw with `pipeline`. */
+  private sceneBindGroup(pipeline: GPURenderPipeline, offset: number): GPUBindGroup {
+    return this.sceneGroups.get(pipeline, offset);
   }
 
   /** `sceneBindGroup` for the figures, with the poses of those moved by their own clips. */
@@ -5773,6 +5778,25 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
 
   // --------------------------------------------------------------- resources
 
+  /** The raw samples as boxes, and their look lines. */
+  private drawSamples(pass: GPURenderPassEncoder, params: FrameParams, cubeOffset: number, lookOffset: number): void {
+    const s = params.sampleBoxes;
+    if (!s || (!this.samples && !s.draws.length)) return;
+    const own = (this.samples ??= { held: new GpuSampleBoxes(this.device), cube: this.buildCubePipeline(true), look: this.buildLookPipeline(true) });
+    own.held.upload(s);
+    if (!s.draws.length) return;
+    pass.setPipeline(own.cube);
+    pass.setBindGroup(0, this.sceneBindGroup(own.cube, cubeOffset));
+    pass.setVertexBuffer(0, this.cubeVertexBuffer);
+    pass.setIndexBuffer(this.cubeIndexBuffer, 'uint16');
+    own.held.each(pass, s, (n) => pass.drawIndexed(36, n));
+    if (!params.showLookDirection) return;
+    pass.setPipeline(own.look);
+    pass.setBindGroup(0, this.sceneBindGroup(own.look, lookOffset));
+    pass.setVertexBuffer(0, this.lookVertexBuffer);
+    own.held.each(pass, s, (n) => pass.draw(2, n));
+  }
+
   private uploadInstances(data: Float32Array, count: number): GPUBuffer {
     const needed = align4(count * 8 * 4);
     if (!this.cubeInstanceBuffer || this.cubeInstanceBuffer.size < needed) {
@@ -5823,7 +5847,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     this.topPipeline ??= this.device.createRenderPipeline(this.topDesc('top lines', 'line-list'));
     this.topBuffer = this.uploadLines(this.topBuffer, data, count, 'top lines');
     const offset = this.pushSceneUniform(params, 1e9, 1e9 + 1, 0, 1, undefined, 0, null, false, false, false, null);
-    return { pipeline: this.topPipeline, group: this.sceneBindGroup(this.topPipeline, 'top', offset), buffer: this.topBuffer, count };
+    return { pipeline: this.topPipeline, group: this.sceneBindGroup(this.topPipeline, offset), buffer: this.topBuffer, count };
   }
 
   /** `FrameParams.sceneStatic` on the GPU, written only when its version moves. */
@@ -5860,7 +5884,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
         this.groundTriCount = params.groundTriCount;
       }
       pass.setPipeline(this.triSeePipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.triSeePipeline, 'trisSee', plainOffset));
+      pass.setBindGroup(0, this.sceneBindGroup(this.triSeePipeline, plainOffset));
       pass.setVertexBuffer(0, this.groundTriBuffer);
       pass.draw(params.groundTriCount);
     }
@@ -5887,14 +5911,14 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       }
       this.underTriPipeline ??= this.buildLinePipeline('triangle-list', 'always', 0, false);
       pass.setPipeline(this.underTriPipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.underTriPipeline, 'trisUnder', plainOffset));
+      pass.setBindGroup(0, this.sceneBindGroup(this.underTriPipeline, plainOffset));
       pass.setVertexBuffer(0, this.topTriBuffer);
       pass.draw(params.topTriCount);
     }
     const placed = params.gpuTracks?.people && this.tracks ? this.tracks : null;
     if (params.people?.count || placed) {
       this.people ??= new GpuPeople(this.device, SCENE_FORMAT, DEPTH_FORMAT, alphaBlend());
-      this.people.draw(pass, params.people ?? null, placed ? (at) => placed.drawPeople(at) : null, (p, key) => this.sceneBindGroup(p, key, plainOffset));
+      this.people.draw(pass, params.people ?? null, placed ? (at) => placed.drawPeople(at) : null, (p) => this.sceneBindGroup(p, plainOffset));
     }
     const z = params.objectiveZones;
     if (z) {
@@ -5905,7 +5929,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     if (under.lines && under.lineCount) {
       this.underLineBuffer = this.uploadLines(this.underLineBuffer, under.lines, under.lineCount, 'objective lines');
       pass.setPipeline(this.overlayPipeline);
-      pass.setBindGroup(0, this.sceneBindGroup(this.overlayPipeline, 'overlay', plainOffset));
+      pass.setBindGroup(0, this.sceneBindGroup(this.overlayPipeline, plainOffset));
       pass.setVertexBuffer(0, this.underLineBuffer);
       pass.draw(under.lineCount);
     }
@@ -5920,7 +5944,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       this.topTriCount = count;
     }
     const offset = this.pushSceneUniform(params, 1e9, 1e9 + 1, 0, 1, undefined, 0, null, false, false, false, null);
-    return { pipeline: this.topTriPipeline, group: this.sceneBindGroup(this.topTriPipeline, 'topTris', offset), buffer: this.topTriBuffer, count };
+    return { pipeline: this.topTriPipeline, group: this.sceneBindGroup(this.topTriPipeline, offset), buffer: this.topTriBuffer, count };
   }
 
   private uploadLines(
@@ -6003,6 +6027,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     // Any cached bind group holds a view of a texture that is no longer the target.
     this.targetGeneration++;
     this.bindCache.clear();
+    this.sceneGroups.clear();
     // The heat pass's bind groups are keyed on this, and hold the heat level's views.
     this.depthGeneration++;
     if (!sceneChanged) {
@@ -6383,6 +6408,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     this.terrain = null;
     this.boxes?.destroy();
     this.boxes = null;
+    this.samples?.held.destroy();
+    this.samples = null;
     this.plants?.destroy();
     this.plants = null;
     this.heatBin?.dispose();
@@ -6429,6 +6456,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     this.curveTexture.destroy();
     this.uniforms.destroy();
     this.bindCache.clear();
+    this.sceneGroups.clear();
     for (const b of [
       this.blockBuffer,
       this.filterMaskBuffer,

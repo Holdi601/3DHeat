@@ -14,6 +14,7 @@ use heat3d_viewport::generated::*;
 use heat3d_viewport::heatmodes::{RowData, ROW_DIRS, ROW_LINES};
 use heat3d_viewport::loader::PageChunk;
 use heat3d_viewport::packet::{Contours, Glyphs, KeyedArray, Overlays, Packet, PlanEntry, PointPart, Ranges, SceneStatic, Spawns, Top, TracksFrame, WorldBars, WorldFold, WorldFrame, Zones, NO_CUT};
+use heat3d_viewport::samples::SampleMsg;
 use heat3d_viewport::LevelMesh;
 use heat3d_viewport::wgpu;
 use heat3d_viewport::Renderer;
@@ -648,11 +649,12 @@ fn draws_heat_tiles_offscreen() {
     p.plan.clear();
     p.ranges = None;
     p.heat_tiles = Some(tiles.clone());
-    // Until the tile is read, decoded and uploaded.
-    for seq in 0..200 {
+    // Until the tile is read, decoded and uploaded: by the clock, a busy PC's threads come late.
+    let asked = std::time::Instant::now();
+    for seq in 0.. {
         p.seq = seq + 1;
         r.draw(&[p.clone()], &view, (SIDE, SIDE), false);
-        if !r.tiles.pending {
+        if !r.tiles.pending || asked.elapsed().as_secs() > 60 {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
@@ -1293,6 +1295,73 @@ fn draws_kept_arrays_by_key() {
     let red = vec![1.0, 1.0, 0.0, 0.0, 1.0, 2.0, 1.0, 0.0, 0.0, 1.0];
     let recoloured = picture(vec![keyed(white.clone(), vec![first, rest], 1), keyed(red, Vec::new(), 2)]);
     assert!(mean_diff(&by_key, &recoloured) > 0.05, "recoloured: {}", mean_diff(&by_key, &recoloured));
+}
+
+/// The raw samples' boxes (`samples.rs`): a kept block's box looks as the frame's own cube does, drawn again by its
+/// name alone; a block let go, or one never sent, is left out.
+#[test]
+fn draws_kept_sample_boxes() {
+    let required = std::env::var("HEAT3D_GPU_SMOKE").is_ok_and(|v| v == "1");
+    let adapter = match heat3d_viewport::viewport::adapter(None) {
+        Ok((_, a, _)) => a,
+        Err(e) => {
+            assert!(!required, "HEAT3D_GPU_SMOKE=1 but no adapter: {e:#}");
+            eprintln!("skipped: no GPU adapter ({e:#})");
+            return;
+        }
+    };
+    let info = adapter.get_info();
+    if !required && matches!(info.device_type, wgpu::DeviceType::Cpu | wgpu::DeviceType::VirtualGpu | wgpu::DeviceType::Other) {
+        eprintln!("skipped: a software adapter, and HEAT3D_GPU_SMOKE is not set");
+        return;
+    }
+    let picture = |cubes: Vec<f32>, kept: Vec<SampleMsg>| {
+        let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
+        let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let out = r.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("out"),
+            size: wgpu::Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = out.create_view(&Default::default());
+        // The boxes alone, under a heat layer that shows nothing: the packet's own is opaque white over everything.
+        let clear = vec![0; packet().color_lut.unwrap().len()];
+        let mut p = Packet { frame: packet().frame, color_lut: Some(clear), cubes, ..Default::default() };
+        let f = p.frame.as_mut().unwrap();
+        f[F_CUBE_SIZE] = 0.4;
+        f[F_SHOW_LOOK] = 1.0;
+        f[F_LOOK_LENGTH] = 0.4;
+        for m in kept {
+            p.samples = r.keep_samples(m);
+        }
+        for seq in 1..3 {
+            p.seq = seq;
+            r.draw(&[p.clone()], &view, (SIDE, SIDE), false);
+        }
+        let error = pollster::block_on(scope.pop());
+        assert!(error.is_none(), "validation error: {error:?}");
+        read_back(&r, &out)
+    };
+    let cube = packet().cubes;
+    let own = |x: f32| -> Vec<u32> {
+        let byte = |v: f32| (v * 255.0).round() as u32;
+        vec![x.to_bits(), cube[1].to_bits(), cube[2].to_bits(), byte(cube[3]) | byte(cube[4]) << 8 | byte(cube[5]) << 16 | 255 << 24, cube[6].to_bits(), cube[7].to_bits()]
+    };
+    let none = picture(Vec::new(), Vec::new());
+    let live = picture(cube.clone(), Vec::new());
+    assert!(mean_diff(&none, &live) > 0.05, "the cube shows");
+    // The second box of a block is the one drawn, in a later packet than the block's.
+    let boxes = [own(cube[0] + 900.0), own(cube[0])].concat();
+    let bring = SampleMsg { new: vec![(5, boxes)], ..Default::default() };
+    let kept = picture(Vec::new(), vec![bring.clone(), SampleMsg { draws: vec![[5, 1, 1], [6, 0, 4]], ..Default::default() }]);
+    assert!(mean_diff(&live, &kept) < 0.01, "a kept box as a cube: {}", mean_diff(&live, &kept));
+    let gone = picture(Vec::new(), vec![bring, SampleMsg { gone: vec![5], draws: vec![[5, 1, 1]], ..Default::default() }]);
+    assert!(mean_diff(&none, &gone) < 0.01, "let go: {}", mean_diff(&none, &gone));
 }
 
 /// A level's plants and placed models (`LEVEL_PLANTS`, `LEVEL_PLANT_TREES`, `SECTION_PLANTS`, `plants.rs`): one

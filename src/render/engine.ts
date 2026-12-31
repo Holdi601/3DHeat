@@ -10,6 +10,7 @@ import { buildLinesSteps, heatModeFor, lineSettingsKey, type LineData } from '..
 import { playedRange, rangeStart, roundOn, runOutOfRound } from '../match/roundPlay';
 import { arrayCurve, type KeptTrails } from './native/keptTrails';
 import { OwnTrails } from './native/ownTrails';
+import { SampleBoxes, sampleRoom } from './sampleBoxes';
 import { TRAIL_TOLERANCE_PX } from './gpuTracks/trailWalk';
 import { SampleCurves } from './sampleTrailCurve';
 import { sliceBudget, sliceFrame, sliceFrameEnd, slicePending } from '../data/slices';
@@ -965,6 +966,8 @@ export class Engine {
     kindOfRow: (row) => (this.dataset && row >= 0 && row < this.dataset.count ? this.figureReplay.kindOf(this.dataset, row) : null),
   };
   /** The trails where the renderer keeps none itself: a browser's, `TRAIL_VERTS` at most. */
+  /** The raw samples' boxes, kept on the graphics card (`sampleBoxes.ts`). */
+  private readonly sampleBoxes = new SampleBoxes();
   private readonly ownTrails = new OwnTrails(inApp ? Infinity : TRAIL_VERTS);
   private figureTris: { data: Float32Array; count: number } | null = null;
   /** This frame's GPU tracks, when the GPU places the units (gpuTracks/). */
@@ -1559,6 +1562,28 @@ export class Engine {
       this.volumeDraw = packVolumes(volumes, v.filter, this.volumeLayout());
     }
     return this.volumesLive() ? this.volumeDraw : null;
+  }
+
+  /** The raw samples of this frame's window as boxes, as `filterCubes` keeps the live ones: in the volumes, not cut away. */
+  private frameSamples(s: ReturnType<typeof snapshot>, renderer: Renderer, window: { list: Int32Array | null; lo: number; hi: number }, shown: (person: number) => boolean): void {
+    const d = this.dataset;
+    const cursor = this.cursor;
+    if (!d || !cursor) return this.sampleBoxes.reset();
+    const v = useVolumeStore.getState();
+    const inside = this.volumesLive() ? volumeFilter(v.volumes, v.filter) : null;
+    const cut = this.cutNow?.data ?? null;
+    const follow = cut ? useReplayStore.getState().follow : null;
+    const pid = d.personId;
+    this.sampleBoxes.frame({
+      dataset: d,
+      ...window,
+      owner: renderer,
+      look: [s.teamVisibility, s.filters, s.team.unitsHidden, cursor, cursor.colourRev, inside ? v.volumes : null, inside ? v.filter : null, cutKey(cut), cut ? this.underNow : null, follow],
+      shown,
+      colours: cursor.personColours,
+      keep: inside || cut ? (row, x, y, z) => (!inside || inside(x, y, z)) && (!cut || this.unitInCut(cut, x, y, z) || (follow !== null && pid !== null && pid[row] === follow)) : null,
+      room: sampleRoom(renderer.gpuBudgetBytes, renderer.gpuBytesUsed),
+    });
   }
 
   /**
@@ -5791,6 +5816,7 @@ export class Engine {
     if (teamDrawn && !compositeOnly) this.teamDrawnAt = this.playhead;
     const linesMade = !!(teamDrawn && this.cursor && !gpuStore && !gpuPending);
     if (!compositeOnly) this.rimsHow = rimsWay(linesMade && !!this.damageNow && !!this.dataset, teamDrawn, this.inRooms || this.planOn);
+    if (!compositeOnly && !(linesMade && (showAll || s.team.showRawSamples))) this.sampleBoxes.reset();
     if (linesMade && this.cursor && !compositeOnly) {
       // Every round played as one match: the sides of the round on (the store has those of the one picked).
       if (s.team.session < 0 && this.dataset) showTeamsAt(this.dataset, showAll ? range[0] : this.playhead);
@@ -5818,11 +5844,9 @@ export class Engine {
           : tl.window === 'fixed'
             ? tl.windowSeconds
             : Number.POSITIVE_INFINITY;
-        const raw = this.cursor.buildRawSamples(cursorAt, span, visible);
         rawSamples = true;
-        cubes = raw.data;
-        cubeCount = raw.count;
-        if (cubes) cubeCount = this.filterCubes(cubes, cubeCount, CUBE_STRIDE, this.cursor.cubeRows, null, null);
+        cubes = new Float32Array(0);
+        this.frameSamples(s, renderer, this.cursor.samplesIn(cursorAt, span), visible);
         // Every moment of the recording, and nobody's place now.
         this.cutUnits = [];
       } else {
@@ -5859,6 +5883,7 @@ export class Engine {
         count: cubeCount,
         rows: this.cursor.cubeRows,
         size: s.team.cubeSize,
+        nearest: drawEverySample ? (screen, click, radiusPx) => this.sampleBoxes.nearest(screen, click, radiusPx) : undefined,
         // Filled in below when the boxes are drawn as figures: a click picks the figure it lands on.
         figureHit: undefined as ((origin: [number, number, number], dir: [number, number, number]) => number) | undefined,
       };
@@ -6160,7 +6185,7 @@ export class Engine {
       }
     }
     noteLeftOut('trails', !raceBuilt && s.mode === 'team' ? trailsLeft : 0);
-    noteLeftOut('samples', !raceBuilt && s.mode === 'team' && rawSamples ? (this.cursor?.rawLeft ?? 0) : 0);
+    noteLeftOut('samples', !raceBuilt && s.mode === 'team' && rawSamples ? this.sampleBoxes.left : 0);
     noteLeftOut('views', this.rangeDraw ? this.rangeLayer.uncut : 0);
     noteLeftOut('fires', !raceBuilt && s.mode === 'team' ? this.fireLayer.left : 0);
     noteLeftOut('hitMarks', !raceBuilt && s.mode === 'team' && this.hitMarkLayer.drawn.count ? this.hitMarkLayer.left : 0);
@@ -6569,6 +6594,7 @@ export class Engine {
       filters: activeFilters,
       cubes,
       cubeCount,
+      sampleBoxes: this.sampleBoxes,
       cubeSize: s.team.cubeSize,
       showLookDirection: s.team.showLookDirection,
       lookLength: s.team.lookLength,
@@ -6645,6 +6671,7 @@ export class Engine {
     renderer.render(params);
     // Long trails are filled backwards over some frames (`keptTrails.ts`): the next one goes on.
     if (keptTrails?.filling) this.invalidate(1);
+    if (this.sampleBoxes.filling) this.invalidate(1);
     // Views of the engagement ranges still to take: more frames until they are.
     if (renderer.rangesPending && params.ranges) this.forceRenderFrames = Math.max(this.forceRenderFrames, 1);
     // The native viewport reads and uploads the tiles itself: drawn again until it has them all

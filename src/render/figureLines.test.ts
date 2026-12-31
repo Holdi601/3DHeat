@@ -53,7 +53,7 @@ describe('look lines near the camera', () => {
 describe('no line over a figure', () => {
   it('WebGPU: the lines before the figures, writing no depth', () => {
     const s = read('./webgpu/renderer.ts');
-    const lines = s.indexOf("pass.setBindGroup(0, this.sceneBindGroup(this.linePipeline, 'line', dataOffset));");
+    const lines = s.indexOf("pass.setBindGroup(0, this.sceneBindGroup(this.linePipeline, dataOffset));");
     const figures = s.indexOf('this.figures.draw(pass, params.figureBatches');
     const tracks = s.indexOf('this.tracks.draw(pass, this.figures, group)');
     expect(lines).toBeGreaterThan(0);

@@ -87,6 +87,7 @@ import { CULL_SLAB_BYTES, SLAB_BYTES, TOUCH_INDICES, beyondReach, glassCounts, o
 import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, TileSwap, worldTileBufferBytes } from '../worldTiles';
 import type { WorldTile } from '../../world/tileSet';
 import { GlTerrain } from './terrain';
+import { GlSampleBoxes } from './sampleBoxes';
 import { GlBoxes, type GlBoxCell } from './boxes';
 import { num, t } from '../../i18n';
 import { GlFrameTimer, type FrameRing } from './frameTimer';
@@ -534,6 +535,8 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
   private frameTerrain: FrameParams['terrain'] | null = null;
   /** A tiled terrain's placed objects (`boxes.ts`), and the cells of them in view this frame. */
   private boxes: GlBoxes | null = null;
+  /** The raw samples' boxes (`sampleBoxes.ts`). */
+  private samples: GlSampleBoxes | null = null;
   private frameBoxes: GlBoxCell[] = [];
   /** Some of the plants' slabs still wait for their first draw (`touchPlants`): another frame is wanted. */
   private touchingPlants = false;
@@ -2545,6 +2548,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
         gl.disable(gl.BLEND);
       }
     }
+    this.drawSamples(params);
 
     // Figure meshes on their way to the GPU, a slice a frame (`figures/residency.ts`).
     this.figures?.pump();
@@ -4782,6 +4786,38 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     return Promise.resolve(this.readHeatAt(canvasX, canvasY, divisor));
   }
 
+  /** The raw samples as boxes, and their look lines. */
+  private drawSamples(params: FrameParams): void {
+    const s = params.sampleBoxes;
+    if (!s || (!this.samples && !s.draws.length)) return;
+    const gl = this.gl;
+    const own = (this.samples ??= new GlSampleBoxes(gl, (kind) => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, kind ? this.lookGeom : this.cubeGeom);
+      gl.enableVertexAttribArray(0);
+      if (kind) return gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 4, 0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.cubeIndex);
+    }));
+    own.upload(s);
+    if (!s.draws.length) return;
+    const { prog, u } = this.cubeProg;
+    gl.useProgram(prog);
+    u.mat4('uViewProj', params.viewProj);
+    u.f1('uSize', params.cubeSize);
+    own.each(s, 0, (n) => gl.drawElementsInstanced(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0, n));
+    if (!params.showLookDirection) return;
+    const look = this.lookProg;
+    gl.useProgram(look.prog);
+    look.u.mat4('uViewProj', params.viewProj);
+    look.u.f1('uLength', params.lookLength);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    own.each(s, 1, (n) => gl.drawArraysInstanced(gl.LINES, 0, 2, n));
+    gl.disable(gl.BLEND);
+  }
+
   private uploadCubeInstances(data: Float32Array, count: number): void {
     const gl = this.gl;
     const needed = count * 8;
@@ -5255,6 +5291,8 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     this.terrain = null;
     this.boxes?.dispose();
     this.boxes = null;
+    this.samples?.dispose();
+    this.samples = null;
     for (const j of this.pendingChunks) {
       for (const t of j.posTex) gl.deleteTexture(t);
       for (const t of j.timeTex ?? []) gl.deleteTexture(t);

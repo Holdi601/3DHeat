@@ -11,7 +11,10 @@
  * with three capture zones and a `objectives` sidecar of who held them when,
  * different in every match (the session probes compare them between viewers).
  *
- *   node tools/synthetic-matches.mjs <out> [matches] [rows] [--objectives]
+ * With `sparse` (`--sparse`), half of the measures and of the text columns hold a value on the rows of shots and hits
+ * only and are null elsewhere, as in a real match (half of a converted War Thunder table is null).
+ *
+ *   node tools/synthetic-matches.mjs <out> [matches] [rows] [--objectives] [--sparse]
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -118,8 +121,9 @@ export async function writeSyntheticMatches(out, matches = 45, rows = 300_000, o
       cols.dirY.data[i] = 0;
       cols.dirZ.data[i] = 0;
       cols[PER_ROW].data[i] = `${(R() * 40).toFixed(2)} ${(R() * 4).toFixed(2)};${(R() * 40).toFixed(2)} 0.00`;
-      for (let c = 0; c < CATEGORIES.length; c++) cols[CATEGORIES[c]].data[i] = `v${(u + c) % 5}`;
-      for (let c = 0; c < MEASURES.length; c++) cols[MEASURES[c]].data[i] = R() * 100;
+      const none = opts.sparse && cols.event.data[i] === 'position';
+      for (let c = 0; c < CATEGORIES.length; c++) cols[CATEGORIES[c]].data[i] = none && c % 2 ? null : `v${(u + c) % 5}`;
+      for (let c = 0; c < MEASURES.length; c++) cols[MEASURES[c]].data[i] = none && c % 2 ? null : R() * 100;
     }
     const columnData = Object.entries(cols).map(([n, c]) => ({ name: n, type: c.type, data: c.data }));
     const file = join(out, '.tmp', `${name}.parquet`);
@@ -146,5 +150,5 @@ if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/').replace(
     process.exit(2);
   }
   const nums = process.argv.slice(3).filter((a) => !a.startsWith('--'));
-  await writeSyntheticMatches(out, Number(nums[0] ?? 45), Number(nums[1] ?? 300_000), { objectives: process.argv.includes('--objectives') });
+  await writeSyntheticMatches(out, Number(nums[0] ?? 45), Number(nums[1] ?? 300_000), { objectives: process.argv.includes('--objectives'), sparse: process.argv.includes('--sparse') });
 }

@@ -56,6 +56,8 @@ export interface PickContext {
     size: number;
     /** The box whose figure the ray goes through first, -1 for none (box replay with figures). */
     figureHit?: (origin: [number, number, number], dir: [number, number, number]) => number;
+    /** The raw samples' boxes instead (`sampleBoxes.ts`): the nearest one to a click, a slice at a time. */
+    nearest?: (screen: ScreenSpace, click: { x: number; y: number }, radiusPx: (w: number) => number) => Generator<number, { row: number; point: Vec3 } | null, void>;
   } | null;
   level: Level | null;
   /** Whether the view draws the level at a point: the slice and the distance cull. */
@@ -264,15 +266,19 @@ export class Inspector {
     // ---- a drawn sample, which wins over the surface behind it
     const ds = ctx.dataset;
     let found: { row: number; point: Vec3 } | null = null;
-    if (ds && ctx.cubes && ctx.cubes.count > 0) {
-      const c = ctx.cubes;
+    const cubes = ctx.cubes;
+    // A box is bigger than a few pixels up close: anywhere on it counts.
+    const reach = (w: number) => Math.max(PICK_RADIUS_PX, ((cubes?.size ?? 0) * 0.6) / Math.max(1e-9, ctx.worldPerPixel(w)));
+    if (ds && cubes?.nearest) {
+      const r = await runSliced(cubes.nearest(ctx.screen, ctx.click, reach), stale);
+      if (stale()) return;
+      if (r) found = r;
+    } else if (ds && cubes && cubes.count > 0) {
+      const c = cubes;
       // A figure is picked where it is drawn: the one the ray goes through, wing tip to tail.
       const r = ctx.ray;
       const onFigure = c.figureHit ? c.figureHit([r.origin.x, r.origin.y, r.origin.z], [r.dir.x, r.dir.y, r.dir.z]) : -1;
-      // A box is bigger than a few pixels up close: anywhere on it counts.
-      const hit = onFigure >= 0 ? { index: onFigure } : nearestPoint(ctx.screen, ctx.click, c.data, c.stride, c.count, (w) =>
-        Math.max(PICK_RADIUS_PX, (c.size * 0.6) / Math.max(1e-9, ctx.worldPerPixel(w))),
-      );
+      const hit = onFigure >= 0 ? { index: onFigure } : nearestPoint(ctx.screen, ctx.click, c.data, c.stride, c.count, reach);
       if (hit) {
         const o = hit.index * c.stride;
         found = { row: c.rows[hit.index], point: { x: c.data[o], y: c.data[o + 1], z: c.data[o + 2] } };

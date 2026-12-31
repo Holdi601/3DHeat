@@ -117,9 +117,18 @@ export class TrackCursor {
     this.recolor();
   }
 
+  /** Up by one with every `recolor`. */
+  colourRev = 0;
+
+  /** RGB a person, 0..1. */
+  get personColours(): Float32Array {
+    return this.colors;
+  }
+
   /** Every person's colour afresh from the team palette (`render/colors.ts`), as when another palette is picked. */
   recolor(): void {
     this.colorsOf = this.dataset.personTeam;
+    this.colourRev++;
     for (let p = 0; p < this.persons; p++) {
       // A unit of no side (a level's tram) neutral grey, not a team's colour (`unitColor`).
       const [r, g, b] = unitColor(this.dataset, p, this.persons);
@@ -433,54 +442,16 @@ export class TrackCursor {
     return { data: out, count: n };
   }
 
-  /** Raw samples in the window `buildRawSamples` last left out: more than it draws at once. */
-  rawLeft = 0;
-
   /**
-   * Raw samples in the window as cubes, for when interpolation hides detail. Past `maxCubes` every k-th, spread over
-   * the whole window and the same ones while it moves (by the row, not by the window's start); `rawLeft` counts the rest.
+   * The samples of the last `seconds` up to the cursor (all of them for infinity), as places `lo` to before `hi` in the
+   * walk: the match's rows, or every row (`list` null). What the raw samples' boxes draw (`render/sampleBoxes.ts`).
    */
-  buildRawSamples(
-    t: number,
-    seconds: number,
-    visible: (person: number) => boolean,
-    maxCubes = 1 << 16,
-  ): { data: Float32Array; count: number } {
-    const { time, personId, px, py, pz, yaw, pitch, count } = this.dataset;
-    this.rawLeft = 0;
-    if (!time || !personId) return { data: this.cubeBuf, count: 0 };
+  samplesIn(t: number, seconds: number): { list: Int32Array | null; lo: number; hi: number } {
+    const { time, personId, count } = this.dataset;
     const list = this.sessionList;
-    const lo = this.walkIndex(seconds > 0 ? lowerBound(time, t - seconds, 0, count) : 0);
-    const hi = this.walkIndex(this.head);
-    const rows = Math.max(0, hi - lo);
-    if (rows === 0) return { data: this.cubeBuf, count: 0 };
-
-    const step = Math.ceil(rows / maxCubes);
-    const first = Math.ceil(lo / step) * step;
-    const take = Math.max(0, Math.ceil((hi - first) / step));
-    this.rawLeft = rows - take;
-    const needed = take * CUBE_STRIDE;
-    if (this.cubeBuf.length < needed) this.cubeBuf = new Float32Array(needed);
-    if (this.cubeRows.length < take) this.cubeRows = new Int32Array(take);
-    const out = this.cubeBuf;
-    let n = 0;
-    for (let k = first; k < hi; k += step) {
-      const i = list ? list[k] : k;
-      const p = personId[i];
-      if (!visible(p)) continue;
-      const o = n * CUBE_STRIDE;
-      out[o] = px[i];
-      out[o + 1] = py[i];
-      out[o + 2] = pz[i];
-      out[o + 3] = this.colors[p * 3];
-      out[o + 4] = this.colors[p * 3 + 1];
-      out[o + 5] = this.colors[p * 3 + 2];
-      out[o + 6] = yaw ? yaw[i] : 0;
-      out[o + 7] = pitch ? pitch[i] : 0;
-      this.cubeRows[n] = i;
-      n++;
-    }
-    return { data: out, count: n };
+    if (!time || !personId) return { list, lo: 0, hi: 0 };
+    const lo = this.walkIndex(seconds > 0 && seconds < Infinity ? lowerBound(time, t - seconds, 0, count) : 0);
+    return { list, lo, hi: Math.max(lo, this.walkIndex(this.head)) };
   }
 
   personColor(p: number): [number, number, number] {

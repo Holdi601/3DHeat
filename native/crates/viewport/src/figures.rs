@@ -238,6 +238,10 @@ pub struct Figures {
     pub skin_bytes: u64,
     cube: wgpu::RenderPipeline,
     look: wgpu::RenderPipeline,
+    /// The raw samples' boxes and look lines (`samples.rs`).
+    sample_cube: wgpu::RenderPipeline,
+    sample_look: wgpu::RenderPipeline,
+    pub samples: crate::samples::Samples,
     /// `LINE_WGSL` four ways (`buildLinePipeline`): the solid triangles, the see-through ones,
     /// the trails, and the overlay drawn over everything.
     tri: wgpu::RenderPipeline,
@@ -390,7 +394,7 @@ impl Figures {
 
         const CUBE_VERT: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3];
         const CUBE_INST: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![2 => Float32x3, 3 => Float32x3, 4 => Float32x2];
-        let cube = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let cube_of = |stride: u64, attributes: &[wgpu::VertexAttribute]| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("cube"),
             layout: Some(&pl),
             vertex: wgpu::VertexState {
@@ -398,7 +402,7 @@ impl Figures {
                 entry_point: Some("vsCube"),
                 buffers: &[
                     Some(wgpu::VertexBufferLayout { array_stride: 24, step_mode: wgpu::VertexStepMode::Vertex, attributes: &CUBE_VERT }),
-                    Some(wgpu::VertexBufferLayout { array_stride: 32, step_mode: wgpu::VertexStepMode::Instance, attributes: &CUBE_INST }),
+                    Some(wgpu::VertexBufferLayout { array_stride: stride, step_mode: wgpu::VertexStepMode::Instance, attributes }),
                 ],
                 compilation_options: Default::default(),
             },
@@ -414,9 +418,12 @@ impl Figures {
             multiview_mask: None,
             cache: None,
         });
+        let cube = cube_of(32, &CUBE_INST);
+        // The same of the raw samples' boxes as they are kept (`samples.rs`).
+        let sample_cube = cube_of(crate::samples::BOX_WORDS as u64 * 4, &wgpu::vertex_attr_array![2 => Float32x3, 3 => Unorm8x4, 4 => Float32x2]);
         const LOOK_VERT: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![0 => Float32];
         const LOOK_INST: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![1 => Float32x3, 2 => Float32x3, 3 => Float32x2];
-        let look = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        let look_of = |stride: u64, attributes: &[wgpu::VertexAttribute]| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("look"),
             layout: Some(&pl),
             vertex: wgpu::VertexState {
@@ -424,7 +431,7 @@ impl Figures {
                 entry_point: Some("vsLook"),
                 buffers: &[
                     Some(wgpu::VertexBufferLayout { array_stride: 4, step_mode: wgpu::VertexStepMode::Vertex, attributes: &LOOK_VERT }),
-                    Some(wgpu::VertexBufferLayout { array_stride: 32, step_mode: wgpu::VertexStepMode::Instance, attributes: &LOOK_INST }),
+                    Some(wgpu::VertexBufferLayout { array_stride: stride, step_mode: wgpu::VertexStepMode::Instance, attributes }),
                 ],
                 compilation_options: Default::default(),
             },
@@ -440,6 +447,8 @@ impl Figures {
             multiview_mask: None,
             cache: None,
         });
+        let look = look_of(32, &LOOK_INST);
+        let sample_look = look_of(crate::samples::BOX_WORDS as u64 * 4, &wgpu::vertex_attr_array![1 => Float32x3, 2 => Unorm8x4, 3 => Float32x2]);
         let (cv, ci) = cube_geometry();
         let cube_vb = crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some("cube verts"), contents: bytemuck::cast_slice(&cv), usage: wgpu::BufferUsages::VERTEX });
         let cube_ib = crate::buffer_init(&device, &wgpu::util::BufferInitDescriptor { label: Some("cube indices"), contents: bytemuck::cast_slice(&ci), usage: wgpu::BufferUsages::INDEX });
@@ -558,7 +567,7 @@ impl Figures {
             cache: None,
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-        Self { guns: Default::default(), guns_wanted: false, layout, poses: pose_texture(device, 1, 1), solid, see, solid_skin, see_skin, solid_surface, see_surface, skin_layout, surface_layout, skin_sampler, skins: HashMap::new(), mesh_skin: HashMap::new(), skin_bytes: 0, cube, look, tri, tri_see, trail, overlay, glyph, glyph_layout, atlas: None, sampler, top_line, top_tri, under_tri, people, people_placed, top_static: None, scene_static: None, top_tris: None, ground_tris: None, positions: HashMap::new(), tris_want: None, ground_want: None, tris_made: None, ground_made: None, cube_vb, cube_ib, look_vb, meshes: HashMap::new(), ring, under_kept: Vec::new(), bytes: 0 }
+        Self { guns: Default::default(), guns_wanted: false, layout, poses: pose_texture(device, 1, 1), solid, see, solid_skin, see_skin, solid_surface, see_surface, skin_layout, surface_layout, skin_sampler, skins: HashMap::new(), mesh_skin: HashMap::new(), skin_bytes: 0, cube, look, sample_cube, sample_look, samples: Default::default(), tri, tri_see, trail, overlay, glyph, glyph_layout, atlas: None, sampler, top_line, top_tri, under_tri, people, people_placed, top_static: None, scene_static: None, top_tris: None, ground_tris: None, positions: HashMap::new(), tris_want: None, ground_want: None, tris_made: None, ground_made: None, cube_vb, cube_ib, look_vb, meshes: HashMap::new(), ring, under_kept: Vec::new(), bytes: 0 }
     }
 
     fn ring_buffer(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
@@ -945,6 +954,24 @@ impl Figures {
             pass.set_vertex_buffer(0, self.look_vb.slice(..));
             pass.set_vertex_buffer(1, self.ring.buf.slice(at..));
             pass.draw(0..2, 0..n);
+        }
+    }
+
+    /// The raw samples' boxes and their look lines, as `draw_cubes`.
+    pub fn draw_samples(&self, pass: &mut wgpu::RenderPass<'_>, p: &Packet, cube: &wgpu::BindGroup, look: Option<&wgpu::BindGroup>) {
+        if p.samples.is_empty() {
+            return;
+        }
+        pass.set_pipeline(&self.sample_cube);
+        pass.set_bind_group(0, cube, &[]);
+        pass.set_vertex_buffer(0, self.cube_vb.slice(..));
+        pass.set_index_buffer(self.cube_ib.slice(..), wgpu::IndexFormat::Uint16);
+        self.samples.draw(pass, &p.samples, 36, true);
+        if let Some(g) = look {
+            pass.set_pipeline(&self.sample_look);
+            pass.set_bind_group(0, g, &[]);
+            pass.set_vertex_buffer(0, self.look_vb.slice(..));
+            self.samples.draw(pass, &p.samples, 2, false);
         }
     }
 

@@ -31,7 +31,7 @@ export class GpuPeople {
   }
 
   /** `group`: the scene uniform's group for a pipeline. `placed`: draws the placed units' instances (`GpuTracks.drawPeople`). */
-  draw(pass: GPURenderPassEncoder, people: { data: Float32Array; count: number } | null, placed: ((pass: GPURenderPassEncoder) => void) | null, group: (p: GPURenderPipeline, key: string) => GPUBindGroup): void {
+  draw(pass: GPURenderPassEncoder, people: { data: Float32Array; count: number } | null, placed: ((pass: GPURenderPassEncoder) => void) | null, group: (p: GPURenderPipeline) => GPUBindGroup): void {
     if (people?.count && this.list) {
       const bytes = people.count * PERSON_STRIDE * 4;
       if (!this.buffer || this.buffer.size < bytes) {
@@ -40,13 +40,13 @@ export class GpuPeople {
       }
       this.device.queue.writeBuffer(this.buffer, 0, people.data.buffer, people.data.byteOffset, bytes);
       pass.setPipeline(this.list);
-      pass.setBindGroup(0, group(this.list, 'people'));
+      pass.setBindGroup(0, group(this.list));
       pass.setVertexBuffer(0, this.buffer);
       pass.draw(VERTS_A_PERSON, people.count);
     }
     if (placed && this.placed) {
       pass.setPipeline(this.placed);
-      pass.setBindGroup(0, group(this.placed, 'peoplePlaced'));
+      pass.setBindGroup(0, group(this.placed));
       placed(pass);
     }
   }

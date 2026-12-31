@@ -561,6 +561,9 @@ fn run(mut r: Renderer, surface: wgpu::Surface<'static>, mut config: wgpu::Surfa
                         if let Some(m) = p.kept_trails.take() {
                             kept_trails.apply(&m, &mut p.trails);
                         }
+                        if let Some(m) = p.sample_blocks.take() {
+                            p.samples = r.keep_samples(m);
+                        }
                         if transit.len() < TRANSIT_MAX {
                             // and the page's clock of its frame (`F_FRAME_TIME`; -1: no frame): how long after its
                             // frame began the page sent it.

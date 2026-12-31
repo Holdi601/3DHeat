@@ -58,7 +58,7 @@ From [`TrackCursor`](https://github.com/Holdi601/3DHeat/blob/main/src/data/track
 
 **All mode** ignores the playhead and draws every sample in range as a box.
 
-**Raw samples** draws a box per stored sample in the window: the *Span* with the *Window* history, everything up to the playhead otherwise. At most 65,536 boxes; with more samples, every *k*th is drawn over the whole window, and a line over the view says how many are not shown.
+**Raw samples** draws a box per stored sample in the window: the *Span* with the *Window* history, everything up to the playhead otherwise. A sample's box is made once and kept on the graphics card (24 bytes), a few blocks of 16,384 a frame with the newest first, so after a jump or another choice of people the boxes fill in over a moment. Where the card has no room for all of them (a quarter of the GPU budget, or half of what is left of it), every *k*th is drawn over the whole window. A line over the view says how many are not shown.
 
 **Trails** (when the trail length is above 0 and raw samples are not drawn): a line between each pair of consecutive samples of a person within the last *trail length* seconds up to the playhead, fading from 80% opacity to transparent with age. A trail stops at a session change and is not drawn for shared names. At most 131,072 vertices; with more, rows are skipped evenly.
 

@@ -1,5 +1,6 @@
 import type { CutDraw } from '../cut/draw';
 import type { KeptTrails } from './native/keptTrails';
+import type { SampleBoxes } from './sampleBoxes';
 import type { VolumeDraw } from '../volumes/gpu';
 import type { VolumeContourDraw } from './volumeContours';
 import type { FigureBatch } from '../figures/instances';
@@ -485,6 +486,8 @@ export interface FrameParams {
 
   cubes: Float32Array | null;
   cubeCount: number;
+  /** The raw samples as boxes of `cubeSize`, kept by the renderer (`sampleBoxes.ts`). */
+  sampleBoxes?: SampleBoxes | null;
   cubeSize: number;
   showLookDirection: boolean;
   lookLength: number;

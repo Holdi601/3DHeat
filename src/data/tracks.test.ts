@@ -351,40 +351,16 @@ describe('TrackCursor stepping forward and back', () => {
 });
 
 describe('raw samples', () => {
-  const many = (n: number): Dataset => ({
-    ...twoSessions(),
-    count: n,
-    px: Float32Array.from({ length: n }, (_, i) => i),
-    py: new Float32Array(n),
-    pz: new Float32Array(n),
-    time: Float32Array.from({ length: n }, (_, i) => i / 100),
-    personId: new Uint32Array(n),
-    sessionId: null,
-    teamId: null,
-    attrs: [],
-  });
-  const xs = (r: { data: Float32Array; count: number }) => Array.from({ length: r.count }, (_, i) => r.data[i * CUBE_STRIDE]);
-
-  it('past what it draws at once are spread over the whole window, the newest too, and the rest counted', () => {
+  it('of the last seconds are places in the walk over the match, up to the playhead', () => {
     const n = 1500;
-    const cursor = new TrackCursor(many(n));
-    cursor.update(n / 100);
-    const all = cursor.buildRawSamples(n / 100, 0, () => true, 5000);
-    expect(all.count).toBe(n);
-    expect(cursor.rawLeft).toBe(0);
-    // 1,000 at once: this drew the first 1,000 rows and nothing of the last third (until 2026-12-30).
-    const some = cursor.buildRawSamples(n / 100, 0, () => true, 1000);
-    expect(some.count).toBe(750);
-    expect(xs(some).at(-1)).toBe(n - 2);
-    expect(cursor.rawLeft).toBe(750);
-  });
-
-  it('the same samples stay drawn while the window moves on', () => {
-    const cursor = new TrackCursor(many(4000));
-    cursor.update(30);
-    const a = xs(cursor.buildRawSamples(30, 20, () => true, 500));
-    cursor.update(30.05);
-    const b = new Set(xs(cursor.buildRawSamples(30.05, 20, () => true, 500)));
-    expect(a.filter((x) => x >= 1005 && !b.has(x))).toEqual([]);
+    const d: Dataset = { ...twoSessions(), count: n, px: new Float32Array(n), py: new Float32Array(n), pz: new Float32Array(n), time: Float32Array.from({ length: n }, (_, i) => i / 100), personId: new Uint32Array(n), sessionId: Uint32Array.from({ length: n }, (_, i) => i % 2), teamId: null, attrs: [] };
+    const cursor = new TrackCursor(d);
+    cursor.update(5);
+    expect(cursor.samplesIn(5, Infinity)).toEqual({ list: null, lo: 0, hi: 501 });
+    expect(cursor.samplesIn(5, 1)).toEqual({ list: null, lo: 400, hi: 501 });
+    cursor.setSession(1);
+    cursor.update(5);
+    const w = cursor.samplesIn(5, 1);
+    expect([w.list![w.lo], w.list![w.hi - 1]]).toEqual([401, 499]);
   });
 });

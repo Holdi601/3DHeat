@@ -59,7 +59,7 @@ import { ViewshedPlan } from '../../ranges/viewshed';
 import { SHELL_FLOATS, shellMesh } from '../../ranges/shells';
 import { SHELL_UNIFORM_BYTES } from '../../ranges/shellShaders';
 import { FACES, GROUND_UNIFORM_BYTES, MAX_VIEWS, VIEW_FACE } from '../../ranges/viewshedShaders';
-import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, NO_SKIN, nativeMeshId, writeFigures, writeMemberFigures, writeMemberTris, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeSceneStatic, writeWorldHeat } from './framePacket';
+import { FRAME_TIME_WRAP, PacketWriter, SECTION, WORLD_RELEASE, coreColumnName, NO_SKIN, nativeMeshId, writeFigures, writeMemberFigures, writeMemberTris, writeFilters, writeFrame, writeGeometry, writeHeatTiles, writePlan, writeSampleBoxes, writeSceneStatic, writeWorldHeat } from './framePacket';
 import { KeptTrails } from './keptTrails';
 import { watchRect } from './watchRect';
 import type { WorldHeatDraw, WorldHeatKind } from '../worldHeat';
@@ -333,6 +333,8 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
   private readonly writer = new PacketWriter();
   /** The trails the viewport keeps (`keptTrails.ts`): the engine fills them, each packet carries what changed. */
   readonly keptTrails = new KeptTrails();
+  /** Blocks of the raw samples' boxes the viewport may let go, until a packet with them goes. */
+  private readonly samplesGone: number[] = [];
   private seq = 0;
 
   /**
@@ -1325,6 +1327,15 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
       }
       writeHeatTiles(w, p.heatTiles, p.heatTiles.rate ? -1 : TEAM_LIGHTNESS, p.cut?.data);
     }
+    if (p.sampleBoxes) {
+      // A viewport made again holds none of them.
+      if (this.seq === 1) {
+        this.samplesGone.length = 0;
+        p.sampleBoxes.lost();
+      }
+      this.samplesGone.push(...p.sampleBoxes.takeGone());
+      writeSampleBoxes(w, p.sampleBoxes, this.samplesGone);
+    }
     if (p.cubes && p.cubeCount > 0) {
       w.open(SECTION.cubes);
       w.word(p.cubeCount);
@@ -1438,6 +1449,8 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     if (this.inFlight < 3) {
       this.worldSent(world);
       p.keptTrails?.sent();
+      for (const d of p.sampleBoxes?.draws ?? []) p.sampleBoxes!.took(d.block);
+      this.samplesGone.length = 0;
       this.inFlight++;
       this.sentSeq = this.seq;
       this.stall.sent(performance.now(), this.hidden);

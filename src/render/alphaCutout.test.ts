@@ -125,7 +125,7 @@ describe('alpha cut-out in the depth-only passes', () => {
     const level = method(file, 'sealStructures');
     expect(method(file, 'drawScene')).toContain('if (model && slots) this.sealStructures(pass, slots, model);');
     expect(level).toContain(
-      "this.sceneBindGroup(this.structDepthPipeline, 'structdepth', slots.seal[m.texture !== null ? 1 : 0])",
+      "this.sceneBindGroup(this.structDepthPipeline, slots.seal[m.texture !== null ? 1 : 0])",
     );
     expect(level).toContain('this.atlasBindGroup(this.structDepthPipeline, m)');
     const structDepth = method(file, 'renderStructureDepth');
@@ -156,10 +156,10 @@ describe('alpha cut-out in the depth-only passes', () => {
     const gl = readFileSync(resolve(__dirname, 'webgl2/renderer.ts'), 'utf8');
     expect(gl).toContain('this.bindAtlas(u, m, s.textured, 2);');
     const gpu = readFileSync(resolve(__dirname, 'webgpu/renderer.ts'), 'utf8').replace(/\r\n/g, '\n');
-    expect(gpu).toContain('this.sceneBindGroup(pipeline, key, slots.struct[m.texture !== null ? 1 : 0])');
+    expect(gpu).toContain('this.sceneBindGroup(pipeline, slots.struct[m.texture !== null ? 1 : 0])');
     // Placed kinds drawn as structures (`plants.ts`) with them, in the same look.
-    expect(gpu).toContain("if (solid) {\n      this.drawStructureFaces(pass, level, slots, this.meshPipeline, 'struct-solid');\n      this.drawPlantStructures(pass, this.plants?.solid ?? null, 'plants:solid',");
-    expect(gpu).toContain("if (!solid) {\n        this.drawStructureFaces(pass, level, slots, this.structPipeline, 'struct');\n        this.drawPlantStructures(pass, this.plants?.shell ?? null, 'plants:shell',");
+    expect(gpu).toContain("if (solid) {\n      this.drawStructureFaces(pass, level, slots, this.meshPipeline);\n      this.drawPlantStructures(pass, this.plants?.solid ?? null,");
+    expect(gpu).toContain("if (!solid) {\n        this.drawStructureFaces(pass, level, slots, this.structPipeline);\n        this.drawPlantStructures(pass, this.plants?.shell ?? null,");
     expect(gpu).toContain('s.textured && textured ? 2 : false,');
   });
 });

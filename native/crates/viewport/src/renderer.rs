@@ -2433,6 +2433,11 @@ impl Renderer {
         t.elapsed().as_secs_f32() * 1e3
     }
 
+    /// The raw samples' boxes a packet brings, kept; what its picture draws of them (`Packet::samples`).
+    pub fn keep_samples(&mut self, m: crate::samples::SampleMsg) -> Vec<[u32; 3]> {
+        self.figures.samples.apply(&self.device, m)
+    }
+
     fn scene_uniform(&self, p: &Packet, fade: (f32, f32), size: f32, brightness: f32, relief: bool, vertex_colour: bool) -> Vec<u8> {
         // `pushSceneUniform`.
         let mut u = [0f32; SCENE_UNIFORM_BYTES / 4];
@@ -2506,7 +2511,7 @@ impl Renderer {
             self.figures.want_guns(&self.device);
         }
         let tracks_on = self.tracks.compute(&self.device, &self.queue, encoder, p.tracks.as_ref().filter(|_| last));
-        let fig_groups = if figs.is_empty() && !tracks_on {
+        let fig_groups = if figs.is_empty() && p.samples.is_empty() && !tracks_on {
             None
         } else {
             let far = (1e9, 1e9 + 1.0);
@@ -2631,6 +2636,7 @@ impl Renderer {
         }
         if let Some((cube, look, rel, plain, _, _, data_at, data)) = &fig_groups {
             self.figures.draw_cubes(&mut pass, &figs, cube, look.as_ref());
+            self.figures.draw_samples(&mut pass, p, cube, look.as_ref());
             // The lines (trails, view cones, look lines, hole outlines) before the figures, writing no depth: a
             // figure drawn after stands over every line, so none crosses a person's body or face.
             self.figures.draw_trails(&mut pass, &figs, data);

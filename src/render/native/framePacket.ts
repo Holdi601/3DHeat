@@ -27,6 +27,7 @@ import { TILE_GRID, TILE_INST_FLOATS, tileLift } from '../webgpu/heatTilesPass';
 import type { WorldHeatDraw } from '../worldHeat';
 import { BARS_MAX } from '../worldBars';
 import { RUN_FLOATS, colourRuns } from './keptArrays';
+import type { SampleBoxes } from '../sampleBoxes';
 
 export const PACKET_MAGIC = 0x46563348; // "H3VF"
 export const PACKET_VERSION = 1;
@@ -172,6 +173,11 @@ export const SECTION = {
    * viewport, else 0.
    */
   sceneStatic: 33,
+  /**
+   * The raw samples' boxes (`render/sampleBoxes.ts`, `samples.rs`): how many blocks go, come and are drawn; the ids
+   * that go; per one that comes its id, its boxes and `BOX_WORDS` words each; per one drawn its id, first box, boxes.
+   */
+  samples: 34,
 } as const;
 
 /** The frame's numbers, in packet order, with how many floats each takes. */
@@ -356,6 +362,21 @@ export function coreColumnName(column: string): string {
 }
 
 /** Growable word buffer: one packet a frame, no allocation once it has grown. */
+/** `SECTION.samples`: `gone` are the blocks to let go. Nothing when there is nothing to tell. */
+export function writeSampleBoxes(w: PacketWriter, s: SampleBoxes, gone: readonly number[]): void {
+  if (!s.draws.length && !gone.length) return;
+  const fresh = s.draws.filter((d) => d.block.data);
+  w.open(SECTION.samples);
+  w.words([gone.length, fresh.length, s.draws.length]);
+  w.words(gone);
+  for (const { block } of fresh) {
+    w.words([block.id, block.count]);
+    w.reserveWords(block.data!.length).set(block.data!);
+  }
+  for (const d of s.draws) w.words([d.block.id, d.first, d.count]);
+  w.close();
+}
+
 export class PacketWriter {
   private buf = new ArrayBuffer(1 << 16);
   private u32 = new Uint32Array(this.buf);
