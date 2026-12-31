@@ -370,6 +370,12 @@ impl Gateway {
         self.dispatch(outs);
     }
 
+    /// The host goes on with the kept session (`Session::go_on`).
+    pub fn go_on(self: &Arc<Self>, k: crate::session::Kept) {
+        let outs = self.session.lock().unwrap().go_on(k, now_ms());
+        self.dispatch(outs);
+    }
+
     /// Whether addresses outside the local network may connect straight: the
     /// server was started exposed, or the host opened a router port for now.
     pub fn is_open(&self) -> bool {
@@ -1630,6 +1636,9 @@ where
                     }
                     if v.get("ended").and_then(|e| e.as_bool()) == Some(true) {
                         gw.end();
+                    }
+                    if let Some(k) = v.get("goOn").and_then(|k| serde_json::from_value(k.clone()).ok()) {
+                        gw.go_on(k);
                     }
                     if let Some(on) = v.get("open").and_then(|o| o.as_bool()) {
                         gw.set_open(on);

@@ -285,8 +285,8 @@ pub struct Public {
     watcher: std::sync::Mutex<Option<tokio::task::AbortHandle>>,
     /// The ACME settings Direct runs with: the local configuration's, with the host's own name.
     acme_now: std::sync::Mutex<Option<crate::acme::AcmeLocal>>,
-    /// The session's lasting part (`heat3d_session::server::Keeper`): how it went public, so a
-    /// session taken up again after a restart goes public the same way (`resume_public`).
+    /// The session's lasting part (`heat3d_session::server::Keeper`): how it went public, so a session the
+    /// host goes on with after a restart goes public the same way (`resume_public`).
     keeper: OnceLock<Arc<heat3d_session::server::Keeper>>,
 }
 
@@ -338,7 +338,8 @@ impl Public {
         let _ = self.keeper.set(keeper);
     }
 
-    /// A session taken up again goes public the way it was (`KEPT_PUBLIC`), in the background; true when it does.
+    /// The host goes on with a session from before: public again the way it was (`KEPT_PUBLIC`), in the background; true
+    /// when it does. Never by itself: only the host's word (`/kept/go-on`) comes here.
     pub fn resume_public(self: &Arc<Self>, kept: &heat3d_session::server::KeepState) -> bool {
         let Some(req) = kept.extra.get(KEPT_PUBLIC).and_then(|v| serde_json::from_value::<StartReq>(v.clone()).ok()) else { return false };
         if req.mode == Mode::Direct && !req.consent {
@@ -464,6 +465,9 @@ impl Public {
     }
 
     async fn go(self: &Arc<Self>, req: &StartReq) -> Result<(String, Vec<Check>), String> {
+        if self.control.get().is_some_and(|c| c.waiting().is_some()) {
+            return Err(heat3d_session::server::KEPT_WAITS.into());
+        }
         match req.mode {
             Mode::Direct => self.go_direct(req).await,
             Mode::OwnDomain => {

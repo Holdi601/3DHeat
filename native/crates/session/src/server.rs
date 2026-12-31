@@ -167,6 +167,9 @@ pub(crate) const KEEP_MARK: &str = "\u{1}keep:";
 /// reported (`Session::kept`), whether the server listened on the network, and what the host's side
 /// keeps beside it (`set_extra`: how it went public). Written on every change, atomically: one writer
 /// at a time, off the session's way, always of the newest state (changes meanwhile share its next write).
+///
+/// A session somebody else could come in to is not simply taken up again: it waits for the host's word (`hold`). Until
+/// `go_on` or `end_waiting` the file stays as it was, its age counts on, and what it holds lets nobody in.
 pub struct Keeper {
     keep: Arc<Keep>,
 }
@@ -188,6 +191,8 @@ struct Keeping {
     writer: bool,
     /// Forgotten (`Keeper::forget`), for good: nothing is kept any more.
     ended: bool,
+    /// The session from before that waits for the host's word; nothing is written meanwhile.
+    waiting: Option<KeepState>,
 }
 
 /// How long the file may be held by another program (a virus scanner, a backup) before a write is given up.
@@ -268,8 +273,12 @@ fn gone(file: &std::path::Path) -> std::io::Result<()> {
 pub struct KeepState {
     #[serde(default)]
     pub v: u32,
+    /// Last used: when it last changed, or was open to others (`Keeper::used`).
     #[serde(default, rename = "savedAt")]
     pub saved_at: i64,
+    /// When the session began (0: kept by a version that did not say).
+    #[serde(default)]
+    pub since: i64,
     #[serde(default)]
     pub network: bool,
     #[serde(default)]
@@ -278,6 +287,17 @@ pub struct KeepState {
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
+impl KeepState {
+    /// Whether taking it up again could bring somebody in: it was open to the network or public, or somebody besides
+    /// the host has a way in. Such a session waits for the host's word.
+    pub fn asks(&self, now_ms: i64) -> bool {
+        self.network || !self.extra.is_empty() || self.session.as_ref().is_some_and(|s| s.lets_in(now_ms))
+    }
+}
+
+/// An open session's kept state is written again after this long without a change: its age counts from its last use.
+const USED_EVERY_MS: i64 = 10 * 60_000;
+
 impl Keeper {
     pub fn new(file: Option<PathBuf>) -> Arc<Self> {
         Self::audited(file, None)
@@ -285,7 +305,7 @@ impl Keeper {
 
     /// As `new`; a write that had to be given up is noted in the audit log too.
     pub fn audited(file: Option<PathBuf>, audit: Option<Arc<AuditLog>>) -> Arc<Self> {
-        let state = Mutex::new(Keeping { st: KeepState { v: 1, ..Default::default() }, ..Default::default() });
+        let state = Mutex::new(Keeping { st: KeepState { v: 1, since: now_ms(), ..Default::default() }, ..Default::default() });
         Arc::new(Self { keep: Arc::new(Keep { file, state, disk: Mutex::default(), audit }) })
     }
 
@@ -294,7 +314,10 @@ impl Keeper {
         if ended_mark(file).exists() {
             return None;
         }
-        let k: KeepState = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+        let mut k: KeepState = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+        if k.since == 0 {
+            k.since = k.saved_at;
+        }
         (k.v == 1 && now_ms - k.saved_at < KEEP_FOR.as_millis() as i64 && k.saved_at <= now_ms + 60_000).then_some(k)
     }
 
@@ -307,9 +330,49 @@ impl Keeper {
         self.keep.state.lock().unwrap().st = KeepState { v: 1, ..k };
     }
 
+    /// `k` waits for the host's word (`go_on`, `end_waiting`); its host's own part alone is taken up.
+    pub fn hold(&self, k: KeepState) {
+        let mut s = self.keep.state.lock().unwrap();
+        s.st = KeepState { v: 1, since: now_ms(), session: k.session.as_ref().map(|s| s.host_only()), ..Default::default() };
+        s.waiting = Some(k);
+    }
+
+    /// The session from before that waits for the host's word.
+    pub fn waiting(&self) -> Option<KeepState> {
+        self.keep.state.lock().unwrap().waiting.clone()
+    }
+
+    /// The host goes on with it: kept again from now on, as it was.
+    pub fn go_on(&self) -> Option<KeepState> {
+        let mut k = self.keep.state.lock().unwrap();
+        let old = k.waiting.take()?;
+        k.st = KeepState { v: 1, saved_at: now_ms(), ..old.clone() };
+        k.change += 1;
+        self.write_soon(k);
+        Some(old)
+    }
+
+    /// The host ended it: gone, the session running now is kept in its place.
+    pub fn end_waiting(&self) -> Option<KeepState> {
+        let mut k = self.keep.state.lock().unwrap();
+        let old = k.waiting.take()?;
+        k.st.saved_at = now_ms();
+        k.change += 1;
+        self.write_soon(k);
+        Some(old)
+    }
+
+    /// The session is open to others now: its age counts from here (written every few minutes).
+    pub fn used(&self) {
+        self.change(|st| now_ms() - st.saved_at >= USED_EVERY_MS);
+    }
+
     fn change(&self, f: impl FnOnce(&mut KeepState) -> bool) {
         let mut k = self.keep.state.lock().unwrap();
         if k.ended || !f(&mut k.st) {
+            return;
+        }
+        if k.waiting.is_some() {
             return;
         }
         k.st.saved_at = now_ms();
@@ -358,6 +421,7 @@ impl Keeper {
             k.st = KeepState { v: 1, ..Default::default() };
             k.change += 1;
             k.ended = true;
+            k.waiting = None;
         }
         let Some(f) = &self.keep.file else { return };
         let _disk = self.keep.disk.lock().unwrap();
@@ -418,7 +482,11 @@ pub struct Control {
     /// Asks the accept loop to listen on the network; it answers when it does.
     lan_ask: Mutex<Option<LanAsks>>,
     files: Arc<SessionFiles>,
+    keeper: Arc<Keeper>,
 }
+
+/// Why nothing opens while a session from before waits for the host's word.
+pub const KEPT_WAITS: &str = "your session from before is still there: go on with it or end it first (session panel)";
 
 type LanAsk = tokio::sync::oneshot::Sender<Result<(), String>>;
 type LanAsks = tokio::sync::mpsc::UnboundedSender<LanAsk>;
@@ -429,7 +497,7 @@ enum CtlLink {
 }
 
 impl Control {
-    fn new(p: TrustedProxies, tls: bool, lan_later: bool, files: Arc<SessionFiles>) -> Arc<Self> {
+    fn new(p: TrustedProxies, tls: bool, lan_later: bool, files: Arc<SessionFiles>, keeper: Arc<Keeper>) -> Arc<Self> {
         Arc::new(Self {
             proxies: RwLock::new(p),
             open: Default::default(),
@@ -440,6 +508,7 @@ impl Control {
             lan_open: Default::default(),
             lan_ask: Mutex::new(None),
             files,
+            keeper,
         })
     }
 
@@ -452,9 +521,44 @@ impl Control {
         }
     }
 
+    /// The session from before that waits for the host's word (`Keeper::hold`).
+    pub fn waiting(&self) -> Option<KeepState> {
+        self.keeper.waiting()
+    }
+
+    /// The host goes on with the session from before: its members, invites and password hold again, and it is open to
+    /// the network if it was. How it went public is the caller's (`KeepState::extra`). None: none waits.
+    pub async fn go_on(&self) -> Option<(KeepState, Result<(), String>)> {
+        let k = self.keeper.go_on()?;
+        if let Some(s) = k.session.clone() {
+            let msg = serde_json::json!({ "goOn": &s }).to_string();
+            let mux = match &*self.link.lock().unwrap() {
+                Some(CtlLink::Local(gw)) => {
+                    gw.go_on(s);
+                    None
+                }
+                Some(CtlLink::Remote(mux)) => Some(mux.clone()),
+                None => None,
+            };
+            if let Some(m) = mux {
+                m.control(msg.as_bytes()).await;
+            }
+        }
+        let opened = if k.network { self.open_lan().await } else { Ok(()) };
+        Some((k, opened))
+    }
+
+    /// The host ended the session from before: nobody comes in by it any more. False: none waited.
+    pub fn end_waiting(&self) -> bool {
+        self.keeper.end_waiting().is_some()
+    }
+
     /// From now on the server listens on the network too (`ServeConfig::network_later`),
     /// on the same port; nothing to do when it does already. Says why when it cannot.
     pub async fn open_lan(&self) -> Result<(), String> {
+        if self.keeper.waiting().is_some() {
+            return Err(KEPT_WAITS.into());
+        }
         if self.network() == "network" {
             return Ok(());
         }
@@ -951,14 +1055,21 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
     // A session kept from the last run (the app's, after a restart or a crash): taken up again.
     let keeper = Keeper::audited(cfg.keep_file.clone(), Some(audit.clone()));
     let restored = cfg.keep_file.as_deref().and_then(|f| Keeper::load(f, now_ms()));
+    let later = cfg.network_later && cfg.bind.ip().is_unspecified();
     if let Some(k) = &restored {
-        keeper.seed(k.clone());
-        gcfg.restore = k.session.clone();
-        audit.write(&serde_json::json!({ "t": now_ms(), "event": "session_restored", "members": k.session.as_ref().map(|s| s.members.len()).unwrap_or(0), "network": k.network }).to_string());
+        // The app's session (`network_later`) that others could come in to waits for the host's word; one started by
+        // hand on the network goes on as it was.
+        let waits = later && k.asks(now_ms());
+        if waits {
+            keeper.hold(k.clone());
+        } else {
+            keeper.seed(k.clone());
+        }
+        gcfg.restore = keeper.state().session;
+        audit.write(&serde_json::json!({ "t": now_ms(), "event": "session_restored", "members": k.session.as_ref().map(|s| s.members.len()).unwrap_or(0), "network": k.network, "waits": waits }).to_string());
     }
     // Loopback only until the host opens it (`network_later`): the same port, the network's address later.
-    let later = cfg.network_later && cfg.bind.ip().is_unspecified();
-    let control = Control::new(cfg.proxies.clone(), material.is_some(), later, files.clone());
+    let control = Control::new(cfg.proxies.clone(), material.is_some(), later, files.clone(), keeper.clone());
     let first = if later { SocketAddr::new(loopback_of(cfg.bind.ip()), cfg.bind.port()) } else { cfg.bind };
     let listener = listen(first)?;
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
@@ -1004,19 +1115,17 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
         }
     };
     // Whether the server listens on the network is kept too (checked every two seconds: it opens from
-    // several places), and a session kept open to the network is opened again at once.
+    // several places). A session taken up again never opens by itself.
     {
         let (control, keeper) = (control.clone(), keeper.clone());
-        let reopen = restored.as_ref().is_some_and(|k| k.network) && control.network() == "local";
         let mut stop = stop_tx.subscribe();
         tokio::spawn(async move {
-            if reopen {
-                if let Err(e) = control.open_lan().await {
-                    eprintln!("3dheat: the kept session was open to the network, but it could not be opened again: {e}");
-                }
-            }
             loop {
-                keeper.put_network(control.network() == "network");
+                let open = control.network() == "network";
+                keeper.put_network(open);
+                if open {
+                    keeper.used();
+                }
                 tokio::select! {
                     _ = tokio::time::sleep(Duration::from_secs(2)) => {}
                     _ = stopped(&mut stop) => return,

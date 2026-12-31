@@ -48,6 +48,78 @@ async fn a_server_started_again_takes_the_kept_session_up() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+fn invited(file: &std::path::Path, saved_at: i64, network: bool) {
+    let invite = serde_json::json!({ "id": 1, "token": "t".repeat(48), "role": 2, "uses": 1, "expires": now() + 3_600_000, "label": "" });
+    let session = serde_json::json!({ "v": 1, "next_member": 3, "next_ban": 1, "next_invite": 2, "invites": [invite] });
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, serde_json::json!({ "v": 1, "savedAt": saved_at, "network": network, "session": session }).to_string()).unwrap();
+}
+
+/// The app's server (`network_later`) with a session that was open to the network: it waits for the host's word, on
+/// this machine only, and looking at it does not make it younger.
+#[tokio::test]
+async fn a_kept_session_is_on_this_machine_only_until_the_host_goes_on() {
+    let dir = std::env::temp_dir().join(format!("heat3d-keep-local-{}", auth::token()));
+    let mut c = cfg(&dir);
+    c.bind = "0.0.0.0:0".parse().unwrap();
+    c.tls = TlsMode::SelfSigned(dir.join("tls"));
+    c.network_later = true;
+    let file = c.keep_file.clone().unwrap();
+    let saved = now() - 20 * 3_600_000;
+    invited(&file, saved, true);
+    let r = start(c.clone()).await.expect("server");
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(r.addr.ip().is_loopback(), "{}", r.addr);
+    assert_eq!(r.control().network(), "local", "not opened by itself");
+    assert!(r.control().open_lan().await.is_err(), "nor by an invitation before the question is answered");
+    assert_eq!(r.control().waiting().map(|k| (k.saved_at, k.since)), Some((saved, saved)));
+    r.stop().await;
+    let k = Keeper::load(&file, now()).expect("still there, after a crash too");
+    assert_eq!((k.saved_at, k.network), (saved, true), "as old as it was");
+    assert_eq!(k.session.unwrap().invites.len(), 1);
+    assert!(Keeper::load(&file, saved + 24 * 3_600_000).is_none(), "a day after its last use it is gone");
+
+    // Ended instead: its link is gone, the session running now is the one kept, and it may be opened.
+    let r = start(c).await.expect("server");
+    assert!(r.control().end_waiting());
+    assert!(r.control().waiting().is_none() && !r.control().end_waiting());
+    assert!(until(|| Keeper::load(&file, now()).is_some_and(|k| !k.network && k.session.is_none_or(|s| s.invites.is_empty()))).await);
+    r.stop().await;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The host goes on with it: kept again from now on, with its links. One nobody else could come in to is not asked about.
+#[tokio::test]
+async fn the_host_goes_on_with_a_kept_session() {
+    let dir = std::env::temp_dir().join(format!("heat3d-keep-on-{}", auth::token()));
+    let mut c = cfg(&dir);
+    c.bind = "0.0.0.0:0".parse().unwrap();
+    c.tls = TlsMode::SelfSigned(dir.join("tls"));
+    c.network_later = true;
+    let file = c.keep_file.clone().unwrap();
+    let saved = now() - 20 * 3_600_000;
+    // Not open to the network before (opening it here would make Windows ask the person at the screen).
+    invited(&file, saved, false);
+    let r = start(c.clone()).await.expect("server");
+    let (k, opened) = r.control().go_on().await.expect("it waited");
+    assert!(opened.is_ok() && k.saved_at == saved);
+    assert!(r.control().go_on().await.is_none(), "once");
+    // The gateway reports the whole session again.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(until(|| Keeper::load(&file, now()).is_some_and(|k| k.saved_at > saved && k.since == saved && k.session.is_some_and(|s| s.invites.len() == 1))).await);
+    r.keeper.forget();
+    r.stop().await;
+
+    let k = Keeper::new(Some(file.clone()));
+    k.put_network(true);
+    k.put_network(false);
+    k.settled().await;
+    let r = start(c).await.expect("server");
+    assert!(r.restored.is_some() && r.control().waiting().is_none(), "the host was alone in it");
+    r.stop().await;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// Many changes in a row, each written off to the side: the file ends with the last one, and stays gone once forgotten.
 #[test]
 fn the_last_change_is_the_one_on_disk() {

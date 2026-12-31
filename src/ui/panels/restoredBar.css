@@ -27,6 +27,17 @@
   }
 }
 
+/* The question about the session from before, above the note about the work put back. */
+.stage .kept-bar {
+  bottom: 112px;
+}
+
+@container stage (max-width: 940px) {
+  .stage:has(.heat-legend) .kept-bar {
+    bottom: 198px;
+  }
+}
+
 :root[data-quality="low"] .restored-bar {
   backdrop-filter: none;
   background: var(--panel);

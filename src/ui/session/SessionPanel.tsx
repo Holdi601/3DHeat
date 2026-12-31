@@ -42,6 +42,8 @@ import { inAppSession, leaveOursFor, noteNetworkAsked, setAutostart, startHostin
 import { endSession, leaveSession } from '../../session/endSession';
 import { connLabel, reconnectHint } from '../../session/connText';
 import { CloseX } from '../shell/wayBack';
+import { KeptSessionBlock } from './KeptSession';
+import { useKeptSession } from '../../session/keptSession';
 
 const roleLabel = (r: SessionRole) => t(`session.role.${r}`);
 
@@ -756,7 +758,15 @@ function InvitePeople() {
   const role = useSessionStore((s) => s.role);
   const [open, setOpen] = useState(true);
   const st = useAppHosting((s) => s.status);
+  const kept = useKeptSession((s) => !!s.kept);
   if (rankOf(role) < rankOf('admin')) return null;
+  // The session from before is still there: gone on with or ended first, then people are invited.
+  if (kept)
+    return (
+      <section className="session-sec session-invite-sec" data-testid="invite-people">
+        <KeptSessionBlock />
+      </section>
+    );
   // The app's own session: said plainly that this person hosts it, the invite right below.
   const hosting = role === 'host' && st?.phase === 'on' && inAppSession();
   return (
@@ -851,14 +861,17 @@ export async function openToNetwork(): Promise<void> {
 function useServerCardRead(): Card | null {
   const role = useSessionStore((s) => s.role);
   const card = useServerCard((s) => s.card);
+  // Going on with the session from before opened it: read again.
+  const answered = useKeptSession((s) => s.answered);
   useEffect(() => {
-    if (role !== 'host' || useServerCard.getState().token === session.hostToken()) return;
-    useServerCard.setState({ token: session.hostToken() });
+    const token = `${session.hostToken()} ${answered}`;
+    if (role !== 'host' || useServerCard.getState().token === token) return;
+    useServerCard.setState({ token });
     fetch(`${serverBase()}/__heat3d/server`, { headers: { Authorization: `Bearer ${session.hostToken()}` } })
       .then((r) => (r.ok ? r.json() : null))
       .then((j: Parameters<typeof cardOf>[0]) => useServerCard.setState({ card: cardOf(j) }))
       .catch(() => undefined);
-  }, [role]);
+  }, [role, answered]);
   return role === 'host' ? card : null;
 }
 

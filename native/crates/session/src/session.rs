@@ -2247,6 +2247,18 @@ pub struct KeptInvite {
     pub redeemed: Vec<String>,
 }
 
+impl Kept {
+    /// Whether somebody besides the host could come in by it: a member with a way back, an invite, a password.
+    pub fn lets_in(&self, now_ms: i64) -> bool {
+        self.password_phc.is_some() || self.invites.iter().any(|i| i.expires > now_ms) || self.members.iter().any(|m| m.role != Role::Host as i32)
+    }
+
+    /// The host's own part alone, with who is banned: nobody else comes in by it.
+    pub fn host_only(&self) -> Kept {
+        Kept { password_phc: None, invites: vec![], members: self.members.iter().filter(|m| m.role == Role::Host as i32).cloned().collect(), ..self.clone() }
+    }
+}
+
 impl Session {
     /// The lasting part now (`Kept`): ended bans and invites left out.
     pub fn kept(&self, now_ms: i64) -> Kept {
@@ -2283,6 +2295,28 @@ impl Session {
                 .map(|i| KeptInvite { id: i.id, token: i.token.clone(), role: i.role as i32, uses: i.uses, expires: i.expires, label: i.label.clone(), redeemed: i.redeemed.clone() })
                 .collect(),
         }
+    }
+
+    /// The host goes on with the session kept from before, of which so far only `Kept::host_only` was taken up: its
+    /// members, invites and password hold from now on, beside what was made meanwhile.
+    pub fn go_on(&mut self, k: Kept, now_ms: i64) -> Vec<Out> {
+        let mut old = Session::new(self.cfg.clone(), String::new());
+        old.restore(k, now_ms);
+        self.next_member = self.next_member.max(old.next_member);
+        self.next_ban = self.next_ban.max(old.next_ban);
+        self.next_invite = self.next_invite.max(old.next_invite);
+        for (id, m) in old.members {
+            self.members.entry(id).or_insert(m);
+        }
+        for i in old.invites {
+            if self.invites.iter().all(|x| x.id != i.id && x.token != i.token) {
+                self.invites.push(i);
+            }
+        }
+        if self.password.is_none() {
+            self.password = old.password;
+        }
+        vec![self.roster_msg(), self.invites_msg(), self.info_to(Target::Joined)]
     }
 
     /// Takes a kept session up again (a server started anew): every member is away as after a

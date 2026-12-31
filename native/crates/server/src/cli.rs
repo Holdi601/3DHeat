@@ -47,8 +47,9 @@ OPTIONS:
                            network (the session panel's Invite people does); the app's own session
     --keep-session FILE    Keep the session's lasting part (members, invites, bans, the password, whether
                            it was open to the network or public) in FILE while it runs, and take it up
-                           again at the start when FILE was written within a day (the app's session
-                           after a restart or a crash: members come back by themselves)
+                           again at the start when it was used within a day (the app's session after a
+                           restart or a crash). With --network-later one that others could come in to
+                           waits for the host: nobody gets in before the host goes on with it
     --no-sandbox           Run the network gateway inside this process, not as its own
                            locked-down process (for debugging; not with --expose-internet)
     --expose-internet      EXPERT: answer addresses outside the local network (needs TLS).
@@ -188,6 +189,41 @@ fn outward_ip() -> Option<IpAddr> {
     s.local_addr().ok().map(|a| a.ip()).filter(|a| !a.is_unspecified())
 }
 
+/// The log's lines for a session taken up again: one that waits for the host's word lets nobody in and is on this
+/// machine only; else who may come back.
+pub fn kept_lines(k: &heat3d_session::server::KeepState, waits: bool) -> Vec<String> {
+    let (members, invites) = guests(k);
+    if waits {
+        return vec![format!(
+            "  Your session from before is still there ({members} member(s), {invites} invite link(s)), but nobody can come in: it waits until you go on with it or end it (session panel)."
+        )];
+    }
+    if members == 0 {
+        return vec!["  The session from before is taken up again: nobody else was in it".into()];
+    }
+    vec![format!("  The session from before is taken up again: {members} member(s) may come back by themselves")]
+}
+
+/// The members besides the host, and the invite links that still hold.
+fn guests(k: &heat3d_session::server::KeepState) -> (usize, usize) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+    k.session.as_ref().map_or((0, 0), |s| {
+        let left = |i: &&heat3d_session::session::KeptInvite| i.expires > now && (i.redeemed.len() as u32) < i.uses;
+        (s.members.iter().filter(|m| m.role != heat3d_session::proto::Role::Host as i32).count(), s.invites.iter().filter(left).count())
+    })
+}
+
+/// The session from before that waits for the host's word, for the host's panel: what it is and what going on opens. No names, no links.
+fn kept_json(k: Option<&heat3d_session::server::KeepState>) -> serde_json::Value {
+    let Some(k) = k else { return serde_json::Value::Null };
+    let (members, invites) = guests(k);
+    serde_json::json!({
+        "since": k.since, "used": k.saved_at, "members": members, "invites": invites,
+        "password": k.session.as_ref().is_some_and(|s| s.password_phc.is_some()),
+        "network": k.network, "public": k.extra.contains_key(crate::public::KEPT_PUBLIC),
+    })
+}
+
 /// The card's JSON: `joins` are the addresses that answer now (none while the server listens on this
 /// machine only, `--network-later`), `lanJoins` the network's addresses once the host opens it.
 pub fn card_json(name: &str, lan_joins: &[String], fingerprint: Option<&str>, network: &str) -> serde_json::Value {
@@ -202,11 +238,11 @@ type Fingerprint = Arc<std::sync::Mutex<Option<String>>>;
 /// The running server's control, once it runs (the card answers who can reach it, and opens it).
 type ControlCell = Arc<std::sync::OnceLock<Arc<heat3d_session::server::Control>>>;
 
-fn server_router(name: String, joins: Vec<String>, fingerprint: Fingerprint, control: ControlCell, stop: Arc<tokio::sync::Notify>, by_host: Arc<std::sync::atomic::AtomicBool>) -> axum::Router {
+fn server_router(name: String, joins: Vec<String>, fingerprint: Fingerprint, control: ControlCell, stop: Arc<tokio::sync::Notify>, by_host: Arc<std::sync::atomic::AtomicBool>, public: Arc<crate::public::Public>) -> axum::Router {
     use axum::routing::{get, post};
     let json = || [(axum::http::header::CONTENT_TYPE, "application/json"), (axum::http::header::CACHE_CONTROL, "no-store")];
-    let c2 = control.clone();
-    let j2 = joins.clone();
+    let (c2, c3, c4) = (control.clone(), control.clone(), control.clone());
+    let (j2, j3) = (joins.clone(), joins.clone());
     axum::Router::new()
         .route(
             "/",
@@ -214,8 +250,51 @@ fn server_router(name: String, joins: Vec<String>, fingerprint: Fingerprint, con
                 let fp = fingerprint.lock().unwrap().clone();
                 // "local": this machine only until the host opens it (`--network-later`); "network": the local network too.
                 let network = control.get().map(|c| c.network()).unwrap_or("local");
-                let info = card_json(&name, &joins, fp.as_deref(), network).to_string();
-                async move { (json(), info) }
+                let mut info = card_json(&name, &joins, fp.as_deref(), network);
+                info["kept"] = kept_json(control.get().and_then(|c| c.waiting()).as_ref());
+                async move { (json(), info.to_string()) }
+            }),
+        )
+        // The session from before, after a restart: the host goes on with it (open again as it was) or ends it.
+        .route(
+            "/kept/go-on",
+            post(move || {
+                let (control, joins, public) = (c3.clone(), j3.clone(), public.clone());
+                async move {
+                    let done = match control.get() {
+                        Some(c) => c.go_on().await,
+                        None => None,
+                    };
+                    let network = control.get().map(|c| c.network()).unwrap_or("local");
+                    let mut error = None;
+                    let mut goes_public = false;
+                    if let Some((k, opened)) = done {
+                        goes_public = opened.is_ok() && public.resume_public(&k);
+                        println!("  You go on with your session from before: its members and invite links work again{}", if network == "local" { ", on this PC only until you invite people" } else { ", open to the network now:" });
+                        if network != "local" {
+                            for j in &joins {
+                                println!("  Join: {j}");
+                            }
+                        }
+                        if goes_public {
+                            println!("  Going public again the way it was");
+                        }
+                        error = opened.err();
+                    }
+                    (json(), serde_json::json!({ "network": network, "public": goes_public, "error": error }).to_string())
+                }
+            }),
+        )
+        .route(
+            "/kept/end",
+            post(move || {
+                let control = c4.clone();
+                async move {
+                    if control.get().is_some_and(|c| c.end_waiting()) {
+                        println!("  Your session from before is ended: its members and invite links do not work any more");
+                    }
+                    (json(), serde_json::json!({ "network": control.get().map(|c| c.network()).unwrap_or("local") }).to_string())
+                }
             }),
         )
         .route(
@@ -765,7 +844,7 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
     let by_host: Arc<std::sync::atomic::AtomicBool> = Arc::default();
     let fingerprint: Fingerprint = Arc::default();
     let control_cell: ControlCell = Arc::default();
-    cfg.host_mount.push((SERVER_ROUTE.into(), server_router(cfg.session.name.clone(), joins.clone(), fingerprint.clone(), control_cell.clone(), stop.clone(), by_host.clone())));
+    cfg.host_mount.push((SERVER_ROUTE.into(), server_router(cfg.session.name.clone(), joins.clone(), fingerprint.clone(), control_cell.clone(), stop.clone(), by_host.clone(), public.clone())));
     if cfg.web_root.is_none() {
         eprintln!("3dheat: no web build found (run `npm run build`, then pass --web dist); serving the session only");
     }
@@ -787,12 +866,10 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
     }
     // What a crash left open on the router goes first (nothing is asked when the record is empty).
     public.cleanup().await;
-    // A session taken up again: said, and public again the way it was.
+    // A session taken up again: said. It opens nothing by itself; that is the host's word (`/kept/go-on`).
     if let Some(k) = &running.restored {
-        let members = k.session.as_ref().map(|s| s.members.iter().filter(|m| m.role != heat3d_session::proto::Role::Host as i32).count()).unwrap_or(0);
-        println!("  The session from before is taken up again: {members} member(s) may come back by themselves{}", if k.network { ", open to the network as before" } else { "" });
-        if public.resume_public(k) {
-            println!("  Going public again the way it was");
+        for line in kept_lines(k, running.control().waiting().is_some()) {
+            println!("{line}");
         }
     }
     let host = if ip.is_unspecified() {
@@ -886,6 +963,13 @@ async fn run(rest: Vec<String>, core: Arc<Core>, default_web: Option<PathBuf>, m
 mod reach_tests {
     use super::*;
 
+    /// The log of a start that finds an open session with an invite link from before (seen 2026-12-31: "open to the
+    /// network as before", and two lines later "this PC only").
+    fn lines_of_kept() -> Vec<String> {
+        let k: heat3d_session::server::KeepState = serde_json::from_value(serde_json::json!({ "v": 1, "network": true })).unwrap();
+        kept_lines(&k, true)
+    }
+
     /// The app's session listens on this PC only until the host invites people (`--network-later`): its card and
     /// its log never hand out the network's join links as if they answered (seen 2026-12-20: "on 127.0.0.1:7878"
     /// with `Join: https://192.168.x.x:7878/#join` printed under it).
@@ -895,6 +979,7 @@ mod reach_tests {
         let local = card_json("s", &lan, None, "local");
         assert_eq!(local["joins"].as_array().map(Vec::len), Some(0));
         assert_eq!(local["lanJoins"][0], lan[0]);
+        assert!(lines_of_kept().iter().all(|l| !l.contains("as before") && !l.contains("by themselves")));
         let open = card_json("s", &lan, None, "network");
         assert_eq!(open["joins"][0], lan[0]);
         let lines = join_lines(&lan, true);

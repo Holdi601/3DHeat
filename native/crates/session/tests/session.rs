@@ -1712,6 +1712,52 @@ fn a_kept_session_lets_its_members_back_after_a_restart() {
     assert!(bodies(&outs, c5, &w2.s).iter().any(|b| matches!(b, server_msg::Body::Denied(_))));
 }
 
+/// A kept session waits for the host after a restart: until then its invite, its password and a member's way back let
+/// nobody in (`Kept::host_only`); once the host goes on they hold again, beside what was made meanwhile.
+#[test]
+fn a_kept_session_lets_nobody_in_before_the_host_goes_on() {
+    let mut w = World::new(true);
+    let (host, _) = w.host();
+    let invite = |w: &mut World, host, label: &str| {
+        let outs = w.send(host, client_msg::Body::Invite(InviteNew { role: Role::Draw as i32, uses: 1, ttl_ms: 3_600_000, label: label.into() }));
+        bodies(&outs, host, &w.s).into_iter().find_map(|b| if let server_msg::Body::Invite(i) = b { Some(i.token) } else { None }).unwrap()
+    };
+    assert!(w.s.kept(w.now).lets_in(w.now), "by its password");
+    let mut alone = World::new(true);
+    alone.s.set_password_hash(None);
+    alone.host();
+    assert!(!alone.s.kept(alone.now).lets_in(alone.now), "the host alone: nothing to ask about");
+    let old_link = invite(&mut w, host, "Ben");
+    let (_, m) = w.member(host, "Ann", Role::Draw, 2);
+    let kept = w.s.kept(w.now);
+    let resume = kept.members.iter().find(|x| x.id == m).unwrap().resume.clone();
+    assert!(kept.lets_in(w.now));
+    assert!(!kept.host_only().lets_in(w.now));
+
+    let mut w2 = World::new(true);
+    w2.now = w.now + 30_000;
+    w2.s.restore(kept.host_only(), w2.now);
+    let (h2, _) = w2.host();
+    let new_link = invite(&mut w2, h2, "Cy");
+    let ann = Hello { proto: 1, name: "Ann".into(), resume, client_key: "key-Ann".into(), ..Default::default() };
+    let by = |link: &str, name: &str| Hello { proto: 1, name: name.into(), invite: link.into(), client_key: format!("key-{name}"), ..Default::default() };
+    let come = |w: &mut World, n: u8, h: &Hello| {
+        let c = w.conn(n);
+        let outs = w.s.hello_checked(c, h, w.now);
+        let welcome = bodies(&outs, c, &w.s).iter().any(|b| matches!(b, server_msg::Body::Welcome(_)));
+        w.s.disconnect(c, w.now);
+        welcome
+    };
+    assert!(!come(&mut w2, 2, &ann), "a member of before");
+    assert!(!come(&mut w2, 3, &by(&old_link, "Ben")), "a link of before");
+
+    let outs = w2.s.go_on(kept, w2.now);
+    assert!(bodies(&outs, h2, &w2.s).iter().any(|b| matches!(b, server_msg::Body::Invites(l) if l.invites.len() == 2)), "the host sees both links");
+    assert!(come(&mut w2, 2, &ann));
+    assert!(come(&mut w2, 3, &by(&old_link, "Ben")));
+    assert!(come(&mut w2, 4, &by(&new_link, "Cy")), "made meanwhile");
+}
+
 /// The host ends the session: members and whoever waits hear that it is over, so their viewers do not keep trying to
 /// come back to a server that is gone (seen 2026-12-31). A connection that never said who it is hears nothing.
 #[test]

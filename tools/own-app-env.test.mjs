@@ -1,4 +1,5 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -17,11 +18,19 @@ describe('an app started by a script', () => {
     const e = ownAppEnv(own);
     expect(JSON.parse(readFileSync(join(own, 'data', 'extractors', 'manager.json'), 'utf8')).welcomed).toBe(true);
     rmSync(own, { recursive: true });
-    for (const k of ['HEAT3D_DATA_DIR', 'WEBVIEW2_USER_DATA_FOLDER', 'APPDATA', 'LOCALAPPDATA', 'XDG_DATA_HOME']) expect(e[k], k).toContain(own);
+    for (const k of ['HEAT3D_DATA_DIR', 'WEBVIEW2_USER_DATA_FOLDER', 'APPDATA', 'LOCALAPPDATA', 'XDG_DATA_HOME', 'USERPROFILE', 'XDG_CONFIG_HOME']) expect(e[k], k).toContain(own);
     expect(e.HEAT3D_NO_CONTENT_WATCH).toBe('1');
     expect(e.HEAT3D_NO_UPDATE).toBe('1');
     expect(e.HEAT3D_NO_REPORTS).toBe('1');
     expect(e.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS).toContain('workers.dev');
+  });
+
+  // What the app itself asks (`app_config_dir`: hosting.json, session-keep.json, update.json).
+  it.runIf(process.platform === 'win32')('is told a settings folder of its own by Windows', () => {
+    const own = mkdtempSync(join(tmpdir(), 'heat3d-own-'));
+    const out = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', "[Environment]::GetFolderPath('ApplicationData')"], { env: ownAppEnv(own), encoding: 'utf8', windowsHide: true });
+    rmSync(own, { recursive: true });
+    expect(out.trim()).toBe(join(own, 'home', 'AppData', 'Roaming'));
   });
 
   it('gets that environment in every script that starts one', () => {

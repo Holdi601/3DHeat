@@ -8,6 +8,7 @@ import { CrashHost, CrashNotices } from './ui/crash/CrashUI';
 import { ReportsHost } from './ui/reports/ReportsWindow';
 import { restoreWorkspace, startWorkspaceKeep } from './session/workspaceKeep';
 import { RestoredBar } from './ui/panels/RestoredBar';
+import { KeptSessionBar } from './ui/session/KeptSession';
 import { installCrashCapture, reportProblem, setCrashEngine } from './crash/capture';
 import { setMemorySaid } from './data/pageRoom';
 import { filesFromDataTransfer } from './data/filePick';
@@ -872,6 +873,7 @@ export function App() {
               {docks && <FollowChip />}
               {docks && !raceTab && <PickedHost />}
               <RestoredBar />
+              <KeptSessionBar />
               <ContentWatchHost />
               {!globeTab && <ViewHint />}
             </>

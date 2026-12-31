@@ -1,6 +1,7 @@
 /**
  * The environment of a 3DHeat app started by a script: everything it writes goes into the script's own folder,
- * nothing into the user's (`%LOCALAPPDATA%\3DHeat`: extractors, cache, workspace, library, crash reports). It asks
+ * nothing into the user's (`%LOCALAPPDATA%\3DHeat`: extractors, cache, workspace, library, crash reports; and
+ * `%APPDATA%\io.github.holdi601.heat3d`: its settings and the session it keeps for the next start). It asks
  * for no updates, never looks for new maps by itself (that starts the user's extractors on the user's games), and
  * its page cannot reach the report relay. Every script that starts the app uses it (`own-app-env.test.mjs`).
  *
@@ -25,11 +26,17 @@ export function welcomed(data) {
 export function ownAppEnv(dir) {
   welcomed(join(dir, 'data'));
   welcomed(join(dir, 'localappdata', '3DHeat')); // where an earlier version looks
+  // The app asks Windows for its settings folder, which goes by USERPROFILE, not by APPDATA; and only where these exist
+  // (2026-12-31: test copies kept a session alive in the user's folder, and the user's own app took it up).
+  const home = join(dir, 'home');
+  for (const d of ['Roaming', 'Local']) mkdirSync(join(home, 'AppData', d), { recursive: true });
   return {
     ...process.env,
     HEAT3D_DATA_DIR: join(dir, 'data'),
     WEBVIEW2_USER_DATA_FOLDER: join(dir, 'webview2'),
     APPDATA: join(dir, 'appdata'),
+    USERPROFILE: home,
+    XDG_CONFIG_HOME: join(home, '.config'),
     // Also what an app or extractor of an earlier version, which does not know HEAT3D_DATA_DIR everywhere, goes by.
     LOCALAPPDATA: join(dir, 'localappdata'),
     XDG_DATA_HOME: join(dir, 'localappdata'),
