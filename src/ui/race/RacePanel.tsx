@@ -10,7 +10,7 @@ import { CAUSE_COLORS, rgbCss } from '../../race/geometry';
 import { carLabel, formatLapTime, unnamedCar, type LapTrace } from '../../race/lap';
 import type { LineMetrics } from '../../race/line';
 import { withUnit } from '../../race/schema';
-import { causeGroup, lapColors } from '../../race/scene';
+import { causeGroup, EFFECT_COLORS, lapColors } from '../../race/scene';
 import { SHOW_ALL_UP_TO, useRaceStore, type CourseChoice, type RaceMap } from '../../state/raceStore';
 import { useStore } from '../../state/store';
 import { Check, Section, Segmented, Slider } from '../controls';
@@ -21,6 +21,7 @@ import type { Values } from '../../i18n/message';
 import { useEngine } from '../EngineContext';
 import { lineUpAt, loadCarFile, loadDemoLaps, loadLapFiles, restoreCarFiles, showEvent, showFinding } from './actions';
 import { CoachSection } from './CoachSection';
+import { InfluencesSection } from './InfluencesSection';
 import { StatsSection } from './StatsSection';
 import { lengthArg, unitPrefs, useUnits } from '../../state/unitsStore';
 import { formatIn } from '../../units/format';
@@ -1128,6 +1129,7 @@ const maps = (): Array<{ value: RaceMap; label: string; title: string }> => [
   { value: 'where', label: t('race.ui.view.maps.time'), title: t('race.ui.view.maps.timeTitle') },
   { value: 'why', label: t('race.ui.view.maps.cause'), title: t('race.ui.view.maps.causeTitle') },
   { value: 'mistakes', label: t('race.ui.view.maps.mistakes'), title: t('race.ui.view.maps.mistakesTitle') },
+  { value: 'helps', label: t('race.ui.view.maps.helps'), title: t('race.ui.view.maps.helpsTitle') },
 ];
 
 /** What the track's colours mean; nothing for the laps' own, which the laps themselves are the key of. */
@@ -1146,6 +1148,16 @@ export function RaceMapKey({ map }: { map: RaceMap }) {
           <span>{t('race.ui.view.fewLaps')}</span>
           <i className="mistake-scale" />
           <span>{t('race.ui.view.mostLaps')}</span>
+        </div>
+      )}
+      {map === 'helps' && (
+        <div className="legend-row">
+          {([[1, t('race.ui.view.helped')], [-1, t('race.ui.view.hindered')], [0, t('race.ui.view.both')]] as const).map(([effect, label]) => (
+            <span key={effect}>
+              <i style={{ background: rgbCss(EFFECT_COLORS[effect]) }} />
+              {label}
+            </span>
+          ))}
         </div>
       )}
       {map === 'why' && (
@@ -1239,6 +1251,7 @@ export function RacePanel({ part }: { part: 'load' | 'analyse' | 'present' }) {
       <InsightsSection />
       <CornersSection />
       <ControlSection />
+      <InfluencesSection />
       <CarsSection />
     </>
   );

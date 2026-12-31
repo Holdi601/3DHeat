@@ -26,7 +26,7 @@ import {
 import type { Mistake } from '../race/stats';
 import { renameDemoLap } from '../race/synthetic';
 
-export type RaceMap = 'none' | 'where' | 'why' | 'mistakes';
+export type RaceMap = 'none' | 'where' | 'why' | 'mistakes' | 'helps';
 
 /** What the course statistics look at: which classes' laps, and one mistake or corner picked out. */
 export interface RaceMass {

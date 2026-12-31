@@ -61,7 +61,7 @@ let sharedCut = { depth: 0, slab: 0 };
 const TIMELINE_KEYS = ['mode', 'window', 'loop', 'windowSeconds', 'fadeOut', 'defaultLifetime'] as const;
 
 const MODES: ViewMode[] = ['heat-simple', 'heat-difference', 'heat-teams', 'heat-lines', 'team'];
-const RACE_MAPS: RaceMap[] = ['none', 'where', 'why', 'mistakes'];
+const RACE_MAPS: RaceMap[] = ['none', 'where', 'why', 'mistakes', 'helps'];
 const TABS = ['heat', 'race', 'match', 'plan', 'vehicle'] as const;
 
 const pick = <T extends object, K extends keyof T>(o: T, keys: readonly K[]): Pick<T, K> => {

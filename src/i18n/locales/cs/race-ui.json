@@ -350,6 +350,7 @@
   "race.ui.coach.missing.wet": "Pokud byla silnice mokrá, nejlepší čas je až o {seconds} s pomalejší.",
   "race.ui.coach.missing.damage": "Poškození se nezapočítává: toto je nejlepší čas auta bez poškození.",
   "race.ui.coach.missing.ownLaps": "Vypočteno jen z nahraných kol: ukazuje, co tento jezdec už umí, poskládáno do jednoho kola. Auto toho může mít v sobě víc. Může se mýlit až o {seconds} s.",
+  "race.ui.coach.missing.gap": "V nahrávce je tady mezera, takže o těchto zatáčkách se nic neříká: {corners}. Zbytek okruhu se počítá.",
   "race.ui.coach.missing.parts": "The simulation leaves out {parts} of this car. That can move the best lap by up to {seconds} s.",
   "race.ui.coach.missing.parts.hybrid": "the electric drive",
   "race.ui.coach.missing.parts.drs": "the wing the driver opens on the straights",

@@ -94,7 +94,7 @@ highlighted.
 
 | Control | Default | Does |
 |---|---|---|
-| **Lines** / **Time map** / **Cause map** / **Mistake map** | Time map | what is painted along the track (below); *Lines* paints nothing |
+| **Lines** / **Time map** / **Cause map** / **Mistake map** / **Helped or hindered** | Time map | what is painted along the track (below); *Lines* paints nothing |
 | legend | - | *gains ↔ loses* for the time map, the cause colours for the cause map, *few laps ↔ most laps* for the mistake map |
 | **Driven lines** | on | each visible lap's line in its colour |
 | **Cars** | on | the cars, and the HUD cards' sources |
@@ -145,6 +145,10 @@ metres; where nothing was lost, a grey 2 m strip. The finding selected in
 | straight | yellow | driver losses on the straight |
 | car | grey | what the car explains |
 | context | dark grey | the situation (a race start against a flying lap) |
+
+### Helped or hindered
+
+The focused lap's stretches where something helped it (green: the rear wing open), hindered it (red: standing water, damage, the pit limiter) or does both (yellow: ABS and traction control cutting in, a car less than a second ahead). Where two overlap, what hinders is drawn. See [What helped or hindered](race-control-events.md#what-helped-or-hindered).
 
 ### Mistake map
 

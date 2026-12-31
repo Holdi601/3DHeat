@@ -18,6 +18,7 @@
  * iRacing's `.ibt` files are binary and read by `readIbt` (ibt.ts).
  */
 
+import { markCarsAhead } from './carAhead';
 import { detectDelimiter, splitCsvLine } from '../data/csv';
 import { t } from '../i18n';
 import { lapCsvAxes, needsTurn } from '../data/frames';
@@ -142,6 +143,8 @@ function fromHeat3dSession(doc: Record<string, unknown>, source: string): LapTra
     laps.push(Object.assign(fromHeat3dLap(merged, list.length > 1 ? `${source} #${i + 1}` : source), { place: i + 1 }));
   });
   const line = startLine(laps);
+  const own = laps.slice();
+  const tracks: Record<string, Float32Array>[] = [];
   for (const raw of Array.isArray(doc.others) ? doc.others : []) {
     if (!raw || typeof raw !== 'object') continue;
     const other = raw as Record<string, unknown>;
@@ -152,6 +155,7 @@ function fromHeat3dSession(doc: Record<string, unknown>, source: string): LapTra
     }
     const { time, x, z } = channels;
     if (!time || !x || !z || time.length < 2) continue;
+    tracks.push(channels);
     const car =
       other.car && typeof other.car === 'object'
         ? (other.car as Record<string, unknown>)
@@ -165,6 +169,8 @@ function fromHeat3dSession(doc: Record<string, unknown>, source: string): LapTra
     }
   }
   if (!laps.length) throw new UnreadableLap(t('race.ui.lapFile.noSamples', { file: source }));
+  // The other cars are as the file has them: compared only where the laps are too.
+  if (!needsTurn(doc.game, doc.frame)) markCarsAhead(own, tracks);
   return laps;
 }
 

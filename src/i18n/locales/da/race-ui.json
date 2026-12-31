@@ -350,6 +350,7 @@
   "race.ui.coach.missing.wet": "Hvis vejen var våd, er den bedste tid op til {seconds} s langsommere.",
   "race.ui.coach.missing.damage": "Skader tæller ikke med: dette er den bedste tid for en bil uden skader.",
   "race.ui.coach.missing.ownLaps": "Regnet ud fra dine egne omgange: Det viser, hvad denne kører allerede kan gøre, samlet i én omgang. Bilen kan måske køre hurtigere. Der kan være en fejl på op til {seconds} s.",
+  "race.ui.coach.missing.gap": "Der er et hul i optagelsen her, så der siges intet om disse sving: {corners}. Resten af omgangen tæller med.",
   "race.ui.coach.missing.parts": "The simulation leaves out {parts} of this car. That can move the best lap by up to {seconds} s.",
   "race.ui.coach.missing.parts.hybrid": "the electric drive",
   "race.ui.coach.missing.parts.drs": "the wing the driver opens on the straights",

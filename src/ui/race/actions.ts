@@ -364,7 +364,7 @@ export function showCorner(number: number, engine?: Engine | null): void {
 }
 
 /** Line the cars up before a car-control event - a slide, a lock, a hit - and replay it. */
-export function showEvent(e: ControlEvent, engine?: Engine | null): void {
+export function showEvent(e: Pick<ControlEvent, 'from' | 'to'>, engine?: Engine | null): void {
   const store = useRaceStore.getState();
   const a = store.analysis;
   if (!a) return;

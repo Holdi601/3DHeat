@@ -350,6 +350,7 @@
   "race.ui.coach.missing.wet": "Si la carretera estava mullada, el millor temps és fins a {seconds} s més lent.",
   "race.ui.coach.missing.damage": "No es compten els danys: aquest és el millor temps d'un cotxe sense res trencat.",
   "race.ui.coach.missing.ownLaps": "Calculat només amb les voltes gravades: mostra el que aquest pilot ja pot fer, tot junt en una volta. El cotxe pot tenir més marge. Pot haver-hi un error de fins a {seconds} s.",
+  "race.ui.coach.missing.gap": "La gravació té un forat aquí, així que no es diu res sobre aquests revolts: {corners}. La resta de la volta compta.",
   "race.ui.coach.missing.parts": "The simulation leaves out {parts} of this car. That can move the best lap by up to {seconds} s.",
   "race.ui.coach.missing.parts.hybrid": "the electric drive",
   "race.ui.coach.missing.parts.drs": "the wing the driver opens on the straights",

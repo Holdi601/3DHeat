@@ -57,7 +57,9 @@ export interface CoachSetupChange {
 
 /** What a recording leaves open. */
 export type CoachMissing = (typeof MISSING)[number];
-const MISSING = ['setup', 'setupGuessed', 'fuel', 'tyres', 'compound', 'crew', 'trackGrip', 'air', 'driver', 'car', 'parts', 'wet', 'damage', 'ownLaps'] as const;
+const MISSING = ['setup', 'setupGuessed', 'fuel', 'tyres', 'compound', 'crew', 'trackGrip', 'air', 'driver', 'car', 'parts', 'wet', 'damage', 'ownLaps', 'gap'] as const;
+export type CoachInfluence = (typeof INFLUENCES)[number];
+const INFLUENCES = ['fuel', 'tyre-temp', 'tyre-pressure', 'track-grip'] as const;
 /** Parts of a car a simulation may leave out. */
 export type CoachPart = (typeof PARTS)[number];
 const PARTS = ['hybrid', 'drs', 'movingWings'] as const;
@@ -76,7 +78,9 @@ export interface Coach {
   /** Corner numbers, the biggest next step first. */
   order: number[];
   /** What is not known, and how far each can move the best lap (s); 0 where nobody can say. */
-  missing: { kind: CoachMissing; seconds: number; parts?: CoachPart[] }[];
+  missing: { kind: CoachMissing; seconds: number; parts?: CoachPart[]; corners?: number[] }[];
+  /** What the car carried or drove on that cost the best lap time (s), worked out with the game's own values. */
+  influences: { id: CoachInfluence; seconds: number; level?: number; factor?: number }[];
   setup?: { known: boolean; guessed: boolean; gain: number; changes: CoachSetupChange[] };
 }
 
@@ -160,7 +164,20 @@ export function readCoach(v: unknown): Coach | undefined {
       const parts = PARTS.filter((k) => list(o.parts).includes(k));
       // How much damage costs depends on what broke: said without a number.
       if (kind === 'damage') return [{ kind, seconds: 0 }];
+      // Corners the recorder lost a piece of: they are not in the list, so say which.
+      if (kind === 'gap') {
+        const lost = list(o.corners).filter((k): k is number => Number.isInteger(k) && (k as number) > 0 && !corners.some((x) => x.corner === k));
+        return lost.length ? [{ kind, seconds: 0, corners: lost }] : [];
+      }
       return kind && sec !== undefined && sec > 0 && (kind !== 'parts' || parts.length) ? [{ kind, seconds: sec, ...(kind === 'parts' ? { parts } : {}) }] : [];
+    }),
+    influences: list(c.influences).flatMap((x): Coach['influences'] => {
+      const o = obj(x);
+      // As the file writes it (docs/influences.md), or as it is in memory.
+      const id = INFLUENCES.find((k) => k === (o.inflId ?? o.id));
+      const [sec, level, factor] = [fin(o.inflSeconds ?? o.seconds), fin(o.inflLevel ?? o.level), fin(o.inflFactor ?? o.factor)];
+      if (!id || sec === undefined || sec < 0.01 || (id === 'fuel' ? level === undefined : factor === undefined)) return [];
+      return [{ id, seconds: sec, ...(level !== undefined ? { level } : {}), ...(factor !== undefined ? { factor } : {}) }];
     }),
     ...(c.setup ? { setup: { known: s.known === true, guessed: s.guessed === true || s.from === 'guessed', gain: fin(s.gain) ?? 0, changes } } : {}),
   };

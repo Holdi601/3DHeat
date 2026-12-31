@@ -4,12 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 vi.hoisted(() => vi.stubGlobal('location', { search: '' }));
 
 import type { Coach, CoachCorner } from '../../race/coach';
-import { aboutTheCar, CornerRow } from './CoachSection';
+import { aboutTheCar, CornerRow, influenceSentence } from './CoachSection';
 
 const corner = (over: Partial<CoachCorner>): CoachCorner => ({
   corner: 1, start: [0, 0, 0], middle: [1, 0, 1], end: [2, 0, 2], seconds: 5.4, best: 5, driver: 0.3, line: 0.1, unproven: 0, unsure: 0, certainty: 'medium', next: null, ...over,
 } as CoachCorner);
-const coach = { driver: 'Ann', seconds: 21, best: 20, paper: 20, laps: [], missing: [], corners: [], order: [] } as unknown as Coach;
+const coach = { driver: 'Ann', seconds: 21, best: 20, paper: 20, laps: [], missing: [], influences: [], corners: [], order: [] } as unknown as Coach;
 const html = (k: CoachCorner, open = true) => renderToStaticMarkup(<CornerRow coach={coach} k={k} rank={1} top={1} open={open} onOpen={() => {}} />);
 
 describe('what a rally recording leaves open', () => {
@@ -17,6 +17,15 @@ describe('what a rally recording leaves open', () => {
     expect(aboutTheCar({ kind: 'wet', seconds: 12.3 })).toBe('If the road was wet, the best time is up to 12.30 s slower.');
     expect(aboutTheCar({ kind: 'damage', seconds: 0 })).toBe('Damage is not counted: this is the best time of a car with nothing broken.');
   });
+});
+
+it('says what the fuel and the tyres cost the best lap', () => {
+  expect(influenceSentence({ id: 'fuel', level: 41.5, seconds: 0.832 })).toBe('The 42 l of fuel on board cost 0.83 s in the best lap.');
+  expect(influenceSentence({ id: 'tyre-temp', factor: 0.971, seconds: 0.9 })).toBe('The tyres were not at their best temperature: 2.9% less grip, 0.90 s in the best lap.');
+});
+
+it('a gap in the recording names the corners it leaves out', () => {
+  expect(aboutTheCar({ kind: 'gap', seconds: 0, corners: [3, 4] })).toBe('The recording has a gap here, so nothing is said about these corners: 3, 4. The rest of the lap counts.');
 });
 
 it('a best lap learned from laps alone says so', () => {

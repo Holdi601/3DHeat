@@ -9,6 +9,7 @@ const BY: { map: RaceMap; id: string }[] = [
   { map: 'where', id: 'time' },
   { map: 'mistakes', id: 'mistakes' },
   { map: 'why', id: 'cause' },
+  { map: 'helps', id: 'helps' },
 ];
 
 export function RaceColours() {

@@ -442,7 +442,7 @@ export function measureTyres(laps: LapTrace[], car?: Envelope): CarTyres {
 }
 
 /** Runs of consecutive grid points passing `test`, gaps of up to `gap` points bridged. */
-function runs(first: number, last: number, test: (i: number) => boolean, gap = 2): [number, number][] {
+export function runs(first: number, last: number, test: (i: number) => boolean, gap = 2): [number, number][] {
   const out: [number, number][] = [];
   let start = -1;
   let end = -1;

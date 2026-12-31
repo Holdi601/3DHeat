@@ -59,6 +59,26 @@ The lap's **total** control cost (used in summaries) counts overlapping
 faults - a lock and the slide it starts, within 40 m - once, at the
 costliest of the cluster.
 
+## What helped or hindered
+
+A section of its own under **Car control**: the focused lap beside the one it is compared with. Click a value to go where it lasted longest; the map **Helped or hindered** paints all of it along the track.
+
+| Row | Read from | Counts when |
+|---|---|---|
+| In standing water | `puddle` or `puddle.<W>` (Forza) | over 0.01 on any wheel |
+| Less than 1 s behind a car | `CarDistAhead` (iRacing), or worked out from where the other cars were, in a session file that holds them (`carAhead`) | the car ahead is nearer than one second at this speed, over 15 m/s |
+| Car damaged | `damageFront`, `damageRear`, `damageLeft`, `damageRight`, `damageCentre` (Assetto Corsa) | any is over 0, from there to the end of the lap |
+| Rear wing open (DRS) | `drs`, or iRacing's `DRS_Status` at 3 | open |
+| Pit speed limiter on | `pitLimiter` | on |
+| ABS, traction control acting | `absActive`, `tcActive` | acting |
+| Fuel at the start | `fuel` | - |
+| Tyre temperature, pressure | `tireTemp.<W>`, `tirePressure.<W>` | mean over the lap, front and rear |
+| Tyres worn at the end | `tireWear.<W>` | - |
+
+A stretch shorter than 0.1 s is left out. What none of the laps recorded is named under the table: "not recorded" is not "did not happen". A car close ahead makes the straights faster and the corners slower, so it is neither good nor bad here. No row carries a time: what fuel, tyre temperature or track grip cost in seconds only [a lap simulation](race-best-lap.md) can say, and it says so beside its best lap.
+
+Code: `src/race/influences.ts`, `src/ui/race/InfluencesSection.tsx`.
+
 ## How it is detected
 
 The rest of this page is the rule book: every kind, every threshold.

@@ -52,6 +52,7 @@ function missingText(kind: CoachMissing): string {
     case 'wet':
     case 'damage':
     case 'ownLaps':
+    case 'gap':
       return '';
   }
 }
@@ -64,8 +65,19 @@ export function aboutTheCar(m: Coach['missing'][number]): string {
   if (m.kind === 'wet') return t('race.ui.coach.missing.wet', { seconds });
   if (m.kind === 'damage') return t('race.ui.coach.missing.damage');
   if (m.kind === 'ownLaps') return t('race.ui.coach.missing.ownLaps', { seconds });
+  if (m.kind === 'gap') return t('race.ui.coach.missing.gap', { corners: (m.corners ?? []).join(', ') });
   const parts = (m.parts ?? []).map((p) => (p === 'hybrid' ? t('race.ui.coach.missing.parts.hybrid') : p === 'drs' ? t('race.ui.coach.missing.parts.drs') : t('race.ui.coach.missing.parts.movingWings')));
   return t('race.ui.coach.missing.parts', { parts: parts.join(', '), seconds });
+}
+
+/** What the car carried or drove on, and what it cost the best lap. */
+export function influenceSentence(i: Coach['influences'][number]): string {
+  const seconds = num(i.seconds, 2);
+  const less = num((1 - (i.factor ?? 1)) * 100, 1);
+  if (i.id === 'fuel') return t('race.ui.coach.influence.fuel', { litres: num(i.level ?? 0, 0), seconds });
+  if (i.id === 'tyre-temp') return t('race.ui.coach.influence.tyreTemp', { percent: less, seconds });
+  if (i.id === 'tyre-pressure') return t('race.ui.coach.influence.tyrePressure', { percent: less, seconds });
+  return t('race.ui.coach.influence.trackGrip', { percent: less, seconds });
 }
 
 /** In a list: the driver, or the lap's number. */
@@ -167,6 +179,13 @@ export function CoachSection() {
           {'. '}
           {coach.setup.known ? t('race.ui.coach.setup.simulated') : coach.setup.guessed ? t('race.ui.coach.setup.guessed') : t('race.ui.coach.setup.unknown')}
         </div>
+      )}
+      {coach.influences.length > 0 && (
+        <ul className="finding-details" data-testid="coach-influences">
+          {coach.influences.map((i) => (
+            <li key={i.id}>{influenceSentence(i)}</li>
+          ))}
+        </ul>
       )}
       {missing.length > 0 && (
         <div className="hint">

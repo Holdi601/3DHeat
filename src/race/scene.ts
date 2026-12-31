@@ -14,6 +14,7 @@ import type { CarDraw } from './carDraws';
 import { buildCar } from './glyph';
 import { impacts, type Impact } from './impacts';
 import { CAUSE_COLORS, deltaColor, lapColor, mix, VertexBuffer, type Rgb, type Vec3 } from './geometry';
+import { lapInfluences } from './influences';
 import type { LapTrace } from './lap';
 import { frameTimes, stateAt, type CarState } from './replay';
 import { smooth } from './segments';
@@ -43,6 +44,9 @@ export function lapColors(state: Pick<RaceState, 'laps'>): Map<string, Rgb> {
 export function causeGroup(f: Finding): keyof typeof CAUSE_COLORS {
   return f.source === 'driver' ? f.phase : f.source;
 }
+
+/** What helped a lap, hindered it, or does both. */
+export const EFFECT_COLORS: Record<-1 | 0 | 1, Rgb> = { 1: [0.27, 0.82, 0.5], [-1]: [0.95, 0.33, 0.3], 0: [1, 0.78, 0.25] };
 
 /** Lift above the recorded position for lines and maps: the car's reference point is ~0.5 m up. */
 // A car's recorded position is its reference point, 0.28 to 0.47 m above the
@@ -96,7 +100,7 @@ let versions = 0;
 /** Everything `RaceScene.buildFixed` reads: the same values, the same lines and track. */
 function fixedKey(state: RaceState, crowd: boolean, hasLevel: boolean): readonly unknown[] {
   const v = state.view;
-  const painted = v.map === 'where' || v.map === 'why';
+  const painted = v.map === 'where' || v.map === 'why' || v.map === 'helps';
   return [
     state.laps,
     state.hidden,
@@ -341,6 +345,19 @@ export class RaceScene {
         analysis,
         () => 6,
         (i) => (Number.isFinite(where[i]) ? [deltaColor(where[i], scale), 0.9] : null),
+      );
+      return;
+    }
+    if (state.view.map === 'helps') {
+      const lap = analysis.alignment.laps.find((l) => l.lap.id === id);
+      if (!lap) return;
+      // What hinders over what helps over what does both, where two overlap.
+      const effect = new Map<number, -1 | 0 | 1>();
+      for (const wanted of [0, 1, -1] as const) for (const s of lapInfluences(lap)) if (s.effect === wanted) for (let i = s.a; i <= s.b; i++) effect.set(i, wanted);
+      this.ribbon(
+        analysis,
+        (i) => (effect.has(i) ? 6 : 2),
+        (i) => (effect.has(i) ? [EFFECT_COLORS[effect.get(i)!], 0.92] : [[0.35, 0.36, 0.4], 0.5]),
       );
       return;
     }

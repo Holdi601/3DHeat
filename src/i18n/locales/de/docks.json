@@ -345,6 +345,8 @@
   "docks.track.lapTitle": "Jede Runde in ihrer eigenen Farbe",
   "docks.track.time": "Zeitverlust",
   "docks.track.timeTitle": "Grün, wo diese Runde gegenüber der anderen gewinnt, rot, wo sie verliert",
+  "docks.track.helps": "Geholfen oder gestört",
+  "docks.track.helpsTitle": "Was hat diese Runde geholfen (grün), was gestört (rot) und was beides (gelb)?",
   "docks.track.mistakes": "Fehler",
   "docks.track.mistakesTitle": "Die Kurven danach, in wie vielen Runden dort ein Fehler war",
   "docks.track.cause": "Ursache",
