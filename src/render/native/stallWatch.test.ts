@@ -35,4 +35,27 @@ describe('StallWatch', () => {
     i.answered(1, 1);
     expect(i.stalled(60_000, false)).toBeNull();
   });
+
+  it('not after the page itself stood still, but once it runs again and still nothing is drawn', () => {
+    const w = new StallWatch(25_000);
+    let seq = 0;
+    let t = 0;
+    const frame = (drawn: number) => {
+      const why = w.stalled(t, false);
+      w.sent(t, false);
+      seq++;
+      if (drawn >= 0) w.answered(drawn, seq);
+      return why;
+    };
+    for (; t < 1000; t += 16) frame(seq);
+    // A calculation of 34 s on the page: the answer to the last frame waits in the queue behind the next frame.
+    frame(-1);
+    t += 34_000;
+    expect(frame(seq)).toBeNull();
+    // From here on the viewport really draws nothing.
+    const stuck = seq;
+    let why: string | null = null;
+    for (const end = t + 40_000; t < end && !why; t += 16) why = frame(stuck);
+    expect(why).toMatch(/drew nothing for 25 s/);
+  });
 });
