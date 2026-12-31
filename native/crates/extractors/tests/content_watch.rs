@@ -305,7 +305,15 @@ async fn updates_never_downgrade_put_away_the_same_wait_for_the_game_and_show_pr
     // 5. The game runs: what the last look offered waits, no button.
     let game_exe = dir.join("fake-game").join(format!("game{}", std::env::consts::EXE_SUFFIX));
     std::fs::copy(&program, &game_exe).unwrap();
-    let mut running = std::process::Command::new(&game_exe).args(["sleep", "30"]).spawn().unwrap();
+    // Linux: another test starting a program at this moment holds the fresh copy open for writing until it runs.
+    let mut tries = 0;
+    let mut running = loop {
+        match std::process::Command::new(&game_exe).args(["sleep", "30"]).spawn() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 100 => tries += 1,
+            started => break started.unwrap(),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
     let s = check(&m, None).await;
     assert_eq!(tool(&s, "heat3d-new")["skipped"], "running");
     assert!(notices(&s, "heat3d-new").iter().all(|n| n["action"].is_null()), "no Update while the game runs: {}", s["notices"]);
