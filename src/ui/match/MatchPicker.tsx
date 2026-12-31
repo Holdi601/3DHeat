@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { int, t } from '../../i18n';
-import { matchesSteps, pickedMatches, type MatchEntry } from '../../match/matches';
+import { matchOfRow } from '../../data/matchRows';
+import { isOfMatch, matchesSteps, pickedMatches, type MatchEntry } from '../../match/matches';
 import { pickMatches } from '../../match/pick';
 import { useSoon } from '../useSoon';
 import { killWeapon, type GameMatch } from '../../match/wtMatch';
@@ -11,7 +12,7 @@ import { Section } from '../controls';
 import { SortControl, SortTh } from '../sort/SortControl';
 import { useRecent, useSort, useSorted, type Sort } from '../sort/useSort';
 import { useEngine } from '../EngineContext';
-import { partyName, unitByUid, unitsOf, type Unit } from '../replay/units';
+import { partyName, personAt, tracksShown, unitByUid, unitsOf, vehicleOf, type Unit } from '../replay/units';
 import { selectAndFollow } from '../replay/ReplayOverlay';
 import { flyTo } from '../replay/replayView';
 import { clock } from '../replay/hooks';
@@ -179,6 +180,11 @@ function unitOf(d: Dataset | null, name: string): Unit | null {
 }
 const unitByName = new WeakMap<object, Map<string, Unit>>();
 
+/** What a player drove, each once: in the match on show, of several loaded together. */
+export function vehiclesShown(u: Unit): string[] {
+  return [...new Set(tracksShown(u).persons.map((p) => vehicleOf(u, p)).filter(Boolean))];
+}
+
 /**
  * The scoreboard and kill feed of the picked matches' summaries (War
  * Thunder's `.match.json`): a player's row follows them in the replay, a kill
@@ -198,11 +204,13 @@ export function GameOverview() {
   const ids = set && set.via !== 'whole' ? set.entries.filter((e) => picked === null || picked.includes(e.index)).map((e) => e.id) : null;
   const shown = ids ? games.filter((g) => ids.some((id) => id === g.match || id.startsWith(g.match))) : games;
   const list = shown.length ? shown : games;
-  return <GameList list={list} dataset={dataset} engine={engine} />;
+  // The number the rows have for a summary's match, where several are loaded (`matchOfRow`).
+  const matchOf = (g: GameMatch) => (set && set.entries.length > 1 ? (set.entries.find((e) => isOfMatch(e, g.match))?.index ?? null) : null);
+  return <GameList list={list} matchOf={matchOf} dataset={dataset} engine={engine} />;
 }
 
 /** The summaries, one more a frame (`useStagedCount`): seventeen matches' scoreboards were laid out in one frame. */
-function GameList({ list, dataset, engine }: { list: GameMatch[]; dataset: Dataset | null; engine: ReturnType<typeof useEngine> }) {
+function GameList({ list, matchOf, dataset, engine }: { list: GameMatch[]; matchOf: (g: GameMatch) => number | null; dataset: Dataset | null; engine: ReturnType<typeof useEngine> }) {
   const n = useStagedCount(list.length, 1, 1);
   return (
     <>
@@ -216,7 +224,7 @@ function GameList({ list, dataset, engine }: { list: GameMatch[]; dataset: Datas
             // The summary counts the replay's own seconds; the table may count from its first row.
             const at = time - (dataset.epochMs === null ? (dataset.timeOrigin ?? 0) : 0);
             useStore.getState().seek(at);
-            const place = killPlace(dataset, at, victim);
+            const place = killPlace(dataset, at, victim, matchOf(g));
             if (engine && place) flyTo(engine, dataset, place, 250);
           }}
         />
@@ -225,8 +233,8 @@ function GameList({ list, dataset, engine }: { list: GameMatch[]; dataset: Datas
   );
 }
 
-/** Where a kill happened: the event row at its moment naming the victim, else any kill or death row then. */
-function killPlace(d: Dataset, time: number, victim: string): { x: number; y: number; z: number } | null {
+/** Where a kill of match number `match` (null: the data is one) happened: the event row at its moment naming the victim, else any kill or death row then. */
+export function killPlace(d: Dataset, time: number, victim: string, match: number | null): { x: number; y: number; z: number } | null {
   const ev = eventRows(d);
   if (!ev || !d.time) return null;
   const index = unitsOf(d);
@@ -235,7 +243,8 @@ function killPlace(d: Dataset, time: number, victim: string): { x: number; y: nu
   for (let i = 0; i < ev.rows.length; i++) {
     const row = ev.rows[i];
     const dt = Math.abs(d.time[row] - time);
-    if (dt > 1) continue;
+    // Several matches loaded together run on one clock: another one's fight at that second is not this kill.
+    if (dt > 1 || (match !== null && matchOfRow(d, row) !== match)) continue;
     const u = ev.persons[i] >= 0 ? index.units[index.personUnit[ev.persons[i]]] : null;
     const named = u && (u.name === victim || u.key === victim);
     const score = dt + (named ? 0 : 1) + (/death|destroy|kill/i.test(ev.labels.at(i)) ? 0 : 0.5);
@@ -317,6 +326,7 @@ function GameTeam({ g, team, dataset, sort }: { g: GameMatch; team: GameMatch['t
   const all = useMemo(() => g.players.filter((p) => p.team === team).sort((a, b) => a.name.localeCompare(b.name)), [g, team]);
   const players = useSorted(all, sort);
   const n = useStagedCount(players.length, 8, 16);
+  const engine = useEngine();
   if (!players.length) return null;
   return (
     <table className="score-table">
@@ -333,19 +343,20 @@ function GameTeam({ g, team, dataset, sort }: { g: GameMatch; team: GameMatch['t
       <tbody>
         {players.slice(0, n).map((p) => {
           const u = unitOf(dataset, p.name);
+          const drove = u ? vehiclesShown(u) : [];
           return (
             <tr
               // Two bots of a team may have one name.
               key={all.indexOf(p)}
               onClick={() => {
-                if (u) selectAndFollow(u, u.persons[u.persons.length - 1]);
+                if (u) selectAndFollow(u, personAt(u, engine?.live.playhead ?? 0));
               }}
               title={t('match.game.playerTitle', { vehicles: p.vehicles.map((v) => u?.vehicle && p.vehicles.length === 1 ? u.vehicle : v).join(', ') })}
             >
               <td className="who">
                 {p.clan ? <span className="dim">{p.clan} </span> : null}
                 {p.name}
-                {u && u.vehicles.some(Boolean) ? <span className="dim"> · {[...new Set(u.vehicles.filter(Boolean))].join(', ')}</span> : null}
+                {drove.length ? <span className="dim"> · {drove.join(', ')}</span> : null}
               </td>
               <td>{int(p.air)}</td>
               <td>{int(p.ground)}</td>
