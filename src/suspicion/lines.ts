@@ -12,7 +12,7 @@
 import { create } from 'zustand';
 import { toWorld } from '../match/objectives';
 import type { AxisMapping } from '../state/types';
-import type { ExplainResult } from './explain';
+import { tablePoint, type ExplainResult } from './explain';
 import { dirOf } from './kit';
 
 type Lines = { data: Float32Array; count: number } | null;
@@ -29,7 +29,7 @@ const SOUND: [number, number, number] = [1, 0.9, 0.3];
 
 export function situationLines(e: ExplainResult, axes: AxisMapping | null | undefined): Lines {
   const out: number[] = [];
-  const w = (p: number[]) => toWorld([p[0] * e.unitScale, p[1] * e.unitScale, p[2] * e.unitScale], axes);
+  const w = (p: number[]) => toWorld(tablePoint(e, p), axes);
   const seg = (a: number[], b: number[], c: [number, number, number], alpha: number) => {
     const A = w(a);
     const B = w(b);
@@ -45,7 +45,9 @@ export function situationLines(e: ExplainResult, axes: AxisMapping | null | unde
   for (let k = 0; k < s.length; k += 2) {
     const x = s[k];
     const d = dirOf(x.yaw, x.pitch);
-    seg(x.eye, [x.eye[0] + d[0] * 6, x.eye[1] + d[1] * 6, x.eye[2] + d[2] * 6], VIEW, 0.8);
+    // Six metres of the look, more where the fight is far away (tanks, ships, aircraft).
+    const far = x.target ? Math.max(6, 0.15 * Math.hypot(x.target[0] - x.eye[0], x.target[1] - x.eye[1], x.target[2] - x.eye[2])) : 6;
+    seg(x.eye, [x.eye[0] + d[0] * far, x.eye[1] + d[1] * far, x.eye[2] + d[2] * far], VIEW, 0.8);
     if (!x.target) continue;
     const c = x.seen ? SEEN : x.know ? KNOWN : HIDDEN;
     seg(x.eye, x.target, c, x.seen ? 0.5 : 0.85);

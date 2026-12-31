@@ -11,6 +11,7 @@ import { placesSteps } from './places';
 import { inFrames } from '../data/slices';
 import type { Engine } from '../render/engine';
 import { toFilterSpec } from '../insights/apply';
+import { withoutPersonal } from '../insights/later';
 import { startSearch, cancelSearch } from '../insights/search';
 import { useInsights } from '../insights/store';
 import { matchesOf, pickedMatches, pickMatches } from '../match/matches';
@@ -338,7 +339,8 @@ export function viewerHost(getEngine: () => Engine | null): Host {
     },
     findings() {
       const r = useInsights.getState().report;
-      return (r?.insights ?? []).map((i, n) => ({ number: n + 1, text: insightText(i, r!.dataset.exposure === 'samples'), kind: i.kind, confidence: i.confidence.level }));
+      // How a named person played is for the user's eyes only. Those findings stand at the end, so the numbers hold.
+      return (r ? withoutPersonal(r).insights : []).map((i, n) => ({ number: n + 1, text: insightText(i, r!.dataset.exposure === 'samples'), kind: i.kind, confidence: i.confidence.level }));
     },
     showFinding(n) {
       const i = useInsights.getState().report?.insights[n - 1];

@@ -12,6 +12,7 @@
 
 import { readTable, tableMeta } from '../../../person/table';
 import type { GameRules, HitEvent, MatchInput, RevealEvent, ShotEvent, SoundEvent, SoundKind, SusPlayer, ViewTrack } from '../../types';
+import { roundKey, splitTeams, type SideRow } from './teams';
 
 export const M = 0.0254;
 const EYE = 64;
@@ -147,6 +148,36 @@ export interface Cs2Extra {
   hitWeapon: string[];
 }
 
+/** Everybody's side at the start of each round: from the table's position rows, which come several times a second. */
+function sidesOf(
+  cols: { rows: number; time: ArrayLike<number>; num: Record<string, ArrayLike<number> | undefined> },
+  playerOf: (r: number) => number | undefined,
+  txt: (c: string, r: number) => string,
+): SideRow[] {
+  const start = new Map<number, number>();
+  const first = new Map<string, { t: number; row: SideRow }>();
+  for (let r = 0; r < cols.rows; r++) {
+    const player = playerOf(r);
+    const round = cols.num.round?.[r] ?? NaN;
+    const side = txt('side', r);
+    if (player === undefined || !side || !Number.isFinite(round)) continue;
+    const t = cols.time[r];
+    if (!(start.get(round)! <= t)) start.set(round, t);
+    const key = roundKey(player, round);
+    const f = first.get(key);
+    if (!f || t < f.t) first.set(key, { t, row: { player, round, side } });
+  }
+  // The rows of a half's last round go on past the swap: only who was there near the round's start counts.
+  const rows = [...first.values()].filter((f) => f.t <= start.get(f.row.round)! + 20).map((f) => f.row);
+  if (rows.length) return rows;
+  // A table without sides or rounds: its team names, which stay the same through the swap.
+  for (let r = 0; r < cols.rows; r++) {
+    const player = playerOf(r);
+    if (player !== undefined && txt('team', r)) rows.push({ player, round: 0, side: txt('team', r) });
+  }
+  return rows;
+}
+
 export async function readCs2(files: Cs2Files): Promise<{ input: MatchInput; extra: Cs2Extra }> {
   const vm = await tableMeta(files.view);
   const meta = parseViewMeta(vm.meta.key_value_metadata?.find((kv) => kv.key === 'heat3d')?.value);
@@ -165,7 +196,7 @@ export async function readCs2(files: Cs2Files): Promise<{ input: MatchInput; ext
   // Players: the sidecar's slots, teams from the table (a team keeps its name across the half; its side swaps).
   const bySteam = new Map<string, number>();
   const byName = new Map<string, number>();
-  const players: SusPlayer[] = meta.players.map((p) => ({ key: p.steamid, name: p.name, team: -1 }));
+  const players: SusPlayer[] = meta.players.map((p) => ({ key: p.steamid, name: p.name, team: -1, ...(/^\d{5,}$/.test(p.steamid) ? {} : { bot: true }) }));
   meta.players.forEach((p, k) => {
     bySteam.set(p.steamid, k);
     if (!byName.has(p.name)) byName.set(p.name, k);
@@ -183,15 +214,19 @@ export async function readCs2(files: Cs2Files): Promise<{ input: MatchInput; ext
     const t = txt('team', r);
     if (t) teamVotes[k].set(t, (teamVotes[k].get(t) ?? 0) + 1);
   }
-  const teamNames: string[] = [];
+  // The two teams from who stood on the same side in the same rounds, never from one side per match (they swap at
+  // half-time); the table's team names only label them.
+  const { team, swapped } = splitTeams(players.length, sidesOf(tcols, (r) => (txt('event', r) === 'position' ? bySteam.get(txt('steamid', r)) : undefined), txt));
+  const names = [0, 1].map((k) => {
+    const votes = new Map<string, number>();
+    teamVotes.forEach((m, p) => {
+      if (team[p] === k) for (const [t, c] of m) votes.set(t, (votes.get(t) ?? 0) + c);
+    });
+    return [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+  });
   players.forEach((p, k) => {
-    let best = '';
-    let n = 0;
-    for (const [t, c] of teamVotes[k]) if (c > n) [best, n] = [t, c];
-    let idx = teamNames.indexOf(best);
-    if (idx < 0) idx = teamNames.push(best) - 1;
-    p.team = idx;
-    p.side = best;
+    p.team = team[k];
+    p.side = names[team[k]] ?? '';
   });
 
   // Tracks from the sidecar's rows, one per slot.
@@ -199,6 +234,8 @@ export async function readCs2(files: Cs2Files): Promise<{ input: MatchInput; ext
   const slotCol = v.num.slot!;
   for (let r = 0; r < v.rows; r++) {
     const s = slotCol[r];
+    // In these rounds they stood with the other team, and in none was there a team to tell: not judged.
+    if (!(players[s]?.team >= 0) || swapped.has(roundKey(s, v.num.round?.[r] ?? NaN))) continue;
     let a = rows.get(s);
     if (!a) rows.set(s, (a = []));
     a.push(r);
@@ -211,6 +248,7 @@ export async function readCs2(files: Cs2Files): Promise<{ input: MatchInput; ext
   const cmdOffs = new Map<number, Float32Array>();
   const ticks = new Map<number, Int32Array>();
   let mouseSeen = false;
+  let kicked = false;
   const bitOfSlot = (mask: number) => mask >>> 0;
   for (const [slot, rs] of rows) {
     const n = rs.length;
@@ -259,6 +297,7 @@ export async function readCs2(files: Cs2Files): Promise<{ input: MatchInput; ext
       // Shots go where the view is plus twice the aim punch (the game's weapon_recoil_scale).
       tr.punchYaw![k] = 2 * (N.punchYaw?.[r] ?? 0);
       tr.punchPitch![k] = -2 * (N.punchPitch?.[r] ?? 0);
+      if (tr.punchPitch![k]) kicked = true;
       tr.speed![k] = Math.hypot(N.vx?.[r] ?? 0, N.vy?.[r] ?? 0) * M;
       tr.vz![k] = (N.vz?.[r] ?? 0) * M;
       tr.airborne![k] = N.airborne?.[r] ? 1 : 0;
@@ -280,6 +319,8 @@ export async function readCs2(files: Cs2Files): Promise<{ input: MatchInput; ext
     cmdOffs.set(slot, off);
     ticks.set(slot, tk);
   }
+  // Demos of late 2026 on no longer say how a gun's kick moves the view: then nothing is said about where bullets went.
+  if (!kicked) for (const tr of tracks) tr.punchYaw = tr.punchPitch = undefined;
   const level = meta.sight?.level !== false && v.num.sees !== undefined;
 
   // Events.
@@ -309,7 +350,7 @@ export async function readCs2(files: Cs2Files): Promise<{ input: MatchInput; ext
     const pos: [number, number, number] = [num('x', r) * M, num('y', r) * M, num('z', r) * M];
     if (e === 'position') {
       // The radar: a player spotted by anyone of the other team shows on that team's radar.
-      if (who === undefined) continue;
+      if (who === undefined || players[who].team < 0) continue;
       const by = txt('spottedBy', r);
       const key = String(who);
       if (by) {

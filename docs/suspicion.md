@@ -22,19 +22,21 @@ anti-cheat.
   the line-of-sight columns stay empty and the "knew too much" checks stay
   quiet.
 - Other games plug in the same way (see [For other games](#for-other-games));
-  War Thunder, DCS World and IL-2 (Tacview), Dota 2, VALORANT, Rainbow Six
-  Siege and Squad have their own modules ([their signals](suspicion-games.md)).
+  War Thunder, World of Warships, World of Tanks, DCS World and IL-2 (Tacview),
+  Dota 2, VALORANT, Rainbow Six Siege and Squad have their own modules ([their signals](suspicion-games.md)).
 
 ## Using it
 
 1. Load matches as usual (Source panel), or add them in the panel itself
    (**Add matches…**, **Add a folder…**).
 2. Press **Check**. Each match is read once and remembered; checking again is
-   quick.
-3. The list ranks every player by **How sure**. Click a player for their page:
-   what stood out, and the **moments to look at**, each with when it happened
-   (match, round, time into the round), how unusual it was and why, in plain
-   words.
+   quick. It runs beside the view, which stays usable.
+3. The list names the players whose play stood out, most first, each with a
+   **chance of help** in percent and the range that number could as well have.
+   Everyone else is under *more players: nothing stood out*. Click a player for
+   their page: what stood out, how often it happened to them and to others, and
+   the **moments to look at**, each with when it happened (match, round, time
+   into the round), why it was picked and **what else explains it**.
 4. Click a moment: **What could they know?** shows, step by step, whether they
    could see the enemy (green), could know of them another way - a sound, a
    team-mate, the radar (yellow) - or had no way to know (red).
@@ -44,6 +46,25 @@ anti-cheat.
    colours above, where they looked (white) and the enemy's sounds (yellow
    crosses). A match that is not part of the loaded data can be loaded from the
    moment.
+
+### One match alone
+
+A single match has ten players, too few to know what normal looks like. Two
+things help:
+
+- **How professionals play** (Counter-Strike 2): the program knows how far each
+  measure spreads in fair professional play, and compares with that until 50
+  players are checked.
+- **Matches you checked before**: their measures stay on this computer, without
+  names, and new matches are compared with them. **Forget the matches checked
+  before** (under *About these numbers*) deletes them.
+
+### Together with "Find what stands out"
+
+A player who comes out at 50 % or more also stands at the end of the findings
+of [Find what stands out](insights.md), with **See the moments** leading back
+here. That finding is for your eyes only: it is never sent to an AI model, Ask
+does not know of it, and it is left out of the debrief and of the copied report.
 
 ## What it looks for
 
@@ -58,6 +79,9 @@ against everyone else's measures in the checked matches (see
 | Shots the instant an enemy appears (`trigger`) | aim | an enemy shows up where the crosshair already was and the shot goes off | a trigger helper fires within a frame or two |
 | Machine-smooth aim (`smooth`) | aim | a turn onto an enemy whose gap shrinks by the same share every tick | an aim helper's smoothing |
 | Crosshair glued to moving enemies (`lock`) | aim | following a moving enemy, the crosshair's distance from their head | aim magnetism |
+| Shots at the very moment the crosshair meets an enemy (`enter`) | aim | shots fired around the moment the crosshair came onto an enemy in plain sight: the share that falls in the first three ticks (45 ms) | people fire a little early or late; a trigger helper fires in that instant nearly every time |
+| The view drawn toward enemies beyond the mouse (`pull`) | aim | with an enemy near the crosshair, the share of quarter seconds in which the view turned further toward them than the mouse moved it | soft aim: a helper that draws the view gently |
+| After a kill, straight to the next hidden enemy (`nexthidden`) | info | the share of kills after which the crosshair is on the head of an enemy behind a wall whom nothing told them about, and stays there | wallhack, or an aimbot that picks its next target through walls |
 | Instant switch to the next enemy (`next`) | aim | after a kill, time until the crosshair is on the next enemy's head | aimbot target switching |
 | Bullets that go elsewhere than the view (`silent`) | aim, CS2 | the game's own record of each bullet against the view and recoil | silent aim |
 | View turning without the mouse (`nomouse`) | aim, CS2 | a quarter second's turn against the mouse movement the player's input carried | something other than the mouse turned the view |
@@ -73,7 +97,7 @@ against everyone else's measures in the checked matches (see
 | Firing faster than the gun can (`rof`) | state, CS2 | shots closer together than the gun's cycle time | rapid-fire hack |
 | More damage than the gun can do (`damage`) | state, CS2 | a hit above the gun's most damage for that body part | damage hack |
 | Hits on where the enemy used to be (`backtrack`) | aim, CS2 | for a hit on a moving enemy, how many ticks back the enemy had to be for the bullet to meet them, against the shooter's own quickest usual number in that match (the fifth of their hits nearest to now: their connection) | lag-compensation abuse ("backtrack") |
-| A view the server did not allow (`fakeangle`) | aim, CS2 | the view the player's command asked for against the view the server gave (`cmdOff`; zero in every checked fair match) | fake angles, anti-aim |
+| A view the server did not allow (`fakeangle`) | aim, CS2 | the view the player's command asked for against the view the server gave (`cmdOff`; zero in fair matches, but for the newest recordings) | fake angles, anti-aim |
 | Movement held back and sent in bursts (`fakelag`) | movement, CS2 | a moving player standing still for three ticks or more, then catching up, four times within four seconds (fair players: never more than one tick) | fake lag (or a very bad connection) |
 | Air strafing that gains the most speed every tick (`strafe`) | movement, CS2 | in the air above 250 units/s, each tick's speed gain against the most air control allows (30 units/s at a right angle): the weaker quarter of a jump's ticks | auto-strafer |
 | Bunny hops on the first tick (`bhop`) | movement, CS2 | chains of four or more hops: the share taken on the first tick back on the ground | jump scripts (scroll-wheel jumping is allowed: weak) |
@@ -92,6 +116,10 @@ spotting) and where they last saw someone (for 4 s, while the enemy stays
 near). A target counts as seen if it was in sight at any time in the last
 quarter second (what the shooter's screen showed lags the server).
 
+Who is an enemy comes from the side everybody was on in each round, so the
+half-time swap and overtime change nothing; a round in which a player stood
+with the other team is not judged for that player.
+
 From all checked matches of a map it learns, per 2.5 m spot and direction, how
 often players there look at a hidden enemy in that direction when one is there,
 so that pre-aiming common angles is not suspicious. A match's own looks are
@@ -102,7 +130,8 @@ alone says nothing about where players usually look.
 ## How sure
 
 - Each moment is compared with the same measure of every other player in the
-  checked matches (a player's own moments are left out of their own baseline).
+  checked matches and in the ones checked before (a player's own moments are left
+  out of their own baseline).
   Strong legit players - pro matches - are the best baseline: the more of them
   are checked together, the better it knows what normal looks like.
 - Per signal, all of a player's moments are tested together: the k-th most
@@ -110,22 +139,40 @@ alone says nothing about where players usually look.
   hundreds says little. Where 50 or more players have a signal and more of
   them come out below 5 % than should, every p of that signal is raised by
   that factor.
+- **Everybody has habits.** Somebody always looks at walls a little more, or
+  hits the first shot a little more often, than most. Over a hundred matches
+  even a tiny difference is no longer chance, and still means nothing. So how
+  far fair players' habits lie apart is measured too, and allowed for: how far
+  a player is from everyone else counts, not how many moments prove it.
+- **When everyone looks strange, the recording is.** A game update can change
+  what a recording holds. Where a signal stands out for more than half of a
+  match's players, it is left out of that match, and the panel says in how many
+  matches that happened.
+- Bots are never judged and never compared with.
 - **Across matches**: a player with two or more matches is also tested match
   by match - in how many of their matches a signal stood out on its own
   (p below 5 %), against how often any player's match does (measured on the
   checked matches; the share of fair players' matches that stand out is
   usually 2-13 % per signal, not exactly 5 %). Help switched on every match
-  stands out match after match; a lucky day does not repeat. Matches are far
-  more independent of each other than the moments of one match, so this test
-  may count for more than one signal's cap (1.5 more, log10). The player's
-  page says "stood out on its own in k of m matches".
+  stands out match after match; a lucky day does not repeat. But a hand, a
+  mouse and a role stay the same too: a few fair players stand out for the same
+  signal in half of their matches or more. How alike one fair player's matches
+  are was measured per signal on the professional matches (from 0 for many to
+  0.19 for first shots that hit), and the test allows for it (a beta-binomial
+  test); it is never taken lower, whatever the loaded matches say. This test
+  may count for more than one signal's cap (1.5 more, log10). The player's page
+  says "stood out on its own in k of m matches".
 - A p-value is turned into evidence by the most it can be worth (Sellke,
   Bayarri and Berger: a likelihood ratio of at most 1 / (-e p ln p); p = 0.01
   is worth at most 8 to 1), scaled by the signal's power, capped per signal
   and per kind of help, less log10 of the number of signals looked at.
-- **How sure** is a posterior: it starts at the prior (how common help is
+- **The chance of help** is a posterior: it starts at the prior (how common help is
   taken to be, 1 % unless changed under *About these numbers*) and grows only
-  when several unusual things add up.
+  when several unusual things add up. The panel never shows more than "95 %+".
+- **The range** beside it: the player's moments and matches are drawn again at
+  random, 60 times, and scored each time; the range holds the middle 80 % of the
+  answers. A wide range means the number hangs on a few moments or one match.
+- Matches of different games are never compared with each other.
 
 How honest that is: it has been measured on pro matches (false alarms: how
 many presumably fair players get a high number) and on the same recordings
@@ -136,52 +183,49 @@ never as proof.
 
 ### Measured
 
-Measured with `src/suspicion/measure.test.ts` on converted pro matches (local
-data, not part of the repository), with made-up help put into real players'
-recordings (`src/suspicion/inject.ts`): *snap* - the view jumps onto a head
-40 ms after an enemy shows; *smooth* - the helper closes a quarter of what is
-left of the gap every tick, on top of the player's own hand; *trigger* - the
-shot moved to one tick after an enemy appears at a held angle; *wall* - the
-view follows a hidden, unknown enemy for 2-4 s now and then; *backtrack* -
-half the hits on a moving enemy go to where they were 8-12 ticks before;
-*strafe* - every tick in the air gains 96 % of what air control allows;
-*macro* - every spray repeats the first spray's vertical mouse movement count
-for count. Helpers are scored against the clean matches.
+Measured on 2026-12-31 with `src/suspicion/measure.test.ts` on converted professional matches (local data, not part of
+the repository), all taken as fair. The numbers behind the test (how alike one player's matches are, how far habits lie
+apart) were set from 325 matches (471 players). The numbers below are from **385 other matches (939 players)**. Many players are in both, so it is a fresh look at their matches, not
+always at the people.
 
-On 165 pro matches (327 players, 8 maps, 2026-11-29). *One match*: one
-helped player per match (22-24 of each kind). *All their matches*: six
-players per kind helped in every match they played (6-12 matches each):
+**False alarms:** how many of these players came out high.
 
-| How sure: 50 % or more (10 % or more) | one match | all their matches |
-|---|---|---|
-| Clean players (false alarms) | 0.6 % (2.1 %) | - |
-| *snap* aim helper | 100 % (100 %) | 100 % (100 %) |
-| *smooth* aim helper | 83 % (92 %) | 100 % (100 %) |
-| *wall* (following hidden enemies) | 21 % (42 %) | 83 % (100 %) |
-| *trigger* at held angles | 17 % (35 %) | 67 % (83 %) |
-| *strafe* (auto-strafer) | 4 % (22 %) | 100 % (100 %) |
-| *macro* (recoil macro) | 4 % (9 %) | 17 % (50 %) |
-| *backtrack* | 0 % (0 %) | 0 % (0 %) |
+| Checked | 10 % or more | 50 % or more | 90 % or more |
+|---|---|---|---|
+| All 385 matches together | 2.1 % (20 of 939) | 0.5 % (5 of 939) | 0.2 % (2 of 939) |
+| Three matches of one map | 1.6 % (51 of 3186) | 0.2 % (7 of 3186) | 0.1 % (3 of 3186) |
+| Twelve matches of one map | 1.7 % (39 of 2311) | 0.5 % (12 of 2311) | 0.1 % (2 of 2311) |
+| One match alone | 1.1 % (7 of 650) | 0.3 % (2 of 650) | 0.0 % (0 of 650) |
 
-No clean player reached 90 %; two of 327 came out above 50 % (61 % and 57 %:
-one unusually even air strafing and bullets off the view in three of five
-matches, one similar sprays and a steady crosshair) - the kind of player a
-reviewer would look at and clear. Before (64 matches, 2026-11-28): no false
-alarm above 10 %, *snap* 100 %, *wall* 13 %, *trigger* 0 %, *smooth* 0 % at
-50 % in one match; part of the *smooth* gain is a fixed test helper (it used to
-pull the view toward the head without adding up, which no real helper does).
-What changed: the test across matches, the trigger's hard limit set from the
-fair data (one tick), the new signals, and the spread factors, the share of
-fair matches that stand out per signal and the hard limits of `strafe` and
-`spraysame` measured on these matches (kept as the defaults for small
-checks).
+So about one fair player in 200 comes out at 50 % or more, and a few far higher: somebody's play is always the most unusual
+of all. That is why the panel never gives a verdict: watch the moments. In small sets each player is counted once per
+set.
 
-*Backtrack* is not found: a fair hit already meets the enemy 190 ms or more
+**Found:** made-up help put into one real player's recording (`src/suspicion/inject.ts`), one match each in the same
+385 matches, and four players per kind helped in every match they played (tuning matches).
+
+| Help | one match, 50 % or more | one match, 10 % or more | all their matches, 50 % or more |
+|---|---|---|---|
+| *snap*: the view jumps onto a head 40 ms after an enemy shows | 42 of 44 | 42 of 44 | 4 of 4 |
+| *smooth*: a helper closes a quarter of the gap every tick, on top of the hand | 33 of 42 | 37 of 42 | 4 of 4 |
+| *next*: after a kill, straight onto the next head | 31 of 44 | 41 of 44 | 4 of 4 |
+| *trigger*: the shot one tick after an enemy appears | 16 of 43 | 28 of 43 | 4 of 4 |
+| *wall*: the view follows a hidden, unknown enemy for 2-4 s now and then | 14 of 43 | 22 of 43 | 4 of 4 |
+| *strafe*: every tick in the air gains 96 % of what air control allows | 3 of 41 | 14 of 41 | 4 of 4 |
+| *soft*: the view is drawn gently toward enemies near the crosshair | 1 of 42 | 9 of 42 | 1 of 4 |
+| *macro*: every spray repeats the first one's mouse movement | 4 of 43 | 4 of 43 | 0 of 4 |
+| *backtrack*: half the hits on a moving enemy go where they were 8-12 ticks before | 2 of 43 | 4 of 43 | 0 of 4 |
+
+*Backtrack* is hardly found: a fair hit already meets the enemy 190 ms or more
 further back than the shooter's usual in 1 % of hits (spread, and a shot and
 its hit matched by time), and on online matches the server's own 200 ms limit
 leaves little room above the connection's delay. *macro* is found only where
-a player sprays the same gun several times. Subtle help still needs several
-matches of the same player.
+a player sprays the same gun several times. Subtle help needs several matches
+of the same player.
+
+Two things the newest recordings do not hold as before (from a game update in late 2026 on): the recoil's kick of the view,
+without which bullets that go elsewhere than the view (`silent`) are not judged, and in some of them the server's
+answer to the player's view (`fakeangle`), which then is left out for the whole match.
 
 ## For other games
 

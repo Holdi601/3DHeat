@@ -13,13 +13,14 @@ import { browserEnv, type GameEnv } from './common/env';
 import { dotaModule } from './dota';
 import { r6Module } from './r6';
 import { squadModule } from './squad';
+import { shipsModule, tanksModule } from './volleys';
 import { valorantModule } from './valorant';
 import { warThunderModule } from './warthunder';
 
 export type { GameEnv } from './common/env';
 
 export function otherGames(env?: GameEnv): GameModule[] {
-  return [warThunderModule(env), acmiModule(env, 'dcs'), acmiModule(env, 'il2'), dotaModule(env), valorantModule(env), r6Module(env), squadModule(env)];
+  return [warThunderModule(env), acmiModule(env, 'dcs'), acmiModule(env, 'il2'), dotaModule(env), valorantModule(env), r6Module(env), squadModule(env), shipsModule(env), tanksModule(env)];
 }
 
 /** The viewer's servers as the environment, from a page or a worker; none where there is no location. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { analyseMatch, onlyPlayer } from './analyse';
 import { inject } from './inject';
 import { makeKit } from './kit';
-import { binomTail, evidenceOf, probit, scoreAll } from './score';
+import { alikeOf, alikeTail, binomTail, evidenceOf, probit, scoreAll } from './score';
 import { synthMatch } from './synth';
 
 describe('statistics', () => {
@@ -16,6 +16,21 @@ describe('statistics', () => {
     expect(probit(0.05)).toBeCloseTo(1.645, 2);
     expect(probit(0.5)).toBeCloseTo(0, 6);
     expect(probit(1e-20)).toBeCloseTo(9.262, 2);
+  });
+  it('counts matches that are alike in one player for less', () => {
+    expect(alikeTail(6, 9, 0.1, 0)).toBeCloseTo(binomTail(6, 9, 0.1), 12);
+    expect(alikeTail(6, 9, 0.1, 0.001)).toBeCloseTo(binomTail(6, 9, 0.1), 3);
+    expect(alikeTail(6, 9, 0.1, 0.18)).toBeGreaterThan(30 * binomTail(6, 9, 0.1));
+    expect(alikeTail(0, 9, 0.1, 0.18)).toBe(1);
+  });
+  it('tells how alike the matches of one player are', () => {
+    // Everybody's one match in ten, spread evenly: no likeness. The same matches all with a few players: much.
+    const even = Array.from({ length: 200 }, (_, i) => ({ k: i % 10 < 7 ? (i % 2) * 2 : 1, m: 10 }));
+    expect(alikeOf(even, 0.1)).toBeLessThan(0.02);
+    const few = Array.from({ length: 200 }, (_, i) => ({ k: i % 10 ? 0 : 10, m: 10 }));
+    expect(alikeOf(few, 0.1)).toBeGreaterThan(0.85);
+    // One helped player among many fair ones does not hide behind their own matches.
+    expect(alikeOf([...even, { k: 10, m: 10 }], 0.1, 0.03)).toBeLessThan(0.02);
   });
   it('a p-value is worth at most 1 / (-e p ln p)', () => {
     expect(evidenceOf(0.5)).toBe(0);
@@ -86,6 +101,21 @@ describe('detector on made-up matches', () => {
     expect(aim(h)).toBeGreaterThan(Math.max(...clean.map(aim)));
     expect(h.top.length).toBeGreaterThan(0);
     expect(['reaction', 'flick', 'trigger', 'smooth', 'lock']).toContain(h.top[0].signal);
+  });
+  it("neither judges the game's own players nor compares people with them", () => {
+    const some = results.slice(0, 3).map((r) => ({ ...r, players: r.players.map((p, k) => (k === 1 ? { ...p, bot: true } : p)) }));
+    const s = scoreAll(some);
+    const bots = new Set(some.map((r) => r.players[1].key));
+    expect(s.players.some((p) => bots.has(p.key))).toBe(false);
+    expect(s.players.length).toBe(new Set(some.flatMap((r) => r.players.filter((p) => !p.bot).map((p) => p.key))).size);
+    const smooth = (r: (typeof some)[number], bot: boolean) => r.blocks.filter((b) => b.id === 'smooth').reduce((n, b) => n + Array.from(b.player).filter((p, i) => Number.isFinite(b.value[i]) && (bot || p !== 1)).length, 0);
+    expect(s.signals.smooth.n).toBe(some.reduce((n, r) => n + smooth(r, false), 0));
+    expect(s.signals.smooth.n).toBeLessThan(some.reduce((n, r) => n + smooth(r, true), 0));
+  });
+  it('keeps no map of looks where nobody is known to be hidden', () => {
+    const m = synthMatch({ seed: 9, seconds: 10 });
+    expect(analyseMatch(m).spots.cells.length).toBeGreaterThan(0);
+    expect(analyseMatch({ ...m, sight: null }).spots.cells.length).toBe(0);
   });
   it('a damage table breach is reported on its own', () => {
     const m = synthMatch({ seed: 8, seconds: 20 });

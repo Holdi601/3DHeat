@@ -66,14 +66,6 @@
   background: var(--accent);
 }
 
-.sus-meter > div.warm {
-  background: var(--warm, #e0a030);
-}
-
-.sus-meter > div.hot {
-  background: var(--bad, #e05050);
-}
-
 .sus-meter.small {
   display: inline-block;
   width: 40px;
@@ -132,15 +124,40 @@
 }
 
 .sus-sure {
-  width: 96px;
-  white-space: nowrap;
+  width: 112px;
 }
 
-.sus-sure .sus-meter {
-  width: 44px;
-  display: inline-block;
-  margin-right: 6px;
-  vertical-align: middle;
+.sus-sure.wide {
+  width: auto;
+}
+
+/* The chance (mark) on the range it could as well have been (band). */
+.sus-range {
+  position: relative;
+  height: 8px;
+  margin: 2px 0;
+  border-radius: 4px;
+  background: var(--line-soft, rgba(127, 127, 127, 0.2));
+}
+
+.sus-range > .band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  max-width: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+  opacity: 0.4;
+}
+
+.sus-range > .mark {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 3px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--text);
 }
 
 .sus-reasons {

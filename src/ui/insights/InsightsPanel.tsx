@@ -14,6 +14,7 @@ import { CANON } from '../../data/canonical';
 import { labelOf } from './say';
 import { volumeFor } from '../../insights/apply';
 import { clearHighlight } from '../../insights/highlight';
+import { isPersonal, withoutPersonal } from '../../insights/later';
 import { cancelSearch, searchKey, startSearch } from '../../insights/search';
 import { FINDING_GROUPS, groupOf, numbered, pickInsight, type FindingGroup } from './show';
 import { droppedLine, plainInsight, sessionUnit } from './plain';
@@ -35,6 +36,7 @@ import { Debrief } from './Debrief';
 import { useEngine } from '../EngineContext';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
+import { LookDetails } from '../suspicion/LookDetails';
 import { NoteBadge } from '../notes/NoteBadge';
 import { insertBlock, noteAbout } from '../notes/actions';
 import { insightAnchor, insightBlock } from '../notes/from';
@@ -179,7 +181,7 @@ function InsightsBody() {
     st.set({ selected: null });
     clearHighlight(() => engine?.invalidate(2));
   };
-  const copy = () => r && navigator.clipboard?.writeText(JSON.stringify(r, null, 1)).catch(() => undefined);
+  const copy = () => r && navigator.clipboard?.writeText(JSON.stringify(withoutPersonal(r), null, 1)).catch(() => undefined);
 
   return (
     <div className="ins">
@@ -285,12 +287,12 @@ function InsightRow({ no, ins, report, samples, open, onPick }: { no: number; in
           <span className="ins-text">{text}</span>
         </span>
         <span className="ins-tags">
-          {ins.detector !== 'story' && <Sure level={ins.confidence.level} />}
+          {ins.detector !== 'story' && !isPersonal(ins) && <Sure level={ins.confidence.level} />}
           <span>{t(`insights.det.${ins.detector}`)}</span>
           {ins.subject.vehicleClass && <span>{labelOf(CANON.vehicleClass, ins.subject.vehicleClass)}</span>}
         </span>
       </button>
-      {open && <Details ins={ins} samples={samples} />}
+      {open && (isPersonal(ins) ? <LookDetails ins={ins} /> : <Details ins={ins} samples={samples} />)}
     </li>
   );
 }

@@ -9,9 +9,9 @@ import type { Columns, TextColumn } from './common/columns';
 import { groundOf, type Grid } from './common/terrain';
 import { firstPlate } from './warthunder/armour';
 import { flightTime, penetrationAt, speedAt, wtGameData } from './warthunder/gamedata';
-import { wtMatchOf } from './warthunder/load';
+import { isBotId, wtMatchOf } from './warthunder/load';
 import { WT_SIGNALS, fastestTurn } from './warthunder/signals';
-import { acmiMatchOf, ACMI_SIGNALS, missileSpecs, specOf } from './acmi';
+import { acmiMatchOf, ACMI_SIGNALS, kinematics, missileSpecs, specOf, uneven } from './acmi';
 import { dotaMatchOf, DOTA_SIGNALS } from './dota';
 import { valMatchOf, VAL_SIGNALS } from './valorant';
 import { tableMatch } from './common/table';
@@ -114,6 +114,12 @@ function wtRows(follow: boolean, extra: Record<string, number | string | boolean
 }
 
 describe('War Thunder signals', () => {
+  it("tells the game's own players by their account number", () => {
+    expect(isBotId('18446744073709551300')).toBe(true);
+    expect(isBotId('-12')).toBe(true);
+    expect(isBotId('123456789')).toBe(false);
+    expect(isBotId('')).toBe(false);
+  });
   const data = wtGameData(CATALOGUE);
   const run = (id: string, c: Columns, ground = groundOf([ridge()])) => {
     const wt = wtMatchOf(c, 'synthetic', data, ground, []);
@@ -161,7 +167,7 @@ describe('Tacview (DCS, IL-2)', () => {
     expect(specOf(specs, 'AIM_120C5')?.name).toBe('AIM-120C');
   });
 
-  function acmi(missileSpeed: number) {
+  function acmi(missileSpeed: number, end: Record<string, number>[] = []) {
     const rows: Record<string, number | string | undefined>[] = [];
     for (let k = 0; k <= 200; k++) {
       const t = 1e9 + k * 0.25;
@@ -169,6 +175,7 @@ describe('Tacview (DCS, IL-2)', () => {
       rows.push({ Time: t, X: 0, Y: 50000, Altitude: 8000, Heading: 270, Pitch: 0, Object: 'jet2', Type: 'Air+FixedWing', Name: 'MiG-29S', Pilot: 'B', Coalition: 'Enemies', Actor: 'player' });
       if (k >= 40 && k <= 120) rows.push({ Time: t, X: (k - 40) * 0.25 * missileSpeed, Y: 0, Altitude: 8000, Heading: 90, Pitch: 0, Object: 'm1', Type: 'Weapon+Missile', Name: 'AIM_120C', Launcher: 'jet', Coalition: 'Allies' });
     }
+    for (const e of end) rows.push({ Time: 1e9 + 30, Y: 0, Altitude: 8000, Heading: 90, Pitch: 0, Object: 'm1', Type: 'Weapon+Missile', Name: 'AIM_120C', Launcher: 'jet', Coalition: 'Allies', X: 0, ...e });
     const am = acmiMatchOf(columns(rows), 'synthetic', specs, 'dcs');
     const s = ACMI_SIGNALS.find((x) => x.id === 'acmi.missileSpeed')!;
     return s.observe(am.input, makeKit(am.input));
@@ -180,6 +187,31 @@ describe('Tacview (DCS, IL-2)', () => {
     expect(o.length).toBe(1);
     expect(o[0].p).toBeLessThan(0.01);
     expect(o[0].player).toBe(0);
+  });
+
+  it('the place of impact at the last moment, and a later object under the same id, are no speed', () => {
+    expect(acmi(1000, [{ X: 20400 }]).length).toBe(0);
+    expect(acmi(1000, [{ X: 90000, Time: 1e9 + 30.25 }, { X: 90250, Time: 1e9 + 30.5 }, { X: 90500, Time: 1e9 + 30.75 }]).length).toBe(0);
+  });
+
+  const path = (x: (t: number) => number, y: (t: number) => number) => {
+    const t = Float64Array.from({ length: 80 }, (_, k) => k * 0.25);
+    return { t, x: Float32Array.from(t, x), y: Float32Array.from(t, y), z: new Float32Array(80).fill(5000) };
+  };
+
+  it("a motor's push is no turn, a turn is", () => {
+    const boost = kinematics(path((t) => 150 * t * t, () => 0), 1).filter((k) => k.a === k.a);
+    expect(Math.max(...boost.map((k) => k.a))).toBeGreaterThan(250);
+    expect(Math.max(...boost.map((k) => k.turn))).toBeLessThan(1);
+    // 300 m/s round a circle of 1,000 m: 90 m/s^2 across.
+    const turn = kinematics(path((t) => 1000 * Math.sin(0.3 * t), (t) => 1000 * Math.cos(0.3 * t)), 1).filter((k) => k.turn === k.turn);
+    expect(turn[20].turn).toBeGreaterThan(80);
+    expect(turn[20].turn).toBeLessThan(95);
+  });
+
+  it('an aircraft put right by the network is of uneven speed, a hard turn is not', () => {
+    expect(uneven(path((t) => 1000 * Math.sin(0.3 * t), (t) => 1000 * Math.cos(0.3 * t)), 10)).toBe(false);
+    expect(uneven(path((t) => 250 * t + (t >= 10 ? 200 : 0), () => 0), 10)).toBe(true);
   });
 });
 
@@ -201,6 +233,21 @@ describe('Dota 2 fog of war', () => {
     const o = dota(true).filter((x) => x.player === 0);
     expect(o.length).toBeGreaterThan(0);
     expect(o[0].value).toBeGreaterThan(10);
+  });
+
+  it('spells on the ground where a hidden hero stands; not orders at a unit, and many clicks are one moment', () => {
+    const rows: Record<string, number | string | undefined>[] = [];
+    for (let k = 0; k < 150; k++) {
+      const t = k / 7.5;
+      rows.push({ event: 'position', time: t, slot: 0, hero: 'A', team: 'Radiant', x: -5000, y: -5000, z: 128 });
+      rows.push({ event: 'position', time: t, slot: 5, hero: 'B', team: 'Dire', x: 5000, y: 5000, z: 128 });
+    }
+    const order = (time: number, other: string) => ({ event: 'order', time, slot: 0, hero: 'A', team: 'Radiant', x: 5050, y: 5000, z: 128, other });
+    rows.push(order(8, 'cast_target'), order(9, 'cast_position'), order(9.4, 'cast_position'), order(9.8, 'cast_position'), order(12, 'move_to_position'), order(15, 'attack_move'));
+    const dm = dotaMatchOf(columns(rows), null, 'synthetic');
+    const o = DOTA_SIGNALS.find((x) => x.id === 'dota.order')!.observe(dm.input, makeKit(dm.input));
+    expect(o.map((x) => x.t1 - 1)).toEqual([9, 15]);
+    expect(o.every((x) => x.value === 1)).toBe(true);
   });
 });
 

@@ -78,6 +78,8 @@ export function CockpitHud() {
     if (!g) return;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
+    // Somebody on foot has eyes, no head-up display; at the wheel or the stick they have one.
+    if (domainAt(dataset, follow, engine.live.playhead) === 'person') return;
     const s = useStore.getState();
     const r = useReplayStore.getState();
     // The pose of the picture on screen now (the native viewport may show an older one than the camera).

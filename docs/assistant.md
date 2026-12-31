@@ -37,6 +37,8 @@ Before the first question goes to a service you see where it goes and what goes 
 | a summary: the columns with their range or up to 16 of their values, how many matches, how long, how large the ground is, your areas; and what the view shows now: its filters, the match, the kind of view | player names, match and file names, unless you tick **Send player names**: they go as `P1`, `M1`, `F1` |
 | the counts and findings the model asks for while it works | any text in the data that is not a short plain label: it goes as `V1`, `C1`, `A1` |
 
+Findings of [Suspicious play](suspicion.md) about a named player are never sent, to no service and with no setting.
+
 A name you type in the question is replaced as well. The program puts the real names back in the steps and in the answer.
 
 ## What it can do

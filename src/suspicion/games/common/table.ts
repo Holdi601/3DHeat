@@ -152,6 +152,7 @@ export function tableMatch(c: Columns, name: string, shape: TableShape): { input
     reveals: [],
     sight: null,
     rules: shape.rules,
+    unitScale: 1 / shape.scale,
     rounds: [...roundSpan.values()].sort((a, b) => a.n - b.n),
   };
   return { input, kills };

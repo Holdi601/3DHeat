@@ -75,6 +75,10 @@ The lines at the top of the list (for example the money totals) summarise the wh
 
 Detectors that cannot run on the data are listed at the bottom with the reason.
 
+### Players worth a look
+
+After a check in [Suspicious play](suspicion.md), a player who came out at 50 % or more stands at the end of the list, with a button to their moments. It is a hint, not a verdict, and for your eyes only: it is left out of the debrief, of the copied report and of everything sent to an AI model.
+
 ### How it keeps quiet
 
 Look at enough places, weapons and minutes and some will look special by luck alone. Three things keep those out:

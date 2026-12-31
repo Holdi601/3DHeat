@@ -25,6 +25,8 @@ export interface SusPlayer {
   name: string;
   /** Team index; players with different numbers are enemies. */
   team: number;
+  /** The game's own player: counts as an enemy and as a team-mate's eyes, is never judged nor compared with. */
+  bot?: boolean;
   /** The game's own label for the team or side ("T", "CT", "Allies"...). */
   side?: string;
 }
@@ -176,6 +178,10 @@ export interface MatchInput {
   gameData?: unknown;
   /** The game's own units per metre, to draw positions in the replay (CS2: 39.37 - inches). */
   unitScale?: number;
+  /** The recording's table keeps the height in `y` (War Thunder, ships): said so its moments are drawn where they were. */
+  yUp?: boolean;
+  /** What the table's own clock reads at match time 0 here (0 when absent). */
+  clock0?: number;
 }
 
 /** Why the player could know where an enemy was. */
@@ -253,6 +259,8 @@ export interface Situation extends Observation {
   llr: number;
   match: string;
   family: Family;
+  /** The middle value of everyone's measures of this signal, for the "why" text. */
+  typical?: number;
 }
 
 /** A player over every loaded match. */
@@ -262,9 +270,13 @@ export interface PlayerVerdict {
   matches: string[];
   /** Posterior chance of help (0..1) at the prior used; see `score.ts` for how honest that number is. */
   likelihood: number;
+  /** The middle 80 % of that chance when the player's moments and matches are drawn again; the top of the list only. */
+  range?: [number, number];
+  /** Moments measured in all: few of them, and a low number says little. */
+  moments: number;
   llr: number;
-  /** Per signal: how many moments, how many unusual, its contribution; with two or more matches, in how many of them it stood out on its own. */
-  signals: Record<string, { n: number; unusual: number; llr: number; p: number; matchesUnusual?: number; matchesWith?: number; pCross?: number }>;
+  /** Per signal: how many moments, how many unusual, its contribution; with two or more matches, in how many of them it stood out on its own; for shares, the player's and the others'. */
+  signals: Record<string, { n: number; unusual: number; llr: number; p: number; share?: number; others?: number; matchesUnusual?: number; matchesWith?: number; pCross?: number }>;
   top: Situation[];
 }
 

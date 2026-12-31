@@ -9,7 +9,13 @@
  *   hand movement), the way a smoothed aim helper pulls.
  * Both fade back to the player's own view over 0.3 s after half a second.
  * - `trigger`: where an enemy appears at the still crosshair (a held angle, as recorded), the next shot moved to
- *   one sample after (or a new one).
+ *   one sample after (or a new one); and where the crosshair and an enemy in plain sight come together around one of
+ *   the player's own bursts, 8 of 10 of those moved to 0-2 samples after (by a body size of its own, not the
+ *   one the detector uses).
+ * - `soft`: with an enemy in sight within 8 degrees of the crosshair, 5 % of what is left to their head is added every
+ *   sample; the mouse in the recording stays the player's own.
+ * - `next`: after 7 of 10 kills the view glides to the nearest other enemy's head, seen or not, in 0.15 s and stays
+ *   there a third of a second.
  * - `wall`: the view follows a hidden enemy nobody could know of, for a while, now and then.
  * - `backtrack`: half of the player's hits on a moving enemy go to where the enemy was 8-12 ticks before (the
  *   bullet and the view at the shot moved there), as lag-compensation abuse does.
@@ -18,13 +24,23 @@
  *   (one count of jitter), as a recoil macro plays it back.
  */
 
-import { anglesTo, liveSampleAt, makeKit, posAt, sampleAt } from './kit';
+import { anglesTo, liveSampleAt, makeKit, posAt, sampleAt, wrap } from './kit';
+import { GUNS } from './games/cs2/signals';
+import { entryNear } from './signals/timing';
 import type { MatchInput, ShotEvent, ViewTrack } from './types';
 
-export type HelpKind = 'snap' | 'smooth' | 'trigger' | 'wall' | 'backtrack' | 'strafe' | 'macro';
+export type HelpKind = 'snap' | 'smooth' | 'trigger' | 'wall' | 'backtrack' | 'strafe' | 'macro' | 'soft' | 'next';
+
+export const HELP_KINDS: HelpKind[] = ['snap', 'smooth', 'trigger', 'wall', 'soft', 'next', 'strafe', 'macro', 'backtrack'];
 
 function copyTrack(tr: ViewTrack): ViewTrack {
   return { ...tr, yaw: tr.yaw.slice(), pitch: tr.pitch.slice(), speed: tr.speed?.slice(), mouseY: tr.mouseY?.slice() };
+}
+
+/** Seconds between two shots of the gun of recorded shot k (0: not known). */
+function cycleOf(m: MatchInput, k: number): number {
+  const item = (m.gameData as { shotItem?: Int16Array } | undefined)?.shotItem?.[k];
+  return item === undefined ? 0 : GUNS[item]?.[3] ?? 0;
 }
 
 /** A copy of the match with `player` helped; their key gets `#help` so the scorer keeps them apart. */
@@ -36,6 +52,8 @@ export function inject(m: MatchInput, player: number, kind: HelpKind, seed = 1):
   const tr = tracks.find((t) => t.player === player);
   const shots: ShotEvent[] = m.shots.slice();
   const added = new Set<ShotEvent>();
+  // Which recorded shot each one is (a new one: the player's shot before it), for the extras kept beside the shots.
+  const from = new Map<ShotEvent, number>(m.shots.map((x, k) => [x, k]));
   const players = m.players.map((p, k) => (k === player ? { ...p, key: `${p.key}#help`, name: `${p.name} (test: ${kind})` } : p));
   if (!tr) return { ...m, tracks, players };
   const enemies = m.players.map((p, k) => (p.team !== m.players[player].team ? k : -1)).filter((k) => k >= 0);
@@ -74,8 +92,12 @@ export function inject(m: MatchInput, player: number, kind: HelpKind, seed = 1):
           if (j >= tr.t.length) continue;
           const next = shots.findIndex((s) => s.player === player && s.t >= t - 0.05 && s.t <= t + 0.6);
           const shot: ShotEvent = next >= 0
-            ? { ...shots[next], t: tr.t[j] }
+            ? { ...shots[next], t: tr.t[j], yaw: tr.yaw[j] + (tr.punchYaw?.[j] ?? 0), pitch: tr.pitch[j] + (tr.punchPitch?.[j] ?? 0) }
             : { t: tr.t[j], player, yaw: tr.yaw[j] + (tr.punchYaw?.[j] ?? 0), pitch: tr.pitch[j] + (tr.punchPitch?.[j] ?? 0) };
+          let source = next >= 0 ? from.get(shots[next])! : -1;
+          if (source < 0) m.shots.forEach((x, q) => (x.player === player && x.t <= t ? (source = q) : 0));
+          if (source < 0) continue;
+          from.set(shot, source);
           if (next >= 0) shots.splice(next, 1);
           added.add(shot);
           shots.push(shot);
@@ -111,7 +133,95 @@ export function inject(m: MatchInput, player: number, kind: HelpKind, seed = 1):
         }
       }
     }
+    if (kind === 'trigger') {
+      // Whole bursts move in time, with the view (and kick) of their new moment, and never closer to the burst before
+      // than a gun could fire: the timing alone gives this helper away, nothing the move itself did.
+      const bursts: ShotEvent[][] = [];
+      for (const s of m.shots) {
+        if (s.player !== player) continue;
+        const last = bursts[bursts.length - 1];
+        if (last && s.t - last[last.length - 1].t <= 0.3) last.push(s);
+        else bursts.push([s]);
+      }
+      bursts.forEach((burst, b) => {
+        const first = burst[0];
+        if (rand() > 0.8 || burst.some((s) => !shots.includes(s))) return;
+        const i = liveSampleAt(tr, first.t, 2 / tr.rate);
+        const c = i < 0 ? null : entryNear(m, kit, tr, i, enemies, 0.13 + rand() * 0.14);
+        if (!c) return;
+        const by = tr.t[Math.min(tr.t.length - 1, c.at + Math.floor(rand() * 3))] - tr.t[i];
+        const before = b > 0 ? bursts[b - 1][bursts[b - 1].length - 1].t : -Infinity;
+        const after = b + 1 < bursts.length ? bursts[b + 1][0].t : Infinity;
+        // Between two bursts at least what the slower of common guns needs; the slow ones (over 0.4 s) stay put.
+        const gap = Math.min(first.t - before, after - burst[burst.length - 1].t);
+        const gun = cycleOf(m, from.get(first)!);
+        if (gun > 0.4 && by < 0 && first.t + by - before < gun * 1.1) return;
+        if (gun > 0.4 && by > 0 && after - burst[burst.length - 1].t - by < gun * 1.1) return;
+        if (gap - Math.abs(by) < Math.min(gap, 0.25)) return;
+        for (const s of burst) {
+          const i0 = liveSampleAt(tr, s.t, 2 / tr.rate);
+          const i1 = liveSampleAt(tr, s.t + by, 2 / tr.rate);
+          if (i0 < 0 || i1 < 0) continue;
+          const turn = (x: Float32Array | undefined) => (x ? x[i1] - x[i0] : 0);
+          const moved: ShotEvent = { ...s, t: s.t + by, ...(s.yaw === undefined ? {} : { yaw: s.yaw + wrap(turn(tr.yaw)) + turn(tr.punchYaw), pitch: (s.pitch ?? 0) + turn(tr.pitch) + turn(tr.punchPitch) }) };
+          shots[shots.indexOf(s)] = moved;
+          added.add(moved);
+          from.set(moved, from.get(s)!);
+        }
+      });
+    }
     shots.sort((a, b) => a.t - b.t);
+  }
+  if (kind === 'soft') {
+    let offY = 0;
+    let offP = 0;
+    for (let i = 0; i < tr.t.length; i++) {
+      if (i > 0 && tr.t[i] - tr.t[i - 1] > 2.5 / tr.rate) offY = offP = 0;
+      let best: [number, number] | null = null;
+      for (const e of enemies) {
+        if (!m.sight?.clear(player, i, e)) continue;
+        const p = head(e, tr.t[i]);
+        if (!p) continue;
+        const [y, pt] = anglesTo(posAt(tr, i), p);
+        const gap: [number, number] = [wrap(y - base.yaw[i] - offY), pt - base.pitch[i] - offP];
+        if (Math.hypot(...gap) < 8 && (!best || Math.hypot(...gap) < Math.hypot(...best))) best = gap;
+      }
+      // The help stays in the view (the player aims on from there) and is let go slowly out of a fight.
+      if (best) {
+        offY += best[0] * 0.05;
+        offP += best[1] * 0.05;
+      } else {
+        offY *= 0.995;
+        offP *= 0.98;
+      }
+      tr.yaw[i] += offY;
+      tr.pitch[i] += offP;
+    }
+  }
+  if (kind === 'next') {
+    for (const h of m.hits) {
+      if (!h.kill || h.attacker !== player || rand() > 0.7) continue;
+      const i0 = liveSampleAt(tr, h.t + 0.06, 0.05);
+      if (i0 < 0) continue;
+      let target = -1;
+      let near = 40;
+      for (const e of enemies) {
+        const p = e === h.victim ? null : head(e, h.t);
+        const d = p ? Math.hypot(p[0] - tr.pos[i0 * 3], p[1] - tr.pos[i0 * 3 + 1]) : Infinity;
+        if (d < near) [near, target] = [d, e];
+      }
+      if (target < 0) continue;
+      const until = h.t + 0.55;
+      let j = i0;
+      for (; j < tr.t.length && tr.t[j] < until; j++) aimAt(j, target, Math.min(1, (tr.t[j] - tr.t[i0]) / 0.15));
+      const end = j - 1;
+      const [dy, dp] = [wrap(tr.yaw[end] - base.yaw[end]), tr.pitch[end] - base.pitch[end]];
+      for (; j < tr.t.length && tr.t[j] < until + 0.3; j++) {
+        const f = 1 - (tr.t[j] - until) / 0.3;
+        tr.yaw[j] = base.yaw[j] + dy * f;
+        tr.pitch[j] = base.pitch[j] + dp * f;
+      }
+    }
   }
   if (kind === 'wall') {
     let until = -Infinity;
@@ -150,13 +260,14 @@ export function inject(m: MatchInput, player: number, kind: HelpKind, seed = 1):
       const shot = shots[si];
       const i = liveSampleAt(tr, shot.t, 2 / tr.rate);
       if (i < 0) continue;
-      const from = shot.origin ?? posAt(tr, i);
-      const [y, pt] = anglesTo(from, [vt.pos[j * 3], vt.pos[j * 3 + 1], vt.pos[j * 3 + 2] - 0.45]);
+      const muzzle = shot.origin ?? posAt(tr, i);
+      const [y, pt] = anglesTo(muzzle, [vt.pos[j * 3], vt.pos[j * 3 + 1], vt.pos[j * 3 + 2] - 0.45]);
       let dy = y - shot.yaw!;
       while (dy > 180) dy -= 360;
       while (dy < -180) dy += 360;
       const dp = pt - (shot.pitch ?? 0);
       const moved: ShotEvent = { ...shot, yaw: shot.yaw! + dy, pitch: (shot.pitch ?? 0) + dp };
+      from.set(moved, from.get(shot)!);
       shots[si] = moved;
       added.add(moved);
       for (let q = Math.max(0, i - 1); q <= Math.min(tr.t.length - 1, i + 1); q++) {
@@ -212,6 +323,11 @@ export function inject(m: MatchInput, player: number, kind: HelpKind, seed = 1):
     }
     flush();
   }
+  const extra = m.gameData as { shotItem?: Int16Array; shotRecoil?: Float32Array } | undefined;
+  const order = shots.map((x) => from.get(x));
+  const gameData = extra?.shotItem && order.every((k) => k !== undefined)
+    ? { ...extra, shotItem: Int16Array.from(order as number[], (k) => extra.shotItem![k]), shotRecoil: extra.shotRecoil ? Float32Array.from(order as number[], (k) => extra.shotRecoil![k]) : undefined }
+    : m.gameData;
   // Shots go where the (changed) view goes.
   const out = shots.map((s) => {
     if (s.player !== player || s.yaw === undefined || added.has(s)) return s;
@@ -219,5 +335,5 @@ export function inject(m: MatchInput, player: number, kind: HelpKind, seed = 1):
     if (i < 0) return s;
     return { ...s, yaw: s.yaw + (tr.yaw[i] - base.yaw[i]), pitch: (s.pitch ?? 0) + (tr.pitch[i] - base.pitch[i]) };
   });
-  return { ...m, tracks, players, shots: out };
+  return { ...m, tracks, players, shots: out, gameData };
 }

@@ -15,6 +15,8 @@ const NAMES: Record<string, RegExp> = {
   squad: /^(squad|squad-demo)$/i,
   dota: /^(dota|dota2|dota 2|dota-replay)$/i,
   valorant: /^(valorant|vct)$/i,
+  wows: /^(wows|world of warships|wows-replay)$/i,
+  wot: /^(wot|world of tanks|wot-replay)$/i,
   r6: /^(r6|r6siege|rainbow six siege|r6-replay)$/i,
 };
 

@@ -9,6 +9,7 @@ import { otherGames, viewerEnv } from './games';
 import { AIM_SIGNALS } from './signals/aim';
 import { INFO_SIGNALS } from './signals/info';
 import { MOVE_SIGNALS } from './signals/move';
+import { TIMING_SIGNALS } from './signals/timing';
 import type { GameModule, SignalModule } from './types';
 
 const games = new Map<string, GameModule>();
@@ -25,7 +26,7 @@ export function gameOf(id: string): GameModule | undefined {
   return games.get(id);
 }
 
-export const GENERIC_SIGNALS: SignalModule[] = [...AIM_SIGNALS, ...INFO_SIGNALS, ...MOVE_SIGNALS];
+export const GENERIC_SIGNALS: SignalModule[] = [...AIM_SIGNALS, ...INFO_SIGNALS, ...MOVE_SIGNALS, ...TIMING_SIGNALS];
 
 /** Every signal that runs for a game. */
 export function signalsFor(game: string): SignalModule[] {

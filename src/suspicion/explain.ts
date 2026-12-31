@@ -41,6 +41,14 @@ export interface ExplainResult {
   mates: { player: number; name: string; pos: Vec3 | null; saw: boolean }[];
   /** Game units per metre (positions here are metres). */
   unitScale: number;
+  /** The table keeps the height in `y`. */
+  yUp?: boolean;
+}
+
+/** A point of the moment (metres, z up) as the recording's table has it. */
+export function tablePoint(e: Pick<ExplainResult, 'unitScale' | 'yUp'>, p: readonly number[]): Vec3 {
+  const k = e.unitScale;
+  return e.yUp ? [p[0] * k, p[2] * k, p[1] * k] : [p[0] * k, p[1] * k, p[2] * k];
 }
 
 const STEP = 0.125;
@@ -53,7 +61,8 @@ export function explainMoment(m: MatchInput, q: ExplainRequest): ExplainResult {
   const mates: ExplainResult['mates'] = [];
   if (tr) {
     for (let t = q.t0; t <= q.t1 + 1e-6; t += STEP) {
-      const i = liveSampleAt(tr, t, 0.1);
+      // A recording with a few samples a second (ships) still shows each one.
+      const i = liveSampleAt(tr, t, Math.max(0.1, 0.75 / tr.rate));
       if (i < 0) continue;
       const eye = posAt(tr, i);
       const s: ExplainSample = { t, eye, yaw: tr.yaw[i], pitch: tr.pitch[i], target: null, inSight: null, seen: null, know: null, knowSince: null, knowBy: null, off: null };
@@ -91,5 +100,5 @@ export function explainMoment(m: MatchInput, q: ExplainRequest): ExplainResult {
       });
     }
   }
-  return { samples, sounds, mates, unitScale: m.unitScale ?? 1 };
+  return { samples, sounds, mates, unitScale: m.unitScale ?? 1, yUp: m.yUp };
 }

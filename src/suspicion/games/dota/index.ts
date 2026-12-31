@@ -239,8 +239,11 @@ const cursor: SignalModule = {
   },
 };
 
-/** Orders aimed at a point or a unit (not moves): attacks and spells. */
-const AIMED = /attack|cast|target|ability/i;
+/** Orders aimed at a point (not walking there): spells and attacks on the ground. An order at a unit says nothing: the
+ *  game takes one only at what the player's team sees, and a creep may stand beside a hidden hero. */
+const AIMED = /cast.*position|attack_move|vector.*position/i;
+/** Orders at one hero closer together than this (s) are one moment: many people click many times. */
+const SAME = 3;
 
 const order: SignalModule = {
   id: 'dota.order',
@@ -251,7 +254,8 @@ const order: SignalModule = {
     const dm = DOTA_MATCH.get(m);
     if (!dm) return [];
     const out: Observation[] = [];
-    for (const o of dm.orders) {
+    const last = new Map<number, number>();
+    for (const o of [...dm.orders].sort((a, b) => a.t - b.t)) {
       if (!AIMED.test(o.kind) || !(o.x === o.x)) continue;
       const me = dm.heroes[o.player];
       let near = -1;
@@ -261,6 +265,10 @@ const order: SignalModule = {
         if (k >= 0 && (e.x[k] - o.x) ** 2 + (e.y[k] - o.y) ** 2 <= 200 * 200) near = e.player;
       }
       if (near < 0) continue;
+      const pair = o.player * dm.heroes.length + near;
+      const again = o.t - (last.get(pair) ?? -Infinity) < SAME;
+      last.set(pair, o.t);
+      if (again) continue;
       // Rate: of the aimed orders on an enemy hero, the share where that hero was hidden and nobody pinged it.
       const k = heroAt(dm.heroes[near], o.t);
       const hidden = hiddenFrom(dm, near, o.t, 2) && !pinged(dm, me.team, dm.heroes[near].x[k], dm.heroes[near].y[k], o.t);

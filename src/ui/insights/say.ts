@@ -6,7 +6,7 @@
  */
 
 import { CANON } from '../../data/canonical';
-import { int, num, t } from '../../i18n';
+import { int, list, num, t } from '../../i18n';
 import type { Insight } from '../../insights/types';
 import { unitPrefs } from '../../state/unitsStore';
 import { formatDistance } from '../../units/format';
@@ -47,6 +47,7 @@ export function formatParam(name: string, v: number | string, samples: boolean):
     if (name === 'kind') return labelOf(CANON.event, v);
     if (name === 'class') return labelOf(CANON.vehicleClass, v);
     if (name === 'actor') return labelOf(CANON.actor, v);
+    if (name === 'reasons') return list(v.split(',').filter(Boolean).map((s) => t(`suspicion.signal.${s}`)));
     return v;
   }
   if (name === 'ratio') return ratioText(v);

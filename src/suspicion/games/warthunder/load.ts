@@ -135,6 +135,9 @@ export function isWtTable(c: Columns): boolean {
   return c.text.has('life') && c.num.has('viewYaw') && c.text.has('Vehicle');
 }
 
+/** The game fills battles up with its own players: their account numbers are negative (kept as unsigned 64-bit). */
+export const isBotId = (id: string) => /^-\d+$/.test(id) || (/^\d{19,20}$/.test(id) && BigInt(id) >= 2n ** 63n);
+
 /** Builds the match from its columns (the part the tests drive). */
 export function wtMatchOf(c: Columns, name: string, data: WtGameData | null, ground: Ground | null, missing: string[]): WtMatch {
   const n = c.n;
@@ -171,7 +174,7 @@ export function wtMatchOf(c: Columns, name: string, data: WtGameData | null, gro
       const tm = L(team, i);
       if (!teamIds.has(tm)) teamIds.set(tm, teamIds.size);
       p = players.length;
-      players.push({ key: `wt:${key}`, name, team: teamIds.get(tm)!, side: tm });
+      players.push({ key: `wt:${key}`, name, team: teamIds.get(tm)!, side: tm, ...(isBotId(L(userId, i)) ? { bot: true } : {}) });
       playerOf.set(key, p);
     }
     lifePlayer.set(lf, p);
@@ -369,6 +372,7 @@ export function wtMatchOf(c: Columns, name: string, data: WtGameData | null, gro
     source: name,
     players,
     tracks,
+    yUp: true,
     weapons: [],
     shots: [],
     hits: hitEvents,

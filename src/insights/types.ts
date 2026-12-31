@@ -12,7 +12,7 @@
 
 import type { LensMetrics } from './lensMetrics';
 
-export const DETECTORS = ['power', 'zones', 'cover', 'spawn', 'classPlace', 'players', 'flow', 'value', 'contrast', 'outcome', 'story'] as const;
+export const DETECTORS = ['power', 'zones', 'cover', 'spawn', 'classPlace', 'players', 'flow', 'value', 'contrast', 'outcome', 'story', 'suspicion'] as const;
 export type DetectorId = (typeof DETECTORS)[number];
 
 /** What the effect measures. All are ratios: 1 is "like the rest of the map". */

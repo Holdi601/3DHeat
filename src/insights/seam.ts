@@ -8,6 +8,7 @@
  * the viewer at the evidence it talks about.
  */
 
+import { withoutPersonal } from './later';
 import type { Insight, InsightReport } from './types';
 
 /** An external narrator: report in, prose that cites insight ids out. */
@@ -35,7 +36,8 @@ export interface Narration {
  * The report as a model reads it: each sentence said (by `say`, the viewer's
  * message function) beside its numbers, and nothing the model cannot use.
  */
-export function reportForModel(r: InsightReport, say: (key: string, params: Record<string, number | string>) => string) {
+export function reportForModel(full: InsightReport, say: (key: string, params: Record<string, number | string>) => string) {
+  const r = withoutPersonal(full);
   return {
     schema: r.schema,
     dataset: r.dataset,

@@ -7,26 +7,53 @@
  *
  *   SUS_FILES=<text file, one path per line> node tools/smoke-suspicion.mjs
  *
- * Starts its own dev server (SUS_PORT, default 5291) and stops it at the end. Screenshots go to tools/.smoke/.
+ * Then "Find what stands out": a player worth a look stands at the end of the findings and leads back here.
+ *
+ * Starts its own dev server (SUS_PORT, default a free one) and stops it at the end; the server sees none of this machine's
+ * levels or model packs. Needs SMOKE_NEED_FREE_GB (25) free; the browser is guarded (browser-guard.mjs).
+ * Screenshots go to tools/.smoke/suspicion/ (they show the names in the matches: local only).
  */
 
-import { chromium } from './browser-guard.mjs';
+import { browserPeakGb, chromium, GUARD_ARGS, guardedEnv } from './browser-guard.mjs';
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { freemem } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const PORT = Number(process.env.SUS_PORT ?? 5291);
+/** A port nobody has: another dev server on a fixed one would be tested in this one's place. */
+const PORT = Number(process.env.SUS_PORT ?? 0) || (await new Promise((done) => {
+  const s = createServer().listen(0, '127.0.0.1', () => {
+    const { port } = s.address();
+    s.close(() => done(port));
+  });
+}));
 const URL = `http://127.0.0.1:${PORT}/`;
-const OUT = join(ROOT, 'tools', '.smoke');
+const OUT = join(ROOT, 'tools', '.smoke', 'suspicion');
+rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
+
+const GB = 2 ** 30;
+const NEED_FREE_GB = Number(process.env.SMOKE_NEED_FREE_GB ?? 25);
+if (freemem() < NEED_FREE_GB * GB) {
+  console.log(`skipped: ${(freemem() / GB).toFixed(1)} GB free, ${NEED_FREE_GB} GB needed (SMOKE_NEED_FREE_GB)`);
+  process.exit(2);
+}
+
 const files = readFileSync(process.env.SUS_FILES, 'utf8').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 
-const server = spawn(process.execPath, [join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { cwd: ROOT, stdio: 'pipe' });
+const server = spawn(process.execPath, [join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
+  cwd: ROOT,
+  stdio: 'pipe',
+  env: guardedEnv(OUT),
+});
 server.stderr.on('data', (d) => process.stderr.write(`[vite] ${d}`));
+server.stdout.resume();
 const ready = (async () => {
   for (let i = 0; i < 600; i++) {
+    if (server.exitCode !== null) throw new Error(`the dev server ended; is port ${PORT} taken?`);
     try {
       if ((await fetch(URL)).ok) return;
     } catch {
@@ -43,7 +70,9 @@ let page;
 const errors = [];
 try {
   await ready;
-  browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--use-angle=d3d11', '--renderer-process-limit=2', '--num-raster-threads=2'] });
+  // Not another program's server that took the port in between.
+  if (server.exitCode !== null) throw new Error(`the dev server ended; is port ${PORT} taken?`);
+  browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--use-angle=d3d11', ...GUARD_ARGS] });
   page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -97,6 +126,7 @@ try {
   log('ranking top 5:', rows.slice(0, 5).map((r) => r.replace(/\s+/g, ' ')));
 
   // 4. The top player's page and their top moment.
+  if (!(await page.locator('[data-sus=player]').count())) await page.locator('[data-sus=calm]').click();
   // The first player (from the top) with moments to look at.
   const sits = page.locator('[data-sus=situation]');
   const players = await page.locator('[data-sus=player]').count();
@@ -146,6 +176,37 @@ try {
     });
     log('frames ms', JSON.stringify(f));
   }
+
+  // 6. The findings: whoever is worth a look stands at the end, and leads back to the panel.
+  // Fair matches have nobody to tell of: the top player's number is put up by hand, to see the way there and back.
+  await page.evaluate(async () => {
+    const c = (await globalThis.__3dheat.modules['suspicion/client']()).useSuspicion;
+    const s = c.getState();
+    c.setState({ player: null, scored: { ...s.scored, players: s.scored.players.map((p, k) => (k ? p : { ...p, likelihood: 0.83, range: [0.42, 0.95] })) } });
+    const m = await globalThis.__3dheat.modules['insights/search']();
+    await m.startSearch();
+  });
+  const seam = await page.evaluate(async () => {
+    const i = (await globalThis.__3dheat.modules['insights/store']()).useInsights.getState();
+    const c = (await globalThis.__3dheat.modules['suspicion/client']()).useSuspicion.getState();
+    const list = i.report?.insights ?? [];
+    return { all: list.length, look: list.filter((x) => x.detector === 'suspicion').length, first: list.findIndex((x) => x.detector === 'suspicion'), told: (c.scored?.players ?? []).filter((p) => p.likelihood >= 0.5).length, ran: i.report?.detectors.some((d) => d.id === 'suspicion') ?? false, partial: i.partial, running: i.running, error: i.error, checked: c.dataset, loaded: globalThis.__3dheat.useStore.getState().dataset?.id, key: String(i.key).split('|')[0], session: globalThis.__3dheat.useStore.getState().dataset?.sessionLabels?.[0] };
+  });
+  log('findings:', JSON.stringify(seam));
+  if (!seam.ran || seam.look < 1 || seam.look > seam.told || (seam.look && seam.first !== seam.all - seam.look)) throw new Error('the findings do not hold the players worth a look');
+  await page.evaluate(async () => {
+    const i = (await globalThis.__3dheat.modules['insights/store']()).useInsights;
+    const show = await globalThis.__3dheat.modules['ui/insights/show']();
+    show.pickInsight(i.getState().report.insights.at(-1), globalThis.__3dheat_engine);
+  });
+  const back = page.locator('[data-sus=from-finding]');
+  if (!(await back.count())) await page.locator('text=What stands out').locator('visible=true').first().click();
+  await back.waitFor({ timeout: 20_000 });
+  await back.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(OUT, 'sus-5-findings.png') });
+  await back.click();
+  await page.locator('[data-sus=page]').waitFor({ timeout: 20_000 });
+  await page.screenshot({ path: join(OUT, 'sus-6-back.png') });
   log('page errors:', errors.length ? errors.slice(0, 5) : 'none');
 } catch (e) {
   log('FAILED', String(e.message).split(/\r?\n/)[0]);
@@ -153,6 +214,7 @@ try {
   await page?.screenshot({ path: join(OUT, 'sus-fail.png') }).catch(() => {});
   process.exitCode = 1;
 } finally {
-  await browser?.close();
+  if (browser) log('most memory of the browser', `${browserPeakGb(browser).toFixed(1)} GB`);
+  await browser?.close().catch(() => {});
   server.kill();
 }

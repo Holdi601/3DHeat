@@ -18,7 +18,7 @@ export type FindingGroup = (typeof FINDING_GROUPS)[number];
 export function groupOf(i: Insight): FindingGroup {
   const k = i.kind;
   if (k.startsWith('spawn.')) return 'spawns';
-  if (k.startsWith('players.') || k.startsWith('story.player') || k.startsWith('outcome.player')) return 'players';
+  if (k.startsWith('players.') || k.startsWith('story.player') || k.startsWith('outcome.player') || k.startsWith('suspicion.')) return 'players';
   if (/^(contrast\.(weaponPlace|vehiclePlace|vehicle)|classPlace\.|story\.vehicle)/.test(k)) return 'arms';
   if (/^(contrast\.(sideTime|placeTime|pace)|story\.turn)/.test(k)) return 'times';
   if (k.startsWith('outcome.') || /^story\.(result|score|sides)$/.test(k)) return 'rounds';

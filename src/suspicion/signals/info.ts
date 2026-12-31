@@ -51,6 +51,7 @@ export interface SpotHistogram {
 export function spotHistogram(m: MatchInput): SpotHistogram {
   const cells = new Map<number, Uint32Array>();
   for (const tr of m.tracks) {
+    if (m.players[tr.player].bot) continue;
     let next = -Infinity;
     for (let i = 0; i < tr.t.length; i++) {
       if (tr.t[i] < next) continue;

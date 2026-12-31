@@ -59,6 +59,8 @@ interface Obj {
   z: Float32Array;
   heading: Float32Array;
   pitch: Float32Array;
+  /** Where it ended, when the recording says so with a second row of the same moment (a missile's place of impact). */
+  end: [number, number, number] | null;
 }
 
 interface MissileSpec {
@@ -89,6 +91,9 @@ const TEXT = ['Object', 'Type', 'Name', 'Pilot', 'Coalition', 'Actor', 'Launcher
 
 /** Seconds without a sample that end an object's track. */
 const GAP = 5;
+/** A weapon faster than this from one row to the next (m/s, over more than JUMP_M) is another one under the same id. */
+const WEAPON_JUMP = 4000;
+const JUMP_M = 500;
 
 const norm = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
@@ -174,20 +179,34 @@ export function acmiMatchOf(c: Columns, name: string, specs: Map<string, Missile
   const t0 = Math.min(...[...rowsOf.values()].map((r) => T[r[0]]).filter((v) => v === v));
   // An object's rows, cut where it was not recorded for a while: a recorder reuses ids, and a weapon's id joined to a
   // later one's would fly for minutes.
-  const parts: [number, number[]][] = [];
+  const parts: [number, number[], number | null][] = [];
   for (const [k, rows] of rowsOf) {
-    rows.sort((a, b) => T[a] - T[b]);
+    rows.sort((a, b) => T[a] - T[b] || a - b);
+    const weapon = rows.some((r) => /Missile|Bomb|Rocket|Shell|Projectile/.test(L(type, r)));
     let cur: number[] = [];
+    let end: number | null = null;
+    const close = () => {
+      if (cur.length) parts.push([k, cur, end]);
+      cur = [];
+      end = null;
+    };
     for (const r of rows) {
-      if (cur.length && T[r] - T[cur[cur.length - 1]] > GAP) {
-        parts.push([k, cur]);
-        cur = [];
+      const q = cur[cur.length - 1];
+      if (q !== undefined) {
+        const dt = T[r] - T[q];
+        // Two rows of one moment are no movement: the second is where it ended (or the same row again).
+        if (dt < 1e-3) {
+          end = r;
+          continue;
+        }
+        const d = weapon ? Math.hypot(X[r] - X[q], Y[r] - Y[q], A[r] - A[q]) : 0;
+        if (dt > GAP || (d > JUMP_M && d > WEAPON_JUMP * dt)) close();
       }
       cur.push(r);
     }
-    if (cur.length) parts.push([k, cur]);
+    close();
   }
-  for (const [k, rows] of parts) {
+  for (const [k, rows, end] of parts) {
     const first = (t: { codes: Int32Array; labels: string[] }) => {
       for (const r of rows) if (t.codes[r]) return L(t, r);
       return '';
@@ -207,6 +226,7 @@ export function acmiMatchOf(c: Columns, name: string, specs: Map<string, Missile
       z: new Float32Array(m),
       heading: new Float32Array(m),
       pitch: new Float32Array(m),
+      end: end === null ? null : [X[end], Y[end], A[end]],
     };
     const act = first(actor);
     o.human = /^Air/.test(o.type) && !!o.pilot && act !== 'ai' && !/^(AI|\s*)$/i.test(o.pilot);
@@ -268,6 +288,7 @@ export function acmiMatchOf(c: Columns, name: string, specs: Map<string, Missile
     reveals: [],
     sight: null,
     rules: ACMI_RULES,
+    clock0: t0,
   };
   const am: AcmiMatch = { input, objects, byId, playerOf, missiles: specs, radars: new Map(), game };
   ACMI_MATCH.set(input, am);
@@ -277,9 +298,10 @@ export function acmiMatchOf(c: Columns, name: string, specs: Map<string, Missile
 /** Speed of sound (m/s) at an altitude (m), standard atmosphere. */
 export const soundAt = (h: number) => (h < 11000 ? 340.3 - 0.00405 * Math.max(0, h) : 295.1);
 
-/** Per sample window of about `w` seconds: speed (m/s) and acceleration (m/s^2, from the velocity change). */
-export function kinematics(o: Obj, w: number): { t: number; v: number; a: number; climb: number; dt: number }[] {
-  const out: { t: number; v: number; a: number; climb: number; dt: number }[] = [];
+/** Per sample window of about `w` seconds: speed (m/s), acceleration (m/s^2, from the velocity change), and the part of it across the way
+ *  it flies: the turn, without a motor's push or the drag. */
+export function kinematics(o: Pick<Obj, 't' | 'x' | 'y' | 'z'>, w: number): { t: number; v: number; a: number; turn: number; climb: number; dt: number }[] {
+  const out: { t: number; v: number; a: number; turn: number; climb: number; dt: number }[] = [];
   let j0 = 0;
   let prev: { t: number; vx: number; vy: number; vz: number } | null = null;
   for (let j = 1; j < o.t.length; j++) {
@@ -288,9 +310,20 @@ export function kinematics(o: Obj, w: number): { t: number; v: number; a: number
     if (dt < w * 0.6) continue;
     const vx = (o.x[j] - o.x[j0]) / dt, vy = (o.y[j] - o.y[j0]) / dt, vz = (o.z[j] - o.z[j0]) / dt;
     const t = (o.t[j] + o.t[j0]) / 2;
+    const v = Math.hypot(vx, vy, vz);
     let a = NaN;
-    if (prev && t - prev.t >= w * 0.6 && t - prev.t <= w * 2) a = Math.hypot(vx - prev.vx, vy - prev.vy, vz - prev.vz) / (t - prev.t);
-    out.push({ t, v: Math.hypot(vx, vy, vz), a, climb: vz, dt });
+    let turn = NaN;
+    if (prev && t - prev.t >= w * 0.6 && t - prev.t <= w * 2) {
+      const [ax, ay, az] = [vx - prev.vx, vy - prev.vy, vz - prev.vz];
+      // Along the middle of the two directions: what is left over is across.
+      const [mx, my, mz] = [vx + prev.vx, vy + prev.vy, vz + prev.vz];
+      const m = Math.hypot(mx, my, mz) || 1;
+      const along = (ax * mx + ay * my + az * mz) / m;
+      const all = Math.hypot(ax, ay, az);
+      a = all / (t - prev.t);
+      turn = Math.sqrt(Math.max(0, all * all - along * along)) / (t - prev.t);
+    }
+    out.push({ t, v, a, turn, climb: vz, dt });
     if (!prev || t - prev.t >= w) prev = { t, vx, vy, vz };
   }
   return out;
@@ -332,7 +365,7 @@ function missileSignal(id: string, judge: SignalModule['judge'], fn: (am: AcmiMa
 
 const HARD = { kind: 'self' as const, tail: 'high' as const, power: 0.3, cap: 1.5, minBaseline: 1e9 };
 
-const missileSpeed = missileSignal('acmi.missileSpeed', { ...HARD, hardLimit: 1.5 }, (_am, o, s) => {
+const missileSpeed = missileSignal('acmi.missileSpeed', { ...HARD, hardLimit: 2.2 }, (_am, o, s) => {
   if (!s.machMax) return null;
   let best = { r: 0, t: 0, mach: 0 };
   for (const k of kinematics(o, 1)) {
@@ -341,22 +374,24 @@ const missileSpeed = missileSignal('acmi.missileSpeed', { ...HARD, hardLimit: 1.
     const r = mach / s.machMax;
     if (r > best.r) best = { r, t: k.t, mach };
   }
-  // A dive adds speed the top Mach does not count: only well past it says anything.
-  if (!(best.r > 1.2)) return null;
-  return { signal: 'acmi.missileSpeed', player: -1, t0: best.t - 1, t1: best.t + 1, value: best.r, p: best.r > 2 ? 0.002 : best.r > 1.5 ? 0.02 : 0.3, facts: { ...cheatOrBug, weapon: s.name, mach: Math.round(best.mach * 100) / 100, limit: s.machMax } };
+  // A dive adds speed the top Mach does not count: only well past it says anything. Of 22,157 recorded missiles, one in
+  // a hundred reached 1.28 times its top Mach, one in a thousand 1.54, two 2.2 (docs/suspicion-games.md).
+  if (!(best.r > 1.6)) return null;
+  return { signal: 'acmi.missileSpeed', player: -1, t0: best.t - 1, t1: best.t + 1, value: best.r, p: best.r > 2.2 ? 0.002 : 0.02, facts: { ...cheatOrBug, weapon: s.name, mach: Math.round(best.mach * 100) / 100, limit: s.machMax } };
 });
 
-const missileRange = missileSignal('acmi.missileRange', { ...HARD, hardLimit: 2 }, (_am, o, s) => {
+const missileRange = missileSignal('acmi.missileRange', { ...HARD, hardLimit: 4 }, (_am, o, s) => {
   if (!s.rangeMax) return null;
   const last = o.t.length - 1;
   const d = Math.hypot(o.x[last] - o.x[0], o.y[last] - o.y[0], o.z[last] - o.z[0]);
   const r = d / s.rangeMax;
-  // The catalogue's greatest range is a launch range, not how far it can coast: only far past it says anything.
-  if (!(r > 1.3)) return null;
-  return { signal: 'acmi.missileRange', player: -1, t0: o.t[0], t1: o.t[last], value: r, p: r > 3 ? 0.002 : r > 2 ? 0.02 : 0.3, facts: { ...cheatOrBug, weapon: s.name, km: Math.round(d / 100) / 10, limit: Math.round(s.rangeMax / 100) / 10 } };
+  // The catalogue's greatest range is a launch range, not how far it can coast from high and fast: one in a hundred
+  // recorded missiles flew 1.6 times it, one in a thousand 2.6 times, hardly any 4 times.
+  if (!(r > 3)) return null;
+  return { signal: 'acmi.missileRange', player: -1, t0: o.t[0], t1: o.t[last], value: r, p: r > 4 ? 0.002 : 0.02, facts: { ...cheatOrBug, weapon: s.name, km: Math.round(d / 100) / 10, limit: Math.round(s.rangeMax / 100) / 10 } };
 });
 
-const missileG = missileSignal('acmi.missileG', { ...HARD, hardLimit: 1.5 }, (_am, o, s) => {
+const missileG = missileSignal('acmi.missileG', { ...HARD, hardLimit: 1.8 }, (_am, o, s) => {
   // Air-to-air and surface-to-air missiles: an anti-tank missile's spiral and a rocket's are not turns.
   if (!s.gLimit || !/^(aam|sam)$/.test(s.cls)) return null;
   const span = o.t[o.t.length - 1] - o.t[0];
@@ -364,13 +399,14 @@ const missileG = missileSignal('acmi.missileG', { ...HARD, hardLimit: 1.5 }, (_a
   if (!(o.t.length / Math.max(1e-6, span) >= 4)) return null;
   let best = { r: 0, t: 0, g: 0 };
   for (const k of kinematics(o, 1)) {
-    if (!(k.a === k.a)) continue;
-    const g = k.a / G;
+    if (!(k.turn === k.turn)) continue;
+    const g = k.turn / G;
     const r = g / s.gLimit;
     if (r > best.r) best = { r, t: k.t, g };
   }
-  if (!(best.r > 1.3)) return null;
-  return { signal: 'acmi.missileG', player: -1, t0: best.t - 1, t1: best.t + 1, value: best.r, p: best.r > 2 ? 0.003 : best.r > 1.5 ? 0.03 : 0.3, facts: { ...cheatOrBug, weapon: s.name, g: Math.round(best.g), limit: s.gLimit } };
+  // One in a thousand recorded missiles turned 1.24 times as hard as its limit, none 1.8 times.
+  if (!(best.r > 1.4)) return null;
+  return { signal: 'acmi.missileG', player: -1, t0: best.t - 1, t1: best.t + 1, value: best.r, p: best.r > 1.8 ? 0.003 : 0.03, facts: { ...cheatOrBug, weapon: s.name, g: Math.round(best.g), limit: s.gLimit } };
 });
 
 /** Aircraft limits: an airframe and its pilot (DCS: jets; IL-2: propeller aircraft and the first jets). */
@@ -386,6 +422,26 @@ function jumpsOf(o: Obj, speed: number): number[] {
     if (d > Math.max(500, speed * 1.5 * dt)) out.push(o.t[j]);
   }
   return out;
+}
+
+/**
+ * Whether an object's rows round a moment are of uneven speed: other pilots' aircraft are put right by the network in
+ * small steps, which look like a turn no airframe takes. An aircraft that really turns that hard keeps its speed.
+ */
+export function uneven(o: Pick<Obj, 't' | 'x' | 'y' | 'z'>, t: number): boolean {
+  let j = 1;
+  while (j < o.t.length && o.t[j] < t - 6) j++;
+  const speeds: number[] = [];
+  let lo = Infinity;
+  let hi = 0;
+  for (; j < o.t.length && o.t[j] <= t + 6; j++) {
+    const v = Math.hypot(o.x[j] - o.x[j - 1], o.y[j] - o.y[j - 1], o.z[j] - o.z[j - 1]) / (o.t[j] - o.t[j - 1]);
+    speeds.push(v);
+    if (Math.abs(o.t[j] - t) <= 3) [lo, hi] = [Math.min(lo, v), Math.max(hi, v)];
+  }
+  if (!speeds.length) return true;
+  const mid = speeds.sort((a, b) => a - b)[speeds.length >> 1];
+  return hi > 1.35 * mid || lo < 0.65 * mid;
 }
 
 const airG: SignalModule = {
@@ -405,9 +461,10 @@ const airG: SignalModule = {
       const jumps = jumpsOf(o, lim.speed);
       // Two seconds running over the limit (one second's spike is a sample out of place), away from a jump.
       for (let j = 1; j < ks.length; j++) {
-        const a = ks[j - 1].a / G, b = ks[j].a / G;
+        const a = ks[j - 1].turn / G, b = ks[j].turn / G;
         if (!(a > lim.g && b > lim.g) || ks[j].t - ks[j - 1].t > 1.5) continue;
         if (jumps.some((t) => t > ks[j - 1].t - 3 && t < ks[j].t + 3)) continue;
+        if (uneven(o, ks[j].t)) continue;
         const g = Math.min(a, b);
         out.push({ signal: 'acmi.g', player: p, t0: ks[j - 1].t - 1, t1: ks[j].t + 1, value: g / lim.g, p: g > lim.g * 1.5 ? 0.003 : 0.03, facts: { ...cheatOrBug, g: Math.round(g), limit: lim.g, aircraft: o.name } });
         j++;
@@ -516,13 +573,14 @@ const unseen: SignalModule = {
       if (shooter < 0 || !l) continue;
       // Its target: the enemy aircraft it ended nearest (a hit or a near miss).
       const e = o.t.length - 1;
+      const [ex, ey, ez] = o.end ?? [o.x[e], o.y[e], o.z[e]];
       let target: Obj | null = null;
       let best = 300;
       for (const a of air) {
         if (a === l || !a.side || a.side === l.side) continue;
         const j = objAt(a, o.t[e]);
         if (j < 0) continue;
-        const d = Math.hypot(a.x[j] - o.x[e], a.y[j] - o.y[e], a.z[j] - o.z[e]);
+        const d = Math.hypot(a.x[j] - ex, a.y[j] - ey, a.z[j] - ez);
         if (d < best) [best, target] = [d, a];
       }
       if (!target) continue;

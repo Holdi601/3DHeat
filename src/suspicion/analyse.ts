@@ -10,7 +10,7 @@ import { attentionSamples, BINS, spotHistogram } from './signals/info';
 import type { MatchInput, Observation, SusPlayer } from './types';
 
 /** Raised whenever what the analysis writes changes: cached results of older versions are redone. */
-export const ANALYSIS_VERSION = 5;
+export const ANALYSIS_VERSION = 6;
 /** Moments kept with their details per player and signal (the most unusual-looking ones). */
 const PICKS = 16;
 
@@ -41,6 +41,8 @@ export interface MatchResult {
   sight: boolean;
   /** Rounds (or lives): number and match time span, to name a moment's round. */
   rounds: { n: number; t0: number; t1: number }[];
+  /** See `MatchInput.clock0`. */
+  clock0?: number;
   /** Track samples, per player, per second: for the situation view. */
   error?: string;
 }
@@ -60,7 +62,9 @@ export function analyseMatch(m: MatchInput, progress?: (done: number, of: number
     }
     blocks.push(pack(s.id, obs, s.judge.tail, s.judge.kind));
   }
-  const h = spotHistogram(m);
+  // Where people usually look only weighs looks at hidden enemies: without line of sight nobody is known to be hidden,
+  // and hundreds of aircraft crossing a whole theatre would leave millions of spots behind.
+  const h = m.sight ? spotHistogram(m) : { cells: new Map<number, Uint32Array>() };
   const cells = Uint32Array.from(h.cells.keys());
   const hist = new Uint32Array(cells.length * BINS);
   cells.forEach((c, i) => hist.set(h.cells.get(c)!, i * BINS));
@@ -81,6 +85,7 @@ export function analyseMatch(m: MatchInput, progress?: (done: number, of: number
     attention: a ? { player: a.player, cell: a.cell, bin: a.bin, hit: a.hit } : { player: new Uint8Array(0), cell: new Uint32Array(0), bin: new Uint8Array(0), hit: new Uint8Array(0) },
     sight: !!m.sight,
     rounds: m.rounds ?? [],
+    ...(m.clock0 ? { clock0: m.clock0 } : {}),
   };
 }
 

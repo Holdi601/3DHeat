@@ -43,6 +43,7 @@ const LEFT: Record<string, string> = {
   'control||insights.ai.close': CONNECT,
   'control||insights.ai.enable': CONNECT,
   'control||mass.col.q': SURE,
+  'control|suspicion.title|suspicion.player.calm': 'Says now that a quiet result proves nothing either way (suspicion.player.calmLong, ui/suspicion/SuspicionPanel.tsx).',
   'control||replay.me.standsOut': 'The "You" row asks "What stands out for me?" (replay.me.q.standsOut, ui/docks/youQuestions.ts): filtered to you, the first finding on the map; the whole list stays one click away in Analyse\'s head row (docks.analyse.standsOut).',
   'control|insights.title|insights.reset': BACK,
   'control||insights.reset': BACK,

@@ -11,6 +11,7 @@ import { LANGUAGES } from '../../i18n/languages';
 import { fullCite } from '../knowledge';
 import { topEntries, type LensPick } from '../lens';
 import { cqbNames } from '../cqb/shows';
+import { withoutPersonal } from '../later';
 import { reportForModel } from '../seam';
 import type { InsightReport } from '../types';
 import type { Moment } from '../cast/moments';
@@ -89,7 +90,8 @@ export function knowledgeForModel(r: InsightReport, lens: LensPick = 'auto') {
   }));
 }
 
-export function debriefPrompt(r: InsightReport, say: (key: string, params: Record<string, number | string>) => string, opt: PromptOptions): ChatPrompt {
+export function debriefPrompt(full: InsightReport, say: (key: string, params: Record<string, number | string>) => string, opt: PromptOptions): ChatPrompt {
+  const r = withoutPersonal(full);
   // The strongest findings are what a debrief says; the rest would only make the request longer.
   const top = { ...r, insights: [...r.insights].sort((a, b) => b.strength - a.strength).slice(0, MAX_FINDINGS) };
   let report = reportForModel(top, say);

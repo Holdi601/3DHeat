@@ -111,7 +111,7 @@ export function valMatchOf(doc: Ev[], name: string): ValMatch | null {
       pitch: Float32Array.from(a, (s) => s[5]),
     });
   });
-  const input: MatchInput = { game: 'valorant', match: name, map: conf.selectedMap?.fallback?.displayName ?? '', source: name, players, tracks, weapons: [], shots: [], hits: hitEvents, sounds: [], reveals: [], sight: null, rules: VAL_RULES };
+  const input: MatchInput = { game: 'valorant', match: name, map: conf.selectedMap?.fallback?.displayName ?? '', source: name, players, tracks, weapons: [], shots: [], hits: hitEvents, sounds: [], reveals: [], sight: null, rules: VAL_RULES, unitScale: 100 };
   const vm: ValMatch = { input, hits };
   VAL_MATCH.set(input, vm);
   return vm;

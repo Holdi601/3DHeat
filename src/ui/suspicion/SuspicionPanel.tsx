@@ -1,33 +1,43 @@
 /**
  * Suspicious play: the detector's panel (src/suspicion). Finds the checkable
- * matches among the loaded data (or files added here), checks them, ranks
- * every player by how sure the detector is that they had help, and per
- * player lists the moments that stood out - when, why in plain words, what
- * the player could have known then - with a jump into the replay through the
- * player's eyes and the moment drawn in 3D.
+ * matches among the loaded data (or files added here), checks them, lists
+ * the players worth a look with the chance that they had help and how far that
+ * number can be trusted, and per player the moments that stood out - when, why
+ * in plain words, what the player could have known then, what else explains it
+ * - with a jump into the replay through the player's eyes and the moment drawn
+ * in 3D. It never gives a verdict.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { int, num, t, useLang } from '../../i18n';
-import type { MatchResult } from '../../suspicion/analyse';
-import { explain, findMatches, loadedFilesForSuspicion, rescore, runSuspicion, useSuspicion, type MatchRef } from '../../suspicion/client';
+import { explain, findMatches, forgetChecked, loadedFilesForSuspicion, rescore, runSuspicion, useSuspicion, type MatchRef } from '../../suspicion/client';
 import type { ExplainResult } from '../../suspicion/explain';
 import { clearSituationLines, watch } from '../../suspicion/jump';
+import { FAIR, MEASURED } from '../../suspicion/fair';
+import { signalById } from '../../suspicion/registry';
 import type { PlayerVerdict, Situation } from '../../suspicion/types';
 import { useStore } from '../../state/store';
 import { takeFiles } from '../panels/OpenData';
+import type { MatchInfo } from '../../suspicion/worker';
 import { Section } from '../controls';
 import { useEngine } from '../EngineContext';
 import './suspicion.css';
 
 const clock = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
-const pct = (x: number) => (x >= 0.995 ? '99 %+' : x < 0.01 ? `${num(Math.round(x * 1000) / 10)} %` : `${Math.round(x * 100)} %`);
+// Never more than "over 95 %": the numbers were not checked against real cases, so no more can be promised.
+const pct = (x: number) => (x > 0.95 ? '95 %+' : x < 0.01 ? `${num(Math.round(x * 1000) / 10)} %` : `${Math.round(x * 100)} %`);
+const sharePct = (x: number) => `${num(Math.round(x * (x < 0.1 ? 1000 : 100)) / (x < 0.1 ? 10 : 1))} %`;
+/** Fewer measured moments than this say little about a player. */
+const LITTLE = 60;
+/** Did anything about the player's play stand out at all? */
+const stands = (p: PlayerVerdict) => p.llr > 0;
+const reasonsOf = (p: PlayerVerdict) => Object.entries(p.signals).filter(([, x]) => x.llr > 0.05).sort((a, b) => b[1].llr - a[1].llr);
 
-function resultOf(results: MatchResult[], match: string): MatchResult | undefined {
+function resultOf(results: MatchInfo[], match: string): MatchInfo | undefined {
   return results.find((r) => r.match === match);
 }
 
-function roundAt(r: MatchResult | undefined, time: number): { n: number; t0: number } | null {
+function roundAt(r: MatchInfo | undefined, time: number): { n: number; t0: number } | null {
   const hit = r?.rounds.find((x) => time >= x.t0 - 1 && time <= x.t1 + 1);
   return hit ? { n: hit.n, t0: hit.t0 } : null;
 }
@@ -37,7 +47,9 @@ function shortMatch(name: string): string {
 }
 
 /** The plain-words reason of a moment. */
-export function whyOf(s: Situation, r: MatchResult | undefined, median: number | undefined): string {
+export function whyOf(s: Situation, r: MatchInfo | undefined, of?: PlayerVerdict): string {
+  const median = s.typical;
+  const rate = of?.signals[s.signal];
   const name = (k: number | undefined) => (k !== undefined && r?.players[k] ? r.players[k].name : t('suspicion.someone'));
   const odds = s.pLegit > 0 && s.pLegit < 0.5 ? t('suspicion.odds', { n: int(Math.max(2, Math.round(1 / s.pLegit))) }) : t('suspicion.odds', { n: 2 });
   const f = s.facts ?? {};
@@ -50,6 +62,8 @@ export function whyOf(s: Situation, r: MatchResult | undefined, median: number |
     median: median === undefined || !Number.isFinite(median) ? '?' : s.signal === 'silent' ? num(median, 2) : num(median, 1),
     ms: int(Math.round(s.value * 1000)),
     secs: one(Math.max(0.5, s.t1 - s.t0 - 0.5)),
+    mine: rate?.share === undefined ? '?' : sharePct(rate.share),
+    others: rate?.others === undefined ? '?' : sharePct(rate.others),
   };
   if (['reaction', 'trigger', 'next'].includes(s.signal) && median !== undefined) values.median = int(Math.round(median * 1000));
   for (const [k, v] of Object.entries(f)) values[k] = typeof v === 'number' ? num(v) : v;
@@ -107,7 +121,7 @@ export function SuspicionPanel() {
           </div>
         )}
         {st.failed.length > 0 && <p className="sus-hint">{t('suspicion.failed', { count: st.failed.length, names: st.failed.slice(0, 3).join(', ') })}</p>}
-        {st.scored && st.scored.players.length < 50 && <p className="sus-hint">{t('suspicion.few', { players: st.scored.players.length })}</p>}
+        {st.scored && <Compared />}
         {st.scored && !verdict && <Ranking players={st.scored.players} onPick={(k) => st.set({ player: k, situation: null, explain: null })} />}
         {st.scored && verdict && <PlayerPage v={verdict} results={st.results} refs={st.refs} onBack={() => { st.set({ player: null, situation: null, explain: null }); clearSituationLines(engine); }} />}
         {st.scored && <About />}
@@ -116,44 +130,77 @@ export function SuspicionPanel() {
   );
 }
 
+/** What the numbers rest on, always beside them. */
+function Compared() {
+  const st = useSuspicion();
+  const scored = st.scored!;
+  const cs2 = st.results.length > 0 && st.results.every((r) => r.game === 'cs2');
+  const all = scored.players.length + scored.compared.players;
+  return (
+    <>
+      <p className="sus-hint" data-sus="hint">{cs2 && MEASURED.players ? t('suspicion.hint', { players: int(MEASURED.players), pct: `${num(MEASURED.over50, 1)} %` }) : t('suspicion.hintOther')}</p>
+      {scored.compared.matches > 0 && <p className="sus-hint">{t('suspicion.compared', { players: int(scored.compared.players), matches: int(scored.compared.matches) })}</p>}
+      {scored.faults.length > 0 && <p className="sus-hint" data-sus="faults">{t('suspicion.faults', { count: new Set(scored.faults.map((f) => f.match)).size })}</p>}
+      {all < 50 && <p className="sus-hint">{cs2 && FAIR.cs2 ? t('suspicion.fewFair', { players: all, pros: int(MEASURED.spreadPlayers) }) : t('suspicion.few', { players: all })}</p>}
+    </>
+  );
+}
+
 function Ranking({ players, onPick }: { players: PlayerVerdict[]; onPick: (key: string) => void }) {
-  const shown = players.slice(0, 60);
-  if (!shown.length) return <p className="sus-hint">{t('suspicion.nothing')}</p>;
+  const [calm, setCalm] = useState(false);
+  const top = players.filter(stands);
+  const rest = players.length - top.length;
+  const shown = calm ? players : top;
   return (
     <div className="sus-ranking" data-sus="ranking">
-      <h4>{t('suspicion.ranking')}</h4>
-      <table>
-        <thead>
-          <tr>
-            <th>{t('suspicion.col.player')}</th>
-            <th>{t('suspicion.col.sure')}</th>
-            <th>{t('suspicion.col.why')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((p) => {
-            const reasons = Object.entries(p.signals).filter(([, s]) => s.llr > 0.05).sort((a, b) => b[1].llr - a[1].llr).slice(0, 2).map(([id]) => signalName(id));
-            return (
-              <tr key={p.key} onClick={() => onPick(p.key)} data-sus="player">
-                <td className="sus-name" title={t('suspicion.player.matches', { count: p.matches.length })}>{p.name}</td>
-                <td className="sus-sure">
-                  <div className="sus-meter"><div className={p.likelihood >= 0.5 ? 'hot' : p.likelihood >= 0.1 ? 'warm' : ''} style={{ width: `${Math.max(2, p.likelihood * 100)}%` }} /></div>
-                  <span>{pct(p.likelihood)}</span>
-                </td>
-                <td className="sus-reasons">{reasons.join(' · ') || '–'}</td>
+      {top.length === 0 && <p className="sus-hint">{t('suspicion.nothing')}</p>}
+      {shown.length > 0 && (
+        <>
+          <h4>{t('suspicion.ranking')}</h4>
+          <table>
+            <thead>
+              <tr>
+                <th>{t('suspicion.col.player')}</th>
+                <th>{t('suspicion.col.sure')}</th>
+                <th>{t('suspicion.col.why')}</th>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
+            </thead>
+            <tbody>
+              {shown.map((p) => (
+                <tr key={p.key} onClick={() => onPick(p.key)} data-sus="player">
+                  <td className="sus-name" title={t('suspicion.player.matches', { count: p.matches.length })}><button type="button" className="sus-link">{p.name}</button></td>
+                  <td className="sus-sure">{stands(p) ? <Chance v={p} /> : '–'}</td>
+                  <td className="sus-reasons">{reasonsOf(p).slice(0, 2).map(([id]) => signalName(id)).join(' · ') || '–'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      {rest > 0 && <button type="button" className="sus-link" aria-expanded={calm} data-sus="calm" onClick={() => setCalm(!calm)}>{calm ? '▾' : '▸'} {t('suspicion.calmPlayers', { count: rest })}</button>}
     </div>
   );
 }
 
-function PlayerPage({ v, results, refs, onBack }: { v: PlayerVerdict; results: MatchResult[]; refs: MatchRef[]; onBack: () => void }) {
+/** The chance as a mark on its range, and both in figures. */
+function Chance({ v }: { v: PlayerVerdict }) {
+  const [lo, hi] = v.range ?? [v.likelihood, v.likelihood];
+  return (
+    <>
+      <div className="sus-range" title={t('suspicion.rangeWhy')}>
+        <span className="band" style={{ left: `${lo * 100}%`, width: `${Math.max(2, (hi - lo) * 100)}%` }} />
+        <span className="mark" style={{ left: `${v.likelihood * 100}%` }} />
+      </div>
+      <span>{pct(v.likelihood)}</span>
+      {v.range && hi - lo >= 0.01 && <span className="sus-dim small"> {t('suspicion.range', { lo: pct(lo), hi: pct(hi) })}</span>}
+    </>
+  );
+}
+
+function PlayerPage({ v, results, refs, onBack }: { v: PlayerVerdict; results: MatchInfo[]; refs: MatchRef[]; onBack: () => void }) {
   const st = useSuspicion();
   const engine = useEngine();
-  const signals = Object.entries(v.signals).filter(([, s]) => s.llr > 0.05).sort((a, b) => b[1].llr - a[1].llr);
+  const signals = stands(v) ? reasonsOf(v) : [];
   const top = v.top.slice(0, 20);
   const pick = st.situation !== null ? top[st.situation] : null;
   const [notLoaded, setNotLoaded] = useState(false);
@@ -179,7 +226,7 @@ function PlayerPage({ v, results, refs, onBack }: { v: PlayerVerdict; results: M
     if (!pick) return;
     const r = resultOf(results, pick.match);
     const round = roundAt(r, pick.t0);
-    const ok = watch(engine, { match: pick.match, round: round?.n ?? null, player: v.name, t0: pick.t0, explain: st.explain, view });
+    const ok = watch(engine, { match: pick.match, round: round?.n ?? null, player: v.name, t0: pick.t0, clock0: r?.clock0, explain: st.explain, view });
     setNotLoaded(!ok);
   };
 
@@ -187,7 +234,12 @@ function PlayerPage({ v, results, refs, onBack }: { v: PlayerVerdict; results: M
     <div className="sus-player" data-sus="page">
       <button type="button" className="sus-link" onClick={onBack}>{t('suspicion.back')}</button>
       <h4>{v.name}</h4>
-      <p className="sus-sure-line">{t('suspicion.player.sure', { name: v.name, pct: pct(v.likelihood) })} <span className="sus-dim">{t('suspicion.player.matches', { count: v.matches.length })}</span></p>
+      <p className="sus-sure-line">
+        {stands(v) ? t('suspicion.player.sure', { name: v.name, pct: pct(v.likelihood) }) : t('suspicion.player.calmLong', { name: v.name })}{' '}
+        <span className="sus-dim">{t('suspicion.player.matches', { count: v.matches.length })}</span>
+      </p>
+      {stands(v) && <div className="sus-sure wide"><Chance v={v} /></div>}
+      {v.moments < LITTLE && <p className="sus-hint">{t('suspicion.player.little', { n: v.moments })}</p>}
       {signals.length ? (
         <>
           <h5>{t('suspicion.player.signals')}</h5>
@@ -195,15 +247,15 @@ function PlayerPage({ v, results, refs, onBack }: { v: PlayerVerdict; results: M
             {signals.map(([id, s]) => (
               <li key={id}>
                 <div className="sus-meter small"><div style={{ width: `${Math.min(100, (s.llr / 3) * 100)}%` }} /></div>
-                {t('suspicion.player.signalLine', { what: signalName(id), unusual: s.unusual, n: s.n })}
+                {s.share !== undefined && s.others !== undefined
+                  ? <>{signalName(id)}: {t('suspicion.player.shareLine', { mine: sharePct(s.share), others: sharePct(s.others) })}</>
+                  : t('suspicion.player.signalLine', { what: signalName(id), unusual: s.unusual, n: s.n })}
                 {s.matchesWith !== undefined && s.matchesWith > 1 && (s.matchesUnusual ?? 0) > 0 && <span className="sus-dim"> · {t('suspicion.player.acrossMatches', { k: s.matchesUnusual ?? 0, m: s.matchesWith })}</span>}
               </li>
             ))}
           </ul>
         </>
-      ) : (
-        <p className="sus-hint">{t('suspicion.player.calm')}</p>
-      )}
+      ) : null}
       {top.length > 0 && (
         <>
           <h5>{t('suspicion.situations')}</h5>
@@ -215,16 +267,17 @@ function PlayerPage({ v, results, refs, onBack }: { v: PlayerVerdict; results: M
                 ? t('suspicion.situation.when', { match: shortMatch(s.match), round: round.n, from: clock(s.t0 - round.t0), to: clock(s.t1 - round.t0) })
                 : t('suspicion.situation.whenNoRound', { match: shortMatch(s.match), from: clock(s.t0), to: clock(s.t1) });
               return (
-                <li key={k} className={k === st.situation ? 'on' : ''} onClick={() => void open(k)} data-sus="situation">
+                <li key={k} className={k === st.situation ? 'on' : ''} onClick={() => k !== st.situation && void open(k)} data-sus="situation">
                   <div className="sus-sit-head">
-                    <span className="sus-sit-what">{signalName(s.signal)}</span>
+                    <button type="button" className="sus-link sus-sit-what" aria-expanded={k === st.situation}>{signalName(s.signal)}</button>
                     <span className="sus-meter tiny" title={t('suspicion.situation.score')}><span style={{ width: `${Math.min(100, (s.llr / 3) * 100)}%` }} /></span>
                   </div>
                   <div className="sus-dim">{when}</div>
                   {k === st.situation && (
                     <div className="sus-sit-body">
-                      <p>{whyOf(s, r, st.scored?.signals[s.signal]?.median)}</p>
+                      <p>{whyOf(s, r, v)}</p>
                       <Knowledge s={s} r={r} e={st.explain} loading={st.explaining} />
+                      <p className="sus-else"><b>{t('suspicion.other.title')}:</b> {t(`suspicion.other.${signalById(s.signal)?.family ?? 'aim'}`)}</p>
                       <div className="sus-row">
                         <button type="button" data-sus="watch" onClick={(ev) => { ev.stopPropagation(); go('eyes'); }}>{t('suspicion.situation.watch')}</button>
                         <button type="button" className="sus-ghost" onClick={(ev) => { ev.stopPropagation(); go('above'); }}>{t('suspicion.situation.above')}</button>
@@ -249,7 +302,7 @@ function PlayerPage({ v, results, refs, onBack }: { v: PlayerVerdict; results: M
   );
 }
 
-function Knowledge({ s, r, e, loading }: { s: Situation; r: MatchResult | undefined; e: ExplainResult | null; loading: boolean }) {
+function Knowledge({ s, r, e, loading }: { s: Situation; r: MatchInfo | undefined; e: ExplainResult | null; loading: boolean }) {
   const target = s.target !== undefined && r ? r.players[s.target]?.name ?? t('suspicion.someone') : null;
   const facts = useMemo(() => {
     if (!e || target === null) return null;
@@ -284,18 +337,20 @@ function Knowledge({ s, r, e, loading }: { s: Situation; r: MatchResult | undefi
 function About() {
   const st = useSuspicion();
   const [open, setOpen] = useState(false);
-  const players = st.scored?.players.length ?? 0;
+  const players = (st.scored?.players.length ?? 0) + (st.scored?.compared.players ?? 0);
   return (
     <div className="sus-about">
       <button type="button" className="sus-link" onClick={() => setOpen(!open)}>{t('suspicion.about.title')}</button>
       {open && (
         <>
-          <p>{t('suspicion.about.text', { players, matches: st.scored?.matches ?? 0, prior: pct(st.prior) })}</p>
+          <p>{t('suspicion.about.text', { players, matches: (st.scored?.matches ?? 0) + (st.scored?.compared.matches ?? 0), prior: pct(st.prior) })}</p>
           <p>{t('suspicion.about.fair')}</p>
           <label className="sus-prior">
             {t('suspicion.about.prior')}: {pct(st.prior)}
-            <input type="range" min={-3} max={-0.7} step={0.05} value={Math.log10(st.prior)} onChange={(e) => rescore(Math.pow(10, Number(e.target.value)))} />
+            <input type="range" min={-3} max={-0.7} step={0.05} value={Math.log10(st.prior)} onChange={(e) => void rescore(Math.pow(10, Number(e.target.value)))} />
           </label>
+          <p>{t('suspicion.forgetWhy')}</p>
+          <button type="button" className="sus-ghost" data-sus="forget" onClick={() => void forgetChecked()}>{t('suspicion.forget')}</button>
         </>
       )}
     </div>

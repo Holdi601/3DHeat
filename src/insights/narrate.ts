@@ -11,6 +11,7 @@
  */
 
 import { int, list, t } from '../i18n';
+import { withoutPersonal } from './later';
 import type { LensPick } from './lens';
 import { lensParagraphs } from './lensNarrate';
 import { outcomeParagraphs } from './outcomeNarrate';
@@ -37,7 +38,8 @@ const BALANCE = /^(spawn\.(trap|strong)|classPlace\.)/;
 const PER_GROUP = 2;
 
 /** `say` turns an insight into its sentence in the viewer's language (the panel's `insightText`). */
-export function baseDebrief(r: InsightReport, say: (i: Insight) => string, lens: LensPick | false = 'auto'): Debrief {
+export function baseDebrief(full: InsightReport, say: (i: Insight) => string, lens: LensPick | false = 'auto'): Debrief {
+  const r = withoutPersonal(full);
   const ps: DebriefParagraph[] = [];
   const p = (text: string, cites: string[] = []) => ps.push({ text, cites });
   const sentence = (i: Insight) => say(i).replace(/[.!。]\s*$/, '');
