@@ -93,7 +93,7 @@ export function wtAreaRadius(kind: string, m: number[][]): number {
 }
 
 /** Where the `k`th unit of a block stands (k 0 the block's place): in rows behind the first, `perRow` abreast. */
-function formationAt(lead: { x: number; y: number; z: number }, yaw: number, k: number, category: UnitCategory, perRow: number): { x: number; y: number; z: number } {
+export function formationAt(lead: { x: number; y: number; z: number }, yaw: number, k: number, category: UnitCategory, perRow: number): { x: number; y: number; z: number } {
   if (!k) return lead;
   const air = category === 'air' || category === 'heli';
   const n = Math.max(1, perRow);

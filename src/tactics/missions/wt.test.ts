@@ -141,6 +141,17 @@ describe('War Thunder user missions', () => {
     expect(m.groups[1].route[0].tasks?.[0].state).toBe('free');
   });
 
+  it('says that one plane of a flight moved by itself is not written', () => {
+    const codes = (label: string) => {
+      const plan = planOf();
+      const f = plan.figures.find((x) => x.label === label)!;
+      f.keys[0] = { ...f.keys[0], x: f.keys[0].x + 500 };
+      return patchWtMissionText(MISSION, planToMission(plan)).summary.warnings.map((w) => w.code);
+    };
+    expect(codes('hawk 2')).toEqual(['wt-count']);
+    expect(codes('hawk')).toEqual([]);
+  });
+
   it('adds waypoints and units, takes units out, keeps triggers', () => {
     const plan = planOf();
     const hawk = plan.figures.find((f) => f.label === 'hawk')!;

@@ -26,7 +26,7 @@
 import { blkBlockText, blkChild, blkMatrix, blkParam, blkReal, blkStr, blkText, lineIndent, parseBlk, type BlkBlock, type BlkLine } from './blk';
 import { applyEdits, takeSpan, type TextEdit } from './luaWrite';
 import { alignRoute, type ExportWarning, type MissionExportSummary } from './dcsWrite';
-import { WT_UNIT_BLOCKS, wtAreaRadius, wtLevelName, wtMatrix, wtScene, wtYaw } from './wt';
+import { WT_UNIT_BLOCKS, formationAt, wtAreaRadius, wtLevelName, wtMatrix, wtScene, wtYaw } from './wt';
 import { OWN_PREFIX, PLAN_FOLDER, WT_ATTACK_TYPE, isOwnTrigger, orderKey, ownTask, readWtOrders, wtPlanTriggers, wtTriggerBlocks, type WtPlanOrder } from './wtTriggers';
 import { WT_ALIASES } from '../../figures/specs/aliases-wt';
 import { CATALOG } from '../../figures/catalog';
@@ -231,10 +231,15 @@ function patchUnit(p: WtPatch, b: BlkBlock, g: MissionGroup): boolean {
   const props = blkChild(b, 'props');
   if (props && g.category !== 'static') {
     const count = Number(blkParam(props, 'count')?.raw ?? 1);
-    if (count !== g.units.length) {
-      p.set(props, 'count', 'i', String(g.units.length));
-      if (g.units.length > 1) p.warnings.push({ code: 'wt-count', group: g.name, n: g.units.length });
-    }
+    if (count !== g.units.length) p.set(props, 'count', 'i', String(g.units.length));
+    // One of the others placed on the board by itself: neither where the block had it nor behind the first one's new place.
+    const perRow = Number(blkParam(props, 'formation_div')?.raw ?? 3);
+    const lead = { x: tm[3][0], y: tm[3][1], z: -tm[3][2] };
+    const placed = g.units.some((x) => {
+      const k = Number(x.ref?.split('#')[1] ?? 1) - 1;
+      return k > 0 && flat(x.at, formationAt(lead, wtYaw(tm[0]), k, g.category, perRow)) > 0.5 && flat(x.at, formationAt(u.at, u.yaw, k, g.category, perRow)) > 0.5;
+    });
+    if (g.units.length > 1 && (count !== g.units.length || placed)) p.warnings.push({ code: 'wt-count', group: g.name, n: g.units.length });
   }
   const roe = p.sortTasks(g, blkStr(b, 'name'));
   const want = roe ? WT_ATTACK_TYPE[roe] : undefined;
