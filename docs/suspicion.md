@@ -94,7 +94,7 @@ against everyone else's measures in the checked matches (see
 | Quick turns to silent, hidden enemies (`turn`) | info | a big quick turn ending on a hidden enemy who made no sound, rather than on anything known | wallhack: reacting to what cannot be heard |
 | Moving faster than the game allows (`speed`) | movement | ground speed above the game's limit for a quarter second | speed hack |
 | Jumping from place to place (`teleport`) | movement | a jump between two ticks, then moving on | teleport |
-| Firing faster than the gun can (`rof`) | state, CS2 | shots closer together than the gun's cycle time | rapid-fire hack |
+| Firing faster than the gun can (`rof`) | state, CS2 | shots closer together than the gun's cycle time (a burst of the Glock or the FAMAS is not told) | rapid-fire hack |
 | More damage than the gun can do (`damage`) | state, CS2 | a hit above the gun's most damage for that body part | damage hack |
 | Hits on where the enemy used to be (`backtrack`) | aim, CS2 | for a hit on a moving enemy, how many ticks back the enemy had to be for the bullet to meet them, against the shooter's own quickest usual number in that match (the fifth of their hits nearest to now: their connection) | lag-compensation abuse ("backtrack") |
 | A view the server did not allow (`fakeangle`) | aim, CS2 | the view the player's command asked for against the view the server gave (`cmdOff`; zero in fair matches) | fake angles, anti-aim |

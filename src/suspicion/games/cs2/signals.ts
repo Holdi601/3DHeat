@@ -43,6 +43,8 @@ BY_NAME.set('m4a1', [38, 4]);
 BY_NAME.set('deagle', [86, 4]);
 BY_NAME.set('hkp2000', [35, 4]);
 BY_NAME.set('usp_silencer_off', [35, 4]);
+/** The Glock and the FAMAS: three bullets closer together than that in their burst mode, then half a second none. */
+const BURSTS = new Set([4, 10]);
 /** Seconds after being hit in which a shot goes elsewhere by the hit itself: it fades within 16 ticks. */
 const FLINCH = 0.25;
 /** The part struck against a body hit. */
@@ -225,7 +227,7 @@ export function cs2Signals(extraOf: (m: MatchInput) => Cs2Extra | undefined): Si
         if (gap < gun[3] * 0.7 && gap < gun[3] - 2 / 64) {
           const n = (fast.get(s.player) ?? 0) + 1;
           fast.set(s.player, n);
-          if (n >= 2) out.push({ signal: 'rof', player: s.player, t0: s.t - 1, t1: s.t + 0.5, value: gap, p: 1e-4, facts: { gun: gun[0], least: gun[3] } });
+          if (n >= (BURSTS.has(item) ? 3 : 2)) out.push({ signal: 'rof', player: s.player, t0: s.t - 1, t1: s.t + 0.5, value: gap, p: 1e-4, facts: { gun: gun[0], least: gun[3] } });
         } else fast.set(s.player, 0);
       });
       fast = new Map();
