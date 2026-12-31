@@ -346,7 +346,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
       <div className="uc-burning" ref={burning} />
       <div className="uc-parts" ref={parts} />
       <div className="uc-killed" ref={killed} data-testid="card-killed" />
-      <UnitInfluences {...influenceUnit(dataset, unit, now)} now={now} />
+      <UnitInfluences {...influenceUnit(dataset, unit, now, useStore.getState().team.session)} now={now} />
       {docks && !second && (
         <button type="button" className="uc-now" aria-expanded={nowOpen} data-usage="card:rightNow" data-testid="card-right-now" onClick={() => useShell.getState().setMore('rightNow', !nowOpen)}>
           <span className="uc-now-arrow" aria-hidden="true">{nowOpen ? '▾' : '▸'}</span>

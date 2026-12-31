@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributeColumn, Dataset } from '../../state/types';
-import { unitsOf } from '../replay/units';
+import { deathsOf } from '../../data/deaths';
+import { datasetOf, type Row as MatchRow } from '../../nearmiss/fixture';
+import { unitsOf, type Unit } from '../replay/units';
 import { influenceUnit } from './influenceUnit';
 
 type Row = { t: number; who: number; round: number } & Record<string, string | number>;
@@ -59,5 +61,17 @@ describe('who the unit card asks the influences of', () => {
     expect(influenceUnit(d, unit(d, 'B'), 1).person).toBe(-1);
     expect(influenceUnit(d, unit(d, 'B'), 4)).toEqual({ dataset: d, person: 1, session: 0 });
     expect(influenceUnit(d, unit(d, 'B'), 9.5).person).toBe(-1);
+  });
+
+  it('of the match shown: dead in one match, alive in the other', () => {
+    const at = (time: number, matchId: string, event = 'position'): MatchRow => ({ time, who: 'P', event, matchId, alive: event === 'death' ? 0 : 1 });
+    const d = datasetOf([at(0, 'm1'), at(0.5, 'm2'), at(3, 'm1'), at(3.5, 'm2'), at(4, 'm1', 'death'), at(6, 'm2'), at(8, 'm2')]);
+    d.sessionId = new Uint32Array([0, 1, 0, 1, 0, 1, 1]);
+    d.sessionLabels = ['m1', 'm2'];
+    deathsOf(d);
+    const p = { persons: [0], spans: [[0, 8]] } as unknown as Unit;
+    expect(influenceUnit(d, p, 5, 1)).toMatchObject({ person: 0, session: 1 });
+    expect(influenceUnit(d, p, 3.2, 0)).toMatchObject({ person: 0, session: 0 });
+    expect(influenceUnit(d, p, 5, 0).person).toBe(-1);
   });
 });
