@@ -131,6 +131,14 @@ interface LabelText {
   shown: number;
 }
 
+/** Names at a vehicle, before a number stands for the rest. */
+const NAMED = 3;
+/** Who is in a vehicle, on its label: `Ann, Bo, Cy +9`. */
+export function namesOf(names: string[]): string {
+  const l = names.filter(Boolean).sort((a, b) => a.localeCompare(b));
+  return l.slice(0, NAMED).join(', ') + (l.length > NAMED ? ` +${l.length - NAMED}` : '');
+}
+
 /** Side of a cell of the grid the overlap test looks labels up in, in CSS pixels. */
 const LABEL_CELL = 128;
 
@@ -494,6 +502,12 @@ export function ReplayOverlay() {
     }
     const rules = rk.of;
     const pt = projected.current;
+    // Those inside a vehicle have no figure of their own: their names stand at the vehicle, where it has a label.
+    const riders = engine.ridersInside();
+    const carrierNamed = (p: number): boolean => {
+      const u = ui.units[ui.personUnit[p]];
+      return !!u && r.labelRules[labelCategory(dataset, u, false)].show;
+    };
     let nc = 0;
     let warm = false;
     for (let i = 0; i < live.length; i++) {
@@ -505,6 +519,8 @@ export function ReplayOverlay() {
       if (special !== null && special <= 1) warm = true;
       if (!showLabels && (special === null || special > 1)) continue;
       if (unit.persons.length > 1 && newest.get(unit) !== tr.person) continue;
+      const within = special === null ? riders?.insideOf.get(tr.person) : undefined;
+      if (within !== undefined && carrierNamed(within)) continue;
       // Each kind of object labelled by its own rule; the units in question by theirs.
       // Decoys and shells are never labelled; weapons only as their rule (or "drop lines and labels on weapons") says.
       let base: LabelRule;
@@ -577,6 +593,8 @@ export function ReplayOverlay() {
       if (planes !== null) head.push(t('replay.planes', { n: planes }));
       const lines = [(guessRows && workedOutAt(dataset, guessRows, tr.person, now) ? '≈ ' : '') + head.join(' · ')];
       if (nums.length) lines.push(nums.join(' · '));
+      const inIt = riders?.inside.get(tr.person);
+      if (inIt) lines.push(namesOf(inIt.map((p) => ui.units[ui.personUnit[p]]?.name || dataset.personLabels[p] || '')));
       if (signs) lines.push(signs);
       // Sized from the text rather than measured: a layout read per label per frame costs more than it buys.
       let longest = 0;

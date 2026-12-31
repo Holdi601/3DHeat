@@ -49,9 +49,10 @@ import { figureFor, heroColumnName, HERO_COLUMN } from './match';
 import { SWING_MACH } from './specs/swing';
 import { classify, Domain, isEffectDomain, noseOnFlight, packWord, WORD_BASE, WORD_DEAD, WORD_MOVING } from './symbolClass';
 import { deadAt, deadSince, deathsSoon, type Deaths } from '../data/deaths';
-import { rideAt, ridersSoon, seatIn, type Riders } from '../data/riders';
+import { looksOut, rideAt, ridersSoon, seatIn, type Riders } from '../data/riders';
+import { seatHeight, seatsOf } from './cabin';
 import { ridePlace } from './ridePlace';
-import { ACTION, climbArms, climbPhase, gaitWord, itemAway, movingFigure, packRigOf, poseWord, reachBits, speedQ, stanceWord, WEAPON, type TeamTint } from './personRig';
+import { ACTION, climbArms, climbPhase, gaitWord, itemAway, movingFigure, packRigOf, poseWord, reachBits, SEAT, sitHeight, sitWord, speedQ, stanceWord, WEAPON, type SeatCode, type TeamTint } from './personRig';
 import { heldItemsFor, type HeldItems } from './heldItems';
 import { ZIPLINE_COLUMNS, CUFFED_COLUMNS, SURRENDER_COLUMNS } from '../data/postureColumns';
 import { climbColumn, CLIMB_S, flagColumn, heldArms, weaponArms, armCodes, armsBetween, armsWithNew, changeAt, shotFrom, ARMS_S, HANDS_UP_S } from './personActions';
@@ -962,21 +963,31 @@ export class FigureReplay {
   private framePeople: PersonMotions | null = null;
   /** Everybody stands and glides (`ui/peopleMove.ts` off). */
   private frameStill = false;
-  /** The person being drawn sits in a vehicle (`data/riders.ts`): low and still, whatever way they are carried. */
-  private sits = false;
+  /** The seat the person being drawn sits in (`personRig.ts` `SEAT`, `data/riders.ts`), whatever way they are carried; -1: they do not. */
+  private sits: SeatCode | -1 = -1;
+  /** Their hands are free: a model built with its weapon in them, without joints in the arms, keeps it. */
+  private sitsFree = false;
+  /**
+   * Who is inside a vehicle on show and not to be seen (`cabin.ts`), by the one whose box the vehicle is: drawn nowhere,
+   * their names stand at the vehicle (`ui/replay/ReplayOverlay.tsx`).
+   */
+  readonly inside = new Map<number, number[]>();
+  /** The same the other way: in whose box each of them is. */
+  readonly insideOf = new Map<number, number>();
   private frameRiders: Riders | null = null;
   /** The box each person has this frame, where anybody rides. */
   private readonly boxOf = new Map<number, number>();
-  private readonly seatAt: Vec3 = [0, 0, 0];
+  private readonly seatIn2: [number, number] = [0, 0];
   private readonly now = personNow();
   /** A row's posture alone, while its person is still being worked out (`personMotion.ts`). */
   private posture: PostureColumns | null | undefined;
 
   /**
    * Where the person of `row` sits in the vehicle they ride, by the vehicle as it is on show this frame: its own box, or
-   * that of the one who drives it where only they have its places (Squad). Null: on foot, or the vehicle is not on show.
+   * that of the one who drives it where only they have its places (Squad). Null: on foot, or the vehicle is not on show;
+   * 'inside': it is closed there (`cabin.ts`) or its figure is still to come, they are not to be seen.
    */
-  private seatNow(d: Dataset, row: number, cubes: Float32Array, rows: Int32Array, o: FigureReplayOptions): { at: Vec3; yaw: number } | null {
+  private seatNow(d: Dataset, row: number, person: Template, cubes: Float32Array, rows: Int32Array, o: FigureReplayOptions): { at: Vec3; yaw: number; seat: SeatCode } | 'inside' | null {
     const riders = this.frameRiders;
     if (!riders || row < 0 || !d.personId || o.time === undefined) return null;
     const p = d.personId[row];
@@ -988,16 +999,34 @@ export class FigureReplay {
     const kind = this.kindOf(d, rows[box]);
     if (!kind || CATALOG[kind]?.domain === 'person') return null;
     const t = this.templateSoon(kind);
-    if (!t) return null;
+    const hide = () => {
+      const l = this.inside.get(carrier);
+      if (l) l.push(p);
+      else this.inside.set(carrier, [p]);
+      this.insideOf.set(p, carrier);
+      return 'inside' as const;
+    };
+    if (!t || !person.rig) return hide();
     const c = box * CUBE_STRIDE;
+    // A vehicle drawn larger than it is to be seen at all: nobody on it could be made out.
+    if (o.minPixels && o.pixelSize && o.minPixels * o.pixelSize(cubes[c], cubes[c + 1], cubes[c + 2]) > longest(t) * o.scale) return hide();
     const ex = o.exact && o.exact.length >= (box + 1) * 3 ? o.exact : null;
     const at = ex ? [ex[box * 3], ex[box * 3 + 1], ex[box * 3 + 2]] : [cubes[c], cubes[c + 1], cubes[c + 2]];
     const yaw = cubes[c + 6];
     const fr = poseFrame({ x: at[0], y: at[1], z: at[2], yaw: Math.PI - yaw, pitch: 0, roll: 0 });
     const i = this.boxOf.get(p)!;
-    const own = ride.moves ? (o.exact && o.exact.length >= (i + 1) * 3 ? [o.exact[i * 3], o.exact[i * 3 + 1], o.exact[i * 3 + 2]] : [cubes[i * CUBE_STRIDE], cubes[i * CUBE_STRIDE + 1], cubes[i * CUBE_STRIDE + 2]]) : null;
-    ridePlace({ o: at, f: fr.f, r: fr.r, min: t.min, max: t.max, scale: o.scale }, own, nth, this.seatAt);
-    return { at: this.seatAt, yaw };
+    // A file without seats has the places of its riders of another moment than their vehicle's (Arma 3): no seat, only that they are in it.
+    const own = ride.moves && riders.seats ? (o.exact && o.exact.length >= (i + 1) * 3 ? [o.exact[i * 3], o.exact[i * 3 + 1], o.exact[i * 3 + 2]] : [cubes[i * CUBE_STRIDE], cubes[i * CUBE_STRIDE + 1], cubes[i * CUBE_STRIDE + 2]]) : null;
+    const cls = `${CATALOG[kind]?.cls ?? ''} ${kind}`;
+    const place = ridePlace({ o: at, f: fr.f, r: fr.r, min: t.min, max: t.max, scale: o.scale }, own, nth, seatsOf(t, cls), this.seatIn2);
+    if (!place) return hide();
+    const [ahead, right] = place;
+    const out = looksOut(d)?.(row) === true;
+    const seat = out ? SEAT.gunner : SEAT[ride.seat || 'any'];
+    const up = seatHeight(t, cls, ahead, right, sitHeight(seat, USUAL_LEG_M), out);
+    if (up === null) return hide();
+    const k = o.scale;
+    return { at: [at[0] + (ahead * fr.f[0] + right * fr.r[0]) * k, at[1] + up * k, at[2] + (ahead * fr.f[2] + right * fr.r[2]) * k], yaw, seat };
   }
 
   /** Whether the person of the last `personWords` has just thrown what their row still names. */
@@ -1034,7 +1063,8 @@ export class FigureReplay {
       prog = Math.min(1, Math.max(0, (time - since) / FALL_S));
       prog = prog * prog * (3 - 2 * prog);
     } else [act, prog] = actionAt(this.frameActions, id, time);
-    if (this.sits && !dead) return [gaitWord(0, 0), poseWord(tint, 0, 0, ACTION.weapon, WEAPON.low / 63), stanceWord(1, false, 0, 0)];
+    // Sitting: the hands are for the wheel, the gun or the lap, what they carry is put away where they can let go of it.
+    if (this.sits >= 0 && !dead) return [gaitWord(0, 0), poseWord(tint, 0, 0, this.sitsFree ? ACTION.weapon : 0, this.sitsFree ? WEAPON.holstered / 63 : 0), sitWord(this.sits as SeatCode)];
     if (this.frameStill && !dead) return [gaitWord(0, 0), poseWord(tint, 0, pitch, 0, 0), stanceWord(0, false, 0, 0)];
     const own = this.framePeople?.everyRowOf(id) ?? null;
     const items = beside ? this.heldItems(d) : null;
@@ -1092,7 +1122,7 @@ export class FigureReplay {
    * clips, not on the GPU yet, or none for this moment). Of the playhead alone, as `personWords`.
    */
   private ownClips(d: Dataset, row: number, kind: string, drawn: Template, like: Template, fr: Frame3, size: number, time: number | undefined): OwnMove | null {
-    if (row < 0 || !d.personId || time === undefined) return null;
+    if (row < 0 || !d.personId || time === undefined || this.sits >= 0) return null;
     const clips = clipsFor(kind, drawn, like);
     if (!clips) return null;
     const id = d.personId[row];
@@ -1106,10 +1136,10 @@ export class FigureReplay {
     const zip = every && !this.frameStill ? changeAt(d.time!, every, at, ARMS_S, (r) => (this.zipCol!(r) > 0 ? 1 : 0)) : null;
     const poses = clipPoses(clips.set, {
       time,
-      speed: track && !this.frameStill && !this.sits ? track.at(at, fr.o[0] / units, fr.o[2] / units, this.now).speed / big : 0,
+      speed: track && !this.frameStill ? track.at(at, fr.o[0] / units, fr.o[2] / units, this.now).speed / big : 0,
       gone: track ? track.goneAt(at) / big : 0,
-      low: this.sits ? 1 : track && !this.frameStill ? Math.min(1, this.now.level) : 0,
-      flat: track && !this.frameStill && !this.sits ? Math.max(0, this.now.level - 1) : 0,
+      low: track && !this.frameStill ? Math.min(1, this.now.level) : 0,
+      flat: track && !this.frameStill ? Math.max(0, this.now.level - 1) : 0,
       zip: zip ? (zip.now ? zip.share : zip.before ? 1 - zip.share : 0) : 0,
       dead: since,
       actions: actionsAbout(this.frameClips?.get(id), time),
@@ -1148,7 +1178,8 @@ export class FigureReplay {
    * pose texture; null: the built movement (no such clips, not here yet, or no room for one more).
    */
   private ownPerson(d: Dataset, row: number, kind: string, drawn: Template, like: Template, far: boolean, fr: Frame3, size: number, time: number | undefined, aim: Aim | null): OwnMove | null {
-    if (row < 0 || !d.personId || time === undefined) return null;
+    // One who sits is posed by the built rig (`personRig.ts` `SIT`): no pack has a clip of it.
+    if (row < 0 || !d.personId || time === undefined || this.sits >= 0) return null;
     const own = personClipsFor(kind, drawn, like);
     if (!own) return null;
     const id = d.personId[row];
@@ -1190,7 +1221,7 @@ export class FigureReplay {
     const z = far ? NaN : fr.o[2] / units;
     const yaw = Math.atan2(fr.f[0], -fr.f[2]);
     const dead = this.frameDeaths?.any ? deadSince(this.frameDeaths, id, time) : NaN;
-    const key = `${this.poserOf(own.poser)}|${t}|${far ? '' : `${x}|${z}|${yaw}|${row}`}|${dead}|${big}|${this.frameStill}|${this.sits}`;
+    const key = `${this.poserOf(own.poser)}|${t}|${far ? '' : `${x}|${z}|${yaw}|${row}`}|${dead}|${big}|${this.frameStill}`;
     if (slot.key !== key) {
       const s = this.person;
       track!.at(t, x, z, yaw, dead, big, s);
@@ -1199,14 +1230,9 @@ export class FigureReplay {
         s.hold = s.held = 'ready';
         if (!Number.isFinite(dead)) s.down = NaN;
       }
-      if (this.sits && !Number.isFinite(dead)) {
-        s.speed = s.lean = s.feet = s.turning = 0;
-        s.level = 1;
-        s.down = NaN;
-      }
       s.person = id;
       s.pitch = 0;
-      if (aim && !this.sits) {
+      if (aim) {
         aim.at(row, time, aimNow);
         if (Number.isFinite(aimNow.pitch)) s.pitch = aimNow.pitch;
       }
@@ -1491,6 +1517,8 @@ export class FigureReplay {
     this.frameStill = !peopleMove();
     this.frameRiders = o.time !== undefined && d.personId ? ridersSoon(d) : null;
     this.boxOf.clear();
+    this.inside.clear();
+    this.insideOf.clear();
     if (this.frameRiders?.byRider.size) for (let i = 0; i < count; i++) if (rows[i] >= 0) this.boxOf.set(d.personId![rows[i]], i);
     this.said = !this.tactical && d.time && d.personId && this.names.length ? saidRowsSoon(d, this.names) : null;
     for (let i = 0; i < count; i++) {
@@ -1559,8 +1587,13 @@ export class FigureReplay {
       }
       let yaw = cubes[c + 6];
       // Sitting in a vehicle on show: inside it, facing as it does.
-      const seat = CATALOG[kind!]?.domain === 'person' ? this.seatNow(d, row, cubes, rows, o) : null;
-      this.sits = !!seat;
+      const seat = CATALOG[kind!]?.domain === 'person' ? this.seatNow(d, row, t, cubes, rows, o) : null;
+      if (seat === 'inside') {
+        this.kindsDrawn[i] = '';
+        continue;
+      }
+      this.sits = seat ? seat.seat : -1;
+      this.sitsFree = !!seat && !t.rig!.armed;
       if (seat) yaw = seat.yaw;
       if (!d.yaw && !seat && row >= 0 && d.personId) {
         // No heading in the data: the way the figure last moved.
@@ -1634,7 +1667,7 @@ export class FigureReplay {
       const lv = detailLevelHeld(onScreen, had === undefined ? undefined : had & 3, o.fullPx ?? FULL_FROM_PX, t.farFromPx, t.tinyFromPx);
       // The far and tiny builds only of a game model, whose builds all come made from the pack worker: a built figure's
       // far build is made where it is first asked for, tens of milliseconds of a frame for a vehicle (its coarse one is near).
-      const level = lv >= 2 && !kind!.includes('@model:') ? 1 : lv;
+      const level = lv >= 2 && (seat || !kind!.includes('@model:')) ? 1 : lv;
       const fine = !this.cpuPlace && level === 0 && !!t.fine && fineHeld(onScreen, had !== undefined && (had & 4) !== 0, fineFromFor(o.finePx ?? FINE_FROM_PX, t.fineFromPx ?? 0));
       this.detailHeld.set(who, lv | (fine ? 4 : 0));
       // Placed on the CPU (tools), never a full-detail model's finest: hundreds of thousands of triangles a frame.
@@ -1670,7 +1703,7 @@ export class FigureReplay {
         limbs = own.limbs;
         const level0 = relativeFrame(fr, o.origin);
         this.batches.add(own.mesh, { ...level0, u: own.words.up as Vec3 }, scale, team, alpha, own.words.yaw, own.words.pitch, this.lookOf(own.mesh.skin, row));
-        if (this.frameTint > 0 && !dead) this.batches.add(teamRingMesh(this.frameTint === 2 ? 2 : 1), level0, scale, team, whole, 0, NO_PITCH);
+        if (this.frameTint > 0 && !dead && !seat) this.batches.add(teamRingMesh(this.frameTint === 2 ? 2 : 1), level0, scale, team, whole, 0, NO_PITCH);
       }
       else if ((drawn.rig || hasJoints(drawn)) && CATALOG[kind!]?.domain === 'person') {
         // One with a rig walks, runs, crouches, lies down, aims and acts by its pose words (`personRig.ts`); one without
@@ -1699,7 +1732,7 @@ export class FigureReplay {
         const skin = m.person ? this.lookOf(m.skin, row) : undefined;
         this.batches.add(m, rf, scale, team, alpha * pose.blend, words ? words[0] : 0, words ? words[1] : roll, skin);
         if (inHand) this.batches.add(meshOf(inHand), rf, scale, team, alpha * pose.blend, words![0], words![1]);
-        if (m.person && !dead) this.batches.add(teamRingMesh(ringLevel(this.frameTint)), level0, scale, team, whole, 0, NO_PITCH);
+        if (m.person && !dead && !seat) this.batches.add(teamRingMesh(ringLevel(this.frameTint)), level0, scale, team, whole, 0, NO_PITCH);
         if (swap) {
           standInDrawn = true;
           const wm = meshOf(buildAt(swap.was, level, 0));

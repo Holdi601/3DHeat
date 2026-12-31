@@ -284,6 +284,8 @@ export interface Template {
   muzzles?: Float32Array;
   /** Its main turret's box (`turret.ts` `turretOf`), worked out where the figure was built. */
   turret?: import('./turret').TurretBox | null;
+  /** The highest surface over each place of its footprint (`cabin.ts` `topsOf`), worked out where the figure was built. */
+  tops?: import('./cabin').Tops | null;
   /** Its triangles were left in the worker that built it (`packModels.ts` `wholeFigure` has them). */
   bare?: boolean;
   /** A person's joints (`personRig.ts`): its mesh moves its legs, arms, body and head by the data. */

@@ -359,6 +359,31 @@ export function reachBits(reach: number): number {
 /** The turn of the legs in the stance word: steps a quarter turn. */
 const LEG_STEPS = 63;
 
+/** Which seat somebody sits in (`sitWord`): `any` where the recording says only that they are in the vehicle. */
+export const SEAT = { any: 0, passenger: 1, driver: 2, gunner: 3, commander: 4 } as const;
+export type SeatCode = (typeof SEAT)[keyof typeof SEAT];
+/** The level of the stance word (`LEVEL_STEPS` steps; lying is 254) that says they sit, the seat in the air's bits. */
+export const SITS = 255;
+/**
+ * Sitting, by seat (`SEAT`): how far before the hips the feet are and how high the hips over them (leg lengths), the
+ * back's turn (backwards positive), the elbow's and the shoulder's turn and the hands' turn inwards, radians. Hands on
+ * the thighs; a driver's on the wheel before them, the legs stretched to the pedals; a gunner's up on the grips.
+ */
+export const SIT: readonly (readonly [number, number, number, number, number, number])[] = [
+  [0.5, 0.52, 0.04, 0.95, 0.3, 0.12],
+  [0.5, 0.52, 0.04, 0.95, 0.3, 0.12],
+  [0.7, 0.44, 0.14, 0.7, 0.85, 0.15],
+  [0.5, 0.52, 0, 1, 0.75, 0.25],
+  [0.5, 0.52, 0.04, 0.95, 0.3, 0.12],
+];
+/** How high the hips are over the feet in a seat, metres of a person `L` long in the leg. */
+export const sitHeight = (seat: SeatCode, L: number): number => SIT[seat][1] * L;
+
+/** The stance word of one who sits. */
+export function sitWord(seat: SeatCode): number {
+  return STANCE_MARK + SITS + 2048 * LEG_STEPS + 262144 * seat;
+}
+
 /**
  * The stance word (the up axis's x; a person's up is up): the level (0 standing, 1 crouched, 2 lying, between them on
  * the way), lying on the back, the legs' way from the body's (radians, right positive, a quarter turn at most), in the
@@ -398,13 +423,16 @@ export interface StanceParts {
   legs: number;
   air: number;
   reach: number;
+  /** The seat they sit in (`SEAT`), -1: they do not. */
+  sit: number;
 }
 
 /** A stance word's parts; none (an up axis): standing. */
 export function stanceParts(C: number): StanceParts {
-  if (!(C >= STANCE_MARK - 0.5)) return { level: 0, supine: false, legs: 0, air: 0, reach: 0 };
+  if (!(C >= STANCE_MARK - 0.5)) return { level: 0, supine: false, legs: 0, air: 0, reach: 0, sit: -1 };
   const c = Math.floor(C + 0.5) - STANCE_MARK;
-  return { level: (c & 255) / LEVEL_STEPS, supine: ((c >> 10) & 1) === 1, legs: ((((c >> 11) & 127) - LEG_STEPS) / LEG_STEPS) * (PI / 2), air: ((c >> 18) & 7) / 7, reach: 4 * ((c >> 8) & 3) + ((c >> 21) & 3) };
+  if ((c & 255) === SITS) return { level: 0, supine: false, legs: 0, air: 0, reach: 4 * ((c >> 8) & 3) + ((c >> 21) & 3), sit: Math.min((c >> 18) & 7, SIT.length - 1) };
+  return { level: (c & 255) / LEVEL_STEPS, supine: ((c >> 10) & 1) === 1, legs: ((((c >> 11) & 127) - LEG_STEPS) / LEG_STEPS) * (PI / 2), air: ((c >> 18) & 7) / 7, reach: 4 * ((c >> 8) & 3) + ((c >> 21) & 3), sit: -1 };
 }
 
 /** A leg length as a person vertex stores it (whole millimetres). */
@@ -1308,11 +1336,18 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     [0.24 * L, (0.2 + 0.2 * turn) * L, L].forEach((q, i) => (fl[i] = mix(fl[i], q, climb)));
     [0.24 * L, (0.2 - 0.2 * turn) * L, L].forEach((q, i) => (fr[i] = mix(fr[i], q, climb)));
   }
-  const hipY = Math.min(R + ANKLE * L, fl[2], fr[2]) - crouch * (CROUCH_DROP - 0.1 * Math.min(1, vn / 0.5)) * L;
+  // In a seat: both feet before them on its floor (`SIT`).
+  const seat = st.sit >= 0 && alive === 1 ? SIT[st.sit] : null;
+  if (seat) {
+    fl[0] = fr[0] = seat[0] * L;
+    fl[1] = fr[1] = fl[3] = fr[3] = 0;
+  }
+  const hipY = seat ? seat[1] * L : Math.min(R + ANKLE * L, fl[2], fr[2]) - crouch * (CROUCH_DROP - 0.1 * Math.min(1, vn / 0.5)) * L;
   // The upper body: its pitch (aim, crouch, actions, a breath) and lean, about the waist.
   const aim = pose.aim * alive;
   const holds = limb === LIMB.upper || limb === LIMB.hold;
   let tau = (holds ? clamp(0.5 * aim, -0.6, 0.6) * up : 0) - crouch * 0.35 * alive + 0.012 * Math.sin(1.9 * time + 6.283 * phase) * alive + 0.3 * lie * (st.supine ? 0 : 1) - 0.12 * run * up * alive;
+  if (seat) tau += seat[2];
   let roll = pose.lean * PERSON_LEAN_MAX * alive;
   let hold = 0;
   let nod = 0;
@@ -1376,6 +1411,7 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
       shoulder = mix(shoulder, 0.9 + 1.6 * high, climb);
     }
     // Holding the weapon (standing or kneeling): the hands on it, arms and weapon turned as one (`holdArm`).
+    if (seat) [elbow, shoulder] = [seat[3], seat[4]];
     const wa = [0, 1, 2].map((i) => mix(WEAPON_ARMS[wcode][i], WEAPON_ARMS[wto][i], wm));
     // An item in one hand: the left arm hangs and swings.
     if (limb === LIMB.armL && wcode === WEAPON.single) wa.fill(0);
@@ -1387,7 +1423,8 @@ export function personArticulate(m: Float32Array, p: number, x: number, y: numbe
     rotZ(out, Q0, Q1, elbow, wQ, point);
     rotZ(out, P0, P1, shoulder, wP, point);
     if (k > 0) rotX(out, P1, P2, (limb === LIMB.armL ? -1 : 1) * spread * k, wP, point);
-    if (cower > 0) rotY(out, P0, P2, (limb === LIMB.armL ? 1 : -1) * wa[2] * cower, wP, point);
+    if (seat && !(kw > 0)) rotY(out, P0, P2, (limb === LIMB.armL ? 1 : -1) * seat[5], wP, point);
+    else if (cower > 0) rotY(out, P0, P2, (limb === LIMB.armL ? 1 : -1) * wa[2] * cower, wP, point);
     else if (kw > 0) {
       const left = limb === LIMB.armL;
       // Reloading the left hand goes down for the magazine and back.

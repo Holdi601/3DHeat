@@ -3287,6 +3287,11 @@ export class Engine {
     scan.next = i;
   }
 
+  /** The people inside vehicles this frame (`FigureReplay.inside`): by whose box the vehicle is, and the other way; null where the GPU places the units. */
+  ridersInside(): { inside: ReadonlyMap<number, readonly number[]>; insideOf: ReadonlyMap<number, number> } | null {
+    return this.gpuTracksParams || !this.figureReplay.inside.size ? null : this.figureReplay;
+  }
+
   /** Every unit's place on the CPU on the GPU path (`askAllTracks`): until when asked for, and the places. */
   private allTracksUntil = 0;
   private readonly allTracks = new AllTracks();

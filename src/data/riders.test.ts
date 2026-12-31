@@ -4,14 +4,13 @@ import { dataset, person, type Row } from '../damage/testRows';
 import { damageLogOf } from '../damage/read';
 import { killedBy } from '../damage/killedBy';
 import { outagesFor } from '../damage/repairs';
-import { ridePlace } from '../figures/ridePlace';
 import { eventRows } from '../ui/replay/replayData';
 import type { Dataset } from '../state/types';
 import { domainAt } from '../ui/replay/kindFields';
 import { positionRows } from './positionRows';
 import { parseOcap } from './ocap';
 import { sliceFrame } from './slices';
-import { aboardAt, rideAt, ridersOf, ridersSoon, saysRiders, seatIn, seatOf, vehicleKey, type Ride } from './riders';
+import { aboardAt, looksOut, rideAt, ridersOf, ridersSoon, ridesNow, saysRiders, seatIn, seatOf, vehicleKey, type Ride } from './riders';
 
 beforeAll(() => setLanguage('en'));
 
@@ -145,22 +144,29 @@ describe('who sits in what', () => {
   });
 });
 
-describe('where a rider is drawn', () => {
-  // A truck 7 m long, 2.5 m wide, 3 m high, driving east (x), at (100, 10, 50).
-  const v = { o: [100, 10, 50], f: [1, 0, 0], r: [0, 0, 1], min: [-3.5, -1.25, 0], max: [3.5, 1.25, 3], scale: 1 };
-  it('inside, though their own row lags nine metres behind', () => {
-    const p = ridePlace(v, [91, 10, 53], 0, [0, 0, 0]);
-    expect(Math.abs(p[0] - 100)).toBeLessThan(3.5);
-    expect(Math.abs(p[2] - 50)).toBeLessThan(1.25);
-    expect(p[1]).toBeGreaterThan(10);
-    expect(p[1]).toBeLessThan(12);
+describe('for the figures', () => {
+  const truck = (rows: Row[]) => made([...rows, ...[0, 1, 2, 3, 4, 5, 6].map((time) => ({ time, who: 'Truck #1', RidingUnit: '', Riding: '' }))].sort((a, b) => a.time - b.time));
+  const rides = (who: string, from: number, to: number): Row[] => [0, 1, 2, 3, 4, 5, 6].map((time) => ({ time, who, RidingUnit: time >= from && time <= to ? 'Truck #1' : '', Riding: time >= from && time <= to ? 'Truck' : '' }));
+
+  it('everybody keeps their place when somebody gets out; who gets in takes the free one', () => {
+    const d = truck([...rides('Ann', 0, 2), ...rides('Bo', 0, 6), ...rides('Cy', 4, 6)]);
+    const r = ridersOf(d)!;
+    const place = (who: string, t: number) => seatIn(r, rideAt(r, person(d, who), t)!, t).nth;
+    expect([place('Ann', 1), place('Bo', 1), place('Bo', 5), place('Cy', 5)]).toEqual([0, 1, 1, 0]);
   });
-  it('at their own seat where the row has one', () => {
-    const p = ridePlace(v, [101, 11, 50.4], 0, [0, 0, 0]);
-    expect(p).toEqual([101, 11, expect.closeTo(50.4)]);
+
+  it('only who is in a vehicle with places of its own is in one that can be drawn', () => {
+    const d = truck([...rides('Ann', 2, 4), ...rides('Bo', 9, 9)]);
+    const r = ridersOf(d)!;
+    expect([0, 3, 6].map((t) => ridesNow(r, person(d, 'Ann'), t))).toEqual([false, true, false]);
+    expect(ridesNow(r, person(d, 'Bo'), 3)).toBe(false);
+    expect(ridesNow(r, person(d, 'Truck #1'), 3)).toBe(false);
   });
-  it('each on a seat of their own where the file has none', () => {
-    const at = [0, 1, 2, 3].map((n) => ridePlace(v, null, n, [0, 0, 0]).join());
-    expect(new Set(at).size).toBe(4);
+
+  it('looks out of the hatch only where the row says so', () => {
+    const d = made([{ time: 0, who: 'Ann', states: '' }, { time: 1, who: 'Ann', states: 'inVehicle+turnedOut' }, { time: 2, who: 'Ann', states: 'inVehicle' }]);
+    expect([0, 1, 2].map((r) => looksOut(d)!(r))).toEqual([false, true, false]);
+    expect(looksOut(made([{ time: 0, who: 'Ann', states: 'inVehicle' }]))).toBeNull();
+    expect(looksOut(made([{ time: 0, who: 'Ann' }]))).toBeNull();
   });
 });

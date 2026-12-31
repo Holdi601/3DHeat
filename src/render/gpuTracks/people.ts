@@ -14,7 +14,7 @@ import { decodeKey, FLAG_GAPS, GAP_BIT, trackFloats, TRACK_U32, type GpuTrackSto
 import { legSpeed, SPEED_HALF_S, STILL_BELOW, TOO_FAST, WALK_FROM } from '../../figures/personMotion';
 import type { TrackPose } from './evaluate';
 
-import { KEY_ACT, keyActArms } from './personWord';
+import { isAboard, KEY_ABOARD, KEY_ACT, keyActArms } from './personWord';
 
 export { packPerson } from './personWord';
 
@@ -112,7 +112,8 @@ export function personInstance(s: GpuTrackStore, i: number, t: number, pose: Tra
   }
   const mix = (x: number, y: number) => x + (y - x) * sP;
   const la = ((wa >>> 10) & 127) / 63;
-  const lb = ((wb >>> 10) & 127) / 63;
+  // Getting in at the next key (`KEY_ABOARD`): as before until then.
+  const lb = isAboard(wb) ? la : ((wb >>> 10) & 127) / 63;
   const alive = !(dead >= 0);
   // The legs' speed as the CPU's: the way gone about now (`pathSpeed`), none for a recording's jitter (`legSpeed`).
   const speed = alive && !pose.held ? legSpeed(pathSpeed(s, i, k, t)) : 0;
@@ -164,7 +165,7 @@ fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, 
     }
   }
   let la = f32((wa >> 10u) & 127u) / 63.0;
-  let lb = f32((wb >> 10u) & 127u) / 63.0;
+  let lb = select(f32((wb >> 10u) & 127u) / 63.0, la, (wb & ${KEY_ABOARD}u) == ${KEY_ABOARD}u);
   let alive = dead < 0.0;
   var speed = select(walk, walk * (walk - ${f(STILL_BELOW)}) / ${f(WALK_FROM - STILL_BELOW)}, walk < ${f(WALK_FROM)});
   speed = select(0.0, speed, alive && walk > ${f(STILL_BELOW)});

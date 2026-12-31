@@ -557,6 +557,7 @@
   "docks.value.count": "{count, plural, one {# on} other {# on}}",
   "docks.stance.stand": "em pé",
   "docks.stance.assumed": "em pé (presumido, não gravado)",
+  "docks.stance.sitsAssumed": "sitting (assumed, not recorded)",
   "docks.partHit.title": "Parte atingida",
   "docks.partHit.head": "cabeça",
   "docks.partHit.chest": "peito",

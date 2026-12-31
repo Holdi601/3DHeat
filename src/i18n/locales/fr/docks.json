@@ -557,6 +557,7 @@
   "docks.value.count": "{count, plural, one {# on} other {# on}}",
   "docks.stance.stand": "debout",
   "docks.stance.assumed": "debout (supposé, non enregistré)",
+  "docks.stance.sitsAssumed": "sitting (assumed, not recorded)",
   "docks.partHit.title": "Partie touchée",
   "docks.partHit.head": "tête",
   "docks.partHit.chest": "poitrine",

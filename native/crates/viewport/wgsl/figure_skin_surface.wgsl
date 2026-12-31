@@ -224,6 +224,7 @@ fn personPose(p0 : mat2x3<f32>, A : f32, B : f32, C : f32, art0 : vec4<f32>, art
   var side : f32 = 1.0;
   var legs : f32 = 0.0;
   var air : f32 = 0.0;
+  var seat : i32 = -1i;
   if (C > 8388607.5) {
     let c = u32(C) - 8388608u;
     stance = f32(c & 255u) / 127.0;
@@ -231,6 +232,13 @@ fn personPose(p0 : mat2x3<f32>, A : f32, B : f32, C : f32, art0 : vec4<f32>, art
     legs = (f32((c >> 11u) & 127u) - 63.0) / 63.0 * 1.57079633;
     air = f32((c >> 18u) & 7u) / 7.0;
     reach = i32(4u * ((c >> 8u) & 3u) + ((c >> 21u) & 3u));
+    // Sits (personRig.ts sitWord): the seat in the air's bits.
+    if ((c & 255u) == 255u) {
+      seat = min(i32((c >> 18u) & 7u), 4i);
+      stance = 0.0;
+      air = 0.0;
+      side = 1.0;
+    }
   }
   let lie = clamp(stance - 1.0, 0.0, 1.0);
   let up = 1.0 - lie;
@@ -270,10 +278,25 @@ fn personPose(p0 : mat2x3<f32>, A : f32, B : f32, C : f32, art0 : vec4<f32>, art
   fr = mix(fr, vec4<f32>(0.24, 0.2 - 0.2 * turn, 1.0, 0.0) * L, climb);
   fl.w *= 1.0 - crouch;
   fr.w *= 1.0 - crouch;
-  let hipY = min(0.995 * L, min(fl.z, fr.z)) - crouch * (0.4 - 0.1 * min(1.0, vn / 0.5)) * L;
+  // In a seat: both feet before them on its floor (personRig.ts SIT).
+  var sitLegs : vec3<f32> = vec3<f32>(0.0);
+  var sitArms : vec3<f32> = vec3<f32>(0.0);
+  if (alive < 1.0) { seat = -1i; }
+  if (seat >= 0) {
+    if (seat == 0) { sitLegs = vec3<f32>(0.5, 0.52, 0.04); sitArms = vec3<f32>(0.95, 0.3, 0.12); }
+    if (seat == 1) { sitLegs = vec3<f32>(0.5, 0.52, 0.04); sitArms = vec3<f32>(0.95, 0.3, 0.12); }
+    if (seat == 2) { sitLegs = vec3<f32>(0.7, 0.44, 0.14); sitArms = vec3<f32>(0.7, 0.85, 0.15); }
+    if (seat == 3) { sitLegs = vec3<f32>(0.5, 0.52, 0.0); sitArms = vec3<f32>(1.0, 0.75, 0.25); }
+    if (seat == 4) { sitLegs = vec3<f32>(0.5, 0.52, 0.04); sitArms = vec3<f32>(0.95, 0.3, 0.12); }
+    fl = vec4<f32>(sitLegs.x * L, 0.0, 0.0, 0.0);
+    fr = fl;
+  }
+  let standY = min(0.995 * L, min(fl.z, fr.z)) - crouch * (0.4 - 0.1 * min(1.0, vn / 0.5)) * L;
+  let hipY = select(standY, sitLegs.y * L, seat >= 0);
   aim *= alive;
   let holds = abs(limb - 1.0) < 0.5 || (limb > 6.5 && limb < 7.5);
   var tau : f32 = select(0.0, clamp(0.5 * aim, -0.6, 0.6) * up, holds) - crouch * 0.35 * alive + 0.012 * sin(1.9 * u.camera.w + 6.283 * phase) * alive + select(0.0, 0.3 * lie, side > 0.0) - 0.12 * run * up * alive;
+  tau += sitLegs.z;
   var roll : f32 = lean * 0.436332313 * alive;
   var hold : f32 = 0.0;
   var nod : f32 = 0.0;
@@ -358,6 +381,11 @@ fn personPose(p0 : mat2x3<f32>, A : f32, B : f32, C : f32, art0 : vec4<f32>, art
     aP = mix(aP, 1.68, cower);
     aX = (select(1.0, -1.0, left)) * arms.z * k;
     aY = (select(-1.0, 1.0, left)) * 1.0 * cower;
+    if (seat >= 0 && kw <= 0.0) {
+      aQ = sitArms.x;
+      aP = sitArms.y;
+      aY = select(-1.0, 1.0, left) * sitArms.z;
+    }
   } else {
     let item = limb > 7.5;
     // A held item the hands do not hold now: all of it at one point, drawn as nothing.

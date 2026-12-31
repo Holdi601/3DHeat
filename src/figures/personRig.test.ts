@@ -101,7 +101,7 @@ describe('people: the words', () => {
     expect(g.supine).toBe(true);
     expect(g.legs).toBeCloseTo(-0.7, 1);
     expect(g.air).toBeCloseTo(4 / 7, 6);
-    expect(stanceParts(stanceWord(2, false, Math.PI / 2, 1))).toEqual({ level: 2, supine: false, legs: Math.PI / 2, air: 1, reach: 0 });
+    expect(stanceParts(stanceWord(2, false, Math.PI / 2, 1))).toEqual({ level: 2, supine: false, legs: Math.PI / 2, air: 1, reach: 0, sit: -1 });
     // An up axis is no stance.
     expect(stanceParts(1).level).toBe(0);
   });

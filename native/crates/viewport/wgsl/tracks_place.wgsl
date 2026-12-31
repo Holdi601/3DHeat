@@ -79,7 +79,7 @@ fn personInstance(wa : u32, wb : u32, A0 : vec4<f32>, A1 : vec4<f32>, sP : f32, 
     }
   }
   let la = f32((wa >> 10u) & 127u) / 63.0;
-  let lb = f32((wb >> 10u) & 127u) / 63.0;
+  let lb = select(f32((wb >> 10u) & 127u) / 63.0, la, (wb & 130048u) == 130048u);
   let alive = dead < 0.0;
   var speed = select(walk, walk * (walk - 0.1) / 0.19999999999999998, walk < 0.3);
   speed = select(0.0, speed, alive && walk > 0.1);
@@ -426,6 +426,8 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     gapA = gapFade(t - A0.w, before);
     if (gapA <= 0.0) { return; }
   }
+  // Inside a vehicle on show (`personWord.ts` KEY_ABOARD).
+  if ((flags & 128u) != 0u && u.x.y + k < arrayLength(&tracks) && (tracks[u.x.y + k] & 130048u) == 130048u) { return; }
   if (inGap) {
     P = A0.xyz;
     V = vel(k, first, last, true);

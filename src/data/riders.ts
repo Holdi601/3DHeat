@@ -261,6 +261,21 @@ export function ridersSoon(d: Dataset): Riders | null {
   return sliced(cache, jobs, rowsOf(d), () => ridersSteps(d)) ?? null;
 }
 
+const outs = new WeakMap<object, ((r: number) => boolean) | null>();
+
+/** Whether a row says its person looks out of the vehicle's hatch (Arma Reforger's `states`: `turnedOut`); null: no row ever does. */
+export function looksOut(d: Dataset): ((r: number) => boolean) | null {
+  const key = rowsOf(d);
+  let f = outs.get(key);
+  if (f === undefined) {
+    const a = column(d, 'states', 'category');
+    const yes = a?.categories?.map((c) => /\bturned_?out\b/i.test(c));
+    const ids = yes?.includes(true) ? rowReader(a!) : null;
+    outs.set(key, (f = ids ? (r) => yes![ids(r)] ?? false : null));
+  }
+  return f;
+}
+
 /** The ride a person is on at `t`: of the match `session` where given (-1: any). */
 export function rideAt(r: Riders | null, person: number, t: number, session = -1): Ride | null {
   const l = r?.byRider.get(person);
@@ -285,17 +300,44 @@ export function aboardAt(r: Riders, key: string, t: number, labels: readonly str
   return [...by.values()].sort((a, b) => ORDER[a.seat] - ORDER[b.seat] || (labels[a.rider] ?? '').localeCompare(labels[b.rider] ?? ''));
 }
 
-/** For the figures, every frame: the one whose rows the vehicle goes by (its own track, else who drives it; -1 none), and how many aboard come before this rider. */
+const places = new WeakMap<Ride[], Map<Ride, number>>();
+
+/** The place somebody took when they got in: the first nobody had then, the driver before the others. They keep it when others get out. */
+function placeNo(r: Riders, ride: Ride): number {
+  const l = r.byKey.get(ride.key);
+  if (!l) return 0;
+  let m = places.get(l);
+  if (!m) {
+    places.set(l, (m = new Map()));
+    const taken: { t1: number; n: number }[] = [];
+    for (const x of [...l].sort((a, b) => a.t0 - b.t0 || ORDER[a.seat] - ORDER[b.seat] || a.rider - b.rider)) {
+      for (let i = taken.length - 1; i >= 0; i--) if (taken[i].t1 <= x.t0) taken.splice(i, 1);
+      let n = 0;
+      while (taken.some((y) => y.n === n)) n++;
+      taken.push({ t1: x.t1, n });
+      m.set(x, n);
+    }
+  }
+  return m.get(ride) ?? 0;
+}
+
+/** For the figures, every frame: the one whose rows the vehicle goes by (its own track, else who drives it; -1 none), and which of the vehicle's places, counted from 0, they have (`placeNo`). */
 export function seatIn(r: Riders, ride: Ride, t: number): { carrier: number; nth: number } {
   let carrier = ride.vehicle;
-  let nth = 0;
   for (const x of r.byKey.get(ride.key) ?? []) {
     if (x.t0 > t) break;
     if (t > x.t1 || x.rider === ride.rider) continue;
-    if (x.rider < ride.rider) nth++;
     if (carrier < 0 && x.moves) carrier = x.rider;
   }
-  return { carrier, nth };
+  return { carrier, nth: placeNo(r, ride) };
+}
+
+/** Whether a person is in a vehicle that has places of its own to be drawn at: its track, or that of the one who drives it. */
+export function ridesNow(r: Riders, person: number, t: number): boolean {
+  const ride = rideAt(r, person, t);
+  if (!ride?.key) return false;
+  const { carrier } = seatIn(r, ride, t);
+  return carrier >= 0 && carrier !== person;
 }
 
 /** The key of a vehicle's own track (one a match); '' for one nobody ever rode in, and where a name stands for several vehicles. */

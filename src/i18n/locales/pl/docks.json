@@ -556,6 +556,7 @@
   "docks.value.count": "{count, plural, one {# on} other {# on}}",
   "docks.stance.stand": "stojący",
   "docks.stance.assumed": "stojący (założone, nie zarejestrowane)",
+  "docks.stance.sitsAssumed": "sitting (assumed, not recorded)",
   "docks.partHit.title": "Trafiona część",
   "docks.partHit.head": "głowa",
   "docks.partHit.chest": "klatka piersiowa",

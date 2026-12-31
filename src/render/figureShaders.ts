@@ -20,7 +20,7 @@ import { AMBIENT, GROUND_COLOR, KNEE, SHEEN_BASE, SHEEN_COLOR, SHEEN_UP, SKY_COL
 import { SKIN_UV_STEPS } from '../figures/skinLayout';
 import { PAINT_WASH, SKIN_DARK, SKIN_HUE, SKIN_SAT, SKIN_SPARE, TINT_CUT, WASH_GAIN, WASH_RANGE } from '../figures/tint';
 import { POSE_ROW } from '../figures/clipFigure';
-import { ACTION, AIM_STEP, ANKLE, BEHIND, HEEL, SWEEP, ARMS_BOUND, ARMS_UP, CROUCH_DROP, ELBOW_WAY, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, SWING, WEAPON_ADS_LIFT, WEAPON_ARMS, WEAPON_HOLD, REACH_STEP, LEVEL_STEPS, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
+import { ACTION, AIM_STEP, ANKLE, BEHIND, HEEL, SWEEP, ARMS_BOUND, ARMS_UP, CROUCH_DROP, ELBOW_WAY, FOOT_DOWN, FOOT_UP, GAIT_MARK, PERSON_LEAN_MAX, POSE_MARK, SPEED_STEPS, STANCE_MARK, TEAM_WASH, EMPTY_HANDS, WEAPON, SWING, WEAPON_ADS_LIFT, WEAPON_ARMS, WEAPON_HOLD, REACH_STEP, LEVEL_STEPS, SIT, SITS, WEAPON_WAY, WEAPON_WAYS } from '../figures/personRig';
 import { surfaceLightGlsl, surfaceLightWgsl } from './surfaceLight';
 import { FOLLOW_CUT_GLSL, followCutWgsl } from './followCut';
 
@@ -469,6 +469,7 @@ mat2x3 personPose(mat2x3 p0, float A, float B, float C) {
   float side = 1.0;
   float legs = 0.0;
   float air = 0.0;
+  int seat = -1;
   if (C > ${f(STANCE_MARK - 0.5)}) {
     uint c = uint(C) - ${STANCE_MARK}u;
     stance = float(c & 255u) / ${f(LEVEL_STEPS)};
@@ -476,6 +477,13 @@ mat2x3 personPose(mat2x3 p0, float A, float B, float C) {
     legs = (float((c >> 11u) & 127u) - 63.0) / 63.0 * ${f(Math.PI / 2)};
     air = float((c >> 18u) & 7u) / 7.0;
     reach = int(4u * ((c >> 8u) & 3u) + ((c >> 21u) & 3u));
+    // Sits (personRig.ts sitWord): the seat in the air's bits.
+    if ((c & 255u) == ${SITS}u) {
+      seat = min(int((c >> 18u) & 7u), ${SIT.length - 1});
+      stance = 0.0;
+      air = 0.0;
+      side = 1.0;
+    }
   }
   float lie = clamp(stance - 1.0, 0.0, 1.0);
   float up = 1.0 - lie;
@@ -515,10 +523,20 @@ mat2x3 personPose(mat2x3 p0, float A, float B, float C) {
   fr = mix(fr, vec4(0.24, 0.2 - 0.2 * turn, 1.0, 0.0) * L, climb);
   fl.w *= 1.0 - crouch;
   fr.w *= 1.0 - crouch;
-  float hipY = min(${f(0.995)} * L, min(fl.z, fr.z)) - crouch * (${f(CROUCH_DROP)} - 0.1 * min(1.0, vn / 0.5)) * L;
+  // In a seat: both feet before them on its floor (personRig.ts SIT).
+  vec3 sitLegs = vec3(0.0);
+  vec3 sitArms = vec3(0.0);
+  if (alive < 1.0) seat = -1;
+  if (seat >= 0) {
+    ${SIT.map((v, i) => `if (seat == ${i}) { sitLegs = vec3(${v.slice(0, 3).map(f).join(', ')}); sitArms = vec3(${v.slice(3).map(f).join(', ')}); }`).join('\n    ')}
+    fl = vec4(sitLegs.x * L, 0.0, 0.0, 0.0);
+    fr = fl;
+  }
+  float hipY = seat >= 0 ? sitLegs.y * L : min(${f(0.995)} * L, min(fl.z, fr.z)) - crouch * (${f(CROUCH_DROP)} - 0.1 * min(1.0, vn / 0.5)) * L;
   aim *= alive;
   bool holds = abs(limb - 1.0) < 0.5 || (limb > 6.5 && limb < 7.5);
   float tau = (holds ? clamp(0.5 * aim, -0.6, 0.6) * up : 0.0) - crouch * 0.35 * alive + 0.012 * sin(1.9 * uSpinTime + 6.283 * phase) * alive + (side > 0.0 ? 0.3 * lie : 0.0) - 0.12 * run * up * alive;
+  tau += sitLegs.z;
   float roll = lean * ${f(PERSON_LEAN_MAX)} * alive;
   float hold = 0.0;
   float nod = 0.0;
@@ -603,6 +621,11 @@ mat2x3 personPose(mat2x3 p0, float A, float B, float C) {
     aP = mix(aP, ${f(WEAPON_ARMS[WEAPON.cower][1])}, cower);
     aX = (left ? -1.0 : 1.0) * arms.z * k;
     aY = (left ? 1.0 : -1.0) * ${f(WEAPON_ARMS[WEAPON.cower][2])} * cower;
+    if (seat >= 0 && kw <= 0.0) {
+      aQ = sitArms.x;
+      aP = sitArms.y;
+      aY = (left ? 1.0 : -1.0) * sitArms.z;
+    }
   } else {
     bool item = limb > 7.5;
     // A held item the hands do not hold now: all of it at one point, drawn as nothing.
@@ -753,6 +776,7 @@ fn personPose(p0 : mat2x3<f32>, A : f32, B : f32, C : f32, art0 : vec4<f32>, art
   var side : f32 = 1.0;
   var legs : f32 = 0.0;
   var air : f32 = 0.0;
+  var seat : i32 = -1i;
   if (C > ${f(STANCE_MARK - 0.5)}) {
     let c = u32(C) - ${STANCE_MARK}u;
     stance = f32(c & 255u) / ${f(LEVEL_STEPS)};
@@ -760,6 +784,13 @@ fn personPose(p0 : mat2x3<f32>, A : f32, B : f32, C : f32, art0 : vec4<f32>, art
     legs = (f32((c >> 11u) & 127u) - 63.0) / 63.0 * ${f(Math.PI / 2)};
     air = f32((c >> 18u) & 7u) / 7.0;
     reach = i32(4u * ((c >> 8u) & 3u) + ((c >> 21u) & 3u));
+    // Sits (personRig.ts sitWord): the seat in the air's bits.
+    if ((c & 255u) == ${SITS}u) {
+      seat = min(i32((c >> 18u) & 7u), ${SIT.length - 1}i);
+      stance = 0.0;
+      air = 0.0;
+      side = 1.0;
+    }
   }
   let lie = clamp(stance - 1.0, 0.0, 1.0);
   let up = 1.0 - lie;
@@ -799,10 +830,21 @@ fn personPose(p0 : mat2x3<f32>, A : f32, B : f32, C : f32, art0 : vec4<f32>, art
   fr = mix(fr, vec4<f32>(0.24, 0.2 - 0.2 * turn, 1.0, 0.0) * L, climb);
   fl.w *= 1.0 - crouch;
   fr.w *= 1.0 - crouch;
-  let hipY = min(${f(0.995)} * L, min(fl.z, fr.z)) - crouch * (${f(CROUCH_DROP)} - 0.1 * min(1.0, vn / 0.5)) * L;
+  // In a seat: both feet before them on its floor (personRig.ts SIT).
+  var sitLegs : vec3<f32> = vec3<f32>(0.0);
+  var sitArms : vec3<f32> = vec3<f32>(0.0);
+  if (alive < 1.0) { seat = -1i; }
+  if (seat >= 0) {
+    ${SIT.map((v, i) => `if (seat == ${i}) { sitLegs = vec3<f32>(${v.slice(0, 3).map(f).join(', ')}); sitArms = vec3<f32>(${v.slice(3).map(f).join(', ')}); }`).join('\n    ')}
+    fl = vec4<f32>(sitLegs.x * L, 0.0, 0.0, 0.0);
+    fr = fl;
+  }
+  let standY = min(${f(0.995)} * L, min(fl.z, fr.z)) - crouch * (${f(CROUCH_DROP)} - 0.1 * min(1.0, vn / 0.5)) * L;
+  let hipY = select(standY, sitLegs.y * L, seat >= 0);
   aim *= alive;
   let holds = abs(limb - 1.0) < 0.5 || (limb > 6.5 && limb < 7.5);
   var tau : f32 = select(0.0, clamp(0.5 * aim, -0.6, 0.6) * up, holds) - crouch * 0.35 * alive + 0.012 * sin(1.9 * u.camera.w + 6.283 * phase) * alive + select(0.0, 0.3 * lie, side > 0.0) - 0.12 * run * up * alive;
+  tau += sitLegs.z;
   var roll : f32 = lean * ${f(PERSON_LEAN_MAX)} * alive;
   var hold : f32 = 0.0;
   var nod : f32 = 0.0;
@@ -887,6 +929,11 @@ fn personPose(p0 : mat2x3<f32>, A : f32, B : f32, C : f32, art0 : vec4<f32>, art
     aP = mix(aP, ${f(WEAPON_ARMS[WEAPON.cower][1])}, cower);
     aX = (select(1.0, -1.0, left)) * arms.z * k;
     aY = (select(-1.0, 1.0, left)) * ${f(WEAPON_ARMS[WEAPON.cower][2])} * cower;
+    if (seat >= 0 && kw <= 0.0) {
+      aQ = sitArms.x;
+      aP = sitArms.y;
+      aY = select(-1.0, 1.0, left) * sitArms.z;
+    }
   } else {
     let item = limb > 7.5;
     // A held item the hands do not hold now: all of it at one point, drawn as nothing.

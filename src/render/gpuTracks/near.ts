@@ -27,6 +27,7 @@ import { wreckColour } from '../../figures/wreck';
 import { isGreyed, isShown, visWords } from './visibility';
 import type { SliceJob } from '../../data/slices';
 import { personInstance } from './people';
+import { isAboard } from './personWord';
 import { ringLevel, teamTintLevel } from '../../ui/teamTint';
 import { peopleMove } from '../../ui/peopleMove';
 
@@ -228,6 +229,7 @@ export function nearFigures(s: GpuTrackStore, f: NearFrame, limit = 20000): Figu
     const flags = s.trackData[i * TRACK_U32 + 5];
     if (f.noWeapons && flags & 4) continue;
     if (!evaluateTrack(s, i, f.t, f.stale, pose)) continue;
+    if (flags & FLAG_PERSON && s.keysAim && isAboard(s.keysAim[pose.key])) continue;
     if (f.cut && i !== f.keep && !insideCut(f.cut, pose.x, pose.y, pose.z)) continue;
     const pxSize = persp ? Math.hypot(pose.x - cx, pose.y - cy, pose.z - cz) / f.focalPx : f.orthoPx;
     const trueLen = (L * f.scale) / pxSize;

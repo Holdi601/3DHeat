@@ -557,6 +557,7 @@
   "docks.value.count": "{count, plural, one {# on} other {# on}}",
   "docks.stance.stand": "стоит",
   "docks.stance.assumed": "стоит (предположительно, не записано)",
+  "docks.stance.sitsAssumed": "sitting (assumed, not recorded)",
   "docks.partHit.title": "Попадание в часть",
   "docks.partHit.head": "голова",
   "docks.partHit.chest": "грудь",

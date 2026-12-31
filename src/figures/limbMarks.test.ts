@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { articulate, meshOf, MESH_STRIDE } from './instances';
 import { CATALOG } from './catalog';
 import { LIMB_KEEP, limbTriangles, moveWithLimb, onLimb, standingHeight, trianglesFor, type ClipLimbs } from './limbMarks';
-import { gaitWord, poseWord, speedQ, stanceWord, syntheticRig, WEAPON, ACTION } from './personRig';
+import { gaitWord, poseWord, SEAT, sitWord, speedQ, stanceWord, syntheticRig, WEAPON, ACTION } from './personRig';
 import { SNAP_STRIDE, snapToFigure } from './snap';
 import { bakePoses, clipMesh, POSE_WORDS, readSkeleton } from './clipFigure';
 import { clipIndex, readClips } from './clips';
@@ -50,6 +50,8 @@ describe('hit marks on people who move', () => {
     const poses: [number, number, number][] = [];
     for (let i = 0; i < 8; i++) poses.push([gaitWord(speedQ(4.5), i / 8), poseWord(1, 0, 0, 0, 0), stanceWord(0, false, 0, 0)]);
     poses.push([gaitWord(0, 0), poseWord(1, 0, 0, 0, 0), stanceWord(1, false, 0, 0)], [gaitWord(0, 0), poseWord(1, 0, 0.6, ACTION.weapon, WEAPON.ads / 63), stanceWord(0, false, 0, 0)], [gaitWord(0, 0), poseWord(1, 0, 0, ACTION.dead, 1), stanceWord(0, false, 0, 0)]);
+    // In a vehicle's seat (`data/riders.ts`).
+    for (const seat of [SEAT.any, SEAT.driver]) poses.push([gaitWord(0, 0), poseWord(1, 0, 0, 0, 0), sitWord(seat)]);
     const out = [0, 0, 0];
     const v = [0, 0, 0];
     const corner: number[][] = [];

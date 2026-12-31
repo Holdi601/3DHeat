@@ -13,6 +13,7 @@
  */
 
 import { CHUNK_SHIFT, CHUNK_U32, FAR_PX_SHIFT, FLAG_GAPS, FLAG_GUNS, FLAG_NOSE, FLAG_PERSON, KEYS_PER_BUFFER, RING_MESH, TRACK_U32 } from './store';
+import { KEY_ABOARD } from './personWord';
 import { cutWgsl } from '../../cut/draw';
 import { GAP_FADE_WGSL } from '../../data/gaps';
 import { GUN_TRACK_BASE } from './guns';
@@ -386,6 +387,8 @@ fn place(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups
     gapA = gapFade(t - A0.w, before);
     if (gapA <= 0.0) { return; }
   }
+  // Inside a vehicle on show (\`personWord.ts\` KEY_ABOARD).
+  if ((flags & ${FLAG_PERSON}u) != 0u && u.x.y + k < arrayLength(&tracks) && (tracks[u.x.y + k] & ${KEY_ABOARD}u) == ${KEY_ABOARD}u) { return; }
   if (inGap) {
     P = A0.xyz;
     V = vel(k, first, last, true);

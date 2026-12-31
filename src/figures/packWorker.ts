@@ -14,6 +14,7 @@ import { setSkinApp } from "./skinLayout";
 import { sharedFigureBytes } from "./sharedFigure";
 import { meshOf } from "./instances";
 import { muzzlesOf, turretParts } from "./mounts";
+import { topsOf } from "./cabin";
 import { turretOf } from "./turret";
 import { attachRig, heldRigOf, readyGrip } from "./personRig";
 import { readClipFile, readClips, type Clip } from "./clips";
@@ -412,7 +413,7 @@ function packed(name: string, t: Template, fineAsk: boolean, extra: Partial<Pack
     const { coarse: _c, far: _f, fine: _n, ...rest } = x;
     // What the page reads off the triangles, worked out here: they stay behind (a third of a model's memory), as a
     // figure on the page is drawn by its mesh. `wholeFigure` (`packModels.ts`) asks for them where they are read.
-    const out: PlainTemplate = { ...rest, bare: true, turret: turretOf(x), ...(turretParts(x.joints).length ? { muzzles: muzzlesOf(x).slice() } : {}) };
+    const out: PlainTemplate = { ...rest, bare: true, turret: turretOf(x), tops: x === t ? topsOf(x) : null, ...(turretParts(x.joints).length ? { muzzles: muzzlesOf(x).slice() } : {}) };
     for (const k of ARRAYS) {
       const a = out[k];
       if (!a) continue;

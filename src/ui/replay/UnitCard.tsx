@@ -193,15 +193,18 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
       // Tacview's Visible 0 and Disabled 1 at the unit's row now: hidden or out of combat, not destroyed.
       const at = tr ? tr.row : rowAt(dataset, personAt(unit, now), now);
       // Who sits in a vehicle does not stand, crouch or lie: the lines below say what they sit in.
-      const rides = !!tr && !!rideAt(ridersSoon(dataset), tr.person, now);
+      const ride = tr ? rideAt(ridersSoon(dataset), tr.person, now) : null;
+      const rides = !!ride;
       const guessed = !!tr && !rides && stanceAssumed(dataset, tr.person, at);
       const s =
         at >= 0 && flagAt(dataset, 'Visible', at) < 0.5
           ? t('replay.card.hidden')
           : at >= 0 && flagAt(dataset, 'Disabled', at) >= 0.5
             ? t('replay.card.disabled')
-            : rides
-              ? ''
+            : ride
+              ? ride.seat
+                ? ''
+                : t('docks.stance.sitsAssumed')
               : tr
                 ? ((sign) => (sign ? t(`docks.stance.${sign}`) : guessed ? t('docks.stance.assumed') : ''))(postureSign(postures, at))
                 : t(now < unit.spans[0][0] ? 'replay.card.notYet' : 'replay.card.gone');
@@ -210,7 +213,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
       const about = !!rows && workedOutAt(dataset, rows, tr!.person, now);
       const words = about ? [t('replay.workedOut.card'), s].filter(Boolean).join(' · ') : s;
       if (status.current.textContent !== words) status.current.textContent = words;
-      status.current.classList.toggle('uc-guess', about || (guessed && s === t('docks.stance.assumed')));
+      status.current.classList.toggle('uc-guess', about || (guessed && s === t('docks.stance.assumed')) || (rides && s === t('docks.stance.sitsAssumed')));
     }
     if (burning.current) {
       // Its fires and floods now, each on its part: never counted as hits (`data/fires.ts`).
