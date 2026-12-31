@@ -946,6 +946,7 @@ export class Engine {
       return [d.px[x.use.row], d.py[x.use.row], d.pz[x.use.row]];
     },
     person: (target, row) => targetPerson(this.dataset!, target, catalogName, row),
+    match: (row) => matchOfRow(this.dataset!, row),
     colour: iconRgb,
     side: (p) => unitColor(this.dataset!, p),
     says: (id) => {

@@ -7,6 +7,7 @@
  * said where the row or the causer's last use names the level, and without an installed catalogue there are only states.
  */
 
+import { byMatch, matchOfRow } from '../data/matchRows';
 import { rowReader } from '../data/packed';
 import { personRowsSteps } from '../data/flight';
 import { sliced, type SliceJob } from '../data/slices';
@@ -91,14 +92,26 @@ export function* influenceSteps(d: Dataset): SliceJob<InfluenceSpan[] | null> {
   const listed = words.map((w) => catalogInfluence(w));
   const numbered = ids.map((c) => (c ? catalogInfluence(c) : undefined));
   const causers = new Map<string, number>();
-  const causerOf = (name: string) => {
-    let p = causers.get(name);
-    if (p === undefined) causers.set(name, (p = targetPerson(d, name, catalogName)));
+  // Of the match the row is in: who plays the hero, their slot and their levels differ from one loaded match to the next.
+  const causerOf = (name: string, row: number) => {
+    const key = `${matchOfRow(d, row)}|${name}`;
+    let p = causers.get(key);
+    if (p === undefined) causers.set(key, (p = targetPerson(d, name, catalogName, row)));
     return p;
   };
-  const slotOf = (p: number) => {
+  const slots = new Map<string, number>();
+  const slotOf = (p: number, row: number) => {
     if (!slot || !sl || p < 0) return '';
-    const v = sl(idx.rows[idx.start[p]]);
+    const match = matchOfRow(d, row);
+    const key = `${match}|${p}`;
+    let first = slots.get(key);
+    if (first === undefined) {
+      let k: number = idx.start[p];
+      while (k < idx.start[p + 1] && matchOfRow(d, idx.rows[k]) !== match) k++;
+      slots.set(key, (first = k < idx.start[p + 1] ? idx.rows[k] : -1));
+    }
+    if (first < 0) return '';
+    const v = sl(first);
     return slot.categories ? (slot.categories[v] ?? '') : Number.isFinite(v) ? String(v) : '';
   };
   const called = (name: string) => catalogName(`npc_dota_${name}`) || name;
@@ -106,14 +119,14 @@ export function* influenceSteps(d: Dataset): SliceJob<InfluenceSpan[] | null> {
   const used = new Map<string, Use[]>();
   for (const u of uses) {
     if (!(u.level > 0)) continue;
-    const key = `${u.person}|${u.ability}`;
+    const key = `${matchOfRow(d, u.row)}|${u.person}|${u.ability}`;
     const list = used.get(key);
     if (list) list.push(u);
     else used.set(key, [u]);
   }
-  const levelOf = (person: number, ability: string | undefined, t: number) => {
+  const levelOf = (match: number, person: number, ability: string | undefined, t: number) => {
     let level = 0;
-    for (const u of (ability && used.get(`${person}|${ability}`)) || []) {
+    for (const u of (ability && used.get(`${match}|${person}|${ability}`)) || []) {
       if (u.time > t + LATE_S) break;
       level = u.level;
     }
@@ -122,14 +135,14 @@ export function* influenceSteps(d: Dataset): SliceJob<InfluenceSpan[] | null> {
 
   const out: InfluenceSpan[] = [];
   let walked = 0;
-  for (let p = 0; p + 1 < idx.start.length; p++) {
+  for (let p = 0; p + 1 < idx.start.length; p++) for (const mine of byMatch(d, idx.rows.subarray(idx.start[p], idx.start[p + 1]))) {
     const open = new Map<string, InfluenceSpan[]>();
     /** What somebody else put on them, for what brought a state: when, whose. */
     const put: { t: number; by: string }[] = [];
     const states: InfluenceSpan[] = [];
-    for (let k: number = idx.start[p]; k < idx.start[p + 1]; k++) {
+    for (let k = 0; k < mine.length; k++) {
       if (++walked % STEP_ROWS === 0) yield;
-      const row = idx.rows[k];
+      const row = mine[k];
       const kind = kinds[ev(row)];
       if (kind < 0) continue;
       const word = tx(row);
@@ -142,7 +155,7 @@ export function* influenceSteps(d: Dataset): SliceJob<InfluenceSpan[] | null> {
         if (s) s.to = time;
         continue;
       }
-      const person = name ? causerOf(name) : -1;
+      const person = name ? causerOf(name, row) : -1;
       const foreign = name !== '' && person !== p;
       if (kind === 0 && foreign) put.push({ t: time, by: name });
       const changes: InfluenceChange[] = [];
@@ -152,7 +165,7 @@ export function* influenceSteps(d: Dataset): SliceJob<InfluenceSpan[] | null> {
       if (kind === 0) {
         if (!what) continue;
         const said = lv ? lv(row) : NaN;
-        const level = said > 0 ? said : levelOf(person >= 0 ? person : p, what.of, time);
+        const level = said > 0 ? said : levelOf(matchOfRow(d, row), person >= 0 ? person : p, what.of, time);
         for (const c of what.changes) {
           const made = changeAt(c, level);
           if (!made) continue;
@@ -178,7 +191,7 @@ export function* influenceSteps(d: Dataset): SliceJob<InfluenceSpan[] | null> {
         from: time,
         to: null,
         by: foreign ? called(name) : '',
-        bySlot: foreign ? slotOf(person) : '',
+        bySlot: foreign ? slotOf(person, row) : '',
         on: incoming === changes.length ? 'incoming' : 'own',
         source: kind === 0 ? 'worked' : 'recorded',
         sizeSource: changes.some((c) => c.factor !== undefined || c.add !== undefined) ? 'game-files' : '',
@@ -202,7 +215,7 @@ export function* influenceSteps(d: Dataset): SliceJob<InfluenceSpan[] | null> {
       if (whose.size !== 1) continue;
       const [name] = whose;
       s.by = called(name);
-      s.bySlot = slotOf(causerOf(name));
+      s.bySlot = slotOf(causerOf(name, s.row), s.row);
     }
   }
   // One that ended as it began changed nothing.

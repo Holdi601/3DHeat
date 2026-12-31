@@ -70,4 +70,10 @@ describe('with and without', () => {
     const a = influencesOf(busy).spans.find((s) => s.id === 'boots')!.person;
     expect(influenceMarks(influencesOf(busy), [a], -1)).toEqual([{ time: 20, effect: 1 }, { time: 50, effect: -1 }]);
   });
+
+  it('marks what comes twice in each of many matches loaded together', () => {
+    const many: Row[] = Array.from({ length: 80 }, (_, i) => ({ time: 0, who: 'A', event: 'influence', inflId: 'repair', inflKind: 'consumable', inflEffect: 1, inflFrom: 10 * (i % 2) + 5, inflTo: 10 * (i % 2) + 8 }));
+    const d = Object.assign(datasetOf(many), { sessionId: Uint32Array.from(many, (_, i) => i >> 1), sessionLabels: Array.from({ length: 40 }, (_, i) => `battle ${i}`) });
+    expect(influenceMarks(influencesOf(d), [0], 7).map((m) => m.time)).toEqual([5, 15]);
+  });
 });

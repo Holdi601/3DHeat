@@ -87,6 +87,33 @@ describe('influences from recorded states', () => {
       ['silenced', -1, 1, 2, 'hero_clockmoth', '4', 'noCast'], ['disarmed', -1, 5, null, '', '', 'noAttack']]);
   });
 
+  it('keeps two matches loaded together apart: when it ended, whose it was, its level, their slot', () => {
+    install({ ...FROST, modifier_glow: { name: 'Glow', of: 'lamp_glow', changes: [{ what: 'castRange', effect: 1, factor: 1.2 }] } });
+    // The second match has the heroes the other way round. Its rows are marked by the third entry.
+    const rows: [Row, number][] = [
+      [[1, 'Tock', 'ability', 'moth_frost', { value: 2 }], 0], [[1, 'Bramblewick', 'ability', 'moth_frost', { value: 1 }], 1],
+      [[5, 'Bramblewick', 'modifier', 'modifier_frost', { other: 'hero_clockmoth' }], 0], [[6, 'Bramblewick', 'modifier', 'modifier_frost', { other: 'hero_clockmoth' }], 1],
+      [[7, 'Bramblewick', 'modifier_end', 'modifier_frost', { other: 'hero_clockmoth' }], 1], [[8, 'Bramblewick', 'modifier_end', 'modifier_frost', { other: 'hero_clockmoth' }], 0],
+      [[9, 'Bramblewick', 'modifier', 'modifier_glow', { other: 'hero_lantern' }], 0], [[9, 'Tock', 'modifier', 'modifier_glow', { other: 'hero_lantern' }], 1],
+      [[9.03125, 'Bramblewick', 'status', 'silenced'], 1],
+    ];
+    const d = match(rows.map((r) => r[0]));
+    const hero = d.attrs.find((a) => a.name === 'hero')!;
+    const slot = d.attrs.find((a) => a.name === 'slot')!;
+    const other = (r: number) => rows[r][1] === 1;
+    Object.assign(hero, { categories: ['Lantern', 'Clockmoth'], data: Uint32Array.from(rows, ([r], i) => ((r[1] === 'Tock') !== other(i) ? 1 : 0)) });
+    Object.assign(slot, { data: Float32Array.from(rows, ([r], i) => (r[1] === 'Tock' ? 4 : 3) + (other(i) ? 5 : 0)) });
+    Object.assign(d, { sessionId: Uint32Array.from(rows, (r) => r[1]), sessionLabels: ['one', 'two'] });
+    const spans = influencesFromStates(d)!.sort((a, b) => a.from - b.from || a.session - b.session);
+    expect(spans.map((s) => [s.session, s.unit, s.name, s.from, s.to, s.by, s.bySlot, s.changes[0].add ?? s.changes[0].factor ?? ''])).toEqual([
+      [0, 'Bramblewick', 'Frost', 5, 8, 'hero_clockmoth', '4', -20],
+      [1, 'Bramblewick', 'Frost', 6, 7, '', '', -10],
+      [0, 'Bramblewick', 'Glow', 9, null, '', '', 1.2],
+      [1, 'Tock', 'Glow', 9, null, '', '', 1.2],
+      [1, 'Bramblewick', '', 9.03125, null, '', '', ''],
+    ]);
+  });
+
   it('is nothing for a table without such rows', () => {
     expect(influencesFromStates(match([[1, 'Tock', 'position', ''], [2, 'Tock', 'ability', 'x']]))).toBeNull();
   });

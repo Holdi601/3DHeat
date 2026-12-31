@@ -46,6 +46,8 @@ export interface FxView {
   then(s: Shown): Vec3;
   /** Who a target's name on a row means; -1: nobody known. */
   person(target: string, row: number): number;
+  /** Which of the matches loaded together a row is of (`data/matchRows.ts`). */
+  match(row: number): number;
   /** An ability's own colour; null: none known. */
   colour(ability: string): Rgb | null;
   side(person: number): Rgb;
@@ -183,7 +185,7 @@ export class AbilityFx {
     }
     if (cast) return;
     // Straight to whom it hit, unless something is recorded flying there.
-    if (caster && struck && (s.since < BEAM_S || s.phase === 'channel') && !this.flies(u.person, u.ability)) {
+    if (caster && struck && (s.since < BEAM_S || s.phase === 'channel') && !this.flies(u.person, u.ability, v.match(u.row))) {
       const a = s.phase === 'channel' ? 0.75 : 1 - s.since / BEAM_S;
       this.beam(caster, struck, 0.16 * v.metre, own, a, 2, { lift: chest, white: 0.7, age: s.since, seed, look: nature === 'electric' ? FX_LOOK.electric : FX_LOOK.plain });
     }
@@ -198,13 +200,13 @@ export class AbilityFx {
   }
 
   /** Whether something of this ability of theirs is on its way now. */
-  private flies(person: number, ability: string): boolean {
+  private flies(person: number, ability: string, match: number): boolean {
     const g = this.v.doings;
     if (!g) return false;
     const t = this.v.t;
     for (let i = firstFrom(g.objects, t - g.longest, (o) => o.from); i < g.objects.length && g.objects[i].from <= t; i++) {
       const o = g.objects[i];
-      if (o.person === person && o.ability === ability && !o.effect && t < endOf(o)) return true;
+      if (o.person === person && o.ability === ability && !o.effect && t < endOf(o) && this.v.match(o.row) === match) return true;
     }
     return false;
   }
@@ -216,7 +218,7 @@ export class AbilityFx {
     const hits = v.doings!.hits.get(u.person);
     if (!hits) return;
     for (let i = firstFrom(hits, Math.max(u.time, v.t - HIT_S), (h) => h.time); i < hits.length && hits[i].time <= v.t; i++) {
-      if (hits[i].ability !== u.ability) continue;
+      if (hits[i].ability !== u.ability || hits[i].match !== v.match(u.row)) continue;
       const whom = v.person(hits[i].target, u.row);
       const at = v.now(whom);
       if (!at) continue;

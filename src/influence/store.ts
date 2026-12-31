@@ -178,9 +178,11 @@ export function influenceMarks(set: InfluenceSet, persons: readonly number[], se
   for (const p of persons) {
     const spans = set.byPerson.get(p) ?? [];
     const often = new Map<string, number>();
-    for (const s of spans) often.set(s.id, (often.get(s.id) ?? 0) + 1);
+    // In one match: a consumable used three times in each of a hundred battles is no such thing.
+    const key = (s: InfluenceSpan) => `${s.session}|${s.id}`;
+    for (const s of spans) often.set(key(s), (often.get(key(s)) ?? 0) + 1);
     for (const s of spans) {
-      if (!MARKED.has(s.kind) || often.get(s.id)! > OFTEN || (session >= 0 && s.session !== session)) continue;
+      if (!MARKED.has(s.kind) || often.get(key(s))! > OFTEN || (session >= 0 && s.session !== session)) continue;
       out.push({ time: s.from, effect: s.effect });
     }
   }

@@ -16,7 +16,7 @@ const none: Doings = { begun: new Map(), channelEnds: new Map(), swings: new Map
 /** Person 0 stood at 0 and is at x = 1 now, person 1 ("foe") at x = 4. */
 const view = (t: number, more: Partial<FxView> & { facts?: AbilityFacts; use?: Use } = {}): FxView => ({
   t, shown: shownAt([more.use ?? use()], t, () => more.facts ?? facts), doings: none, metre: 1, scale: 1, eye: [0, 30, 30], dpr: 1,
-  body: () => 1, now: (p) => (p === 0 ? [1, 0, 0] : p === 1 ? [4, 0, 0] : null), aimed: (s) => s.use.at ?? null, then: () => [0, 0, 0], person: (n) => (n === 'foe' ? 1 : -1),
+  body: () => 1, now: (p) => (p === 0 ? [1, 0, 0] : p === 1 ? [4, 0, 0] : null), aimed: (s) => s.use.at ?? null, then: () => [0, 0, 0], person: (n) => (n === 'foe' ? 1 : -1), match: (row) => (row < 100 ? 0 : 1),
   colour: () => OWN, side: () => SIDE, says: (id) => ({ name: id.replaceAll('_', ' ') }), mine: () => true, ranges: 'all', followed: null, rings: true, targets: true, effects: true, ...more,
 });
 interface Inst { x: number; y: number; z: number; kind: number; d: number[]; a: number; b: number; c: number; age: number; fill: number; rgb: number[]; alpha: number; look: number; px: number; dash: number }
@@ -90,11 +90,13 @@ describe('the ground an ability covers', () => {
   });
 
   it('a ring closes in on whom it hit', () => {
-    const doings: Doings = { ...none, hits: new Map([[0, [{ time: 10.1, ability: 'gear_ring', target: 'foe' }]]]) };
+    const doings: Doings = { ...none, hits: new Map([[0, [{ time: 10.1, ability: 'gear_ring', target: 'foe', match: 0 }]]]) };
     const ring = (t: number) => at(t, { doings }).ground.find((g) => g.x === 4);
     expect(ring(10.05)).toBeUndefined();
     expect(ring(10.2)!.a).toBeLessThan(ring(10.11)!.a);
     expect(ring(10.1 + HIT_S + 0.05)).toBeUndefined();
+    // Another match loaded with this one: its hit at the same moment is not theirs.
+    expect(at(10.2, { doings, use: use({ row: 103 }) }).ground.find((g) => g.x === 4)).toBeUndefined();
   });
 });
 
@@ -120,6 +122,8 @@ describe('the effects', () => {
     expect(beams(none)[0]).toMatchObject({ x: 1, d: [4, 1.1, 0] });
     const flying: Doings = { ...none, longest: 1, objects: [{ person: 0, row: 4, ability: 'gear_ring', effect: false, from: 10, to: 11, path: [10, 0, 0, 0, 11, 4, 0, 0] }] };
     expect(beams(flying).every((x) => x.d[0] < 1)).toBe(true);
+    // One flying in another match loaded with this one is no reason.
+    expect(beams({ ...flying, objects: [{ ...flying.objects[0], row: 104 }] }).some((x) => x.d[0] === 4)).toBe(true);
   });
 
   it('a flying thing trails back the way it came, brightest at its head, and bursts where it ends', () => {
