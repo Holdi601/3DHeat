@@ -56,7 +56,7 @@ import { FireBody, firesSoon } from '../data/fires';
 import { HitMarkLayer, MAX_MARKS, hitMarksStep, stepStats, type HitMarks, type MarkPose, type MarkView } from '../figures/hitmarks';
 import { forgetGpuTrackStore, gpuTrackStoreSliced, keyTime, kindIsStandIn, prioritiseLateKinds, registeredGpuTrackStore, takeModelAnswers, rowOfKey, trackFloats, TRACK_U32, type GpuTrackStore } from './gpuTracks/store';
 import { emptyPose, evaluateTrack, heldFor } from './gpuTracks/evaluate';
-import { personAboard, personWordsNow } from './gpuTracks/people';
+import { personWordsNow } from './gpuTracks/people';
 import type { Limbs } from '../figures/limbMarks';
 import { peopleMove } from '../ui/peopleMove';
 import { rotateByQuat, type UnitFrame } from '../marks/frame';
@@ -3825,8 +3825,8 @@ export class Engine {
     this.poseRow = -1;
     if (!this.firePose(p, body, out)) return false;
     out.row = this.poseRow;
-    // In a vehicle: not drawn themselves.
-    if (this.fireStore && personAboard(this.fireStore, this.fireTrack, this.fireTrackPose)) return false;
+    // Inside a closed vehicle: not drawn themselves.
+    if (this.fireStore && this.fireTrackPose.inside) return false;
     if (this.fireStore && this.dataset && out.row >= 0 && out.row < this.dataset.count) {
       // As the GPU tracks draw it: its kind's model, or the stand-in of one that could not be had.
       const kind = this.figureReplay.kindOf(this.dataset, out.row) ?? '';
@@ -3878,7 +3878,7 @@ export class Engine {
       if (i < 0 || (g && !isShown(g.visible ?? null, i))) return false;
       const pose = this.fireTrackPose;
       this.fireTrack = i;
-      if (!evaluateTrack(store, i, this.fireView.t, g ? g.stale : Infinity, pose, undefined, true, !!g?.fogOff)) return false;
+      if (!evaluateTrack(store, i, this.fireView.t, g ? g.stale : Infinity, pose, undefined, true, !!g?.fogOff, this.fireFigureScale * store.units)) return false;
       this.poseRow = rowOfKey(store, i, pose.key);
       out.x = pose.x;
       out.y = pose.y;

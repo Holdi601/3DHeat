@@ -7,6 +7,7 @@ import { FigureReplay } from '../../figures/replay';
 import { match, noVehicles, RIDERS, vehicles } from './testRiders';
 import { emptyPose, evaluateTrack } from './evaluate';
 import { nearFigures } from './near';
+import { personWordsNow } from './people';
 import { isAboard } from './personWord';
 import { ridersInsideAt, seatRides, type ShapeOfTrack } from './rides';
 import { shapeOf } from '../../figures/cabin';
@@ -61,6 +62,26 @@ describe('people in vehicles, placed by the graphics card', () => {
       expect(poseParts(x[15]).action).toBe(poseParts(cpu[i][15]).action);
       expect(poseParts(x[15]).progress).toBe(poseParts(cpu[i][15]).progress);
     });
+  });
+
+  it('carry their hit marks where they sit, as they sit', () => {
+    const d = match('madeup-open-truck');
+    const s = gpuTrackStore(d, { maxKeys: 1 << 20 })!;
+    const drawn = sitting(people(s, 5));
+    const pose = emptyPose();
+    let marked = 0;
+    for (let r = 0; r < RIDERS; r++) {
+      const i = s.trackOf[person(d, `P${r}`)];
+      evaluateTrack(s, i, 5, Infinity, pose);
+      // The two without a place on the bed are inside: not drawn, no marks.
+      if (pose.inside) continue;
+      const words = [0, 0, 0];
+      expect(personWordsNow(s, i, 5, pose, words, 1, false)).toBe(true);
+      const x = drawn.find((o) => Math.hypot(o[0] - pose.x, o[2] - pose.z) < 0.01)!;
+      expect([x[11], x[8]]).toEqual([Math.fround(words[0]), Math.fround(words[2])]);
+      marked++;
+    }
+    expect(marked).toBe(3);
   });
 
   it('go with the vehicle between the samples, and stay on their place of it', () => {

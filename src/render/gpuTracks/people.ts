@@ -15,7 +15,7 @@ import { legSpeed, SPEED_HALF_S, STILL_BELOW, TOO_FAST, WALK_FROM } from '../../
 import type { TrackPose } from './evaluate';
 
 import { KEY_ACT, keyActArms } from './personWord';
-import { ownWord, RIDE_WGSL, STANDS } from './rideWords';
+import { ownWord, RIDE_WGSL, sitWords, STANDS } from './rideWords';
 
 export { packPerson } from './personWord';
 
@@ -140,9 +140,6 @@ export function personInstance(s: GpuTrackStore, i: number, t: number, pose: Tra
   out[2] = stanceWord(mix(la, lb), ((la >= lb ? wa : wb) >>> 17) % 2 === 1, legs, alive ? mix((wa >>> 19) & 1, (wb >>> 19) & 1) : 0);
 }
 
-/** Whether the person on track `i` is in a vehicle at `pose`: not drawn. */
-export const personAboard = (s: GpuTrackStore, i: number, pose: TrackPose): boolean => (s.trackData[i * TRACK_U32 + 5] & FLAG_PERSON) !== 0 && !!s.keysAim && pose.key >= 0 && isAboard(s.keysAim[pose.key]);
-
 /**
  * How the person on track `i` is drawn at `t`, for what goes with their limbs (hit marks, `figures/limbMarks.ts`):
  * the words of their instance into `out`. False: the track is no person who moves, it is drawn as built.
@@ -155,7 +152,8 @@ export function personWordsNow(s: GpuTrackStore, i: number, t: number, pose: Tra
   const span = Math.max(keyTime(s, b, s.trackData[b] + s.trackData[b + 1] - 1) - from, 1e-6);
   const died = flags >>> 16;
   const dead = died && trackDeadAt(s.trackData, i, (t - from) / span) ? t - from - ((died - 1) / 65534) * span : NaN;
-  personInstance(s, i, t, pose, 1, dead, out, big, still);
+  if (pose.ride && !(dead >= 0)) sitWords(s.trackData[pose.ride], 1, out);
+  else personInstance(s, i, t, pose, 1, dead, out, big, still);
   return true;
 }
 
