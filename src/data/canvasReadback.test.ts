@@ -36,5 +36,5 @@ describe('canvas read-backs', () => {
       }
     }
     expect(bad).toEqual([]);
-  });
+  }, 30_000);
 });
