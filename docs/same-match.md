@@ -18,7 +18,9 @@ Your files are never changed. The merged match is made in memory each time you l
 
 If 3DHeat is not sure, it asks: "These two recordings look like the same match. Is that right?" It never lays an uncertain pair together by itself. If it finds nothing but you know better, choose **These are one match** in the loading window; when nothing in the recordings tells how the clocks go together, type how many seconds later the second one began.
 
-In a shared session everybody sees the merged match. Each recording is sent once; every computer lays them together itself.
+If you kept two recordings apart and change your mind, the same place has **Kept apart: show it as one match**.
+
+In a [shared session](multiplayer.md) everybody sees the merged match. Each recording is sent once; every computer lays them together itself.
 
 ## How it knows
 
@@ -77,4 +79,12 @@ Every row says where it is from, in two columns you can filter by and see when y
 - **Videos read from the minimap** each have an origin of their own: the piece of map that video showed. Two of them cannot be laid on each other yet. Videos placed on the level can.
 - Both recordings must use the same coordinates: the same axes, units and origin. If they do not, 3DHeat says so and keeps them apart.
 - Up to 16 recordings of one match, together at most 12 million rows.
+- What lies beside the table in its file (objectives, raw messages) is taken from the first recording, the one that ran longest.
+- In a pick of more than eight recordings, those without the game's own number of the match are only compared when they are on one map and began within 15 minutes of each other.
 - Raw replay files are not looked at. Convert them first; in the desktop app this happens when you open them.
+
+## For developers
+
+The code is in [`src/samematch`](https://github.com/Holdi601/3DHeat/tree/main/src/samematch): `facts.ts` reads what a recording says, `recognise.ts` decides whether two show one match, `align.ts` and `rounds.ts` line up the clocks, `people.ts` finds who is who, `plan.ts` picks the best source of every row, `merge.ts` writes the result, `find.ts` looks through a pick. It runs in a worker. The result is an ordinary [`.3dheat` container](container.md) made in memory, so every view, the session and the desktop app open it like any match; its manifest names the recordings, their offsets and what was counted once under `extensions["3dheat/same-match"]`. The same recordings give the same file on every computer.
+
+`npx vitest run src/samematch` checks it with made-up matches: another start, a clock that runs faster, a player who leaves early, one person under two names, bots with other numbers, two matches of the same friends, overlapping events, damage learned late, rounds with other breaks, three recordings. `node tools/smoke-same-match.mjs` does it in a browser, with a session over a bad line.

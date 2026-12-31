@@ -37,6 +37,10 @@ Pick one, then press **Load** (**Load the hits** for the hit views). The choice 
 
 **Switching.** Once loaded, the Source panel says what you see (*You see: Kills and deaths.*) with a button for each other view; the hit analyses have the same buttons at the bottom of their load section. A switch lets go of what is loaded first, then reads the same files again for the new view, so memory only ever holds one view. The code is in [`src/data/purpose.ts`](https://github.com/Holdi601/3DHeat/blob/main/src/data/purpose.ts); `node tools/smoke-purpose.mjs` checks every step in a browser.
 
+## Two recordings of one match
+
+When two of the files show the same match, recorded by different players, the card says so and offers **Show as one match**: everybody once, on one clock, with what either of them saw. If it only looks that way, you are asked. The answer is remembered for these files, and **Show apart** undoes it. See [One match, several recordings](same-match.md).
+
 ## Choosing files
 
 With nothing loaded, the view shows the start screen: **Open files…** (the main button), **Open folder…** and **Open session…**, the kinds of file that open, the last session kept in this browser when there is one, and how many levels are ready to put under the data. Files dropped anywhere on the Heatmap view go to the Source panel the same way. The side panel comes up on the **Load** group, so the mapping and **Load** are in sight.
