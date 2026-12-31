@@ -14,6 +14,8 @@
  *   - shots fly and burst, and can be switched off;
  *   - following a unit keeps it in the middle of the view, still to a pixel,
  *     also from 40 m (no shaking close to the ground);
+ *   - each of the Match tab's camera views works on the earth: the unit in the
+ *     middle (or the second unit in sight), nothing shakes, the eye over the ground;
  *   - dragging the map lets go, and the view looks at the ground again;
  *   - back on Match the clock stands where the globe left it.
  * Pictures go to outDir. Ground tiles come from the public servers.
@@ -23,57 +25,17 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pct, probe } from './globe-probe-lib.mjs';
+import { LAT, LON, recording } from './globe-made-up.mjs';
 
 const dist = process.argv[2] ?? 'H:/temp/globe-next/dist';
 const out = process.argv[3] ?? 'H:/temp/globe-next/shots';
 const LIMITS = { workP99: 14, workMax: 45, gapP99: 40 };
 mkdirSync(out, { recursive: true });
 
-// A plain, where the ground is as high as the recording says (434 m).
-const LON = 7.1;
-const LAT = 46.98;
-/** Two minutes at two samples a second. */
-function recording() {
-  const kx = 111_320 * Math.cos((LAT * Math.PI) / 180);
-  const lines = ['FileType=text/acmi/tacview', 'FileVersion=2.2', '0,ReferenceTime=2027-01-01T10:00:00Z', `0,ReferenceLongitude=${LON}`, `0,ReferenceLatitude=${LAT}`, '0,Title=Made up over the plain'];
-  const units = [];
-  const jets = ['F-16C', 'MiG-29S', 'F-15C', 'Su-27'];
-  for (let i = 0; i < 60; i++) units.push({ id: `a${(i + 16).toString(16)}`, name: jets[i % 4], type: 'Air+FixedWing', pilot: `Pilot ${i + 1}`, side: i % 2, r: 3000 + i * 260, w: 190 / (3000 + i * 260), h: 4600 + (i % 12) * 220, p: i * 0.7 });
-  units.push({ id: 'b01', name: 'AH-64D', type: 'Air+Rotorcraft', pilot: 'Heli', side: 0, r: 900, w: 45 / 900, h: 3000, p: 0 });
-  for (let i = 0; i < 40; i++) units.push({ id: `c${(i + 16).toString(16)}`, name: i % 2 ? 'T-72B' : 'M-1 Abrams', type: 'Ground+Heavy+Armor+Vehicle+Tank', pilot: `Tank ${i + 1}`, side: i % 2, r: 400 + i * 30, w: 8 / (400 + i * 30), h: 434, p: i * 0.2 });
-  for (let i = 0; i < 19; i++) units.push({ id: `d${(i + 16).toString(16)}`, name: 'Infantry', type: 'Ground+Light+Human+Infantry', pilot: `Soldier ${i + 1}`, side: i % 2, r: 60 + i * 6, w: 1.4 / (60 + i * 6), h: 434, p: i });
-  for (let k = 0; k <= 240; k++) {
-    const t = k / 2;
-    lines.push(`#${t}`);
-    for (const u of units) {
-      const a = u.p + u.w * t;
-      const lon = (Math.cos(a) * u.r) / kx;
-      const lat = (Math.sin(a) * u.r) / 111_320;
-      // Turning left: heading along the tangent.
-      const yaw = (((-a * 180) / Math.PI) % 360 + 360) % 360;
-      const roll = u.type.startsWith('Air+Fixed') ? -Math.min(60, (Math.atan((190 * u.w) / 9.8) * 180) / Math.PI) : 0;
-      const pose = u.type.startsWith('Air') ? `|${roll.toFixed(1)}|0|${yaw.toFixed(2)}` : `|0|0|${yaw.toFixed(2)}`;
-      lines.push(`${u.id},T=${lon.toFixed(7)}|${lat.toFixed(7)}|${u.h}${pose}${k ? '' : `,Type=${u.type},Name=${u.name},Pilot=${u.pilot},Coalition=${u.side ? 'Enemies' : 'Allies'},Color=${u.side ? 'Red' : 'Blue'}`}`);
-    }
-    // From the fourth second on: tank 1 fires east every four seconds, and a missile flies a wide circle.
-    const at = (id, x, y, h, more) => lines.push(`${id},T=${(x / kx).toFixed(7)}|${(y / 111_320).toFixed(7)}|${h}${more}`);
-    const n = Math.floor(t / 4);
-    const s = t - n * 4;
-    const gun = [400 * Math.cos(0.02 * n * 4), 400 * Math.sin(0.02 * n * 4)];
-    if (n > 0 && s < 1.5) at(`e${(n + 16).toString(16)}`, gun[0] + 5 + s * 500, gun[1], 436, s ? '' : ',Type=Weapon+Projectile+Shell,Name=120mm,Coalition=Allies,Color=Blue');
-    if (n > 0 && s === 1.5) {
-      lines.push(`-e${(n + 16).toString(16)}`);
-      at(`f${(n + 16).toString(16)}`, gun[0] + 5 + s * 500, gun[1], 434, ',Type=Misc+Explosion,Name=Explosion');
-    }
-    if (n > 0 && s === 3) lines.push(`-f${(n + 16).toString(16)}`);
-    if (t >= 4 && t <= 110) at('b77', 2500 * Math.cos(t * 0.25), 2500 * Math.sin(t * 0.25), 3500, t === 4 ? ',Type=Weapon+Missile,Name=AIM-120C,Coalition=Enemies,Color=Red' : '');
-  }
-  return lines.join('\n');
-}
 const file = join(out, 'made-up-plain.acmi');
 writeFileSync(file, recording());
 
-await probe('globe-units', { dist, out }, async ({ page, check, shot, settle, cam, drop, reach }) => {
+await probe('globe-units', { dist, out }, async ({ page, check, shot, settle, cam, drop, reach, traced }) => {
   // Dropped on the globe, loaded, and back by itself.
   await drop(file);
   const go = page.getByTestId('load-card-go');
@@ -130,7 +92,7 @@ await probe('globe-units', { dist, out }, async ({ page, check, shot, settle, ca
   await page.click('[data-usage="globe:unitsPlay"]');
 
   // Frames while playing and turning.
-  const play = await page.evaluate(async ([la, lo]) => {
+  const play = await traced('playing', () => page.evaluate(async ([la, lo]) => {
     const g = globalThis.__globeCamera;
     const log = globalThis.__globeFrames;
     g.set({ lat: la, lon: lo, range: 9000, tilt: 1.1 });
@@ -147,7 +109,7 @@ await probe('globe-units', { dist, out }, async ({ page, check, shot, settle, ca
       requestAnimationFrame(step);
     });
     return { work: [...log.work], gap: log.gap.slice(1) };
-  }, [LAT, LON]);
+  }, [LAT, LON]));
   const r = { frames: play.work.length, workP50: pct(play.work, 50), workP99: pct(play.work, 99), workMax: Math.max(...play.work), gapP50: pct(play.gap, 50), gapP99: pct(play.gap, 99), gapMax: Math.max(...play.gap) };
   console.log('playing and turning, 120 units', JSON.stringify(r));
   writeFileSync(join(out, 'frames.json'), JSON.stringify({ ...r, limits: LIMITS }, null, 2));
@@ -156,6 +118,7 @@ await probe('globe-units', { dist, out }, async ({ page, check, shot, settle, ca
   await page.click('[data-usage="globe:unitsPlay"]');
   await settle(30_000);
   await shot('3-turned');
+  if (process.env.PROBE_ONLY === 'frames') return;
 
   // The figures and trails are seen: pixels that go with the switch.
   const seen = async () => (await page.screenshot({ clip: { x: 500, y: 150, width: 700, height: 550 } })).toString('base64');
@@ -217,6 +180,49 @@ await probe('globe-units', { dist, out }, async ({ page, check, shot, settle, ca
     const off = path.map((q) => Math.hypot(q.x - 0.5, q.y - 0.5));
     check(path.length > 150 && Math.max(...off) < 0.04, `${label} stays in the middle (${(Math.max(...off) * 900).toFixed(1)} px off at most)`);
     check(pct(steps, 99) * 900 < 1.5, `${label} does not shake (${(pct(steps, 99) * 900).toFixed(2)} px from frame to frame, p99)`);
+  }
+
+  // The Match tab's views, on an aircraft and on a tank, chosen where a person chooses them.
+  for (const [label, other, modes] of [['Pilot 1', 'Pilot 5', ['chase', 'orbit', 'cockpit', 'fixed', 'padlock', 'target', 'satellite']], ['Tank 1', 'Tank 9', ['chase', 'cockpit', 'fixed', 'target']]]) {
+    const id = await who(label);
+    const to = await who(other);
+    await page.evaluate((i) => globalThis.__globeCamera.followUnit(i), id);
+    await page.waitForTimeout(1500);
+    await page.click('[data-usage="globe:unitsPlay"]');
+    for (const m of modes) {
+      await page.selectOption('[data-usage="globe:unitsView"]', m);
+      await page.evaluate((i) => globalThis.__globeCamera.lookAt(i), m === 'padlock' || m === 'target' ? to : null);
+      await page.waitForTimeout(2200);
+      const r = await page.evaluate(
+        async ([i, j]) => {
+          const g = globalThis.__globeCamera;
+          const a = [];
+          const b = [];
+          let low = Infinity;
+          for (let k = 0; k < 120; k++) {
+            await new Promise((q) => requestAnimationFrame(q));
+            a.push(g.unitOnScreen(i));
+            b.push(g.unitOnScreen(j));
+            low = Math.min(low, g.eyeOverGround());
+          }
+          return { a: a.filter(Boolean), b: b.filter(Boolean), low };
+        },
+        [id, to],
+      );
+      const shake = (p) => pct(p.slice(1).map((q, k) => Math.hypot(q.x - p[k].x, q.y - p[k].y)), 99) * 900;
+      const seen = (p) => p.length > 110 && p.every((q) => q.x > 0 && q.x < 1 && q.y > 0 && q.y < 1);
+      if (m === 'padlock') check(seen(r.b), `${label}, ${m}: the second unit stays in sight`);
+      else if (m === 'target') check(seen(r.a) && seen(r.b), `${label}, ${m}: both stay in sight`);
+      else if (m !== 'cockpit') {
+        const off = Math.max(...r.a.map((q) => Math.hypot(q.x - 0.5, q.y - 0.5))) * 900;
+        check(r.a.length > 110 && off < 40, `${label}, ${m}: in the middle (${off.toFixed(1)} px off at most)`);
+        check(shake(r.a) < 1.5, `${label}, ${m}: does not shake (${shake(r.a).toFixed(2)} px from frame to frame, p99)`);
+      }
+      check(r.low > 0.5, `${label}, ${m}: the eye is over the ground (${r.low.toFixed(1)} m at least)`);
+      await shot(`4-${label.replace(' ', '-').toLowerCase()}-${m}`);
+    }
+    await page.selectOption('[data-usage="globe:unitsView"]', 'chase');
+    await page.click('[data-usage="globe:unitsPlay"]');
   }
 
   // A drag lets go, and the view comes back to the ground.

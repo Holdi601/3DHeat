@@ -186,6 +186,18 @@ await probe('globe-charts', { dist, out }, async ({ page, check, shot, settle, d
 
   // Smooth while the pointer runs over the charts and the view turns.
   await page.evaluate(() => {
+    // What a long frame was made of, by the browser's own account.
+    const long = (globalThis.__long = []);
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) {
+        const end = e.startTime + e.duration;
+        long.push({
+          ms: Math.round(e.duration),
+          layout: e.styleAndLayoutStart ? Math.round(end - e.styleAndLayoutStart) : 0,
+          scripts: e.scripts.map((s) => `${s.invoker} ${s.sourceFunctionName} ${Math.round(s.duration)} ms (layout ${Math.round(s.forcedStyleAndLayoutDuration)})`),
+        });
+      }
+    }).observe({ type: 'long-animation-frame' });
     globalThis.__globeFrames.work.length = globalThis.__globeFrames.gap.length = 0;
     let i = 0;
     const step = () => {
@@ -199,9 +211,10 @@ await probe('globe-charts', { dist, out }, async ({ page, check, shot, settle, d
     await page.mouse.move(p.x, p.y);
     await page.waitForTimeout(260);
   }
-  const log = await page.evaluate(() => ({ work: [...globalThis.__globeFrames.work], gap: globalThis.__globeFrames.gap.slice(1) }));
+  const log = await page.evaluate(() => ({ work: [...globalThis.__globeFrames.work], gap: globalThis.__globeFrames.gap.slice(1), long: globalThis.__long }));
   const r = { frames: log.work.length, workP50: pct(log.work, 50), workP99: pct(log.work, 99), workMax: Math.max(...log.work), gapP99: pct(log.gap, 99), gapMax: Math.max(...log.gap) };
   console.log('turning while pointing along the charts', JSON.stringify(r));
+  for (const e of log.long) console.log(`     long frame ${e.ms} ms, layout and paint ${e.layout} ms: ${e.scripts.join('; ') || 'no script'}`);
   writeFileSync(join(out, 'frames.json'), JSON.stringify(r, null, 2));
   check(r.workP99 < 14 && r.workMax < 45, `the work of a frame: p99 ${r.workP99.toFixed(1)} ms, most ${r.workMax.toFixed(1)} ms`);
   check(r.gapP99 < 40, `time between frames: p99 ${r.gapP99.toFixed(1)} ms`);

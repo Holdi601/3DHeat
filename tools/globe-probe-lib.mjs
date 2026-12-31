@@ -3,13 +3,16 @@
  * browser with a limit on its memory, checks that decide the exit code, and a
  * page on the World map with its first dialogs closed. Needs the graphics card.
  * `PROBE_LAYOUT=docks` (or `classic`): the page in that layout; `PROBE_ONLY=reach`:
- * only whether every control is at hand there.
+ * only whether every control is at hand there. `PROBE_WATCH=1`: a browser driven without network events, the page's
+ * memory logged every few seconds and why it died if it did (`page-watch.mjs`). `PROBE_TRACE=1`: what the long frames of `traced` were made of.
  */
-import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { freemem } from 'node:os';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, resolve } from 'node:path';
 import { browserPeakGb, chromium } from './browser-guard.mjs';
+import { bareBrowser, watchPage } from './page-watch.mjs';
+import { describe, longFrames } from './trace-frames.mjs';
 
 const NEED_FREE_GB = Number(process.env.SMOKE_NEED_FREE_GB ?? 12);
 const BROWSER_LIMIT_GB = Number(process.env.SMOKE_BROWSER_LIMIT_GB ?? 8);
@@ -19,7 +22,7 @@ export const pct = (a, p) => {
   return s.length ? s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))] : NaN;
 };
 
-/** Runs a probe: `run({ page, check, shot, errors, settle, cam, drop, reach, out })`. Exit 1 on a failed check, 2 when there is too little memory. */
+/** Runs a probe: `run({ page, browser, check, shot, errors, settle, cam, drop, reach, traced, out })`. Exit 1 on a failed check, 2 when there is too little memory. */
 export async function probe(name, { dist, out }, run) {
   mkdirSync(out, { recursive: true });
   if (!existsSync(join(dist, 'index.html'))) throw new Error(`no built viewer in ${dist}`);
@@ -48,19 +51,20 @@ export async function probe(name, { dist, out }, run) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${server.address().port}/${process.env.PROBE_LAYOUT ? `?layout=${process.env.PROBE_LAYOUT}` : ''}`;
 
-  const browser = await chromium.launch({
-    headless: true,
-    args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'],
-    guardGb: BROWSER_LIMIT_GB,
-    onTooBig: (why) => check(false, why),
-  });
+  const args = ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--renderer-process-limit=2', '--num-raster-threads=2', '--host-resolver-rules=MAP *.workers.dev ~NOTFOUND'];
+  const guard = { guardGb: BROWSER_LIMIT_GB, onTooBig: (why) => check(false, why) };
+  const bare = process.env.PROBE_WATCH ? await bareBrowser({ args, dir: join(out, 'profile'), ...guard }) : null;
+  const browser = bare?.browser ?? (await chromium.launch({ headless: true, args, ...guard }));
+  let watch = null;
   const errors = [];
   try {
-    const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+    const page = bare ? await browser.contexts()[0].newPage() : await browser.newPage({ viewport: { width: 1600, height: 900 } });
+    if (bare) await page.setViewportSize({ width: 1600, height: 900 });
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => m.type() === 'error' && !/Failed to load resource|ERR_/.test(m.text()) && errors.push(m.text()));
     const shot = (n) => page.screenshot({ path: join(out, `${n}.png`) });
     await page.goto(url, { waitUntil: 'domcontentloaded' });
+    if (bare) watch = await watchPage(bare.port, url, (s) => console.log(`     ${s}`));
     await page.waitForSelector('[data-usage="ws:globe"]', { timeout: 60_000 });
     for (let i = 0; i < 12; i++) {
       if (await page.locator('.dialog-scrim').count()) await page.evaluate(() => document.querySelector('.dialog-scrim .dialog-head button')?.click());
@@ -77,7 +81,13 @@ export async function probe(name, { dist, out }, run) {
         i.style.display = 'none';
         document.body.append(i);
       });
-      await page.setInputFiles('#probe-files', files);
+      if (bare) {
+        // By path: over such a connection Playwright would send the files' bytes, 50 MB at most.
+        const cdp = await page.context().newCDPSession(page);
+        const { result } = await cdp.send('Runtime.evaluate', { expression: "document.querySelector('#probe-files')" });
+        await cdp.send('DOM.setFileInputFiles', { files: [files].flat().map((f) => resolve(f)), objectId: result.objectId });
+        await cdp.detach();
+      } else await page.setInputFiles('#probe-files', files);
       await page.evaluate(() => {
         const dt = new DataTransfer();
         for (const f of document.querySelector('#probe-files').files) dt.items.add(f);
@@ -123,14 +133,26 @@ export async function probe(name, { dist, out }, run) {
       await page.setViewportSize({ width: 1600, height: 900 });
       await page.waitForTimeout(500);
     };
+    /** Runs `go`; with PROBE_TRACE, says what its long frames were made of (its times are then not to be judged). */
+    const traced = async (name, go) => {
+      if (!process.env.PROBE_TRACE) return go();
+      const categories = ['devtools.timeline', 'v8.execute', 'v8', 'disabled-by-default-devtools.timeline', 'disabled-by-default-v8.cpu_profiler', 'toplevel', 'gpu'];
+      await browser.startTracing(page, { categories });
+      const r = await go();
+      const json = await browser.stopTracing();
+      writeFileSync(join(out, `trace-${name}.json`), json);
+      console.log(`${name}, traced: ${describe(await longFrames(JSON.parse(json.toString('utf8')), { over: 25, mapDir: join(dist, 'assets') }), 6)}`);
+      return r;
+    };
     const cam = () => page.evaluate(() => globalThis.__globeCamera.get());
-    await run({ page, check, shot, errors, settle, cam, drop, reach, out });
+    await run({ page, browser, check, shot, errors, settle, cam, drop, reach, traced, out });
   } catch (e) {
     check(false, `the probe ran to its end: ${e instanceof Error ? e.message.slice(0, 600) : e}`);
   } finally {
     // Also after a probe that broke off: an error on the page is often why.
     check(!errors.length, `no errors on the page${errors.length ? `: ${[...new Set(errors)].slice(0, 5).join(' | ').slice(0, 900)}` : ''}`);
-    await browser.close().catch(() => undefined);
+    watch?.stop();
+    await (bare ?? browser).close().catch(() => undefined);
     server.close();
   }
   console.log(`browser memory at most ${browserPeakGb(browser).toFixed(1)} GB; pictures in ${out}`);

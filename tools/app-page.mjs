@@ -21,7 +21,7 @@ export const listening = (port) =>
   });
 
 /** The page over the DevTools port, without the network events (a match's bytes would go through them). */
-async function quietCdp(port) {
+export async function quietCdp(port) {
   const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
   const ws = new WebSocket(webSocketDebuggerUrl);
   await new Promise((ok, fail) => ((ws.onopen = ok), (ws.onerror = fail)));
