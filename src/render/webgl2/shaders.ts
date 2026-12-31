@@ -1808,6 +1808,55 @@ void main() {
 }
 `;
 
+/**
+ * A raw sample's box by its three sides towards the eye (`SAMPLE_BOX_WGSL` says how they are found): drawn with the
+ * indices of the cube's sides whose normal points up its axis, each turned to the eye. `uNearer` is which way the
+ * depth goes towards the eye. A light a corner, as each side has corners of its own.
+ */
+export const SAMPLE_BOX_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec3 iPos;
+layout(location = 3) in vec3 iColor;
+layout(location = 4) in vec2 iOrient;
+
+uniform mat4  uViewProj;
+uniform float uSize;
+uniform float uNearer;
+
+out vec3 vColor;
+
+void main() {
+  float cy = cos(iOrient.x), sy = sin(iOrient.x);
+  float cp = cos(iOrient.y), sp = sin(iOrient.y);
+  mat3 ry = mat3(cy, 0.0, -sy, 0.0, 1.0, 0.0, sy, 0.0, cy);
+  mat3 rx = mat3(1.0, 0.0, 0.0, 0.0, cp, sp, 0.0, -sp, cp);
+  mat3 rot = ry * rx;
+  vec4 c = uViewProj * vec4(iPos, 1.0);
+  vec4 x = uViewProj * vec4(rot[0], 0.0);
+  vec4 y = uViewProj * vec4(rot[1], 0.0);
+  vec4 z = uViewProj * vec4(rot[2], 0.0);
+  vec3 yz = cross(y.xyw, z.xyw);
+  float d = -dot(x.xyw, yz);
+  vec3 eye = vec3(dot(c.xyw, yz), dot(c.xyw, cross(z.xyw, x.xyw)), dot(c.xyw, cross(x.xyw, y.xyw))) * d;
+  if (x.w == 0.0 && y.w == 0.0 && z.w == 0.0) eye = vec3(x.z, y.z, z.z) * uNearer;
+  vec3 side = mix(vec3(-1.0), vec3(1.0), vec3(greaterThan(eye, vec3(0.0))));
+  vec3 n = rot * (aNormal * side);
+  float key  = max(0.0, dot(n, normalize(vec3(0.45, 0.8, 0.35))));
+  float fill = max(0.0, dot(n, normalize(vec3(-0.5, 0.2, -0.6))));
+  vColor = iColor * (0.34 + 0.62 * key + 0.18 * fill);
+  gl_Position = uViewProj * vec4(iPos + rot * (aPos * side * uSize), 1.0);
+}
+`;
+
+export const SAMPLE_BOX_FS = `#version 300 es
+precision highp float;
+in vec3 vColor;
+layout(location = 0) out vec4 outColor;
+void main() { outColor = vec4(vColor, 1.0); }
+`;
+
 export const CUBE_FS = `#version 300 es
 precision highp float;
 in vec3 vNormal;

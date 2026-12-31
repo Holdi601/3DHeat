@@ -19,6 +19,18 @@ import { projectPoint, type ScreenSpace } from './pick';
 export const BLOCK_ROWS = 16_384;
 /** Words a box: x, y, z, its colour (RGBA8), yaw, pitch. */
 export const BOX_WORDS = 6;
+/** Indices of a box drawn by its three sides towards the eye. */
+export const SIDE_INDICES = 18;
+/**
+ * The indices of `boxes` boxes, 8 numbers a box (`SAMPLE_BOX_WGSL`): six triangles each, a side's two starting with
+ * the corner only that side has.
+ */
+export function boxIndices(boxes = BLOCK_ROWS): Uint32Array<ArrayBuffer> {
+  const one = [1, 0, 6, 1, 4, 0, 2, 0, 4, 2, 5, 0, 3, 0, 5, 3, 6, 0];
+  const out = new Uint32Array(boxes * SIDE_INDICES);
+  for (let i = 0; i < out.length; i++) out[i] = Math.floor(i / SIDE_INDICES) * 8 + one[i % SIDE_INDICES];
+  return out;
+}
 /** Blocks made in one frame at most: 3 MB. */
 export const BLOCKS_A_FRAME = 8;
 /** Milliseconds a frame spends making them; one is always made. */

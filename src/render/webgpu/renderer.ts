@@ -37,8 +37,7 @@ import { groundEdges, groundEdgesInRange } from '../groundEdges';
 import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, TileSwap, worldTileBufferBytes } from '../worldTiles';
 import type { WorldTile } from '../../world/tileSet';
 import { GpuTerrain } from './terrain';
-import { BOX_WORDS } from '../sampleBoxes';
-import { GpuSampleBoxes, boxAttributes } from './sampleBoxes';
+import { GpuSampleBoxes } from './sampleBoxes';
 import { SceneGroups } from './sceneGroups';
 import { GpuBoxes, type BoxCell } from './boxes';
 import { GpuPlants, type PlantAtlas, type PlantIndices } from './plants';
@@ -614,8 +613,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   private frameTerrain: FrameParams['terrain'] | null = null;
   /** A tiled terrain's placed objects (`boxes.ts`), and the cells of them in view this frame. */
   private boxes: GpuBoxes | null = null;
-  /** The raw samples' boxes (`sampleBoxes.ts`) and the pipelines that read them. */
-  private samples: { held: GpuSampleBoxes; cube: GPURenderPipeline; look: GPURenderPipeline } | null = null;
+  /** The raw samples' boxes (`sampleBoxes.ts`). */
+  private samples: GpuSampleBoxes | null = null;
   /** The level's plants (`plants.ts`), made when a level has any, and this frame's draws of them. */
   private plants: GpuPlants | null = null;
   /** Whether the structures' faces are shown this frame: the plan holds the placed ones for their edges alone too. */
@@ -1427,8 +1426,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     });
   }
 
-  /** `packed`: of the raw samples' boxes as they are kept (`sampleBoxes.ts`), not the frame's own. */
-  private buildCubePipeline(packed = false): GPURenderPipeline {
+  private buildCubePipeline(): GPURenderPipeline {
     const module = this.device.createShaderModule({ label: 'cube', code: CUBE_WGSL });
     return this.device.createRenderPipeline({
       label: 'cube',
@@ -1445,15 +1443,13 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
             ],
           },
           {
-            arrayStride: packed ? BOX_WORDS * 4 : 32,
+            arrayStride: 32,
             stepMode: 'instance',
-            attributes: packed
-              ? boxAttributes(2)
-              : [
-                  { shaderLocation: 2, offset: 0, format: 'float32x3' },
-                  { shaderLocation: 3, offset: 12, format: 'float32x3' },
-                  { shaderLocation: 4, offset: 24, format: 'float32x2' },
-                ],
+            attributes: [
+              { shaderLocation: 2, offset: 0, format: 'float32x3' },
+              { shaderLocation: 3, offset: 12, format: 'float32x3' },
+              { shaderLocation: 4, offset: 24, format: 'float32x2' },
+            ],
           },
         ],
       },
@@ -1463,7 +1459,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     });
   }
 
-  private buildLookPipeline(packed = false): GPURenderPipeline {
+  private buildLookPipeline(): GPURenderPipeline {
     const module = this.device.createShaderModule({ label: 'look', code: LOOK_WGSL });
     return this.device.createRenderPipeline({
       label: 'look',
@@ -1477,15 +1473,13 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
             attributes: [{ shaderLocation: 0, offset: 0, format: 'float32' }],
           },
           {
-            arrayStride: packed ? BOX_WORDS * 4 : 32,
+            arrayStride: 32,
             stepMode: 'instance',
-            attributes: packed
-              ? boxAttributes(1)
-              : [
-                  { shaderLocation: 1, offset: 0, format: 'float32x3' },
-                  { shaderLocation: 2, offset: 12, format: 'float32x3' },
-                  { shaderLocation: 3, offset: 24, format: 'float32x2' },
-                ],
+            attributes: [
+              { shaderLocation: 1, offset: 0, format: 'float32x3' },
+              { shaderLocation: 2, offset: 12, format: 'float32x3' },
+              { shaderLocation: 3, offset: 24, format: 'float32x2' },
+            ],
           },
         ],
       },
@@ -5782,19 +5776,15 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   private drawSamples(pass: GPURenderPassEncoder, params: FrameParams, cubeOffset: number, lookOffset: number): void {
     const s = params.sampleBoxes;
     if (!s || (!this.samples && !s.draws.length)) return;
-    const own = (this.samples ??= { held: new GpuSampleBoxes(this.device), cube: this.buildCubePipeline(true), look: this.buildLookPipeline(true) });
-    own.held.upload(s);
+    const own = (this.samples ??= new GpuSampleBoxes(this.device, {
+      box: { format: SCENE_FORMAT },
+      look: { format: SCENE_FORMAT, blend: alphaBlend() },
+      depth: { format: DEPTH_FORMAT, depthCompare: GPU_DEPTH_TEST },
+    }));
+    own.upload(s);
     if (!s.draws.length) return;
-    pass.setPipeline(own.cube);
-    pass.setBindGroup(0, this.sceneBindGroup(own.cube, cubeOffset));
-    pass.setVertexBuffer(0, this.cubeVertexBuffer);
-    pass.setIndexBuffer(this.cubeIndexBuffer, 'uint16');
-    own.held.each(pass, s, (n) => pass.drawIndexed(36, n));
-    if (!params.showLookDirection) return;
-    pass.setPipeline(own.look);
-    pass.setBindGroup(0, this.sceneBindGroup(own.look, lookOffset));
-    pass.setVertexBuffer(0, this.lookVertexBuffer);
-    own.held.each(pass, s, (n) => pass.draw(2, n));
+    own.draw(pass, s, 'box', (p) => this.sceneBindGroup(p, cubeOffset));
+    if (params.showLookDirection) own.draw(pass, s, 'look', (p) => this.sceneBindGroup(p, lookOffset));
   }
 
   private uploadInstances(data: Float32Array, count: number): GPUBuffer {
@@ -6408,7 +6398,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     this.terrain = null;
     this.boxes?.destroy();
     this.boxes = null;
-    this.samples?.held.destroy();
+    this.samples?.destroy();
     this.samples = null;
     this.plants?.destroy();
     this.plants = null;

@@ -2636,7 +2636,7 @@ impl Renderer {
         }
         if let Some((cube, look, rel, plain, _, _, data_at, data)) = &fig_groups {
             self.figures.draw_cubes(&mut pass, &figs, cube, look.as_ref());
-            self.figures.draw_samples(&mut pass, p, cube, look.as_ref());
+            self.figures.samples.draw(&mut pass, &p.samples, cube, look.as_ref());
             // The lines (trails, view cones, look lines, hole outlines) before the figures, writing no depth: a
             // figure drawn after stands over every line, so none crosses a person's body or face.
             self.figures.draw_trails(&mut pass, &figs, data);

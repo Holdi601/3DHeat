@@ -1315,7 +1315,11 @@ fn draws_kept_sample_boxes() {
         eprintln!("skipped: a software adapter, and HEAT3D_GPU_SMOKE is not set");
         return;
     }
-    let picture = |cubes: Vec<f32>, kept: Vec<SampleMsg>| {
+    // Two cameras above the ground that look straight down, column-major: without perspective, and with it. The
+    // packet's own has no depth, so no side of a box is the one towards it.
+    let flat = [2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 2.0, 0.0, 0.0, -1.0, -1.0, 0.5, 1.0];
+    let wide = [5.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 5.0, 0.0, 0.0, -2.5, -2.5, 0.1, 3.0];
+    let picture = |camera: &[f32; 16], cubes: Vec<f32>, kept: Vec<SampleMsg>| {
         let mut r = Renderer::new(&adapter, wgpu::TextureFormat::Rgba8Unorm).expect("renderer");
         let scope = r.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let out = r.device.create_texture(&wgpu::TextureDescriptor {
@@ -1333,9 +1337,11 @@ fn draws_kept_sample_boxes() {
         let clear = vec![0; packet().color_lut.unwrap().len()];
         let mut p = Packet { frame: packet().frame, color_lut: Some(clear), cubes, ..Default::default() };
         let f = p.frame.as_mut().unwrap();
-        f[F_CUBE_SIZE] = 0.4;
+        f[F_VIEW_PROJ..F_VIEW_PROJ + 16].copy_from_slice(camera);
+        f[F_VIEW_PROJ_REL..F_VIEW_PROJ_REL + 16].copy_from_slice(camera);
+        f[F_CUBE_SIZE] = 0.2;
         f[F_SHOW_LOOK] = 1.0;
-        f[F_LOOK_LENGTH] = 0.4;
+        f[F_LOOK_LENGTH] = 0.2;
         for m in kept {
             p.samples = r.keep_samples(m);
         }
@@ -1347,21 +1353,31 @@ fn draws_kept_sample_boxes() {
         assert!(error.is_none(), "validation error: {error:?}");
         read_back(&r, &out)
     };
-    let cube = packet().cubes;
-    let own = |x: f32| -> Vec<u32> {
+    // Turned every way: a kept box is drawn by the three sides towards the eye.
+    let one = packet().cubes;
+    let cube: Vec<f32> = (0..9)
+        .flat_map(|k| {
+            let (i, j) = ((k % 3) as f32 - 1.0, (k / 3) as f32 - 1.0);
+            [0.5 + i * 0.32, 0.5 + j * 0.1, 0.5 + j * 0.32, one[3], one[4], one[5], one[6] + k as f32 * 0.9, one[7] + j * 1.1]
+        })
+        .collect();
+    let own = |far: f32| -> Vec<u32> {
         let byte = |v: f32| (v * 255.0).round() as u32;
-        vec![x.to_bits(), cube[1].to_bits(), cube[2].to_bits(), byte(cube[3]) | byte(cube[4]) << 8 | byte(cube[5]) << 16 | 255 << 24, cube[6].to_bits(), cube[7].to_bits()]
+        let words = |c: &[f32]| [(c[0] + far).to_bits(), c[1].to_bits(), c[2].to_bits(), byte(c[3]) | byte(c[4]) << 8 | byte(c[5]) << 16 | 255 << 24, c[6].to_bits(), c[7].to_bits()];
+        cube.chunks_exact(8).flat_map(words).collect()
     };
-    let none = picture(Vec::new(), Vec::new());
-    let live = picture(cube.clone(), Vec::new());
-    assert!(mean_diff(&none, &live) > 0.05, "the cube shows");
-    // The second box of a block is the one drawn, in a later packet than the block's.
-    let boxes = [own(cube[0] + 900.0), own(cube[0])].concat();
+    // The later boxes of a block are the ones drawn, in a later packet than the block's.
+    let boxes = [own(900.0), own(0.0)].concat();
     let bring = SampleMsg { new: vec![(5, boxes)], ..Default::default() };
-    let kept = picture(Vec::new(), vec![bring.clone(), SampleMsg { draws: vec![[5, 1, 1], [6, 0, 4]], ..Default::default() }]);
-    assert!(mean_diff(&live, &kept) < 0.01, "a kept box as a cube: {}", mean_diff(&live, &kept));
-    let gone = picture(Vec::new(), vec![bring, SampleMsg { gone: vec![5], draws: vec![[5, 1, 1]], ..Default::default() }]);
-    assert!(mean_diff(&none, &gone) < 0.01, "let go: {}", mean_diff(&none, &gone));
+    for (name, camera) in [("flat", &flat), ("wide", &wide)] {
+        let none = picture(camera, Vec::new(), Vec::new());
+        let live = picture(camera, cube.clone(), Vec::new());
+        assert!(mean_diff(&none, &live) > 0.05, "{name}: the cubes show");
+        let kept = picture(camera, Vec::new(), vec![bring.clone(), SampleMsg { draws: vec![[5, 9, 9], [6, 0, 4]], ..Default::default() }]);
+        assert!(mean_diff(&live, &kept) < 0.01, "{name}: kept boxes as cubes: {}", mean_diff(&live, &kept));
+        let gone = picture(camera, Vec::new(), vec![bring.clone(), SampleMsg { gone: vec![5], draws: vec![[5, 9, 9]], ..Default::default() }]);
+        assert!(mean_diff(&none, &gone) < 0.01, "{name}: let go: {}", mean_diff(&none, &gone));
+    }
 }
 
 /// A level's plants and placed models (`LEVEL_PLANTS`, `LEVEL_PLANT_TREES`, `SECTION_PLANTS`, `plants.rs`): one
