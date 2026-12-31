@@ -305,11 +305,12 @@ fn run_process(lib: &Library, job: &Job, x: &Extractor, args: &[String], cwd: Op
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // No console window; the priority classes normal (none named), below normal and idle.
+        // No console window; the priority classes normal, below normal and idle. Normal is named too: a program
+        // started by one below normal is below normal itself.
         cmd.creation_flags(
             0x0800_0000
                 | match pace_of(lib, job) {
-                    Pace::Usual => 0,
+                    Pace::Usual => 0x0000_0020,
                     Pace::Behind => 0x0000_4000,
                     Pace::Spare => 0x0000_0040,
                 },
