@@ -450,7 +450,7 @@ export class ColumnPacker {
     let h = 0;
     const by = Math.max(1, Math.floor(words / 4096));
     for (let i = 0; i < words; i += by) h = Math.imul(h ^ u[i], 0x01000193) ^ (h >>> 15);
-    const key = `${tag}${a.byteLength}:${h}`;
+    const key = `${tag}${a.BYTES_PER_ELEMENT}:${a.byteLength}:${h}`;
     const list = this.pool.get(key);
     if (!list) this.pool.set(key, [a]);
     else {

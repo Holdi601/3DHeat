@@ -214,6 +214,16 @@ describe('packed columns', () => {
     expect(keptReader(plain)(9)).toBe(9);
   });
 
+  it('two columns whose values have the same bytes in another width stay apart', () => {
+    const n = 70_000;
+    const packer = new ColumnPacker();
+    // A 0 on 2,000 rows (8,000 bytes), and the first of three texts on 8,000 rows (8,000 bytes).
+    const zeros = packer.pack(f32((i) => (i < 2000 ? 0 : NaN), n), n, null);
+    const first = keptColumn({ name: 't', kind: 'category', min: 0, max: 0, categories: ['a', 'b', 'c'] }, n, packer.pack(u32((i) => (i < 8000 ? 0 : 1), n), n, 3));
+    expect(zeros.kind).toBe('sparse');
+    expect([cell(first, 0), cell(first, 7999), cell(first, 8000)]).toEqual([0, 0, 1]);
+  });
+
   it('narrows ids to the labels there are', () => {
     expect(narrowIds([1, 2, 255], 256)).toBeInstanceOf(Uint8Array);
     expect(narrowIds([1, 2, 256], 257)).toBeInstanceOf(Uint16Array);
