@@ -1,3 +1,4 @@
+import { StillPicture } from './stillPicture';
 import { advanceSpin } from './spinClock';
 import { groundEdgeLength, groundWireFadeOf } from './groundWire';
 import { keepGroundOf } from './groundEdges';
@@ -1439,6 +1440,7 @@ export class Engine {
     setViewElement(canvas);
     this.detachInput = this.camera.attach(canvas);
     this.detachMeasure = this.attachMeasureInput(canvas);
+    if (typeof window !== 'undefined') this.still.watch(window, canvas);
     // What the wheel zooms toward: the level's surface under the pointer, else the action's floor.
     this.camera.depthAt = (x, y) => this.depthAt(x, y);
     // What a parallel view turns about: the level, else the data's floor, under the middle of the picture.
@@ -1961,6 +1963,9 @@ export class Engine {
   }
 
   private detachMeasure: (() => void) | null = null;
+  /** Whether an idle frame leaves the canvas alone (`stillPicture.ts`); `restStill` false (a probe): never. */
+  private readonly still = new StillPicture();
+  restStill = true;
 
   /**
    * Ruler input.
@@ -2694,6 +2699,7 @@ export class Engine {
     this.stop();
     this.detachInput?.();
     this.detachMeasure?.();
+    this.still.dispose();
     this.detachVolumes?.();
     this.renderer?.dispose();
     this.renderer = null;
@@ -6821,6 +6827,8 @@ export class Engine {
       ranges: !raceBuilt && !raceTab && s.mode === 'team' && !gpuStore ? this.rangeDraw : null,
     };
 
+    // The native viewport shows its own finished picture; a tactical look's pass may move by itself.
+    params.rest = this.still.rests(now, compositeOnly && this.restStill && renderer.kind !== 'native' && !params.post);
     renderer.render(params);
     // Long trails are filled backwards over some frames (`keptTrails.ts`): the next one goes on.
     if (keptTrails?.filling) this.invalidate(1);

@@ -4,6 +4,7 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 
 ## Unreleased
 
+- **A still picture costs nothing:** while you only look and nothing moves, 3DHeat no longer draws the same picture sixty times a second. A laptop stays cooler, and a PC without a graphics card has its processor back.
 - **No invisible units:** a unit whose model cannot be loaded was not drawn at all; it shows as a simple figure. One whose model takes longer than five seconds to load, as on a busy computer, shows as one until it is here.
 - **Hits on people, on the body part they struck:** in Ready or Not and Deadlock a hit leaves its mark on the figure, in the place the recording gives, and it goes with the arm or leg it is on, in large matches too. Where only the body part is known, the mark lies in its middle. Dota 2 and Deadlock hits name the player behind the hero. Deadlock matches need to be converted again with the next version of its tool.
 - **Abilities have effects:** in Dota 2, Deadlock, VALORANT and Rainbow Six a hero glows in the ability's colour while casting, a beam or a trail goes to the target, a burst shows where it lands, and fire, smoke and lightning look like that. The new switch **Effects** beside **Abilities** in the row *On the map* turns them off. They are plain signs of 3DHeat's own, not the game's pictures.

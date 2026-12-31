@@ -3343,7 +3343,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       this.figures?.pump();
     }
     // Over a paint, a cloud or bars, coloured as their field was folded (`withWorldLook`).
-    this.composite(encoder, this.world?.published && params.worldHeat && params.mode !== 'team' ? withWorldLook(params, this.world.frontLook) : params);
+    if (!params.rest) this.composite(encoder, this.world?.published && params.worldHeat && params.mode !== 'team' ? withWorldLook(params, this.world.frontLook) : params);
     this.prof?.finish(encoder);
     this.device.queue.submit([encoder.finish()]);
     this.presum?.submitted();

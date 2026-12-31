@@ -412,6 +412,8 @@ export interface FrameParams {
    * the expensive part, stays skipped.
    */
   compositeOnly: boolean;
+  /** With `compositeOnly`: the canvas shows this picture already and keeps it (`stillPicture.ts`); uploads go on. */
+  rest?: boolean;
   /** Frames merged into the accumulation buffer *including* this one. */
   accumFrames: number;
 

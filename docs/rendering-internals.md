@@ -41,7 +41,7 @@ The frame loop is [`Engine.frame`](https://github.com/Holdi601/3DHeat/blob/main/
 11. **Render**: the backend draws the scene (level, grid, axes, boxes, trails, ruler), splats the heat into the heat target, merges it into the accumulator, and composites heat over scene to the canvas.
 12. **Auto-exposure** fires when its countdown reaches zero; the ruler's heat probe reads one pixel at most every 120 ms; readouts are published.
 
-An idle frame - converged, nothing changed - skips the scene and the splatting but still **recomposites**: a WebGL canvas created without `preserveDrawingBuffer` has undefined contents after compositing, so trusting it to keep showing the last frame is not safe. The scene and heat targets are the viewer's own framebuffers and do retain, so an idle frame costs one fullscreen pass.
+An idle frame - converged, nothing changed - skips the scene and the splatting. The scene and heat targets are the viewer's own framebuffers and keep their contents, so all it has to do is **recomposite**, one fullscreen pass; and after 30 such frames it does not even do that, because a canvas nobody draws to keeps its picture (`src/render/stillPicture.ts`). Some drivers let such a canvas fade away, so the picture is drawn again every two seconds, and at once when the window gets or loses the focus, is shown again, changes its size or its display, or a lost context comes back. Measured with a still replay at 60 Hz: on a graphics card the browser's drawing process falls from about 24 % to 6 % of one processor core (the card's own draw changes by less than its noise of about 2 W); without one, where the processor draws, from 6 to 13 cores to a quarter of one.
 
 ## Pages in this section
 

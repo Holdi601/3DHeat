@@ -2448,6 +2448,10 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
         if (params.direction && params.direction.field > 0) this.drawHeat(params, true);
       } else this.clearHeat();
     }
+    if (params.rest) {
+      this.frameTimer.end();
+      return { gpuMs: null };
+    }
     const post = params.post ?? null;
     const postFbo = post ? (this.post ??= new GlPost(gl)).begin(this.width, this.height, post.quality) : null;
     // Over a paint, a cloud or bars, coloured as their field was folded (`withWorldLook`).
