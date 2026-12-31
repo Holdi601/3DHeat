@@ -1,5 +1,5 @@
 import { frustumPlanes } from '../worldTiles';
-import { PEEL_PLANT_WGSL_VS, PLANT_FLOATS, PLANT_SPAN, PLANT_UPLOAD_BYTES, PLANT_WGSL_VS, WIRE_PLANT_WGSL_VS, PlantPlan, plantPixels, plantShapes, samePlantGeometry, type LevelPlants } from '../plants';
+import { PEEL_PLANT_WGSL_VS, layoutBytes, PLANT_FLOATS, PLANT_FRAME_BYTES, PLANT_FRAME_MS, PLANT_SPAN, PLANT_UPLOAD_BYTES, PLANT_WGSL_VS, WIRE_PLANT_WGSL_VS, plantLayout, PlantPlan, plantPixels, plantShapeSteps, samePlantGeometry, slabCorners, slabOfIndex, type LevelPlants, type PlantLayout } from '../plants';
 import type { FrameParams } from '../types';
 import { PlantHides } from '../plantHides';
 import { EDGE_SPAN, PlantEdgeFeed, type PlantEdges } from '../plantEdges';
@@ -17,10 +17,19 @@ export interface PlantAtlas {
   sampler: GPUSampler;
 }
 
+/** One slab's buffers; without a texture its UVs and tiles are the few bytes every slab shares. */
+interface GpuSlab {
+  shape: GPUBuffer;
+  colour: GPUBuffer;
+  uv: GPUBuffer;
+  tile: GPUBuffer;
+  index: GPUBuffer;
+}
+
 /**
  * A level's plants and placed models on WebGPU (`../plants.ts`); the WebGL2 renderer's `plants.ts` does the same.
- * The shapes in one vertex, colour, UV, tile and index buffer, the trees in one instance buffer written a slice a
- * frame when the level arrives (nothing read back, nothing written per frame), then the patches in view
+ * The shapes in vertex, colour, UV, tile and index buffers, a set a slab (`PlantSlab`), the trees in one instance
+ * buffer, written a slice a frame when the level arrives (nothing read back, nothing written per frame), then the patches in view
  * (`PlantPlan`) as instanced draws from their first tree.
  *
  * The pipelines are the level's own fragment stages with the plants' vertex stages: `pipeline` the plants, solid
@@ -44,19 +53,19 @@ export class GpuPlants {
   private edgeBuf: GPUBuffer | null = null;
   private edgesWritten = 0;
   private readonly hides = new PlantHides();
-  private shapeBuf: GPUBuffer | null = null;
-  private colourBuf: GPUBuffer | null = null;
-  private uvBuf: GPUBuffer | null = null;
-  private tileBuf: GPUBuffer | null = null;
-  private indexBuf: GPUBuffer | null = null;
+  private slabs: GpuSlab[] = [];
+  /** Stand-ins where no shape has a texture, read as -1 and 0 (the `backed` flags): no 12 bytes a vertex for nothing. */
+  private noUv: GPUBuffer | null = null;
+  private noTile: GPUBuffer | null = null;
+  private layout: PlantLayout | null = null;
+  /** The shapes still to be written (`plantShapeSteps`); null once all are. */
+  private steps: Generator<number, void, void> | null = null;
   private treeBuf: GPUBuffer | null = null;
   private tileTable: GPUBuffer | null = null;
   private backed: GPUBuffer | null = null;
   private plants: LevelPlants | null = null;
   /** The tiles' places the table holds. */
   private rects: Float32Array | null = null;
-  private spans: Uint32Array = new Uint32Array(0);
-  private kindAt: Uint32Array = new Uint32Array(0);
   private written = 0;
   private readonly planner = new PlantPlan();
   private readonly planes = new Float32Array(20);
@@ -130,18 +139,22 @@ export class GpuPlants {
   }
 
   private free(): void {
-    for (const b of [this.shapeBuf, this.colourBuf, this.uvBuf, this.tileBuf, this.indexBuf, this.treeBuf, this.tileTable, this.backed, this.edgeBuf]) b?.destroy();
+    for (const s of this.slabs) for (const b of [s.shape, s.colour, s.uv, s.tile, s.index]) b.destroy();
+    for (const b of [this.noUv, this.noTile, this.treeBuf, this.tileTable, this.backed, this.edgeBuf]) b?.destroy();
+    this.slabs = [];
+    this.layout = null;
+    this.steps = null;
     this.edgeBuf = null;
     this.edges = null;
     this.edgesWritten = 0;
     this.feed.reset();
     this.hides.reset();
-    this.shapeBuf = this.colourBuf = this.uvBuf = this.tileBuf = this.indexBuf = this.treeBuf = this.tileTable = this.backed = null;
+    this.noUv = this.noTile = this.treeBuf = this.tileTable = this.backed = null;
     this.groups.clear();
     this.bytes = 0;
   }
 
-  /** The level's plants (or none): the shapes at once, the trees' buffer made empty and filled by `pump`. */
+  /** The level's plants (or none): nothing written yet, `pump` does that over the next frames. */
   set(plants: LevelPlants | null): void {
     if (plants === this.plants) return;
     this.free();
@@ -149,26 +162,42 @@ export class GpuPlants {
     this.written = 0;
     this.textured = false;
     if (!this.plants) return;
-    const s = plantShapes(this.plants);
-    this.spans = s.spans;
-    this.kindAt = s.kindAt;
+    const p = this.plants;
+    const l = (this.layout = plantLayout(p));
+    const queue = this.device.queue;
+    const empty = (label: string, bytes: number, usage: number) => this.device.createBuffer({ label, size: Math.max(16, Math.ceil(bytes / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST });
+    const write = (b: GPUBuffer, at: number, data: ArrayBufferView) => queue.writeBuffer(b, at, data.buffer as ArrayBuffer, data.byteOffset, data.byteLength);
     const make = (label: string, data: ArrayBufferView, usage: number) => {
-      const b = this.device.createBuffer({ label, size: Math.max(16, Math.ceil(data.byteLength / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST });
-      this.device.queue.writeBuffer(b, 0, data as unknown as BufferSource);
+      const b = empty(label, data.byteLength, usage);
+      write(b, 0, data);
       return b;
     };
-    this.shapeBuf = make('plant shapes', s.vertices, GPUBufferUsage.VERTEX);
-    this.colourBuf = make('plant colours', s.colours, GPUBufferUsage.VERTEX);
-    // Without a texture a few bytes each, read as -1 and 0 (the `backed` flags): no 12 bytes a vertex for nothing.
-    this.uvBuf = make('plant uvs', s.uvs ?? new Float32Array([-1, -1, -1, -1]), GPUBufferUsage.VERTEX);
-    this.tileBuf = make('plant tiles', s.tiles ?? new Uint32Array(4), GPUBufferUsage.VERTEX);
-    this.indexBuf = make('plant indices', s.indices, GPUBufferUsage.INDEX);
-    this.rects = this.plants.tileRects ?? null;
-    this.tileTable = make('plant tile table', this.plants.tileRects && s.tiles ? this.plants.tileRects : new Float32Array(4), GPUBufferUsage.STORAGE);
-    this.backed = make('plant attributes', new Uint32Array([1, s.uvs ? 1 : 0, s.tiles && this.plants.tileRects ? 1 : 0, 0]), GPUBufferUsage.UNIFORM);
-    this.textured = !!s.uvs;
-    this.treeBuf = this.device.createBuffer({ label: 'plants', size: Math.max(16, this.plants.instances.byteLength), usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
-    this.bytes = [this.shapeBuf, this.colourBuf, this.uvBuf, this.tileBuf, this.indexBuf, this.treeBuf, this.tileTable].reduce((a, b) => a + b.size, 0);
+    this.noUv = l.uvs ? null : make('no plant uvs', new Float32Array([-1, -1, -1, -1]), GPUBufferUsage.VERTEX);
+    this.noTile = l.tiles ? null : make('no plant tiles', new Uint32Array(4), GPUBufferUsage.VERTEX);
+    this.rects = p.tileRects ?? null;
+    this.tileTable = make('plant tile table', p.tileRects && l.tiles ? p.tileRects : new Float32Array(4), GPUBufferUsage.STORAGE);
+    this.backed = make('plant attributes', new Uint32Array([1, l.uvs ? 1 : 0, l.tiles && p.tileRects ? 1 : 0, 0]), GPUBufferUsage.UNIFORM);
+    this.textured = l.uvs;
+    this.treeBuf = empty('plants', p.instances.byteLength, GPUBufferUsage.VERTEX);
+    this.bytes = p.instances.byteLength + layoutBytes(l) + this.tileTable.size;
+    this.steps = plantShapeSteps(l, {
+      slab: (k, s) =>
+        this.slabs.push({
+          shape: empty(`plant shapes ${k}`, s.corners * 24, GPUBufferUsage.VERTEX),
+          colour: empty(`plant colours ${k}`, s.corners * 12, GPUBufferUsage.VERTEX),
+          uv: this.noUv ?? empty(`plant uvs ${k}`, s.corners * 8, GPUBufferUsage.VERTEX),
+          tile: this.noTile ?? empty(`plant tiles ${k}`, s.corners * 4, GPUBufferUsage.VERTEX),
+          index: empty(`plant indices ${k}`, s.indices * 4, GPUBufferUsage.INDEX),
+        }),
+      corners: (k, at, vertices, colours, uvs, tiles) => {
+        const s = this.slabs[k];
+        write(s.shape, at * 24, vertices);
+        write(s.colour, at * 12, colours);
+        if (uvs) write(s.uv, at * 8, uvs);
+        if (tiles) write(s.tile, at * 4, tiles);
+      },
+      indices: (k, at, data) => write(this.slabs[k].index, at * 4, data),
+    });
   }
 
   /**
@@ -190,27 +219,46 @@ export class GpuPlants {
     this.device.queue.writeBuffer(this.tileTable, 0, rects as unknown as BufferSource);
   }
 
-  /** Whether trees are still to be written or a pipeline compiled (another frame is wanted). */
+  /** Whether trees or shapes are still to be written or a pipeline compiled (another frame is wanted). */
   get pending(): boolean {
-    return !!this.plants && (this.written < this.plants.instances.byteLength || !this.pipeline || !this.shell || !this.solid || !this.depth || !this.peel);
+    return !!this.plants && (this.writing || !this.pipeline || !this.shell || !this.solid || !this.depth || !this.peel);
   }
 
-  /** Writes the next slice of the trees, `PLANT_UPLOAD_BYTES` at most; once all are there, what of them is hidden. */
+  private get writing(): boolean {
+    return !!this.plants && (this.written < this.plants.instances.byteLength || !!this.steps);
+  }
+
+  /** Writes the next of the trees, then of the shapes, for `PLANT_FRAME_MS`; once all are there, what of them is hidden. */
   pump(): void {
     const p = this.plants;
-    if (!p || !this.treeBuf) return;
-    if (this.written >= p.instances.byteLength) {
+    const l = this.layout;
+    if (!p || !l || !this.treeBuf) return;
+    if (!this.writing) {
       const q = this.device.queue;
       this.hides.apply(p, this.edgeBuf && !this.edgesPending ? this.edges : null, {
         tree: (i, rows) => q.writeBuffer(this.treeBuf!, i * PLANT_FLOATS * 4, rows as unknown as BufferSource),
-        indices: (first, data) => q.writeBuffer(this.indexBuf!, first * 4, data as unknown as BufferSource),
-        edges: (first, data) => q.writeBuffer(this.edgeBuf!, first * 4, data as unknown as BufferSource),
+        indices: (first, data) => {
+          const k = slabOfIndex(l, first);
+          q.writeBuffer(this.slabs[k].index, (first - l.slabs[k].index) * 4, slabCorners(l, data) as unknown as BufferSource);
+        },
+        edges: (first, data) => q.writeBuffer(this.edgeBuf!, first * 4, slabCorners(l, data) as unknown as BufferSource),
       });
       return;
     }
-    const n = Math.min(PLANT_UPLOAD_BYTES, p.instances.byteLength - this.written);
-    this.device.queue.writeBuffer(this.treeBuf, this.written, p.instances.buffer as ArrayBuffer, p.instances.byteOffset + this.written, n);
-    this.written += n;
+    const until = performance.now() + PLANT_FRAME_MS;
+    let left = PLANT_FRAME_BYTES;
+    while (left > 0 && this.writing && performance.now() < until) {
+      const n = Math.min(PLANT_UPLOAD_BYTES, p.instances.byteLength - this.written);
+      if (n > 0) {
+        this.device.queue.writeBuffer(this.treeBuf, this.written, p.instances.buffer as ArrayBuffer, p.instances.byteOffset + this.written, n);
+        this.written += n;
+        left -= n;
+        continue;
+      }
+      const step = this.steps!.next();
+      if (step.done) this.steps = null;
+      else left -= step.value;
+    }
   }
 
   /**
@@ -229,7 +277,8 @@ export class GpuPlants {
     const all = this.edges.indices;
     if (!this.edgeBuf || this.edgesWritten >= all.byteLength) return;
     const n = Math.min(PLANT_UPLOAD_BYTES, all.byteLength - this.edgesWritten);
-    this.device.queue.writeBuffer(this.edgeBuf, this.edgesWritten, all.buffer as ArrayBuffer, all.byteOffset + this.edgesWritten, n);
+    const part = slabCorners(this.layout!, all.subarray(this.edgesWritten / 4, (this.edgesWritten + n) / 4));
+    this.device.queue.writeBuffer(this.edgeBuf, this.edgesWritten, part as unknown as BufferSource);
     this.edgesWritten += n;
   }
 
@@ -240,15 +289,19 @@ export class GpuPlants {
 
   /** The edges of `plan`'s structure draws, each of the shape drawn; `wire` and its group 0 already set. */
   drawEdges(pass: GPURenderPassEncoder, plan: PlantPlan): void {
-    if (!this.shapeBuf || !this.treeBuf || !this.edgeBuf || !this.edges || this.edgesPending) return;
-    pass.setVertexBuffer(0, this.shapeBuf);
+    const lay = this.layout;
+    if (!lay || !this.treeBuf || !this.edgeBuf || !this.edges || this.edgesPending) return;
+    let slab = -1;
     pass.setVertexBuffer(1, this.treeBuf);
     pass.setIndexBuffer(this.edgeBuf, 'uint32');
     const l = plan.list;
     for (let i = plan.split; i < plan.draws; i++) {
-      const o = (this.kindAt[l[i * 4]] + l[i * 4 + 1]) * EDGE_SPAN;
+      const pair = lay.kindAt[l[i * 4]] + l[i * 4 + 1];
+      const o = pair * EDGE_SPAN;
       const count = this.edges.spans[o + 1];
-      if (count > 0) pass.drawIndexed(count, l[i * 4 + 3], this.edges.spans[o], 0, l[i * 4 + 2]);
+      if (count <= 0) continue;
+      if (lay.slabAt[pair] !== slab) pass.setVertexBuffer(0, this.slabs[(slab = lay.slabAt[pair])].shape);
+      pass.drawIndexed(count, l[i * 4 + 3], this.edges.spans[o], 0, l[i * 4 + 2]);
     }
   }
 
@@ -301,28 +354,36 @@ export class GpuPlants {
    * with the pipeline and both groups already set.
    */
   draw(pass: GPURenderPassEncoder, plan: PlantPlan, from: number, to: number, which: PlantIndices = 'all'): void {
-    if (!this.shapeBuf || !this.colourBuf || !this.uvBuf || !this.tileBuf || !this.indexBuf || !this.treeBuf || from >= to) return;
-    pass.setVertexBuffer(0, this.shapeBuf);
-    pass.setVertexBuffer(1, this.colourBuf);
-    pass.setVertexBuffer(2, this.uvBuf);
-    pass.setVertexBuffer(3, this.tileBuf);
+    const lay = this.layout;
+    if (!lay || !this.treeBuf || from >= to) return;
+    let slab = -1;
     pass.setVertexBuffer(4, this.treeBuf);
-    pass.setIndexBuffer(this.indexBuf, 'uint32');
     const l = plan.list;
     for (let i = from; i < to; i++) {
-      const o = (this.kindAt[l[i * 4]] + l[i * 4 + 1]) * PLANT_SPAN;
-      const solid = this.spans[o + 1];
-      const glass = this.spans[o + 2];
-      const first = which === 'glass' ? this.spans[o] + solid : this.spans[o];
+      const pair = lay.kindAt[l[i * 4]] + l[i * 4 + 1];
+      const o = pair * PLANT_SPAN;
+      const solid = lay.spans[o + 1];
+      const glass = lay.spans[o + 2];
       const count = which === 'all' ? solid + glass : which === 'solid' ? solid : glass;
-      if (count > 0) pass.drawIndexed(count, l[i * 4 + 3], first, 0, l[i * 4 + 2]);
+      if (count <= 0) continue;
+      if (lay.slabAt[pair] !== slab) {
+        const s = this.slabs[(slab = lay.slabAt[pair])];
+        pass.setVertexBuffer(0, s.shape);
+        pass.setVertexBuffer(1, s.colour);
+        pass.setVertexBuffer(2, s.uv);
+        pass.setVertexBuffer(3, s.tile);
+        pass.setIndexBuffer(s.index, 'uint32');
+      }
+      pass.drawIndexed(count, l[i * 4 + 3], lay.spans[o] - lay.slabs[slab].index + (which === 'glass' ? solid : 0), 0, l[i * 4 + 2]);
     }
   }
 
   /** Whether any of `plan`'s structure draws has glass (`PlantShape.glass`). */
   anyGlass(plan: PlantPlan): boolean {
     const l = plan.list;
-    for (let i = plan.split; i < plan.draws; i++) if (this.spans[(this.kindAt[l[i * 4]] + l[i * 4 + 1]) * PLANT_SPAN + 2] > 0) return true;
+    const lay = this.layout;
+    if (!lay) return false;
+    for (let i = plan.split; i < plan.draws; i++) if (lay.spans[(lay.kindAt[l[i * 4]] + l[i * 4 + 1]) * PLANT_SPAN + 2] > 0) return true;
     return false;
   }
 

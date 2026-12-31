@@ -19,49 +19,62 @@
  * The viewport drops its plants with the level (`LEVEL_NONE`), so `setLevel` (after it) makes them go again.
  */
 import { frustumPlanes } from '../worldTiles';
-import { PLANT_FLOATS, PLANT_SPAN, PLANT_UPLOAD_BYTES, PlantPlan, plantPixels, plantShapes, plantStructures, samePlantGeometry, type LevelPlants } from '../plants';
+import { PLANT_FLOATS, PLANT_SPAN, PLANT_UPLOAD_BYTES, PlantPlan, plantLayout, plantPixels, plantStructures, samePlantGeometry, type LevelPlants, type PlantShape } from '../plants';
 import { EDGE_SPAN, PlantEdgeFeed, type PlantEdges } from '../plantEdges';
 import { PlantHides } from '../plantHides';
 import type { FrameParams } from '../types';
 import type { PacketWriter } from './framePacket';
+import { bytesOf, type MadeBytes, type MessageBytes, type MessagePiece } from './messageParts';
 
 export const LEVEL_PLANTS = 10;
 export const LEVEL_PLANT_TREES = 11;
 export const LEVEL_PLANT_INDICES = 13;
 export const LEVEL_PLANT_EDGES = 14;
 
-/** `LEVEL_PLANTS` for `p` (none: the empty message that lets them go). */
 /** Words before a `LEVEL_PLANTS` message's arrays. */
 export const PLANTS_HEAD = 11;
 
-export function plantsMessage(p: LevelPlants | null): Uint8Array {
-  if (!p || !p.count) return new Uint8Array(new Uint32Array(PLANTS_HEAD).fill(0).fill(LEVEL_PLANTS, 0, 1).buffer);
-  const s = plantShapes(p);
-  const uvs = s.uvs ?? new Float32Array(0);
-  const tiles = s.tiles && p.tileRects ? s.tiles : new Uint32Array(0);
-  const rects = tiles.length && p.tileRects ? p.tileRects : new Float32Array(0);
-  const words = PLANTS_HEAD + s.spans.length + s.kindAt.length + s.vertices.length + s.colours.length + uvs.length + tiles.length + rects.length + s.indices.length;
-  const buf = new ArrayBuffer(words * 4);
-  const u = new Uint32Array(buf);
-  const f = new Float32Array(buf);
-  u.set([LEVEL_PLANTS, s.spans.length / PLANT_SPAN, s.kindAt.length, s.vertices.length, s.colours.length, s.indices.length, p.count * PLANT_FLOATS, uvs.length, tiles.length, rects.length, p.firstStructure]);
-  let at = PLANTS_HEAD;
-  u.set(s.spans, at);
-  at += s.spans.length;
-  u.set(s.kindAt, at);
-  at += s.kindAt.length;
-  f.set(s.vertices, at);
-  at += s.vertices.length;
-  f.set(s.colours, at);
-  at += s.colours.length;
-  f.set(uvs, at);
-  at += uvs.length;
-  u.set(tiles, at);
-  at += tiles.length;
-  f.set(rects, at);
-  at += rects.length;
-  u.set(s.indices, at);
-  return new Uint8Array(buf);
+/** A shape's indices moved on by `by` corners, a range at a time. */
+function movedIndices(indices: Uint32Array, by: number): MessagePiece {
+  if (!by) return bytesOf(indices);
+  return {
+    byteLength: indices.byteLength,
+    part(from, n) {
+      const a = from >> 2;
+      const out = indices.slice(a, (from + n + 3) >> 2);
+      for (let i = 0; i < out.length; i++) out[i] += by;
+      return new Uint8Array(out.buffer, from - a * 4, n);
+    },
+  } satisfies MadeBytes;
+}
+
+/**
+ * `LEVEL_PLANTS` for `p` (none: the empty message that lets them go), its pieces in order: the shapes' own arrays, copied
+ * as the message goes out a few milliseconds a task (`messageParts.ts`). Joined first, a big level's 0.5 to 1.9 GB held
+ * one frame for seconds.
+ */
+export function plantsMessage(p: LevelPlants | null): MessagePiece[] {
+  if (!p || !p.count) return [bytesOf(new Uint32Array(PLANTS_HEAD).fill(0).fill(LEVEL_PLANTS, 0, 1))];
+  // `plantShapes`' order: every shape once, one after the other, all in one numbering.
+  const l = plantLayout(p, Infinity);
+  const tiled = l.tiles && !!p.tileRects;
+  const rects = tiled ? p.tileRects! : new Float32Array(0);
+  const head = new Uint32Array(PLANTS_HEAD + l.spans.length + l.kindAt.length);
+  head.set([LEVEL_PLANTS, l.spans.length / PLANT_SPAN, l.kindAt.length, l.corners * 6, l.corners * 3, l.indices, p.count * PLANT_FLOATS, l.uvs ? l.corners * 2 : 0, tiled ? l.corners : 0, rects.length, p.firstStructure]);
+  head.set(l.spans, PLANTS_HEAD);
+  head.set(l.kindAt, PLANTS_HEAD + l.spans.length);
+  const corners = l.shapes.map((s) => s.vertices.length / 6);
+  const each = (of: (s: PlantShape, corners: number) => ArrayBufferView) => l.shapes.map((s, i) => bytesOf(of(s, corners[i])));
+  let at = 0;
+  return [
+    bytesOf(head),
+    ...each((s) => s.vertices),
+    ...each((s, n) => s.colours.subarray(0, n * 3)),
+    ...(l.uvs ? each((s, n) => s.uvs?.subarray(0, n * 2) ?? new Float32Array(n * 2).fill(-1)) : []),
+    ...(tiled ? each((s, n) => (s.tiles ? Uint32Array.from(s.tiles.subarray(0, n)) : new Uint32Array(n))) : []),
+    bytesOf(rects),
+    ...l.shapes.map((s, i) => movedIndices(s.indices, (at += corners[i]) - corners[i])),
+  ];
 }
 
 /** `LEVEL_PLANT_EDGES` for the edges of the plants last sent. */
@@ -105,7 +118,7 @@ export class NativePlants {
   private readonly planner = new PlantPlan();
   private readonly planes = new Float32Array(24);
 
-  constructor(private readonly send: (bytes: Uint8Array) => void) {}
+  constructor(private readonly send: (bytes: MessageBytes) => void) {}
 
   /** A new level (after `LEVEL_NONE`, which let the old plants go): its plants go with the next frames. */
   setLevel(plants: LevelPlants | null): void {

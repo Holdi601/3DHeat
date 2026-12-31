@@ -12,6 +12,7 @@ import { placedSurfaceSteps, type ModelLevel } from './level';
 import { LevelDamage } from './levelDamage';
 import { onlyIndicesChanged, onlyTexturesChanged, sameIndexSets } from './levelIndices';
 import { LEVEL_PLANT_EDGES, LEVEL_PLANT_INDICES, LEVEL_PLANT_TREES, NativePlants } from './native/nativePlants';
+import { wholeMessage } from './native/wholeMessage';
 import { hiddenEdges, hidePlants, PlantHides, sharedIndices } from './plantHides';
 import { plantEdges, EDGE_SPAN, type PlantEdges } from './plantEdges';
 import { plantShapes, PLANT_FLOATS, PLANT_X, type LevelPlants } from './plants';
@@ -191,7 +192,8 @@ describe('what the card holds', () => {
     const e = plantEdges(p) as PlantEdges;
     const c = card(p, e);
     const kinds: number[] = [];
-    const n = new NativePlants((b) => {
+    const n = new NativePlants((m) => {
+      const b = wholeMessage(m);
       const u = new Uint32Array(b.buffer);
       kinds.push(u[0]);
       if (u[0] === LEVEL_PLANT_TREES) c.trees.set(new Float32Array(b.buffer, 8), u[1] / 4);

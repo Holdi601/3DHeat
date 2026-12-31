@@ -1,5 +1,6 @@
 import type { PartClass } from './classify';
-import type { ModelRequest, ModelResponse } from './modelWorker';
+import type { ModelNext, ModelRequest, ModelResponse } from './modelWorker';
+import { afterFrame, putTogether, type Hole } from './bufferPieces';
 import type { ModelUrl } from './modelParse';
 import { msg as message, say } from './msg';
 import type { Breakables } from './breakables';
@@ -123,6 +124,9 @@ export class ModelLoader {
     this.worker = worker;
     const id = this.nextId++;
 
+    /** The result's big buffers, which come ahead of it, one a frame (`bufferPieces.ts`). */
+    const pieces: ArrayBuffer[] = [];
+
     return new Promise<LoadedModel>((resolve, reject) => {
       this.active = { id, resolve, reject, onProgress };
       worker.onmessage = (ev: MessageEvent<ModelResponse>) => {
@@ -132,10 +136,16 @@ export class ModelLoader {
           this.active.onProgress?.({ label: say(msg.label), fraction: msg.fraction });
           return;
         }
+        if (msg.kind === 'piece') {
+          pieces.push(msg.buffer);
+          afterFrame(() => worker.postMessage({ next: pieces.length } satisfies ModelNext));
+          return;
+        }
         const done = this.active;
         this.active = null;
         worker.terminate();
         if (this.worker === worker) this.worker = null;
+        if (msg.kind === 'done' && msg.holes) putTogether(msg.holes.map((h) => (h.holder ? h : { ...h, holder: msg })) as Hole[], pieces);
         if (msg.kind === 'error') done.reject(new Error(say(msg.message)));
         else {
           const parts = unpackParts(msg.parts, say);

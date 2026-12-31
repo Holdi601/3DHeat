@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PLANT_FLOATS, PLANT_SPAN, PLANT_UPLOAD_BYTES, buildPlants, plantPlacement, plantShapes, type PlantKind, type PlantShape } from '../plants';
+import { wholeMessage } from './wholeMessage';
 import { LEVEL_PLANTS, LEVEL_PLANT_TREES, NativePlants, PLANTS_HEAD, plantsMessage } from './nativePlants';
 
 function shape(h: number): PlantShape {
@@ -29,7 +30,7 @@ describe('native plants', () => {
   it('LEVEL_PLANTS carries the shapes as the viewport reads them', () => {
     const p = plants(10);
     const s = plantShapes(p);
-    const m = plantsMessage(p);
+    const m = wholeMessage(plantsMessage(p));
     const u = new Uint32Array(m.buffer);
     expect(PLANTS_HEAD).toBe(11);
     // No textures: no UVs, tiles or tile rectangles; no kind drawn as a structure (the first is past the kinds).
@@ -37,8 +38,9 @@ describe('native plants', () => {
     expect(Array.from(u.subarray(PLANTS_HEAD, PLANTS_HEAD + 4 * PLANT_SPAN))).toEqual(Array.from(s.spans));
     expect(Array.from(u.subarray(PLANTS_HEAD + 12, PLANTS_HEAD + 14))).toEqual(Array.from(s.kindAt));
     expect(m.byteLength).toBe((PLANTS_HEAD + 14 + s.vertices.length + s.colours.length + s.indices.length) * 4);
+    expect(Array.from(u.subarray(-s.indices.length))).toEqual(Array.from(s.indices));
     // None: the empty message that lets them go.
-    expect(Array.from(new Uint32Array(plantsMessage(null).buffer))).toEqual([LEVEL_PLANTS, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(Array.from(new Uint32Array(wholeMessage(plantsMessage(null)).buffer))).toEqual([LEVEL_PLANTS, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   });
 
   it('a textured structure kind: its UVs, tiles and the tile table go along', () => {
@@ -48,7 +50,7 @@ describe('native plants', () => {
     const p = buildPlants([{ name: 'house', height: 3, lods: [tex], structure: true }, { name: 'tree', height: 3, lods: [shape(3)] }], trees, new Uint16Array([0, 1, 0, 1]));
     p.tileRects = new Float32Array([0, 0, 1, 1, 0.5, 0.5, 0.25, 0.25]);
     const s = plantShapes(p);
-    const u = new Uint32Array(plantsMessage(p).buffer);
+    const u = new Uint32Array(wholeMessage(plantsMessage(p)).buffer);
     const f = new Float32Array(u.buffer);
     // Two kinds, the tree's first; 3 + 3 corners: 12 UV numbers, 6 tiles, 8 rectangle numbers; structures from kind 1.
     expect(Array.from(u.subarray(7, PLANTS_HEAD))).toEqual([12, 6, 8, 1]);
@@ -61,7 +63,7 @@ describe('native plants', () => {
 
   it('sends the trees a slice a frame, then nothing; a new level sends again', () => {
     const sent: Uint8Array[] = [];
-    const n = new NativePlants((b) => sent.push(b));
+    const n = new NativePlants((b) => sent.push(wholeMessage(b)));
     const p = plants(Math.ceil(PLANT_UPLOAD_BYTES / (PLANT_FLOATS * 4)) + 5);
     n.setLevel(p);
     n.prepare();

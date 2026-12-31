@@ -43,8 +43,17 @@ export const COPY_TASK_MS = 6;
  * A message: its bytes, or its pieces in order. A piece may be a Blob (a raw atlas's levels, `levelMessages.ts`
  * `imageLevels`): read `BLOB_READ_BYTES` at a time as it is copied, never whole - a big level's two atlases read
  * whole were 700 MB of buffers at once on the page as the level came in, and a garbage collection of 10-27 ms.
+ * Or bytes worked out as they are copied (`MadeBytes`).
  */
-export type MessageBytes = Uint8Array | readonly (Uint8Array | Blob)[];
+export type MessageBytes = Uint8Array | readonly MessagePiece[];
+export type MessagePiece = Uint8Array | Blob | MadeBytes;
+
+/** A piece whose bytes are made a range at a time (`nativePlants.ts`: 300 MB of indices, each moved by its shape's first corner). */
+export interface MadeBytes {
+  byteLength: number;
+  /** `n` bytes from `from` on, in an array nobody else keeps. */
+  part(from: number, n: number): Uint8Array;
+}
 
 /** Bytes of a Blob piece read at a time. */
 export const BLOB_READ_BYTES = 4 * 1024 * 1024;
@@ -60,7 +69,7 @@ class Pieces {
   private readonly starts: number[] = [];
   /** The Blob bytes read last: its piece, where they start in it, the bytes. */
   private read: { piece: Blob; at: number; bytes: Uint8Array } | null = null;
-  constructor(private readonly parts: readonly (Uint8Array | Blob)[]) {
+  constructor(private readonly parts: readonly MessagePiece[]) {
     let n = 0;
     for (const p of parts) {
       this.starts.push(n);
@@ -86,7 +95,7 @@ class Pieces {
       const size = p instanceof Blob ? p.size : p.byteLength;
       if (from >= s + size) continue;
       const k = Math.min(n, s + size - from);
-      dst.set(p instanceof Blob ? await this.blobBytes(p, from - s, k) : p.subarray(from - s, from - s + k), to);
+      dst.set(p instanceof Blob ? await this.blobBytes(p, from - s, k) : p instanceof Uint8Array ? p.subarray(from - s, from - s + k) : p.part(from - s, k), to);
       to += k;
       from += k;
       n -= k;

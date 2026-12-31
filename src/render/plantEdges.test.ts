@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { townLevel } from '../../tools/make-town-level.mjs';
 import { parseGlb } from '../data/modelParse';
 import { NativePlants, LEVEL_PLANT_EDGES } from './native/nativePlants';
+import { wholeMessage } from './native/wholeMessage';
 import { EDGE_SPAN, hasPlacedEdges, plantEdges, PlantEdgeFeed, weldedEdges, type PlantEdges } from './plantEdges';
 import { buildPlants, plantPlacement, plantShapes, PLANT_FLOATS, type LevelPlants, type PlantShape } from './plants';
 import { WIRE_FS, WIRE_PLANT_VS } from './webgl2/shaders';
@@ -127,7 +128,7 @@ describe('the desktop viewport', () => {
   it('is sent the edges once, after the plants, when they are first shown; with the faces off the structures are still planned', () => {
     const p = town();
     const sent: Uint8Array[] = [];
-    const n = new NativePlants((b) => sent.push(b));
+    const n = new NativePlants((b) => sent.push(wholeMessage(b)));
     n.setLevel(p);
     n.prepare();
     const kinds = () => sent.map((b) => new Uint32Array(b.buffer, 0, 1)[0]);

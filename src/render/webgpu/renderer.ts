@@ -2383,7 +2383,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     this.levelMeshes = [];
     this.levelSlabs = null;
     this.levelOwnBytes = 0;
-    // The plants: their shapes at once, their trees a slice a frame (`GpuPlants.pump`).
+    // The plants: their shapes and their trees a slice a frame (`GpuPlants.pump`).
     const plants = level?.kind === 'model' ? (level.plants ?? null) : null;
     if (plants || this.plants) (this.plants ??= new GpuPlants(this.device, SCENE_FORMAT, DEPTH_FORMAT, GPU_DEPTH_TEST, alphaBlend())).set(plants);
     if (!level) return;
@@ -3251,8 +3251,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       params.heat.teamColors || params.heat.rate ? 4 : 1,
     );
     if (!this.sceneView || !this.depthView || !this.heatView) return { gpuMs: null };
-    // The plants' trees, a slice a frame while they arrive, drawn or not (`GpuPlants.pump`).
-    this.plants?.pump();
+    // The plants, a slice a frame while they arrive, drawn or not, after the level's own geometry (`GpuPlants.pump`).
+    if (this.levelJobs.length === 0 && this.uploading.size === 0) this.plants?.pump();
 
     if (params.colorLutDirty) {
       this.device.queue.writeTexture(

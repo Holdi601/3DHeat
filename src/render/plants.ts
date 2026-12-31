@@ -809,59 +809,168 @@ export interface PlantShapes {
   kindAt: Uint32Array;
 }
 
-/**
- * Where each shape lies in the one vertex, colour, UV, tile and index buffer a backend makes of them: `spans`
- * `PLANT_SPAN` words a (kind, shape) - first index, solid index count, glass index count, indices already offset to
- * the shared vertex buffer - kind `k`'s from pair `kindAt[k]`. A draw of (kind, shape) reads pair `kindAt[kind] + shape`.
- */
-export function plantShapes(p: LevelPlants): PlantShapes {
-  let nv = 0;
-  let ni = 0;
-  const shapes: PlantShape[] = [];
-  const seen = new Set<PlantShape>();
-  let pairs = 0;
-  let anyUv = false;
-  let anyTile = false;
-  for (const k of p.kinds) {
-    pairs += k.lods.length;
-    for (const s of k.lods) {
-      if (seen.has(s)) continue;
-      seen.add(s);
-      shapes.push(s);
-      nv += s.vertices.length / 6;
-      ni += s.indices.length;
-      anyUv ||= !!s.uvs;
-      anyTile ||= !!s.tiles;
-    }
-  }
-  const vertices = new Float32Array(nv * 6);
-  const colours = new Float32Array(nv * 3);
-  const uvs = anyUv ? new Float32Array(nv * 2).fill(-1) : null;
-  const tiles = anyTile ? new Uint32Array(nv) : null;
-  const indices = new Uint32Array(ni);
-  const placed = new Map<PlantShape, [number, number, number]>();
-  let v = 0;
-  let i = 0;
+/** Bytes of shapes and trees written to the GPU a frame at most while a level's plants arrive, and milliseconds spent on it. */
+export const PLANT_FRAME_BYTES = 16 * 1024 * 1024;
+export const PLANT_FRAME_MS = 4;
+/** Corners in one slab of the shapes' buffers: its biggest buffer is then 24 MB, all five some 60 MB. */
+export const PLANT_SLAB_CORNERS = 1 << 20;
+/** Corners and indices one step of `plantShapeSteps` writes at most: about a megabyte and a half, about one. */
+const STEP_CORNERS = 1 << 15;
+const STEP_INDICES = 1 << 18;
+
+/** A run of whole shapes with buffers of their own: its corners and indices in the numbering all shapes share. */
+export interface PlantSlab {
+  corner: number;
+  corners: number;
+  index: number;
+  indices: number;
+}
+
+/** Where every shape lies: what a backend needs to make its buffers and draw, before anything is copied. */
+export interface PlantLayout {
+  shapes: PlantShape[];
+  slabs: PlantSlab[];
+  /** The slab of each (kind, shape) pair. */
+  slabAt: Uint16Array;
+  /** `PlantShapes.spans` and `kindAt`; the first index counts through all slabs. */
+  spans: Uint32Array;
+  kindAt: Uint32Array;
+  corners: number;
+  indices: number;
+  /** Whether a shape has a texture, and whether one draws it by tiles. */
+  uvs: boolean;
+  tiles: boolean;
+}
+
+/** The shapes of `p`, each once, laid one after the other in slabs of `most` corners (a bigger shape is a slab alone). */
+export function plantLayout(p: LevelPlants, most = PLANT_SLAB_CORNERS): PlantLayout {
+  const shapes = distinctShapes(p);
+  const slabs: PlantSlab[] = [];
+  const placed = new Map<PlantShape, [number, number, number, number]>();
+  let corners = 0;
+  let indices = 0;
   for (const s of shapes) {
     const n = s.vertices.length / 6;
-    vertices.set(s.vertices, v * 6);
-    colours.set(s.colours.subarray(0, n * 3), v * 3);
-    if (uvs && s.uvs) uvs.set(s.uvs.subarray(0, n * 2), v * 2);
-    if (tiles && s.tiles) tiles.set(s.tiles.subarray(0, n), v);
-    for (let j = 0; j < s.indices.length; j++) indices[i + j] = s.indices[j] + v;
+    let slab = slabs[slabs.length - 1];
+    if (!slab || (slab.corners > 0 && slab.corners + n > most)) slabs.push((slab = { corner: corners, corners: 0, index: indices, indices: 0 }));
     const glass = Math.min(s.glass ?? 0, s.indices.length);
-    placed.set(s, [i, s.indices.length - glass, glass]);
-    v += n;
-    i += s.indices.length;
+    placed.set(s, [indices, s.indices.length - glass, glass, slabs.length - 1]);
+    slab.corners += n;
+    slab.indices += s.indices.length;
+    corners += n;
+    indices += s.indices.length;
   }
+  const pairs = p.kinds.reduce((a, k) => a + k.lods.length, 0);
   const spans = new Uint32Array(pairs * PLANT_SPAN);
+  const slabAt = new Uint16Array(pairs);
   const kindAt = new Uint32Array(p.kinds.length);
   let at = 0;
   p.kinds.forEach((k, n) => {
     kindAt[n] = at;
-    for (const s of k.lods) spans.set(placed.get(s)!, (at++) * PLANT_SPAN);
+    for (const s of k.lods) {
+      const [first, solid, glass, slab] = placed.get(s)!;
+      spans.set([first, solid, glass], at * PLANT_SPAN);
+      slabAt[at++] = slab;
+    }
   });
-  return { vertices, colours, uvs, tiles, indices, spans, kindAt };
+  return { shapes, slabs, slabAt, spans, kindAt, corners, indices, uvs: shapes.some((s) => !!s.uvs), tiles: shapes.some((s) => !!s.tiles) };
+}
+
+/** Bytes the slabs' buffers take. */
+export function layoutBytes(l: PlantLayout, tiles = l.tiles): number {
+  return l.corners * (36 + (l.uvs ? 8 : 0) + (tiles ? 4 : 0)) + l.indices * 4;
+}
+
+/** Where `plantShapeSteps` puts the shapes. */
+export interface PlantShapeSink {
+  /** Slab `k` comes next: its buffers are to be made. */
+  slab(k: number, s: PlantSlab): void;
+  /** Corners of slab `k` from its corner `at` on. UVs -1 where untextured; null when no shape has any (as the tiles). */
+  corners(k: number, at: number, vertices: Float32Array, colours: Float32Array, uvs: Float32Array | null, tiles: Uint32Array | null): void;
+  /** Indices of slab `k` from its index `at` on, numbered from the slab's first corner. */
+  indices(k: number, at: number, data: Uint32Array): void;
+}
+
+/**
+ * Hands the shapes to `sink`, a megabyte or so a step, each step's bytes yielded. Joined in one go and uploaded at once
+ * they held a frame for a second and more: a big level is nearly all placed shapes, 0.5 to 1.9 GB of them.
+ */
+export function* plantShapeSteps(l: PlantLayout, sink: PlantShapeSink): Generator<number, void, void> {
+  let k = -1;
+  let corner = 0;
+  let index = 0;
+  for (const s of l.shapes) {
+    if (k < 0 || (k + 1 < l.slabs.length && corner >= l.slabs[k + 1].corner && index >= l.slabs[k + 1].index)) sink.slab(++k, l.slabs[k]);
+    const from = corner - l.slabs[k].corner;
+    const n = s.vertices.length / 6;
+    for (let a = 0; a < n; a += STEP_CORNERS) {
+      const b = Math.min(n, a + STEP_CORNERS);
+      const uvs = !l.uvs ? null : (s.uvs?.subarray(a * 2, b * 2) ?? new Float32Array((b - a) * 2).fill(-1));
+      const tiles = !l.tiles ? null : s.tiles ? Uint32Array.from(s.tiles.subarray(a, b)) : new Uint32Array(b - a);
+      sink.corners(k, from + a, s.vertices.subarray(a * 6, b * 6), s.colours.subarray(a * 3, b * 3), uvs, tiles);
+      yield (b - a) * (36 + (uvs ? 8 : 0) + (tiles ? 4 : 0));
+    }
+    const at = index - l.slabs[k].index;
+    for (let a = 0; a < s.indices.length; a += STEP_INDICES) {
+      const data = s.indices.slice(a, a + STEP_INDICES);
+      if (from) for (let i = 0; i < data.length; i++) data[i] += from;
+      sink.indices(k, at + a, data);
+      yield data.byteLength;
+    }
+    corner += n;
+    index += s.indices.length;
+  }
+}
+
+/** The slab that holds index `first` of the shared numbering. */
+export function slabOfIndex(l: PlantLayout, first: number): number {
+  let k = 0;
+  while (k + 1 < l.slabs.length && first >= l.slabs[k + 1].index) k++;
+  return k;
+}
+
+/**
+ * Corner numbers of the shared numbering (`plantEdges.ts`, `plantHides.ts`) as the slabs hold them, each from its slab's
+ * first corner. `data` runs through the shapes in their order; the noughts of a hidden run stay.
+ */
+export function slabCorners(l: PlantLayout, data: Uint32Array): Uint32Array {
+  if (l.slabs.length < 2) return data;
+  const out = new Uint32Array(data.length);
+  let k = 0;
+  for (let i = 0; i < data.length; i++) {
+    const v = data[i];
+    if (!v) continue;
+    while (k > 0 && v < l.slabs[k].corner) k--;
+    while (k + 1 < l.slabs.length && v >= l.slabs[k + 1].corner) k++;
+    out[i] = v - l.slabs[k].corner;
+  }
+  return out;
+}
+
+/**
+ * Every shape in the one vertex, colour, UV, tile and index buffer: `spans` `PLANT_SPAN` words a (kind, shape) - first
+ * index, solid index count, glass index count, indices already offset to the shared vertex buffer - kind `k`'s from pair
+ * `kindAt[k]`. A draw of (kind, shape) reads pair `kindAt[kind] + shape`.
+ */
+export function plantShapes(p: LevelPlants): PlantShapes {
+  const l = plantLayout(p, Infinity);
+  const vertices = new Float32Array(l.corners * 6);
+  const colours = new Float32Array(l.corners * 3);
+  const uvs = l.uvs ? new Float32Array(l.corners * 2) : null;
+  const tiles = l.tiles ? new Uint32Array(l.corners) : null;
+  const indices = new Uint32Array(l.indices);
+  const steps = plantShapeSteps(l, {
+    slab: () => undefined,
+    corners: (_, at, v, c, uv, t) => {
+      vertices.set(v, at * 6);
+      colours.set(c, at * 3);
+      if (uv) uvs!.set(uv, at * 2);
+      if (t) tiles!.set(t, at);
+    },
+    indices: (_, at, d) => indices.set(d, at),
+  });
+  while (!steps.next().done);
+  return { vertices, colours, uvs, tiles, indices, spans: l.spans, kindAt: l.kindAt };
 }
 
 /**

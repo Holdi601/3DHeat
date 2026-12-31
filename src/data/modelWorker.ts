@@ -9,6 +9,7 @@ import type { MirroredGame } from './frames';
 import { errorMsg, msg, type Msg } from './msg';
 import { buildRemap, compactGeometry, simplifyIndices, STRUCTURE_BUDGET_SHARE } from './simplify';
 import { buffersIn } from './transferables';
+import { takeApart, type Hole } from './bufferPieces';
 import { shapeHash } from './shapeHash';
 import { packParts, partBuffers, type PackedParts } from './partTable';
 
@@ -51,6 +52,8 @@ export type ModelResponse =
       kind: 'done';
       /** The level's shape (`shapeHash`), for a later read of the same file for its textures (`sameShapeAs`). */
       shape: string;
+      /** Where the buffers that came ahead (`piece`) go; a hole without a holder is one of this message itself. */
+      holes?: (Omit<Hole, 'holder'> & { holder: Hole['holder'] | null })[];
       /**
        * The shape is the one asked about (`ModelRequest.sameShapeAs`): the geometry arrays are sent empty, the
        * textures (atlas, surface, tile places) as made.
@@ -127,14 +130,39 @@ export type ModelResponse =
       /** With `sameShape`: the plants' tiles' places in the new atlas (`LevelPlants.tileRects`); null when none tile. */
       plantTileRects?: Float32Array | null;
     }
+  /** One big buffer of the result, ahead of it (`bufferPieces.ts`); the page asks for the next (`ModelNext`). */
+  | { id: number; kind: 'piece'; buffer: ArrayBuffer }
   | { id: number; kind: 'error'; message: Msg | string };
+
+/** The page drew a frame since the last piece: send the next. */
+export interface ModelNext {
+  next: number;
+}
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
-ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
+let pageReady: (() => void) | null = null;
+
+ctx.onmessage = async (ev: MessageEvent<ModelRequest | ModelNext>) => {
+  if ('next' in ev.data) {
+    pageReady?.();
+    return;
+  }
   const { id, file, targetTriangles, overrides, only, atlasMax, surfaces, sameShapeAs } = ev.data;
   const post = (r: ModelResponse, transfer?: Transferable[]) =>
     transfer ? ctx.postMessage(r, transfer) : ctx.postMessage(r);
+
+  /** The result, its big buffers one a frame ahead of it. */
+  const handOver = async (r: Extract<ModelResponse, { kind: 'done' }>, transfer: Transferable[]) => {
+    const { rest, holes, pieces } = takeApart(r, transfer);
+    for (const buffer of pieces) {
+      const ready = new Promise<void>((done) => (pageReady = done));
+      post({ id, kind: 'piece', buffer }, [buffer]);
+      await ready;
+    }
+    const sent = new Set<unknown>(pieces);
+    post({ ...rest, holes: holes.map((h) => (h.holder === rest ? { ...h, holder: null } : h)) }, transfer.filter((t) => !sent.has(t)));
+  };
 
   try {
     post({ id, kind: 'progress', label: msg('data.modelWorker.parsing', { file: file.name }), fraction: null });
@@ -338,7 +366,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
     if (sameShapeAs && shape === sameShapeAs) {
       // The level drawn already: only its textures go back.
       const none = new Uint32Array(0);
-      post(
+      await handOver(
         {
           id,
           kind: 'done',
@@ -377,7 +405,7 @@ ctx.onmessage = async (ev: MessageEvent<ModelRequest>) => {
       );
       return;
     }
-    post(
+    await handOver(
       {
         id,
         kind: 'done',

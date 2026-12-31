@@ -525,6 +525,8 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
   /** A tiled terrain's placed objects (`boxes.ts`), and the cells of them in view this frame. */
   private boxes: GlBoxes | null = null;
   private frameBoxes: GlBoxCell[] = [];
+  /** Some of the plants' slabs still wait for their first draw (`touchPlants`): another frame is wanted. */
+  private touchingPlants = false;
   /** This frame's draws of the level's plants and placed models (`GlPlants.plan`), or null. */
   private framePlants: PlantPlan | null = null;
   private readonly boxPlanes = new Float32Array(20);
@@ -598,6 +600,9 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       // WebGL has no buffer-size limit to report.
       maxBufferBytes: null,
     };
+
+    const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+    this.aniso = aniso && { name: aniso.TEXTURE_MAX_ANISOTROPY_EXT, value: Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number) };
 
     this.float = probeFloatSupport(gl);
     if (!this.float.renderF16 && !this.float.renderF32) {
@@ -708,12 +713,13 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
     gl.bindVertexArray(null);
-    // The figures', the GPU tracks' and the glyphs' programs, started now and linked in the background: the
+    // The figures', the GPU tracks', the glyphs' and the placed structures' programs, started now and linked in the background: the
     // first frame of a replay would otherwise wait for them (a quarter of a second for the tracks' place pass).
     warmPrograms(gl, () => {
       GlFigures.warm(gl);
       new GlTracks(gl);
       new GlSymbols(gl);
+      GlPlants.warm(gl);
       // The first filter's pass likewise (`ensurePassMasks`).
       compileProgram(gl, FULLSCREEN_VS, FILTER_PASS_FS, 'filter pass');
     });
@@ -980,7 +986,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     this.levelMeshes = [];
     this.levelSlabs = null;
     this.levelOwnBytes = 0;
-    // The plants: their shapes at once, their trees a slice a frame (`GlPlants.pump`).
+    // The plants: their shapes and their trees a slice a frame (`GlPlants.pump`).
     const plants = level?.kind === 'model' ? (level.plants ?? null) : null;
     if (plants || this.plants) (this.plants ??= new GlPlants(this.gl, (rects) => this.makeTileTable(rects))).set(plants);
     if (!level) return;
@@ -997,11 +1003,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-      if (aniso) {
-        const max = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number;
-        gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, max));
-      }
+      this.sharpen();
       gl.bindTexture(gl.TEXTURE_2D, null);
       this.mapTex = tex;
       // 4 bytes per texel plus a third again for the mip chain.
@@ -1418,7 +1420,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
 
   /** Whether world tiles, a level's new indices or figure meshes are still on their way; the engine redraws the scene when they land. */
   get uploadsPending(): boolean {
-    return this.tileQueue.length > 0 || this.levelIndices !== null || this.levelJobs.length > 0 || this.geometryPending.size > 0 || this.atlasUploads.length > 0 || (this.figures?.uploading ?? false) || (this.plants?.pending ?? false) || (this.plants?.edgesPending ?? false);
+    return this.tileQueue.length > 0 || this.levelIndices !== null || this.levelJobs.length > 0 || this.geometryPending.size > 0 || this.atlasUploads.length > 0 || (this.figures?.uploading ?? false) || (this.plants?.pending ?? false) || this.touchingPlants || (this.plants?.edgesPending ?? false);
   }
 
   /**
@@ -1739,14 +1741,19 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-    if (aniso) {
-      const max = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number;
-      gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, max));
-    }
+    this.sharpen();
     gl.bindTexture(gl.TEXTURE_2D, null);
     return tex;
   }
+
+  /**
+   * The bound texture read with anisotropy. The extension is asked for once, when the renderer is made: the answer comes
+   * from the graphics process, which is busy with the geometry when a level's atlas arrives, and the frame waited for it.
+   */
+  private sharpen(): void {
+    if (this.aniso) this.gl.texParameterf(this.gl.TEXTURE_2D, this.aniso.name, this.aniso.value);
+  }
+  private readonly aniso: { name: number; value: number } | null;
 
   /**
    * Decode the level's atlas and upload it, when it is ready.
@@ -1778,11 +1785,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-          const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-          if (aniso) {
-            const max = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number;
-            gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, max));
-          }
+          this.sharpen();
           gl.bindTexture(gl.TEXTURE_2D, null);
           this.atlasUploads.push({ tex, levels: raw.levels, width: raw.width, height: raw.height, level: 0, row: 0, token, ...(surface ? { surface } : {}), ...(made ? { made } : {}) });
         })
@@ -1810,11 +1813,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-        if (aniso) {
-          const max = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number;
-          gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, max));
-        }
+        this.sharpen();
         gl.bindTexture(gl.TEXTURE_2D, null);
         const bytes = Math.round(bitmap.width * bitmap.height * 4 * 1.34);
         if (made) made(tex, bytes);
@@ -2343,8 +2342,8 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     const gl = this.gl;
     this.flushTiles();
     this.stepLevelJobs();
-    // The plants' trees, a slice a frame while they arrive, drawn or not (`GlPlants.pump`).
-    this.plants?.pump();
+    // The plants, a slice a frame while they arrive, drawn or not, after the level's own geometry (`GlPlants.pump`).
+    if (this.levelJobs.length === 0 && this.geometryPending.size === 0) this.plants?.pump();
     this.flushGeometry();
     this.flushLevelIndices();
     this.flushDataUpload();
@@ -2801,9 +2800,10 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
    */
   private touchSlab(params: FrameParams): void {
     const level = this.levelMeshes;
-    if (params.level?.kind !== 'model' || level.length < 2) return;
-    const m = level.find((s) => !s.touched && !s.late && this.meshReady(s));
-    if (!m) return;
+    this.touchingPlants = false;
+    if (params.level?.kind !== 'model') return;
+    const m = level.length < 2 ? undefined : level.find((s) => !s.touched && !s.late && this.meshReady(s));
+    if (!m) return this.touchPlants(params);
     const gl = this.gl;
     const { prog, u } = this.meshProg;
     gl.enable(gl.SCISSOR_TEST);
@@ -2834,6 +2834,29 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     gl.colorMask(true, true, true, true);
     gl.depthMask(true);
     gl.disable(gl.SCISSOR_TEST);
+  }
+
+  /** The plants' slabs the same way, one a frame, once all of them are written (`GlPlants.touch`). */
+  private touchPlants(params: FrameParams): void {
+    const plants = this.plants;
+    if (!plants?.untouched) return;
+    const gl = this.gl;
+    const u = plants.u;
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, 0, 1, 1);
+    gl.colorMask(false, false, false, false);
+    gl.depthMask(false);
+    gl.useProgram(plants.prog);
+    u.mat4('uViewProj', params.viewProj);
+    putCut(gl, u, solidCut(params.cut?.level));
+    this.setCull(u, params);
+    this.setRelief(u, null);
+    this.bindPlantAtlas(u, plants, true, 2);
+    plants.touch();
+    gl.colorMask(true, true, true, true);
+    gl.depthMask(true);
+    gl.disable(gl.SCISSOR_TEST);
+    this.touchingPlants = plants.untouched;
   }
 
   /**

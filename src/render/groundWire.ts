@@ -41,7 +41,9 @@ export function groundEdgeLength(vertices: Float32Array, indices: Uint32Array): 
   if (known !== undefined) return known;
   const tris = Math.floor(indices.length / 3);
   const every = Math.max(1, Math.floor(tris / SAMPLED));
-  const lengths: number[] = [];
+  // A typed array: its sort is native (60,000 numbers through a comparator held the arriving level's frame 30 ms).
+  const lengths = new Float32Array(Math.ceil(tris / every) * 3);
+  let n = 0;
   const at = (v: number, k: number) => vertices[v * STRIDE + k];
   for (let t = 0; t < tris; t += every) {
     for (let e = 0; e < 3; e++) {
@@ -49,11 +51,10 @@ export function groundEdgeLength(vertices: Float32Array, indices: Uint32Array): 
       const b = indices[t * 3 + ((e + 1) % 3)];
       if ((Math.max(a, b) + 1) * STRIDE > vertices.length) continue;
       const len = Math.hypot(at(a, 0) - at(b, 0), at(a, 1) - at(b, 1), at(a, 2) - at(b, 2));
-      if (len > 0) lengths.push(len);
+      if (len > 0) lengths[n++] = len;
     }
   }
-  lengths.sort((x, y) => x - y);
-  const out = lengths.length ? lengths[Math.floor(lengths.length * SHORT_SHARE)] : 0;
+  const out = n ? lengths.subarray(0, n).sort()[Math.floor(n * SHORT_SHARE)] : 0;
   edgeCache.set(indices, out);
   return out;
 }

@@ -16,8 +16,8 @@
 /** The largest buffer a slab is given (vertices: 24 bytes each; an index set: 4 bytes an index). */
 export const SLAB_BYTES = 128 * 1024 * 1024;
 
-/** Indices one step of the split goes through: a few milliseconds. */
-export const SPLIT_SLICE = 1_000_000;
+/** Indices one step of the split goes through: a few milliseconds (a million ran 36 to 44 in a level's first frames). */
+export const SPLIT_SLICE = 1 << 18;
 
 /**
  * A tiled terrain's placed objects (`ModelLevel.cullStructures`) are cut into slabs of this size instead: their
