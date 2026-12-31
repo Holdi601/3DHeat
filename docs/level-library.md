@@ -61,7 +61,7 @@ A model loaded from the library has no part list, and its bounds and ground heig
 
 ## Where it lives
 
-In the browser's IndexedDB, database `3dheat`, object store `levels`, for the page's origin (the address in the browser's address bar). It is local to that browser profile: another browser, another profile or another address (for example `localhost` instead of `127.0.0.1`) sees a different, empty library. Clearing the site's data in the browser deletes it. Entries saved by older versions without structures, colours or water still load.
+In the browser's IndexedDB, database `3dheat`, object store `levels`, for the page's origin (the address in the browser's address bar). It is local to that browser profile: another browser, another profile or another address (for example `localhost` instead of `127.0.0.1`) sees a different, empty library. Clearing the site's data in the browser deletes it. The list of names is a small database of its own beside it (`3dheat-level-list`), so showing the library never reads the levels; it is made again when it is missing. Entries saved by older versions without structures, colours or water still load.
 
 ## The levels folder
 

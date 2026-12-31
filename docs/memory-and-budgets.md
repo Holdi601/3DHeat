@@ -187,7 +187,15 @@ The desktop app is bound by the machine only: its memory, its graphics card and 
 
 **Value lists.** A category column is kept with up to 4,096 values, and with more while each comes back on 64 rows or more; a column of per-row ids is not, unless it is ticked by hand (8,388,608 values at most). A session column lists at most 100,000 names. These are about what a list can show and what a column means, not memory, and are the same in both.
 
+## Changing the map
+
+One level is in memory at a time: opening another lets the one before go, in the page, in its workers and on the graphics card. A level picked by hand stays drawn until the next one is read, so for that moment both are held. What stays from earlier levels is small: the library's list of names, and compiled shaders.
+
 ## For developers
+
+### Levels one after the other
+
+`node tools/check-level-memory.mjs` opens made-up textured levels one after the other in a running 3DHeat (a browser, or the app with `--app`) and fails when an earlier level is still held or the processes hold more after the last than after the first.
 
 ### Parser threads
 
