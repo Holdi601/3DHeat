@@ -21,7 +21,7 @@ import { mkdirSync, readdirSync, statSync, writeFileSync, existsSync } from 'nod
 import { freemem, cpus } from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { GUARD_ARGS, browserBytes, guardedEnv, watchBrowser } from './browser-guard.mjs';
+import { GUARD_ARGS, browserHeld, chromium, guardedEnv } from './browser-guard.mjs';
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -117,17 +117,17 @@ function fight() {
 const vite = await import('vite');
 Object.assign(process.env, guardedEnv(path.join(OUT, 'env')));
 const server = await vite.preview({ root: ROOT, logLevel: 'warn', build: { outDir: DIST }, preview: { port: PORT, strictPort: true, host: '127.0.0.1' } });
-const { chromium } = await import('playwright');
 const SOFT = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--use-webgpu-adapter=swiftshader'];
+let ended = '';
 const browser = await chromium.launch({
+  guardGb: Number(arg('limit-gb', 10)),
+  onTooBig: (s) => {
+    ended = s;
+    fail(s);
+  },
   headless: true,
   ...(has('soft') ? {} : { channel: 'msedge' }),
   args: [...GUARD_ARGS, '--enable-unsafe-webgpu', ...(has('soft') ? SOFT : ['--use-angle=d3d11', '--ignore-gpu-blocklist'])],
-});
-let ended = '';
-const unwatch = watchBrowser(browser, Number(arg('limit-gb', 10)), (s) => {
-  ended = s;
-  fail(s);
 });
 
 /** A profile's functions by their own time and by the time in them and what they call, ms. */
@@ -409,10 +409,9 @@ try {
     } catch (e) {
       fail(`${p}: ${e instanceof Error ? e.message.slice(0, 600) : e}`);
     }
-    log(`${p}: the browser holds ${(browserBytes() / 2 ** 30).toFixed(1)} GB`);
+    log(`${p}: the browser holds ${browserHeld(browser).gb.toFixed(1)} GB`);
   }
 } finally {
-  unwatch();
   await browser.close().catch(() => {});
   await server.close();
 }
