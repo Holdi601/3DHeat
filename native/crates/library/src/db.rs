@@ -365,7 +365,7 @@ pub struct Filter {
     pub root: Option<i64>,
     pub missing: Option<bool>,
     pub dupes: Option<bool>,
-    /// One entry per match: a replay whose converted match is in the Library is not listed beside it.
+    /// One entry per match: a replay is not listed beside its converted match.
     /// Asking for replays, for a state of conversion, for copies or for missing files shows them all the same.
     pub fold: Option<bool>,
 }
@@ -392,9 +392,6 @@ pub enum Dim {
     Flag,
     None,
 }
-
-/// A replay with its converted match in the Library: left out of a folded listing (`items_source` answers it).
-const FOLDED: &str = "NOT (i.kind = 'replay' AND EXISTS (SELECT 1 FROM items o WHERE o.source = i.id AND o.missing = 0))";
 
 impl Filter {
     /// Whether this listing shows one entry per match.
@@ -548,16 +545,16 @@ impl Filter {
         if self.dupes == Some(true) {
             w.push("i.qhash IN (SELECT qhash FROM items WHERE qhash IS NOT NULL AND qhash NOT LIKE 'd:%' AND missing = 0 GROUP BY qhash HAVING count(*) > 1)".into());
         }
-        if self.folds() {
-            w.push(FOLDED.into());
-        }
+        let mut folds = self.folds();
         if let Some(cid) = self.collection {
             let smart: Option<(i64, Option<String>)> = c.query_row("SELECT smart, query FROM collections WHERE id = ?1", params![cid], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
             match smart {
                 Some((1, q)) => {
                     let inner: Filter = q.and_then(|q| serde_json::from_str(&q).ok()).unwrap_or_default();
                     // A smart collection is its saved filter; it never names itself.
-                    let inner = Filter { collection: None, ..inner };
+                    // Saved where every file was shown, or for copies or missing files, it shows them.
+                    folds &= inner.fold != Some(false) && Filter { fold: Some(true), ..inner.clone() }.folds();
+                    let inner = Filter { collection: None, fold: None, ..inner };
                     let (s, ip) = inner.sql(c, Dim::None)?;
                     w.push(format!("({s})"));
                     p.extend(ip);
@@ -579,12 +576,19 @@ impl Filter {
         if w.is_empty() {
             w.push("1".into());
         }
-        if self.folds() {
+        let base = w.join(" AND ");
+        let mut all = base.clone();
+        if folds {
+            // A replay is left out beside its match, never instead of it: only where the match passes the same filter (a
+            // folder, a collection, stars or a tag may hold the replay alone). The inner `i` is the match.
+            all = format!("{all} AND NOT (i.kind = 'replay' AND i.id IN (SELECT i.source FROM items i WHERE i.source IS NOT NULL AND i.missing = 0 AND {base}))");
             // Several players' recordings are one entry only where the one standing for them is listed too.
-            w.push(crate::same_match::folded(&w.join(" AND ")));
-            p.extend(p.clone());
+            all = format!("{all} AND {}", crate::same_match::folded(&base));
+            let given = p.clone();
+            p.extend(given.iter().cloned());
+            p.extend(given);
         }
-        Ok((w.join(" AND "), p))
+        Ok((all, p))
     }
 }
 
@@ -971,17 +975,13 @@ pub fn edit(c: &mut Connection, e: &Edit) -> Result<usize> {
 }
 
 pub fn collections(c: &Connection) -> Result<Value> {
-    let mut st = c.prepare("SELECT c.id, c.name, c.smart, c.query, c.created, (SELECT count(*) FROM collection_items WHERE collection = c.id) FROM collections c ORDER BY c.smart, c.name COLLATE NOCASE")?;
+    let mut st = c.prepare("SELECT c.id, c.name, c.smart, c.query, c.created FROM collections c ORDER BY c.smart, c.name COLLATE NOCASE")?;
     let mut out = Vec::new();
-    let rows: Vec<(i64, String, i64, Option<String>, i64, i64)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<rusqlite::Result<_>>()?;
-    for (id, name, smart, query, created, n) in rows {
-        let count = if smart == 1 {
-            let f = Filter { collection: Some(id), ..Default::default() };
-            let (w, p) = f.sql(c, Dim::None)?;
-            c.query_row(&format!("SELECT count(*) FROM items i WHERE {w}"), params_from_iter(p.iter()), |r| r.get::<_, i64>(0))?
-        } else {
-            n
-        };
+    let rows: Vec<(i64, String, i64, Option<String>, i64)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect::<rusqlite::Result<_>>()?;
+    for (id, name, smart, query, created) in rows {
+        // As many as its listing shows.
+        let (w, p) = Filter { collection: Some(id), fold: Some(true), ..Default::default() }.sql(c, Dim::None)?;
+        let count = c.query_row(&format!("SELECT count(*) FROM items i WHERE {w}"), params_from_iter(p.iter()), |r| r.get::<_, i64>(0))?;
         out.push(json!({ "id": id, "name": name, "smart": smart == 1, "query": query.and_then(|q| serde_json::from_str::<Value>(&q).ok()), "created": created, "count": count }));
     }
     Ok(Value::Array(out))
@@ -1358,6 +1358,48 @@ pub(crate) mod tests {
         c.execute("UPDATE items SET missing = 1 WHERE id = ?1", params![m]).unwrap();
         assert!(list(&c, &Filter { missing: Some(false), ..fold.clone() }, "started", true, 0, 10).unwrap().1.iter().any(|r| r.id == replay));
         assert_eq!(Filter::from_query(&[("fold".into(), "1".into())]).fold, Some(true));
+    }
+
+    /// A replay is left out beside its match, never instead of it: where the match is not listed, the replay is.
+    #[test]
+    fn a_replay_is_listed_where_its_match_is_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = open(&dir.path().join("lib.sqlite")).unwrap();
+        c.execute_batch("INSERT INTO roots(id, path, added) VALUES (1, 'r', 0), (2, 'm', 0)").unwrap();
+        let mut replay = scanned("r/evening.wrpl", "warthunder", "field", 1000);
+        (replay.kind, replay.root) = ("replay", Some(1));
+        let mut m = scanned("m/one.3dheat", "warthunder", "field", 1000);
+        m.root = Some(2);
+        let ids = upsert(&mut c, &[replay, m]).unwrap();
+        let (replay, m) = (ids[0], ids[1]);
+        c.execute("UPDATE items SET source = ?1 WHERE id = ?2", params![replay, m]).unwrap();
+        // The person gave the replay stars, a tag and a place in a collection before it was converted.
+        edit(&mut c, &Edit { ids: vec![replay], rating: Some(5), add_tags: vec!["best".into()], ..Default::default() }).unwrap();
+        let coll = create_collection(&c, "Mine", None, &[replay]).unwrap();
+        let fold = Filter { fold: Some(true), ..Default::default() };
+        assert_eq!(ids_of(&c, &fold), [m]);
+        for (what, f) in [
+            ("its folder", Filter { root: Some(1), ..fold.clone() }),
+            ("its stars", Filter { rating: Some(4), ..fold.clone() }),
+            ("its tag", Filter { tag: vec!["best".into()], ..fold.clone() }),
+            ("its collection", Filter { collection: Some(coll), ..fold.clone() }),
+            ("its name", Filter { q: "evening".into(), ..fold.clone() }),
+        ] {
+            assert_eq!(ids_of(&c, &f), [replay], "{what}");
+            assert_eq!(facets(&c, &f).unwrap()["totals"]["items"], 1, "{what}");
+        }
+        // A collection says as many as it lists, one saved with every file shown lists them.
+        collection_add(&c, coll, &[m]).unwrap();
+        let game = Filter { game: vec!["warthunder".into()], ..Default::default() };
+        let one = create_collection(&c, "One entry", Some(&game), &[]).unwrap();
+        let every = create_collection(&c, "Every file", Some(&Filter { fold: Some(false), ..game }), &[]).unwrap();
+        for (id, n) in [(coll, 1), (one, 1), (every, 2)] {
+            let said = collections(&c).unwrap().as_array().unwrap().iter().find(|x| x["id"] == id).unwrap()["count"].as_u64().unwrap();
+            assert_eq!((said as usize, ids_of(&c, &Filter { collection: Some(id), ..fold.clone() }).len()), (n, n));
+        }
+        // Where both are, one entry.
+        edit(&mut c, &Edit { ids: vec![m], rating: Some(4), ..Default::default() }).unwrap();
+        assert_eq!(ids_of(&c, &Filter { rating: Some(4), ..fold }), [m]);
     }
 
     fn ids_of(c: &Connection, f: &Filter) -> Vec<i64> {
