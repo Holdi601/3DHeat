@@ -204,11 +204,16 @@ const levelTaken = () => {
   return !!name && name !== useAutoLevel.getState().replaces?.level;
 };
 
-/** Loads a level of the levels folder as the level; one the person chose meanwhile stands, unless `replace` (a mission opened on its own map). */
+/** Loads a level of the levels folder as the level. One the person chose stands: one from before not with `replace` (a mission opened on its own map), one chosen meanwhile always. */
 export async function loadCatalogLevel(item: CatalogItem, replace = false): Promise<void> {
   // The level the data before had, which this one replaces (never one the person chose: `levelTaken`).
   const swap = !!useStore.getState().level && !levelTaken();
   if (swap) replace = true;
+  let before = useStore.getState().level?.name ?? null;
+  const taken = () => {
+    const now = useStore.getState().level?.name ?? null;
+    return replace ? !!now && now !== before : levelTaken();
+  };
   useAutoLevel.setState({ status: 'loading', label: item.name, picked: false, error: null });
   try {
     if (item.layouts) {
@@ -220,7 +225,7 @@ export async function loadCatalogLevel(item: CatalogItem, replace = false): Prom
     // A big map's tiled terrain, streamed, before its glb (src/world/terrainStream.ts).
     const tiled = item.terrain ? await terrainLevelOf(item) : null;
     if (tiled) {
-      if (levelTaken()) {
+      if (taken()) {
         tiled.terrain?.dispose();
         useAutoLevel.setState({ status: 'none' });
         return;
@@ -232,7 +237,10 @@ export async function loadCatalogLevel(item: CatalogItem, replace = false): Prom
       return;
     }
     // Replacing a level: the one before goes first, so its memory is free for this one.
-    if (replace && useStore.getState().level) useStore.getState().setLevel(null);
+    if (replace && before && !taken()) {
+      useStore.getState().setLevel(null);
+      before = null;
+    }
     // Read by the worker from the folder itself, never held as a Blob (`ModelUrl`).
     const src = catalogModel(item.path);
     let m: LoadedModel;
@@ -241,7 +249,7 @@ export async function loadCatalogLevel(item: CatalogItem, replace = false): Prom
     } catch (e) {
       throw /^HTTP 404\b/.test(e instanceof Error ? e.message : '') ? new Error(t('app.autoLevel.notServed')) : e;
     }
-    if (levelTaken() && !replace) {
+    if (taken()) {
       useAutoLevel.setState({ status: 'none' });
       return;
     }
