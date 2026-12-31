@@ -258,7 +258,7 @@ fn the_core_builds_what_the_web_builds() {
 /// The same through the protocol: a dataset built, its columns read, its chunks packed.
 #[test]
 fn the_protocol_hands_a_built_dataset_out() {
-    use heat3d_core::service::Core;
+    use heat3d_core::service::{Access, Core};
     use heat3d_proto::v1::{self, envelope::Body};
     use heat3d_proto::{frame, unframe, PROTOCOL};
     let core = Core::new();
@@ -352,6 +352,25 @@ fn the_protocol_hands_a_built_dataset_out() {
     let buf = c.columns[0].values.as_ref().unwrap();
     let vals: Vec<f32> = payload[buf.offset as usize..(buf.offset + buf.length) as usize].chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
     assert!(vals.iter().zip(raw.iter().skip(1).step_by(2)).all(|(v, w)| *v as u32 == w >> 16), "teamRaw is the data's own team");
+    // What the window loaded is the window's alone: another caller neither reads nor changes nor closes it.
+    let (env, _) = ask(Body::OpenDataset(v1::OpenDataset { files: vec![file("a.parquet")] }));
+    let Some(Body::DatasetInfo(opened)) = env.body else { panic!("{:?}", env.body) };
+    let one = |names: Vec<String>| v1::ReadDatasetColumns { handle: b.handle, names, ..Default::default() };
+    for body in [
+        Body::ReadDatasetColumns(one(vec!["@px".into()])),
+        Body::ReadChunk(v1::ReadChunk { handle: b.handle, index: 0, part: v1::ChunkPart::Positions as i32, shared: false, team_map: 0 }),
+        Body::SetTeamMap(v1::SetTeamMap { handle: b.handle, id: 9, fallback: up, ..Default::default() }),
+        Body::CloseDataset(v1::CloseDataset { handle: b.handle }),
+        Body::HeatTileQuery(v1::HeatTileQuery { dataset: opened.handle, x: "x".into(), y: "z".into(), ..Default::default() }),
+        Body::BeginBuild(v1::BeginBuild { token: "t".into(), expected_rows: 1 << 40, ..Default::default() }),
+        Body::Echo(v1::Echo { payload_bytes: 1 << 20 }),
+    ] {
+        let what = format!("{body:?}");
+        let out = core.handle_as(&frame(&v1::Envelope { protocol: PROTOCOL, id: 1, body: Some(body), ..Default::default() }, &[]), Access::REMOTE);
+        assert!(matches!(unframe(&out).unwrap().0.body, Some(Body::Error(_))), "{what}");
+    }
+    let (env, _) = ask(Body::ReadDatasetColumns(one(vec!["@px".into()])));
+    assert!(matches!(env.body, Some(Body::DatasetColumns(_))), "still there for the window");
 }
 
 // ---------------------------------------------------------------- datasets of the page's blocks

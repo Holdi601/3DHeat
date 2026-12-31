@@ -196,6 +196,9 @@ impl Core {
 
     fn dispatch(&self, body: Option<Body>, data: &[u8], out: &mut Payload, access: Access) -> Result<Body> {
         let body = body.ok_or_else(|| anyhow!("empty request"))?;
+        if !access.paths && !for_members(&body) {
+            bail!(Denied(kind_of(&body).into()));
+        }
         *self.served.lock().unwrap().entry(kind_of(&body).into()).or_default() += 1;
         Ok(match body {
             Body::Hello(_) => Body::HelloReply(v1::HelloReply {
@@ -1365,6 +1368,16 @@ fn pyramid_of(st: crate::tiles::Status, z: Option<(f64, f64)>, t: Option<(f64, f
         split_ranges: m.split_ranges.iter().map(|r| v1::SplitRange { min: r[0], max: r[1] }).collect(),
         ..Default::default()
     })
+}
+
+/// What a caller from elsewhere may ask: files by token and the heat shared with the session, nothing by the number of
+/// what the owner's window loaded.
+fn for_members(b: &Body) -> bool {
+    match b {
+        Body::Hello(_) | Body::OpenDataset(_) | Body::ReadColumns(_) | Body::ReadTable(_) | Body::ScanCsv(_) | Body::Query(_) | Body::ReadHeatTiles(_) => true,
+        Body::HeatTileQuery(q) => q.dataset == 0,
+        _ => false,
+    }
 }
 
 fn kind_of(b: &Body) -> &'static str {
