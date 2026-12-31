@@ -5,7 +5,7 @@ import { LEAN_LEG, packPerson, stridesBetween } from '../../render/gpuTracks/per
 import { personNow } from '../../figures/personMotion';
 import { LeanAssembler, planJobs, type LeanBuilt } from './assemble';
 import { leanStore } from './load';
-import { scanPass1, scanPass2, specColumns, type Columns, type LeanSpec } from './scan';
+import { prepare, scanPass1, scanPass2, specColumns, type Columns, type LeanSpec } from './scan';
 import { leanSpec, specFor } from './spec';
 
 // Made-up people: they walk, crouch, lie down and jump, eight rows a second.
@@ -91,6 +91,22 @@ describe('people in an overlay of many matches', () => {
     const tanks = specOf(r.map((x) => ({ ...x, vehicle: 'made up' })), [...plain, 'vehicle']);
     expect(tanks.people).toBeUndefined();
     expect(load(r, 1e9, { ...specOf(r), people: undefined }).keysP).toHaveLength(0);
+  });
+
+  it('stands people on their feet where the file gives the middle of their body, each file by its own word (Ready or Not)', () => {
+    const names = ['time', 'pawn', 'x', 'y', 'z', 'event', 'kind', 'deathReason', 'fakeSurrender'];
+    const cells = [['position', 'suspect', 52], ['shot', 'officer', 108], ['position', 'object', 10]] as const;
+    const cols: Columns = { time: [0, 1, 2], pawn: ['a', 'b', 'c'], x: [0, 1, 2], y: [5, 5, 5], z: cells.map((c) => c[2]), event: cells.map((c) => c[0]), kind: cells.map((c) => c[1]) };
+    const rows = cells.map((_, i) => names.map((n) => String(cols[n]?.[i] ?? '')));
+    const hints = (people?: object) => JSON.stringify({ axes: { up: 'z', flipY: true, scale: 0.01 }, columns: { x: 'x', y: 'y', z: 'z', time: 'time', timeUnit: 'seconds', personId: 'pawn' }, ...(people ? { people } : {}) });
+    const first = leanSpec({ columns: names, rows, numeric: names.map((n) => ['time', 'x', 'y', 'z'].includes(n)), hints: hints(), timestamps: [] });
+    if (!first.ok) throw new Error(first.reason);
+    expect(specColumns(first.spec, 2)).toContain('kind');
+    const heights = (people?: object, of = names) => Array.from(prepare(cols, 3, specFor(first.spec, new Set(of), hints(people))!).y, (v) => Math.round(v * 100));
+    expect(heights()).toEqual([-40, 108, 10]);
+    expect(heights({ origin: 'centre', halfHeight: 90 })).toEqual([-38, 108, 10]);
+    expect(heights({ origin: 'feet' })).toEqual([52, 108, 10]);
+    expect(heights(undefined, names.filter((n) => n !== 'deathReason'))).toEqual([52, 108, 10]);
   });
 
   it('holds them at each key as a match loaded in full does', () => {

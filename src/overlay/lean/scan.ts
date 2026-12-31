@@ -34,6 +34,7 @@
  */
 
 
+import { ownPlace } from '../../data/actorCentre';
 import { CHUNK_KEYS, CHUNK_SHIFT, CHUNK_U32, encodeChunk } from '../../render/gpuTracks/chunks';
 import { DeathOnce } from '../../data/oneDeath';
 import type { AttributeColumn, Dataset } from '../../state/types';
@@ -115,6 +116,8 @@ export interface LeanSpec {
   people?: boolean;
   /** The columns that say how a person holds themselves (`docs/stances.md`). */
   posture?: string[];
+  /** The files give people by the middle of their body (`data/actorCentre.ts`): how far that is over their feet, in the files' unit, and the column of their kind. */
+  lower?: { by: number; kind: string };
   /** Data units a metre. */
   units: number;
 }
@@ -124,7 +127,7 @@ export type Columns = Record<string, ArrayLike<unknown> | undefined>;
 /** The columns pass 1 or pass 2 reads. */
 export function specColumns(s: LeanSpec, pass: 1 | 2): string[] {
   // The alive column in both passes: which death rows are deaths must come out the same.
-  const c = [s.time, s.x, s.y, s.z, s.track, s.match, s.event, s.alive ?? null];
+  const c = [s.time, s.x, s.y, s.z, s.track, s.match, s.event, s.alive ?? null, s.lower?.kind ?? null];
   if (pass === 1) c.push(s.team, ...s.meta);
   else if (s.look === 'vector') c.push(s.dirX, s.dirY, s.dirZ, s.roll);
   else if (s.look === 'yawPitch') c.push(s.yaw, s.pitch, s.roll);
@@ -192,6 +195,7 @@ export function prepare(cols: Columns, n: number, s: LeanSpec): Prepared {
   const tr = cols[s.track];
   const mc = s.match ? cols[s.match] : undefined;
   const ev = s.event ? cols[s.event] : undefined;
+  const kind = s.lower ? cols[s.lower.kind] : undefined;
   const t = new Float64Array(n);
   const x = new Float64Array(n);
   const y = new Float64Array(n);
@@ -263,6 +267,7 @@ export function prepare(cols: Columns, n: number, s: LeanSpec): Prepared {
       z[i] = rz * fz;
     }
     const e = ev ? toText(ev[i]).trim() : '';
+    if (kind && ownPlace(toText(kind[i]), e)) y[i] -= s.lower!.by * (zUp ? fz : fy);
     if (ev && deathOf.get(e)) death[i] = 1;
     if (ev && eventOf.get(e) && placed(x[i], y[i], z[i])) event[i] = 1;
     const k = tr ? toText(tr[i]) : '';

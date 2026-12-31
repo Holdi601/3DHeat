@@ -1,5 +1,5 @@
 import { rifleOwnerColumns, rightBucksRifles } from './r6Names';
-import { givesBodyCentre, standOnFeet } from './actorCentre';
+import { bodyCentre, standOnFeet } from './actorCentre';
 import { parquetMetadataAsync } from 'hyparquet';
 import type { BlockAttr, SourceBlock } from './builder';
 import { Dictionary } from './growable';
@@ -70,6 +70,8 @@ export async function ingestParquet(
   if (total === 0) throw new MsgError(msg('data.ingestParquet.noRows', { file: file.name }));
 
   const available = new Set(columnNames(metadata));
+  const hints = parseHints(metadata.key_value_metadata?.find((kv) => kv.key === 'heat3d')?.value);
+  const halfHeight = bodyCentre(available, hints);
   const ownersApart = [...new Set(mapping.extra.filter((c) => available.has(c)).flatMap((c) => rifleOwnerColumns(c, available)))].filter((c) => !mapping.extra.includes(c));
 
   // The row filter decides first, from its own columns alone (`rowFilter.ts`),
@@ -87,7 +89,7 @@ export async function ingestParquet(
     const wanted = [
       mapping.x, mapping.y, mapping.z, mapping.yaw, mapping.pitch, mapping.dirX, mapping.dirY, mapping.dirZ,
       mapping.time, mapping.personId, mapping.teamId, mapping.sessionId, 'pawn', 'entity', UNIT_COLUMN, UNIT_KIND_COLUMN, UNIT_TYPE_COLUMN, HOW_COLUMN,
-      ...(givesBodyCentre(available) ? ['kind', 'event'] : []), ...ownersApart, ...mapping.extra,
+      ...(halfHeight ? ['kind', 'event'] : []), ...ownersApart, ...mapping.extra,
     ].filter((c): c is string => !!c);
     sel = await selectRows(buf, metadata, clauses, wanted, (f) => onProgress(progress(selecting, f * 0.3, 0)));
     if (sel.count === 0) return emptySourceBlock(filterStats(total, sel));
@@ -188,7 +190,7 @@ export async function ingestParquet(
       : null;
 
   // People given by the middle of their body (`actorCentre.ts`): whose rows, and which of them are places in the world.
-  const centred = givesBodyCentre(available) ? { kind: dict('kind', 'filter')!, event: dict('event', 'filter')! } : null;
+  const centred = halfHeight ? { kind: dict('kind', 'filter')!, event: dict('event', 'filter')! } : null;
 
   const extras: Array<{ name: string; numbers?: Float32Array; d?: Dictionary; ids?: Uint32Array }> =
     [];
@@ -236,7 +238,7 @@ export async function ingestParquet(
   }
 
   if (centred)
-    standOnFeet(mapping.axes.up === 'z' ? rawZ : rawY, { ids: centred.kind.ids, labels: centred.kind.dict.labels }, { ids: centred.event.ids, labels: centred.event.dict.labels });
+    standOnFeet(mapping.axes.up === 'z' ? rawZ : rawY, { ids: centred.kind.ids, labels: centred.kind.dict.labels }, { ids: centred.event.ids, labels: centred.event.dict.labels }, halfHeight);
 
   const { px, py, pz } = remapAxesInPlace({ x: rawX, y: rawY, z: rawZ }, mapping, n);
   const time = timeText
@@ -306,7 +308,6 @@ export async function ingestParquet(
   }
   // The file's place on the earth, when its hints give one and the mapping
   // took the columns it is for (see `geoOfHints`).
-  const hints = parseHints(metadata.key_value_metadata?.find((kv) => kv.key === 'heat3d')?.value);
   const geo = geoOfHints(hints, mapping);
   if (geo) block.geo = geo;
   // What the file's time counts from, when the mapping took the column the hint is for.

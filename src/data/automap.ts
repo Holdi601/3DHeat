@@ -76,6 +76,8 @@ export interface MappingHints {
    * (`metresPerUnit`, before the size: the figures' scale; `data/worldUnits.ts`).
    */
   entity?: { size?: number; metresPerUnit?: number };
+  /** What a person's height is: the ground under them, or the middle of their body, `halfHeight` over it in the data's units (`data/actorCentre.ts`). */
+  people?: { origin?: 'feet' | 'centre'; halfHeight?: number };
   columns?: {
     x?: string;
     y?: string;

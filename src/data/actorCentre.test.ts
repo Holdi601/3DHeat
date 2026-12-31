@@ -14,7 +14,7 @@ const rows = [
   ['doorOpen', 'object', -40],
 ] as const;
 
-function file(more: string[]): File {
+function file(more: string[], hints?: object): File {
   const text = (name: string, of: (r: (typeof rows)[number], i: number) => string) => ({ name, data: rows.map(of), type: 'STRING' as const });
   const buf = parquetWriteBuffer({
     columnData: [
@@ -25,6 +25,7 @@ function file(more: string[]): File {
       text('kind', (r) => r[1]),
       ...more.map((name) => text(name, () => '')),
     ],
+    ...(hints ? { kvMetadata: [{ key: 'heat3d', value: JSON.stringify(hints) }] } : {}),
   });
   return new File([buf], 'm.parquet');
 }
@@ -38,6 +39,14 @@ const heights = async (f: File) => {
 describe('people given by the middle of their body (Ready or Not)', () => {
   it('stand on the floor, while what lies in the world stays where it is', async () => {
     expect(await heights(file(['pawn', 'deathReason', 'fakeSurrender']))).toEqual([-40, -40, -40, 108, 80, -40]);
+  });
+
+  it('stand on it whichever of the two their file says it gives', async () => {
+    const ron = ['pawn', 'deathReason', 'fakeSurrender'];
+    expect(await heights(file(ron, { kind: 'readyornot-replay', people: { origin: 'feet' } }))).toEqual(rows.map((r) => r[2]));
+    expect(await heights(file(ron, { kind: 'readyornot-replay', people: { origin: 'centre', halfHeight: 90 } }))).toEqual([-38, -38, -38, 108, 80, -40]);
+    // Every version up to 0.3.9: no word of it, the middle.
+    expect(await heights(file(ron, { kind: 'readyornot-replay', entity: { size: 60, metresPerUnit: 0.01 } }))).toEqual([-40, -40, -40, 108, 80, -40]);
   });
 
   it("another game's people stay as their table gives them", async () => {

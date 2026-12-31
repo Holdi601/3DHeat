@@ -193,7 +193,7 @@ ctx.onmessage = async (ev: MessageEvent<LoadRequest | PieceAck>) => {
     const skipped: string[] = [];
     const used: { file: File; md: FileMetaData; spec: LeanSpec }[] = [];
     metas.forEach((md, i) => {
-      const spec = md ? specFor(sp.spec, new Set(leafColumns(md))) : null;
+      const spec = md ? specFor(sp.spec, new Set(leafColumns(md)), hintsOf(md)) : null;
       if (!md || !spec || Number(md.num_rows) === 0) skipped.push(files[i].name);
       else used.push({ file: files[i], md, spec });
     });

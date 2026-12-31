@@ -8,6 +8,7 @@
 import { unitsPerMetreOf } from '../../data/worldUnits';
 import { applyHints, autoMap, geoOfHints, parseHints } from '../../data/automap';
 import type { ColumnMapping, GeoReference, TimeUnit } from '../../state/types';
+import { bodyCentre } from '../../data/actorCentre';
 import type { LeanSpec } from './scan';
 import { POSTURE_COLUMNS } from '../../figures/personMotion';
 
@@ -89,12 +90,19 @@ export function leanSpec(input: SpecInput): SpecResult {
     alive,
     ...(people ? { people, posture } : {}),
     units: unitsPerMetreOf({ entitySize, metresPerUnit }),
+    ...lowerOf(new Set(input.columns), input.hints),
   };
   return { ok: true, spec, mapping, entitySize, metresPerUnit };
 }
 
-/** The spec for one file: what it lacks of the optional columns read as absent. */
-export function specFor(spec: LeanSpec, columns: Set<string>): LeanSpec | null {
+/** How far a file's people are lowered onto their feet: each file says it of its own (`data/actorCentre.ts`). */
+function lowerOf(columns: Set<string>, hints: string | null): Pick<LeanSpec, 'lower'> {
+  const by = bodyCentre(columns, parseHints(hints));
+  return { lower: by ? { by, kind: 'kind' } : undefined };
+}
+
+/** The spec for one file with these columns and hints: what it lacks of the optional columns read as absent. */
+export function specFor(spec: LeanSpec, columns: Set<string>, hints: string | null = null): LeanSpec | null {
   if (!columns.has(spec.time) || !columns.has(spec.x) || !columns.has(spec.track)) return null;
   // A look column it lacks reads as no attitude there (the keys keep their room for one, level).
   const opt = (c: string | null) => (c && columns.has(c) ? c : null);
@@ -109,6 +117,7 @@ export function specFor(spec: LeanSpec, columns: Set<string>): LeanSpec | null {
     roll: opt(spec.roll),
     alive: opt(spec.alive ?? null),
     ...(spec.posture ? { posture: spec.posture.filter((c) => columns.has(c)) } : {}),
+    ...lowerOf(columns, hints),
   };
 }
 
