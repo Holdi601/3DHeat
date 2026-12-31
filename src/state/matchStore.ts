@@ -15,6 +15,7 @@ import { fileStem } from '../match/matches';
 import type { MatchRead } from '../match/readMatch';
 import type { SummaryHead } from '../mass/types';
 import { registerLazyMatches } from './objectivesLazy';
+import { registerInfluenceFiles } from '../influence/sideFile';
 import { registerLevelChanges } from './levelDamageStore';
 import type { MatchReadResponse } from './matchReadWorker';
 import { recorderOf } from '../match/recorder';
@@ -236,6 +237,7 @@ export async function loadMatchesBeside(files: File[]): Promise<void> {
   clearFileCheck();
   useMatchStore.setState({ summaries: [] });
   registerLevelChanges(files);
+  registerInfluenceFiles(files);
   if (docs.length > 1) {
     registerLazyMatches(files);
     // Each match's scoreboard or summary is read when the match tab shows it (`wantMatch`).
@@ -247,7 +249,7 @@ export async function loadMatchesBeside(files: File[]): Promise<void> {
   if (docs.length) await useMatchStore.getState().load(docs, true);
   const after = useMatchStore.getState();
   // No scoreboard came with it: the container's summary, or one worked out from the table.
-  const tables = files.filter((f) => /\.(parquet|pq)$/i.test(f.name) && !isObjectivesFile(f.name) && !/\.(flight|messages|events|effects|entities)\.(parquet|pq)$/i.test(f.name));
+  const tables = files.filter((f) => /\.(parquet|pq)$/i.test(f.name) && !isObjectivesFile(f.name) && !/\.(flight|messages|events|effects|entities|influences)\.(parquet|pq)$/i.test(f.name));
   const source = docs.find((f) => isContainer(f.name)) ?? (docs.length === 0 && tables.length === 1 ? tables[0] : null);
   if (source && after.docs.length + after.games.length === scored) void readBeside(source);
   const sidecars = files.filter((f) => isContainer(f.name) || isObjectivesFile(f.name));

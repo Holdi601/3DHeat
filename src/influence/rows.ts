@@ -103,7 +103,8 @@ export class SpanJoiner {
     const effect = (e > 0 ? 1 : e < 0 ? -1 : 0) as InfluenceEffect;
     const had = this.joined.get(key);
     if (had) {
-      if (has) had.changes.push(change);
+      // The same match recorded twice (merged recordings): a change once.
+      if (has && !had.changes.some((c) => c.what === change.what && c.factor === change.factor && c.add === change.add && c.unit === change.unit)) had.changes.push(change);
       if (had.effect !== effect) had.effect = 0;
       return;
     }

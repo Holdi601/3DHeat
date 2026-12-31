@@ -40,7 +40,7 @@ const cache = new WeakMap<Dataset, MatchSet>();
 
 /** A match file's name without its endings: what its container, table, match document and sidecars have in common. */
 export function fileStem(name: string): string {
-  return name.replace(/^.*[\\/]/, '').replace(/(\.match\.json|\.objectives\.(parquet|pq)|\.3dheat|\.parquet|\.pq|\.json)$/i, '');
+  return name.replace(/^.*[\\/]/, '').replace(/(\.match\.json|\.(objectives|influences)\.(parquet|pq)|\.3dheat|\.parquet|\.pq|\.json)$/i, '');
 }
 
 /** Whether a match file (its document's own name for the match, or its file's) is of the match `e`. */

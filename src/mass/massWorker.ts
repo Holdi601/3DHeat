@@ -217,7 +217,7 @@ async function* lines(file: Blob): AsyncGenerator<string> {
 const INDEX = /(^|\/)3dheat-index\.jsonl\.gz$/i;
 const GRIDS = /(^|\/)3dheat-index\.grids\.jsonl\.gz$/i;
 /** A loose table, not a sidecar (`<match>.<role>.parquet`). */
-const TABLE = /^(?!.*\.(messages|flight|packets|events|entities|props|units|combatlog|strings|raw|effects|objectives|chat)\.parquet$).*\.parquet$/i;
+const TABLE = /^(?!.*\.(messages|flight|packets|events|entities|props|units|combatlog|strings|raw|effects|objectives|chat|influences)\.parquet$).*\.parquet$/i;
 /** An OCAP recording (`ocap.ts`), not the small JSON files beside a table or a level. */
 const RECORDING = (name: string) => isOcapName(name) && !/\.(match|course|level|meta|summary|session|hints|layouts|model-pack)\.json$/i.test(name) && !/^(catalog|ranges|figures[^/]*)\.json$/i.test(name);
 

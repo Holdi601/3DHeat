@@ -22,6 +22,8 @@ interface Held {
 }
 
 const held = new WeakMap<Dataset, Held>();
+/** The adapters reading what a converter wrote. */
+const WRITTEN = new Set(['rows', 'side file']);
 
 /** The dataset's influences for this frame. Call while drawing, never inside a load. */
 export function influencesOf(d: Dataset | null): InfluenceSet {
@@ -39,13 +41,16 @@ export function influencesOf(d: Dataset | null): InfluenceSet {
     if (had.set.partial !== partial) had.set = { ...had.set, partial };
     return had.set;
   }
-  // A game whose converter writes rows for an id wins over an adapter making the same id from state columns.
+  // A game whose converter writes rows for an id (side file, or rows of an older table) wins over an adapter making
+  // the same id from state columns.
   const fromRows = new Set<string>();
-  const rowsAt = sources.findIndex(([name]) => name === 'rows');
-  for (const s of rowsAt >= 0 ? answers[rowsAt] ?? [] : []) fromRows.add(`${s.session}|${s.person}|${s.id}`);
+  const written = sources.map(([name]) => WRITTEN.has(name));
+  answers.forEach((a, i) => {
+    if (written[i]) for (const s of a ?? []) fromRows.add(`${s.session}|${s.person}|${s.id}`);
+  });
   const spans: InfluenceSpan[] = [];
   answers.forEach((a, i) => {
-    for (const s of a ?? []) if (i === rowsAt || !fromRows.has(`${s.session}|${s.person}|${s.id}`)) spans.push(s);
+    for (const s of a ?? []) if (written[i] || !fromRows.has(`${s.session}|${s.person}|${s.id}`)) spans.push(s);
   });
   const byPerson = new Map<number, InfluenceSpan[]>();
   for (const s of spans) {

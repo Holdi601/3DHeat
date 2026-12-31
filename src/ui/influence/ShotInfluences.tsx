@@ -5,6 +5,7 @@ import { EMPTY_INFLUENCES, influencesOf, shotInfluences, unitInfluencesAt, type 
 import type { InfluenceSpan } from '../../influence/types';
 import { effectWord, influenceName, spanChanges } from '../../influence/words';
 import '../../influence/rows';
+import { influenceRecorded } from '../../influence/sideFile';
 import '../../influence/cs2States';
 import './influence.css';
 
@@ -82,8 +83,17 @@ export function ShotInfluences({ dataset, session, shooter, target, targetName, 
 }) {
   useLang();
   const set = useInfluences(dataset);
-  if (!set.spans.length) return set.partial ? <div className="infl-card infl-loading">{t('influence.loading')}</div> : null;
+  // A match converted without its influences says so, never "nothing affected it".
+  const recorded = influenceRecorded(dataset, session);
+  const notRecorded = (
+    <div className="infl-card" data-influence-card="shot">
+      <div className="infl-title">{t('influence.title')}</div>
+      <div className="infl-none" data-influence-missing="">{t('influence.notForMatch')}</div>
+    </div>
+  );
+  if (!set.spans.length) return set.partial ? <div className="infl-card infl-loading">{t('influence.loading')}</div> : recorded === false ? notRecorded : null;
   const { own, incoming } = shotInfluences(set, session, shooter, target, time);
+  if (!own.length && !incoming.length && recorded === false) return notRecorded;
   return (
     <div className="infl-card" data-influence-card="shot">
       <div className="infl-title">{t('influence.title')}</div>
@@ -106,7 +116,8 @@ export function ShotInfluences({ dataset, session, shooter, target, targetName, 
 
 /**
  * What is on a unit right now (the replay's playhead): its own influences and what acts on shots fired at it. Nothing
- * shows when nothing is on, or the recording holds no influences. A unit's tracks are its own, so no session is needed.
+ * shows when nothing is on, or the recording holds no influences. Rounds and matches loaded together share the person
+ * and one clock: only the spans of the session the unit's row is in now.
  */
 export function UnitInfluences({ dataset, person, session, now }: { dataset: Dataset | null; person: number; session: number; now: number }) {
   useLang();

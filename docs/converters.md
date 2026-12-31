@@ -77,6 +77,7 @@ so the viewer leaves it out when a whole folder is loaded.
 | `effects` | every effect the game puts on a unit: when it began and ended, by whom, its ability, stacks and stated length | Deadlock |
 | `strings` | every entry of every string table | CS2, Dota 2, Deadlock |
 | `objectives` | capture zones and objectives, each change with its time | War Thunder |
+| `influences` | what helped or hindered each unit's shooting or casting (upgrades, skills, consumables, buffs), with times, in the main table's time base and unit keys; never rows of the main table, so it counts in no heat, event list or row count (docs/influences.md) | World of Warships |
 | `view` | every tick of every living player: position, view, mouse input, recoil, and which enemies were in clear line of sight (what the suspicious-play detector reads) | CS2 |
 | `raw` | a live feed: every packet, line, API document or memory read received, whole | the watcher's sessions (`heat.raw.parquet`), the game capture tool's lap recorders (`<stamp>_<game>.raw.parquet`), the watcher's osu!, LoL and Valorant replay files |
 

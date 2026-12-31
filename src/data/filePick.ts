@@ -62,7 +62,7 @@ function stemOf(name: string): string {
  * any table.
  */
 const SIDECAR_PARQUET =
-  /\.(messages|flight|packets|events|entities|props|units|combatlog|effects|strings|raw|objectives|view)\.(parquet|pq)$/i;
+  /\.(messages|flight|packets|events|entities|props|units|combatlog|effects|strings|raw|objectives|view|influences)\.(parquet|pq)$/i;
 
 export function isSidecar(name: string): boolean {
   return SIDECAR_PARQUET.test(name);

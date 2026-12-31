@@ -17,7 +17,11 @@ System Modification 1 makes shells fired at the ship spread 5 % wider.
 
 Nothing is guessed. A line is either something the recording says, or something that follows from it plus the
 game's own values read from your install. When the game gives no number, the line says so. When a recording holds
-nothing of this kind, the section does not show.
+nothing of this kind, the section does not show. A match converted before its converter wrote influences says **Not recorded for this match**, never that
+nothing affected the shot: convert it again to get them.
+
+Influences are kept apart from the match's positions and events. They never add to the heat, the event lists or the
+row and event counts, and they are read only when a card or line asks for them.
 
 ## Per game
 
@@ -37,7 +41,15 @@ nothing of this kind, the section does not show.
 
 ## For converter authors
 
-One row per influence, per unit and per span, `event = "influence"`, on the unit's row. Only new columns are used:
+Influences go into a **side file**, never into the main table: `<match>.influences.parquet` beside the table, or
+the member of role `influences` inside the match's `.3dheat` (listed in its manifest like the other side tables;
+`selfCheck.influences` in the match document names it). One file per match, so a match is still one `.3dheat`.
+
+- **Same time base and unit keys as the main table**: `time` on the table's clock, and the table's unit columns
+  (`player` or `name`, `entity`, `team`, `vehicle`; the viewer finds the unit by the main table's person column).
+- **The row format's version** in the parquet metadata: key `heat3d.influences.version`, value `4`. A newer version
+  than the viewer knows is not read.
+- One row per influence, per unit and per span, `event = "influence"`, with these columns:
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -75,5 +87,7 @@ Shared ids for states without a game id: `moving`, `airborne`, `crouched`, `pron
   but this file does not hold.
 - The Python helper `tools/extractor-kit/check/heat3d_influence.py` gives the columns, spans and the check. Copy it
   with `sync_check.py --influence <package>`.
+- In a load of several matches, each match's side file is read for that match only. Recordings of one match merged
+  together are joined per unit: the same span from two recordings is one line.
 - Games whose files already hold such spans in rows of their own get an adapter in the viewer
   (`registerInfluenceSource` in `src/influence/types.ts`) instead of a second conversion.

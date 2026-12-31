@@ -27,7 +27,7 @@ export const FORMAT_VERSION = '1.0';
  * and the converters' other side tables (ACMI effects, War Thunder objectives).
  * Only for finding loose files: a container's roles are any strings.
  */
-export const SIDE_ROLES = ['messages', 'flight', 'packets', 'events', 'entities', 'props', 'units', 'combatlog', 'strings', 'raw', 'effects', 'objectives', 'chat'];
+export const SIDE_ROLES = ['messages', 'flight', 'packets', 'events', 'entities', 'props', 'units', 'combatlog', 'strings', 'raw', 'effects', 'objectives', 'chat', 'influences'];
 
 const MEDIA = {
   parquet: 'application/vnd.apache.parquet',

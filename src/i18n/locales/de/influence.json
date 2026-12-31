@@ -3,6 +3,7 @@
   "influence.shooter": "Schütze",
   "influence.target": "Ziel",
   "influence.none": "Laut Aufnahme hat nichts diesen Schuss beeinflusst.",
+  "influence.notForMatch": "Für dieses Match nicht aufgezeichnet: mit einem neueren Konverter erneut umwandeln, um zu sehen, was diesen Schuss beeinflusst hat.",
   "influence.loading": "Liest noch, was ihn beeinflusst hat…",
   "influence.helps": "hilft",
   "influence.hinders": "schadet",
