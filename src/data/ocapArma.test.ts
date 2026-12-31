@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { gzipSync } from 'node:zlib';
-import { isOcapName, ocapHints, parseOcap } from './ocap';
+import { isOcapName, ocapHints, ocapTable, parseOcap } from './ocap';
 import { ingestOcap, ocapTableOf } from './ingestOcap';
 import { applyHints, type MappingHints } from './automap';
 import { armaLevelFor, armaWorldOf, armaWorldsOfLabels } from './armaWorlds';
@@ -386,6 +386,8 @@ describe('OCAP for Arma 3 and Arma Reforger', () => {
   it('summarises a recording for the mass analysis, with its winner', () => {
     const t = parseOcap(JSON.stringify(A3), 'a3');
     const s = summarizeColumns(t, { id: 'a3', manifest: { game: t.game, map: t.map }, by: 'test' }, JSON.stringify(ocapHints(t)))!;
+    // From the table as the worker reads it, texts as numbers, the same.
+    expect(summarizeColumns(ocapTable(JSON.stringify(A3), 'a3'), { id: 'a3', manifest: { game: t.game, map: t.map }, by: 'test' }, JSON.stringify(ocapHints(t)))).toEqual({ ...s, built: { ...s.built, at: expect.any(String), ms: expect.any(Number) } });
     expect(s).not.toBeNull();
     expect(s.map).toBe('Livonia');
     expect(s.winner).toBe('WEST');

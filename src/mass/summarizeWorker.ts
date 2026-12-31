@@ -7,7 +7,8 @@
 
 import { openContainer, isContainer } from '../data/container';
 import { objectivesOf, summarizeColumns, summarizeTable } from './summarize';
-import { isOcapName, ocapHints, ocapText, parseOcap } from '../data/ocap';
+import { isOcapName, ocapHints, ocapTable, ocapText } from '../data/ocap';
+import { valueAt } from '../data/words';
 import type { ObjectiveEvent } from '../outcome/collect';
 import type { MatchSummary } from './types';
 
@@ -46,8 +47,8 @@ ctx.onmessage = async (ev: MessageEvent<SummarizeRequest>) => {
     if (isOcapName(file.name)) {
       // A recording its own reader reads (`ocap.ts`): the table in memory, read by the reader's hints.
       const name = stem.replace(/\.jsonl?(\.gz)?$/i, '');
-      const t = parseOcap(await ocapText(file), name);
-      const started = (t.data[t.columns.indexOf('Date')] as string[] | undefined)?.[0] || null;
+      const t = ocapTable(await ocapText(file), name);
+      const started = (t.rows && String(valueAt(t.data[t.columns.indexOf('Date')], 0))) || null;
       const info = { id: name, manifest: { game: t.game, map: t.map, mode: null, started, match: name }, by: 'viewer' };
       const summary = summarizeColumns(t, info, JSON.stringify(ocapHints(t)));
       // Arma missions are mostly played once (a community's evening, a new scenario each week): the mass analysis
