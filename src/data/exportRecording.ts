@@ -23,7 +23,7 @@ function attrText(a: Dataset['attrs'][number], row: number): string {
   if (a.kind === 'category') return a.categories?.[cell(a, row)] ?? '';
   const v = cell(a, row);
   // Kept as float32: written to the digits it holds, not its binary tail.
-  return Number.isFinite(v) ? String(Number(v.toPrecision(7))) : '';
+  return Number.isFinite(v) ? String(Number.isInteger(v) ? v : Number(v.toPrecision(7))) : '';
 }
 
 /**
@@ -140,7 +140,8 @@ export function recordingAcmi(d: Dataset): string | null {
       out.push(`#${fx(t, 2)}`);
       lastT = t;
     }
-    if (ev) {
+    // A game's table may call its rows of movement by that name: they are where the object is, no event.
+    if (ev && !/^positions?$/i.test(ev)) {
       if (ev === 'Removed' && p !== recordingPerson) {
         out.push(`-${idOf(p)}`);
         gone.add(p);

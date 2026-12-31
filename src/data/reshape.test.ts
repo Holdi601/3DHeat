@@ -80,6 +80,17 @@ describe('writing a recording out', () => {
     expect(csv.length).toBe(d.count + 2);
   });
 
+  it('writes whole numbers to the last digit, and rows called "position" as positions', async () => {
+    const d = await load(RECORDING);
+    const id = new Float32Array(d.count).fill(12345678);
+    const event = { name: 'event', kind: 'category' as const, data: new Uint32Array(d.count), min: 0, max: 0, categories: ['position'] };
+    const own = { ...d, attrs: [...d.attrs.filter((a) => !/^events?$/i.test(a.name)), { name: 'serial', kind: 'number' as const, data: id, min: 0, max: 0 }, event] };
+    expect(recordingCsv(own)).toContain(',12345678,');
+    const text = recordingAcmi(own)!;
+    expect(text).not.toContain('Event=position');
+    expect(text.match(/,T=/g)!.length).toBeGreaterThanOrEqual(16);
+  });
+
   it('writes ACMI that reads back to the same flights', async () => {
     const d = await load(RECORDING);
     expect(canWriteAcmi(d)).toBe(true);
