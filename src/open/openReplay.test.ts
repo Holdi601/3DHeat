@@ -107,7 +107,7 @@ describe("a game's own replay, opened", () => {
     expect(now()?.step).toEqual({ is: 'needs', plugins: ['cs2'] });
     expect(stepWords(now()!.step, 1)).toContain('Counter-Strike 2');
     const act = vi.fn(async () => undefined);
-    useGames.setState({ act, reload: async () => ({ plugins: [{ id: 'cs2', installed: true, programs: [] }] }) as never });
+    useGames.setState({ act, reload: async () => ({ plugins: [{ id: 'cs2', installed: true, programs: [], updates: [] }] }) as never });
     await addAndOpen('cs2');
     // Not all its maps at once: they would keep the computer busy for hours.
     expect(act).toHaveBeenCalledWith('POST', '/plugins/setup', { plugins: ['cs2'], extract: false });
@@ -154,6 +154,23 @@ describe("a game's own replay, opened", () => {
     answerFetch(false);
     await all;
     expect(retry).toHaveBeenCalledWith(1, false);
+    expect(h.opened).toHaveLength(1);
+  });
+
+  it('offers the newer add-on where the installed one cannot read the replay', async () => {
+    const state = (updates: object[]) => ({ plugins: [{ id: 'cs2', installed: true, programs: [], updates }] }) as never;
+    const newer = [{ id: 'heat3d-cs2', from: '1.0.0', to: '1.1.0' }];
+    const bring = vi.spyOn(lib, 'bring').mockResolvedValueOnce({ items: [item('converting')] }).mockResolvedValue({ items: [item('ready')] });
+    vi.spyOn(lib, 'reloadExtractors').mockResolvedValue(undefined as never);
+    queue([job('failed', { message: 'unknown message 999', extractor: 'heat3d-cs2' })]);
+    const looks = [state(newer), state(newer), state(newer), state([])];
+    const act = vi.fn(async () => undefined);
+    useGames.setState({ act, reload: async () => (looks.length > 1 ? looks.shift()! : looks[0]) });
+    await openReplays([demo()]);
+    expect(now()?.step).toEqual({ is: 'failed', why: 'unknown message 999', hint: null, update: 'cs2' });
+    await addAndOpen('cs2');
+    expect(act).toHaveBeenCalledWith('POST', '/plugins/install/cs2?only=heat3d-cs2@1.1.0');
+    expect(bring).toHaveBeenLastCalledWith({ ids: [7] });
     expect(h.opened).toHaveLength(1);
   });
 

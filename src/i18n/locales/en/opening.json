@@ -21,6 +21,8 @@
   "opening.failed": "{count, plural, one {This replay} other {These replays}} could not be opened.",
   "opening.why": "What went wrong: {error}",
   "opening.again": "Try again",
+  "opening.update": "Update and try again",
+  "opening.newer": "There is a newer add-on for {game}. Games change with their updates, and the newer add-on may be able to read this replay.",
   "opening.noConverter": "3DHeat cannot read replays of this kind yet.",
   "opening.nothingCame": "There was no match in this file.",
   "opening.someFailed": "{count, plural, one {One replay could not be read.} other {# replays could not be read.}} The Library says why.",

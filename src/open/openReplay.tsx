@@ -22,7 +22,7 @@ import { answerDownload, DownloadFacts, downloadOf, together, type Download } fr
 import { openHere, type OpenHow } from '../library/open';
 import { useLibrary } from '../library/store';
 import { useGames } from '../plugins/gamesStore';
-import { errorSentence, MANIFESTS, pluginError, pluginProgress } from '../plugins/plugins';
+import { errorSentence, MANIFESTS, pluginError, pluginProgress, updatesQuery } from '../plugins/plugins';
 import { Dialog, toast } from '../ui/shell/kit';
 import { pluginsOfReplay } from './sortFiles';
 import '../plugins/games.css';
@@ -41,7 +41,8 @@ export type Step =
   | { is: 'needs'; plugins: string[] }
   | { is: 'adding'; plugin: string; progress: number | null }
   | { is: 'download'; what: Download }
-  | { is: 'failed'; why: string; hint: string | null }
+  /** `update`: the game's plugin has a newer version, which may read what this one could not. */
+  | { is: 'failed'; why: string; hint: string | null; update?: string }
   | { is: 'many' }
   | { is: 'web' }
   | { is: 'noPath' };
@@ -65,8 +66,8 @@ const put = (r: number, p: Partial<Opening>): void => {
 };
 const step = (r: number, s: Step) => put(r, { step: s });
 const wait = () => new Promise((go) => setTimeout(go, LOOK.ms));
-const fail = (r: number, why: string, hint: string | null = null) => {
-  step(r, { is: 'failed', why, hint });
+const fail = (r: number, why: string, hint: string | null = null, update?: string) => {
+  step(r, { is: 'failed', why, hint, update });
   // Closed meanwhile: it is said all the same.
   if (mine(r) && useOpening.getState().now?.hidden) toast(t('opening.failed', { count: useOpening.getState().now!.names.length }), 'bad', 8000);
 };
@@ -161,7 +162,13 @@ async function follow(r: number, ask: () => Promise<{ items: Brought[] }>): Prom
   if (!ready && !items.some((i) => i.state === 'converting')) return fail(r, t('opening.noConverter'));
   if (items.some((i) => i.state === 'converting') && !(await converted(r, ids, ready))) return;
   if (!mine(r)) return;
-  await show(r, ids);
+  await show(r, ids, items[0]?.extractor);
+}
+
+/** The plugin of this converter, where a newer version of it is out: a game's patch often changes its replays. */
+async function newerFor(extractor: string | null | undefined): Promise<string | undefined> {
+  const s = extractor ? await useGames.getState().reload().catch(() => null) : null;
+  return s?.plugins.find((p) => p.updates.some((u) => u.id === extractor))?.id;
 }
 
 /** The plugins that open this replay: its converter's own, or all that read such a file where the game is not known. */
@@ -206,7 +213,8 @@ async function converted(r: number, ids: number[], ready: boolean): Promise<bool
         if (jobs.length && jobs.every((j) => j.state === 'cancelled')) return run++, useOpening.setState({ now: null }), false;
         return true;
       }
-      fail(r, bad.message ?? '', bad.hint);
+      const newer = await newerFor(bad.extractor);
+      if (mine(r)) fail(r, bad.message ?? '', bad.hint, newer);
       return false;
     }
     const known = jobs.map((j) => (j.state === 'done' ? 1 : j.progress)).filter((p): p is number => p !== null);
@@ -224,11 +232,16 @@ async function converted(r: number, ids: number[], ready: boolean): Promise<bool
 }
 
 /** The matches the replays became, on the screen; or a line with a button where the window was closed meanwhile. */
-async function show(r: number, ids: number[]): Promise<void> {
-  const now = useOpening.getState().now;
+async function show(r: number, ids: number[], extractor?: string | null): Promise<void> {
   const there = await lib.open(ids).catch(() => null);
-  if (!mine(r) || !now) return;
-  if (!there?.files.length) return fail(r, t('opening.nothingCame'));
+  if (!mine(r)) return;
+  if (!there?.files.length) {
+    const newer = await newerFor(extractor);
+    if (mine(r)) fail(r, t('opening.nothingCame'), null, newer);
+    return;
+  }
+  const now = useOpening.getState().now;
+  if (!now) return;
   run++;
   useOpening.setState({ now: null });
   const go = () => void openHere(ids, now.how, true);
@@ -236,7 +249,7 @@ async function show(r: number, ids: number[]): Promise<void> {
   else go();
 }
 
-/** Adds the plugin a replay needs (its maps come later, by themselves or on a click), then goes on opening. */
+/** Adds the plugin a replay needs, or its newer version (its maps come later, by themselves or on a click), then goes on opening. */
 export async function addAndOpen(plugin: string): Promise<void> {
   const now = useOpening.getState().now;
   if (!now) return;
@@ -244,13 +257,16 @@ export async function addAndOpen(plugin: string): Promise<void> {
   const games = useGames.getState();
   step(r, { is: 'adding', plugin, progress: null });
   try {
-    await games.reload();
-    await games.act('POST', '/plugins/setup', { plugins: [plugin], extract: false });
+    const before = (await games.reload())?.plugins.find((x) => x.id === plugin);
+    const updates = before?.installed ? before.updates : [];
+    const asked = updates.map((u) => u.id);
+    if (updates.length) await games.act('POST', `/plugins/install/${encodeURIComponent(plugin)}?only=${updatesQuery(updates)}`);
+    else await games.act('POST', '/plugins/setup', { plugins: [plugin], extract: false });
     for (let k = 0; ; k++) {
       await wait();
       const p = (await games.reload())?.plugins.find((x) => x.id === plugin);
       if (!mine(r)) return;
-      if (p?.installed) break;
+      if (p?.installed && !p.updates.some((u) => asked.includes(u.id))) break;
       const err = p && pluginError(p);
       // The first answers may still hold the state from before the click.
       if (err && k > 1) return fail(r, errorSentence(err), 'add');
@@ -325,7 +341,12 @@ function Actions({ s }: { s: Step }) {
       return (
         <>
           <button type="button" onClick={closeOpening}>{t('opening.close')}</button>
-          {!!useOpening.getState().now?.ids.length && <button type="button" className="primary" onClick={again}>{t('opening.again')}</button>}
+          {!!useOpening.getState().now?.ids.length && <button type="button" className={s.update ? undefined : 'primary'} onClick={again}>{t('opening.again')}</button>}
+          {s.update && (
+            <button type="button" className="primary" data-testid="opening-update" onClick={() => void addAndOpen(s.update!)}>
+              {t('opening.update')}
+            </button>
+          )}
         </>
       );
     case 'web':
@@ -387,6 +408,7 @@ export function OpeningHost() {
         {s.is === 'adding' && <Bar value={s.progress} />}
         {s.is === 'converting' && !s.paused && <p className="hint">{t('opening.howLong')}</p>}
         {s.is === 'failed' && (s.hint === 'oodle' || s.hint === 'game') && <p>{t(`library.hint.${s.hint}`)}</p>}
+        {s.is === 'failed' && s.update && <p>{t('opening.newer', { game: nameOf(s.update) })}</p>}
         {s.is === 'failed' && s.why && <p className="hint opening-why">{s.hint === 'add' ? s.why : t('opening.why', { error: s.why })}</p>}
         <div className="dialog-actions">
           <Actions s={s} />
