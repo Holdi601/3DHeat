@@ -140,6 +140,11 @@ export class WordsBuilder {
     return id;
   }
 
+  /** The next row's text. */
+  add(s: string): void {
+    this.push(this.id(s));
+  }
+
   push(id: number): void {
     const at = this.n % PIECE;
     if (at === 0) {

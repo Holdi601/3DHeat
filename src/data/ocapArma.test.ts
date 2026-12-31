@@ -307,7 +307,8 @@ describe('OCAP for Arma 3 and Arma Reforger', () => {
   it("reads 3DHeat's own Reforger recorder, a cut-off last line skipped", async () => {
     expect(isOcapName('2026_11_21_Arland.jsonl')).toBe(true);
     expect(isOcapName('3dheat-index.jsonl.gz')).toBe(false);
-    const t = await ocapTableOf(new File([JSONL], '2026_11_21_Arland.jsonl'));
+    expect((await ocapTableOf(new File([JSONL], '2026_11_21_Arland.jsonl'))).reforger).toBe(true);
+    const t = parseOcap(JSONL, '2026_11_21_Arland');
     expect(t.reforger).toBe(true);
     expect(t.map).toBe('Arland');
     const obj = col<string[]>(t, 'Object');

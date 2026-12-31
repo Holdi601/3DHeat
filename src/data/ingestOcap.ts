@@ -5,10 +5,11 @@
  */
 
 import type { SourceBlock } from './builder';
-import { NotOcapError, ocapHints, ocapText, parseOcap, type OcapTable } from './ocap';
+import { NotOcapError, ocapHints, ocapTable, ocapText, type OcapTable } from './ocap';
 import { progress, type IngestProgress } from './ingest';
 import { msg, MsgError } from './msg';
 import { previewTable, tableToBlock, type TablePreview } from './tableIngest';
+import { valueAt } from './words';
 import type { MappingHints } from './automap';
 import type { ColumnMapping } from '../state/types';
 
@@ -26,7 +27,7 @@ export function ocapTableOf(file: File): Promise<OcapTable> {
   let t = tables.get(file);
   if (!t) {
     t = ocapText(file)
-      .then((text) => parseOcap(text, file.name.replace(/\.jsonl?(\.gz)?$/i, '')))
+      .then((text) => ocapTable(text, file.name.replace(/\.jsonl?(\.gz)?$/i, '')))
       .catch((e: unknown) => {
         if (e instanceof NotOcapError) throw new MsgError(msg('data.ocap.notOcap', { file: file.name }));
         throw e;
@@ -42,7 +43,7 @@ export async function previewOcap(file: File): Promise<TablePreview> {
   // Not kept for the load: a long mission's table is a gigabyte, the load runs in a parser thread of its own, and a
   // picked file stays referenced for the whole session.
   tables.delete(file);
-  const session = (t.data[t.columns.indexOf('Recording')] as string[] | undefined)?.[0];
+  const session = t.rows ? String(valueAt(t.data[t.columns.indexOf('Recording')], 0)) : '';
   if (session) previewedWorlds.set(session, { world: t.world, reforger: t.reforger });
   return previewTable(t, ocapHints(t) as MappingHints);
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isDangerous, ocapNearMisses, weaponOfMarker, type OcapPose, type OcapShot, type OcapWorld } from './ocapNearMiss';
-import { ocapHints, parseOcap } from './ocap';
+import { ocapHints, ocapTable, parseOcap } from './ocap';
+import { FewNumbers, Words } from './words';
 
 /** Made-up people: id -> their place at a frame. */
 function world(who: Record<number, { side: string; at: (f: number) => [number, number, number]; cls?: string; crew?: number }>, shots: OcapShot[], hits: OcapWorld['hits'] = []): OcapWorld {
@@ -106,11 +107,17 @@ describe('near misses of an Arma recording', () => {
       id, type: 'unit', name: `U${id}`, side, group: 'G', role: 'Rifleman', isPlayer: 1, startFrameNum: 0, framesFired,
       positions: Array.from({ length: 10 }, () => [[x, y, 10], 0, 1, 0, `U${id}`, 1, 'Rifleman']),
     });
-    const t = parseOcap(JSON.stringify({
+    const text = JSON.stringify({
       missionName: 'Made up', worldName: 'Altis', captureDelay: 1, endFrame: 9,
       entities: [unit(1, 'WEST', 0, 0, [[3, [0, 200, 11.4]]]), unit(2, 'EAST', 2, 100)], events: [],
       Markers: [['magIcons/gear_81mm_ammo_ca.paa', 'Mortar - HE', 4, 6, 1, 'FFFFFF', -1, [[4, [2, 60, 60], 0, 1], [5, [2, 80, 30], 0, 1]], [1, 1], 'ICON', 'Solid']],
-    }));
+    });
+    const t = parseOcap(text);
+    // As the load has it, texts are numbers and what only a near miss has is as long as the near misses.
+    const kept = ocapTable(text);
+    expect(kept.data.filter((d) => Array.isArray(d))).toEqual([]);
+    expect(kept.data.filter((d) => d instanceof FewNumbers).every((d) => (d as FewNumbers).values.length === 2)).toBe(true);
+    expect(kept.data.filter((d) => d instanceof Words && d.ids.BYTES_PER_ELEMENT > 1)).toEqual([]);
     const c = (n: string) => t.data[t.columns.indexOf(n)];
     const rows = [...(c('Event') as string[]).keys()].filter((i) => (c('Event') as string[])[i] === 'nearmiss');
     expect(rows).toHaveLength(2);
