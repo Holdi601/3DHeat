@@ -104,6 +104,41 @@ function carFromYaml(yaml: string): CarInfo {
 /** Per-wheel channels iRacing carries, by its prefix: LF, RF, LR, RR. */
 const WHEEL_PREFIX: Record<string, string> = { LF: 'FL', RF: 'FR', LR: 'RL', RR: 'RR' };
 
+/** A step of the lap's fraction no car drives between two samples (60 a second): it was put somewhere else. */
+const JUMP = 0.02;
+
+/**
+ * Whether rows `from` to `to` were driven from line to line: into the next lap (a file that ends in the last corner holds
+ * no whole lap), and without a reset to the pits, after which the car crosses the line having skipped most of the lap.
+ */
+function drivenWhole(pct: Float64Array | undefined, time: Float64Array, from: number, to: number): boolean {
+  if (to + 1 >= time.length) return false;
+  for (let r = from + 1; r <= to; r++) {
+    if (time[r] < time[r - 1]) return false;
+    const d = pct ? Math.abs(pct[r] - pct[r - 1]) : 0;
+    if (Math.min(d, 1 - d) > JUMP) return false;
+  }
+  return true;
+}
+
+/**
+ * A lap's time: from where the car crossed the line between two samples, a sixtieth of a second apart, to where it did
+ * again; iRacing's own timing of it, a moment into the next lap, where that says the same.
+ */
+function lapSeconds(pct: Float64Array | undefined, time: Float64Array, last: Float64Array | undefined, from: number, to: number): number {
+  // When the line was crossed between row `r` and the one before it.
+  const line = (r: number) => {
+    if (r === 0) return time[0];
+    const before = pct ? 1 - pct[r - 1] : 0;
+    const after = pct ? pct[r] : 1;
+    const share = before >= 0 && after >= 0 && before + after > 0 && before + after < JUMP ? before / (before + after) : 1;
+    return time[r - 1] + share * (time[r] - time[r - 1]);
+  };
+  const seconds = line(to + 1) - line(from);
+  for (let r = to + 1; last && r < time.length && time[r] - time[to] < 5; r++) if (Math.abs(last[r] - seconds) < 0.02) return last[r];
+  return seconds;
+}
+
 /** Every complete lap in an `.ibt` file. */
 export function readIbt(buffer: ArrayBuffer, source: string): LapTrace[] {
   if (buffer.byteLength < HEADER + 32)
@@ -162,6 +197,7 @@ export function readIbt(buffer: ArrayBuffer, source: string): LapTrace[] {
   const lapDist = get('LapDist');
   const alt = get('Alt');
   const steerMax = get('SteeringWheelAngleMax');
+  const lastLap = get('LapLastLapTime');
 
   // Scalar channels: iRacing's name, and how to turn it into ours.
   const scalars: [string, string, (v: number, i: number) => number][] = [
@@ -261,7 +297,7 @@ export function readIbt(buffer: ArrayBuffer, source: string): LapTrace[] {
     const n = to - from + 1;
     const startPct = pct ? pct[from] : 0;
     const endPct = pct ? pct[to] : 1;
-    const complete = n > 60 && startPct < 0.05 && endPct > 0.95;
+    const complete = n > 60 && startPct < 0.05 && endPct > 0.95 && drivenWhole(pct, time, from, to);
     if (complete) {
       const ch: Record<string, Float32Array> = {};
       const make = () => new Float32Array(n);
@@ -315,7 +351,7 @@ export function readIbt(buffer: ArrayBuffer, source: string): LapTrace[] {
         game: 'iracing',
         track: track || undefined,
         car,
-        seconds: ch.time[n - 1],
+        seconds: lapSeconds(pct, time, lastLap, from, to),
         complete: true,
         channels: ch,
         count: n,
