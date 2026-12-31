@@ -91,79 +91,53 @@ fn edgeShade(e : vec3<f32>) -> f32 {
   return 1.0 - 0.5 * line;
 }
 
-// The arm on a weapon (personRig.ts holdArm): two bones solved to the hand.
-fn personTurnArc(o : vec3<f32>, c : vec3<f32>, a : vec3<f32>, b : vec3<f32>, w : f32) -> vec3<f32> {
-  let v = o - c;
-  let k = cross(a, b);
-  let cs = dot(a, b);
-  return c + mix(v, v * cs + cross(k, v) + k * dot(k, v) / max(1e-3, 1.0 + cs), w);
-}
-fn personHoldArm(p0 : vec3<f32>, s : vec3<f32>, e : vec3<f32>, f : f32, side : f32, ahead : f32, lift : f32, wP : f32, wQ : f32, point : bool) -> vec3<f32> {
-  var fore = normalize(vec3<f32>(0.25, -1.0, 0.04 * side));
-  var g = personRotZ(e + f * fore, e.xy, 1.9, 1.0, true);
-  g = personRotZ(g, s.xy, 0.2, 1.0, true);
-  g = personRotY(g, s.xz, -side * 0.55, 1.0, true) - s;
-  let a = max(1e-3, length(e - s));
-  let most = a + f - 0.004;
-  var t = vec3<f32>(g.x, g.y + lift, select(g.z, -2.0 * s.z - g.z, side < 0.0));
-  if (side < 0.0) { t.x = max(min(t.x + ahead, sqrt(max(0.0, most * most - t.y * t.y - t.z * t.z))), min(t.x, 0.0)); }
-  let l = max(1e-3, length(t));
-  let d = clamp(l, abs(a - f) + 0.004, most);
-  let u = t / l;
-  let way = vec3<f32>(-0.25, -1.0, 0.35 * side);
-  let n = way - u * dot(way, u);
-  let c = clamp((a * a + d * d - f * f) / (2.0 * a * d), -1.0, 1.0);
-  let eb = u * c + n * (sqrt(1.0 - c * c) / max(1e-3, length(n)));
-  let was = (e - s) / a;
-  fore = personTurnArc(fore, vec3<f32>(0.0), was, eb, 1.0);
-  let to = (u * d - eb * a) / f;
-  let o = personTurnArc(p0, select(vec3<f32>(0.0), s, point), was, eb, wP);
-  return personTurnArc(o, select(vec3<f32>(0.0), s + eb * a, point), fore, to, wQ);
-}
-// The leg of personRig.ts legAt.
-fn personLegAt(psi : f32, beta : f32, S : f32, lift : f32, R : f32, L : f32, run : f32) -> vec4<f32> {
+// Every turn moves a place and its normal at once (columns 0 and 1): written out twice, the shader compiler takes twice as long.
+fn personTurn(d : vec2<f32>, r : vec2<f32>) -> vec2<f32> { return vec2<f32>(d.x * r.x - d.y * r.y, d.x * r.y + d.y * r.x); }
+// The two legs of personRig.ts legAt at once: the foot's way and height, the hip's height, the foot's own turn.
+fn personLegs(psi : vec2<f32>, beta : f32, S : f32, lift : f32, R : f32, L : f32, run : f32) -> mat2x4<f32> {
   let half0 = beta * S * 0.5;
   let back = min(0.08 * L, 0.3 * half0);
-  let fore = half0 - back;
+  var fore : f32 = half0 - back;
   let aft = half0 + back;
   let over = sqrt(max(R * R - fore * fore, 0.0));
   let heel = min(0.03 * L, R - over);
   let low = over + heel;
   let toe = low - sqrt(max(R * R - aft * aft, 0.0));
   let foot = 0.08 * L;
-  if (psi < beta) {
-    let xf = fore - S * psi;
-    let z = sqrt(max(R * R - xf * xf, 0.0));
-    let hip = min(low + (0.4 - 0.7 * run) * max(0.0, z - low), R);
-    let e = max(0.0, hip - z);
-    return vec4<f32>(xf, e, hip + foot, select(-e / (0.16 * L), e / (0.1 * L), xf > 0.0));
-  }
-  let q = (psi - beta) / (1.0 - beta);
+  // On the ground.
+  let xf = vec2<f32>(fore) - S * psi;
+  let z = sqrt(max(vec2<f32>(R * R) - xf * xf, vec2<f32>(0.0)));
+  let hip = min(vec2<f32>(low) + (0.4 - 0.7 * run) * max(z - vec2<f32>(low), vec2<f32>(0.0)), vec2<f32>(R));
+  let e = max(hip - z, vec2<f32>(0.0));
+  let bend = e * mix(vec2<f32>(-1.0 / (0.16 * L)), vec2<f32>(1.0 / (0.1 * L)), step(vec2<f32>(0.0), xf));
+  // On its way to the next step.
+  let q = (psi - vec2<f32>(beta)) / (1.0 - beta);
   let m = -S * (1.0 - beta);
   let q2 = q * q;
   let q3 = q2 * q;
   let way = 3.0 * q2 - 2.0 * q3;
-  let xs = (way - 1.0) * aft + (q3 - 2.0 * q2 + q) * m + way * fore + (q3 - q2) * m;
+  let xs = (way - vec2<f32>(1.0)) * aft + (q3 - 2.0 * q2 + q) * m + way * fore + (q3 - q2) * m;
   let su = sin(3.14159265 * q);
-  return vec4<f32>(xs, mix(toe, heel, way) + lift * su, min(low + 0.12 * L * su, R) + foot, mix(-toe / (0.16 * L), heel / (0.1 * L), way));
+  let up = step(vec2<f32>(beta), psi);
+  let x = mix(xf, xs, up);
+  let y = mix(e, vec2<f32>(toe) + (heel - toe) * way + lift * su, up);
+  let h = mix(hip, min(vec2<f32>(low) + 0.12 * L * su, vec2<f32>(R)), up) + vec2<f32>(foot);
+  var t : vec2<f32> = mix(bend, vec2<f32>(-toe / (0.16 * L)) + (heel / (0.1 * L) + toe / (0.16 * L)) * way, up);
+  return mat2x4<f32>(vec4<f32>(x.x, y.x, h.x, t.x), vec4<f32>(x.y, y.y, h.y, t.y));
 }
-fn personRotZ(o : vec3<f32>, c : vec2<f32>, a : f32, w : f32, point : bool) -> vec3<f32> {
-  if (w <= 0.0) { return o; }
-  let cc = select(vec2<f32>(0.0), c, point);
-  let d = o.xy - cc;
-  let cs = cos(a);
-  let sn = sin(a);
-  let r = vec2<f32>(d.x * cs - d.y * sn, d.x * sn + d.y * cs) + cc;
-  return vec3<f32>(mix(o.xy, r, vec2<f32>(w)), o.z);
+fn personRotZ(o : mat2x3<f32>, c : vec2<f32>, a : f32, w : f32) -> mat2x3<f32> {
+  let r = vec2<f32>(cos(a) - 1.0, sin(a)) * w;
+  return o + mat2x3<f32>(vec3<f32>(personTurn(o[0].xy - c, r), 0.0), vec3<f32>(personTurn(o[1].xy, r), 0.0));
 }
-fn personRotX(o : vec3<f32>, c : vec2<f32>, a : f32, w : f32, point : bool) -> vec3<f32> {
-  if (w <= 0.0) { return o; }
-  let cc = select(vec2<f32>(0.0), c, point);
-  let d = o.yz - cc;
-  let cs = cos(a);
-  let sn = sin(a);
-  let r = vec2<f32>(d.x * cs - d.y * sn, d.x * sn + d.y * cs) + cc;
-  return vec3<f32>(o.x, mix(o.yz, r, vec2<f32>(w)));
+fn personRotX(o : mat2x3<f32>, c : vec2<f32>, a : f32, w : f32) -> mat2x3<f32> {
+  let r = vec2<f32>(cos(a) - 1.0, sin(a)) * w;
+  return o + mat2x3<f32>(vec3<f32>(0.0, personTurn(o[0].yz - c, r)), vec3<f32>(0.0, personTurn(o[1].yz, r)));
+}
+fn personRotY(o : mat2x3<f32>, c : vec2<f32>, a : f32, w : f32) -> mat2x3<f32> {
+  let r = vec2<f32>(cos(a) - 1.0, sin(a)) * w;
+  let d = personTurn(o[0].xz - c, r);
+  let e = personTurn(o[1].xz, r);
+  return o + mat2x3<f32>(vec3<f32>(d.x, 0.0, d.y), vec3<f32>(e.x, 0.0, e.y));
 }
 // `own`: a textured model's corner (in the atlas): only its paint (TINT_WASH) takes the team's colour (personTint, GLSL).
 fn personTint(tw : f32, B : f32, own : bool) -> f32 {
@@ -176,18 +150,37 @@ fn personTint(tw : f32, B : f32, own : bool) -> f32 {
   if (own && hb - 2.0 * floor(hb * 0.5) < 0.5) { return tw; }
   return 2.0 + select(0.55, 0.3, t == 1u);
 }
-fn personRotY(o : vec3<f32>, c : vec2<f32>, a : f32, w : f32, point : bool) -> vec3<f32> {
-  if (w <= 0.0) { return o; }
-  var cc = vec2<f32>(0.0);
-  if (point) { cc = c; }
-  let d = o.xz - cc;
-  let cs = cos(a);
-  let sn = sin(a);
-  let r = vec2<f32>(d.x * cs - d.y * sn, d.x * sn + d.y * cs) + cc;
-  let q = mix(o.xz, r, w);
-  return vec3<f32>(q.x, o.y, q.y);
+// The arm on a weapon (personRig.ts holdArm): two bones solved to the hand. What a direction moves by in the turn about k.
+fn personArc(v : vec3<f32>, k : vec3<f32>, cs : f32) -> vec3<f32> {
+  return v * (cs - 1.0) + cross(k, v) + k * (dot(k, v) / max(1e-3, 1.0 + cs));
 }
-fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : vec4<f32>, art1 : vec4<f32>, art2 : vec4<f32>) -> vec3<f32> {
+fn personHoldArm(o : mat2x3<f32>, s : vec3<f32>, e : vec3<f32>, f : f32, side : f32, ahead : f32, lift : f32, wP : f32, wQ : f32) -> mat2x3<f32> {
+  var fore : vec3<f32> = vec3<f32>(0.242353216, -0.969412864, 0.0387765146 * side);
+  var g : vec3<f32> = e - s + f * vec3<f32>(personTurn(fore.xy, vec2<f32>(-0.323289567, 0.946300088)), fore.z);
+  g = vec3<f32>(personTurn(g.xy, vec2<f32>(0.980066578, 0.198669331)), g.z);
+  let h = personTurn(g.xz, vec2<f32>(0.852524522, -0.522687229 * side));
+  var a : f32 = max(1e-3, length(e - s));
+  let most = a + f - 0.004;
+  var t : vec3<f32> = vec3<f32>(h.x, g.y + lift, select(h.y, -2.0 * s.z - h.y, side < 0.0));
+  if (side < 0.0) { t.x = max(min(t.x + ahead, sqrt(max(0.0, most * most - t.y * t.y - t.z * t.z))), min(t.x, 0.0)); }
+  let l = max(1e-3, length(t));
+  let d = clamp(l, abs(a - f) + 0.004, most);
+  let u = t / l;
+  let way = vec3<f32>(-0.25, -1.0, 0.35 * side);
+  let n = way - u * dot(way, u);
+  var c : f32 = clamp((a * a + d * d - f * f) / (2.0 * a * d), -1.0, 1.0);
+  let eb = u * c + n * (sqrt(1.0 - c * c) / max(1e-3, length(n)));
+  let was = (e - s) / a;
+  let k = cross(was, eb);
+  let cs = dot(was, eb);
+  let m = o + mat2x3<f32>(personArc(o[0] - s, k, cs) * wP, personArc(o[1], k, cs) * wP);
+  fore = fore + personArc(fore, k, cs);
+  let to = (u * d - eb * a) / f;
+  let k2 = cross(fore, to);
+  let cs2 = dot(fore, to);
+  return m + mat2x3<f32>(personArc(m[0] - s - eb * a, k2, cs2) * wQ, personArc(m[1], k2, cs2) * wQ);
+}
+fn personPose(p0 : mat2x3<f32>, A : f32, B : f32, C : f32, art0 : vec4<f32>, art1 : vec4<f32>, art2 : vec4<f32>) -> mat2x3<f32> {
   // No words (a renderer pass that knows nothing of people): as built.
   if (A < 4095.5 && B < 8388607.5) { return p0; }
   let P = art0.yzw;
@@ -248,8 +241,9 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   let beta = min(0.62 - 0.24 * run, 1.0 * L / max(S, 1e-4));
   let lift = L * (0.1 + 0.18 * run) * min(1.0, vn / 0.5) * up;
   let R = 0.915 * L;
-  var fl : vec4<f32> = personLegAt(phase, beta, S, lift, R, L, run);
-  var fr : vec4<f32> = personLegAt(fract(phase + 0.5), beta, S, lift, R, L, run);
+  let both = personLegs(vec2<f32>(phase, fract(phase + 0.5)), beta, S, lift, R, L, run);
+  var fl : vec4<f32> = both[0];
+  var fr : vec4<f32> = both[1];
   // In the air one knee up, the other leg behind; crouched and still one foot before the other.
   air = air * up * alive;
   let apart = 0.2 * L * max(crouch, 0.35 * up) * (1.0 - min(1.0, vn / 0.5)) * (1.0 - air);
@@ -292,15 +286,27 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
   if (act == 7 || act == 1) { hold += mix(select(select(select(select(0.0, -1.3, wcode == 6), -1.3, wcode == 5), 0.8, wcode == 3), -0.6, wcode == 2), select(select(select(select(0.0, -1.3, wto == 6), -1.3, wto == 5), 0.8, wto == 3), -0.6, wto == 2), wm) * up + swing; }
   // What the eyes and the weapon turn by to stay on the aim, whatever the body under them does.
   let level = (aim - tau) * alive + side * lie * 1.57079633;
-  var o : vec3<f32> = p0;
-  if (limb > 1.5 && limb < 3.5) {
-    let left = limb < 2.5;
+  // The sights at the eye: arms and weapon higher.
+  let ads = 0.12 * (select(select(0.0, wm, wto == 4), 1.0, wcode == 4));
+  var o : mat2x3<f32> = p0;
+  // What all of a person's parts share, once: turned about Q and P, then the upper body about the hips.
+  var aQ : f32 = 0.0;
+  var aP : f32 = 0.0;
+  var aX : f32 = 0.0;
+  var aY : f32 = 0.0;
+  var wT : f32 = 1.0;
+  var waist : vec3<f32> = vec3<f32>(0.0, 1.25 * L, 0.0);
+  let leg = limb > 1.5 && limb < 3.5;
+  let arm = limb > 3.5 && limb < 5.5;
+  let left = limb < (select(4.5, 2.5, leg));
+  var kw : f32 = 0.0;
+  if (leg) {
     let f = select(fr, fl, left);
     // Lying: the legs a little apart, drawn up in turn while crawling.
     let s = select(1.0, -1.0, left);
-    let crawl = lie * (0.1 + min(1.0, vn / 0.3) * (0.25 + 0.25 * sin(6.28318531 * phase + select(3.14159265, 0.0, left))));
-    o = personRotX(o, Q.yz, s * 1.4 * (crawl - 0.1 * lie), wQ, point);
-    o = personRotX(o, P.yz, -s * crawl, wP, point);
+    let crawl = lie * (0.1 + min(1.0, vn / 0.3) * (0.25 + 0.25 * sin(6.28318531 * phase + (select(3.14159265, 0.0, left)))));
+    o = personRotX(o, Q.yz, s * 1.4 * (crawl - 0.1 * lie), wQ);
+    o = personRotX(o, P.yz, -s * crawl, wP);
     let ty = f.y + 0.08 * L - hipY;
     let d = clamp(length(vec2<f32>(f.x, ty)), 0.05 * L, R);
     let la = max(0.02 * L, length(vec2<f32>(Q.x - P.x, P.y - Q.y)));
@@ -310,110 +316,92 @@ fn personPose(p0 : vec3<f32>, A : f32, B : f32, C : f32, point : bool, art0 : ve
     let th2 = th1 - (3.14159265 - K);
     let th1r = atan2(Q.x - P.x, P.y - Q.y);
     // The foot flat on the ground as far as an ankle goes.
-    if (point) { o = personRotZ(o, vec2<f32>(Q.x, 0.08 * L), (f.w - clamp(th2, -0.75, 0.35)) * up, 1.0 - smoothstep(0.07 * L, 0.11 * L, p0.y), point); }
-    o = personRotZ(o, Q.xy, th2 - th1 + th1r, wQ, point);
-    o = personRotZ(o, P.xy, th1 - th1r, wP, point);
+    let was = o[1];
+    o = personRotZ(o, vec2<f32>(Q.x, 0.08 * L), (f.w - clamp(th2, -0.75, 0.35)) * up, 1.0 - smoothstep(0.07 * L, 0.11 * L, p0[0].y));
+    o = mat2x3<f32>(o[0], was);
+    aQ = th2 - th1 + th1r;
+    aP = th1 - th1r;
     // The legs the way they walk.
-    o = personRotY(o, P.xz, legs * up * alive, wP, point);
-  } else if (limb > 3.5 && limb < 5.5) {
-    let xo = select(fl.x - apart, fr.x + apart, limb < 4.5);
-    var elbow : f32 = 0.12 + 0.9 * run * up + 0.5 * lie;
-    var shoulder : f32 = 0.9 * atan2(xo, L) * (1.0 - 0.5 * crouch) + 0.6 * air + select(2.4, 0.3, side < 0.0) * lie;
+    aY = legs * up * alive;
+    wT = 0.0;
+  } else if (arm) {
+    let xo = select(fl.x - apart, fr.x + apart, left);
+    aQ = 0.12 + 0.9 * run * up + 0.5 * lie;
+    aP = 0.9 * atan2(xo, L) * (1.0 - 0.5 * crouch) + 0.6 * air + (select(2.4, 0.3, side < 0.0)) * lie;
     // Hands up, or bound behind the back (personRig.ts ARMS_UP, ARMS_BOUND).
     let arms = select(vec3<f32>(0.15, -0.45, 0.22), vec3<f32>(0.75, 2.5, 0.35), act == 4);
-    let k = select(select(0.0, pr * alive, act == 6 && raw > 62i), pr * up * alive, act == 4);
-    elbow = mix(elbow, arms.x, k);
-    shoulder = mix(shoulder, arms.y, k);
-    let high = 0.5 + select(0.5, -0.5, limb < 4.5) * turn;
-    elbow = mix(elbow, 1.2 - 0.8 * high, climb);
-    shoulder = mix(shoulder, 0.9 + 1.6 * high, climb);
+    let k = select(select(0.0, pr * alive, act == 6 && raw > 62), pr * up * alive, act == 4);
+    aQ = mix(aQ, arms.x, k);
+    aP = mix(aP, arms.y, k);
+    let high = 0.5 + (select(0.5, -0.5, left)) * turn;
+    aQ = mix(aQ, 1.2 - 0.8 * high, climb);
+    aP = mix(aP, 0.9 + 1.6 * high, climb);
     // Holding the weapon (personRig.ts WEAPON_ARMS): the arms before the chest, the hands in together.
-    var wa = mix(select(select(select(select(select(select(select(select(vec3<f32>(0.0), vec3<f32>(1.9, 0.2, 0.55), wcode == 7), vec3<f32>(1.55, 1.68, 1.0), wcode == 6), vec3<f32>(0.0, 0.0, 0.0), wcode == 5), vec3<f32>(1.9, 0.2, 0.55), wcode == 4), vec3<f32>(1.9, 0.2, 0.55), wcode == 3), vec3<f32>(1.9, 0.2, 0.55), wcode == 2), vec3<f32>(1.9, 0.2, 0.55), wcode == 1), vec3<f32>(0.0, 0.0, 0.0), wcode == 0), select(select(select(select(select(select(select(select(vec3<f32>(0.0), vec3<f32>(1.9, 0.2, 0.55), wto == 7), vec3<f32>(1.55, 1.68, 1.0), wto == 6), vec3<f32>(0.0, 0.0, 0.0), wto == 5), vec3<f32>(1.9, 0.2, 0.55), wto == 4), vec3<f32>(1.9, 0.2, 0.55), wto == 3), vec3<f32>(1.9, 0.2, 0.55), wto == 2), vec3<f32>(1.9, 0.2, 0.55), wto == 1), vec3<f32>(0.0, 0.0, 0.0), wto == 0), wm);
-    if (wcode == 7i && limb < 4.5) { wa = vec3<f32>(0.0); }
-    let kw = select(0.0, up * alive, wa.x != 0.0);
-    let cower = select(0.0, kw, wcode == 6i);
-    var held = o;
-    elbow = mix(elbow, wa.x, cower);
-    shoulder = mix(shoulder, wa.y, cower);
-    o = personRotZ(o, Q.xy, elbow, wQ, point);
-    o = personRotZ(o, P.xy, shoulder, wP, point);
-    if (k > 0.0) { o = personRotX(o, P.yz, select(1.0, -1.0, limb < 4.5) * arms.z * k, wP, point); }
-    if (cower > 0.0) { o = personRotY(o, P.xz, select(-1.0, 1.0, limb < 4.5) * wa.z * cower, wP, point); }
-    else if (kw > 0.0) {
-      // Arms and weapon turned as one; reloading the left hand goes down for the magazine and back.
-      let leftArm = limb < 4.5;
-      let lift = 0.12 * select(select(0.0, wm, wto == 4i), 1.0, wcode == 4i) - select(0.0, 0.2 * sp, leftArm && act == 2);
-      held = personHoldArm(held, P, Q, 2.0 * L * fract(-art2.y), select(1.0, -1.0, leftArm), select(0.0, f32(reach) * 0.026, leftArm), lift, wP, wQ, point);
-      held = personRotZ(held, P.xy, level + hold, wP, point);
-      o = mix(o, held, kw);
-    }
-    o = personRotZ(o, vec2<f32>(0.0, 1.25 * L), tau, 1.0, point);
-    o = personRotX(o, vec2<f32>(1.25 * L, 0.0), roll, 1.0, point);
-  } else if (limb > 0.5) {
+    kw = select(0.0, up * alive, (wcode == 1 || wcode == 2 || wcode == 3 || wcode == 4 || wcode == 6 || wcode == 7) && !(wcode == 7 && left));
+    let cower = select(0.0, kw, wcode == 6);
+    kw -= cower;
+    aQ = mix(aQ, 1.55, cower);
+    aP = mix(aP, 1.68, cower);
+    aX = (select(1.0, -1.0, left)) * arms.z * k;
+    aY = (select(-1.0, 1.0, left)) * 1.0 * cower;
+  } else {
+    let item = limb > 7.5;
     // A held item the hands do not hold now: all of it at one point, drawn as nothing.
-    if (limb > 7.5 && point && (act == 4 || act == 6 || (act == 7 && wraw < 16i && (wraw >= 8i || wcode == 5i || wcode == 6i)))) { o = Q; }
-    if (limb > 7.5 && point) { o.y += 0.12 * select(select(0.0, wm, wto == 4), 1.0, wcode == 4); }
-    o = personRotZ(o, Q.xy, select(clamp(level, -0.8, 1.1) + nod, level + hold, limb > 6.5), wQ, point);
+    if (item && (act == 4 || act == 6 || (act == 7 && wraw < 16 && (wraw >= 8 || wcode == 5 || wcode == 6)))) { o = mat2x3<f32>(Q, o[1]); }
+    if (item) { o = mat2x3<f32>(o[0] + vec3<f32>(0.0, ads, 0.0), o[1]); }
+    aQ = select(clamp(level, -0.8, 1.1) + nod, level + hold, limb > 6.5);
     // An item leans with the arms on it.
-    let waist = select(P.xy, vec2<f32>(0.0, 1.25 * L), limb > 7.5);
-    o = personRotZ(o, waist, tau, wP, point);
-    o = personRotX(o, vec2<f32>(waist.y, select(P.z, 0.0, limb > 7.5)), roll, wP, point);
+    if (!item) { waist = P; }
+    wT = wP;
   }
-  if (point) { o.y += hipY - L; }
+  o = personRotZ(o, Q.xy, aQ, wQ);
+  o = personRotZ(o, P.xy, aP, wP);
+  o = personRotX(o, P.yz, aX, wP);
+  o = personRotY(o, P.xz, aY, wP);
+  if (kw > 0.0) {
+    // Arms and weapon turned as one; reloading the left hand goes down for the magazine and back.
+    var held : mat2x3<f32> = personHoldArm(p0, P, Q, 2.0 * L * fract(-art2.y), select(1.0, -1.0, left), select(0.0, f32(reach) * 0.026, left), ads - (select(0.0, 0.2 * sp, left && act == 2)), wP, wQ);
+    held = personRotZ(held, P.xy, level + hold, wP);
+    o = mat2x3<f32>(mix(o[0], held[0], kw), mix(o[1], held[1], kw));
+  }
+  o = personRotZ(o, waist.xy, tau, wT);
+  o = personRotX(o, waist.yz, roll, wT);
   // Lying down: over the feet onto the belly or the back, the hips staying where the person is; killed: over backwards.
-  let a = -side * 1.57079633 * lie + 1.45 * fall;
-  if (a != 0.0) {
-    o = personRotZ(o, vec2<f32>(0.0), a, 1.0, point);
-    if (point) { o += vec3<f32>(-side * sin(1.57079633 * lie) * hipY, (0.15 * lie + 0.12 * fall) * L, 0.0); }
-  }
-  return o;
+  o = personRotZ(mat2x3<f32>(o[0] + vec3<f32>(0.0, hipY - L, 0.0), o[1]), vec2<f32>(0.0), -side * 1.57079633 * lie + 1.45 * fall, 1.0);
+  return mat2x3<f32>(o[0] + vec3<f32>(-side * sin(1.57079633 * lie) * hipY, (0.15 * lie + 0.12 * fall) * L, 0.0), o[1]);
 }
 
-fn articulate(v0 : vec3<f32>, yaw : f32, pitch0 : f32, stance : f32, point : bool, art0 : vec4<f32>, art1 : vec4<f32>, art2 : vec4<f32>) -> vec3<f32> {
-  var v = v0;
+// A place or a direction from the trunnion with the gun raised in the plane of d and up.
+fn raisedBy(w : vec3<f32>, d : vec3<f32>, c : f32, s : f32) -> vec3<f32> {
+  let along = dot(w, d);
+  return w + d * (along * (c - 1.0) - w.y * s) + vec3<f32>(0.0, along * s + w.y * (c - 1.0), 0.0);
+}
+fn spunBy(w : vec3<f32>, k : vec3<f32>, c : f32, s : f32) -> vec3<f32> {
+  return w * c + cross(k, w) * s + k * (dot(k, w) * (1.0 - c));
+}
+fn articulate(v : mat2x3<f32>, yaw : f32, pitch0 : f32, stance : f32, art0 : vec4<f32>, art1 : vec4<f32>, art2 : vec4<f32>) -> mat2x3<f32> {
   let kind = art0.x;
-  if (kind > 5.5) { return personPose(v0, yaw, pitch0, stance, point, art0, art1, art2); }
+  if (kind > 5.5) { return personPose(v, yaw, pitch0, stance, art0, art1, art2); }
   // Landing gear up (GEAR_UP off the slot): a gear part folds into its pivot.
   let gearUp = pitch0 < -250.0 && pitch0 > -999.0;
-  var pitch = pitch0;
-  if (gearUp) { pitch = pitch0 + 200.0; }
+  let pitch = pitch0 + (select(0.0, 200.0, gearUp));
+  var o : mat2x3<f32> = v;
   if (kind > 4.5) {
-    if (gearUp && point) { return art0.yzw; }
-    return v;
+    if (gearUp) { o = mat2x3<f32>(art0.yzw, v[1]); }
+    return o;
   }
   if (kind > 3.5) {
-    var power = 1.0;
-    if (pitch < -100.5) { power = clamp((-101.0 - pitch) / 98.0, 0.0, 1.0); }
-    let a = u.camera.w * art1.w * power;
-    let k = art1.xyz;
-    var c0 = vec3<f32>(0.0);
-    if (point) { c0 = art0.yzw; }
-    let w = v - c0;
-    return c0 + w * cos(a) + cross(k, w) * sin(a) + k * dot(k, w) * (1.0 - cos(a));
+    // A propeller or rotor: turned about its shaft by the clock, at the power the gun elevation slot carries.
+    let power = select(1.0, clamp((-101.0 - pitch) / 98.0, 0.0, 1.0), pitch < -100.5);
+    var a : f32 = u.camera.w * art1.w * power;
+    return mat2x3<f32>(art0.yzw + spunBy(v[0] - art0.yzw, art1.xyz, cos(a), sin(a)), spunBy(v[1], art1.xyz, cos(a), sin(a)));
   }
   if (kind >= 1.5 && pitch > -50.0) {
     let d = vec3<f32>(cos(art1.w), 0.0, sin(art1.w));
-    var tr = vec3<f32>(0.0);
-    if (point) { tr = art1.xyz; }
-    let w = v - tr;
-    let along = dot(w, d);
-    let side = w - d * along - vec3<f32>(0.0, w.y, 0.0);
-    let a = pitch - art2.x;
-    let c = cos(a);
-    let s = sin(a);
-    v = tr + d * (along * c - w.y * s) + vec3<f32>(0.0, along * s + w.y * c, 0.0) + side;
+    var a : f32 = pitch - art2.x;
+    o = mat2x3<f32>(art1.xyz + raisedBy(v[0] - art1.xyz, d, cos(a), sin(a)), raisedBy(v[1], d, cos(a), sin(a)));
   }
-  if (kind > 0.5 && kind < 2.5) {
-    let a = yaw - art0.w;
-    let c = cos(a);
-    let s = sin(a);
-    var cp = vec2<f32>(0.0);
-    if (point) { cp = art0.yz; }
-    let r = v.xz - cp;
-    let q = cp + vec2<f32>(r.x * c - r.y * s, r.x * s + r.y * c);
-    v = vec3<f32>(q.x, v.y, q.y);
-  }
-  return v;
+  return personRotY(o, art0.yz, yaw - art0.w, select(0.0, 1.0, kind > 0.5 && kind < 2.5));
 }
 
 fn poseRow(joint : f32, row : f32) -> vec4<f32> {
@@ -424,8 +412,8 @@ fn clipRow(base : f32, key : f32, n : f32, j : f32, row : f32) -> vec4<f32> {
   let k = floor(key);
   return mix(poseRow(base + k * n + j, row), poseRow(base + (k + 1.0) * n + j, row), key - k);
 }
-fn clipJoint(q : vec4<f32>, j : f32, w : f32, up : vec3<f32>, yaw : f32, share : vec2<f32>, n : f32) -> vec3<f32> {
-  if (w <= 0.0) { return vec3<f32>(0.0); }
+fn clipJoint(j : f32, w : f32, up : vec3<f32>, yaw : f32, share : vec2<f32>, n : f32) -> mat3x4<f32> {
+  if (w <= 0.0) { return mat3x4<f32>(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0)); }
   let base = up.x - 8388608.0;
   var a : vec4<f32> = clipRow(base, yaw, n, j, 0.0);
   var b : vec4<f32> = clipRow(base, yaw, n, j, 1.0);
@@ -444,18 +432,20 @@ fn clipJoint(q : vec4<f32>, j : f32, w : f32, up : vec3<f32>, yaw : f32, share :
       c = mix(c, clipRow(base, up.z, n, j, 2.0), share.y);
     }
   }
-  return vec3<f32>(dot(a, q), dot(b, q), dot(c, q)) * w;
+  return mat3x4<f32>(a * w, b * w, c * w);
 }
-fn clipPose(v : vec3<f32>, up : vec3<f32>, yaw : f32, word : f32, point : bool, art0 : vec4<f32>, art1 : vec4<f32>) -> vec3<f32> {
-  let q = vec4<f32>(v, select(0.0, 1.0, point));
+// A place and its normal (columns 0 and 1), as the people's own pose has them.
+fn clipPose(v : mat2x3<f32>, up : vec3<f32>, yaw : f32, word : f32, art0 : vec4<f32>, art1 : vec4<f32>) -> mat2x3<f32> {
   let s = word - 8388608.0;
   let hi = floor(s / 4096.0);
   let share = vec2<f32>(floor(s / 4.0) - 1024.0 * hi, hi) / 1023.0;
   let n = art0.w;
   let j1 = floor(art0.y / 256.0);
   let j3 = floor(art0.z / 256.0);
-  return clipJoint(q, art0.y - 256.0 * j1, art1.x, up, yaw, share, n) + clipJoint(q, j1, art1.y, up, yaw, share, n)
-    + clipJoint(q, art0.z - 256.0 * j3, art1.z, up, yaw, share, n) + clipJoint(q, j3, art1.w, up, yaw, share, n);
+  let m = clipJoint(art0.y - 256.0 * j1, art1.x, up, yaw, share, n) + clipJoint(j1, art1.y, up, yaw, share, n)
+    + clipJoint(art0.z - 256.0 * j3, art1.z, up, yaw, share, n) + clipJoint(j3, art1.w, up, yaw, share, n);
+  let p = vec4<f32>(v[0], 1.0);
+  return mat2x3<f32>(vec3<f32>(dot(m[0], p), dot(m[1], p), dot(m[2], p)), vec3<f32>(dot(m[0].xyz, v[1]), dot(m[1].xyz, v[1]), dot(m[2].xyz, v[1])));
 }
 
 @vertex
@@ -496,15 +486,11 @@ fn vsFigure(
   if (yaw < -999.5) {
     yaw = art0.w;
   }
-  var p : vec3<f32>;
-  var an : vec3<f32>;
-  if (art0.x > 6.5) {
-    p = clipPose(position, upAxis.xyz, yaw, elev, true, art0, art1) * origin.w;
-    an = clipPose(normal.xyz, upAxis.xyz, yaw, elev, false, art0, art1);
-  } else {
-    p = articulate(position, yaw, elev, stance, true, art0, art1, art2) * origin.w;
-    an = articulate(normal.xyz, yaw, elev, stance, false, art0, art1, art2);
-  }
+  var at = mat2x3<f32>(position, normal.xyz);
+  if (art0.x > 6.5) { at = clipPose(at, upAxis.xyz, yaw, elev, art0, art1); }
+  else { at = articulate(at, yaw, elev, stance, art0, art1, art2); }
+  let p = at[0] * origin.w;
+  let an = at[1];
   let local = f * p.x + up * p.y + r * p.z;
   let world = origin.xyz + local;
   let n = f * an.x + up * an.y + r * an.z;

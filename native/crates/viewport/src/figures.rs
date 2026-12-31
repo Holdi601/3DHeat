@@ -181,14 +181,16 @@ const MESH_ATTRS: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![0 => Flo
 const INST_ATTRS: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4];
 
 /// A figure pipeline: the solid parts writing depth (`see` false), or the see-through ones.
-fn figure_pipeline(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule, see: bool) -> wgpu::RenderPipeline {
+/// `vertex`: the module with the vertex shader. Both atlas variants take the one of the plain atlas:
+/// the driver layer then finds it compiled, and it is the longest shader here by far.
+fn figure_pipeline(device: &wgpu::Device, layout: &wgpu::PipelineLayout, vertex: &wgpu::ShaderModule, module: &wgpu::ShaderModule, see: bool) -> wgpu::RenderPipeline {
     let constants = [("alphaPass", if see { 2.0 } else { 1.0 })];
     let options = wgpu::PipelineCompilationOptions { constants: &constants, ..Default::default() };
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(if see { "figures see-through" } else { "figures" }),
         layout: Some(layout),
         vertex: wgpu::VertexState {
-            module,
+            module: vertex,
             entry_point: Some("vsFigure"),
             buffers: &[
                 Some(wgpu::VertexBufferLayout { array_stride: MESH_STRIDE as u64 * 4, step_mode: wgpu::VertexStepMode::Vertex, attributes: &MESH_ATTRS }),
@@ -368,12 +370,12 @@ impl Figures {
         let pl_surface = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("figures with surface maps"), bind_group_layouts: &[Some(&layout), Some(&surface_layout)], immediate_size: 0 });
         let m_fig_skin = module("figures with atlas", W_FIGURE_SKIN);
         let m_fig_surface = module("figures with surface maps", W_FIGURE_SKIN_SURFACE);
-        let solid = figure_pipeline(device, &pl, &m_fig, false);
-        let see = figure_pipeline(device, &pl, &m_fig, true);
-        let solid_skin = figure_pipeline(device, &pl_skin, &m_fig_skin, false);
-        let see_skin = figure_pipeline(device, &pl_skin, &m_fig_skin, true);
-        let solid_surface = figure_pipeline(device, &pl_surface, &m_fig_surface, false);
-        let see_surface = figure_pipeline(device, &pl_surface, &m_fig_surface, true);
+        let solid = figure_pipeline(device, &pl, &m_fig, &m_fig, false);
+        let see = figure_pipeline(device, &pl, &m_fig, &m_fig, true);
+        let solid_skin = figure_pipeline(device, &pl_skin, &m_fig_skin, &m_fig_skin, false);
+        let see_skin = figure_pipeline(device, &pl_skin, &m_fig_skin, &m_fig_skin, true);
+        let solid_surface = figure_pipeline(device, &pl_surface, &m_fig_skin, &m_fig_surface, false);
+        let see_surface = figure_pipeline(device, &pl_surface, &m_fig_skin, &m_fig_surface, true);
         // As the page's (`webgpu/figures.ts`): mip levels blended, the cells' gutters keep neighbours apart.
         let skin_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("figure atlas"),
@@ -764,10 +766,10 @@ impl Figures {
         let made = std::thread::Builder::new().name("gun pipelines".into()).spawn(move || {
             let none = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("no atlas"), entries: &[] });
             let guns = gun_layout(&device);
+            let modules = W_FIGURE_GUNS.map(|src| device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("figures with guns"), source: wgpu::ShaderSource::Wgsl(src.into()) }));
             let of = |k: usize, one: &wgpu::BindGroupLayout| {
                 let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("figures with guns"), bind_group_layouts: &[Some(&scene), Some(one), Some(&guns)], immediate_size: 0 });
-                let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("figures with guns"), source: wgpu::ShaderSource::Wgsl(W_FIGURE_GUNS[k].into()) });
-                [false, true].map(|see| figure_pipeline(&device, &layout, &module, see))
+                [false, true].map(|see| figure_pipeline(&device, &layout, &modules[k.min(1)], &modules[k], see))
             };
             let pipes = [of(0, &none), of(1, &skin), of(2, &surface)];
             let no_atlas = device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("no atlas"), layout: &none, entries: &[] });

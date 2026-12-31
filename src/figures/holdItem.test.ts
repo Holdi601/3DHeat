@@ -397,7 +397,7 @@ describe('a held item in the shaders', () => {
         const p = Array.from(m.subarray(o, o + 3));
         words.forEach(([A, B, C], w) => {
           personArticulate(m, o, p[0], p[1], p[2], Math.fround(A), Math.fround(B), Math.fround(C), true, 1.3, out);
-          const g = lang === 'glsl' ? call('personPose', p, A, B, C, true) : call('personPose', p, A, B, C, true, ...art);
+          const g = call('personPose', [p, [0, 1, 0]], A, B, C, ...(lang === 'glsl' ? [] : art)).slice(0, 3);
           worst = Math.max(worst, ...g.map((x, i) => Math.abs(x - out[i])));
           shown[w][0] = Math.min(shown[w][0], g[0] + g[1] + g[2]);
           shown[w][1] = Math.max(shown[w][1], g[0] + g[1] + g[2]);

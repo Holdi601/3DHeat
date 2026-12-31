@@ -1,15 +1,16 @@
 /**
  * Runs the plain functions of a shader in JavaScript, for tests only: that the arithmetic written twice more, in GLSL
  * and in WGSL, is the arithmetic of the CPU's own (`figures/personRig.ts`, `gpuTracks/people.ts`), with no graphics
- * card. Functions, `if`, `return`, declarations, assignments and the operators and built-ins those need; no loops, no
- * matrices, no pointers. Types are checked as the shader compilers check them: an int beside a float is an error.
+ * card. Functions, `if`, `return`, declarations, assignments and the operators and built-ins those need; matrices only
+ * as columns side by side (made, read by a written index, added); no loops, no pointers. Types are checked as the shader compilers check them: an int beside a float is an error.
  */
 
 type Kind = 'f' | 'i' | 'u' | 'b' | 'n';
-/** A scalar or a vector: its component kind (`n`: a WGSL literal that fits any number), its components. */
+/** A scalar, a vector or a matrix: its component kind (`n`: a WGSL literal that fits any number), its components, a matrix's rows. */
 interface Val {
   k: Kind;
   v: number[];
+  rows?: number;
 }
 type Node = [string, ...unknown[]];
 interface Fn {
@@ -23,7 +24,9 @@ const TOKENS = /\s+|\/\/[^\n]*|#[^\n]*|(\d+\.\d*(?:[eE][-+]?\d+)?[fh]?|\.\d+|\d+
 const PREC: Record<string, number> = { '||': 1, '&&': 2, '|': 3, '^': 4, '&': 5, '==': 6, '!=': 6, '<': 7, '>': 7, '<=': 7, '>=': 7, '<<': 8, '>>': 8, '+': 9, '-': 9, '*': 10, '/': 10, '%': 10 };
 const SWIZZLE = 'xyzw';
 
-const typeOf = (name: string): { k: Kind; n: number } | null => {
+const typeOf = (name: string): { k: Kind; n: number; rows?: number } | null => {
+  const m = /^mat([234])x([234])(?:<f32>)?$/.exec(name);
+  if (m) return { k: 'f', n: +m[1] * +m[2], rows: +m[2] };
   const g = /^(?:(b|i|u)?vec([234])|float|int|uint|bool|f32|i32|u32)$/.exec(name);
   if (!g) {
     const w = /^vec([234])<(f32|i32|u32|bool)>$/.exec(name);
@@ -61,7 +64,7 @@ class Parser {
   }
   type(): string {
     let t = this.next();
-    if (this.wgsl && /^vec[234]$/.test(t) && this.has('<')) {
+    if (this.wgsl && /^(vec[234]|mat[234]x[234])$/.test(t) && this.has('<')) {
       t += `<${this.next()}>`;
       this.want('>');
     }
@@ -195,7 +198,13 @@ class Parser {
     if (this.has('-')) return ['neg', this.unary()];
     if (this.has('!')) return ['not', this.unary()];
     let e = this.primary();
-    while (this.has('.')) e = ['.', e, this.next()];
+    for (;;) {
+      if (this.has('.')) e = ['.', e, this.next()];
+      else if (this.has('[')) {
+        e = ['column', e, this.next()];
+        this.want(']');
+      } else break;
+    }
     return e;
   }
   primary(): Node {
@@ -210,7 +219,7 @@ class Parser {
       return ['lit', { k, v: [k === 'f' ? Math.fround(parseFloat(t)) : parseFloat(t)] } as Val];
     }
     let name = t;
-    if (this.wgsl && /^vec[234]$/.test(t) && this.peek() === '<') {
+    if (this.wgsl && /^(vec[234]|mat[234]x[234])$/.test(t) && this.peek() === '<') {
       this.at--;
       name = this.type();
     }
@@ -226,7 +235,7 @@ class Parser {
 
 const F = (v: number[]): Val => ({ k: 'f', v: v.map(Math.fround) });
 const each1: Record<string, (x: number) => number> = { floor: Math.floor, fract: (x) => x - Math.floor(x), sin: Math.sin, cos: Math.cos, acos: Math.acos, asin: Math.asin, sqrt: Math.sqrt, abs: Math.abs, sign: Math.sign, exp: Math.exp };
-const each2: Record<string, (x: number, y: number) => number> = { min: Math.min, max: Math.max, pow: Math.pow, atan: Math.atan2, atan2: Math.atan2, mod: (x, y) => x - y * Math.floor(x / y) };
+const each2: Record<string, (x: number, y: number) => number> = { step: (edge, x) => (x < edge ? 0 : 1), min: Math.min, max: Math.max, pow: Math.pow, atan: Math.atan2, atan2: Math.atan2, mod: (x, y) => x - y * Math.floor(x / y) };
 const each3: Record<string, (x: number, y: number, z: number) => number> = {
   clamp: (x, a, b) => Math.min(b, Math.max(a, x)),
   mix: (x, y, s) => x + (y - x) * s,
@@ -239,19 +248,24 @@ const each3: Record<string, (x: number, y: number, z: number) => number> = {
 const GLSL_ONLY = new Set(['atan', 'mod']);
 const WGSL_ONLY = new Set(['atan2', 'select']);
 
-export type Arg = number | boolean | number[];
+/** `number[][]`: a matrix, column by column. */
+export type Arg = number | boolean | number[] | number[][];
 
 /** The functions of `src`, called by name with numbers, flags and vectors; `globals`: what they read besides (uniforms, attributes; `u.camera` as `u.camera`); `instead`: functions answered here, not from the source (one that reads a texture). */
 export function shaderFunctions(src: string, lang: 'glsl' | 'wgsl', globals: Record<string, Arg> = {}, instead: Record<string, (...args: number[][]) => number[]> = {}): (name: string, ...args: Arg[]) => number[] {
   const wgsl = lang === 'wgsl';
   const fns = new Parser(src, wgsl).functions();
-  const val = (a: Arg): Val => (typeof a === 'boolean' ? { k: 'b', v: [a ? 1 : 0] } : F(Array.isArray(a) ? a : [a]));
+  const val = (a: Arg): Val => {
+    if (typeof a === 'boolean') return { k: 'b', v: [a ? 1 : 0] };
+    if (Array.isArray(a) && Array.isArray(a[0])) return { ...F(a.flat() as number[]), rows: a[0].length };
+    return F(Array.isArray(a) ? (a as number[]) : [a]);
+  };
   const G = new Map(Object.entries(globals).map(([k, v]) => [k, val(v)]));
   const fit = (v: Val, type: string, what: string): Val => {
     const t = typeOf(type);
     if (!t) throw new Error(`shader: no type ${type}`);
     if (v.k === 'n') v = { k: t.k, v: v.v };
-    if (v.k !== t.k || v.v.length !== t.n) throw new Error(`shader: ${what} is ${v.k}${v.v.length}, not ${type}`);
+    if (v.k !== t.k || v.v.length !== t.n || v.rows !== t.rows) throw new Error(`shader: ${what} is ${v.k}${v.v.length}, not ${type}`);
     return v;
   };
   /** Two values to one kind and length (a number beside a vector counts for each of its components). */
@@ -268,6 +282,10 @@ export function shaderFunctions(src: string, lang: 'glsl' | 'wgsl', globals: Rec
     if (o === '<<' || o === '>>') {
       if (a.k === 'f' || (wgsl && b.k !== 'u' && b.k !== 'n')) throw new Error(`shader: ${o} by ${b.k}`);
       return { k: a.k, v: [o === '>>' ? (a.k === 'u' ? a.v[0] >>> b.v[0] : a.v[0] >> b.v[0]) : (a.v[0] << b.v[0]) >>> 0] };
+    }
+    if (a.rows || b.rows) {
+      if (a.rows !== b.rows || a.v.length !== b.v.length || !/^[-+]$/.test(o)) throw new Error(`shader: ${o} of matrices`);
+      return { ...F(a.v.map((p, i) => (o === '+' ? p + b.v[i] : p - b.v[i]))), rows: a.rows };
     }
     const [x, y, k] = pair(a, b, o);
     if (o === '&&' || o === '||') {
@@ -288,6 +306,11 @@ export function shaderFunctions(src: string, lang: 'glsl' | 'wgsl', globals: Rec
     const t = typeOf(name);
     if (t) {
       const flat = args.flatMap((a) => a.v);
+      if (t.rows) {
+        if (args.some((a) => a.k !== 'f' || a.rows || a.v.length !== t.rows) || flat.length !== t.n) throw new Error(`shader: ${name} of other than its columns`);
+        return { k: 'f', v: flat, rows: t.rows };
+      }
+      if (args.some((a) => a.rows)) throw new Error(`shader: ${name} of a matrix`);
       if (t.n > 1) {
         if (args.some((a) => a.k !== t.k && a.k !== 'n' && args.length > 1)) throw new Error(`shader: ${name} of ${args.map((a) => a.k)}`);
         if (flat.length !== t.n && flat.length !== 1) throw new Error(`shader: ${name} of ${flat.length} parts`);
@@ -303,6 +326,7 @@ export function shaderFunctions(src: string, lang: 'glsl' | 'wgsl', globals: Rec
       const [no, yes, k] = pair(args[0], args[1], 'select');
       return { k, v: args[2].v[0] ? yes : no };
     }
+    if (args.some((a) => a.rows) && !fns.has(name)) throw new Error(`shader: ${name} of a matrix`);
     if (name === 'length') return F([Math.hypot(...args[0].v)]);
     if (name === 'normalize') return F(args[0].v.map((x) => x / Math.hypot(...args[0].v)));
     if (name === 'cross') {
@@ -367,6 +391,12 @@ export function shaderFunctions(src: string, lang: 'glsl' | 'wgsl', globals: Rec
         if (at.some((i) => i < 0 || i >= v.v.length)) throw new Error(`shader: .${n[2] as string} of ${v.v.length} parts`);
         return { k: v.k, v: at.map((i) => v.v[i]) };
       }
+      case 'column': {
+        const v = ev(n[1] as Node, env);
+        const at = +(n[2] as string);
+        if (!v.rows || !(at >= 0 && at < v.v.length / v.rows)) throw new Error(`shader: [${n[2] as string}] of ${v.v.length} parts`);
+        return { k: v.k, v: v.v.slice(at * v.rows, (at + 1) * v.rows) };
+      }
       case 'neg': {
         const v = ev(n[1] as Node, env);
         if (v.k === 'b' || (wgsl && v.k === 'u')) throw new Error(`shader: minus ${v.k}`);
@@ -383,7 +413,7 @@ export function shaderFunctions(src: string, lang: 'glsl' | 'wgsl', globals: Rec
         // Both sides are read, so both are checked.
         const a = ev(n[2] as Node, env);
         const b = ev(n[3] as Node, env);
-        if (a.k !== b.k || a.v.length !== b.v.length) throw new Error('shader: the sides of ? differ');
+        if (a.k !== b.k || a.v.length !== b.v.length || a.rows !== b.rows) throw new Error('shader: the sides of ? differ');
         return c.v[0] ? a : b;
       }
       case 'op':
@@ -410,7 +440,7 @@ export function shaderFunctions(src: string, lang: 'glsl' | 'wgsl', globals: Rec
       } else if (n[0] === 'declare') {
         const [, type, name, e, fixed] = n as [string, string, string, Node | null, boolean];
         const t = type ? typeOf(type) : null;
-        const v = e ? ev(e, here) : { k: t!.k, v: new Array<number>(t!.n).fill(0) };
+        const v: Val = e ? ev(e, here) : { k: t!.k, v: new Array<number>(t!.n).fill(0), rows: t!.rows };
         const top = here[here.length - 1];
         if (top.has(name)) throw new Error(`shader: ${name} twice`);
         top.set(name, { v: type ? fit(v, type, name) : v, fixed });
@@ -424,10 +454,10 @@ export function shaderFunctions(src: string, lang: 'glsl' | 'wgsl', globals: Rec
         const was: Val = { k: slot.v.k, v: at.map((i) => slot.v.v[i]) };
         let v = ev(e, here);
         if (o !== '=') v = op(o[0], was, v);
-        if ((v.k !== was.k && v.k !== 'n') || v.v.length !== was.v.length) throw new Error(`shader: ${name} is ${was.k}${was.v.length}, not ${v.k}${v.v.length}`);
+        if ((v.k !== was.k && v.k !== 'n') || v.v.length !== was.v.length || (!part && v.rows !== slot.v.rows)) throw new Error(`shader: ${name} is ${was.k}${was.v.length}, not ${v.k}${v.v.length}`);
         const w = [...slot.v.v];
         at.forEach((i, j) => (w[i] = v.v[j]));
-        slot.v = { k: was.k, v: w };
+        slot.v = { k: was.k, v: w, rows: slot.v.rows };
       }
     }
     return null;

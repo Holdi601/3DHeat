@@ -3,9 +3,10 @@ import type { AttributeColumn, Dataset } from '../state/types';
 import type { Template } from './kit';
 import { aimOf, lerpAngle, PERSON_STEP } from './aim';
 import { sliceBudget, sliceFrame, sliceFrameEnd } from '../data/slices';
-import { articulate, expand, InstanceBatches, meshOf, MESH_STRIDE, NO_PITCH } from './instances';
+import { articulate, expand, gearUpPitch, InstanceBatches, meshOf, MESH_STRIDE, NO_PITCH } from './instances';
 import { VertexBuffer } from '../race/geometry';
 import { figureGlslVs, figureWgsl } from '../render/figureShaders';
+import { shaderFunctions } from '../render/shaderRun';
 import { packAim, unpackAim } from '../render/gpuTracks/store';
 
 /** A turret on a hull: a yaw joint at the ring, a gun on it raised about its trunnion. One vertex each at the hull, the turret and the muzzle. */
@@ -70,8 +71,49 @@ describe('turrets that turn and guns that rise', () => {
     expect(out.data[16]).toBeCloseTo(3);
   });
 
+  for (const lang of ['glsl', 'wgsl'] as const) {
+    it(`${lang}: moves turrets, guns, gear and propellers as the CPU does`, () => {
+      const m = meshOf(turretTemplate()).data;
+      const src = lang === 'glsl' ? figureGlslVs() : figureWgsl();
+      const out = [0, 0, 0];
+      let worst = 0;
+      const kinds = new Set<number>();
+      const one = (mesh: Float32Array, o: number) => {
+        const art = [12, 16, 20].map((s) => Array.from(mesh.subarray(o + s, o + s + 4)));
+        kinds.add(art[0][0]);
+        const call = shaderFunctions(src, lang, { aArt0: art[0], aArt1: art[1], aArt2: art[2], uSpinTime: 1.3, 'u.camera': [0, 0, 0, 1.3] });
+        const both = [Array.from(mesh.subarray(o, o + 3)), Array.from(mesh.subarray(o + 7, o + 10))];
+        for (const [yaw, pitch] of [[0, 0], [1.1, 0.3], [-2, -0.1], [0.4, NO_PITCH], [0.7, gearUpPitch(0.2)], [0.7, gearUpPitch(NO_PITCH)]]) {
+          const g = call('articulate', both, yaw, pitch, 0, ...(lang === 'glsl' ? [] : art));
+          both.forEach((p, col) => {
+            articulate(mesh, o, p[0], p[1], p[2], yaw, pitch, col === 0, out, 1.3);
+            worst = Math.max(worst, ...out.map((x, i) => Math.abs(x - g[3 * col + i])));
+          });
+        }
+      };
+      for (let o = 0; o < m.length; o += MESH_STRIDE) one(m, o);
+      // Landing gear on the same corner.
+      const n = m.slice(0, MESH_STRIDE);
+      n.set([5, 0.5, 1, -0.2], 12);
+      one(n, 0);
+      expect(kinds.size).toBeGreaterThan(3);
+      // A propeller, which only the card spins: a quarter turn about a shaft along z.
+      const call = shaderFunctions(src, lang, { aArt0: [4, 0.5, 1, -0.2], aArt1: [0, 0, 1, Math.PI / 2], aArt2: [0, 0, 0, 0], uSpinTime: 1, 'u.camera': [0, 0, 0, 1] });
+      const art = [[4, 0.5, 1, -0.2], [0, 0, 1, Math.PI / 2], [0, 0, 0, 0]];
+      const g = call('articulate', [[1.5, 1, 0.3], [1, 0, 0]], 0, -3, 0, ...(lang === 'glsl' ? [] : art));
+      [0.5, 2, 0.3, 0, 1, 0].forEach((x, i) => expect(g[i]).toBeCloseTo(x, 4));
+      expect(worst).toBeLessThan(1e-4);
+    });
+  }
+
   it('has shaders that move the parts', () => {
-    expect(figureGlslVs()).toContain('articulate(aPos, iUp.w, iTeam.w, stance, true)');
+    // Place and normal in one call: a second one makes the shader compiler take twice as long (pipeline_times.rs).
+    for (const src of [figureGlslVs(), figureGlslVs(true), figureGlslVs(true, true), figureWgsl(), figureWgsl(true), figureWgsl(true, true, true)]) {
+      for (const fn of ['articulate', 'personPose', 'clipPose', 'personLegs', 'personHoldArm']) expect(src.split(`${fn}(`).length - 1, fn).toBe(2);
+    }
+    // Both atlas variants have the same vertex shader.
+    const vs = (surface: boolean) => /@vertex[\s\S]*?@fragment/.exec(figureWgsl(true, surface))![0];
+    expect(vs(true)).toBe(vs(false));
     expect(figureGlslVs()).toContain('layout(location = 10) in vec4 aArt2');
     expect(figureWgsl()).toContain('@location(10) art2');
   });

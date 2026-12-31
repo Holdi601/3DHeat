@@ -50,12 +50,12 @@ describe('people in the shaders', () => {
         [at.aArt0, at.aArt1, at.aArt2] = art;
         const call = shaderFunctions(src, lang, { ...at, uSpinTime: time, 'u.camera': [0, 0, 0, time] });
         for (const [A, B, C] of words(100)) {
-          for (const point of [true, false]) {
-            const p = Array.from(m.subarray(point ? o : o + 7, point ? o + 3 : o + 10));
-            personArticulate(m, o, p[0], p[1], p[2], Math.fround(A), Math.fround(B), Math.fround(C), point, time, out);
-            const g = lang === 'glsl' ? call('personPose', p, A, B, C, point) : call('personPose', p, A, B, C, point, ...art);
-            worst = Math.max(worst, ...g.map((x, i) => Math.abs(x - out[i])));
-          }
+          const both = [Array.from(m.subarray(o, o + 3)), Array.from(m.subarray(o + 7, o + 10))];
+          const g = lang === 'glsl' ? call('personPose', both, A, B, C) : call('personPose', both, A, B, C, ...art);
+          both.forEach((p, col) => {
+            personArticulate(m, o, p[0], p[1], p[2], Math.fround(A), Math.fround(B), Math.fround(C), col === 0, time, out);
+            worst = Math.max(worst, ...out.map((x, i) => Math.abs(x - g[3 * col + i])));
+          });
         }
       }
       expect(worst).toBeLessThan(2e-3);

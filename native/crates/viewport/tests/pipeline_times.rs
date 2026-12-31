@@ -21,8 +21,10 @@ use std::time::Duration;
 /// longer: the volumes' 48 KiB uniform block (heat and overlays four times as long, 2026-12-30) went by under the
 /// old budgets of four times on 32 cores until CI's slower runner showed it. A part not named here fails: give it
 /// its budget. Green runs print the numbers (`say!`): set a budget from those.
+/// "figures" stood at 68.7 because the people's pose code was in the vertex shader twice (place, normal) and in three
+/// of them; since 2026-12-31 once each: 20-28 on 32 cores (before: 48-65), so about 30 on the runner.
 const BUDGET: &[(&str, f64)] = &[
-    ("figures", 140.0),
+    ("figures", 55.0),
     ("tracks", 60.0),
     ("heat bin list", 42.0),
     ("heat bin", 27.0),
@@ -39,8 +41,8 @@ const BUDGET: &[(&str, f64)] = &[
 ];
 
 /// All of the process's CPU time while the renderer is made (its device and everything besides the parts too),
-/// in references: about twice the 211 of the CI run above.
-const TOTAL: f64 = 420.0;
+/// in references: about twice the 211 of the CI run above less the 40 the figures no longer take.
+const TOTAL: f64 = 340.0;
 
 /// The reference: a compute shader whose 128 words of workgroup memory wgpu zero-fills, a loop DX12's shader
 /// compiler unrolls as it did in the two shaders that held the start (75 ms here). `seed` makes each one new to

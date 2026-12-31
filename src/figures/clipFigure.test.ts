@@ -164,12 +164,12 @@ describe('a figure moved by its own clips', () => {
         const call = shaderFunctions(src, lang, lang === 'glsl' ? { aArt0: art[0], aArt1: art[1] } : {}, { poseRow });
         for (const s of states) {
           const w = clipWords(base, clipPoses(set, s)!, 2);
-          for (const point of [true, false]) {
-            const p = Array.from(mesh.subarray(point ? o : o + 7, point ? o + 3 : o + 10));
-            clipArticulate(mesh, o, p, w.up.map(Math.fround), Math.fround(w.yaw), w.pitch, point, moved, out);
-            const g = call('clipPose', p, w.up, w.yaw, w.pitch, point, ...(lang === 'wgsl' ? art : []));
-            worst = Math.max(worst, ...g.map((x, i) => Math.abs(x - out[i])));
-          }
+          const both = [Array.from(mesh.subarray(o, o + 3)), Array.from(mesh.subarray(o + 7, o + 10))];
+          const g = call('clipPose', both, w.up, w.yaw, w.pitch, ...(lang === 'wgsl' ? art : []));
+          both.forEach((p, col) => {
+            clipArticulate(mesh, o, p, w.up.map(Math.fround), Math.fround(w.yaw), w.pitch, col === 0, moved, out);
+            worst = Math.max(worst, ...out.map((x, i) => Math.abs(x - g[3 * col + i])));
+          });
         }
       }
       expect(worst).toBeLessThan(1e-3);

@@ -196,7 +196,8 @@ export class GpuFigures {
         ? device.createPipelineLayout({ bindGroupLayouts: [scene, surface ? surfaceGroup : skin ? skinGroup : none, this.gunGroupLayout] })
         : surface ? surfaceLayout : skin ? skinLayout : layout,
       vertex: {
-        module: moduleOf(skin, surface, guns),
+        // Both atlas variants with the one vertex shader, so that it is compiled once.
+        module: moduleOf(skin, false, guns),
         entryPoint: 'vsFigure',
         buffers: [
           {
