@@ -74,6 +74,33 @@ describe('InkPointers', () => {
     expect(ink.owns).toBe(false);
   });
 
+  it('a palm beside the pen neither draws, nor ends the pen\'s stroke, nor counts as a second finger', () => {
+    const h = hands();
+    const ink = new InkPointers(h);
+    ink.down(ev('pen', 1, 10));
+    ink.down(ev('touch', 2, 500));
+    ink.move(ev('touch', 2, 520));
+    ink.move(ev('pen', 1, 20));
+    ink.up(ev('touch', 2));
+    ink.up(ev('pen', 1, 30));
+    expect(h.log).toEqual(['down 10', 'move 20', 'up 30']);
+  });
+
+  it('a palm put down before the pen: its gesture goes with nothing left, and the pen draws', () => {
+    const h = hands();
+    const ink = new InkPointers(h);
+    ink.down(ev('touch', 2, 500));
+    ink.down(ev('pen', 1, 10));
+    ink.move(ev('touch', 2, 520));
+    ink.move(ev('pen', 1, 20));
+    ink.up(ev('pen', 1, 30));
+    ink.up(ev('touch', 2));
+    expect(h.log).toEqual(['down 500', 'cancel', 'down 10', 'move 20', 'up 30']);
+    // The hand lifted: a finger alone draws again.
+    ink.down(ev('touch', 3, 70));
+    expect(h.log.at(-1)).toBe('down 70');
+  });
+
   it('is wired: the engine routes pen and finger to the board, the marks and the volumes; the camera takes pens', () => {
     const engine = readFileSync(new URL('../render/engine.ts', import.meta.url), 'utf8');
     expect(engine).toMatch(/new InkPointers\(/);

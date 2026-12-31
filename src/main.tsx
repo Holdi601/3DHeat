@@ -127,6 +127,7 @@ if (import.meta.env.DEV) {
       'data/modelLoader': () => import('./data/modelLoader'),
       'tactics/missions': () => import('./tactics/missions'),
       'state/planStore': () => import('./state/planStore'),
+      'globe/store': () => import('./globe/store'),
       'session/marks': () => import('./session/marks'),
       'state/debriefStore': () => import('./state/debriefStore'),
       'ui/panels/autoLevel': () => import('./ui/panels/autoLevel'),

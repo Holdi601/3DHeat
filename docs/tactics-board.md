@@ -64,7 +64,7 @@ While a route (or a ruler) is being drawn, its last point shows how many waypoin
 
 ### Pen and finger
 
-No mouse is needed. On a touch screen or a graphics tablet a pen or one finger does what the plain left button does: a tap is a click (two quick taps finish a route), and with **Draw** in hand a drag draws. Two fingers always move the map: pinch to zoom, move them together to pan, twist to turn. A second finger that comes while a line is being drawn drops that line, so a map moved mid-stroke leaves no stray mark. Where no tool takes the drag, one finger or the pen moves the view as before.
+No mouse is needed. On a touch screen or a graphics tablet a pen or one finger does what the plain left button does: a tap is a click (two quick taps finish a route), and with **Draw** in hand a drag draws. Two fingers always move the map: pinch to zoom, move them together to pan, twist to turn. A second finger that comes while a line is being drawn drops that line, so a map moved mid-stroke leaves no stray mark. Where no tool takes the drag, one finger or the pen moves the view as before. The pen comes first: a hand resting on the screen beside it neither draws nor moves the map, and a finger stroke begun before the pen touched down is dropped. `tools/smoke-touch.mjs` checks all of this in a real browser, on the 3D view, the Tactics board and the World map, with touch and pen input sent as a screen would.
 
 ### Throws and launches
 

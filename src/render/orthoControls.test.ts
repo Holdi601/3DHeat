@@ -230,6 +230,22 @@ describe('pen and finger draw where a tool takes the press (no. 40)', () => {
     expect(cam.orthoHeight).toBeLessThan(1000);
   });
 
+  it('a palm resting beside the pen moves nothing', () => {
+    const { cam, fire, detach } = attached('Iso NE');
+    cleanup = detach;
+    cam.inkFilter = () => true;
+    const ground = groundAt(cam, 800, 450);
+    fire('pointerdown', { pointerType: 'touch', pointerId: 7, clientX: 300, clientY: 700 });
+    fire('pointerdown', { pointerType: 'pen', pointerId: 8, clientX: 800, clientY: 450 });
+    fire('pointerdown', { pointerType: 'touch', pointerId: 9, clientX: 320, clientY: 720 });
+    fire('pointermove', { pointerType: 'touch', pointerId: 7, clientX: 100, clientY: 500 });
+    fire('pointermove', { pointerType: 'touch', pointerId: 9, clientX: 600, clientY: 900 });
+    fire('pointermove', { pointerType: 'pen', pointerId: 8, clientX: 900, clientY: 400 });
+    settle(cam);
+    expect(px(cam, ground)[0]).toBeCloseTo(800, 3);
+    expect(cam.orthoHeight).toBe(1000);
+  });
+
   it('the mouse is never the router\'s', () => {
     const { cam, fire, detach } = attached('Iso NE');
     cleanup = detach;

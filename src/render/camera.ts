@@ -616,6 +616,8 @@ export class FlyCamera {
     // the camera leaves it; two fingers always move the map.
     const touches = new Map<number, { x: number; y: number }>();
     let pinch: { d: number; a: number; x: number; y: number } | null = null;
+    /** A pen down: fingers then are the hand resting beside it, and move nothing (marks/ink.ts keeps them from the tools too). */
+    let pen: number | null = null;
     const twoFinger = () => {
       const [p, q] = [...touches.values()];
       return { d: Math.hypot(q.x - p.x, q.y - p.y), a: Math.atan2(q.y - p.y, q.x - p.x), x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
@@ -624,6 +626,12 @@ export class FlyCamera {
       if (!inks(e.pointerType)) return;
       touchedAt = performance.now();
       e.preventDefault();
+      if (e.pointerType === 'pen') {
+        if (pen !== null) return;
+        pen = e.pointerId;
+        // A palm already down: it never was a gesture.
+        touches.clear();
+      } else if (pen !== null) return;
       canvas.setPointerCapture?.(e.pointerId);
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       this.glide = null;
@@ -671,6 +679,7 @@ export class FlyCamera {
     const onPointerUp = (e: PointerEvent) => {
       if (!inks(e.pointerType)) return;
       touchedAt = performance.now();
+      if (e.pointerId === pen) pen = null;
       touches.delete(e.pointerId);
       pinch = touches.size === 2 ? twoFinger() : null;
     };
