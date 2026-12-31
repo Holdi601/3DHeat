@@ -70,8 +70,8 @@
   "units.look.fov": "Largura do cone de visão",
   "units.look.fovLine": "Só a linha",
   "units.look.fovHint": "Campo de visão horizontal dos cones desenhados a partir dos olhos de cada jogador; 0 desenha só a linha de visão.",
-  "units.look.full": "Full view cones",
-  "units.look.fullTitle": "Draw each player's view cone at the set length, with its rims. Off: a short faint outline near the player, and none for the dead.",
+  "units.look.full": "Cones de visão completos",
+  "units.look.fullTitle": "Desenhar o cone de visão de cada jogador com o comprimento definido e as bordas. Desligado: um contorno curto e fraco perto do jogador, e nenhum para os mortos.",
   "units.look.cones": "Para onde olham os jogadores",
   "units.look.conesTitle": "Um cone de visão a partir dos olhos de cada jogador, na direção do olhar (com a direção do olhar ativa no visualizador de equipas)",
   "units.look.needsTeam": "Ative «Mostrar a direção do olhar» no visualizador de equipas para os ver.",
@@ -89,9 +89,9 @@
   "units.buildings.solidTitle": "Os edifícios do nível sólidos, nas suas próprias cores",
   "units.buildings.seeThrough": "Transparentes",
   "units.buildings.seeThroughTitle": "Os edifícios como cascas transparentes, como o mapa de calor os desenha, para se ver o que está dentro",
-  "units.roofs.title": "Roofs",
-  "units.roofs.open": "Open",
-  "units.roofs.openTitle": "Without what lies above the people: look into the rooms from above, and see people through walls and floors. Following someone, the level is open down to the floor they are on.",
-  "units.roofs.closed": "Closed",
-  "units.roofs.closedTitle": "The whole level, with its roofs; people only where they are in sight"
+  "units.roofs.title": "Tectos",
+  "units.roofs.open": "Aberto",
+  "units.roofs.openTitle": "Sem o que está acima dos jogadores: ver as salas de cima e ver jogadores através de paredes e pisos. Ao seguir alguém, o nível fica aberto até ao piso onde estão.",
+  "units.roofs.closed": "Fechado",
+  "units.roofs.closedTitle": "O nível inteiro, com os tectos; jogadores só onde estão à vista"
 }

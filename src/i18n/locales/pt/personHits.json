@@ -135,5 +135,6 @@
   "phits.hit.surfaces": "{n, plural, one {# superfície} other {# superfícies}}: {list}",
   "phits.hit.surfaceCount": "{n, plural, one {# superfície} other {# superfícies}}",
   "phits.hit.grates": "{n, plural, one {# cerca ou grade} other {# cercas ou grades}}",
+  "phits.hit.traced": "calculado a partir dos danos e do mapa",
   "phits.hit.recorded": "registado pelo jogo"
 }
