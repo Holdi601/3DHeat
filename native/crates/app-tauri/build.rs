@@ -29,7 +29,7 @@ fn main() {
     icons_current();
     // The app's own commands, as permissions: the window is served from the app's
     // loopback server, a remote origin to Tauri, which may call only what a
-    // capability grants (capabilities/default.json).
+    // capability grants (capabilities/default.json, src/window_rights.rs).
     tauri_build::try_build(
         tauri_build::Attributes::new()
             .app_manifest(tauri_build::AppManifest::new().commands(&[

@@ -53,6 +53,11 @@ async fn the_bridge_speaks_for_the_app_window() {
     // Another page: refused at the bridge.
     let (code, _) = plain(b.local, &local, "Origin: https://example.org\r\n", "/session.json").await;
     assert_eq!(code, 403);
+    // Pictures and video of the session load; its pages, frames and scripts do not: here they would be this computer's.
+    for (dest, mode, want) in [("empty", "cors", 200), ("image", "no-cors", 200), ("video", "no-cors", 200), ("document", "navigate", 403), ("iframe", "navigate", 403), ("empty", "navigate", 403), ("script", "no-cors", 403), ("worker", "same-origin", 403), ("object", "no-cors", 403)] {
+        let (code, text) = plain(b.local, &local, &format!("Sec-Fetch-Dest: {dest}\r\nSec-Fetch-Mode: {mode}\r\n"), "/session.json").await;
+        assert_eq!(code, want, "{dest} {mode}: {text}");
+    }
     // The WebSocket goes through with the server's own origin (the server refuses the window's).
     let mut s = TcpStream::connect(b.local).await.unwrap();
     let req = format!(

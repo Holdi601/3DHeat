@@ -58,6 +58,10 @@ wayland-backend = { version = "0.3", features = ["client_system"] }
 # The window's GTK widgets (tauri's own gtk): where the page sits in the window's surface.
 gtk = "0.18"
 
+# The windows' rights are tried on a window that is none (src/window_rights.rs).
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+
 [features]
 # Tauri's custom-protocol build: the window loads the bundled viewer, not the dev server.
 custom-protocol = ["tauri/custom-protocol"]

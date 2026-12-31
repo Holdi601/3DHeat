@@ -52,6 +52,7 @@ mod video;
 mod viewport;
 mod web_cache;
 mod window_layer;
+mod window_rights;
 mod workspace;
 
 use std::sync::Arc;
@@ -369,6 +370,10 @@ fn main() {
             };
             // The window's origin in every layout: the session it hosts (and every bridge) lets it in.
             let page = page_origin(served.as_deref());
+            // The app's commands answer that page only, no other of this computer's (window_rights.rs).
+            if served.is_some() {
+                app.add_capability(window_rights::for_page(&page))?;
+            }
             app.manage(ViewerBase { url: served.clone(), page: page.clone(), core: core.clone() });
             // The session this app hosts (hosting.rs): started by itself a moment after the
             // window, unless switched off, or this is the Library's window, or `--host` hosts one.

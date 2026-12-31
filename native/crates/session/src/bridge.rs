@@ -258,11 +258,22 @@ fn upgrade(h: &HeaderMap) -> bool {
     h.get(header::UPGRADE).and_then(|v| v.to_str().ok()).is_some_and(|v| v.eq_ignore_ascii_case("websocket"))
 }
 
+/// What the window takes from a session: data, pictures, video. Never a page of the server's, a frame, or a script:
+/// on this address it would run as a page of this computer.
+fn data_only(h: &HeaderMap) -> bool {
+    let of = |name: &str| h.get(name).and_then(|v| v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
+    let dest = of("sec-fetch-dest");
+    of("sec-fetch-mode") != "navigate" && matches!(dest.as_str(), "" | "empty" | "image" | "video" | "audio" | "track" | "websocket")
+}
+
 async fn pass(link: &Link, mut req: Request<Incoming>) -> Response<Body> {
     // Only the window's page, and what loads without an origin (a picture, a video); no other site's.
     match req.headers().get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
         Some(o) if o != link.page => return text(StatusCode::FORBIDDEN, "not this app's window"),
         _ => {}
+    }
+    if !data_only(req.headers()) {
+        return text(StatusCode::FORBIDDEN, "this address is for the app's own window, not a page to open");
     }
     if req.method() == hyper::Method::OPTIONS {
         let mut r = text(StatusCode::NO_CONTENT, "");
