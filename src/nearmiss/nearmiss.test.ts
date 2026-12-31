@@ -100,6 +100,8 @@ describe('limits', () => {
     expect(limitsOf('cs2', []).near).toBe(0.5);
     expect(limitsOf('warthunder', []).far).toBe(10);
     expect(limitsOf('wows', []).far).toBe(150);
+    expect(gameOf({ axes: { game: 'Squad' }, attrs: [] } as unknown as Parameters<typeof gameOf>[0])).toBe('squad');
+    expect(limitsOf('squad', []).near).toBe(1);
   });
   it('else from missNear and the farthest row', () => {
     const l = limitsOf(null, [{ distance: 1, near: 0.5 }, { distance: 3, near: 1 }, { distance: 6, near: 1 }]);

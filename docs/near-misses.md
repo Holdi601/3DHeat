@@ -69,11 +69,17 @@ Each converter writes misses up to its far limit and states the smallest distanc
 | World of Tanks | 2 m from the hull | 10 m past it, 25 m for a shell that landed | 0.5 m (404 recorded hits: 19 of 20 within 0.4 m of the tank's box) | every shell's recorded start, velocity and end against the tanks' recorded places (one middling size for all tanks) |
 | DCS (Tacview, converted) | shells 10 m from the airframe or vehicle, missiles, bombs and rockets 50 m | shells 50 m, the others 200 m | 5 m (a sample every quarter to half second) | every shell, missile and bomb is an object of the recording: its own path against every enemy's at the same moment (calculated between the samples) |
 | Arma 3 (OCAP) | bullets and gun rounds 3 m, rockets, shells and grenades 10 m | 15 m, 50 m | 2 m (one place a second) | the recorded end of each shot; the line from the shooter to it is calculated |
+| Squad | 1 m from the body | 10 m | 0.3 m (shots meet the persons they struck within 0.11 m to the side) | players: every shot's recorded muzzle and end; bots: the demo has their muzzle and direction only, so the end is worked out |
+| DCS and IL-2 (3DHeat's own recorders) | shells 10 m from the airframe or vehicle, missiles, bombs and rockets 50 m | shells 50 m, the others 200 m | 5 m | as for DCS: the recorded path of every shell, bomb, rocket and missile |
+| Arma Reforger (own recorder, not released yet) | bullets 1 m, rockets, grenades and shells 10 m | 10 m, 50 m | 0.5 m | every projectile's recorded place in every frame; what it flew in its last frame is worked out |
 | Others | per converter docs | per converter docs | | |
 
 In a **DCS** recording a shell "came down" where its last sample stands; one that vanished at a unit struck it. The
 recording says nothing of trees or buildings. The rows come from the converter (`tools/acmi-to-parquet.mjs`); an `.acmi` file
 opened directly shows none.
+
+In a **Squad** demo a wall between a bot and the person it fired at is not seen: such a shot is followed to that person and no
+further, and its rows are marked as worked out. Vehicles are not covered, their sizes are not in the demo.
 
 In an **Arma 3** recording the rows appear by themselves when you open it. A bullet carries no weapon there, so
 those rows name none (rockets, mortar shells and grenades do). Kneeling and lying are not recorded: a body counts as standing.

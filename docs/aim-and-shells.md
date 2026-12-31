@@ -137,17 +137,29 @@ What each game's converted recording holds for this window (it appears for every
 | World of Tanks | the recording player's own reticle ten times a second: the point aimed at and the circle; others: turret yaw, gun step | every shell seen: muzzle, velocity, its own fall | explosion, or where it struck the ground or a wall; hits by shooter and moment | the circle's size at each own shot | **shown** (Ext-WoT with `salvo` rows) for the recording player: circle and shell against the target, spread luck, hit chance |
 | DCS (Tacview) | airframe attitude | every shell its own object with its path | inferred hits (within 15 m) | can be measured from the paths | possible |
 | War Thunder | every tank's gun line at each main-gun shot (hull, turret, gun); every tank player's view (server replays) | every gun shot (`gun_shot`), the shell's drop and drag by its ammunition | hits with their point; a miss where its path met the ground, else where it passed the target | not in the replay (tank guns barely spread); the reading's own error measured instead | **shown** (Ext-WarThunder with `salvo` rows): line against target, lead, ground in the way, hit chance |
-| Squad | view yaw and pitch | each projectile's origin and direction | vehicle hits only | could be measured (shot line against view) | aim and shots |
+| Squad | body yaw and view pitch; a shot's direction already has the spread in it | every shot: muzzle and direction | players: the recorded end, with surface and object, and the persons struck; bots: not in the demo | not recorded | not possible: the place aimed at is not in the demo |
 | Ready or Not | view angles 30 a second | fire calls, raw | raw | — | needs the calls decoded first |
-| Arma 3 (OCAP) | heading only | shots with their end point | hits and kills by shooter | — | partial |
+| Arma 3 (OCAP) | heading only | shots with their end point | hits and kills by shooter | — | not possible: heading only |
 | Rainbow Six Siege | yaw only | count per tick, no direction | marks on walls | — | not possible |
-| IL-2 | own aircraft only | rounds fired per poll | hits on the own aircraft | — | not possible |
+| IL-2 (own recorder) | airframe attitude | every shell, bomb and rocket its own object with its path | hits by shooter, target and ammunition; else the path's last point | not recorded | not possible: no gunsight recorded |
+| DCS (own recorder) | airframe attitude | every shell, bomb, rocket and missile with its path | hits by weapon and target; else the path's last point | not recorded | not possible: no gunsight recorded |
 | Battlefield, Valorant, Deadlock, Dota 2 | — | — | — | — | nothing in the recordings |
 
 For the narrow misses (which side, how far, short, over or beside) see the table on [Near misses](near-misses.md#per-game).
-World of Tanks has both. **DCS** and **Arma 3** have them, but no line from the aimed place to where the shell landed: a
-DCS recording holds the aircraft's attitude and not its gunsight, an Arma 3 recording only which way a body faces. Where a
-gunner aimed would be a guess there, so nothing is drawn.
+World of Tanks has both. **DCS**, **IL-2**, **Arma 3** and **Squad** have them, but no line from the aimed place to where the
+shell landed: a DCS or IL-2 recording holds the aircraft's attitude and not its gunsight, an Arma 3 recording only which way a
+body faces, and a Squad demo the shot's direction after the spread moved it. Where a gunner aimed would be a guess there, so
+nothing is drawn.
+
+| Game | Narrow misses | Landed short, over, beside | Line from the aimed place to the landing |
+|---|---|---|---|
+| World of Warships, World of Tanks, War Thunder (ground) | yes | yes | yes (World of Tanks: the recording player's shots) |
+| CS2 | yes | walls are not checked | aim and bullet, in the window |
+| DCS (Tacview, converted), DCS and IL-2 (own recorders) | yes | yes | no |
+| Arma 3 (OCAP) | yes | yes | no |
+| Squad | yes (bots' shots worked out) | players' shots | no |
+| Arma Reforger (own recorder, not released yet) | yes | yes | no |
+| Ready or Not, Rainbow Six Siege, Battlefield, Valorant | no: no shot line in the recording | no | no |
 
 ## For converter authors
 

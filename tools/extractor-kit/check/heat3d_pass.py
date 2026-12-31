@@ -106,14 +106,19 @@ def passed(b: Body, gap: float, at: Sequence[float]) -> Miss:
     return Miss(kind, gap, r, u - b.mid, f)
 
 
-def landed(b: Body, f, e: Sequence[float], v: Sequence[float]) -> Miss:
+def landed(b: Body, f, e: Sequence[float], v: Sequence[float], line: Sequence[float] | None = None) -> Miss:
     """
     The miss of a shot that struck the ground nearer the target than it ever flew. `e`: the impact from the target's
-    point, `v`: the way the shot came in, both in the world.
+    point, `v`: the way the shot came in, both in the world. `line`: the line of fire on the ground where the way in says
+    none (a bomb falling straight down).
     """
     at = in_frame(f, *e)
     h = math.hypot(v[0], v[1])
-    dx, dy = (v[0] / h, v[1] / h) if h > 1e-9 else (1.0, 0.0)
+    dx, dy = v[0], v[1]
+    if line is not None and not h > max(0.05 * abs(v[2]), 1e-9):
+        dx, dy = line[0], line[1]
+    n = math.hypot(dx, dy)
+    dx, dy = (dx / n, dy / n) if n > 1e-9 else (1.0, 0.0)
     along, side = e[0] * dx + e[1] * dy, abs(e[0] * dy - e[1] * dx)
     fl = math.hypot(f[0][0], f[0][1]) or 1.0
     c = abs((f[0][0] * dx + f[0][1] * dy) / fl)

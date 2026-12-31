@@ -1,8 +1,9 @@
 """
 Copy the completeness check (heat3d_check.py) into the converters that carry it, or see whether they are the same. The
-near-miss reckoning (heat3d_pass.py) goes along where a converter has a copy already; `--pass` puts the first one there.
+near-miss reckoning (heat3d_pass.py; for the sim recorders heat3d_simnear.py with it) goes along where a converter has a copy
+already; `--pass` (`--sim`: both) puts the first one there.
 
-    python tools/extractor-kit/check/sync_check.py [--check] [--pass] <package folder> ...    e.g. .../heat3d_ext_wows
+    python tools/extractor-kit/check/sync_check.py [--check] [--pass | --sim] <package folder> ...    e.g. .../heat3d_ext_wows
 """
 
 import sys
@@ -10,18 +11,20 @@ from pathlib import Path
 
 HOME = Path(__file__).resolve().parent / "heat3d_check.py"
 PASS = HOME.with_name("heat3d_pass.py")
+SIM = HOME.with_name("heat3d_simnear.py")
 
 
 def main(argv: list[str]) -> int:
     only_look = "--check" in argv
+    first = {PASS: "--pass" in argv or "--sim" in argv, SIM: "--sim" in argv}
     off = 0
-    for package in (Path(a) for a in argv if a not in ("--check", "--pass")):
+    for package in (Path(a) for a in argv if not a.startswith("--")):
         if not (package / "__init__.py").is_file():
             print(f"no package: {package}")
             return 2
-        for home in (HOME, PASS):
+        for home in (HOME, PASS, SIM):
             theirs = package / home.name
-            if home is PASS and not theirs.is_file() and "--pass" not in argv:
+            if home is not HOME and not theirs.is_file() and not first[home]:
                 continue
             mine = home.read_bytes().replace(b"\r\n", b"\n")
             if theirs.is_file() and theirs.read_bytes().replace(b"\r\n", b"\n") == mine:

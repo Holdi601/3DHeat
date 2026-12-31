@@ -89,6 +89,7 @@ export const GAME_LIMITS: Record<string, MissLimits> = {
   warthunder: { near: 2, far: 10, burstGap: 4, bands: [200, 500, 800] },
   wows: { near: 30, far: 150, burstGap: 8, bands: [8000, 12000, 16000] },
   wot: { near: 2, far: 25, burstGap: 20, bands: [100, 250, 400] },
+  squad: { near: 1, far: 10, burstGap: 2, bands: [50, 150, 300] },
 };
 /** Range bands of games whose "near" comes from their rows (a DCS recording's differs by weapon). */
 const GAME_BANDS: Record<string, number[]> = { dcs: [1000, 3000, 8000], arma: [100, 300, 600] };
@@ -103,6 +104,7 @@ export function gameOf(d: Pick<Dataset, 'axes' | 'attrs'>): string | null {
   if (/^(dcs|dcsworld|tacview)$/.test(g) || isTacview(d)) return 'dcs';
   if (/^arma/.test(g) || d.attrs.some((a) => a.name === 'Riding')) return 'arma';
   if (g === 'wot' || g === 'worldoftanks') return 'wot';
+  if (g === 'squad') return 'squad';
   if (d.attrs.some((a) => a.name === 'battleTime')) return 'wows';
   return null;
 }

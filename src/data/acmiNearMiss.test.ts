@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AcmiEventFinder } from './acmiEvents';
 import { AcmiNearMissFinder, bodyOf, type AcmiMiss } from './acmiNearMiss';
+import scenes from './acmiNearMiss.fixture.json';
 
 type P = [number, number, number];
 interface O {
@@ -137,5 +138,28 @@ describe('near misses of a Tacview recording', () => {
     expect(rows).toHaveLength(3);
     expect(rows[0].burst).toBe(rows[1].burst);
     expect(rows[2].burst).not.toBe(rows[0].burst);
+  });
+});
+
+describe('the sim recorders\' own finder', () => {
+  // tools/extractor-kit/check/heat3d_simnear.py writes the same rows: its scenes and their numbers (tests/test_heat3d_simnear.py).
+  it('gives the same rows for the same scenes', () => {
+    const num = (v: number) => (Number.isNaN(v) ? null : v);
+    for (const s of scenes as unknown as { steps: (string | number)[][]; rows: (string | number | null)[][] }[]) {
+      const rows: (string | number | null)[][] = [];
+      const near = new AcmiNearMissFinder<string, string>((m) =>
+        rows.push([m.victim, m.miss.kind, m.role, m.calc ? 1 : 0, m.burst, ...[m.t, m.near, m.miss.distance, m.miss.right, m.miss.up, m.miss.fwd, m.miss.passUp, ...m.at, ...(m.close ?? []), ...(m.impact ?? [])].map(num)]));
+      for (const q of s.steps) {
+        const [key, t] = q as [string, number];
+        if (q.length === 2) near.removed(key, t);
+        else {
+          const [x, y, z, type, team, head, pitch, roll] = q.slice(2) as [number, number, number, string, string, number, number, number];
+          near.sample(key, t, x, y, z, type, team, key, { head, pitch, roll }, 'gun', null);
+        }
+      }
+      near.finish();
+      expect(rows.length).toBe(s.rows.length);
+      rows.forEach((r, i) => r.forEach((v, k) => (typeof v === 'number' ? expect(v).toBeCloseTo(s.rows[i][k] as number, 3) : expect(v).toBe(s.rows[i][k]))));
+    }
   });
 });
