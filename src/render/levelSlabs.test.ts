@@ -4,6 +4,8 @@ import {
   slabPlan,
   splitIndices,
   splitLevel,
+  SlabRuns,
+  type IndexList,
   type SlabSource,
 } from "./levelSlabs";
 
@@ -63,6 +65,9 @@ function prims(
   return out.sort();
 }
 
+const flat = (s: IndexList): Uint32Array =>
+  s instanceof SlabRuns ? s.all() : s;
+
 describe("levelSlabs", () => {
   it("leaves a level that fits in one buffer whole", () => {
     expect(slabPlan(level(100, 2))).toBeNull();
@@ -115,8 +120,8 @@ describe("levelSlabs", () => {
       const got: string[] = [];
       for (const s of [...split.slabs, split.spill!]) {
         const n = s.vertices.length / 6;
-        for (const i of s[set]) expect(i).toBeLessThan(n);
-        got.push(...prims(s[set], per, (i) => s.vertices[i * 6]));
+        for (const i of flat(s[set])) expect(i).toBeLessThan(n);
+        got.push(...prims(flat(s[set]), per, (i) => s.vertices[i * 6]));
         // The colours and tiles go with the vertices.
         for (let v = 0; v < n; v++) {
           expect(s.colours![v * 3]).toBeCloseTo(s.vertices[v * 6] / 1000);
@@ -157,7 +162,7 @@ describe("levelSlabs", () => {
       ),
     );
     const got = [...next.slabs, ...(next.spill ? [next.spill] : [])].flatMap(
-      (s) => prims(s.indices, 3, (i) => s.vertices[i * 6]),
+      (s) => prims(flat(s.indices), 3, (i) => s.vertices[i * 6]),
     );
     expect(got.sort()).toEqual(prims(fewer, 3, (i) => i));
     const water = [...next.slabs, ...(next.spill ? [next.spill] : [])].flatMap(
@@ -180,5 +185,64 @@ describe("levelSlabs", () => {
     );
     expect(s.slabs[0].indices.length).toBe(3);
     expect(s.spill!.indices.length).toBe(3);
+  });
+
+  it("leaves the slabs' triangles in the level's own lists, whatever the slice they are written in", () => {
+    const l = level(1000, 6);
+    const plan = slabPlan(l, 24 * 256)!;
+    const s = finish(
+      splitLevel(l, plan, {
+        ground: l.indices,
+        structure: l.structureIndices,
+        edges: l.structureEdges,
+        water: l.waterIndices,
+      }),
+    );
+    for (const [k, slab] of s.slabs.entries()) {
+      const runs = slab.indices as SlabRuns;
+      expect(runs).toBeInstanceOf(SlabRuns);
+      const want: number[] = [];
+      const lo = k * plan.slabVerts;
+      for (let i = 0; i < l.indices.length; i += 3) {
+        const t = [...l.indices.subarray(i, i + 3)];
+        if (t.every((v) => v >= lo && v < lo + plan.slabVerts))
+          want.push(...t.map((v) => v - lo));
+      }
+      expect(runs.length).toBe(want.length);
+      expect(runs.byteLength).toBe(want.length * 4);
+      for (const size of [1, 7, 100, 5000]) {
+        const got: number[] = [];
+        for (let at = 0; at < runs.length; at += size) {
+          const out = new Uint32Array(Math.min(size, runs.length - at));
+          runs.write(at, out);
+          got.push(...out);
+        }
+        expect(got).toEqual(want);
+      }
+      // From anywhere again.
+      const some = new Uint32Array(5);
+      runs.write(11, some);
+      expect([...some]).toEqual(want.slice(11, 16));
+    }
+  });
+
+  it("cuts out a set that jumps between the slabs with every triangle", () => {
+    const n = 300_000;
+    const l = level(1200, 0);
+    const plan = slabPlan(l, 24 * 600)!;
+    const jumping = new Uint32Array(n * 3);
+    for (let t = 0; t < n; t++)
+      jumping.set([0, 1, 2].map((c) => (t % 2) * 600 + (t % 500) + c), t * 3);
+    const s = finish(
+      splitLevel(l, plan, {
+        ground: jumping,
+        structure: l.structureIndices,
+        edges: l.structureEdges,
+        water: l.waterIndices,
+      }),
+    );
+    expect(s.slabs[0].indices).toBeInstanceOf(Uint32Array);
+    expect(s.slabs[0].indices.length + s.slabs[1].indices.length).toBe(n * 3);
+    expect([...flat(s.slabs[1].indices).subarray(0, 3)]).toEqual([1, 2, 3]);
   });
 });

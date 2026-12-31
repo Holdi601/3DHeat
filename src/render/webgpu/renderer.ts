@@ -96,7 +96,7 @@ import {
 } from './shaders';
 import { t } from '../../i18n';
 import type { LevelIndexSets, LevelTextureUploader } from '../levelIndices';
-import { CULL_SLAB_BYTES, SLAB_BYTES, TOUCH_INDICES, beyondReach, glassCounts, objectReach, slabBounds, slabPlan, slabVertices, splitEdges, splitIndices, splitLevel, touchDraws, type SetSplit, type SlabPlan } from '../levelSlabs';
+import { CULL_SLAB_BYTES, SLAB_BYTES, SlabRuns, TOUCH_INDICES, beyondReach, glassCounts, objectReach, slabBounds, slabPlan, slabVertices, splitEdges, splitIndices, splitLevel, touchDraws, type IndexList, type SetSplit, type SlabPlan } from '../levelSlabs';
 import type { NativeChunk } from '../../state/types';
 import { leastUsedChunk } from '../evict';
 import { GpuHeatTiles } from './heatTilesPass';
@@ -881,7 +881,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     this.makeAhead();
   }
 
-  private makeBuffer(data: ArrayBufferView, usage: number, label: string, spread = false): GPUBuffer {
+  private makeBuffer(data: ArrayBufferView | SlabRuns, usage: number, label: string, spread = false): GPUBuffer {
     const buf = this.device.createBuffer({
       label,
       size: Math.max(4, align4(data.byteLength)),
@@ -890,6 +890,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     if (spread && data.byteLength > UPLOAD_SLICE_BYTES) {
       this.uploads.push({ buf, data, offset: 0 });
       this.uploading.add(buf);
+    } else if (data instanceof SlabRuns) {
+      this.device.queue.writeBuffer(buf, 0, data.all() as unknown as BufferSource);
     } else {
       this.device.queue.writeBuffer(buf, 0, data as unknown as BufferSource);
     }
@@ -941,7 +943,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
    * moment the level appeared. Spread, the level arrives over a second or so
    * and is drawn once all of it is there.
    */
-  private readonly uploads: { buf: GPUBuffer; data: ArrayBufferView; offset: number; fill?: number; widen?: Uint16Array }[] = [];
+  private readonly uploads: { buf: GPUBuffer; data: ArrayBufferView | SlabRuns; offset: number; fill?: number; widen?: Uint16Array }[] = [];
   /**
    * Bytes the next frame may write (`flushUploads`): grown while the writes go quickly, halved when one waits
    * (the GPU process still busy with the last ones), so a level arrives as fast as the frame allows and never
@@ -1029,6 +1031,12 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
         slice.set(u.widen.subarray(from, from + count));
         if (from + count > u.widen.length) slice.fill(0, Math.max(0, u.widen.length - from));
         this.device.queue.writeBuffer(u.buf, u.offset, slice);
+      } else if (u.data instanceof SlabRuns) {
+        // A slab's stretches of the level's indices, numbered for it as they go.
+        this.widenScratch ??= new Uint32Array(UPLOAD_WRITE_BYTES / 4);
+        const slice = this.widenScratch.subarray(0, n / 4);
+        u.data.write(u.offset / 4, slice);
+        this.device.queue.writeBuffer(u.buf, u.offset, slice);
       } else {
         this.device.queue.writeBuffer(u.buf, u.offset, u.data.buffer as ArrayBuffer, u.data.byteOffset + (u.fill !== undefined ? 0 : u.offset), align4(n));
       }
@@ -1054,7 +1062,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
    * whole ground and edges the slabs' wires come from.
    */
   private levelIndices: {
-    parts: { mesh: GpuMesh; buffers: (GPUBuffer | null)[]; sets: Uint32Array[]; glass: number }[];
+    parts: { mesh: GpuMesh; buffers: (GPUBuffer | null)[]; sets: IndexList[]; edges: Uint32Array; glass: number }[];
     spill?: GpuMesh | null;
     ground?: Uint32Array;
     edges?: Uint32Array;
@@ -1080,7 +1088,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       const what = ['ground', 'structures', 'edges'];
       // The edges as the level's own: sent when the wire is shown (`ensureStructureWire`).
       const buffers = list.map((d, i) => (d.length && i < 2 ? this.makeBuffer(d, GPUBufferUsage.INDEX, `level ${what[i]}`, true) : null));
-      this.levelIndices = { parts: [{ mesh: this.levelMeshes[0], buffers, sets: list, glass: sets.glass }] };
+      this.levelIndices = { parts: [{ mesh: this.levelMeshes[0], buffers, sets: [sets.ground, sets.structure], edges: sets.edges, glass: sets.glass }] };
       return;
     }
     this.levelJobs.push({ kind: 'indices', made: [], steps: this.slabIndexSteps(sl, sets) });
@@ -1090,7 +1098,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   private *slabIndexSteps(sl: LevelSlabs, sets: LevelIndexSets): Generator<GPUBuffer | null | void, void, void> {
     const cut = yield* splitIndices(sl.src, sl.plan, { ground: sets.ground, structure: sets.structure, edges: EMPTY_INDICES }, sl.water);
     const glass = glassCounts(sets.structure, sets.glass, sl.plan);
-    const parts: { mesh: GpuMesh; buffers: (GPUBuffer | null)[]; sets: Uint32Array[]; glass: number }[] = [];
+    const parts: { mesh: GpuMesh; buffers: (GPUBuffer | null)[]; sets: IndexList[]; edges: Uint32Array; glass: number }[] = [];
     for (const mesh of this.levelMeshes) {
       if (mesh.slab === undefined || mesh.slab < 0) continue;
       const c = cut.slabs[mesh.slab];
@@ -1103,7 +1111,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
         buffers.push(b);
         yield b;
       }
-      parts.push({ mesh, buffers, sets: [c.indices, c.structureIndices, EMPTY_INDICES], glass: glass[mesh.slab] });
+      parts.push({ mesh, buffers, sets: [c.indices, c.structureIndices], edges: EMPTY_INDICES, glass: glass[mesh.slab] });
     }
     const spill = cut.spill ? yield* this.meshSteps({ ...cut.spill, structureGlass: glass[sl.plan.count] }, null, false, 'level spill') : null;
     this.levelIndices = { parts, spill, ground: sets.ground, edges: sets.edges };
@@ -1132,9 +1140,10 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
     if (job.parts.some((p) => p.buffers.some((b) => b && this.uploading.has(b)))) return;
     if (job.spill && !this.meshReady(job.spill)) return;
     this.levelIndices = null;
-    for (const { mesh: m, buffers, sets, glass } of job.parts) {
+    for (const { mesh: m, buffers, sets, edges, glass } of job.parts) {
       const [ground, struct] = buffers;
-      const [g, st, w] = sets;
+      const [g, st] = sets;
+      const w = edges;
       for (const b of [m.groundBuffer, m.structBuffer, m.wireBuffer, m.groundWireBuffer]) {
         if (!b) continue;
         this.uploading.delete(b);
@@ -1152,7 +1161,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       m.structCount = solidStructureCount(st.length, glass);
       m.glassCount = st.length - m.structCount;
       m.wireCount = w.length;
-      m.groundIndices = m.groundRange ? EMPTY_INDICES : g;
+      m.groundIndices = m.groundRange || g instanceof SlabRuns ? EMPTY_INDICES : g;
       if (m.groundRange && job.ground) m.groundRange.global = job.ground;
       m.groundWireBuffer = null;
       m.groundWireCount = 0;
@@ -2682,8 +2691,8 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
   }
 
   /** A mesh's index buffers on its vertex buffers (`vertexSteps`), then the mesh. */
-  private *indexSteps(v: MeshVertices, src: MeshSource, bounds: Bounds | null, tile: boolean, label: string): Generator<GPUBuffer | null, GpuMesh, void> {
-    const index = (data: Uint32Array, what: string) =>
+  private *indexSteps(v: MeshVertices, src: MeshSource<IndexList>, bounds: Bounds | null, tile: boolean, label: string): Generator<GPUBuffer | null, GpuMesh, void> {
+    const index = (data: IndexList, what: string) =>
       data.length > 0 ? this.makeBuffer(data, GPUBufferUsage.INDEX, `${label} ${what}`, true) : null;
     const lazyWire = !tile && src.structureEdges.byteLength > UPLOAD_SLICE_BYTES;
     const groundBuffer = index(src.indices, 'ground indices');
@@ -2714,7 +2723,7 @@ export class WebgpuRenderer implements Renderer, LevelTextureUploader {
       waterCount: src.waterIndices.length,
       groundWireBuffer: null,
       groundWireCount: 0,
-      groundIndices: src.indices,
+      groundIndices: src.indices instanceof SlabRuns ? EMPTY_INDICES : src.indices,
       bytes: v.bytes + src.indices.byteLength + src.structureIndices.byteLength + (lazyWire ? 0 : src.structureEdges.byteLength) + src.waterIndices.byteLength,
       bounds,
       tile,
@@ -6593,12 +6602,12 @@ interface LevelJob {
 }
 
 /** What `uploadMesh` reads: a model level's arrays, or a world tile's. */
-interface MeshSource {
+interface MeshSource<I extends IndexList = Uint32Array> {
   vertices: Float32Array;
   colours: Float32Array | null | undefined;
   uvs: Float32Array | null | undefined;
-  indices: Uint32Array;
-  structureIndices: Uint32Array;
+  indices: I;
+  structureIndices: I;
   /** The structure indices' glass at their end (`ModelLevel.structureGlass`). */
   structureGlass?: number;
   structureEdges: Uint32Array;

@@ -58,13 +58,70 @@ export function beyondReach(b: { minX: number; minY: number; minZ: number; maxX:
   return dx * dx + dy * dy + dz * dz > reach * reach;
 }
 
+/**
+ * One slab's part of an index set, not cut out: the stretches of the level's own list that lie in the slab, numbered
+ * from its first vertex as they are written to the GPU a slice at a time (`write`). Cut out, a level's index lists
+ * were on the page twice until the last of them was up: 1.7 GB more for a 144M-triangle theatre, garbage right after.
+ */
+export class SlabRuns {
+  readonly length: number;
+  /** Where the last `write` ended: the run, and the position of its first index. */
+  private run = 0;
+  private runAt = 0;
+
+  /** `runs`: start and end of each stretch in `src`, in order. */
+  constructor(
+    private readonly src: Uint32Array,
+    private readonly runs: Uint32Array,
+    private readonly lo: number,
+  ) {
+    let n = 0;
+    for (let r = 0; r < runs.length; r += 2) n += runs[r + 1] - runs[r];
+    this.length = n;
+  }
+
+  get byteLength(): number {
+    return this.length * 4;
+  }
+
+  /** Fills `out` with the indices from the `at`th on. */
+  write(at: number, out: Uint32Array): void {
+    if (at < this.runAt) this.run = this.runAt = 0;
+    const { src, runs, lo } = this;
+    let done = 0;
+    while (done < out.length && this.run < runs.length) {
+      const start = runs[this.run];
+      const size = runs[this.run + 1] - start;
+      const skip = at + done - this.runAt;
+      if (skip >= size) {
+        this.run += 2;
+        this.runAt += size;
+        continue;
+      }
+      const n = Math.min(out.length - done, size - skip);
+      for (let i = 0; i < n; i++) out[done + i] = src[start + skip + i] - lo;
+      done += n;
+    }
+  }
+
+  /** All of them, copied out. */
+  all(): Uint32Array {
+    const out = new Uint32Array(this.length);
+    this.write(0, out);
+    return out;
+  }
+}
+
+/** An index list, or a slab's stretches of one. */
+export type IndexList = Uint32Array | SlabRuns;
+
 /** A mesh as the renderers upload it (`MeshSource` in each). */
-export interface SlabSource {
+export interface SlabSource<I extends IndexList = Uint32Array> {
   vertices: Float32Array;
   colours: Float32Array | null | undefined;
   uvs: Float32Array | null | undefined;
-  indices: Uint32Array;
-  structureIndices: Uint32Array;
+  indices: I;
+  structureIndices: I;
   structureEdges: Uint32Array;
   waterIndices: Uint32Array;
   uvTiles?: Uint16Array | null;
@@ -90,7 +147,7 @@ export interface SlabSets {
 
 /** The level cut: each slab's mesh (views of the level's vertices), and the spill's (copies), when any. */
 export interface SlabSplit {
-  slabs: SlabSource[];
+  slabs: SlabSource<IndexList>[];
   spill: SlabSource | null;
 }
 
@@ -246,6 +303,43 @@ function* splitSet(
   return { slabs, spill };
 }
 
+/** Stretches a set may lie in and still be left where it is, at least; more only for a set with so many triangles. */
+const MANY_RUNS = 1 << 16;
+
+/**
+ * As `splitSet` for triangles, but with each slab's as the stretches of `src` they lie in (`SlabRuns`): a level's
+ * parts lie in runs, so they are few. A set that jumps between slabs all the time is cut out after all.
+ */
+function* runSet(
+  src: Uint32Array,
+  plan: SlabPlan,
+  slice: number,
+): Generator<void, { slabs: IndexList[]; spill: Uint32Array }, void> {
+  const len = src.length - (src.length % 3);
+  const step = Math.max(3, slice - (slice % 3));
+  const most = Math.max(MANY_RUNS, len / 256);
+  const runs: number[][] = Array.from({ length: plan.count + 1 }, () => []);
+  let count = 0;
+  const note = (k: number, a: number, b: number) => {
+    const r = runs[k < 0 ? plan.count : k];
+    if (r.length && r[r.length - 1] === a) r[r.length - 1] = b;
+    else {
+      r.push(a, b);
+      count++;
+    }
+  };
+  for (let i = 0; i < len; i += step) {
+    scan(src, 3, plan.slabVerts, plan.count, i, Math.min(len, i + step), note);
+    yield;
+    if (count > most) return yield* splitSet(src, 3, plan, slice);
+  }
+  const spill = new SlabRuns(src, Uint32Array.from(runs[plan.count]), 0).all();
+  return {
+    slabs: runs.slice(0, plan.count).map((r, k) => new SlabRuns(src, Uint32Array.from(r), k * plan.slabVerts)),
+    spill,
+  };
+}
+
 const NONE = new Uint32Array(0);
 
 /** Slab `k`'s vertex arrays: views of the level's own. */
@@ -373,8 +467,8 @@ export function* splitLevel(
   sets: SlabSets,
   slice = SPLIT_SLICE,
 ): Generator<void, SlabSplit & { water: SetSplit }, void> {
-  const ground = yield* splitSet(sets.ground, 3, plan, slice);
-  const structure = yield* splitSet(sets.structure, 3, plan, slice);
+  const ground = yield* runSet(sets.ground, plan, slice);
+  const structure = yield* runSet(sets.structure, plan, slice);
   const edges = yield* splitSet(sets.edges, 2, plan, slice);
   const water = yield* splitSet(sets.water, 3, plan, slice);
   return {
@@ -391,8 +485,8 @@ export function* splitIndices(
   water: SetSplit,
   slice = SPLIT_SLICE,
 ): Generator<void, SlabSplit, void> {
-  const ground = yield* splitSet(sets.ground, 3, plan, slice);
-  const structure = yield* splitSet(sets.structure, 3, plan, slice);
+  const ground = yield* runSet(sets.ground, plan, slice);
+  const structure = yield* runSet(sets.structure, plan, slice);
   const edges = yield* splitSet(sets.edges, 2, plan, slice);
   return yield* assemble(src, plan, ground, structure, edges, water);
 }
@@ -422,12 +516,12 @@ export function* splitEdges(
 function* assemble(
   src: SlabSource,
   plan: SlabPlan,
-  ground: SetSplit,
-  structure: SetSplit,
+  ground: { slabs: IndexList[]; spill: Uint32Array },
+  structure: { slabs: IndexList[]; spill: Uint32Array },
   edges: SetSplit,
   water: SetSplit,
 ): Generator<void, SlabSplit, void> {
-  const slabs: SlabSource[] = [];
+  const slabs: SlabSource<IndexList>[] = [];
   for (let k = 0; k < plan.count; k++) {
     slabs.push({
       ...slabVertices(src, plan, k),

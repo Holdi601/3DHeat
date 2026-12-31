@@ -85,7 +85,7 @@ import {
 import { LEVEL_GLASS_OPACITY, levelAtlas, solidStructureCount, structuresOcclude, type Level, type ModelLevel } from '../level';
 import { groundEdges, groundEdgesInRange } from '../groundEdges';
 import type { LevelIndexSets, LevelTextureUploader } from '../levelIndices';
-import { CULL_SLAB_BYTES, SLAB_BYTES, TOUCH_INDICES, beyondReach, glassCounts, objectReach, slabBounds, slabPlan, slabVertices, splitEdges, splitIndices, splitLevel, touchDraws, type SetSplit, type SlabPlan } from '../levelSlabs';
+import { CULL_SLAB_BYTES, SLAB_BYTES, SlabRuns, TOUCH_INDICES, beyondReach, glassCounts, objectReach, slabBounds, slabPlan, slabVertices, splitEdges, splitIndices, splitLevel, touchDraws, type IndexList, type SetSplit, type SlabPlan } from '../levelSlabs';
 import { boxOutsideFrustum, diffWorldTiles, frustumPlanes, textureBytes, TileSwap, worldTileBufferBytes } from '../worldTiles';
 import type { WorldTile } from '../../world/tileSet';
 import { GlTerrain } from './terrain';
@@ -193,7 +193,7 @@ interface LevelSlabs {
 /** Work on the level spread over frames (`stepLevelJobs`): its build, a new simplification's, its edges' cut. */
 interface LevelIndexJob {
   /** Per mesh: its new buffers, the sets, and how many structure indices at their end are glass. */
-  parts: { mesh: GlMesh; buffers: (WebGLBuffer | null)[]; sets: Uint32Array[]; glass: number }[];
+  parts: { mesh: GlMesh; buffers: (WebGLBuffer | null)[]; sets: IndexList[]; edges: Uint32Array; glass: number }[];
   spill?: GlMesh | null;
   ground?: Uint32Array;
   edges?: Uint32Array;
@@ -209,12 +209,12 @@ interface LevelJob {
 }
 
 /** What `uploadMesh` reads: a model level's arrays, or a world tile's. */
-interface MeshSource {
+interface MeshSource<I extends IndexList = Uint32Array> {
   vertices: Float32Array;
   colours: Float32Array | null | undefined;
   uvs: Float32Array | null | undefined;
-  indices: Uint32Array;
-  structureIndices: Uint32Array;
+  indices: I;
+  structureIndices: I;
   /** The structure indices' glass at their end (`ModelLevel.structureGlass`). */
   structureGlass?: number;
   structureEdges: Uint32Array;
@@ -1184,15 +1184,15 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
    * storage made only when its first slice is written, one big buffer a frame: ANGLE clears each new buffer, and a
    * level's all made at once was a frame of 230-410 ms.
    */
-  private fillBuffer(target: number, b: WebGLBuffer, data: ArrayBufferView, spread: boolean): void {
+  private fillBuffer(target: number, b: WebGLBuffer, data: ArrayBufferView | SlabRuns, spread: boolean): void {
     const gl = this.gl;
     if (spread && data.byteLength > GEOMETRY_SLICE_BYTES) {
-      this.geometry.push({ target, buf: b, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength), at: 0, alloc: data.byteLength });
+      this.geometry.push({ target, buf: b, data: data instanceof SlabRuns ? data : new Uint8Array(data.buffer, data.byteOffset, data.byteLength), at: 0, alloc: data.byteLength });
       this.geometryPending.add(b);
       return;
     }
     gl.bindBuffer(target, b);
-    gl.bufferData(target, data, gl.STATIC_DRAW);
+    gl.bufferData(target, data instanceof SlabRuns ? data.all() : data, gl.STATIC_DRAW);
   }
 
   /** A mesh's per-vertex buffers (`uploadMesh`; a slabbed level's before its index sets are cut). */
@@ -1253,12 +1253,12 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
   }
 
   /** A mesh's index buffers and vertex arrays on its vertex buffers (`uploadVertices`), then the mesh. */
-  private uploadIndices(v: GlVertices, src: MeshSource, bounds: Bounds | null, tile: boolean, spread: boolean): GlMesh {
+  private uploadIndices(v: GlVertices, src: MeshSource<IndexList>, bounds: Bounds | null, tile: boolean, spread: boolean): GlMesh {
     const gl = this.gl;
     gl.bindVertexArray(null);
     const { vbo, colourVbo, uvVbo, tileVbo, blendVbo, tileTex } = v;
-    const fill = (target: number, b: WebGLBuffer, data: ArrayBufferView) => this.fillBuffer(target, b, data, spread);
-    const ibo = (data: Uint32Array): WebGLBuffer | null => {
+    const fill = (target: number, b: WebGLBuffer, data: ArrayBufferView | SlabRuns) => this.fillBuffer(target, b, data, spread);
+    const ibo = (data: IndexList): WebGLBuffer | null => {
       if (data.length === 0) return null;
       const b = mustBuffer(gl);
       fill(gl.ELEMENT_ARRAY_BUFFER, b, data);
@@ -1338,7 +1338,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       groundWireCount: 0,
       // Kept for the lazy ground wireframe; the array is already in memory in
       // the store, so this is a reference, not a copy.
-      groundIndices: src.indices,
+      groundIndices: src.indices instanceof SlabRuns ? EMPTY_INDICES : src.indices,
       bytes:
         v.bytes +
         src.indices.byteLength +
@@ -1451,9 +1451,10 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
    * `flushUploads`): one `bufferData` of a big level was a frame of seconds,
    * and the level is drawn once all of it is there (`meshReady`).
    */
-  private readonly geometry: { target: number; buf: WebGLBuffer; data: Uint8Array; at: number; fill?: number; widen?: Uint16Array; alloc?: number }[] = [];
+  private readonly geometry: { target: number; buf: WebGLBuffer; data: Uint8Array | SlabRuns; at: number; fill?: number; widen?: Uint16Array; alloc?: number }[] = [];
   /** The scratch a `widen` write's slice is widened into. */
   private widenScratch: Float32Array | null = null;
+  private runScratch: Uint32Array | null = null;
   private readonly geometryPending = new Set<WebGLBuffer>();
   /** Raw atlases on their way (`loadAtlas`): rows of each level, within the same budget. */
   private readonly atlasUploads: {
@@ -1537,6 +1538,11 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
         slice.set(u.widen.subarray(from, from + n / 4));
         if (from + n / 4 > u.widen.length) slice.fill(0, Math.max(0, u.widen.length - from));
         gl.bufferSubData(u.target, u.at, slice);
+      } else if (u.data instanceof SlabRuns) {
+        // A slab's stretches of the level's indices, numbered for it as they go.
+        const slice = (this.runScratch ??= new Uint32Array(GEOMETRY_WRITE_BYTES / 4)).subarray(0, n / 4);
+        u.data.write(u.at / 4, slice);
+        gl.bufferSubData(u.target, u.at, slice);
       } else gl.bufferSubData(u.target, u.at, u.data, u.fill !== undefined ? 0 : u.at, n);
       u.at += n;
       budget -= n;
@@ -1590,7 +1596,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     if (this.levelMeshes.length === 0) return;
     const sl = this.levelSlabs;
     if (!sl) {
-      this.levelIndices = { parts: [{ mesh: this.levelMeshes[0], buffers: this.indexBuffers([sets.ground, sets.structure]), sets: [sets.ground, sets.structure, sets.edges], glass: sets.glass }] };
+      this.levelIndices = { parts: [{ mesh: this.levelMeshes[0], buffers: this.indexBuffers([sets.ground, sets.structure]), sets: [sets.ground, sets.structure], edges: sets.edges, glass: sets.glass }] };
       return;
     }
     const job: LevelJob = { kind: 'indices', meshes: [], buffers: [], steps: this.slabIndexSteps(sl, sets, () => job) };
@@ -1598,7 +1604,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
   }
 
   /** Index buffers for `sets`, filled a slice a frame; null for an empty set. */
-  private indexBuffers(sets: Uint32Array[]): (WebGLBuffer | null)[] {
+  private indexBuffers(sets: IndexList[]): (WebGLBuffer | null)[] {
     const gl = this.gl;
     // No VAO current, or the buffer would become that VAO's element buffer.
     gl.bindVertexArray(null);
@@ -1620,7 +1626,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       const c = cut.slabs[mesh.slab];
       const buffers = this.indexBuffers([c.indices, c.structureIndices]);
       job().buffers.push(...buffers.filter((b): b is WebGLBuffer => !!b));
-      parts.push({ mesh, buffers, sets: [c.indices, c.structureIndices, EMPTY_INDICES], glass: glass[mesh.slab] });
+      parts.push({ mesh, buffers, sets: [c.indices, c.structureIndices], edges: EMPTY_INDICES, glass: glass[mesh.slab] });
       yield;
     }
     const spill = cut.spill ? this.uploadMesh({ ...cut.spill, structureGlass: glass[sl.plan.count] }, null, false, true) : null;
@@ -1652,9 +1658,10 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
     if (job.spill && !this.meshReady(job.spill)) return;
     const gl = this.gl;
     this.levelIndices = null;
-    for (const { mesh: m, buffers, sets, glass } of job.parts) {
+    for (const { mesh: m, buffers, sets, edges, glass } of job.parts) {
       const [ground, struct] = buffers;
-      const [g, st, w] = sets;
+      const [g, st] = sets;
+      const w = edges;
       for (const b of [m.groundIbo, m.structIbo, m.wireIbo, m.groundWireIbo]) {
         if (!b) continue;
         this.geometryPending.delete(b);
@@ -1673,7 +1680,7 @@ export class Webgl2Renderer implements Renderer, LevelTextureUploader {
       m.structCount = solidStructureCount(st.length, glass);
       m.glassCount = st.length - m.structCount;
       m.wireCount = w.length;
-      m.groundIndices = m.groundRange ? EMPTY_INDICES : g;
+      m.groundIndices = m.groundRange || g instanceof SlabRuns ? EMPTY_INDICES : g;
       if (m.groundRange && job.ground) m.groundRange.global = job.ground;
       m.groundWireIbo = null;
       m.groundWireCount = 0;
