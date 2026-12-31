@@ -84,10 +84,12 @@ impl Shared {
 pub fn data_router(core: Arc<Core>, owner_key: Option<String>, cors: bool) -> Router {
     // CORS is the app window's server (other origins: its scheme fallback): the owner only there.
     let shared = Shared { core, owner_key: owner_key.map(Arc::from), remote: !cors };
+    // A session's members name a heat and its tiles, nothing larger.
+    let most = if shared.remote && shared.owner_key.is_some() { 64 << 10 } else { 64 << 20 };
     let mut r = Router::new()
         .route("/", post(frame))
         .route("/ws", get(socket))
-        .layer(DefaultBodyLimit::max(64 << 20))
+        .layer(DefaultBodyLimit::max(most))
         .with_state(shared);
     if cors {
         r = r.layer(

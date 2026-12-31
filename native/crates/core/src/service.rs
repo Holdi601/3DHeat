@@ -1370,12 +1370,11 @@ fn pyramid_of(st: crate::tiles::Status, z: Option<(f64, f64)>, t: Option<(f64, f
     })
 }
 
-/// What a caller from elsewhere may ask: files by token and the heat shared with the session, nothing by the number of
-/// what the owner's window loaded.
+/// What a caller from elsewhere may ask: the heat the host shares, by its key (`src/render/heatTiles/tileHeat.ts`).
 fn for_members(b: &Body) -> bool {
     match b {
-        Body::Hello(_) | Body::OpenDataset(_) | Body::ReadColumns(_) | Body::ReadTable(_) | Body::ScanCsv(_) | Body::Query(_) | Body::ReadHeatTiles(_) => true,
-        Body::HeatTileQuery(q) => q.dataset == 0,
+        Body::ReadHeatTiles(_) => true,
+        Body::HeatTileQuery(q) => q.dataset == 0 && q.files.is_empty() && !q.key.is_empty(),
         _ => false,
     }
 }
@@ -1614,7 +1613,7 @@ mod tests {
         };
         let out = core.handle_as(&req(Body::HeatTileQuery(q)), Access::REMOTE);
         match unframe(&out).unwrap().0.body {
-            Some(Body::Error(e)) => assert!(e.message.contains("files by path"), "{}", e.message),
+            Some(Body::Error(e)) => assert!(e.message.contains("not allowed"), "{}", e.message),
             other => panic!("{other:?}"),
         }
         let out = core.handle_as(&req(Body::ReadHeatTiles(v1::ReadHeatTiles { key: "k".into(), tiles: vec![0; 5000], budget_bytes: 0 })), Access::REMOTE);
