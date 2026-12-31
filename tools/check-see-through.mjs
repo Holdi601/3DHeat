@@ -146,6 +146,8 @@ try {
     return e.live.backend;
   }, [files.address().port]);
   say(backend === BACKEND, `drawn by ${backend}`);
+  // The page went on with the other one: what follows would prove nothing of this.
+  if (backend !== BACKEND) throw new Error(`no ${BACKEND} here`);
   const box = await page.evaluate(() => {
     const all = [...document.querySelectorAll('canvas')].map((c) => c.getBoundingClientRect()).sort((a, b) => b.width * b.height - a.width * a.height);
     return { x: Math.round(all[0].x), y: Math.round(all[0].y), width: Math.round(all[0].width), height: Math.round(all[0].height) };
@@ -156,7 +158,10 @@ try {
     if (name) writeFileSync(join(OUT, `${BACKEND}-${name}.png`), p);
     return p.toString('base64');
   };
-  /** How wide what differs between two pictures is, as a share of the picture's height. */
+  /**
+   * How wide the circle is in which two pictures differ, as a share of the picture's height: twice from the middle,
+   * where the person is, to its right side. On the left the walls run toward the camera and smear its dark rim.
+   */
   const wide = (a, b) => page.evaluate(async ([a, b]) => {
     const px = async (x) => {
       const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${x}`)).blob());
@@ -165,7 +170,7 @@ try {
       return c.getImageData(0, 0, i.width, i.height);
     };
     const p = await px(a), q = await px(b);
-    let lo = Infinity, hi = -1;
+    let hi = -1;
     for (let x = 0; x < p.width; x++) {
       let n = 0;
       for (let y = 0; y < p.height; y++) {
@@ -173,9 +178,9 @@ try {
         if (Math.abs(p.data[i] - q.data[i]) + Math.abs(p.data[i + 1] - q.data[i + 1]) + Math.abs(p.data[i + 2] - q.data[i + 2]) > 24) n++;
       }
       // A few pixels a column: no speck of an edge.
-      if (n > 3) (lo = Math.min(lo, x)), (hi = x);
+      if (n > 3) hi = x;
     }
-    return hi < 0 ? 0 : (hi - lo + 1) / p.height;
+    return hi < 0 ? 0 : Math.max(0, (2 * (hi + 1) - p.width) / p.height);
   }, [a, b]);
 
   for (const [view, far, parallel] of [['near', 12, false], ['far', 45, false], ['parallel', 25, true]]) {
@@ -185,7 +190,7 @@ try {
       await see('set', share, far, parallel);
       const asked = share ?? (await see('now')).open;
       const got = await wide(whole, await pic(`${view}-${share === null ? 'automatic' : Math.round(share * 100)}`));
-      say(Math.abs(got - asked) < 0.02 + asked * 0.06, `${view}, ${share === null ? 'automatic, ' : ''}asked for ${(asked * 100).toFixed(0)} % of the picture's height: ${(got * 100).toFixed(1)} %`);
+      say(Math.abs(got - asked) < 0.02 + asked * 0.03, `${view}, ${share === null ? 'automatic, ' : ''}asked for ${(asked * 100).toFixed(0)} % of the picture's height: ${(got * 100).toFixed(1)} %`);
     }
   }
 
