@@ -24,8 +24,9 @@
 import { CANON } from '../../data/canonical';
 import { otherColumn } from '../../render/direction';
 import type { Dataset } from '../../state/types';
+import { ANY_MATCH, matchIdsOf, whoseRows } from '../../data/matchRows';
 import { sidesSteps } from '../../data/sessionTeams';
-import { personAt, unitsOf } from './units';
+import { personAt, unitsOf, type Unit } from './units';
 import { cell, rowReader } from '../../data/packed';
 
 /** Seconds of quiet that end an exchange. */
@@ -56,6 +57,8 @@ export interface Exchange {
   by: number;
   /** Where the line may start: the later of the two lives' starts. */
   hardStart: number;
+  /** The match it was fought in (`data/matchRows.ts`); `ANY_MATCH` where the data is one. */
+  match: number;
 }
 
 export interface Engagements {
@@ -69,16 +72,15 @@ const CONTACT = /^(fire|fired|shot|shots?_?fired|launch(ed)?|hit|damage[d]?|kill
 const OTHER = /^(other|target|victim|killer|offender|shooter_?target|hit_?target)$/i;
 const SHOOTER = /^(shooter|launcher|attacker|parent)$/i;
 
-/** The rows of each track in time order: `rows[off[p] .. off[p + 1])`. */
+/** The rows of each track, of each match on its own (`whoseRows`), in time order: `rows[off[p] .. off[p + 1])`. */
 function trackRows(d: Dataset): { off: Int32Array; rows: Int32Array } {
-  const P = d.personLabels.length;
+  const { at: whose, count: P } = whoseRows(d);
   const off = new Int32Array(P + 1);
-  const pid = d.personId!;
-  for (let r = 0; r < d.count; r++) off[pid[r] + 1]++;
+  for (let r = 0; r < d.count; r++) off[whose(r) + 1]++;
   for (let p = 0; p < P; p++) off[p + 1] += off[p];
   const fill = off.slice(0, P);
   const rows = new Int32Array(d.count);
-  for (let r = 0; r < d.count; r++) rows[fill[pid[r]]++] = r;
+  for (let r = 0; r < d.count; r++) rows[fill[whose(r)]++] = r;
   const time = d.time!;
   if (!d.timeSorted) for (let p = 0; p < P; p++) rows.subarray(off[p], off[p + 1]).sort((x, y) => time[x] - time[y]);
   return { off, rows };
@@ -138,6 +140,24 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
     const at = l.indexOf(' · ');
     return at > 0 ? l.slice(at) : '';
   });
+  // Loaded together, matches run on one clock: two who fight in one of them may stand side by side in another.
+  const matches = matchIdsOf(d);
+  const persons = Math.max(1, d.personLabels.length);
+  const inMatch = (p: number, match: number) => (match === ANY_MATCH ? p : p + persons * match);
+  const tr = trackRows(d);
+  /** From when to when a track, in its match, has rows. */
+  const life = (p: number): [number, number] => {
+    const lo = tr.off[p];
+    const hi = tr.off[p + 1] - 1;
+    return hi >= lo ? [time[tr.rows[lo]], time[tr.rows[hi]]] : [Infinity, -Infinity];
+  };
+  yield 0;
+  /** The unit's track in the match at `t` (`personAt`). */
+  const personOf = (u: Unit, t: number, match: number): number => {
+    if (match === ANY_MATCH) return personAt(u, t);
+    const of = u.persons.map((p) => ({ p, s: life(inMatch(p, match)) })).filter((x) => x.s[0] <= x.s[1]).sort((x, y) => x.s[0] - y.s[0]);
+    return of.length ? personAt({ persons: of.map((x) => x.p), spans: of.map((x) => x.s) }, t) : -1;
+  };
   const otherAt = (r: number): number => {
     if (byLabel) return byLabel.person[byLabel.read(r)];
     const c = cell(otherCol!, r);
@@ -149,7 +169,7 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
       if (p !== undefined) return p;
     }
     const u = otherUnit![c];
-    return u >= 0 ? personAt(index.units[u], time[r]) : -1;
+    return u >= 0 ? personOf(index.units[u], time[r], matches.at(r)) : -1;
   };
   const contact = ev.categories!.map((c) => CONTACT.test(c.trim()));
   const evData = rowReader(ev);
@@ -164,19 +184,20 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
   const side = yield* sidesSoFar(d);
   const isWeapon = (p: number) => index.units[index.personUnit[p]]?.kind === 'weapon';
   const contacts: Array<[number, number, number, number]> = [];
-  // When each track was killed: its own death row, or a kill row naming it.
+  // When each track was killed, of each match: its own death row, or a kill row naming it.
   const died = new Map<number, number>();
   const deathKind = ev.categories!.map((c) => (/^(death|died|destroyed)$/i.test(c.trim()) ? 1 : /^kill(ed)?$/i.test(c.trim()) ? 2 : 0));
   for (let r = 0; r < d.count; r++) {
     if (r % sliceRows === sliceRows - 1) yield (0.6 * r) / d.count;
     if (!contact[evData(r)]) continue;
     const dk = deathKind[evData(r)];
-    if (dk === 1) died.set(pid[r], time[r]);
+    const match = matches.at(r);
+    if (dk === 1) died.set(inMatch(pid[r], match), time[r]);
     let a = pid[r];
     if (isWeapon(a) && launcher) a = launcher.person[launcher.at(r)];
     let b = otherAt(r);
     if (b >= 0 && isWeapon(b) && launcher) b = -1;
-    if (dk === 2 && b >= 0) died.set(b, time[r]);
+    if (dk === 2 && b >= 0) died.set(inMatch(b, match), time[r]);
     if (a < 0 || b < 0 || a === b) continue;
     const ta = side(a, r);
     const tb = side(b, r);
@@ -192,14 +213,15 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
   for (const [t, from, to, r] of contacts) {
     const a = Math.min(from, to);
     const b = Math.max(from, to);
-    const key = `${a}:${b}`;
+    const match = matches.at(r);
+    const key = `${a}:${b}:${match}`;
     let x = open.get(key);
     if (x && t - x.t1 > GAP_S) {
       out.push(x);
       x = undefined;
     }
     if (!x) {
-      x = { a, b, t0: t, t1: t, byA: 0, byB: 0, hardEnd: t, reason: 'contact', by: -1, hardStart: t };
+      x = { a, b, t0: t, t1: t, byA: 0, byB: 0, hardEnd: t, reason: 'contact', by: -1, hardStart: t, match };
       open.set(key, x);
       rowOf.set(x, r);
     }
@@ -212,12 +234,6 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
   yield 0.7;
 
   // Where each must end, and why.
-  const tr = trackRows(d);
-  const life = (p: number): [number, number] => {
-    const lo = tr.off[p];
-    const hi = tr.off[p + 1] - 1;
-    return hi >= lo ? [time[tr.rows[lo]], time[tr.rows[hi]]] : [Infinity, -Infinity];
-  };
   const ammo = column(d, /^(ammo|ammunition|rounds?|bullets?)(_left|_remaining)?$/i);
   const fuel = column(d, /^fuel(_?(kg|frac|fraction|left|remaining|level))?$/i);
   const valueAt = (col: (row: number) => number, p: number, t: number) => {
@@ -238,13 +254,13 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
     const friends = new Set<number>();
     for (const y of out) {
       if (y.t0 > x.t1 + GAP_S) break;
-      if (y.t1 < x.t0 - GAP_S) continue;
+      if (y.t1 < x.t0 - GAP_S || y.match !== x.match) continue;
       if (y.a === p || y.b === p) foes.add(y.a === p ? y.b : y.a);
     }
     // Friends: anyone who fought one of p's foes in that time.
     for (const y of out) {
       if (y.t0 > x.t1 + GAP_S) break;
-      if (y.t1 < x.t0 - GAP_S) continue;
+      if (y.t1 < x.t0 - GAP_S || y.match !== x.match) continue;
       for (const f of foes) {
         const mate = y.a === f ? y.b : y.b === f ? y.a : -1;
         if (mate >= 0 && mate !== p && side(mate, row) === side(p, row)) friends.add(mate);
@@ -256,23 +272,24 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
   for (let i = 0; i < out.length; i++) {
     const x = out[i];
     if (i % 128 === 127) yield 0.7 + (0.3 * i) / out.length;
-    const la = life(x.a);
-    const lb = life(x.b);
+    const [a, b] = [inMatch(x.a, x.match), inMatch(x.b, x.match)];
+    const la = life(a);
+    const lb = life(b);
     x.hardStart = Math.max(la[0], lb[0]);
     const lifeEnd = Math.min(la[1], lb[1]);
     let end = Math.min(lifeEnd, x.t1 + HORIZON_S);
     // A life that ends: a death where one was recorded near its end, else the track just stops (the recording's end, a despawn).
     const first = la[1] <= lb[1] ? x.a : x.b;
-    const killed = (died.get(first) ?? -Infinity) >= lifeEnd - 2;
+    const killed = (died.get(inMatch(first, x.match)) ?? -Infinity) >= lifeEnd - 2;
     let reason: EndReason = lifeEnd <= x.t1 + HORIZON_S && killed ? 'death' : 'contact';
     let by = reason === 'death' ? first : -1;
     // Out of ammunition or fuel after the last contact.
     for (const [col, why] of [[ammo, 'ammo'], [fuel, 'fuel']] as const) {
       if (!col) continue;
       for (const p of [x.a, x.b]) {
-        const start = valueAt(col, p, x.t0);
+        const start = valueAt(col, inMatch(p, x.match), x.t0);
         for (let t = x.t1; t < end; t += STEP_S) {
-          const v = valueAt(col, p, t);
+          const v = valueAt(col, inMatch(p, x.match), t);
           const empty = why === 'ammo' ? v <= 0 : start > 0 && v <= start * 0.05;
           if (Number.isFinite(v) && empty) {
             if (t < end) {
@@ -291,8 +308,8 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
     let prev = -1;
     let mover = -1;
     for (let t = x.t1; t < end; t += STEP_S) {
-      const pa = posAt(d, tr, x.a, t);
-      const pb = posAt(d, tr, x.b, t);
+      const pa = posAt(d, tr, a, t);
+      const pb = posAt(d, tr, b, t);
       if (!pa || !pb) break;
       const dist = Math.hypot(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]);
       // Samples come slower than the steps: an unchanged distance keeps a run going, a shrinking one ends it.
@@ -306,8 +323,8 @@ export function* findEngagements(d: Dataset, sliceRows = 262_144): Generator<num
           runStart = t - STEP_S;
           runFrom = prev;
           // Who is moving off: whoever moved further from where the other was.
-          const qa = posAt(d, tr, x.a, runStart);
-          const qb = posAt(d, tr, x.b, runStart);
+          const qa = posAt(d, tr, a, runStart);
+          const qb = posAt(d, tr, b, runStart);
           if (qa && qb) {
             const ma = Math.hypot(pa[0] - qb[0], pa[2] - qb[2]) - Math.hypot(qa[0] - qb[0], qa[2] - qb[2]);
             const mb = Math.hypot(pb[0] - qa[0], pb[2] - qa[2]) - Math.hypot(qb[0] - qa[0], qb[2] - qa[2]);
@@ -341,9 +358,9 @@ export function exchangeSpan(x: Exchange, before: number, after: number): [numbe
 
 /**
  * The exchanges whose line is shown at `now`, and which phase each is in:
- * `lead` before the first contact, `fight` between first and last, `tail` after.
+ * `lead` before the first contact, `fight` between first and last, `tail` after. `match`: only those fought in it.
  */
-export function activeExchanges(e: Engagements, now: number, before: number, after: number): Array<{ x: Exchange; phase: 'lead' | 'fight' | 'tail' }> {
+export function activeExchanges(e: Engagements, now: number, before: number, after: number, match = ANY_MATCH): Array<{ x: Exchange; phase: 'lead' | 'fight' | 'tail' }> {
   const list = e.exchanges;
   // Exchanges start in order: none starting after now + before can be on.
   let hi = list.length;
@@ -360,7 +377,7 @@ export function activeExchanges(e: Engagements, now: number, before: number, aft
     const x = list[i];
     if (x.t0 < now - reach) break;
     const [a, b] = exchangeSpan(x, before, after);
-    if (now < a || now > b) continue;
+    if (now < a || now > b || (match !== ANY_MATCH && x.match !== match)) continue;
     out.push({ x, phase: now < x.t0 ? 'lead' : now <= x.t1 ? 'fight' : 'tail' });
   }
   return out;

@@ -48,7 +48,7 @@ import { rowReader } from '../data/packed';
 import { HELD_S, heldRows, positionRows, type RowValue } from '../data/positionRows';
 
 export { heldRows, positionRows };
-import { matchOfRow } from '../data/matchRows';
+import { ANY_MATCH, matchIdsOf, matchOfRow, matchOfSession } from '../data/matchRows';
 
 /** Event labels that end a thing: after one it is gone, not out of sight. */
 const END_EVENT = /^(death|dead|died|destroyed|sunk|sinking|crash(ed)?|killed|removed?|despawn(ed)?|deleted?|left|leave|left_?area|disconnect(ed)?|gone|end_of_life|eol|wreck(ed)?|unit_end)$/i;
@@ -112,10 +112,18 @@ const QUAT = 32767;
 const VEL = new Float64Array(6);
 
 export class MotionModel {
-  /** Kept sample rows, grouped by person, in time order within each. */
+  /** Kept sample rows, grouped by track, in time order within each. */
   knots!: Int32Array;
-  /** Per person, where its knots start; `start[p + 1]` is where they end. */
+  /**
+   * Per track, where its knots start; `start[i + 1]` is where they end. A person is one track; one who is in several
+   * matches loaded together has one in each (they run on one clock), the first under the person's own number, the
+   * others after the last person (`trackIn`, `trackOfRow`).
+   */
   start!: Int32Array;
+  /** Per track, its person. */
+  who!: Int32Array;
+  /** The match of each person's own track, and the tracks of the others by person and match; null where nobody has two. */
+  private more: { home: Int32Array; at: Map<number, number> } | null = null;
   /** Knot times, a copy for the binary search. */
   times!: Float64Array;
   /** 1 where the curve does not go on to the next knot (another session, a shared name, a gap, the end). */
@@ -136,10 +144,10 @@ export class MotionModel {
   glitches!: number;
   /** Data units in a metre. */
   units!: number;
-  /** Per person, when the same unit goes on as another track (Infinity: it does not). */
+  /** Per track, when the same unit goes on as another one (Infinity: it does not). */
   next!: Float64Array;
   /**
-   * Per person, the last time the recording heard of it other than as a position or its end (a shot, a hit,
+   * Per track, the last time the recording heard of it other than as a position or its end (a shot, a hit,
    * damage): -Infinity for never. A unit with such rows after its last position is out of sight, not gone
    * (a World of Warships ship firing from out of view), and fades out as across a gap (`fadeAt`).
    */
@@ -199,7 +207,37 @@ export class MotionModel {
     const t = time!;
     const pid = personId!;
     this.units = unitsPerMetreOf(d);
-    const persons = Math.max(1, d.personLabels.length);
+    const people = Math.max(1, d.personLabels.length);
+    // Whose track each row is on (`start`).
+    const matches = matchIdsOf(d);
+    let track: ArrayLike<number> = pid;
+    let persons = people;
+    // One match's rows: everybody has one track in it.
+    if (matches.count && !of) {
+      const home = new Int32Array(people).fill(ANY_MATCH);
+      const at = new Map<number, number>();
+      const on = new Int32Array(count);
+      for (let r = 0; r < count; r++) {
+        if ((r & 0xffff) === 0) yield;
+        const p = pid[r];
+        const m = matches.at(r);
+        if (home[p] === ANY_MATCH) home[p] = m;
+        if (home[p] === m) on[r] = p;
+        else {
+          const key = p + people * m;
+          let i = at.get(key);
+          if (i === undefined) at.set(key, (i = persons++));
+          on[r] = i;
+        }
+      }
+      if (at.size) {
+        track = on;
+        this.more = { home, at };
+      }
+    }
+    const who = Int32Array.from({ length: persons }, (_, i) => i);
+    if (this.more) for (const [key, i] of this.more.at) who[i] = key % people;
+    this.who = who;
 
     // Which rows are the thing's own positions.
     const { own, ids } = positionRows(d);
@@ -211,7 +249,7 @@ export class MotionModel {
     for (let i = 0; i < count; i++) {
       if ((i & 0xffff) === 0) yield;
       const r = rowAt(i);
-      if (take(r)) counts[pid[r] + 1]++;
+      if (take(r)) counts[track[r] + 1]++;
     }
     for (let p = 0; p < persons; p++) counts[p + 1] += counts[p];
     const raw = new Int32Array(counts[persons]);
@@ -219,7 +257,7 @@ export class MotionModel {
     for (let i = 0; i < count; i++) {
       if ((i & 0xffff) === 0) yield;
       const r = rowAt(i);
-      if (take(r)) raw[fill[pid[r]]++] = r;
+      if (take(r)) raw[fill[track[r]]++] = r;
     }
 
     // Drop samples at the same time as the one before (a re-timed or doubled row), and dead reckoning.
@@ -489,7 +527,7 @@ export class MotionModel {
       }
       for (let k = a; k < b; k++) {
         const last = k === b - 1;
-        end[k] = last || (shared && shared[p]) || (session && session[knots[k]] !== session[knots[k + 1]]) ? 1 : 0;
+        end[k] = last || (shared && shared[who[p]]) || (session && session[knots[k]] !== session[knots[k + 1]]) ? 1 : 0;
       }
     }
     // Gaps in the samples: on the knot before each (kept above), the curve does not cross them.
@@ -524,10 +562,13 @@ export class MotionModel {
     if (unitCol) {
       const ids = rowReader(unitCol);
       const groups = new Map<number, number[]>();
+      const names = unitCol.categories!.length;
       for (let p = 0; p < persons; p++) {
         if (start[p] >= start[p + 1]) continue;
-        const key = ids(knots[start[p]]);
-        if (!unitCol.categories![key]) continue;
+        const name = ids(knots[start[p]]);
+        if (!unitCol.categories![name]) continue;
+        // Of its match: the same player in another one loaded with it is no more of this unit.
+        const key = name + names * Math.max(0, matches.at(knots[start[p]]));
         const g = groups.get(key);
         if (g) g.push(p);
         else groups.set(key, [p]);
@@ -559,7 +600,7 @@ export class MotionModel {
         const r = rowAt(i);
         const e = ids(r);
         if (own[e] || ending[e]) continue;
-        const p = pid[r];
+        const p = track[r];
         if (t[r] > heard[p]) heard[p] = t[r];
       }
     }
@@ -650,7 +691,20 @@ export class MotionModel {
     out[o + 2] = (pz[r] - pz[r0]) * w0 + (pz[r2] - pz[r]) * w1;
   }
 
-  /** The person's last knot at or before `t`, or -1 when it has none yet. */
+  /** The person's track in the match (`start`); -1 when they have none there. In no match in particular: their own. */
+  trackIn(p: number, match: number): number {
+    const more = this.more;
+    if (!more || match === ANY_MATCH || more.home[p] === match) return p;
+    return more.at.get(p + Math.max(1, this.d.personLabels.length) * match) ?? -1;
+  }
+
+  /** The track a row is on. */
+  trackOfRow(row: number): number {
+    const p = this.d.personId![row];
+    return this.more ? this.trackIn(p, matchOfRow(this.d, row)) : p;
+  }
+
+  /** The track's last knot at or before `t`, or -1 when it has none yet. */
   knotAt(p: number, t: number): number {
     let lo = this.start[p];
     let hi = this.start[p + 1];
@@ -664,7 +718,7 @@ export class MotionModel {
   }
 
   /**
-   * How much of person `p` shows at `t`: 1, less once an update is late
+   * How much of the thing on track `p` shows at `t`: 1, less once an update is late
    * across a gap in its samples, 0 while it is hidden in one (`data/gaps.ts`).
    */
   fadeAt(p: number, t: number, fogOff = false): number {
@@ -674,11 +728,11 @@ export class MotionModel {
     const before = k > this.start[p] && !this.end[k - 1] ? this.times[k] - this.times[k - 1] : NaN;
     // Nothing more of them because they died: the body lies there a while (`data/bodies.ts`).
     this.bodies ??= bodiesSoon(this.d);
-    return Math.max(gapFade(t - this.times[k], before), this.bodies ? bodyAt(this.bodies, p, t, matchOfRow(this.d, this.knots[k])) : 0);
+    return Math.max(gapFade(t - this.times[k], before), this.bodies ? bodyAt(this.bodies, this.who[p], t, matchOfRow(this.d, this.knots[k])) : 0);
   }
 
   /**
-   * The knot person `p` was last seen at, when at `t` it is out of sight: in a gap in its samples, or past its
+   * The knot the thing on track `p` was last seen at, when at `t` it is out of sight: in a gap in its samples, or past its
    * last position while the recording still heard of it after (`heard`); -1 when it is not out of sight.
    */
   unseenKnot(p: number, t: number): number {
@@ -693,10 +747,11 @@ export class MotionModel {
   /**
    * Where person `p` is at `t`, on the curve, and how it is turned; false when
    * it has no knot by then, or (with `session` >= 0) its knot is another
-   * session's.
+   * session's. `match` where no session is meant but the match is known.
    */
-  at(p: number, t: number, session: number, out: MotionSample): boolean {
-    const k = this.knotAt(p, t);
+  at(p: number, t: number, session: number, out: MotionSample, match = this.more ? matchOfSession(this.d, session) : ANY_MATCH): boolean {
+    const i = this.trackIn(p, match);
+    const k = i < 0 ? -1 : this.knotAt(i, t);
     if (k < 0) return false;
     const d = this.d;
     if (session >= 0 && d.sessionId && d.sessionId[this.knots[k]] !== session) return false;
@@ -769,7 +824,7 @@ export class MotionModel {
   }
 
   /**
-   * The curve of person `p` from `from` to `to`, as points `step` seconds or
+   * The curve of track `p` from `from` to `to`, as points `step` seconds or
    * less apart and on every kept sample, in time order - fewer where the curve runs straight between two
    * samples (`bends`), as a line drawn through them is the same; `emit` returns false
    * to stop. A break in the track (another session, a gap the track does not
@@ -1067,7 +1122,7 @@ export class MotionRefiner {
     let w = 0;
     for (let r = 0; r < count; r++) {
       const row = rows[r];
-      const p = row >= 0 ? d.personId[row] : -1;
+      const p = row >= 0 ? m.trackOfRow(row) : -1;
       if (p >= 0 && m.hasEvents && m.start[p] === m.start[p + 1]) continue;
       // Not seen yet: its rows so far are what it fired and where that struck (a World of Warships ship out of
       // sight fires on the recording player), never where it is. Left out until its first position.
@@ -1095,7 +1150,7 @@ export class MotionRefiner {
       if (row < 0) continue;
       const p = d.personId[row];
       if (d.personShared && d.personShared[p]) continue;
-      if (!m.at(p, t, session, s)) continue;
+      if (!m.at(p, t, session, s, matchOfRow(d, row))) continue;
       const c = i * stride;
       cubes[c] = s.x;
       cubes[c + 1] = s.y;

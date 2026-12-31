@@ -11,7 +11,7 @@ import { SortControl } from '../sort/SortControl';
 import { useSort } from '../sort/useSort';
 import { usePlayhead, useRowsDataset } from './hooks';
 import { sortedUnits, unitSorts, UNIT_SORT } from './unitOrder';
-import { personAt, unitsInPlaySteps, vehicleNow, type Unit, type UnitKind, unitsSteps } from './units';
+import { personAt, thereAt, tracksShown, unitsInPlaySteps, vehicleNow, type Unit, type UnitKind, unitsSteps } from './units';
 import { useSoonWith, useSoon } from '../useSoon';
 import { rowsOf } from '../../state/lineage';
 import { useStagedCount } from '../Staged';
@@ -112,7 +112,7 @@ export function UnitList() {
   }, [index, query, inPlay, decoys, sort.by, sort.dir, language]);
   if (!dataset || !index || !groups || index.units.length === 0) return null;
   const visible = (u: Unit) => !allowed || u.persons.some((p) => allowed.has(p));
-  const live = (u: Unit) => liveAt(u, now);
+  const live = (u: Unit) => thereAt(u, now);
 
   // A side's colour and name, once a drawing and not once a row.
   const sides = new Map<number, [string, string]>();
@@ -237,8 +237,8 @@ export const UnitRow = memo(function UnitRow({ u, dataset, colour, side, live, s
           return;
         }
         // Not in the match now: to when it next is, else only its card.
-        const here = liveAt(u, now);
-        const next = here ? null : u.spans.map((s) => s[0]).filter((a) => a > now).sort((a, b) => a - b)[0];
+        const here = thereAt(u, now);
+        const next = here ? null : tracksShown(u).spans.map((s) => s[0]).filter((a) => a > now).sort((a, b) => a - b)[0];
         if (next !== undefined && next !== null) useStore.getState().seek(next + 0.05);
         if (here || next !== undefined) selectAndFollow(u, personAt(u, next ?? now));
         else useReplayStore.getState().select(u.key);
@@ -282,8 +282,6 @@ export const UnitRow = memo(function UnitRow({ u, dataset, colour, side, live, s
     </div>
   );
 });
-
-const liveAt = (u: Unit, now: number) => u.spans.some(([a, b]) => a <= now && now <= b);
 
 /** "only": this player or team alone, everywhere; lit while it is. */
 function OnlyButton({ persons, on }: { persons: number[]; on: boolean }) {

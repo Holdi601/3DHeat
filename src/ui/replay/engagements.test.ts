@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Dataset } from '../../state/types';
 import { activeExchanges, exchangeSpan, findEngagements } from './engagements';
 
-type Row = { p: number; t: number; x: number; ev?: string; other?: string; ammo?: number };
+type Row = { p: number; t: number; x: number; ev?: string; other?: string; ammo?: number; in?: number };
 
 /** Two pilots on two teams: tracks 0 and 2 are A's two lives, track 1 is B. */
 function dataset(rows: Row[], withAmmo = false): Dataset {
@@ -114,6 +114,27 @@ describe('engagements', () => {
     expect(x.by).toBe(0);
     expect(x.hardEnd).toBeGreaterThanOrEqual(15.5);
     expect(x.hardEnd).toBeLessThanOrEqual(16.5);
+  });
+
+  it('are those of the match they were fought in', () => {
+    // Loaded together on one clock: A and B fight in the first match; in the second they stand together, and B dies at once.
+    const first = tracks(40);
+    for (const t of [10, 11, 30]) first.push({ p: 0, t: t + 0.1, x: 0, ev: 'shot', other: 'B' });
+    const second: Row[] = [];
+    for (let t = 0; t <= 20; t++) second.push({ p: 0, t: t + 0.05, x: 5000 }, { p: 1, t: t + 0.05, x: 5001 + 30 * t });
+    second.push({ p: 1, t: 12, x: 5400, ev: 'death' });
+    for (const r of second) r.in = 1;
+    const rows = [...first, ...second];
+    const d = dataset(rows);
+    Object.assign(d, { sessionId: Uint32Array.from(rows.map((r) => r.in ?? 0)), sessionLabels: ['m1', 'm2'] });
+    const e = run(findEngagements(d));
+    const alone = run(findEngagements(dataset(first)));
+    expect(alone.exchanges.length).toBe(2);
+    expect(e.exchanges.map((x) => ({ ...x, match: -1 }))).toEqual(alone.exchanges);
+    expect(e.exchanges.map((x) => x.match)).toEqual([0, 0]);
+    expect(activeExchanges(e, 10.5, 5, 5, 0).length).toBe(1);
+    expect(activeExchanges(e, 10.5, 5, 5).length).toBe(1);
+    expect(activeExchanges(e, 10.5, 5, 5, 1)).toEqual([]);
   });
 
   it('splits a pair\'s fighting by the quiet between', () => {

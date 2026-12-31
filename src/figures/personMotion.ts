@@ -818,7 +818,8 @@ export class PersonMotions {
   /** The rows person `p`'s path goes by; null while they are worked out. */
   rowsOf(p: number): PathRows | null {
     const m = (this.model ??= MotionModel.of(this.d, this.session));
-    if (m) return { rows: m.knots, times: m.times, broken: m.end, from: m.start[p], to: m.start[p + 1] };
+    // The model's path is of one match, where its person is in several.
+    if (m && m.who.length === this.d.personLabels.length) return { rows: m.knots, times: m.times, broken: m.end, from: m.start[p], to: m.start[p + 1] };
     if (!MotionModel.ready(this.d, this.session)) return null;
     const by = this.everyRowOf(p);
     if (!by) return null;

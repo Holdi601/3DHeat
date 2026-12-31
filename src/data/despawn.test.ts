@@ -149,6 +149,25 @@ describe('things leave when their data does', () => {
     expect(shown(10.5)).toEqual([1]);
   });
 
+  it('ends a unit in the match it is gone from, not in another one loaded with it', () => {
+    // One clock: P0 is removed at 5 in the first match and goes on in the second; P1 the other way round.
+    const m = [
+      [...track(0, 0, 5, 0.1, 'removed'), ...track(1, 0, 20, 0.1)],
+      [...track(0, 0.05, 12, 0.1), ...track(1, 0.05, 8, 0.1, 'removed')],
+    ];
+    const rows = m.flatMap((l, k) => l.map((r) => ({ ...r, in: k }))).sort((a, b) => a.t - b.t);
+    const d = Object.assign(dataset(rows, 2), { sessionId: Uint32Array.from(rows, (r) => r.in), sessionLabels: ['one', 'two'] });
+    const at = (session: number, t: number) => {
+      const c = new TrackCursor(d);
+      c.setSession(session);
+      c.update(t);
+      const { count } = c.buildCubes(t, true, 10, () => true, endsOf(d));
+      return Array.from(c.cubeRows.subarray(0, count), (r) => d.personId![r]);
+    };
+    expect([at(0, 4), at(0, 6), at(0, 15)]).toEqual([[0, 1], [1], [1]]);
+    expect([at(1, 6), at(1, 9), at(1, 15)]).toEqual([[0, 1], [0], [0]]);
+  });
+
   it('the frame asks for the ends between frames, never the rows index whole', () => {
     // Without a frame loop (tests) `endsSoon` is `endsOf`, the same object.
     const d = dataset([...track(0, 0, 10, 0.1), ...track(1, 0, 10, 1)], 2);

@@ -62,7 +62,7 @@ import { actionAt, actionsSoon, letGo, SLASHES, swingArms, THROWS, type PersonAc
 import { actionsAbout, clipActionsSoon, type ClipActions } from '../match/clipActions';
 import { anyClips, clipSource, clipsFor, personClipsFor, personClipsHere } from './clipSets';
 import { splitHeld } from './heldName';
-import { matchOfRow, matchOfSession, whoseColumn } from '../data/matchRows';
+import { matchOfRow, whoseColumn } from '../data/matchRows';
 import { saidRowsSoon } from '../data/saidRows';
 import { personState, type PersonPoser } from './peoplePose';
 import type { ClipLimbs, Limbs } from './limbMarks';
@@ -1621,7 +1621,7 @@ export class FigureReplay {
       // Fading out where it is out of sight (a gap in its samples, or past its last position: `data/gaps.ts`); hidden
       // there, the motion model leaves its box out.
       const gm = o.time !== undefined && row >= 0 && d.personId ? MotionModel.of(d, o.session ?? -1) : null;
-      const fade = gm ? gm.fadeAt(d.personId![row], o.time!, o.fogOff) : 1;
+      const fade = gm ? gm.fadeAt(gm.trackOfRow(row), o.time!, o.fogOff) : 1;
       if (fade <= 0) continue;
       // How it is drawn by its size on screen (`render/symbols/lod.ts`).
       const ps = o.pixelSize ? o.pixelSize(cubes[c], cubes[c + 1], cubes[c + 2]) : 0;

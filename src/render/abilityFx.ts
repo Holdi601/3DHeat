@@ -44,8 +44,8 @@ export interface FxView {
   aimed(s: Shown): Vec3 | null;
   /** Where the hero stood when it went off. */
   then(s: Shown): Vec3;
-  /** Who a target's name means; -1: nobody known. */
-  person(target: string): number;
+  /** Who a target's name on a row means; -1: nobody known. */
+  person(target: string, row: number): number;
   /** An ability's own colour; null: none known. */
   colour(ability: string): Rgb | null;
   side(person: number): Rgb;
@@ -144,7 +144,7 @@ export class AbilityFx {
     const seed = (u.row * 0.618034) % 1;
     const nature = this.nature(u.ability);
     const caster = v.now(u.person);
-    const struck = u.target ? v.now(v.person(u.target)) : null;
+    const struck = u.target ? v.now(v.person(u.target, u.row)) : null;
     const aimed = v.aimed(s);
     const then = v.then(s);
     const cast = s.phase === 'start';
@@ -217,7 +217,7 @@ export class AbilityFx {
     if (!hits) return;
     for (let i = firstFrom(hits, Math.max(u.time, v.t - HIT_S), (h) => h.time); i < hits.length && hits[i].time <= v.t; i++) {
       if (hits[i].ability !== u.ability) continue;
-      const whom = v.person(hits[i].target);
+      const whom = v.person(hits[i].target, u.row);
       const at = v.now(whom);
       if (!at) continue;
       const big = Math.min(BODY_MOST, Math.max(1, v.body(whom)));

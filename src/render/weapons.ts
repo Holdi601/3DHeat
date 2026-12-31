@@ -49,6 +49,7 @@ import { matchIds, SCOPE_ALL, SCOPE_NONE } from '../match/together';
 import { markSlicePending, runSlice, sliceLeft, type SliceJob } from '../data/slices';
 import { rowReader } from '../data/packed';
 import { ShotRows } from './shotRows';
+import { matchOfRow } from '../data/matchRows';
 
 type Rgb = [number, number, number];
 
@@ -894,7 +895,7 @@ export class WeaponLayer {
     const m = view.motion;
     let best = Infinity;
     for (const p of k.air ? (this.squadrons.get(k.owner) ?? []) : []) {
-      if (!m || !m.at(p, k.t, -1, this.s)) continue;
+      if (!m || !m.at(p, k.t, -1, this.s, k.match)) continue;
       const dist = Math.hypot(this.s.x - k.x, this.s.z - k.z);
       if (dist < best) {
         best = dist;
@@ -951,7 +952,7 @@ export class WeaponLayer {
     if (l.settled) return true;
     const m = view.motion!;
     if (!l.p0) {
-      if (!m.at(l.launcher, l.t, -1, this.s)) {
+      if (!m.at(l.launcher, l.t, -1, this.s, matchOfRow(m.d, l.row))) {
         l.settled = true;
         l.flight = 0;
         return false;

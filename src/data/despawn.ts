@@ -28,6 +28,7 @@ import { personRows, personRowsSteps } from './flight';
 import { soon } from './slices';
 import { positionRows } from './positionRows';
 import { cell, rowReader } from './packed';
+import { ANY_MATCH, byMatch, matchIdsOf } from './matchRows';
 
 /** Seconds a thing is held past its last sample: bounds and how many of its intervals. */
 export const MIN_HOLD = 0.25;
@@ -74,6 +75,11 @@ export interface Ends {
   hold: Float32Array;
   /** Per person, the time of its end row; Infinity for none. */
   end: Float64Array;
+  /**
+   * The same of a person in each of the matches loaded together they are in (`endKey`), one clock for all: a unit gone
+   * in one match lives on in another. Null where nobody is in two.
+   */
+  inMatch: Map<number, { hold: number; end: number }> | null;
   /** Whether the data says when things end. */
   explicit: boolean;
   /**
@@ -103,9 +109,16 @@ export function holdFor(interval: number): number {
   return Math.min(MAX_HOLD, Math.max(MIN_HOLD, HOLD_INTERVALS * interval));
 }
 
-/** How long a person is shown past a row of it with nothing after: `hold`, capped by the viewer's lifetime unless the data says when things end. */
-export function holdLimit(e: Ends, p: number, lifetime: number): number {
-  const h = e.hold[p];
+const endKey = (e: Pick<Ends, 'hold'>, p: number, match: number): number => p + e.hold.length * match;
+
+/** When a person ends in the match; Infinity for no end row. */
+export function endIn(e: Ends, p: number, match: number): number {
+  return e.inMatch?.get(endKey(e, p, match))?.end ?? e.end[p];
+}
+
+/** How long a person is shown past a row of it, in the match, with nothing after: `hold`, capped by the viewer's lifetime unless the data says when things end. */
+export function holdLimit(e: Ends, p: number, lifetime: number, match = ANY_MATCH): number {
+  const h = e.inMatch?.get(endKey(e, p, match))?.hold ?? e.hold[p];
   return h === Infinity ? Infinity : Math.min(lifetime, h);
 }
 
@@ -129,6 +142,7 @@ export function endsOf(d: Dataset): Ends {
   const end = new Float64Array(persons).fill(Infinity);
   const idx = personRows(d);
   const time = d.time;
+  const inMatch: NonNullable<Ends['inMatch']> = new Map();
   const unit = new Uint8Array(persons).fill(1);
   const kindCol = d.attrs?.find((x) => x.kind === 'category' && x.categories && /^(kind|class)$/i.test(x.name.trim()));
   const effectKind = kindCol ? kindCol.categories!.map((c) => EFFECT_KIND.test(c.trim())) : null;
@@ -142,6 +156,37 @@ export function endsOf(d: Dataset): Ends {
     const evIds = ev ? rowReader(ev) : null;
     const munition = munitionPersons(d, (p) => (idx.start[p + 1] > idx.start[p] ? idx.rows[idx.start[p]] : -1));
     const gaps: number[] = [];
+    const matches = matchIdsOf(d);
+    /** How the rows `a` to `b` of `rows` (one person's) end. */
+    const ending = (rows: ArrayLike<number>, a: number, b: number, p: number): { hold: number; end: number } => {
+      const last = rows[b - 1];
+      // A unit's end row, among the rows of its last instant (a plane lost at the moment its squadron ends).
+      if (unitEnd && evIds) {
+        let k = b - 1;
+        while (k > a && time[rows[k - 1]] === time[last] && !unitEnd[evIds(rows[k])]) k--;
+        if (unitEnd[evIds(rows[k])]) return { end: time[rows[k]], hold: 0 };
+      }
+      // Its removal, anywhere among the rows of its last instant: who was shot down has their death written after it.
+      if (removed && evIds) {
+        let k = b - 1;
+        while (k > a && !removed[evIds(rows[k])] && time[rows[k - 1]] === time[last]) k--;
+        if (removed[evIds(rows[k])]) return { end: time[last], hold: 0 };
+      }
+      if (explicit && !(munition && munition[p])) return { end: Infinity, hold: Infinity };
+      gaps.length = 0;
+      let prev = NaN;
+      // At most a few hundred intervals: the median of a long track settles long before its end.
+      const stride = Math.max(1, Math.floor((b - a) / 400));
+      for (let k = a; k < b; k += stride) {
+        const r = rows[k];
+        if (own && ids && !own[ids(r)]) continue;
+        const tr = time[r];
+        if (Number.isFinite(prev) && tr > prev) gaps.push((tr - prev) / stride);
+        prev = tr;
+      }
+      const h = holdFor(median(gaps));
+      return { end: Infinity, hold: munition && munition[p] ? Math.min(MUNITION_HOLD, h) : h };
+    };
     for (let p = 0; p < persons; p++) {
       const a = idx.start[p];
       const b: number = idx.start[p + 1];
@@ -153,47 +198,14 @@ export function endsOf(d: Dataset): Ends {
         for (let k = a; k < b && !any; k++) any = own[ids(idx.rows[k])] === 1;
         if (!any) unit[p] = 0;
       }
-      const last = idx.rows[b - 1];
-      // A unit's end row, among the rows of its last instant (a plane lost at the moment its squadron ends).
-      if (unitEnd && evIds) {
-        let k = b - 1;
-        while (k > a && time[idx.rows[k - 1]] === time[last] && !unitEnd[evIds(idx.rows[k])]) k--;
-        if (unitEnd[evIds(idx.rows[k])]) {
-          end[p] = time[idx.rows[k]];
-          hold[p] = 0;
-          continue;
-        }
-      }
-      // Its removal, anywhere among the rows of its last instant: who was shot down has their death written after it.
-      if (removed && evIds) {
-        let k = b - 1;
-        while (k > a && !removed[evIds(idx.rows[k])] && time[idx.rows[k - 1]] === time[last]) k--;
-        if (removed[evIds(idx.rows[k])]) {
-          end[p] = time[last];
-          hold[p] = 0;
-          continue;
-        }
-      }
-      if (explicit && !(munition && munition[p])) {
-        hold[p] = Infinity;
-        continue;
-      }
-      gaps.length = 0;
-      let prev = NaN;
-      // At most a few hundred intervals: the median of a long track settles long before its end.
-      const stride = Math.max(1, Math.floor((b - a) / 400));
-      for (let k = a; k < b; k += stride) {
-        const r = idx.rows[k];
-        if (own && ids && !own[ids(r)]) continue;
-        const tr = time[r];
-        if (Number.isFinite(prev) && tr > prev) gaps.push((tr - prev) / stride);
-        prev = tr;
-      }
-      hold[p] = holdFor(median(gaps));
-      if (munition && munition[p]) hold[p] = Math.min(MUNITION_HOLD, hold[p]);
+      const e = ending(idx.rows, a, b, p);
+      hold[p] = e.hold;
+      end[p] = e.end;
+      const parts = matches.count ? byMatch(d, idx.rows.subarray(a, b)) : [];
+      if (parts.length > 1) for (const rows of parts) inMatch.set(endKey({ hold }, p, matches.at(rows[0])), ending(rows, 0, rows.length, p));
     }
   }
-  const out = { hold, end, explicit, unit };
+  const out = { hold, end, inMatch: inMatch.size ? inMatch : null, explicit, unit };
   cache.set(d, out);
   return out;
 }

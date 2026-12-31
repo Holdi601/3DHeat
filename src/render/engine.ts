@@ -945,7 +945,7 @@ export class Engine {
       const d = this.dataset!;
       return [d.px[x.use.row], d.py[x.use.row], d.pz[x.use.row]];
     },
-    person: (target) => targetPerson(this.dataset!, target, catalogName),
+    person: (target, row) => targetPerson(this.dataset!, target, catalogName, row),
     colour: iconRgb,
     side: (p) => unitColor(this.dataset!, p),
     says: (id) => {
@@ -3520,7 +3520,7 @@ export class Engine {
     if (this.dataset && this.showsAbilities(s)) {
       for (const { use } of abilitiesNow(this.dataset, t, this.effectScope, s.team.session)) {
         want.add(use.person);
-        if (use.target) want.add(targetPerson(this.dataset, use.target, catalogName));
+        if (use.target) want.add(targetPerson(this.dataset, use.target, catalogName, use.row));
       }
     }
     const tracks: typeof this.liveTracks = [];
@@ -3986,7 +3986,7 @@ export class Engine {
         // Not drawn as a figure now (gone, or figures off): on its motion curve, held at its last sample.
         const m = MotionModel.of(d, team.session);
         const p = this.unitFrameSample;
-        if (!m || !m.at(person, this.playhead, -1, p)) return false;
+        if (!m || !m.at(person, this.playhead, -1, p, matchOfSession(d, useStore.getState().team.session))) return false;
         x = p.x;
         y = p.y;
         z = p.z;
@@ -4056,7 +4056,7 @@ export class Engine {
       if (dom === Domain.Chaff || dom === Domain.Shell || dom === Domain.Misc) continue;
       const flare = dom === Domain.Flare;
       const [r, g, b] = flare ? [0.78, 0.78, 0.76] : this.cursor!.personColor(p);
-      kept.unit(p, flare ? Math.min(seconds, 1.2) : seconds, r, g, b, flare ? 0.5 : 0.8, still, otherSession);
+      kept.unit(motion && tr.row >= 0 ? motion.trackOfRow(tr.row) : p, flare ? Math.min(seconds, 1.2) : seconds, r, g, b, flare ? 0.5 : 0.8, still, otherSession);
     }
     if (samples && this.sampleCurves.reading) this.invalidate(1);
   }
@@ -7112,7 +7112,7 @@ export class Engine {
       return { person, row: last?.row ?? -1, x: pose.x, y: pose.y, z: pose.z, yaw: Math.atan2(f[0], -f[2]), pitch: Math.asin(Math.max(-1, Math.min(1, f[1]))), q: null };
     }
     const m = s.team.interpolate && last ? MotionModel.of(d, s.team.session) : null;
-    if (!m || !last || !m.at(person, this.playhead, s.team.session, this.followSample)) return last;
+    if (!m || !last || !m.at(person, this.playhead, s.team.session, this.followSample, matchOfRow(d, last.row))) return last;
     const p = this.followSample;
     return { ...last, x: p.x, y: p.y, z: p.z };
   }

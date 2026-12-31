@@ -4,7 +4,7 @@ import { useStore } from '../../state/store';
 import type { Dataset, FilterSpec } from '../../state/types';
 import { Section } from '../controls';
 import { int, t } from '../../i18n';
-import { prepareUnits, unitsReady, type Unit } from '../replay/units';
+import { prepareUnits, tracksShown, unitsReady, type Unit } from '../replay/units';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 
@@ -71,7 +71,7 @@ export function EntityPanel() {
       { id: 'name', label: t('ui.sort.name'), key: (u) => u.name },
       { id: 'vehicle', label: t('ui.sort.vehicle'), key: (u) => u.vehicle },
       { id: 'team', label: t('ui.sort.team'), key: (u) => (u.team >= 0 ? String(dataset?.teamLabels[u.team] ?? '') : '') },
-      { id: 'time', label: t('ui.sort.time'), key: (u) => u.spans[0]?.[0], kind: 'number', dir: 'asc' },
+      { id: 'time', label: t('ui.sort.time'), key: (u) => tracksShown(u).spans[0]?.[0], kind: 'number', dir: 'asc' },
     ],
     'name',
   );
@@ -87,7 +87,7 @@ export function EntityPanel() {
     for (const u of sortedPlayers) {
       if (!hit(u)) continue;
       // Many players: those in play now (a search lists all it finds).
-      if (many && !q && !u.spans.some(([a, b]) => a <= now + 1 && b >= now)) continue;
+      if (many && !q && !tracksShown(u).spans.some(([a, b]) => a <= now + 1 && b >= now)) continue;
       out.push(u);
       if (out.length >= PAGE) break;
     }

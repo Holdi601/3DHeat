@@ -52,6 +52,8 @@ export interface Unit {
   persons: number[];
   /** When each of `persons` starts and ends, seconds. */
   spans: [number, number][];
+  /** Of several matches loaded together, its tracks in the one shown and when each starts and ends in it (`tracksShown`). */
+  shown?: Pick<Unit, 'persons' | 'spans'>;
   /** Its place in its index's name order (`sortUnits`), where `unitsOf` made it. */
   rank?: number;
   /** The vehicle's class and side as the game's own catalogue lists them (`figures/unitcatalog.ts`), when one does. */
@@ -118,11 +120,54 @@ function giveVehicles(index: UnitIndex, d: Dataset): void {
   rides.set(index, { session, own });
 }
 
+/** The unit's tracks and their times: in the match shown, of several loaded together (they run on one clock); else all. */
+export const tracksShown = (u: Pick<Unit, 'persons' | 'spans' | 'shown'>): Pick<Unit, 'persons' | 'spans'> => u.shown ?? u;
+
+/** Whether the unit is there at `time`. */
+export const thereAt = (u: Unit, time: number): boolean => tracksShown(u).spans.some(([a, b]) => a <= time && time <= b);
+
+const narrowed = new WeakMap<UnitIndex, { session: number; units: Unit[] }>();
+
+/** Each unit's tracks in the match on show (`Unit.shown`). */
+function giveTracks(index: UnitIndex, d: Dataset): void {
+  const session = sessionShown(d);
+  const had = narrowed.get(index);
+  if (session === (had?.session ?? -1)) return;
+  for (const u of had?.units ?? []) delete u.shown;
+  narrowed.delete(index);
+  const rows = session >= 0 && matchIdsOf(d).count ? sessionRowsNow(d, session) : null;
+  const pid = d.personId;
+  const time = d.time;
+  if (!rows || !pid || !time) return;
+  const from = new Map<number, [number, number]>();
+  for (let i = 0; i < rows.length; i++) {
+    const p = pid[rows[i]];
+    const t = time[rows[i]];
+    const s = from.get(p);
+    if (!s) from.set(p, [t, t]);
+    else if (t > s[1]) s[1] = t;
+    else if (t < s[0]) s[0] = t;
+  }
+  const units: Unit[] = [];
+  for (const [p, span] of [...from].sort((x, y) => x[1][0] - y[1][0])) {
+    const u: Unit | undefined = index.units[index.personUnit[p]];
+    if (!u) continue;
+    if (!u.shown) {
+      u.shown = { persons: [], spans: [] };
+      units.push(u);
+    }
+    u.shown.persons.push(p);
+    u.shown.spans.push(span);
+  }
+  narrowed.set(index, { session, units });
+}
+
 onTeamsShown((d) => {
   const index = cache.get(rowsOf(d));
   if (!index) return;
   giveTeams(index.units, d);
   giveVehicles(index, d);
+  giveTracks(index, d);
 });
 
 function attr(d: Dataset, names: string[]): AttributeColumn | null {
@@ -452,6 +497,7 @@ export function* unitsSteps(d: Dataset): Generator<void, UnitIndex, void> {
   const out: UnitIndex = { units, byKey, personUnit, aiFrom };
   cache.set(rowsOf(d), out);
   giveVehicles(out, d);
+  giveTracks(out, d);
   return out;
 }
 
@@ -469,7 +515,9 @@ export function trackSlot(u: Unit, person: number): number {
 
 /** When the unit's track `person` starts, seconds (0 for one it does not have). */
 export function trackStart(u: Unit, person: number): number {
-  return u.spans[trackSlot(u, person)]?.[0] ?? 0;
+  const s = u.shown;
+  const i = s ? s.persons.indexOf(person) : -1;
+  return (i >= 0 ? s!.spans[i] : u.spans[trackSlot(u, person)])?.[0] ?? 0;
 }
 
 /** The vehicle of one of the unit's tracks: the life's own, else the unit's first. */
@@ -488,18 +536,19 @@ export function vehicleNow(d: Dataset, u: Unit, person: number, t: number): stri
   return vehicleWords(rideAt(riders, person, t)?.name ?? '');
 }
 
-/** The unit's track at `time`: the life that spans it, else the last that started before it, else the first. */
-export function personAt(u: Unit, time: number): number {
+/** The unit's track at `time` (in the match shown, `tracksShown`): the life that spans it, else the last that started before it, else the first. */
+export function personAt(u: Pick<Unit, 'persons' | 'spans' | 'shown'>, time: number): number {
   // Spans are in start order: the last that has started is the newest.
+  const { persons, spans } = tracksShown(u);
   let best = -1;
   let spanning = -1;
-  for (let i = 0; i < u.persons.length; i++) {
-    const [a, b] = u.spans[i];
+  for (let i = 0; i < persons.length; i++) {
+    const [a, b] = spans[i];
     if (a > time) break;
     best = i;
     if (time <= b) spanning = i;
   }
-  return u.persons[spanning >= 0 ? spanning : best >= 0 ? best : 0];
+  return persons[spanning >= 0 ? spanning : best >= 0 ? best : 0];
 }
 
 /** Units sorted for a list: by name, as the language sorts, numbers by value. */

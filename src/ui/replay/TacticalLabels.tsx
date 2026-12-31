@@ -17,6 +17,7 @@ import { activeExchanges, engagedTracks, engagementsOf, exchangeSpan } from './e
 import { nativeLabels } from '../../render/native/labels/layer';
 import type { Written } from './abilityDraw';
 import { labelRoom, TIER, type Outcome } from './labelRoom';
+import { matchOfSession } from '../../data/matchRows';
 import { rowReader } from '../../data/packed';
 
 /** A label's box on screen per letter and around its words, CSS pixels at label size 1 (`.replay-engage` 10 px). */
@@ -178,7 +179,7 @@ export function TacticalLabels() {
     if (aids.engagements !== 'off' && aids.engageBy === 'exchange') {
       const e = engagementsOf(dataset, (g) => runSliced(g, () => false, undefined, 6));
       const now = engine.live.playhead;
-      const on = e ? activeExchanges(e, now, aids.engageBefore, aids.engageAfter) : [];
+      const on = e ? activeExchanges(e, now, aids.engageBefore, aids.engageAfter, matchOfSession(dataset, useStore.getState().team.session)) : [];
       engagedTracks.clear();
       for (const { x } of on) {
         engagedTracks.add(x.a);

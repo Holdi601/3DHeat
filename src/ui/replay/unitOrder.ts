@@ -5,7 +5,7 @@ import type { Dataset } from '../../state/types';
 import { sortList } from '../sort/order';
 import { keptSort, naturalDir, type SortOption } from '../sort/useSort';
 import { teamName } from './replayView';
-import { sortUnits, type Unit } from './units';
+import { sortUnits, tracksShown, type Unit } from './units';
 
 export const UNIT_SORT = 'replay.units';
 
@@ -15,7 +15,7 @@ export const unitSorts = (d: Dataset | null): SortOption<Unit>[] => [
   { id: 'vehicle', label: t('ui.sort.vehicle'), key: (u) => u.vehicle },
   // The vehicle's class by the game's catalogue: tanks with tanks, fighters with fighters.
   { id: 'kind', label: t('ui.sort.kind'), key: (u) => u.vehicleClass ?? null },
-  { id: 'time', label: t('ui.sort.time'), key: (u) => u.spans[0]?.[0], kind: 'number', dir: 'asc' },
+  { id: 'time', label: t('ui.sort.time'), key: (u) => tracksShown(u).spans[0]?.[0], kind: 'number', dir: 'asc' },
 ];
 
 /** Name order first (quick, by rank); another sort refines it, so ties stay by name. */

@@ -3,8 +3,8 @@ import { keptReader, type RowRead } from './packed';
 import type { Dataset } from '../state/types';
 import { lowerBound, upperBound } from '../render/sampling';
 import { bodyAt, type Bodies } from './bodies';
-import { matchOfRow } from './matchRows';
-import { holdLimit, type Ends } from './despawn';
+import { ANY_MATCH, matchOfRow } from './matchRows';
+import { endIn, holdLimit, type Ends } from './despawn';
 import { sessionRowsNow } from './sessionIndex';
 
 /** Floats per cube instance: x,y,z, r,g,b, yaw,pitch. */
@@ -402,7 +402,7 @@ export class TrackCursor {
         (lifetime ? lifetime[a] >= 0 : !sessions || sessions[a] === sessions[b]);
 
       // Past its end row (`despawn.ts`): gone. A name whose rows are only events elsewhere (an effect): no unit at all.
-      if (ends && (t > ends.end[p] || ends.unit[p] === 0)) continue;
+      if (ends && (t > endIn(ends, p, ends.inMatch ? matchOfRow(this.dataset, a) : ANY_MATCH) || ends.unit[p] === 0)) continue;
 
       if (interpolate && joinable) {
         const tb = time[b];
@@ -416,7 +416,7 @@ export class TrackCursor {
       } else {
         // Past its data: held a few of its own sample intervals where asked (`despawn.ts`), never longer than the lifetime.
         // Somebody who died lies where they fell a while longer (`bodies.ts`).
-        if (t - ta > (ends ? holdLimit(ends, p, staleSeconds) : staleSeconds) && !(bodies && bodyAt(bodies, p, t, matchOfRow(this.dataset, a)) > 0)) continue;
+        if (t - ta > (ends ? holdLimit(ends, p, staleSeconds, ends.inMatch ? matchOfRow(this.dataset, a) : ANY_MATCH) : staleSeconds) && !(bodies && bodyAt(bodies, p, t, matchOfRow(this.dataset, a)) > 0)) continue;
         x = px[a];
         y = py[a];
         z = pz[a];

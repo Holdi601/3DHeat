@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react';
 import { inFrames, type SliceJob } from '../../data/slices';
 import { deadAt, deathsSoon } from '../../data/deaths';
-import { matchOfSession } from '../../data/matchRows';
+import { ANY_MATCH, matchOfSession } from '../../data/matchRows';
 import { lang, num, t } from '../../i18n';
 import { rgbToCss, teamBaseColor } from '../../render/colors';
 import { rowsOf } from '../../state/lineage';
@@ -21,7 +21,7 @@ import { useRowsDataset } from '../replay/hooks';
 import { PAIR_MODES } from '../replay/pair';
 import { teamName } from '../replay/replayView';
 import { orderUnits } from '../replay/unitOrder';
-import { personAt, unitsInPlaySteps, unitsReady, unitsSteps, type Unit } from '../replay/units';
+import { personAt, thereAt, unitsInPlaySteps, unitsReady, unitsSteps, type Unit } from '../replay/units';
 import { Icon } from '../shell/Icon';
 import { toast } from '../shell/kit';
 import { bindActions, hit, keyText, runShortcut } from '../shell/shortcuts';
@@ -37,7 +37,6 @@ import type { UnitIndex } from '../replay/units';
 /** Seconds of a fight's start or end within which the two still count as fighting. */
 const NEAR_S = 8;
 
-const live = (u: Unit, now: number) => u.spans.some(([a, b]) => a <= now && now <= b);
 
 /** The one after (or before) `key` in `list` among those `there`; round at the ends, null for nobody else. */
 export function neighbour<U extends { key: string }>(list: readonly U[], key: string | null, dir: 1 | -1, there: (u: U) => boolean): U | null {
@@ -73,7 +72,7 @@ export async function stepPlayer(dir: 1 | -1, playhead: () => number): Promise<v
   const kind = cur?.kind === 'ai' ? 'ai' : 'player';
   const list = orderUnits(d, index.units.filter((u) => u.kind === kind && (!play || play.has(u.key))), lang());
   const next = neighbour(list, r.followUnit, dir, (u) => {
-    if (s.teamVisibility[u.team] === false || (shown && !u.persons.some((p) => shown.has(p))) || !live(u, now)) return false;
+    if (s.teamVisibility[u.team] === false || (shown && !u.persons.some((p) => shown.has(p))) || !thereAt(u, now)) return false;
     const p = personAt(u, now);
     return p >= 0 && !(deaths && deadAt(deaths, p, now, matchOfSession(d, s.team.session)));
   });
@@ -84,10 +83,10 @@ export async function stepPlayer(dir: 1 | -1, playhead: () => number): Promise<v
   follow(next, personAt(next, now));
 }
 
-/** Whom track `person` is fighting at `now`: the exchange with the contact nearest in time. */
-export function foeOf(e: Engagements, person: number, now: number): number | null {
+/** Whom track `person` is fighting at `now` (in `match`): the exchange with the contact nearest in time. */
+export function foeOf(e: Engagements, person: number, now: number, match = ANY_MATCH): number | null {
   let best: { other: number; far: number } | null = null;
-  for (const { x } of activeExchanges(e, now, NEAR_S, NEAR_S)) {
+  for (const { x } of activeExchanges(e, now, NEAR_S, NEAR_S, match)) {
     if (x.a !== person && x.b !== person) continue;
     const far = now < x.t0 ? x.t0 - now : now > x.t1 ? now - x.t1 : 0;
     if (!best || far < best.far) best = { other: x.a === person ? x.b : x.a, far };
@@ -112,7 +111,7 @@ function toFoe(now: number): void {
     return follow(back, personAt(back, now));
   }
   const e = foes(d);
-  const p = e ? foeOf(e, r.follow, now) : null;
+  const p = e ? foeOf(e, r.follow, now, matchOfSession(d, useStore.getState().team.session)) : null;
   const u = p !== null ? index.units[index.personUnit[p]] : undefined;
   if (!u) return toast(t(e ? 'docks.follow.noFoe' : 'docks.follow.foeSoon'), 'info', 2000, 'value');
   if (r.followUnit) cameFrom = { of: d.id, from: r.followUnit, to: u.key };

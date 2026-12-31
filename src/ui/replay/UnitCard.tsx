@@ -8,7 +8,7 @@ import { t, useLang } from '../../i18n';
 import { useAnimationFrame, useEngine } from '../EngineContext';
 import { datasetFields, fieldName, fieldShort, fieldText, inFieldOrder, stanceAssumed } from './fields';
 import { FieldPicker } from './FieldPicker';
-import { personAt, trackSlot, vehicleNow, vehicleOf, type Unit, unitsSteps } from './units';
+import { personAt, trackSlot, tracksShown, vehicleNow, vehicleOf, type Unit, unitsSteps } from './units';
 import { rideAt, ridersSoon, vehicleKey } from '../../data/riders';
 import { postureColumns, postureSign } from '../../figures/personMotion';
 import { useSoon } from '../useSoon';
@@ -208,7 +208,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
                 : t('docks.stance.sitsAssumed')
               : tr
                 ? ((sign) => (sign ? t(`docks.stance.${sign}`) : guessed ? t('docks.stance.assumed') : ''))(postureSign(postures, at))
-                : t(now < unit.spans[0][0] ? 'replay.card.notYet' : 'replay.card.gone');
+                : t(now < tracksShown(unit).spans[0][0] ? 'replay.card.notYet' : 'replay.card.gone');
       // A place the replay does not hold is said to be one before anything else of it.
       const rows = tr ? workedOutRows(dataset) : null;
       const about = !!rows && workedOutAt(dataset, rows, tr!.person, now);
@@ -233,7 +233,7 @@ function UnitCardView({ unitKey, second }: { unitKey: string; second: boolean })
       const p = personAt(unit, now);
       const deaths = damageLog && index ? deathsSoon(dataset) : null;
       const s =
-        damageLog && index && deaths && deadAt(deaths, p, now)
+        damageLog && index && deaths && deadAt(deaths, p, now, matchOfSession(dataset, useStore.getState().team.session))
           ? killedText(killedBy(damageLog, dataset, p, now), !!own && own === unit.name, (q, raw, vehicle) => {
               const u = q >= 0 ? index.units[index.personUnit[q]] : undefined;
               return whoText(u?.name || raw, u ? vehicleNow(dataset, u, q, now) : vehicle);

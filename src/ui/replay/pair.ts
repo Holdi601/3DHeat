@@ -1,5 +1,5 @@
 import { useReplayStore, type FollowMode } from '../../state/replayStore';
-import { sortUnits, type Unit, type UnitIndex } from './units';
+import { sortUnits, thereAt, type Unit, type UnitIndex } from './units';
 
 /**
  * The two-unit view, Tacview's: the camera on the followed unit (A), kept on
@@ -41,5 +41,5 @@ export function clearLook(): boolean {
 
 /** What can be B: everyone but A, weapons only while they fly. */
 export function lookTargets(index: UnitIndex, followUnit: string | null, now: number): Unit[] {
-  return sortUnits(index.units.filter((u) => u.key !== followUnit && (u.kind !== 'weapon' || u.spans.some(([a, b]) => a <= now && now <= b))));
+  return sortUnits(index.units.filter((u) => u.key !== followUnit && (u.kind !== 'weapon' || thereAt(u, now))));
 }

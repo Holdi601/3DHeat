@@ -20,7 +20,7 @@ import {
 import { SortTh } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 import { formatValue } from './fields';
-import { personAt, unitsOf } from './units';
+import { personAt, thereAt, tracksShown, unitsOf } from './units';
 import { teamName } from './replayView';
 import { selectAndFollow } from './ReplayOverlay';
 import { clock } from './hooks';
@@ -383,9 +383,10 @@ export function StatsTable() {
                     onClick={() => {
                       if (!u) return;
                       const now = engine?.live.playhead ?? 0;
-                      const live = u.spans.some(([a, b]) => a <= now && now <= b);
-                      if (!live) useStore.getState().seek(u.spans[0][0] + 0.05);
-                      selectAndFollow(u, personAt(u, live ? now : u.spans[0][0] + 0.05));
+                      const live = thereAt(u, now);
+                      const first = tracksShown(u).spans[0][0] + 0.05;
+                      if (!live) useStore.getState().seek(first);
+                      selectAndFollow(u, personAt(u, live ? now : first));
                     }}
                   >
                     <td>

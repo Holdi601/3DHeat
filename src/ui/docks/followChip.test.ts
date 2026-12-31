@@ -29,7 +29,7 @@ describe('the players before and after the one followed', () => {
 });
 
 describe('whom they are fighting', () => {
-  const x = (a: number, b: number, t0: number, t1: number) => ({ a, b, t0, t1, byA: 1, byB: 0, hardEnd: t1 + 60, reason: 'contact' as const, by: -1, hardStart: 0 });
+  const x = (a: number, b: number, t0: number, t1: number) => ({ a, b, t0, t1, byA: 1, byB: 0, hardEnd: t1 + 60, reason: 'contact' as const, by: -1, hardStart: 0, match: -1 });
   const e = { exchanges: [x(1, 2, 10, 20), x(1, 3, 24, 30), x(4, 5, 24, 30)], maxSpan: 60 };
 
   it('is the exchange nearest in time that they are in', () => {

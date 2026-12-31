@@ -14,9 +14,13 @@ describe('ability layer', () => {
   it('finds a target by hero, by its display name too, and none when two play it', () => {
     const d = (ids: number[]) => ({ count: 3, personId: Uint32Array.from([0, 1, 2]), attrs: [{ name: 'hero', kind: 'category', categories: ['Bramblewick', 'Clockwork Heron'], data: Uint32Array.from(ids) }] }) as unknown as Dataset;
     const nameOf = (id: string) => (id === 'npc_dota_hero_oskarine' ? 'Clockwork Heron' : '');
-    expect(targetPerson(d([0, 1, 0]), 'hero_oskarine', nameOf)).toBe(1);
-    expect(targetPerson(d([0, 1, 1]), 'hero_oskarine', nameOf)).toBe(-1);
-    expect(targetPerson(d([0, 1, 0]), 'lantern', nameOf)).toBe(-1);
+    expect(targetPerson(d([0, 1, 0]), 'hero_oskarine', nameOf, 0)).toBe(1);
+    expect(targetPerson(d([0, 1, 1]), 'hero_oskarine', nameOf, 0)).toBe(-1);
+    expect(targetPerson(d([0, 1, 0]), 'lantern', nameOf, 0)).toBe(-1);
+    // Loaded together, two matches with the hero: who played it in the row's own.
+    const two = { ...d([0, 1, 1]), sessionId: new Uint32Array([0, 0, 1]), sessionLabels: ['m1', 'm2'] };
+    expect(targetPerson(two, 'hero_oskarine', nameOf, 0)).toBe(1);
+    expect(targetPerson(two, 'hero_oskarine', nameOf, 2)).toBe(2);
   });
   const at = (key: number, x: number, y: number, far: number) => ({ key, x, y, w: 80, h: 20, far });
   it('writes as many names as there is room for, not forty', () => {

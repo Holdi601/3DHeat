@@ -76,14 +76,14 @@ export class LastKnownLayer {
   /** The marks of the persons of `d` out of sight at `v.t` into `out`; returns how many. */
   build(d: Dataset, m: MotionModel, v: LastKnownView, out: VertexBuffer): number {
     this.marks.length = 0;
-    const persons = Math.max(0, d.personLabels.length);
     const sid = d.sessionId;
-    for (let p = 0; p < persons; p++) {
+    for (let i = 0; i < m.who.length; i++) {
+      const p = m.who[i];
       if (v.shown && !v.shown(p)) continue;
-      const k = m.unseenKnot(p, v.t);
+      const k = m.unseenKnot(i, v.t);
       if (k < 0) continue;
       // Shown as the figure fades: the mark comes in as the unit goes.
-      const gone = 1 - m.fadeAt(p, v.t);
+      const gone = 1 - m.fadeAt(i, v.t);
       if (gone <= 0) continue;
       if (v.session >= 0 && sid && sid[m.knots[k]] !== v.session) continue;
       const at = m.times[k];

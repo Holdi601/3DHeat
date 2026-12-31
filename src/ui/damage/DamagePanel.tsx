@@ -8,7 +8,7 @@ import { useSoon } from '../useSoon';
 import { usePlayhead } from '../replay/hooks';
 import { partLabel as placeLabel } from '../replay/burning';
 import { weaponWords, weaponWordsOf } from '../replay/killedText';
-import { personAt, prettyVehicle, unitsSteps, vehicleOf, type Unit, type UnitIndex } from '../replay/units';
+import { personAt, prettyVehicle, tracksShown, unitsSteps, vehicleOf, type Unit, type UnitIndex } from '../replay/units';
 import { damageLogSteps } from '../../damage/read';
 import { damageOfMatch } from '../../damage/ofMatch';
 import { matchOfSession } from '../../data/matchRows';
@@ -179,7 +179,7 @@ export interface DamageViewData {
  * The events on show: the unit's damage taken or dealt in the match on show (`log`), or its type's in all of them
  * (`whole`): there only what the players did and took in one of the type, not in what else they drove.
  */
-export function viewOf(log: DamageLog, unit: Pick<Unit, 'persons' | 'spans'>, side: 'taken' | 'dealt', scope: 'unit' | 'type', whole: DamageLog = log): DamageViewData {
+export function viewOf(log: DamageLog, unit: Pick<Unit, 'persons' | 'spans' | 'shown'>, side: 'taken' | 'dealt', scope: 'unit' | 'type', whole: DamageLog = log): DamageViewData {
   const own = new Set(unit.persons);
   // The unit's vehicle as its rows name it, for "every unit of this type".
   const vehicles = new Map<string, number>();
@@ -220,7 +220,7 @@ export function viewOf(log: DamageLog, unit: Pick<Unit, 'persons' | 'spans'>, si
   const modules = side === 'taken' ? persons.flatMap((p) => (log.moduleRowsBy.get(p) ?? []).map((i) => log.moduleRows[i])).filter(inIt) : [];
   let t0 = Infinity;
   let t1 = -Infinity;
-  for (const [a, b] of unit.spans) {
+  for (const [a, b] of tracksShown(unit).spans) {
     t0 = Math.min(t0, a);
     t1 = Math.max(t1, b);
   }

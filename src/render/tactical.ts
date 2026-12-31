@@ -717,7 +717,7 @@ export class TacticalLayer {
         (inScope(aids.vectors, tr) ||
           inScope(aids.pathAhead, tr) ||
           inScope(aids.attitudeLines, tr)) &&
-        motion.at(tr.person, t, session, s)
+        motion.at(tr.person, t, session, s, matchOfRow(d, tr.row))
       ) {
         const v: Vec3 = [s.vx, s.vy, s.vz];
         const speed = Math.hypot(v[0], v[1], v[2]);
@@ -739,7 +739,7 @@ export class TacticalLayer {
           const steps = 24;
           let prev = p;
           for (let j = 1; j <= steps; j++) {
-            if (!motion.at(tr.person, t + (secs * j) / steps, session, s)) break;
+            if (!motion.at(tr.person, t + (secs * j) / steps, session, s, matchOfRow(d, tr.row))) break;
             const q: Vec3 = [s.x, s.y, s.z];
             this.line(
               prev,
