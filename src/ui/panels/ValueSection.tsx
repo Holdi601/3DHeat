@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { COST_SOURCE, currencyUnit, isMoney, shownValue, valueColumnsOf, type ValueColumn } from '../../data/cost';
+import { currencyUnit, isMoney, shownValue, valueColumnsOf, type ValueColumn } from '../../data/cost';
 import { int, num, t } from '../../i18n';
 import { useStore } from '../../state/store';
 import type { Dataset } from '../../state/types';
@@ -7,15 +7,13 @@ import { Section, Segmented, Select } from '../controls';
 import { SortControl } from '../sort/SortControl';
 import { useSort, useSorted } from '../sort/useSort';
 import { inFrames } from '../../data/slices';
+import { valueTotalSteps } from '../../data/valueTotals';
 
 /** A value column said in words: what it counts and in what. */
 export function valueColumnLabel(c: ValueColumn, money: 'usd' | 'eur' = 'usd'): string {
   const kind = c.flow === 'net' ? t('value.kind.net') : c.flow === 'earn' ? t('value.kind.earn') : t(`value.kind.${c.kind ?? 'total'}`);
   return t('value.column', { kind, unit: currencyUnit(c.currency, money) });
 }
-
-/** Rows summed in one step: about 1.5 ms (2^18 took 6 ms a step in the app, FB12-D1). */
-export const SUM_SLICE = 1 << 16;
 
 /**
  * Each value column's sum over the dataset, and the share of priced rows that were estimated:
@@ -28,42 +26,16 @@ function useTotals(ds: Dataset | null): { totals: { col: ValueColumn; total: num
   useEffect(() => {
     if (!ds) return setDone(NOTHING);
     let stop = false;
-    const arrays = cols.map((c) => ds.attrs.find((x) => x.name === c.name)!.data as ArrayLike<number>);
-    const src = ds.attrs.find((a) => a.name === COST_SOURCE)?.data ?? null;
-    const sums = cols.map(() => 0);
     // A slice of rows a step, run between the viewer's frames in what their budget leaves (`inFrames`).
     function* sum(): Generator<void, void, void> {
-      let priced = 0;
-      let rough = 0;
-      for (let k = 0; k < arrays.length; k++) {
-        const a = arrays[k];
-        for (let i = 0; i < a.length; ) {
-          const end = Math.min(a.length, i + SUM_SLICE);
-          let s = sums[k];
-          for (; i < end; i++) if (a[i] === a[i]) s += a[i];
-          sums[k] = s;
-          if (stop) return;
-          yield;
-        }
-      }
-      if (src)
-        for (let i = 0; i < src.length; ) {
-          const end = Math.min(src.length, i + SUM_SLICE);
-          for (; i < end; i++) {
-            const v = src[i];
-            if (v > 0) {
-              priced++;
-              if (v > 1) rough++;
-            }
-          }
-          if (stop) return;
-          yield;
-        }
-      if (!stop) setDone({ ds: ds!, sums, estimated: priced ? rough / priced : null });
+      const r = yield* valueTotalSteps(ds!, cols.map((c) => c.name));
+      if (!stop) setDone({ ds: ds!, ...r });
     }
-    void inFrames(sum());
+    const run = sum();
+    void inFrames(run);
     return () => {
       stop = true;
+      run.return();
     };
   }, [ds, cols]);
   const ready = done.ds === ds;
