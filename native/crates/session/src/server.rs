@@ -180,6 +180,8 @@ struct Keep {
     /// Held while the file changes (never waited for with `state` held).
     disk: Mutex<()>,
     audit: Option<Arc<AuditLog>>,
+    /// The file is this server's alone while it runs (`only_mine`).
+    mine: Mutex<Option<std::fs::File>>,
 }
 
 #[derive(Default)]
@@ -256,6 +258,28 @@ impl Keep {
     }
 }
 
+/// How long a server that just ended may still hold the kept session, before it is taken for another one's.
+const KEEP_MINE_WITHIN: Duration = Duration::from_secs(3);
+
+/// The kept session is one running server's: a second one beside it (another 3DHeat window with a session of its own)
+/// would take the same session up again, go public with it and write over what the first keeps. The lock ends with
+/// the server, also when that crashes. `Ok(None)`: no lock can be made there, so nobody is kept from it.
+async fn only_mine(file: &std::path::Path) -> Result<Option<std::fs::File>, ()> {
+    if let Some(d) = file.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let Ok(f) = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(file.with_extension("lock")) else { return Ok(None) };
+    let since = std::time::Instant::now();
+    loop {
+        match f.try_lock() {
+            Ok(()) => return Ok(Some(f)),
+            Err(std::fs::TryLockError::WouldBlock) if since.elapsed() < KEEP_MINE_WITHIN => tokio::time::sleep(KEEP_PAUSE).await,
+            Err(std::fs::TryLockError::WouldBlock) => return Err(()),
+            Err(std::fs::TryLockError::Error(_)) => return Ok(None),
+        }
+    }
+}
+
 /// Beside the kept session's file while that could not be deleted: what it holds is ended, not to be taken up again.
 fn ended_mark(file: &std::path::Path) -> PathBuf {
     file.with_extension("ended")
@@ -305,8 +329,13 @@ impl Keeper {
 
     /// As `new`; a write that had to be given up is noted in the audit log too.
     pub fn audited(file: Option<PathBuf>, audit: Option<Arc<AuditLog>>) -> Arc<Self> {
+        Self::held(file, audit, None)
+    }
+
+    /// The keeper of a running server, with the lock that makes the file its own.
+    fn held(file: Option<PathBuf>, audit: Option<Arc<AuditLog>>, mine: Option<std::fs::File>) -> Arc<Self> {
         let state = Mutex::new(Keeping { st: KeepState { v: 1, since: now_ms(), ..Default::default() }, ..Default::default() });
-        Arc::new(Self { keep: Arc::new(Keep { file, state, disk: Mutex::default(), audit }) })
+        Arc::new(Self { keep: Arc::new(Keep { file, state, disk: Mutex::default(), audit, mine: Mutex::new(mine) }) })
     }
 
     /// What `file` holds, when it was written within `KEEP_FOR` of `now_ms` and its session was not ended.
@@ -437,6 +466,11 @@ impl Keeper {
     /// Whether the session is over once the server stops: nothing is kept for a next start to take up.
     pub fn over(&self) -> bool {
         self.keep.file.is_none() || self.keep.state.lock().unwrap().ended
+    }
+
+    /// The server is gone: the next one may take the session up (`only_mine`).
+    fn let_go(&self) {
+        *self.keep.mine.lock().unwrap() = None;
     }
 
     /// Until what changed is on disk, or was given up (a few seconds, when another program holds the file).
@@ -684,11 +718,13 @@ impl Running {
         let _ = self.stop.send(true);
         let _ = tokio::time::timeout(Duration::from_secs(3), self.task).await;
         self.control.clear_files();
+        self.keeper.let_go();
     }
 
     pub async fn wait(self) -> std::io::Result<()> {
         let r = self.task.await.unwrap_or(Ok(()));
         self.control.clear_files();
+        self.keeper.let_go();
         r
     }
 }
@@ -1053,8 +1089,18 @@ pub async fn start(cfg: ServeConfig) -> Result<Running, String> {
     };
     let mut gcfg = gcfg;
     // A session kept from the last run (the app's, after a restart or a crash): taken up again.
-    let keeper = Keeper::audited(cfg.keep_file.clone(), Some(audit.clone()));
-    let restored = cfg.keep_file.as_deref().and_then(|f| Keeper::load(f, now_ms()));
+    let (keep_file, mine) = match cfg.keep_file.clone() {
+        Some(f) => match only_mine(&f).await {
+            Ok(lock) => (Some(f), lock),
+            Err(()) => {
+                eprintln!("3dheat: another 3DHeat on this PC keeps its session; this one is not taken up again after a restart");
+                (None, None)
+            }
+        },
+        None => (None, None),
+    };
+    let keeper = Keeper::held(keep_file.clone(), Some(audit.clone()), mine);
+    let restored = keep_file.as_deref().and_then(|f| Keeper::load(f, now_ms()));
     let later = cfg.network_later && cfg.bind.ip().is_unspecified();
     if let Some(k) = &restored {
         // The app's session (`network_later`) that others could come in to waits for the host's word; one started by

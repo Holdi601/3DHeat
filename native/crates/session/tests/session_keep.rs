@@ -120,6 +120,30 @@ async fn the_host_goes_on_with_a_kept_session() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// Two at once (a second 3DHeat window with a session of its own): the kept session stays the first one's.
+#[tokio::test]
+async fn a_second_server_leaves_the_kept_session_alone() {
+    let dir = std::env::temp_dir().join(format!("heat3d-keep-two-{}", auth::token()));
+    let file = dir.join("session-keep.json");
+    let first = start(cfg(&dir)).await.expect("server");
+    first.keeper.set_extra("public", Some(serde_json::json!("first")));
+    assert!(until(|| Keeper::load(&file, now()).is_some_and(|k| k.session.is_some())).await, "kept on disk");
+
+    let second = start(cfg(&dir)).await.expect("a second one");
+    assert!(second.restored.is_none(), "it starts a session of its own");
+    second.keeper.set_extra("public", Some(serde_json::json!("second")));
+    second.keeper.forget();
+    second.stop().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(Keeper::load(&file, now()).expect("still kept").extra["public"], "first");
+
+    first.stop().await;
+    let again = start(cfg(&dir)).await.expect("after the first");
+    assert!(again.restored.is_some(), "the first one's is taken up again");
+    again.stop().await;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// Many changes in a row, each written off to the side: the file ends with the last one, and stays gone once forgotten.
 #[test]
 fn the_last_change_is_the_one_on_disk() {

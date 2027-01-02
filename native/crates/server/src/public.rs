@@ -288,6 +288,8 @@ pub struct Public {
     /// The session's lasting part (`heat3d_session::server::Keeper`): how it went public, so a session the
     /// host goes on with after a restart goes public the same way (`resume_public`).
     keeper: OnceLock<Arc<heat3d_session::server::Keeper>>,
+    /// Shared by the servers that run with this state folder: what is open on the router is theirs (`cleanup`).
+    running: std::sync::Mutex<Option<std::fs::File>>,
 }
 
 /// The key the way public is kept under, beside the session.
@@ -321,6 +323,7 @@ impl Public {
             watcher: std::sync::Mutex::new(None),
             acme_now: std::sync::Mutex::new(None),
             keeper: OnceLock::new(),
+            running: std::sync::Mutex::new(None),
         })
     }
 
@@ -354,12 +357,23 @@ impl Public {
     }
 
     /// What a crash left open on the router is removed (nothing is asked of the
-    /// router when the record is empty). Said on the error stream.
+    /// router when the record is empty). Said on the error stream. Nothing while another
+    /// server runs with the same state folder (a second 3DHeat): what is open may be its own.
     pub async fn cleanup(&self) {
-        let cfg = self.cfg.direct.clone().unwrap_or_default();
-        for what in crate::direct::cleanup(&cfg, &self.facts.state_dir).await {
-            eprintln!("3dheat: removed what an earlier run left open: {what}");
+        let _ = std::fs::create_dir_all(&self.facts.state_dir);
+        let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(self.facts.state_dir.join("running.lock")).ok();
+        if !lock.as_ref().is_some_and(|f| matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock))) {
+            let cfg = self.cfg.direct.clone().unwrap_or_default();
+            for what in crate::direct::cleanup(&cfg, &self.facts.state_dir).await {
+                eprintln!("3dheat: removed what an earlier run left open: {what}");
+            }
         }
+        let Some(f) = lock else { return };
+        let held = tokio::task::spawn_blocking(move || {
+            let _ = f.unlock();
+            f.lock_shared().is_ok().then_some(f)
+        });
+        *self.running.lock().unwrap() = held.await.ok().flatten();
     }
 
     pub fn router(self: &Arc<Self>) -> Router {

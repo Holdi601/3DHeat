@@ -404,6 +404,27 @@ async fn a_crashs_leftover_is_removed_at_the_next_start_and_only_ours() {
     let _ = std::fs::remove_dir_all(state);
 }
 
+/// A second 3DHeat started while a session is public: the first one's way in stays.
+#[tokio::test]
+async fn a_second_server_leaves_what_the_first_opened() {
+    let (igd, search) = igd("81.2.3.4").await;
+    let state = dir("second");
+    let cfg = DirectLocal { upnp_search: Some(search), ipv6: Some(false), ..Default::default() };
+    let first = public(search, &state, 47888, "0.0.0.0");
+    first.cleanup().await;
+    let o = direct::open(&cfg, 47888, &state).await.expect("open");
+    assert!(!igd.table.lock().unwrap().is_empty());
+    let second = public(search, &state, 47889, "0.0.0.0");
+    second.cleanup().await;
+    assert!(!igd.table.lock().unwrap().is_empty(), "the first one's forward was removed");
+    // Both gone without closing (a crash): the next start removes it.
+    std::mem::forget(o);
+    drop((first, second));
+    public(search, &state, 47890, "0.0.0.0").cleanup().await;
+    assert!(igd.table.lock().unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(state);
+}
+
 #[tokio::test]
 async fn a_lease_that_ran_out_is_not_removed_again() {
     let (igd, search) = igd("81.2.3.4").await;
