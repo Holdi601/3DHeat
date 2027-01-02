@@ -95,7 +95,7 @@ fn vsLineSum(@builtin(vertex_index) vid : u32) -> VsOut {
   }
   out.teamAB = teamAB;
 
-  let clip = u.viewProj * vec4<f32>(p, 1.0);
+  let clip = u.viewProj * vec4<f32>(p - u.camCull.xyz, 1.0);
   let wMin = max(1e-6, u.depthCfg.y);
   if (reject || clip.w < wMin) {
     out.local = vec2<f32>(0.0);

@@ -3692,7 +3692,7 @@ impl Renderer {
         let tpp = self.heat_h as f32 / self.height.max(1) as f32;
         let min_px = p.f(F_MIN_PX);
         let mut view = [0f32; 24];
-        view[..16].copy_from_slice(&f[F_VIEW_PROJ..F_VIEW_PROJ + 16]);
+        view[..16].copy_from_slice(&crate::clock::eye_view(f));
         view[16] = p.f(F_RADIUS);
         view[17] = p.f(F_PROJ5);
         view[18] = self.heat_w as f32;
@@ -3702,7 +3702,7 @@ impl Renderer {
         view[22] = p.f(F_GROUND_Y);
         view[23] = 0.0;
         let flags = [p.flag(F_PERSPECTIVE) as u32, p.flag(F_GROUND_PROJECTED) as u32, p.flag(F_ZOOM_INVARIANT) as u32];
-        self.line_presum.line_screen(encoder, &self.queue, k, &view, flags);
+        self.line_presum.line_screen(encoder, &self.queue, k, &view, flags, &f[F_CAMERA_POS..F_CAMERA_POS + 3]);
     }
 
     /// The line sums' bind group (`vsLineSum` / `fsLineSum`): the active level's cells, their weights and

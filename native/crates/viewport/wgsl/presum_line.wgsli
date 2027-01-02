@@ -28,6 +28,8 @@ struct ScreenParams {
   clampCfg : vec4<f32>,
   // x: 1 perspective, y: 1 on the ground, z: 1 zoom-invariant (conserve), w: cells
   flags : vec4<u32>,
+  // The camera: what viewProj is relative to.
+  eye : vec4<f32>,
 };
 @group(0) @binding(23) var<uniform> SP : ScreenParams;
 
@@ -317,7 +319,7 @@ fn csLineScreen(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_wor
   var p = P.gmin.xyz + vec3<f32>(f32(a & 0xffffu), f32(a >> 16u), f32(b & 0xffffu)) * (1.0 / 65535.0) * P.csize.xyz;
   let ground = SP.flags.y != 0u;
   if (ground) { p.y = SP.clampCfg.z; }
-  let clip = SP.viewProj * vec4<f32>(p, 1.0);
+  let clip = SP.viewProj * vec4<f32>(p - SP.eye.xyz, 1.0);
   if (clip.w < 1e-6) { return; }
   var denom = 1.0;
   if (SP.flags.x != 0u) { denom = clip.w; }

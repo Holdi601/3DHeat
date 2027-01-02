@@ -1742,9 +1742,9 @@ impl Presum {
     }
 
     /// Line cells: each cell's weight on screen for the bin pass (`csLineScreen`), from the frame's view.
-    /// `view`: the view-projection (16 floats), then radius, proj5, heat width and height, the least and
+    /// `view`: the view-projection relative to the camera `eye` (16 floats), then radius, proj5, heat width and height, the least and
     /// most half width in pixels, the ground's height, a cap's share; `flags`: perspective, ground, conserve.
-    pub fn line_screen(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, k: usize, view: &[f32; 24], flags: [u32; 3]) {
+    pub fn line_screen(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, k: usize, view: &[f32; 24], flags: [u32; 3], eye: &[f32]) {
         let cells = self.levels[k].cells;
         let mut w = [0u32; 32];
         for (i, v) in view.iter().enumerate() {
@@ -1752,6 +1752,9 @@ impl Presum {
         }
         w[24..27].copy_from_slice(&flags);
         w[27] = cells;
+        for (i, v) in eye[..3].iter().enumerate() {
+            w[28 + i] = v.to_bits();
+        }
         self.pipes();
         if self.screen.as_ref().is_none_or(|s| s.0 != k) {
             let params = self.params(queue, k, None, cells, 0, (0, 0));

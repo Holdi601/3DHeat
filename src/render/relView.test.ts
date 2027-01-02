@@ -64,22 +64,24 @@ describe('a level far from the middle of its map', () => {
       for (const n of readdirSync(dir)) {
         const p = join(dir, n);
         if (statSync(p).isDirectory()) walk(p);
-        else if (/\.ts$/.test(n) && !/\.test\.ts$/.test(n)) files.push(p);
+        else if (/\.(ts|wgsli?)$/.test(n) && !/\.test\.ts$/.test(n)) files.push(p);
       }
     };
     walk('src/render');
     walk('src/ranges');
+    // The desktop core's: most are written from the ones above, its line sums are its own (missed at first, 2026-12-31).
+    walk('native/crates/viewport/wgsl');
     // Given relative to the camera already.
-    const near = /worldBars\.ts$|shellShaders\.ts$/;
+    const near = /worldBars\.ts$|shellShaders\.ts$|world_bars\.wgsl$|range_shell\.wgsl$/;
     const bad: string[] = [];
     let turned = 0;
     for (const file of files) {
       if (near.test(file)) continue;
       readFileSync(file, 'utf8').split(/\r?\n/).forEach((line, i) => {
-        const m = /(?:uViewProj|\w\.viewProj) \* vec4(?:<f32>|f)?\((.*)$/.exec(line);
+        const m = /(?:uViewProj|\w+\.viewProj) \* vec4(?:<f32>|f)?\((.*)$/.exec(line);
         if (!m || /, 0\.0\)/.test(m[1]!)) return;
         turned++;
-        if (!/ - (?:uOrigin|u\.)|[nN]ear/.test(m[1]!)) bad.push(`${file}:${i + 1} ${line.trim()}`);
+        if (!/ - (?:uOrigin|u\.|SP\.eye)|[nN]ear/.test(m[1]!)) bad.push(`${file}:${i + 1} ${line.trim()}`);
       });
     }
     expect(bad).toEqual([]);
