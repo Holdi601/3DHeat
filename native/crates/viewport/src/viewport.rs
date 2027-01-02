@@ -210,6 +210,7 @@ fn spawn_level_thread(r: &Renderer, tx: &Sender<Msg>) -> Sender<Vec<u8>> {
         let mut parts = loader::Parts::default();
         for part in lrx {
             let id = part.first_chunk::<4>().map(|b| u32::from_le_bytes(*b));
+            parts.only(&part);
             let built = crate::guard_panic("viewport: level build", || match parts.take(&part) {
                 Ok(None) => None,
                 Ok(Some(b)) => match crate::renderer::build_level(&device, &queue, b) {

@@ -231,6 +231,15 @@ impl Parts {
         Ok(self.open.remove(&id).map(|(b, _)| b))
     }
 
+    /// Keeps only the message this slice belongs to. For a sender that sends one message after the other (a level's): one
+    /// still open when the next begins was given up half way (another level chosen), and nobody sends its rest. Each
+    /// held the room of its whole message, up to gigabytes, for as long as the view was there.
+    pub fn only(&mut self, slice: &[u8]) {
+        if let Some(id) = slice.first_chunk::<4>().map(|b| u32::from_le_bytes(*b)) {
+            self.open.retain(|k, _| *k == id);
+        }
+    }
+
     /// Whether more of message `id` is to come.
     pub fn waits_for(&self, id: u32) -> bool {
         self.open.contains_key(&id)
@@ -283,5 +292,23 @@ mod tests {
         assert!(p.take(&part(3, 10, 8, &msg[..4])).is_err());
         p.clear();
         assert_eq!(p.take(&part(3, 10, 4, &msg[4..])).unwrap(), None);
+    }
+
+    /// A level given up half way for another (2027-01-02): its room goes with the next message's first part.
+    #[test]
+    fn a_message_given_up_half_way_keeps_no_room() {
+        let msg: Vec<u8> = (0..10u8).collect();
+        let mut p = Parts::default();
+        let mut take = |s: Vec<u8>| {
+            p.only(&s);
+            let got = p.take(&s).unwrap();
+            (got, p.open.values().map(|(b, _)| b.len()).sum::<usize>())
+        };
+        assert_eq!(take(part(1, 1000, 0, &msg)), (None, 1000));
+        assert_eq!(take(part(2, 10, 6, &msg[6..])), (None, 10));
+        assert_eq!(take(part(2, 10, 0, &msg[..6])), (Some(msg.clone()), 0));
+        assert_eq!(take(part(3, 500, 0, &msg)), (None, 500));
+        // The word for "no level" is one part, whole.
+        assert_eq!(take(part(4, 4, 0, &msg[..4])), (Some(msg[..4].to_vec()), 0));
     }
 }

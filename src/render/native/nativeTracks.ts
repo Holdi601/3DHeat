@@ -183,13 +183,24 @@ export class NativeTracks {
    */
   private chain: Promise<unknown> = Promise.resolve();
   private posting = 0;
+  private stopped = false;
+
+  /** The viewport is let go: nothing waits to go there, and no store is kept for it. */
+  stop(): void {
+    this.stopped = true;
+    this.store = null;
+    this.held = null;
+    this.core = null;
+    this.slices = [];
+  }
+
   private post(bytes: Uint8Array, always = false): void {
     const id = this.id;
     const count = this.store?.tracks ?? 0;
     this.posting++;
     // One the app did not take goes again before any after it, for as long as its store is wanted (`always`: a store let go).
     this.chain = this.chain
-      .then(() => untilTaken({ key: `tracks ${id}`, kind: 'units', bytes: this.bytes, count }, () => this.send(bytes), () => always || (this.id === id && !!this.store), this.pause))
+      .then(() => untilTaken({ key: `tracks ${id}`, kind: 'units', bytes: this.bytes, count }, () => this.send(bytes), () => !this.stopped && (always || (this.id === id && !!this.store)), this.pause))
       .finally(() => this.posting--);
   }
 

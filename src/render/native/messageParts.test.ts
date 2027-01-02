@@ -107,6 +107,32 @@ describe('sendMessageParts', () => {
     expect(app.s.sharedWorks).toBe(true);
   });
 
+  it('a buffer that does not come in time is given back to the app, and so is one whose viewport is gone', async () => {
+    const app = fakeApp({ shared: true });
+    const dropped: number[] = [];
+    app.s.drop = (id) => void dropped.push(id);
+    const m = message(500);
+    app.s.shared!.take = async () => Promise.reject(new Error('never arrived'));
+    await sendMessageParts(app.s, 'viewport_level', 8, m, () => true, sizes);
+    expect(dropped).toEqual([2 ** 50]);
+    expect(app.done).toEqual([{ cmd: 'viewport_level', bytes: m }]);
+
+    const gone = fakeApp({ shared: true });
+    let there = true;
+    const invoke = gone.s.invoke;
+    gone.s.invoke = async (cmd, args) => {
+      if (cmd !== 'viewport_upload') throw new Error('no viewport');
+      const id = await invoke(cmd, args);
+      there = false;
+      return id;
+    };
+    gone.s.drop = (id) => void dropped.push(id);
+    gone.s.refused = async () => {};
+    await sendMessageParts(gone.s, 'viewport_level', 8, m, () => there, sizes);
+    expect(dropped).toEqual([2 ** 50, 2 ** 50]);
+    expect(gone.done).toEqual([]);
+  });
+
   it('a message given as its pieces arrives as their bytes in order, copied a slice at a time', async () => {
     for (const shared of [true, false]) {
       const app = fakeApp({ shared });

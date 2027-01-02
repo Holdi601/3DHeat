@@ -109,13 +109,14 @@ export class RawBodies {
     if (!this.shares(cmd, body.byteLength)) return this.s.invoke(cmd, body);
     const shared = this.s.shared!;
     const n = body.byteLength;
-    let key: number;
+    let key = -1;
     let buf: ArrayBuffer;
     try {
       shared.prepare();
       key = (await this.s.invoke("viewport_upload", { bytes: n })) as number;
       buf = await shared.take(key, 30_000);
     } catch (e) {
+      if (key >= 0) this.s.drop?.(key);
       if (this.s.sharedWorks === null) {
         this.s.sharedWorks = false;
         this.s.warn?.(
@@ -130,6 +131,7 @@ export class RawBodies {
     try {
       await this.s.invoke("viewport_upload_done", { id: key, cmd });
     } catch (e) {
+      this.s.drop?.(key);
       // An app from before this takes no `cmd` this way: the IPC for it from now on.
       if (this.works.get(cmd) === undefined) {
         this.works.set(cmd, false);

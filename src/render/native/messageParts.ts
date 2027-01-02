@@ -127,6 +127,8 @@ export interface PartSender {
     take(id: number, timeoutMs: number): Promise<ArrayBuffer>;
     release(b: ArrayBuffer): void;
   } | null;
+  /** A shared buffer asked for and not handed in: the app lets it go (it kept each until the window closed). */
+  drop?(id: number): void;
   /** Unknown until the first upload, false once one failed before any worked: the IPC from then on. */
   sharedWorks: boolean | null;
   warn?(msg: string, e: unknown): void;
@@ -191,12 +193,13 @@ async function sendShared(s: PartSender, cmd: string, id: number, bytes: Pieces,
   while (at < bytes.length) {
     if (at > 0 && !go()) return -1;
     const n = Math.min(partBytes, bytes.length - at);
-    let key: number;
+    let key = -1;
     let buf: ArrayBuffer;
     try {
       key = (await s.invoke('viewport_upload', { bytes: 16 + n })) as number;
       buf = await shared.take(key, 30_000);
     } catch (e) {
+      if (key >= 0) s.drop?.(key);
       if (s.sharedWorks === null) {
         s.sharedWorks = false;
         s.warn?.('native viewport: no shared memory for large messages, the IPC carries them', e);
@@ -212,6 +215,7 @@ async function sendShared(s: PartSender, cmd: string, id: number, bytes: Pieces,
       held = false;
       await s.invoke('viewport_upload_done', { id: key, cmd });
     } catch (e) {
+      s.drop?.(key);
       // This part is not the app's: the IPC takes over from it, in small parts.
       if (!s.refused) throw e;
       if (held) shared.release(buf);

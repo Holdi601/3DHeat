@@ -83,6 +83,11 @@ export async function untilTaken<T>(
       handedOver(what.key);
       return got;
     } catch (e) {
+      // Refused when nobody waits for it any more (a viewport let go): nothing to tell, nothing to keep.
+      if (!wanted()) {
+        handedOver(what.key);
+        return undefined;
+      }
       tries++;
       notTaken(what.key, { kind: what.kind, count: what.count ?? 0, bytes: what.bytes, sent: 0, tries }, e);
       if (wanted()) await wait(pause(tries));

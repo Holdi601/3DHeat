@@ -414,6 +414,14 @@ mod uploads {
         NEXT.fetch_add(1, Ordering::Relaxed)
     }
 
+    /// One buffer of the window's, never to be named.
+    pub fn drop_one(label: &str, id: u64) {
+        let mut open = OPEN.lock().unwrap();
+        let mem = if open.get(&id).is_some_and(|(w, _)| w == label) { open.remove(&id) } else { None };
+        drop(open);
+        drop(mem);
+    }
+
     /// A closed window's buffers that were never named.
     pub fn drop_window(label: &str) {
         OPEN.lock().unwrap().retain(|_, (w, _)| w != label);
@@ -484,9 +492,15 @@ fn upload_message(cmd: &str) -> Option<fn(Vec<u8>) -> Msg> {
 }
 
 /// The page wrote buffer `id` (`viewport_upload`) and let it go: its bytes go to the viewport as
-/// `cmd`'s raw body would have (`upload_message`), and the buffer is let go here too.
+/// `cmd`'s raw body would have (`upload_message`), and the buffer is let go here too. `drop`: it will not write it
+/// (it did not come in time, or its viewport is gone); before, such a buffer stayed until the window closed.
 #[tauri::command]
 pub async fn viewport_upload_done(window: WebviewWindow, id: u64, cmd: String) -> Result<(), String> {
+    #[cfg(windows)]
+    if cmd == "drop" {
+        uploads::drop_one(window.label(), id);
+        return Ok(());
+    }
     let wrap = upload_message(&cmd).ok_or_else(|| format!("no upload for {cmd}"))?;
     #[cfg(windows)]
     {

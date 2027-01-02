@@ -658,7 +658,20 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
   }
 
   private invoke(cmd: string, args?: unknown): Promise<unknown> {
-    return tauri()!.invoke(cmd, args);
+    return this.gone ? Promise.reject(new Error(`${cmd}: this viewport is let go`)) : tauri()!.invoke(cmd, args);
+  }
+
+  /**
+   * Let go (`dispose`): nothing goes to the app any more. The commands name the window and not the viewport, so what an
+   * old renderer still tried to send (each refusal is tried again, `untilTaken`) reached the one started in its place:
+   * the level once more in small parts over the slow way, its models' slices counted twice, and the whole level's room
+   * reserved there for the rest of a message whose beginning had gone to nobody.
+   */
+  private gone = false;
+
+  /** `untilTaken` for as long as this viewport is there. */
+  private untilTaken<T>(what: Parameters<typeof untilTaken>[0], send: (tries: number) => Promise<T> | T, wanted: () => boolean = () => true): Promise<T | undefined> {
+    return untilTaken(what, send, () => !this.gone && wanted());
   }
 
   /** The viewport's own channel (`frameChannel.ts`), null where the commands carry everything. */
@@ -771,7 +784,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     for (let ci = 0; ci < chunks; ci++) {
       const here = () => gen === this.datasetGen;
       if (!here()) return;
-      const bytes = await untilTaken({ key: `chunk ${ci}`, kind: 'heat', bytes: Math.min(CHUNK_ROWS, ds.count - ci * CHUNK_ROWS) * (hasTime ? 12 : 8) }, () => this.packPageChunk(ds, ci, hasTime), here);
+      const bytes = await this.untilTaken({ key: `chunk ${ci}`, kind: 'heat', bytes: Math.min(CHUNK_ROWS, ds.count - ci * CHUNK_ROWS) * (hasTime ? 12 : 8) }, () => this.packPageChunk(ds, ci, hasTime), here);
       if (!bytes || !here()) return;
       await this.sendParts('viewport_chunk', bytes, here);
     }
@@ -853,7 +866,9 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     shared: sharedAvailable() ? { prepare: prepareShared, take: takeShared, release: releaseShared } : null,
     sharedWorks: null,
     warn: (msg, e) => console.warn(msg, e),
+    drop: (id) => void tauri()?.invoke('viewport_upload_done', { id, cmd: 'drop' }).catch(() => {}),
     refused: (e, tries, at) => {
+      if (this.gone) return Promise.resolve();
       notTaken(`${at.cmd} ${at.id}`, { kind: PART_KIND[at.cmd] ?? 'heat', count: 0, bytes: at.bytes, sent: at.sent, tries }, e);
       return new Promise((r) => setTimeout(r, waitAfter(tries)));
     },
@@ -878,7 +893,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
   }
 
   private sendPartsAs(id: number, cmd: string, bytes: MessageBytes, go: () => boolean): Promise<void> {
-    return sendMessageParts(this.parts, cmd, id, bytes, go);
+    return sendMessageParts(this.parts, cmd, id, bytes, () => !this.gone && go());
   }
 
   /** A load the page built has its filter columns here: each chunk's rows of each filter's column. */
@@ -911,7 +926,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
         const here = () => this.dataset === ds;
         // An f32 column's rows go into the parts as they lie, no copy of them made first.
         const f32 = () => (src instanceof Float32Array ? src.subarray(start, start + rows) : Float32Array.from({ length: rows }, (_, i) => src![start + i]));
-        void untilTaken({ key: `column ${name} ${ci}`, kind: 'heat', bytes: rows * 4 }, () => (src ? [bytesOf(head), bytesOf(f32())] : bytesOf(head)), here).then((body) => body && this.sendParts('viewport_column', body, here));
+        void this.untilTaken({ key: `column ${name} ${ci}`, kind: 'heat', bytes: rows * 4 }, () => (src ? [bytesOf(head), bytesOf(f32())] : bytesOf(head)), here).then((body) => body && this.sendParts('viewport_column', body, here));
       }
     }
   }
@@ -1030,14 +1045,14 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     const angles = this.angles;
     const wanted = () => seq === this.rowDataSeq[kind] && gen === this.datasetGen;
     const key = handoverKey('rows');
-    await untilTaken({ key, kind: 'heat', bytes: 0 }, () => send(0xffffffff, null), wanted);
+    await this.untilTaken({ key, kind: 'heat', bytes: 0 }, () => send(0xffffffff, null), wanted);
     const chunks = this.chunkRows();
     if (!chunks) return this.sendCoreRows(kind, seq, gen);
     if (!ds || (kind === ROW_LINES ? !lines : !angles)) return;
     for (let ci = 0; ci < chunks.length; ci++) {
       if (!wanted()) return;
       const { start, rows } = chunks[ci];
-      const data = await untilTaken(
+      const data = await this.untilTaken(
         { key, kind: 'heat', bytes: rows * (kind === ROW_LINES ? 4 : 1) },
         () => {
           if (kind === ROW_LINES) return new Uint8Array(packLineStarts(ds, lines!, start, rows, 3).buffer);
@@ -1051,7 +1066,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
       if (!data) return;
       for (let at = 0; at < data.byteLength; ) {
         if (!wanted()) return;
-        const n = await untilTaken(
+        const n = await this.untilTaken(
           { key, kind: 'heat', bytes: data.byteLength },
           async (tries) => {
             const size = Math.min(data.byteLength - at, Math.max(LEAST_ROW_SLICE_BYTES, ROW_SLICE_BYTES >> (2 * tries)));
@@ -2066,7 +2081,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
         const buf = new ArrayBuffer(32 + data.byteLength);
         new Uint32Array(buf, 0, 8).set([SKIN_SLICE, s ? s.id : t.id, s ? s.w : t.w, s ? s.h : t.h, t.levels | (t.packed ? SKIN_PACKED : 0) | (s ? t.id << 8 : 0), level, y, rows]);
         new Uint8Array(buf, 32).set(data);
-        void untilTaken({ key: handoverKey('atlas'), kind: 'models', bytes: data.byteLength }, () => this.raw.send('viewport_mesh', new Uint8Array(buf)));
+        void this.untilTaken({ key: handoverKey('atlas'), kind: 'models', bytes: data.byteLength }, () => this.raw.send('viewport_mesh', new Uint8Array(buf)));
       },
       destroy: (t) => {
         for (const id of t.surface ? [t.surface.id, t.id] : [t.id]) void this.raw.send('viewport_mesh', new Uint8Array(new Uint32Array([SKIN_SLICE, id, 0, 0, 0, 0, 0, 0]).buffer)).catch(() => {});
@@ -2139,7 +2154,7 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
       new Uint32Array(buf, 0, 4).set([nativeMeshId(id), u.mesh.count, d.byteLength, u.at]);
       new Uint8Array(buf, 16).set(new Uint8Array(d.buffer, d.byteOffset + u.at, n));
       // Slices may come in any order (`mesh_slice` counts them): one not taken goes again by itself.
-      void untilTaken({ key: handoverKey('mesh'), kind: 'models', bytes: n }, () => this.raw.send('viewport_mesh', new Uint8Array(buf)), () => this.meshes.has(id) || this.meshPartial.has(id));
+      void this.untilTaken({ key: handoverKey('mesh'), kind: 'models', bytes: n }, () => this.raw.send('viewport_mesh', new Uint8Array(buf)), () => this.meshes.has(id) || this.meshPartial.has(id));
       u.at += n;
       this.meshBytes += n;
     }
@@ -2344,6 +2359,15 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     document.documentElement.classList.remove('native-viewport');
     this.channel?.close();
     stopping = this.invoke('viewport_stop').catch(() => {});
+    this.gone = true;
+    this.tracks.stop();
+    // What is still being read or packed for it is no longer wanted, and nothing here keeps the load or its level.
+    this.levelToken++;
+    this.textureToken++;
+    this.datasetGen++;
+    this.tileMeshes.clear();
+    this.rangeLevel = null;
+    this.dataset = null;
   }
 }
 
