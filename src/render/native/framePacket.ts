@@ -393,6 +393,9 @@ export function writeAbilityFx(w: PacketWriter, fx: AbilityFxDraw | null | undef
   w.close();
 }
 
+/** Words before a packet's first section: magic, version, number, how many sections. */
+export const PACKET_HEAD_WORDS = 4;
+
 export class PacketWriter {
   private buf = new ArrayBuffer(1 << 16);
   private u32 = new Uint32Array(this.buf);
@@ -411,12 +414,12 @@ export class PacketWriter {
     this.packets++;
     this.at = 0;
     this.sections = 0;
-    this.ensure(4);
+    this.ensure(PACKET_HEAD_WORDS);
     this.u32[0] = PACKET_MAGIC;
     this.u32[1] = PACKET_VERSION;
     this.u32[2] = seq >>> 0;
     this.u32[3] = 0;
-    this.at = 4;
+    this.at = PACKET_HEAD_WORDS;
   }
 
   private ensure(words: number): void {
@@ -500,6 +503,11 @@ export class PacketWriter {
   /** The packet so far, as a view of the writer's buffer (valid until the next `begin`). */
   view(): Uint8Array {
     return new Uint8Array(this.buf, 0, this.at * 4);
+  }
+
+  /** The same as words; valid until the next write. */
+  written(): Uint32Array {
+    return this.u32.subarray(0, this.at);
   }
 }
 
