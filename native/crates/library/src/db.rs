@@ -301,9 +301,13 @@ fn apply_me(tx: &rusqlite::Transaction, ids: Option<&[i64]>) -> Result<i64> {
     let me = me(tx);
     let rows: Vec<(i64, Option<String>, String, String, Option<String>)> = {
         let sql = "SELECT id, game, outcome, sides, own FROM items WHERE own_file IS NULL AND sides IS NOT NULL AND outcome IS NOT NULL";
-        let read = |r: &rusqlite::Row| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?));
+        let read = |r: &rusqlite::Row| -> rusqlite::Result<(i64, Option<String>, String, String, Option<String>)> { Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)) };
         match ids {
-            None => tx.prepare(sql)?.query_map([], read)?.collect::<rusqlite::Result<_>>()?,
+            None => {
+                let mut st = tx.prepare(sql)?;
+                let v = st.query_map([], read)?.collect::<rusqlite::Result<_>>()?;
+                v
+            }
             Some(ids) => {
                 let mut st = tx.prepare_cached(&format!("{sql} AND id = ?1"))?;
                 let mut v = Vec::new();

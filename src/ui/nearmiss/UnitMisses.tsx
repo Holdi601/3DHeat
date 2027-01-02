@@ -62,7 +62,7 @@ export function UnitMissRange({ dataset, vehicle, figure }: { dataset: Dataset |
     <Section title={t('nearmiss.unitRange')} defaultOpen>
       <RangeSlider
         name="nearmiss.unitRange"
-        label={t('nearmiss.unitRangeLabel')}
+        label={t('nearmiss.unitRange')}
         title={t('nearmiss.unitRangeTitle')}
         unit="m"
         digits={span.hi < 10 ? 2 : 0}

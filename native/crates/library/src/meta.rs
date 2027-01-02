@@ -309,7 +309,7 @@ pub fn read_container(path: &Path) -> Result<Meta> {
     if let Some(s) = member("summary") {
         apply_summary(&mut m, &s);
         // The document only for what neither the name nor the manifest tells: it can be large.
-        let (mode, kind) = named(path, &m);
+        let (mode, kind) = named(path, &m).map(|(w, _)| w).unwrap_or_default();
         if mode.is_none() || kind.is_none() {
             let (mode, kind) = naming::describe(m.game.as_deref(), &display_stem(path), &Value::Null, m.mode.as_deref(), m.map.as_deref(), &Value::Null);
             if mode.is_none() || kind.is_none() {

@@ -71,7 +71,6 @@
   "nearmiss.unitShow.both": "Both",
   "nearmiss.unitShow.missesTitle": "Where shots passed the unit: drawn in the air round it at their true distance, ground impacts on the ground. Never on the armour.",
   "nearmiss.unitRange": "Miss distance",
-  "nearmiss.unitRangeLabel": "Only misses that passed this close",
   "nearmiss.unitRangeTitle": "Only misses that passed this far from the unit",
   "nearmiss.match.show": "Near misses",
   "nearmiss.match.showTitle": "Draw near misses in the replay: a line from the shooter to where the shot came closest, and a mark there",

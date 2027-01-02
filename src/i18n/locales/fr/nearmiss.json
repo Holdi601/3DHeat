@@ -71,7 +71,6 @@
   "nearmiss.unitShow.both": "Les deux",
   "nearmiss.unitShow.missesTitle": "Où les tirs ont frôlé l'unité : dessinés dans l'air à leur vraie distance, impacts au sol sur le sol. Jamais sur le blindage.",
   "nearmiss.unitRange": "Distance de tir manqué",
-  "nearmiss.unitRangeLabel": "Only misses that passed this close",
   "nearmiss.unitRangeTitle": "Seuls les tirs manqués passés à cette distance de l'unité",
   "nearmiss.match.show": "Tirs frôlés",
   "nearmiss.match.showTitle": "Dessiner les tirs frôlés dans le replay : une ligne du tireur vers l'endroit où le tir a été le plus proche, et un marqueur à cet endroit",
