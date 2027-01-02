@@ -21,6 +21,7 @@ import type { Values } from '../../i18n/message';
 import { useEngine } from '../EngineContext';
 import { lineUpAt, loadCarFile, loadDemoLaps, loadLapFiles, restoreCarFiles, showEvent, showFinding } from './actions';
 import { CoachSection } from './CoachSection';
+import { MyLaps } from './MyLaps';
 import { InfluencesSection } from './InfluencesSection';
 import { StatsSection } from './StatsSection';
 import { lengthArg, unitPrefs, useUnits } from '../../state/unitsStore';
@@ -235,6 +236,7 @@ function LapsSection() {
           }}
         />
       </div>
+      <MyLaps engine={engine} />
       {error && <pre className="hint race-error">{error}</pre>}
       {courses && (
         <div className="course-choice">

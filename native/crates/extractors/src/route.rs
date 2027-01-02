@@ -32,6 +32,7 @@
 //!   puts a notice away until its set changes; `POST /content/settings?autoExtractNew=0|1` (also
 //!   taken by `POST /settings`).
 //!
+//! - The user's own laps (`my_laps.rs`): `GET /laps` what lies in the lap folders of this computer; `GET /laps/file?place=&path=` one of them.
 //! - Lap tools (`lap_tool.rs`): `GET /lap-tool` the tools here and the one at work; `POST /lap-tool/start/{id}[?lap=n]`
 //!   with the recording as the body (202); `POST /lap-tool/cancel`; `GET /lap-tool/result` the lap file it made.
 //!
@@ -396,6 +397,25 @@ async fn plugin_icon(State(m): State<M>, Path(pid): Path<String>) -> Response {
     }
 }
 
+async fn my_laps(State(m): State<M>) -> Response {
+    let data = m.config().data.clone();
+    Json(tokio::task::spawn_blocking(move || crate::my_laps::list(&data)).await.unwrap_or_default()).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct MyLap {
+    place: String,
+    path: String,
+}
+
+async fn my_lap(State(m): State<M>, Query(q): Query<MyLap>) -> Response {
+    let data = m.config().data.clone();
+    match tokio::task::spawn_blocking(move || crate::my_laps::read(&data, &q.place, &q.path)).await.ok().flatten() {
+        Some(b) => ([(header::CONTENT_TYPE, "application/octet-stream")], b).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 async fn lap_tools(State(m): State<M>) -> Response {
     Json(m.lap_tools()).into_response()
 }
@@ -455,6 +475,8 @@ pub fn router(manager: Option<Arc<Manager>>, auth: Auth) -> Router {
             .route("/plugins/folder/forget/{pid}", post(game_folder_forget))
             .route("/plugins/welcome", post(plugin_welcome))
             .route("/plugins/icon/{pid}", get(plugin_icon))
+            .route("/laps", get(my_laps))
+            .route("/laps/file", get(my_lap))
             .route("/lap-tool", get(lap_tools))
             .route("/lap-tool/start/{id}", post(lap_start))
             .route("/lap-tool/cancel", post(lap_cancel))

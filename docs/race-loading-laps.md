@@ -15,10 +15,25 @@ A lap file is a recording of one drive: where the car was and what the driver di
 1. Open the **Race analysis** tab.
 2. Just looking? Press **Demo laps** (see [Demo laps](#demo-laps)).
 3. Your own laps: record them in the game with a recorder (see [File formats](#file-formats)). The recorder writes one file per lap, or for the Assetto Corsa games one file per session with every lap in it.
-4. Press **Load lap files…** and pick two or more files of the same course, or press **Folder…** and pick the folder that holds them. You can also drop files or folders on the 3D view.
+4. In the app, laps recorded with FH Companion are listed by themselves (see [Your laps on this computer](#your-laps-on-this-computer)). Else press **Load lap files…** and pick two or more files of the same course, or press **Folder…** and pick the folder that holds them. You can also drop files or folders on the 3D view.
 5. Click a lap in the list to see where it loses time.
 
 **Warning: laps are compared one course at a time.** Loading a lap of another named course clears the laps already loaded.
+
+## Your laps on this computer
+
+The app lists the laps it finds, so there is no folder to look for:
+
+1. Pick a course; the one you drove last is at the top. Or type a part of a course's or a car's name.
+2. Click the car. The lap you drove last and your seven quickest in this car are loaded together, in place of those loaded before.
+3. Press **Find my best lap** to see where the time is ([A simulated best lap](race-best-lap.md)).
+
+| Where the laps lie | Whose |
+|---|---|
+| `%LOCALAPPDATA%\FHCompanion\laps` | FH Companion's, all of them but the runs that never finished |
+| `laps` in the app's data folder (Windows: `%LOCALAPPDATA%\3DHeat\laps`) | put recordings of any other game here: a folder per course, in it one per car |
+
+Only names and dates are read for the list, nothing leaves the computer, and nobody in a session with you sees it. A plain browser cannot look into folders by itself and has no list.
 
 ## The buttons
 

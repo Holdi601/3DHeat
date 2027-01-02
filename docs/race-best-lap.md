@@ -14,7 +14,7 @@ You drove a lap. How fast could the same car have gone, and what should you try 
 
 In the app, with a [lap tool](#lap-tools) for your game on this computer, there is nothing to load by hand:
 
-1. Open your recorded session in the **Race analysis** tab.
+1. Open your laps in the **Race analysis** tab: pick a course and a car under [Your laps on this computer](race-loading-laps.md#your-laps-on-this-computer), or load your files.
 2. Under **Best possible lap (simulated)**, pick the lap you want to improve (your quickest one is picked already) and press **Find my best lap**.
 3. Go on working. It takes a few minutes, longer while the computer is busy: the tool steps back behind the programs you use. **Cancel** ends it. When it is done, its lap is loaded by itself.
 

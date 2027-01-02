@@ -24,6 +24,7 @@ pub mod folders;
 mod front;
 pub mod leash;
 pub mod lap_tool;
+pub mod my_laps;
 mod level_files;
 pub mod my_maps;
 pub mod index;

@@ -1128,6 +1128,42 @@ button.chip-toggle.on {
   margin-top: 6px;
 }
 
+.my-laps {
+  margin-top: 8px;
+}
+
+.my-laps summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+
+.my-laps input {
+  width: 100%;
+  margin: 6px 0;
+}
+
+.my-courses {
+  max-height: 340px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.my-courses button {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+  width: 100%;
+  text-align: left;
+}
+
+.my-courses .my-car {
+  margin: 3px 0 0 12px;
+  width: calc(100% - 12px);
+}
+
 .course-choice button {
   display: flex;
   justify-content: space-between;
