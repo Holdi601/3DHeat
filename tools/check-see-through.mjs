@@ -6,14 +6,18 @@
  * share of the picture's height that was asked for.
  *
  *   node tools/check-see-through.mjs [--backend=webgpu|webgl2] [--port=5319] [--shot=DIR] [--software] [--dist=DIR]
+ *   node tools/check-see-through.mjs --app=EXE [--shot=DIR]
+ *   ... --level=LEVEL.glb --recording=FILE [--who=NAME] [--mode=chase] [--far=6]
  *
- * `--dist`: a built page instead of the dev server. Hold the GPU lock (agent rules) while it runs, unless
- * `--software`. Synthetic data only.
+ * `--dist`: a built page instead of the dev server. `--app`: the desktop app, hidden, on its native viewport, started
+ * by `app-page.mjs` in a folder of its own (a development build of the page in `web/` beside the exe). With a level and a recording of one's
+ * own nothing is measured: the circle small, medium and large where the most is in the way. Hold the GPU lock (agent
+ * rules) while it runs, unless `--software`. Without those two files synthetic data only.
  */
 import { spawn } from 'node:child_process';
-import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { loadFiles, startApp } from './app-page.mjs';
 import { chromium, GUARD_ARGS, guardedEnv } from './browser-guard.mjs';
 
 const argv = process.argv.slice(2);
@@ -23,6 +27,9 @@ const PORT = Number(opt('port', 5319));
 const OUT = resolve(opt('shot', 'tools/.shots/see-through'));
 const SOFT = argv.includes('--software');
 const DIST = opt('dist');
+const APP = opt('app');
+const NAME = APP ? 'app' : BACKEND;
+const OWN = opt('level') && opt('recording');
 mkdirSync(OUT, { recursive: true });
 
 /** Boxes (min corner, max corner, colour) as a GLB of one mesh with a colour a corner. */
@@ -74,11 +81,20 @@ const glb = boxes([
 // A person who walks away from the walls, slowly.
 const table = ['time,player,team,type,x,y,z', ...Array.from({ length: 61 }, (_, i) => `${i / 2},person,red,Infantry,${60 + i * 0.05},0,0`)].join('\n');
 
-const files = createServer((q, r) => {
-  r.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'application/octet-stream' });
-  r.end(q.url.includes('walls') ? glb : table);
-});
-await new Promise((res) => files.listen(0, '127.0.0.1', res));
+const LEVEL = OWN ? resolve(opt('level')) : join(OUT, 'walls.glb');
+const TABLE = OWN ? resolve(opt('recording')) : join(OUT, 'person.csv');
+if (!OWN) {
+  writeFileSync(LEVEL, glb);
+  writeFileSync(TABLE, table);
+}
+let failed = 0;
+const say = (ok, what) => {
+  if (!ok) failed++;
+  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}`);
+};
+
+/** The page in a browser, on this folder's dev server or a build. */
+async function inBrowser() {
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', ...(DIST ? ['preview', '--outDir', DIST] : []), '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
   env: guardedEnv(OUT), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
 });
@@ -99,37 +115,51 @@ const browser = await chromium.launch({
   ],
   guardGb: 6,
 });
-let failed = 0;
-const say = (ok, what) => {
-  if (!ok) failed++;
-  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}`);
-};
-try {
-  const page = await browser.newPage({ viewport: SOFT ? { width: 800, height: 500 } : { width: 1500, height: 900 }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: SOFT ? { width: 800, height: 500 } : { width: 1600, height: 900 }, deviceScaleFactor: 1 });
   page.on('pageerror', (e) => say(false, `page error: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && !/WebSocket|Failed to load resource|net::ERR/.test(m.text()) && say(false, `the page says: ${m.text().slice(0, 400)}`));
+  await page.addInitScript(() => localStorage.setItem('heat3d.crash.settings', JSON.stringify({ send: false, told: true })));
   await page.routeWebSocket(/./, () => {});
   await page.goto(`http://127.0.0.1:${PORT}/?layout=docks&backend=${BACKEND}`, { waitUntil: 'domcontentloaded', timeout: 180_000 });
   await page.waitForFunction(() => Boolean(globalThis.__3dheat_engine?.live?.backend && globalThis.__3dheat_engine.live.backend !== 'none' && globalThis.__3dheat), null, { timeout: 180_000 });
-  const quiet = await page.addStyleTag({ content: 'body *:not(:has(canvas)):not(canvas){visibility:hidden!important} canvas{visibility:visible!important}' });
-  await page.route('**/__walls/person.csv', (q) => q.fulfill({ body: table, contentType: 'text/csv' }));
-  const backend = await page.evaluate(async ([port]) => {
+  await page.evaluate(() => {
+    const i = Object.assign(document.createElement('input'), { type: 'file', multiple: true, id: 'probe-files' });
+    i.style.display = 'none';
+    document.body.append(i);
+  });
+  return { page, close: async () => (await browser.close(), server.kill()) };
+}
+
+/** The same in the desktop app. */
+async function inApp() {
+  const { page, close } = await startApp({ exe: resolve(APP), out: OUT, args: '--renderer-process-limit=2 --num-raster-threads=2', onError: (e) => say(false, `page error: ${e}`) });
+  await page.evaluate(async () => (await globalThis.__3dheat.modules['ui/shell/shellStore']()).useShell.getState().setLayout('docks'));
+  return { page, close };
+}
+
+const { page, close } = await (APP ? inApp() : inBrowser());
+try {
+  await loadFiles(page, [TABLE]);
+  await page.setInputFiles('#probe-files', [LEVEL]);
+  const backend = await page.evaluate(async ([who, mode]) => {
     const h = globalThis.__3dheat;
     const e = globalThis.__3dheat_engine;
-    await h.loadUrls(['/__walls/person.csv']);
     const { loadSharedLevel } = await h.modules['session/sharedLevel']();
-    const bytes = await (await fetch(`http://127.0.0.1:${port}/walls.glb`)).blob();
-    await loadSharedLevel('walls.glb', [new File([bytes], 'walls.glb', { type: 'model/gltf-binary' })]);
+    const file = document.querySelector('#probe-files').files[0];
+    await loadSharedLevel(file.name, [file]);
+    const raf = (k) => new Promise((done) => { const f = () => (k-- > 0 ? requestAnimationFrame(f) : done()); f(); });
+    if (who === undefined) (await h.modules['state/raceStore']()).useRaceStore.getState().setTab('heat');
     const s = h.useStore.getState();
     s.setMode('team');
     s.patchTeam({ figures: true, trailSeconds: 0 });
     s.patchTimeline({ mode: 'play', window: 'cumulative', playing: false, speed: 1 });
-    s.seek(5);
     const { useReplayStore } = await h.modules['state/replayStore']();
     const r = useReplayStore.getState;
-    r().patchSaved({ labels: false, followMode: 'fixed' });
-    const raf = (k) => new Promise((done) => { const f = () => (k-- > 0 ? requestAnimationFrame(f) : done()); f(); });
-    r().followTo(0);
+    r().patchSaved({ labels: false, followMode: mode });
+    const names = h.useStore.getState().dataset.personLabels;
+    const person = Math.max(0, who ? names.findIndex((n) => n.toLowerCase().includes(who.toLowerCase())) : 0);
+    await raf(30);
+    r().followTo(person);
     globalThis.__see = {
       async set(share, far, parallel) {
         e.setProjection(parallel ? 'orthographic' : 'perspective');
@@ -141,21 +171,34 @@ try {
       },
       now: () => ({ set: r().seeThrough, open: e.openingNow(), far: r().followDistance, tall: e.camera.orthoHeight }),
       raf,
+      seek: async (t) => (h.useStore.getState().seek(t), raf(20)),
+      span: () => [...h.useStore.getState().dataset.timeRange],
+      who: () => names[person],
+      /** What the engine drew, in the app from its own viewport (the page has a hole there). */
+      async view() {
+        const f = await e.captureFrame();
+        const c = Object.assign(document.createElement('canvas'), { width: f.width, height: f.height });
+        c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(f.rgba), f.width, f.height), 0, 0);
+        return c.toDataURL('image/png').split(',')[1];
+      },
     };
+    await globalThis.__see.seek(h.useStore.getState().dataset.timeRange[0] + 5);
     await raf(60);
     return e.live.backend;
-  }, [files.address().port]);
-  say(backend === BACKEND, `drawn by ${backend}`);
+  }, [OWN ? opt('who', '') : undefined, opt('mode', 'fixed')]);
+  say(APP ? backend !== 'webgl2' && backend !== 'webgpu' : backend === BACKEND, `drawn by ${backend}`);
   // The page went on with the other one: what follows would prove nothing of this.
-  if (backend !== BACKEND) throw new Error(`no ${BACKEND} here`);
+  if (failed) throw new Error(`no ${NAME} here`);
+  // Only the view in the pictures measured.
+  const quiet = OWN || APP ? null : await page.addStyleTag({ content: 'body *:not(:has(canvas)):not(canvas){visibility:hidden!important} canvas{visibility:visible!important}' });
   const box = await page.evaluate(() => {
     const all = [...document.querySelectorAll('canvas')].map((c) => c.getBoundingClientRect()).sort((a, b) => b.width * b.height - a.width * a.height);
     return { x: Math.round(all[0].x), y: Math.round(all[0].y), width: Math.round(all[0].width), height: Math.round(all[0].height) };
   });
   const see = (f, ...a) => page.evaluate(([f, a]) => globalThis.__see[f](...a), [f, a]);
   const pic = async (name) => {
-    const p = await page.screenshot({ clip: box });
-    if (name) writeFileSync(join(OUT, `${BACKEND}-${name}.png`), p);
+    const p = APP ? Buffer.from(await see('view'), 'base64') : await page.screenshot({ clip: box });
+    if (name) writeFileSync(join(OUT, `${NAME}-${name}.png`), p);
     return p.toString('base64');
   };
   /**
@@ -164,7 +207,9 @@ try {
    */
   const wide = (a, b) => page.evaluate(async ([a, b]) => {
     const px = async (x) => {
-      const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${x}`)).blob());
+      const i = new Image();
+      i.src = `data:image/png;base64,${x}`;
+      await i.decode();
       const c = new OffscreenCanvas(i.width, i.height).getContext('2d');
       c.drawImage(i, 0, 0);
       return c.getImageData(0, 0, i.width, i.height);
@@ -182,6 +227,46 @@ try {
     }
     return hi < 0 ? 0 : Math.max(0, (2 * (hi + 1) - p.width) / p.height);
   }, [a, b]);
+
+  /** The share of the picture that differs between two. */
+  const share = (a, b) => page.evaluate(async ([a, b]) => {
+    const px = async (x) => {
+      const i = new Image();
+      i.src = `data:image/png;base64,${x}`;
+      await i.decode();
+      const c = new OffscreenCanvas(320, 180).getContext('2d');
+      c.drawImage(i, 0, 0, 320, 180);
+      return c.getImageData(0, 0, 320, 180).data;
+    };
+    const p = await px(a), q = await px(b);
+    let n = 0;
+    for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) > 30) n++;
+    return n / (p.length / 4);
+  }, [a, b]);
+
+  if (OWN) {
+    const far = Number(opt('far', 6));
+    const [from, to] = await see('span');
+    console.log(`  ${await see('who')}, ${from.toFixed(0)} to ${to.toFixed(0)} s`);
+    let best = [0, from + 5];
+    for (let i = 1; i < 30; i++) {
+      await see('seek', from + ((to - from) * i) / 30);
+      await see('set', 0, far, false);
+      const whole = await pic();
+      await see('set', 0.3, far, false);
+      const d = await wide(whole, await pic());
+      const n = await share(whole, await pic());
+      if (d > 0 && n > best[0]) best = [n, from + ((to - from) * i) / 30];
+    }
+    console.log(`  the most in the way at ${best[1].toFixed(1)} s: ${(best[0] * 100).toFixed(1)} % of the picture changes`);
+    await see('seek', best[1]);
+    for (const [name, size] of [['off', 0], ['small', 0.12], ['medium', 0.3], ['large', 0.65]]) {
+      await see('set', size, far, false);
+      await pic(`level-${name}`);
+      if (!APP) await page.screenshot({ path: join(OUT, `${NAME}-level-${name}-page.png`) });
+    }
+    throw null;
+  }
 
   for (const [view, far, parallel] of [['near', 12, false], ['far', 45, false], ['parallel', 25, true]]) {
     await see('set', 0, far, parallel);
@@ -210,9 +295,9 @@ try {
   await see('raf', 5);
   const plain = await see('now');
   say(plain.set === after.set && plain.far > after.far, `the wheel alone moves the camera: ${after.far} to ${plain.far.toFixed(1)} m`);
-  await quiet.evaluate((x) => x.remove());
+  await quiet?.evaluate((x) => x.remove());
   await see('set', 0.12, 12, false);
-  await page.screenshot({ path: join(OUT, `${BACKEND}-page-small.png`) });
+  await page.screenshot({ path: join(OUT, `${NAME}-page-small.png`) });
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
   await see('set', 0.66, 12, false);
   await page.keyboard.down('Shift');
@@ -221,11 +306,12 @@ try {
   const said = await page.locator('.toast-host').innerText({ timeout: 5000 }).catch(() => '');
   say(/70\s%/.test(said), `the size is said for a moment: ${said}`);
   await see('raf', 40);
-  await page.screenshot({ path: join(OUT, `${BACKEND}-page-large.png`) });
+  await page.screenshot({ path: join(OUT, `${NAME}-page-large.png`) });
+} catch (e) {
+  // Null: the pictures of one's own level are all there was to do.
+  if (e) say(false, String(e.stack ?? e).slice(0, 600));
 } finally {
-  await browser.close();
-  files.close();
-  server.kill();
+  await close();
 }
 console.log(failed ? `${failed} FAILED` : 'all ok');
 process.exitCode = failed ? 1 : process.exitCode;
