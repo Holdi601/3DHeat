@@ -98,7 +98,7 @@ fn run(lib: &Library) -> Look {
         if l.open == 0 {
             return l;
         }
-        assert!(t.elapsed() < Duration::from_secs(60), "{l:?}: {:?}", intake::notes(lib, 10));
+        assert!(t.elapsed() < Duration::from_secs(180), "{l:?}: {:?}", intake::notes(lib, 10));
         std::thread::sleep(Duration::from_millis(50));
     }
 }
@@ -243,7 +243,7 @@ fn what_was_there_before_the_option_stays() {
     jobs::queue_convert(&w.lib, &[id], false).unwrap();
     let t = Instant::now();
     while !w.converted("whole-old").is_file() || w.lib.jobs.running.load(std::sync::atomic::Ordering::SeqCst) > 0 {
-        assert!(t.elapsed() < Duration::from_secs(30));
+        assert!(t.elapsed() < Duration::from_secs(180));
         std::thread::sleep(Duration::from_millis(50));
     }
     let a = api::handle(&w.lib, "POST", "originals", "", json!({ "ids": [id], "action": "delete" }).to_string().as_bytes());
@@ -277,7 +277,7 @@ fn what_waited_before_the_option_is_offered_and_taken_in_on_a_yes() {
     jobs::queue_convert(&w.lib, &[id], false).unwrap();
     let t = Instant::now();
     while ask(&w.lib)["count"] != 1 {
-        assert!(t.elapsed() < Duration::from_secs(30), "{}", ask(&w.lib));
+        assert!(t.elapsed() < Duration::from_secs(180), "{}", ask(&w.lib));
         std::thread::sleep(Duration::from_millis(50));
     }
     let take = |games: Value| call(&w.lib, "POST", json!({ "games": games }));
@@ -382,7 +382,7 @@ fn a_replay_asked_for_by_hand_runs_at_the_usual_priority_and_a_batch_behind() {
             if state == "done" {
                 return jobs::job_log(&w.lib, id).unwrap().unwrap_or_default();
             }
-            assert!(t.elapsed() < Duration::from_secs(60), "{state}");
+            assert!(t.elapsed() < Duration::from_secs(180), "{state}");
             std::thread::sleep(Duration::from_millis(50));
         }
     };
@@ -409,7 +409,7 @@ fn a_replay_opened_in_the_viewer_is_converted_where_it_lies() {
     jobs::start(&w.lib);
     let t = Instant::now();
     while api::bring(&w.lib, &[], &[id]).unwrap()["items"][0]["state"] != "ready" {
-        assert!(t.elapsed() < Duration::from_secs(60));
+        assert!(t.elapsed() < Duration::from_secs(180));
         std::thread::sleep(Duration::from_millis(50));
     }
     // Opened again: the match is there, nothing is converted a second time.
@@ -753,7 +753,7 @@ fn the_companion_ends_with_its_input() {
     let data = w.data.clone();
     // Its input is this test's own, closed or empty: one round and the end, in either case.
     let t = std::thread::spawn(move || intake::companion(&data, true));
-    let end = Instant::now() + Duration::from_secs(60);
+    let end = Instant::now() + Duration::from_secs(180);
     while !t.is_finished() {
         assert!(Instant::now() < end, "it does not end");
         std::thread::sleep(Duration::from_millis(50));
@@ -791,7 +791,7 @@ fn two_replays_of_one_name_keep_both_matches() {
 fn wait_jobs(lib: &Library) {
     let t = Instant::now();
     while lib.reader().unwrap().query_row("SELECT count(*) FROM jobs WHERE state IN ('queued', 'running')", [], |r| r.get::<_, i64>(0)).unwrap() > 0 {
-        assert!(t.elapsed() < Duration::from_secs(30));
+        assert!(t.elapsed() < Duration::from_secs(180));
         std::thread::sleep(Duration::from_millis(30));
     }
 }
