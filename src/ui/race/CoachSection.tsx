@@ -154,6 +154,8 @@ export function CoachSection() {
   const top = Math.max(1e-3, ...coach.corners.map((k) => driven.get(k.corner)?.seconds ?? k.seconds - k.best));
   // What other laps really gained in the corners shown first, and in how many of them.
   const together = ranked.slice(0, FIRST).reduce((s, k) => s + (driven.get(k.corner)?.seconds ?? 0), 0);
+  // Every corner at its quickest, as really driven: the corners cover the whole lap.
+  const ideal = coach.seconds - coach.corners.reduce((s, k) => s + (driven.get(k.corner)?.seconds ?? 0), 0);
   const gained = ranked.slice(0, FIRST).filter((k) => driven.get(k.corner)).length;
   const off = offBy(coach);
   const quicker = (k: CoachCorner) => {
@@ -202,6 +204,7 @@ export function CoachSection() {
           <div>
             <div className="stat-label">{t('race.ui.coach.together', { count: gained })}</div>
             <div className="stat-value mono">{secs(together)}</div>
+            <div className="hint">{t('race.ui.coach.ideal', { time: formatLapTime(ideal) })}</div>
           </div>
         </div>
       ) : (

@@ -338,6 +338,7 @@
   "race.ui.coach.title": "Best possible lap (simulated)",
   "race.ui.coach.driving": "driving {time}",
   "race.ui.coach.line": "line {time}",
+  "race.ui.coach.ideal": "Your quickest run through every corner, put together in one lap: {time}. You really drove each of them.",
   "race.ui.coach.three": "Start with these corners: the most time for this lap is here.",
   "race.ui.coach.all": "Show all corners ({count})",
   "race.ui.coach.fewer": "Show only the first three",

@@ -265,6 +265,7 @@ export const useRaceStore = create<RaceState>((set, get) => ({
       for (const lap of added) hidden[lap.id] = !keep.has(lap.id);
     }
     if (meant) hidden[meant.id] = false;
+    for (const lap of added) if (lap.coach) hidden[lap.id] = false;
     set({
       laps,
       hidden,

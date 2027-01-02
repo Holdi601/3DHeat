@@ -164,6 +164,8 @@ export function occurrences(a: Analysis): Occurrence[] {
   const out: Occurrence[] = [];
   const segmentOf = new Map(a.segments.map((s, k) => [s.corner, k]));
   for (const lap of a.alignment.laps) {
+    // A simulated lap makes no mistakes, and counts as nobody's.
+    if (lap.lap.coach) continue;
     const id = lap.lap.id;
     const results = a.results.get(id) ?? [];
     const events = (a.control.get(id) ?? []).filter((e) => FROM_EVENT[e.kind]);
@@ -248,14 +250,14 @@ const CLASS_ORDER = ['D', 'C', 'B', 'A', 'S1', 'S2', 'R', 'X'];
 /** The classes among the laps, in the game's order, with how many laps each. */
 export function classesOf(a: Analysis): [string, number][] {
   const count = new Map<string, number>();
-  for (const l of a.alignment.laps) count.set(classOf(l.lap), (count.get(classOf(l.lap)) ?? 0) + 1);
+  for (const l of a.alignment.laps) if (!l.lap.coach) count.set(classOf(l.lap), (count.get(classOf(l.lap)) ?? 0) + 1);
   const rank = (c: string) => (CLASS_ORDER.includes(c) ? CLASS_ORDER.indexOf(c) : CLASS_ORDER.length);
   return [...count].sort((x, y) => rank(x[0]) - rank(y[0]) || x[0].localeCompare(y[0]));
 }
 
-/** The laps of these classes (all of them for null). */
+/** The driven laps of these classes (all of them for null). */
 export function lapsIn(a: Analysis, classes: string[] | null): Set<string> {
-  return new Set(a.alignment.laps.filter((l) => !classes || classes.includes(classOf(l.lap))).map((l) => l.lap.id));
+  return new Set(a.alignment.laps.filter((l) => !l.lap.coach && (!classes || classes.includes(classOf(l.lap)))).map((l) => l.lap.id));
 }
 
 /** The statistics of a set of laps: corner by corner, and over the course. */

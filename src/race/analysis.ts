@@ -2478,7 +2478,8 @@ function buildSegments(
 }
 
 /**
- * Analyse laps against a reference - the fastest complete lap unless given.
+ * Analyse laps against a reference - the fastest complete lap unless given; a
+ * simulated lap only where there are not two driven ones to compare.
  * Every other lap is compared with the reference corner by corner; the
  * reference itself with whichever other lap was quickest through each corner.
  */
@@ -2487,9 +2488,11 @@ export function analyse(laps: LapTrace[], referenceId?: string): Analysis {
   // Drift angle, wheel slip from wheel speeds, the air: what every game's
   // laps imply, under one set of names.
   for (const lap of laps) deriveChannels(lap);
+  const driven = laps.filter((l) => !l.coach);
+  const real = driven.filter((l) => l.complete).length > 1 ? driven : laps;
   const reference =
     laps.find((l) => l.id === referenceId) ??
-    laps.filter((l) => l.complete).sort((a, b) => a.seconds - b.seconds)[0] ??
+    real.filter((l) => l.complete).sort((a, b) => a.seconds - b.seconds)[0] ??
     laps[0];
   const alignment = align(reference, laps);
   const step = alignment.grid[1] - alignment.grid[0];
@@ -2558,6 +2561,7 @@ export function analyse(laps: LapTrace[], referenceId?: string): Analysis {
   // alone in its class.
   const classBest = new Map<string, AlignedLap>();
   for (const l of alignment.laps) {
+    if (!real.includes(l.lap)) continue;
     const c = classOf(l.lap);
     const had = classBest.get(c);
     const better = !had || (l.lap.complete && (!had.lap.complete || l.lap.seconds < had.lap.seconds));
@@ -2566,9 +2570,10 @@ export function analyse(laps: LapTrace[], referenceId?: string): Analysis {
   classBest.set(classOf(reference), ref);
   const opponents = new Map<string, (AlignedLap | null)[]>();
   for (const lap of alignment.laps) {
-    const own = classBest.get(classOf(lap.lap))!;
-    const mates = alignment.laps.filter((l) => l !== lap && classOf(l.lap) === classOf(lap.lap));
-    const others = mates.length ? mates : alignment.laps.filter((l) => l !== lap);
+    const own = classBest.get(classOf(lap.lap)) ?? ref;
+    const rest = alignment.laps.filter((l) => l !== lap && real.includes(l.lap));
+    const mates = rest.filter((l) => classOf(l.lap) === classOf(lap.lap));
+    const others = mates.length ? mates : rest;
     opponents.set(
       lap.lap.id,
       segments.map((seg) => {

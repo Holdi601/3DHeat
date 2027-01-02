@@ -35,7 +35,7 @@ Load several laps of the same car, not only one: where another lap was faster th
 
 | Part | What it means |
 |---|---|
-| **Measured**, at the top | how much faster other laps of the same car already were in the first three corners, added up |
+| **Measured**, at the top | how much faster other laps of the same car already were in the first three corners, added up; below it the time of a lap made of your quickest run through every corner. Each of them was really driven, only not in one lap |
 | **Calculated**, below the corners | the time between your lap and the simulated best lap, and right beside it how far off that can be (*7.06 s, give or take 3.5 s*). With no quicker lap loaded it stands at the top |
 | **driving** | what you would gain on your own line by using more of the car's grip |
 | **line** | what a better line adds |

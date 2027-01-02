@@ -666,7 +666,9 @@ function CornersSection() {
   // Laps of several classes: the focused lap's class, whose best it is measured against.
   const multi = analysis.classBest.size > 1;
   const cls = classOf(laps.find((l) => l.id === focusId) ?? analysis.alignment.reference);
-  const ids = analysis.alignment.laps.filter((l) => !multi || classOf(l.lap) === cls).map((l) => l.lap.id);
+  // What was driven, not a simulated lap - unless there is but one lap beside it.
+  const driven = analysis.alignment.laps.filter((l) => !l.lap.coach);
+  const ids = (driven.length > 1 ? driven : analysis.alignment.laps).filter((l) => !multi || classOf(l.lap) === cls).map((l) => l.lap.id);
   let best = 0;
   let complete = true;
   const rows: CornerRow[] = analysis.segments.map((seg, k) => {

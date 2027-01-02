@@ -4,6 +4,7 @@ import { align } from './align';
 import { readLaps } from './adapters';
 import { certaintySentence, gridIndex, stepSentence, type Coach } from './coach';
 import { decodeLaps, encodeLaps } from './lapFile';
+import { lapsIn } from './stats';
 import { useRaceStore } from '../state/raceStore';
 
 /** A made-up lap round a circle with what a simulation said of it: no game, no car. */
@@ -115,8 +116,13 @@ describe('a simulated best lap', () => {
       const lap = s.laps.find((l) => l.id === s.focusId)!;
       expect(lap.seconds).toBeCloseTo(21, 3);
       expect(s.hidden[lap.id]).toBe(false);
-      expect(s.analysis!.alignment.reference.coach).toBeTruthy();
-      expect(s.hidden[s.analysis!.alignment.reference.id]).toBeFalsy();
+      // Real laps are measured against the quickest real one; the simulated lap drives along and counts as nobody's.
+      expect(s.analysis!.alignment.reference.seconds).toBeCloseTo(21, 3);
+      const ghost = s.laps.find((l) => l.coach)!;
+      expect(s.hidden[ghost.id]).toBe(false);
+      expect(lapsIn(s.analysis!, null).has(ghost.id)).toBe(false);
+      expect(lapsIn(s.analysis!, null).size).toBe(session.length);
+      expect([...s.analysis!.classBest.values()]).not.toContain(ghost.id);
     }
     useRaceStore.getState().clearLaps();
   });
