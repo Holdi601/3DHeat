@@ -171,7 +171,13 @@ async function walk(name, p, app, want) {
 
   // ---- the near misses, switched on as a user does.
   await store("(s) => s.getState().setMode('heat')");
-  await p.locator('.dock-strip').getByRole('button', { name: 'Filter' }).first().click({ timeout: 10_000 });
+  await p.locator('.dock-strip').getByRole('button', { name: 'Filter' }).first().click({ timeout: 10_000 }).catch(async (e) => {
+    // What stands there instead, for whoever reads the log.
+    const there = await p.evaluate(() => [...document.querySelectorAll('.dock-strip button, dialog, [role=dialog]')].map((x) => `${x.tagName}:${(x.getAttribute('aria-label') ?? x.textContent ?? '').slice(0, 60)}`)).catch(() => []);
+    console.log(`     no Filter button to click: ${there.join(' | ')}`);
+    await p.screenshot({ path: join(OUT, `${file}-no-filter.png`) }).catch(() => {});
+    throw e;
+  });
   const section = p.getByRole('button', { name: 'Narrowly missed', exact: true }).filter({ visible: true }).first();
   await section.waitFor({ timeout: 20_000 }).catch(async (e) => {
     await p.screenshot({ path: join(OUT, `${file}-no-section.png`) });
