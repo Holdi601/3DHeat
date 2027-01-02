@@ -19,6 +19,7 @@ import { tilePickFiles } from '../render/heatTiles/tileHeat';
 import { alsoShown } from './goesOutState';
 import type { ClientMsgSchema } from './proto/heat3d/session/v1/session_pb';
 import { dataMayGo, inSession, lapsMayGo, levelMayGo } from './goesOut';
+import { placeMayGo } from './globeOwn';
 import { asShared, backIn, NO, outBy, undecided, type Ctx, type Rule } from './outRules';
 import { CHANNELS, DOCS, SLICES } from './outTables';
 import { setDocGate } from './shared';
@@ -50,11 +51,11 @@ function has(s: string): boolean {
 /** What is open now. */
 export function ctxNow(): Ctx {
   const { dataset, level } = useStore.getState();
-  return { data: dataMayGo(), laps: lapsMayGo(), level: levelMayGo(), map: level?.name ?? '', key: dataset ? dataKey(dataset) : '', lapsKey: lapsKey(), has };
+  return { data: dataMayGo(), laps: lapsMayGo(), level: levelMayGo(), map: level?.name ?? '', place: placeMayGo(), key: dataset ? dataKey(dataset) : '', lapsKey: lapsKey(), has };
 }
-const SHUT: Ctx = { data: false, laps: false, level: false, map: '', key: '', lapsKey: '', has: () => false };
+const SHUT: Ctx = { data: false, laps: false, level: false, map: '', place: false, key: '', lapsKey: '', has: () => false };
 /** The same while the same goes out. */
-const tag = (c: Ctx): string => `${+c.data}${+c.laps}${+c.level}|${madeOn()}`;
+const tag = (c: Ctx): string => `${+c.data}${+c.laps}${+c.level}${+c.place}|${madeOn()}`;
 
 // ------------------------------------------------------------ the view
 

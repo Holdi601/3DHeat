@@ -58,6 +58,7 @@ import { clearLiveFeed, liveFeedTick, receiveLiveAsk, receiveLiveFeed } from './
 import { markLiveTick, receiveMarkLive } from './markLive';
 import { clearLiveRulers, measureLiveTick, receiveMeasureLive, rulerGone, useLiveRulers, type Ruler } from './measureLive';
 import { clearGlobeLive, globeLiveGone, globeLiveTick, onGlobe, receiveGlobeLive, setGlobeClock } from './globeLive';
+import { placeMayGo } from './globeOwn';
 import { globeInSession } from './viewSlicesGlobe';
 import { clearFollowLive, followLiveGone, followLiveTick, myCamFollow, receiveFollowLive, releaseMirror, useLiveFollows } from './followLive';
 import { usePlanStore } from '../state/planStore';
@@ -747,7 +748,7 @@ class SessionClient {
     // What this viewer's camera follows (a unit, a car): those who follow its camera take it up (`followLive.ts`).
     followLiveTick(performance.now(), myCamFollow(dataMayGo(), lapsMayGo()), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }));
     // Where its camera on the World map is.
-    globeLiveTick(performance.now(), this.clock.now(), this.viewRoom(), dataMayGo(), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }));
+    globeLiveTick(performance.now(), this.clock.now(), this.viewRoom(), dataMayGo(), placeMayGo(), (json) => this.send({ case: 'view', value: { kind: VIEW_NUM.clock, json, to: [] } }));
     // Full sync moves the camera with the host's too (looking around stays free), until it is turned off.
     if (st.sync.on && st.sync.camera && st.role !== 'host' && st.peek === null && st.followPeer === null) {
       const host = this.view.hostId();

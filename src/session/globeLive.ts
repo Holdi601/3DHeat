@@ -43,10 +43,13 @@ const text = (v: unknown): string | null => (typeof v === 'string' && v.length >
 
 const labels = () => useStore.getState().dataset?.personLabels ?? [];
 
-/** This viewer's camera on the map now; null: the map is not open. `names`: the units it goes along with may be named. */
-function mine(names: boolean): Omit<Said, 't'> | null {
+/**
+ * This viewer's camera on the map now; null: the map is not open, or where it looks is not for the others
+ * (`globeOwn.ts`). `names`: the units it goes along with may be named.
+ */
+function mine(names: boolean, place: boolean): Omit<Said, 't'> | null {
   const { cam, state } = globeView;
-  if (!cam) return null;
+  if (!cam || !place) return null;
   const u = useGlobeUnits.getState();
   const person = names && state && u.follow && u.picked !== null ? labels()[u.picked] : undefined;
   return {
@@ -63,10 +66,10 @@ let again = 0;
 /**
  * Called ten times a second: a message when something moved, when it was due, and `room` says the member may.
  * `serverNow`: the server's clock, ms. `names`: the recording's names may go to the others (`goesOut.ts`); without,
- * the camera goes by its place alone.
+ * the camera goes by its place alone. `place`: where it is may be known; without, the others hear as if the map was closed.
  */
-export function globeLiveTick(now: number, serverNow: number, room: boolean, names: boolean, send: (json: string) => void): void {
-  const m = mine(names);
+export function globeLiveTick(now: number, serverNow: number, room: boolean, names: boolean, place: boolean, send: (json: string) => void): void {
+  const m = mine(names, place);
   const body = m ? JSON.stringify({ c: m.cam, ...(m.on ? { p: m.on.person, m: m.on.mode, o: m.on.other, l: m.on.look } : {}), ...(m.pointer ? { q: m.pointer } : {}) }) : '';
   if (!body && !last) return;
   const moved = body !== last;

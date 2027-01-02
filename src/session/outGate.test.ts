@@ -18,6 +18,7 @@ import { channelKnown, docOut, gated } from './outGate';
 import { backIn, NO, outBy, undecided, type Ctx } from './outRules';
 import { CHANNELS, DOCS, SLICES } from './outTables';
 import { globeLiveTick } from './globeLive';
+import { ownOnMap, useGlobeYes } from './globeOwn';
 import { registerRoomDoc } from './room';
 import { localStates, sharedDoc, sharedDocs, SharedSync, statesOut, type OutBatch } from './shared';
 import { useSessionStore, type SessionMember } from './store';
@@ -131,13 +132,32 @@ describe('the World map', () => {
     useGlobeUnits.setState({ picked: 0, follow: true });
     const name = useStore.getState().dataset!.personLabels[0];
     const out: string[] = [];
-    globeLiveTick(1e6, 0, true, false, (j) => out.push(j));
-    globeLiveTick(2e6, 0, true, true, (j) => out.push(j));
+    const put = (j: string) => void out.push(j);
+    globeLiveTick(1e6, 0, true, false, true, put);
+    globeLiveTick(2e6, 0, true, true, true, put);
     expect(out).toHaveLength(2);
     expect(out[0]).toContain('"c":[1,2');
     expect(out[0]).not.toContain(name);
     expect(out[1]).toContain(name);
+    // Something of one's own on the map, not shared: as if the map was closed.
+    globeLiveTick(3e6, 0, true, true, false, put);
+    globeLiveTick(4e6, 0, true, true, false, put);
+    expect(out[2]).toBe('{"k":"globe","e":1}');
+    expect(out.slice(2).join()).not.toContain('"c":');
     expect(out.every((j) => channelKnown('clock', j))).toBe(true);
+  });
+
+  it('the limits of a place tell where it is: with the yes to the recording on the map, or to showing where one looks', () => {
+    useGlobeLayers.setState({ ...map(useStore.getState().dataset), lat: [47.25, 48.5], lon: [8.5, 9.75], ring: [8, 47, 9, 47, 9, 48] });
+    expect(said('globe')).not.toMatch(/47|8\.5/);
+    useGlobeYes.setState({ yes: ownOnMap() });
+    expect(said('globe')).toContain('47.25');
+    // Said of this recording: with another file on the map it is a new question.
+    useGlobeLayers.setState(map(null));
+    expect(said('globe')).not.toContain('47.25');
+    useGlobeYes.setState({ yes: '' });
+    useGlobeLayers.setState({ data: null, from: null, lat: null, lon: null, ring: null });
+    expect(ownOnMap()).toBe('');
   });
 });
 
@@ -206,7 +226,7 @@ describe('a document while its names are held back', () => {
 });
 
 describe('the rules', () => {
-  const c: Ctx = { data: false, laps: false, level: false, map: 'Town', key: 'k', lapsKey: '', has: (s) => s === 'Known' };
+  const c: Ctx = { data: false, laps: false, level: false, map: 'Town', place: false, key: 'k', lapsKey: '', has: (s) => s === 'Known' };
   it('names of data nobody can say which go only where the data on screen has them', () => {
     expect(outBy('names', ['Known'], c)).toBe(NO);
     expect(outBy('names', ['Known'], { ...c, data: true })).toEqual(['Known']);

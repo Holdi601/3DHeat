@@ -14,6 +14,7 @@ import { RecordingButton, RecordingPlay, UnitHoverBox } from './GlobeRecording';
 import { GlobeChartsButton } from './GlobeCharts';
 import { GlobePinAsk, GlobePinButton } from './GlobePins';
 import { StoryBar } from './GlobeStory';
+import { GlobeAlone } from '../session/GlobeAlone';
 import { GlobeValueLegend, useValueText } from './GlobeValues';
 import { areaText } from './storyWords';
 import { valueText } from './valueText';
@@ -37,6 +38,7 @@ export function GlobeOverlay() {
         <GlobeLegend />
       </div>
       <div className="globe-plays">
+        <GlobeAlone />
         <RecordingPlay />
         <GlobePlay />
       </div>

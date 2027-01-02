@@ -418,6 +418,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+.globe-alone {
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  background: var(--glass);
+  font-size: var(--fs-sm);
+}
+
 .globe-plays {
   position: absolute;
   left: 50%;

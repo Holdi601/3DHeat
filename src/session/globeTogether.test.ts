@@ -258,6 +258,29 @@ describe('the World map in a session on a bad line', () => {
     expect(ben.globeLive.globePointers(performance.now(), who)).toEqual([]);
   });
 
+  it('with a file of its own on the map, where one looks and points is seen once it says so, and only for that file', async () => {
+    const who = (id: number) => ({ name: `m${id}`, colour: '#fff' });
+    const me = host.session.useSessionStore.getState().me!;
+    const was = { data: layers(host).data, from: layers(host).from };
+    const seen = () => [ben.globeLive.globePointers(performance.now(), who).length, ben.globeLive.onGlobe().includes(me)];
+    host.globeView.globeView.pointer = [42, 43, 100];
+    await run(1500);
+    expect(seen()).toEqual([1, true]);
+    layers(host).set({ data: rows('mine'), from: null });
+    await run(2000);
+    expect(seen()).toEqual([0, false]);
+    host.globeOwn.useGlobeYes.setState({ yes: host.globeOwn.ownOnMap() });
+    await run(2000);
+    expect(seen()).toEqual([1, true]);
+    layers(host).set({ data: rows('mine'), from: null });
+    await run(2000);
+    expect(seen()).toEqual([0, false]);
+    host.globeView.globeView.pointer = null;
+    layers(host).set(was);
+    await run(3000);
+    expect(seen()).toEqual([0, true]);
+  });
+
   it('one who goes back takes everyone back, and one who keeps the tab to itself nobody', async () => {
     ben.client.session.setSync({ own: ['tab'] });
     ben.race.useRaceStore.getState().setTab('match');

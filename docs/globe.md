@@ -80,6 +80,8 @@ A recording that knows its place on the earth (a Tacview recording, or a DCS, Mi
 4. Point at a unit to read its name, type, height and speed. Click it to pick it; **Follow** then takes the view along. Turn and zoom as you like while following; drag the map to stop.
 5. While following, choose the camera beside **Follow**. They are the Match tab's ([Match replay](match-replay.md)): **Behind**, **Orbit**, **Their eyes**, **Fixed**, **Eyes on the target**, **Past them at the target** and **From above**. The two with a target look at a second unit: click it on the map.
 
+In a session, a recording or a file that you do not share keeps its place to itself: the others do not see where you look or point on the World map until you press **Show the others** in the line on the map (see [Multiplayer](multiplayer.md)).
+
 Shots fly and explosions flash as in the Match tab: tracers, shells, bombs, and missiles with their smoke; a unit that burns has flames and smoke on it for as long as the recording says so. **Shots, explosions and fires** in the side panel switches them off. **Hits on units** leaves a mark on the figure where each hit landed, and **Near misses** shows shots that went close by, both as on the Match tab. People move by their own game's movements where a figure pack for that game is installed.
 
 `F` flies back to the recording. The moment you are at is the same as on Heatmap and Match, and stays when you change tabs. A recording with several matches has a choice of match in the side panel under **Your recording on the earth**, where the names can be switched off too.

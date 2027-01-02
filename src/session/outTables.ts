@@ -139,11 +139,12 @@ export const SLICES: Record<string, Rule | 'own'> = {
   globe: {
     // The shapes of a file of one's own are named by that file.
     by: (v, c, at) => {
-      const own = (v as { landSet?: unknown }).landSet === 'file' ? 'never' : F;
+      const file = (v as { landSet?: unknown }).landSet === 'file';
+      const own = file ? 'never' : F;
       return outBy({
         fields: {
           look: F, show: F, base: F, atmosphere: F, names: F, colShape: F, colHeight: F, colCurve: F, colWidth: F, colOpacity: F, colRamp: F, pathWidth: F, pathHeight: F, pathScale: F, pathRamp: F, pathOpacity: F,
-          land: F, landSet: F, landFill: F, landLine: F, onlyPicked: F, lat: F, lon: F, ring: F, copies: F, units: F, unitTrail: F, unitNames: F, unitShots: F, picked: own, copiesAt: own, match: 'data',
+          land: F, landSet: F, landFill: F, landLine: F, onlyPicked: F, lat: 'place', lon: 'place', ring: 'place', copies: F, units: F, unitTrail: F, unitNames: F, unitShots: F, picked: own, copiesAt: file ? 'never' : 'place', match: 'data',
         },
       }, v, c, at);
     },
@@ -388,7 +389,7 @@ export const CHANNELS: Record<string, string> = {
   mdraw: 'a mark being drawn',
   meas: 'a ruler',
   cam: 'the camera: whom it follows, with the yes to the data and the laps (`followLive.ts`)',
-  globe: 'the camera on the World map and where it points; the units it goes along with, with the yes to the data (`globeLive.ts`)',
+  globe: 'the camera on the World map and where it points, unless something of one\'s own is on it (`globeOwn.ts`); the units it goes along with, with the yes to the data (`globeLive.ts`)',
   live: 'a figure of the board being dragged; a live match, with the yes to it (`liveFeed.ts`)',
   livi: 'which live match, with the yes to it (`liveFeed.ts`)',
   livw: 'what a member has of it',

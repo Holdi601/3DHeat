@@ -12,6 +12,8 @@ export interface Ctx {
   /** The map on screen likewise, and its name here. */
   level: boolean;
   map: string;
+  /** The place on the World map this viewer looks at (`globeOwn.ts`). */
+  place: boolean;
   /** The keys of the data and the laps on screen (`state/madeOn.ts`). */
   key: string;
   lapsKey: string;
@@ -25,6 +27,8 @@ export interface Ctx {
 export type Fields<T> = { [K in keyof Required<T>]: Rule };
 
 export type Rule =
+  /** Where on the World map somebody looks, points or counts: with something of their own on it, once they say so. */
+  | 'place'
   /** The camera, places and times, drawings, 3DHeat's own choices and ids: as it is. */
   | 'free'
   /** Typed by someone here: as typed. */
@@ -71,6 +75,7 @@ export function outBy(rule: Rule, v: unknown, c: Ctx, at = ''): unknown {
     if (rule === 'free' || rule === 'typed') return v;
     if (rule === 'data') return c.data ? v : NO;
     if (rule === 'laps') return c.laps ? v : NO;
+    if (rule === 'place') return c.place || v === null ? v : NO;
     if (v === null || v === '') return v;
     if (rule === 'level') return c.level && v === c.map ? v : NO;
     if (rule === 'names') return typeof v === 'number' || typeof v === 'boolean' || (c.data && strings(v).every(c.has)) ? v : !strings(v).length ? v : NO;
