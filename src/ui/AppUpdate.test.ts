@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { notesExcerpt, type UpdateStatus } from '../appHost';
+import type { UpdateStatus } from '../appHost';
 import { offered } from './AppUpdate';
 
 const status = (over: Partial<UpdateStatus> = {}, settings: Partial<UpdateStatus['settings']> = {}): UpdateStatus => ({
@@ -32,10 +32,5 @@ describe('the app update notice', () => {
   });
   it('is silent with HEAT3D_NO_UPDATE', () => {
     expect(offered(status({ off: true }), false)).toBe(false);
-  });
-  it('shows the first lines of the notes', () => {
-    expect(notesExcerpt('## 0.2.0\n- Faster loads\n\n* A fix\n- More\n- And more\n- Cut')).toBe('0.2.0 · Faster loads · A fix · More');
-    expect(notesExcerpt('x'.repeat(400)).length).toBe(280);
-    expect(notesExcerpt('')).toBe('');
   });
 });

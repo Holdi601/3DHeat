@@ -19,6 +19,7 @@ import {
 import { extractorIcon, hideBroken } from '../../extractors/icon';
 import { ContentWatchBar, NewContentBadge } from '../../extractors/ContentNotices';
 import { Section } from '../controls';
+import { ReleaseNotes } from '../ReleaseNotes';
 import { Dialog } from '../shell/kit';
 import { openGames } from '../../plugins/gamesStore';
 import './extractors.css';
@@ -207,11 +208,12 @@ function UpdateAsk({ items, act, close }: { items: Item[]; act: Act; close: () =
             <strong>{t('extractors.ask.version', { name: x.name, installed: x.installed ?? '–', latest: x.latest ?? '–' })}</strong>
             {x.published && <span className="hint"> · {x.published.slice(0, 10)}</span>}
           </div>
-          <div className="ext-notes">{x.notes?.trim() || t('extractors.ask.noNotes')}</div>
+          <ReleaseNotes notes={x.notes} version={x.latest ?? ''} empty={t('extractors.ask.noNotes')} />
         </div>
       ))}
       <div className="dialog-actions">
         <button
+          className="link ask-skip"
           onClick={() => {
             close();
             void (async () => {

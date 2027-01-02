@@ -546,8 +546,83 @@ svg.curve {
 .update-banner .row {
   flex-wrap: wrap;
 }
-.update-notes {
-  opacity: 0.8;
+/* The app's own update (ui/AppUpdate.tsx): what is out, then one main button; what is new opens under it. */
+.app-update .row {
+  align-items: center;
+  gap: 6px 12px;
+}
+/* The links and the buttons stay together when a narrow panel needs two lines. */
+.app-update .row > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.app-update button.link {
+  font-size: inherit;
+}
+.app-update .update-skip,
+.ask-skip.link {
+  color: var(--text-dim);
+}
+.update-have {
+  color: var(--text-dim);
+}
+.update-bad {
+  display: block;
+  margin-top: 2px;
+  color: var(--bad);
+}
+
+/* What a new version brings (ui/ReleaseNotes.tsx). */
+.release-notes {
+  max-height: min(260px, 40vh);
+  overflow: auto;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.release-notes h4 {
+  margin: 10px 0 4px;
+  font-size: 12.5px;
+}
+.release-notes > :first-child {
+  margin-top: 0;
+}
+.release-notes p {
+  margin: 0 0 5px;
+}
+.release-notes > :last-child {
+  margin-bottom: 0;
+}
+.release-notes .note-item {
+  position: relative;
+  padding-inline-start: 14px;
+}
+.release-notes .note-item::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 2px;
+  top: 0.6em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.release-notes code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--panel-2);
+  font-family: var(--mono);
+  font-size: 0.95em;
+}
+.release-notes summary {
+  margin: 6px 0;
+  color: var(--accent);
+  cursor: pointer;
 }
 
 /* The app's system check (ui/AppUpdate.tsx): one line per check, its state first. */

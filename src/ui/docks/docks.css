@@ -1426,6 +1426,10 @@
   min-width: 0;
 }
 
+.dock-caption .update-banner > .release-notes {
+  flex: 1 0 100%;
+}
+
 /* -------------------------------------------------------------------- rail */
 
 .app.docks > .dock-rail {

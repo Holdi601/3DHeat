@@ -82,12 +82,13 @@ class Dialogs:
     waiting = None  #: a version to install when the job that runs has ended
 
     # --------------------------------------------------------- the frame of all
-    def dialog(self, title: str, width: int = 480):
-        """A small window, not shown yet, and the frame its content goes in; `show_dialog` when it is built."""
+    def dialog(self, title: str | None = None, width: int = 480):
+        """A small window, not shown yet, and the frame its content goes in; `show_dialog` when it is built. Without a title
+        its bar names the program: the headline in it says the rest, once."""
         px = self.theme.px
         win = self.tk.Toplevel(self.root, bg=self.c("bg"))
         win.withdraw()
-        win.title(tr(title))
+        win.title(tr(title) if title else self.spec.name)
         win.resizable(False, False)
         try:
             win.iconphoto(False, *self._icons)
@@ -114,7 +115,10 @@ class Dialogs:
         x = min(max(0, x), max(0, win.winfo_screenwidth() - w))
         y = min(max(0, y), max(0, win.winfo_screenheight() - h - self.theme.px(60)))
         win.geometry(f"+{x}+{y}")
-        title_bar(win, self.theme.dark, self.c("bg"))
+        tint = lambda *_: title_bar(win, self.theme.dark, self.c("bg"))  # noqa: E731
+        tint()
+        # Opened before the main window is on the screen, it gets its final frame only when it is shown: that one too.
+        win.bind("<Map>", lambda e: e.widget is win and tint(), add="+")
         win.deiconify()
         win.lift()
 
@@ -138,7 +142,7 @@ class Dialogs:
     # ------------------------------------------------------- a text, a question
     def text_dialog(self, title: str, text: str) -> None:
         px = self.theme.px
-        win, body = self.dialog(title, 560)
+        win, body = self.dialog(width=560)
         self.label(body, title, size=14, weight="bold", family=self.theme.display, wrap=510).pack(anchor="w", pady=(0, px(12)))
         self._text_box(body, [("text", 0, line) for line in text.split("\n")], plain=True)
         row = self.frame(body)
@@ -152,7 +156,7 @@ class Dialogs:
     def ask(self, title: str, text: str, yes: str, no: str = "Cancel", danger: bool = False) -> bool:
         """A question with two answers; closing it means no. What it does is written on the button."""
         px = self.theme.px
-        win, body = self.dialog(title, 420)
+        win, body = self.dialog(width=420)
         said = [False]
 
         def answer(v: bool) -> None:
@@ -163,11 +167,13 @@ class Dialogs:
         self.label(body, text, size=10, fg="dim", wrap=372).pack(anchor="w", pady=(px(6), 0))
         row = self.frame(body)
         row.pack(fill="x", pady=(px(20), 0))
-        self.button(row, yes, lambda: answer(True), "Danger" if danger else "Primary").pack(side="right", ipadx=px(6), ipady=px(3))
+        go = self.button(row, yes, lambda: answer(True), "Danger" if danger else "Primary")
+        go.pack(side="right", ipadx=px(6), ipady=px(3))
         stay = self.button(row, no, lambda: answer(False), "Secondary")
         stay.pack(side="right", padx=px(8), ipady=px(3))
         self.show_dialog(win)
-        stay.focus_set()
+        # Enter presses the filled button, unless that one cannot be taken back.
+        (stay if danger else go).focus_set()
         try:
             win.grab_set()
         except self.tk.TclError:  # not on the screen yet: it is a question all the same
@@ -307,7 +313,7 @@ class UpdateWindow:
     # --------------------------------------------------------------- its pages
     def _page(self, headline: str, under: str):
         a, px = self.app, self.app.theme.px
-        win, body = a.dialog(headline, 500)
+        win, body = a.dialog(width=500)
         win.protocol("WM_DELETE_WINDOW", self.close)
         win.bind("<Escape>", lambda e: self.close())
         top = a.frame(body)
@@ -347,7 +353,7 @@ class UpdateWindow:
         now = a.button(row, "Update now", self.start, "Primary")
         now.pack(side="right", ipadx=px(6), ipady=px(3))
         a.button(row, "Later", self.close, "Secondary").pack(side="right", padx=px(8), ipady=px(3))
-        a.button(row, "Skip this version", self.skip, "Quiet").pack(side="left", ipady=px(3))
+        a.link(row, "Skip this version", self.skip, fg="dim").pack(side="left")
         win.bind("<Return>", lambda e: self.start())
         a.show_dialog(win)
         now.focus_set()
@@ -393,7 +399,7 @@ class UpdateWindow:
         again.pack(side="right", ipadx=px(6), ipady=px(3))
         a.button(row, "Close", self.close, "Secondary").pack(side="right", padx=px(8), ipady=px(3))
         if self.r.url.startswith("https://"):
-            a.button(row, "Open download page", lambda: webbrowser.open(self.r.url), "Quiet").pack(side="left", ipady=px(3))
+            a.link(row, "Open download page", lambda: webbrowser.open(self.r.url)).pack(side="left")
         a.show_dialog(win)
         again.focus_set()
 

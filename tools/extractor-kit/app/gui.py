@@ -239,6 +239,8 @@ class App(Dialogs):
         self.proc: subprocess.Popen | None = None
         self.settings = load_settings(spec.id)
         self.theme = Theme(root, str(self.settings.get("theme", "system")))
+        # Enter presses the button that has the focus (Tk knows only the space bar), and nothing else besides.
+        root.bind_class("TButton", "<Return>", lambda e: (e.widget.invoke(), "break")[1])
         self.app_cmd = find_app()
         self.page = "setup" if self._blocked() or not (spec.has_maps() or spec.has_content() or spec.tasks) else "choose"
         ask = next((p for p in spec.pages if p.first is not None and p.first()), None)
@@ -344,10 +346,13 @@ class App(Dialogs):
                           cursor="hand2", takefocus=True, **kw)
 
     def link(self, parent, text: str, command, bg: str = "bg", fg: str = "accent"):
-        lab = self.label(parent, text, size=9.5, fg=fg, bg=bg, cursor="hand2")
-        lab.bind("<Button-1>", lambda e: command())
-        lab.bind("<Enter>", lambda e: lab.config(font=self.theme.font(9.5) + ("underline",)))
-        lab.bind("<Leave>", lambda e: lab.config(font=self.theme.font(9.5)))
+        lab = self.label(parent, text, size=9.5, fg=fg, bg=bg, cursor="hand2", takefocus=True)
+        for press in ("<Button-1>", "<Return>", "<space>"):
+            lab.bind(press, lambda e: (command(), "break")[1])  # not also what Enter does in the window around it
+        for on in ("<Enter>", "<FocusIn>"):
+            lab.bind(on, lambda e: lab.config(font=self.theme.font(9.5) + ("underline",)))
+        for off in ("<Leave>", "<FocusOut>"):
+            lab.bind(off, lambda e: lab.config(font=self.theme.font(9.5)))
         return lab
 
     def flash(self, text: str, tone: str = "dim", seconds: float = 10) -> None:
@@ -1674,7 +1679,7 @@ class App(Dialogs):
                 self.tray.notify(tr("Still recording. The icon by the clock opens the window, pauses or quits."))
             return
         if self.proc is not None:
-            if not self.ask("Still working", "A job is still running. Stop it and close?", "Stop and close", "Go on working"):
+            if not self.ask("Still working", "A job is still running. Stop it and close?", "Stop and close", "Go on working", danger=True):
                 return
             self.stop()
         self._quit()

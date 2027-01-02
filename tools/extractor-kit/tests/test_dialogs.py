@@ -114,6 +114,59 @@ def test_the_update_window_is_as_high_as_what_it_says(app):
     assert any("without a description" in t for t in none)
 
 
+def inside(w, kind):
+    return ([w] if w.winfo_class() == kind else []) + [x for c in w.winfo_children() for x in inside(c, kind)]
+
+
+def test_one_filled_button_and_enter_presses_what_has_the_focus(app, monkeypatch):
+    done = []
+    monkeypatch.setattr(dialogs.UpdateWindow, "start", lambda self: done.append("update"))
+    box = app.update_window(RELEASE)
+    app.root.update()
+    assert box.win.title() == "Fake"  # the headline says the rest, once
+    buttons = {b.cget("text"): b for b in inside(box.win, "TButton")}
+    assert [t for t, b in buttons.items() if b.cget("style").endswith("Primary.TButton")] == ["Update now"]
+    assert set(buttons) == {"Update now", "Later"}  # skipping it is a line, not a third button
+    buttons["Update now"].focus_force()
+    buttons["Update now"].event_generate("<Return>")
+    assert done == ["update"]  # once, not once more by the window
+    buttons["Later"].focus_force()
+    buttons["Later"].event_generate("<Return>")
+    assert app.update_win is None and done == ["update"]
+    box = app.update_window(RELEASE)
+    app.root.update()
+    skip = next(x for x in inside(box.win, "Label") if x.cget("text") == "Skip this version")
+    skip.focus_force()
+    skip.event_generate("<Return>")
+    assert app.update_win is None and done == ["update"] and update.skipped("heat3d-fake") == "2.0.0"
+
+
+@pytest.mark.parametrize("danger", (False, True))
+def test_a_question_begins_on_the_button_that_does_no_harm(app, monkeypatch, danger):
+    seen = []
+
+    def wait(box):  # the question stands and waits for its answer
+        app.root.update()
+        at = box.focus_lastfor()
+        seen.append(at.cget("text"))
+        at.focus_force()
+        at.event_generate("<Return>")
+
+    monkeypatch.setattr(app.root, "wait_window", wait)
+    said = app.ask("Title", "Text", "Do it", "Leave it", danger=danger)
+    assert seen == ["Leave it" if danger else "Do it"] and said is not danger
+
+
+def test_the_title_bar_has_the_windows_colour_also_before_the_main_window_shows(app, monkeypatch):
+    frames = []
+    monkeypatch.setattr(dialogs, "title_bar", lambda win, *a: frames.append(win.wm_frame()))
+    app.root.withdraw()
+    box = app.update_window(RELEASE)
+    app.root.update()
+    assert frames[-1] == box.win.wm_frame()  # the frame it is shown in, which can be another than it was built with
+    box.close()
+
+
 def test_while_the_window_is_closed_the_icon_says_it(app):
     told = []
     app.tray = types.SimpleNamespace(notify=told.append, close=lambda: None, show=lambda *a: None)

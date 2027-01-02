@@ -71,16 +71,3 @@ export async function openFix(url: string): Promise<void> {
   if (invoke) await invoke('open_fix', { url }).catch(() => undefined);
 }
 
-/**
- * The first lines of release notes, for the notice: Markdown list marks and
- * headings dropped, at most `lines` lines and `chars` characters.
- */
-export function notesExcerpt(notes: string, lines = 4, chars = 280): string {
-  const kept = notes
-    .split(/\r?\n/)
-    .map((l) => l.replace(/^#+\s*/, '').replace(/^\s*[-*]\s+/, '').trim())
-    .filter((l) => l.length > 0)
-    .slice(0, lines)
-    .join(' · ');
-  return kept.length > chars ? `${kept.slice(0, chars - 1).trimEnd()}…` : kept;
-}

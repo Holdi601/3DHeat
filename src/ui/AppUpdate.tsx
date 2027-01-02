@@ -3,8 +3,8 @@
  * page. All three only in the app's window (native/crates/app-tauri:
  * update.rs, requirements.rs); in a browser they render nothing.
  *
- * The app asks before it updates: a newer release shows its version, an
- * excerpt of its notes and "Update now", "Later" and "Skip this version". Only
+ * The app asks before it updates: a newer release shows its version, "Update
+ * now", "Later", "Skip this version" and, on a click, what is new. Only
  * "Update automatically" (Settings) makes it update by itself, installed when
  * the app closes. Every installer is checked against the release signature by
  * the app before it runs.
@@ -15,7 +15,6 @@ import { create } from 'zustand';
 import { t, useLang } from '../i18n';
 import {
   inApp,
-  notesExcerpt,
   openFix,
   requirements,
   updateCheck,
@@ -25,6 +24,8 @@ import {
   type RequirementCheck,
   type UpdateStatus,
 } from '../appHost';
+import { noteParts } from './noteText';
+import { ReleaseNotes } from './ReleaseNotes';
 import { Dialog } from './shell/kit';
 
 const useAppUpdate = create<{ status: UpdateStatus | null; later: boolean; checkOpen: boolean }>(() => ({
@@ -77,8 +78,6 @@ export function AppUpdateBanner() {
   }, []);
 
   if (!offered(status, later) || !status?.available) return <SystemCheckHost />;
-  const a = status.available;
-  const excerpt = notesExcerpt(a.notes);
   const now = async () => {
     setBusy(true);
     setError('');
@@ -94,28 +93,66 @@ export function AppUpdateBanner() {
   };
   return (
     <>
-      <div className="update-banner" role="status" data-testid="app-update">
-        <span>
-          {t('app.appUpdate.available', { version: a.version, current: status.current })}
-          {excerpt && <span className="update-notes"> {excerpt}</span>}
-          {error && <span> {t('app.appUpdate.failed', { reason: error })}</span>}
-        </span>
-        <div className="row">
-          <button className="primary" disabled={busy} onClick={() => void now()}>
-            {busy ? t('app.appUpdate.installing') : status.canInstall ? t('app.appUpdate.now') : t('app.appUpdate.download')}
-          </button>
-          <button onClick={() => useAppUpdate.setState({ later: true })}>{t('app.appUpdate.later')}</button>
-          <button
-            onClick={() =>
-              void updateSettings({ skip: a.version }).then((s) => useAppUpdate.setState({ status: s ?? status, later: true }))
-            }
-          >
-            {t('app.appUpdate.skip')}
-          </button>
-        </div>
-      </div>
+      <AppUpdateNotice
+        status={status}
+        busy={busy}
+        error={error}
+        onNow={() => void now()}
+        onLater={() => useAppUpdate.setState({ later: true })}
+        onSkip={(version) => void updateSettings({ skip: version }).then((s) => useAppUpdate.setState({ status: s ?? status, later: true }))}
+      />
       <SystemCheckHost />
     </>
+  );
+}
+
+/** The notice itself: what is out and what is installed, one main button, and what is new behind a click. */
+export function AppUpdateNotice({
+  status,
+  busy,
+  error,
+  onNow,
+  onLater,
+  onSkip,
+}: {
+  status: UpdateStatus;
+  busy: boolean;
+  error: string;
+  onNow: () => void;
+  onLater: () => void;
+  onSkip: (version: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const a = status.available;
+  if (!a) return null;
+  return (
+    <div className="update-banner app-update" role="status" data-testid="app-update">
+      <span className="update-say">
+        <b>{t('app.appUpdate.out', { version: a.version })}</b> <span className="update-have">{t('app.appUpdate.have', { current: status.current })}</span>
+        {error && <span className="update-bad">{t('app.appUpdate.failed', { reason: error })}</span>}
+      </span>
+      <div className="row">
+        <span>
+          {noteParts(a.notes, a.version).short.length > 0 && (
+            <button type="button" className="link" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="app-update-news">
+              {t('app.appUpdate.news')}
+            </button>
+          )}
+          <button type="button" className="link update-skip" disabled={busy} onClick={() => onSkip(a.version)}>
+            {t('app.appUpdate.skip')}
+          </button>
+        </span>
+        <span>
+          <button type="button" disabled={busy} onClick={onLater}>
+            {t('app.appUpdate.later')}
+          </button>
+          <button type="button" className="primary" disabled={busy} onClick={onNow}>
+            {busy ? t('app.appUpdate.installing') : status.canInstall ? t('app.appUpdate.now') : t('app.appUpdate.download')}
+          </button>
+        </span>
+      </div>
+      {open && <ReleaseNotes notes={a.notes} version={a.version} />}
+    </div>
   );
 }
 
