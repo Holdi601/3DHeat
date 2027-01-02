@@ -90,6 +90,32 @@ describe("a model taking its stand-in's place", () => {
     expect(seen[seen.length - 1]).toBeCloseTo(1, 5);
   });
 
+  it('shows the stand-in after five seconds where the model takes its time, then the model over it', async () => {
+    const name = 'tiger-i-e';
+    let come: (r: Response) => void = () => undefined;
+    vi.stubGlobal('fetch', () => new Promise<Response>((ok) => (come = ok)));
+    installFigurePackIndex(CATALOG, { version: 1, figures: { [name]: 'a3' }, units: {} }, FIGURES, ALIASES);
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const f = new FigureReplay();
+    const d = oneTank(name);
+    const frame = () => {
+      f.build(d, new Float32Array(CUBE_STRIDE), 1, new Int32Array(1), { scale: 1, unknown: 'box', time: 5 });
+      return drawn(f).filter((x) => x.alpha > 0);
+    };
+    for (now = 1000; now < 5900; now += 100) expect(frame()).toEqual([]);
+    now = 6100;
+    const standIn = frame();
+    expect(standIn.some((x) => x.alpha > 0.99)).toBe(true);
+    for (let i = 0; i < 20; i++) await Promise.resolve(); // its fetch waits its turn
+    come(new Response(encodePackFigure(boxFigure()).slice().buffer, { status: 200 }));
+    await loadPackFigures([name]);
+    // The unit is there in every frame of the change.
+    for (let i = 0; i <= 40; i++, now += 10) expect(Math.max(...frame().map((x) => x.alpha))).toBeGreaterThan(0.9);
+    now += 5000;
+    expect(frame().map((x) => x.mesh)).not.toEqual(standIn.map((x) => x.mesh));
+  });
+
   it('shows the stand-in where the model cannot be had, not nothing', async () => {
     const name = 'tiger-i-e';
     vi.stubGlobal('fetch', async () => new Response('', { status: 404 }));

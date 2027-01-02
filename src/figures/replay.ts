@@ -239,6 +239,8 @@ const CPU_DART_PX = 3;
 
 /** How long a stand-in and the model taking its place are drawn together. */
 const SWAP_MS = 350;
+/** A unit whose model takes longer than this to come shows as its stand-in meanwhile: better a plain figure than nobody there. */
+const STAND_IN_AFTER_MS = 5000;
 
 const aimNow: AimNow = { yaw: NaN, pitch: NaN };
 
@@ -705,11 +707,22 @@ export class FigureReplay {
   /** Per row, the row that says what its unit is (`data/saidRows.ts`); null: each its own; undefined: being worked out. */
   private said: Uint32Array | null | undefined = null;
 
-  /** Whether a kind's units wait unseen for what is on its way; not for a model that cannot be had: then its stand-in shows. */
+  /** When a kind's units began to wait unseen for their model (wall clock, ms). */
+  private readonly waitFrom = new Map<string, number>();
+
+  /**
+   * Whether a kind's units wait unseen for what is on its way: not for a model that cannot be had, and no longer than
+   * `STAND_IN_AFTER_MS`, then its stand-in shows.
+   */
   private waits(kind: string): boolean {
-    if (!this.interim.has(kind)) return false;
+    if (!this.interim.has(kind) || packModelFailed(kind)) return false;
     const why = packFigureFailure(kind);
-    return !packModelFailed(kind) && (!why || why === 'retry');
+    if (why && why !== 'retry') return false;
+    let from = this.waitFrom.get(kind);
+    if (from === undefined) this.waitFrom.set(kind, (from = performance.now()));
+    if (performance.now() - from >= STAND_IN_AFTER_MS) return false;
+    markSlicePending(); // another frame, also in a paused scene
+    return true;
   }
 
   /** Whether a kind is drawn as itself at once: made, and its pack model here. */
@@ -1347,14 +1360,16 @@ export class FigureReplay {
     // A pack model whose data is not here yet builds as the figure it stands in for (and asks for the data): built
     // again once the data is here.
     if (this.interim.has(kind) && !packFigurePending(kind)) {
+      const hidden = this.waits(kind);
       this.interim.delete(kind);
+      this.waitFrom.delete(kind);
       const was = this.templates.peek(kind);
       this.templates.drop(kind);
       // `madeKinds` keeps it: a pack model comes with all its builds made, and made here again a slice at a time the
       // unit was a box for a frame just as its model arrived.
       const t = this.templates.get(kind, e.build);
-      // Its stand-in was never shown: the model fades in alone.
-      if (was && was !== t && motionOn()) this.swaps.set(kind, { was, since: performance.now(), hidden: true });
+      // Where its stand-in was never shown the model fades in alone.
+      if (was && was !== t && motionOn()) this.swaps.set(kind, { was, since: performance.now(), hidden });
       return t;
     } else if (!this.interim.has(kind) && packFigurePending(kind)) this.interim.add(kind);
     return this.templates.get(kind, e.build);
@@ -1393,6 +1408,7 @@ export class FigureReplay {
       if (from === packFigureSource(kind)) continue;
       this.madeKinds.set(kind, packFigureSource(kind));
       this.interim.add(kind);
+      this.waitFrom.set(kind, -Infinity); // on screen already: it does not vanish for this
       void loadPackFigures([kind]);
     }
   }
