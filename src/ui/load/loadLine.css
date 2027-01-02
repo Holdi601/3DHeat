@@ -17,6 +17,11 @@
   pointer-events: auto;
 }
 
+/* Under the load card (z-index 5): in a low window the two meet, and the line lay over the card's Load button. */
+.stage:has(.load-card) .load-line {
+  z-index: 4;
+}
+
 /* Over the key hints, which may take two lines. */
 .stage:has(.help) .load-line {
   bottom: 60px;
