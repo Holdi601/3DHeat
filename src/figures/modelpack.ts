@@ -610,7 +610,8 @@ export function figureFromModelGlb(bytes: Uint8Array, scale = 1): ModelFigure {
     anchor: meta.anchor === 'centre' ? 'centre' : 'ground',
     box: [...lo, ...hi].map((x) => x * scale),
     parts,
-    crease: 50,
+    // Folds in cloth and skin bend more than a hull's edges and are round all the same.
+    crease: meta.domain === 'person' ? 80 : 50,
     lods: words.slice(0, 3),
     ...(prop ? { prop } : {}),
     ...(bounds ? { bounds } : {}),

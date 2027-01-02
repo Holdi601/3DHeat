@@ -290,6 +290,8 @@ export interface Template {
   bare?: boolean;
   /** A person's joints (`personRig.ts`): its mesh moves its legs, arms, body and head by the data. */
   rig?: import('./personRig').PersonRig;
+  /** Its vertices are bound to its model's joints (`clipBuilds.ts`): a person or creature, without a `rig` of ours. */
+  bound?: boolean;
   /** How many of the fixed part's last vertices are an item the person holds (`holdItem.ts`): rigged as `LIMB.item`. */
   held?: number;
   /**

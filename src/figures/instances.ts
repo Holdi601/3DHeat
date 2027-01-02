@@ -177,7 +177,8 @@ export function meshOf(t: Template): FigureMesh {
     data = cutAcross(data, count, bends(rig, low));
     count = data.length / MESH_STRIDE;
   }
-  markEdges(data, count);
+  // Not on a person or a hero in their game's textures: seams, straps and folds got a dark line all along, like cracks.
+  if (!(t.skin && (rig || t.bound))) markEdges(data, count);
   // A person: every vertex moves with its limb (`personRig.ts`).
   const person = !!rig && rigMesh(data, count, rig);
   m = { id: nextId++, data, count, ...(t.skin ? { skin: t.skin } : {}), ...(laid ? { parts: laid } : {}), ...(gunPart ? { guns: true } : {}), ...(person ? { person } : {}) };

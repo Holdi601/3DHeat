@@ -25,6 +25,37 @@ export interface Corner {
   uv: number;
 }
 
+/** Per vertex the first one at the very same place. */
+export function weldOf(p: ArrayLike<number>): Int32Array {
+  const nv = Math.floor(p.length / 3);
+  const out = new Int32Array(nv);
+  let size = 16;
+  while (size < nv * 2) size *= 2;
+  const table = new Int32Array(size).fill(-1);
+  const f = new Float32Array(3);
+  const u = new Uint32Array(f.buffer);
+  for (let v = 0; v < nv; v++) {
+    // + 0: minus zero is zero.
+    for (let a = 0; a < 3; a++) f[a] = p[v * 3 + a] + 0;
+    let h = Math.imul(u[0], 0x9e3779b1) ^ Math.imul(u[1], 0x85ebca6b) ^ Math.imul(u[2], 0xc2b2ae35);
+    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+    h = (h ^ (h >>> 13)) & (size - 1);
+    for (;;) {
+      const w = table[h];
+      if (w < 0) {
+        table[h] = out[v] = v;
+        break;
+      }
+      if (p[w * 3] === p[v * 3] && p[w * 3 + 1] === p[v * 3 + 1] && p[w * 3 + 2] === p[v * 3 + 2]) {
+        out[v] = w;
+        break;
+      }
+      h = (h + 1) & (size - 1);
+    }
+  }
+  return out;
+}
+
 export class Mesh {
   readonly p: number[] = [];
   readonly c: number[] = [];
@@ -92,11 +123,12 @@ export class Mesh {
    * Writes the triangles with their normals into `out`. Outward is found from
    * the volume, or for a flat part (`facing`) as the side that direction is on;
    * `wound`: the triangles are wound with their fronts outward already (a
-   * piece of a closed solid, whose own volume says nothing).
+   * piece of a closed solid, whose own volume says nothing). `weld`: vertices at one place count as one for the
+   * normals (a model's come double wherever its texture is cut open, and the light broke along every such seam).
    */
   emit(
     out: FigBuffer,
-    opts: { alpha?: number; gloss?: number; crease?: number; facing?: Vec3; axis?: [Vec3, Vec3, boolean?]; unlit?: boolean; wound?: boolean; corner?: (t: number, v: number, c: Corner) => void } = {},
+    opts: { alpha?: number; gloss?: number; crease?: number; facing?: Vec3; axis?: [Vec3, Vec3, boolean?]; unlit?: boolean; wound?: boolean; weld?: boolean; corner?: (t: number, v: number, c: Corner) => void } = {},
   ): void {
     const { alpha = 1, gloss = 0, crease = CREASE, unlit = false, corner } = opts;
     const look: Corner = { col: [0, 0, 0], alpha, gloss, tint: 0, uv: 0 };
@@ -150,11 +182,13 @@ export class Mesh {
     // The faces round each vertex.
     const nv = p.length / 3;
     const start = new Int32Array(nv + 1);
-    for (const i of idx) start[i + 1]++;
+    const at = opts.weld ? weldOf(p) : null;
+    const of = (i: number) => (at ? at[i] : i);
+    for (const i of idx) start[of(i) + 1]++;
     for (let i = 0; i < nv; i++) start[i + 1] += start[i];
     const fill = start.slice(0, nv);
     const faces = new Int32Array(idx.length);
-    for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) faces[fill[idx[t * 3 + k]]++] = t;
+    for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) faces[fill[of(idx[t * 3 + k])]++] = t;
     const cosC = Math.cos((crease * Math.PI) / 180);
     const n: Vec3 = [0, 0, 0];
     const pos: Vec3 = [0, 0, 0];
@@ -168,7 +202,7 @@ export class Mesh {
           n[0] = n[1] = n[2] = 0;
         } else {
           let x = 0, y = 0, z = 0;
-          for (let q = start[v]; q < start[v + 1]; q++) {
+          for (let q = start[of(v)], e = start[of(v) + 1]; q < e; q++) {
             const f = faces[q];
             const d = fu[f * 3] * fu[t * 3] + fu[f * 3 + 1] * fu[t * 3 + 1] + fu[f * 3 + 2] * fu[t * 3 + 2];
             if (d < cosC) continue;

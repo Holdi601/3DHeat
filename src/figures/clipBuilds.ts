@@ -39,7 +39,7 @@ export function clipBuilds(t: Template, m: ModelSkeleton, name: string): [PackMe
   const meshes: PackMesh[] = [];
   for (const b of lods) {
     // Without its rig: that cuts triangles across the knees and elbows, where the model has no vertices.
-    const mesh = meshOf({ ...b, rig: undefined });
+    const mesh = meshOf({ ...b, rig: undefined, bound: true });
     let held: HeldPart | undefined;
     if (b.held && joint >= 0) {
       // A held figure's name is no unit's: its person's rig, which placed the item's grip.

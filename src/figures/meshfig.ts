@@ -247,7 +247,7 @@ function emitLook(k: Kit, m: MeshFigureData, p: Float32Array, idx: Uint16Array, 
     c.uv = uv;
     c.tint = (paint[lookMat[t]] ? TINT_WASH : 0) + (uv && mat.alpha === 'mask' ? TINT_CUT * Math.max(1, Math.round((mat.cutoff ?? 0.5) * 255)) : 0);
   };
-  look.emit(k.fixed, { crease, wound: true, corner });
+  look.emit(k.fixed, { crease, wound: true, weld: true, corner });
   return placed;
 }
 
@@ -425,8 +425,8 @@ function buildLod(m: MeshFigureData, lod: number, base?: Template, skinned = fal
       const dst = part.track || (gear && (p[a * 3 + 1] + p[b * 3 + 1] + p[c * 3 + 1]) / 3 < gear.top && Math.abs(p[a * 3 + 2] + p[b * 3 + 2] + p[c * 3 + 2]) / 3 > gear.inner) ? fixed : team;
       dst.tri(a, b, c);
     }
-    if (team.idx.length) team.emit(k.team, { crease, wound: true });
-    if (fixed.idx.length) fixed.emit(k.fixed, { crease, wound: true });
+    if (team.idx.length) team.emit(k.team, { crease, wound: true, weld: true });
+    if (fixed.idx.length) fixed.emit(k.fixed, { crease, wound: true, weld: true });
   });
   into(k, -1);
   if (m.prop) ring(k.fixed, FACING_FORWARD, m.prop.at[1], m.prop.at[2], m.prop.at[0] - 0.02, m.prop.diameter / 2, PAINT.rotor, 0.18, 28);

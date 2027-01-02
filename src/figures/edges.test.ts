@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { workMs } from "../../tools/work-ms.mjs";
 import { CATALOG } from "./catalog";
 import { EDGE_AT, MESH_STRIDE, markEdges, meshOf } from "./instances";
+import { finish, newKit, type Template } from "./kit";
+import { Mesh } from "./mesh";
 
 /** A unit cube's twelve flat-shaded triangles in mesh layout (normal per face), as the figures' boxes are built. */
 function cube(): Float32Array {
@@ -129,5 +131,50 @@ describe("feature edges", () => {
       if (m.data[v * MESH_STRIDE + EDGE_AT] > 0) coded++;
     expect(coded).toBeGreaterThan(m.count * 0.3);
     expect(ms).toBeLessThan(100);
+  });
+});
+
+describe("a game's own person (black cracks on sleeves and vests, 2026-12-31)", () => {
+  // A roof of two faces, 20 degrees apart, cut open along the ridge as a texture's seam cuts it.
+  const roof = () => {
+    const m = new Mesh();
+    const h = Math.tan((10 * Math.PI) / 180);
+    const grey: [number, number, number] = [0.5, 0.5, 0.5];
+    const a = ([[-1, 0, 0], [-1, 0, 1], [0, h, 1], [0, h, 0]] as [number, number, number][]).map((p) => m.v(p, grey));
+    const b = ([[0, h, 0], [0, h, 1], [1, 0, 1], [1, 0, 0]] as [number, number, number][]).map((p) => m.v(p, grey));
+    m.quad(a[0], a[1], a[2], a[3]);
+    m.quad(b[0], b[1], b[2], b[3]);
+    return m;
+  };
+  const normals = (weld: boolean) => {
+    const k = newKit();
+    roof().emit(k.fixed, { crease: 50, wound: true, weld });
+    const t = finish(k, "ground");
+    // The normals at the ridge (x = 0).
+    const out: string[] = [];
+    for (let v = 0; v < t.fixed.length / 7; v++) if (Math.abs(t.fixed[v * 7]) < 1e-6) out.push(t.fixed[v * 7 + 2] + ": " + [...t.fixedN!.slice(v * 4, v * 4 + 3)].map((x) => Math.round(x * 1000) + 0).join());
+    return new Set(out);
+  };
+
+  it("is lit smoothly across a seam of its texture", () => {
+    // At each end of the ridge: one normal a side, or one for both.
+    expect(normals(false).size).toBe(4);
+    expect(normals(true).size).toBe(2);
+  });
+
+  it("has no dark lines along its seams and rims in its game's textures; a vehicle keeps them", () => {
+    const k = newKit();
+    roof().emit(k.fixed, { crease: 50, wound: true });
+    const t = finish(k, "ground");
+    const lines = (x: Template) => {
+      const m = meshOf(x);
+      let n = 0;
+      for (let v = 0; v < m.count; v++) if (m.data[v * MESH_STRIDE + EDGE_AT] > 0) n++;
+      return n;
+    };
+    const skin = { id: 1 } as unknown as Template["skin"];
+    expect(lines({ ...t, skin })).toBeGreaterThan(0);
+    expect(lines({ ...t, bound: true })).toBeGreaterThan(0);
+    expect(lines({ ...t, skin, bound: true })).toBe(0);
   });
 });

@@ -742,9 +742,12 @@ export class FigureReplay {
    * `STAND_IN_AFTER_MS`, then its stand-in shows.
    */
   private waits(kind: string): boolean {
-    if (!this.interim.has(kind) || packModelFailed(kind)) return false;
+    if (!this.interim.has(kind)) return false;
     const why = packFigureFailure(kind);
-    if (why && why !== 'retry') return false;
+    if (packModelFailed(kind) || (why && why !== 'retry')) {
+      this.waitFrom.set(kind, -Infinity); // its stand-in is seen: a model that comes after all takes its place
+      return false;
+    }
     let from = this.waitFrom.get(kind);
     if (from === undefined) this.waitFrom.set(kind, (from = performance.now()));
     if (performance.now() - from >= STAND_IN_AFTER_MS) return false;
