@@ -174,7 +174,8 @@ fn personHoldArm(o : mat2x3<f32>, s : vec3<f32>, e : vec3<f32>, f : f32, side : 
   var a : f32 = max(1e-3, length(e - s));
   let most = a + f - 0.004;
   var t : vec3<f32> = vec3<f32>(h.x, g.y + lift, select(h.y, -2.0 * s.z - h.y, side < 0.0));
-  if (side < 0.0) { t.x = max(min(t.x + ahead, sqrt(max(0.0, most * most - t.y * t.y - t.z * t.z))), min(t.x, 0.0)); }
+  let easy = 0.9 * (a + f);
+  if (side < 0.0) { t.x = max(min(t.x + ahead, sqrt(max(0.0, easy * easy - t.y * t.y - t.z * t.z))), min(t.x, 0.0)); }
   let l = max(1e-3, length(t));
   let d = clamp(l, abs(a - f) + 0.004, most);
   let u = t / l;
