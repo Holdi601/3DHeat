@@ -290,7 +290,11 @@ fn server_router(name: String, joins: Vec<String>, fingerprint: Fingerprint, con
             post(move || {
                 let control = c4.clone();
                 async move {
-                    if control.get().is_some_and(|c| c.end_waiting()) {
+                    let ended = match control.get() {
+                        Some(c) => c.end_waiting().await,
+                        None => false,
+                    };
+                    if ended {
                         println!("  Your session from before is ended: its members and invite links do not work any more");
                     }
                     (json(), serde_json::json!({ "network": control.get().map(|c| c.network()).unwrap_or("local") }).to_string())

@@ -2,9 +2,12 @@
    and the level chip's, which it covered there (tools/check-ui-parts.mjs). */
 .restored-bar {
   position: absolute;
-  left: 50%;
+  /* (Centred without a transform: the animation it comes in with has one of its own.) */
+  left: 16px;
+  right: 16px;
+  width: fit-content;
+  margin-inline: auto;
   bottom: 64px;
-  transform: translateX(-50%);
   z-index: var(--z-popover);
   display: flex;
   align-items: center;
@@ -16,7 +19,6 @@
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-2);
   font-size: var(--fs-sm);
-  max-width: calc(100% - 32px);
   animation: pop-in var(--motion-base) var(--motion-ease);
 }
 
@@ -27,9 +29,12 @@
   }
 }
 
-/* The question about the session from before, above the note about the work put back. */
+/* The question about the session from before, above the note about the work put back and over the cards at the side
+   (new files for the games), which reach it in a small window. */
 .stage .kept-bar {
+  z-index: calc(var(--z-popover) + 1);
   bottom: 112px;
+  border-radius: var(--r-lg);
 }
 
 @container stage (max-width: 940px) {

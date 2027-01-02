@@ -81,8 +81,8 @@ async fn a_kept_session_is_on_this_machine_only_until_the_host_goes_on() {
 
     // Ended instead: its link is gone, the session running now is the one kept, and it may be opened.
     let r = start(c).await.expect("server");
-    assert!(r.control().end_waiting());
-    assert!(r.control().waiting().is_none() && !r.control().end_waiting());
+    assert!(r.control().end_waiting().await);
+    assert!(r.control().waiting().is_none() && !r.control().end_waiting().await);
     assert!(until(|| Keeper::load(&file, now()).is_some_and(|k| !k.network && k.session.is_none_or(|s| s.invites.is_empty()))).await);
     r.stop().await;
     let _ = std::fs::remove_dir_all(dir);

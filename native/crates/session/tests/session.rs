@@ -1745,6 +1745,8 @@ fn a_kept_session_lets_nobody_in_before_the_host_goes_on() {
         let c = w.conn(n);
         let outs = w.s.hello_checked(c, h, w.now);
         let welcome = bodies(&outs, c, &w.s).iter().any(|b| matches!(b, server_msg::Body::Welcome(_)));
+        // Before the host's word no "no" either: told so, a member's viewer gives up its way back.
+        assert!(welcome || bodies(&outs, c, &w.s).is_empty() && closed(&outs, c).is_some());
         w.s.disconnect(c, w.now);
         welcome
     };
@@ -1756,6 +1758,16 @@ fn a_kept_session_lets_nobody_in_before_the_host_goes_on() {
     assert!(come(&mut w2, 2, &ann));
     assert!(come(&mut w2, 3, &by(&old_link, "Ben")));
     assert!(come(&mut w2, 4, &by(&new_link, "Cy")), "made meanwhile");
+
+    // Ended instead: the one running now is open to people, and what it keeps does not wait.
+    let mut w3 = World::new(true);
+    w3.s.restore(w.s.kept(w.now).host_only(), w3.now);
+    assert!(w3.s.kept(w3.now).waits);
+    w3.s.go_on(Default::default(), w3.now);
+    assert!(!w3.s.kept(w3.now).waits);
+    let c = w3.conn(5);
+    let outs = w3.s.hello_checked(c, &ann, w3.now);
+    assert!(bodies(&outs, c, &w3.s).iter().any(|b| matches!(b, server_msg::Body::Denied(d) if d.code == proto::Err::NotFound as i32)), "its members are gone");
 }
 
 /// The host ends the session: members and whoever waits hear that it is over, so their viewers do not keep trying to

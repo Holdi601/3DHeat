@@ -81,11 +81,13 @@ export function KeptSessionBar() {
   const host = useSessionStore((s) => s.role === "host" && s.state === "joined");
   const kept = useKeptSession((s) => s.kept);
   const [away, setAway] = useState(false);
+  // The session panel asks it itself (`KeptSessionBlock`).
+  const panel = useSessionStore((s) => s.panel);
   useEffect(() => {
     if (host) void readKeptSession();
     else useKeptSession.setState({ kept: null });
   }, [host]);
-  if (!kept || away) return null;
+  if (!kept || away || panel) return null;
   return (
     <div
       className="restored-bar kept-bar"

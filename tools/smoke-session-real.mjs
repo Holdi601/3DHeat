@@ -10,6 +10,13 @@
  *                   them the same (picture against picture, the same camera, the clock stopped).
  *   --laps FILE,FILE  a recorded session and the simulated best lap of one of its laps: the member gets both, reads the
  *                   same advice, and both drive the race at the same moment.
+ *   --debrief FILE  a match of two sides: the team debrief opened and a finding picked by the host is picked for the member
+ *                   too, and the other way round; the charts and who stands in the room's list are the same for both.
+ *   --world FILE    a recording with its place on the earth: on the World map nobody hears where the host looks before it is
+ *                   shared; shared, the camera, the pointer and marked places go both ways; with shapes of the host's own on the
+ *                   map the place is its own again until "Show the others".
+ *   --kept DIST     (a built viewer, served by the session server itself as the app does) the app's session server dies and comes back: the session waits for the host's click, lets nobody in
+ *                   until then, and the member is back by itself after it.
  *
  *   node tools/smoke-session-real.mjs [--gpu] [--shots DIR] [--delay 150] [--jitter 90] [--loss 0.02] ...
  *
@@ -18,7 +25,7 @@
  */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { chromium } from './browser-guard.mjs';
@@ -60,12 +67,12 @@ async function until(v, fn, a, ms = 30_000) {
 const use = (v, paths, fn, a) =>
   S(v, async ([paths, src, a]) => (0, eval)(`(${src})`)(Object.assign({}, ...(await Promise.all(paths.map((p) => import(/* @vite-ignore */ `/src/${p}`))))), a), [paths, fn.toString(), a]);
 async function open(label, query = '', app = APP) {
-  const ctx = await browser.newContext({ viewport: { width: 1000, height: 640 } });
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 640 }, ignoreHTTPSErrors: true });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && !/WebSocket|Failed to load resource|favicon|net::ERR/.test(m.text()) && errors.push(`${label}: ${m.text().slice(0, 300)}`));
   await page.goto(`${app}?backend=webgl2${query}`, { waitUntil: 'commit', timeout: 180_000 });
-  await page.waitForFunction(() => !!window.__heat3dSession?.room && !!window.__heat3dSession?.client?.engine && !!window.__3dheat?.useStore, null, { timeout: 300_000 });
+  await page.waitForFunction((built) => !!window.__heat3dSession?.room && !!window.__heat3dSession?.client?.engine && (built || !!window.__3dheat?.useStore), app !== APP && app !== OLD, { timeout: 300_000 });
   return { label, page, ctx };
 }
 /** The files dropped on the view, Load pressed. */
@@ -105,28 +112,37 @@ async function share(host, member, kinds = null, ms = 180_000) {
   return false;
 }
 
-async function session(run) {
+async function session(run, more = []) {
+  // The app's own session (`--network-later`) is on TLS with a certificate of its own.
+  const scheme = more.length ? 'https' : 'http';
+  if (more.length) process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
   const PORT = 7700 + Math.floor(Math.random() * 90);
   const TOKEN = randomBytes(32).toString('hex');
-  const server = spawn(serveBin(), ['serve', '--plain-http', '--port', String(PORT), '--test-cost', '--host-token', TOKEN, '--password-env', 'HEAT3D_SMOKE_PW', '--allow-origin', new URL(APP).origin, ...(OLD ? ['--allow-origin', new URL(OLD).origin] : []), '--max-per-addr', '16', '--state-dir', mkdtempSync(join(tmpdir(), 'heat3d-real-')), '--name', 'Real', '--no-update-check'], { env: { ...process.env, HEAT3D_SMOKE_PW: 'a real smoke password' }, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
-  server.stderr.on('data', () => {});
-  for (let i = 0; i < 100 && !(await fetch(`http://127.0.0.1:${PORT}/session.json`).then((r) => r.ok, () => false)); i++) await wait(100);
+  const STATE = mkdtempSync(join(tmpdir(), 'heat3d-real-'));
+  const start = async () => {
+    server = spawn(serveBin(), ['serve', ...(more.length ? [] : ['--plain-http']), '--port', String(PORT), '--test-cost', '--host-token', TOKEN, '--password-env', 'HEAT3D_SMOKE_PW', '--allow-origin', new URL(APP).origin, ...(OLD ? ['--allow-origin', new URL(OLD).origin] : []), '--max-per-addr', '16', '--state-dir', STATE, '--name', 'Real', '--no-update-check', ...more.map((m) => m.replace('STATE', STATE))], { env: { ...process.env, HEAT3D_SMOKE_PW: 'a real smoke password' }, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+    server.stderr.on('data', () => {});
+    for (let i = 0; i < 100 && !(await fetch(`${scheme}://127.0.0.1:${PORT}/session.json`).then((r) => r.ok, () => false)); i++) await wait(100);
+  };
+  let server;
+  await start();
   const line = await impair({ target: PORT, delay: Number(arg('delay', '150')), jitter: Number(arg('jitter', '90')), loss: Number(arg('loss', '0.02')), burst: 0.02, seed: 5 });
   const people = [];
   try {
-    const host = await open('host', `&session=${encodeURIComponent(`http://127.0.0.1:${PORT}`)}#host=${TOKEN}`);
+    const own = more.length ? `${scheme}://127.0.0.1:${PORT}/` : APP;
+    const host = await open('host', `&session=${encodeURIComponent(`${scheme}://127.0.0.1:${PORT}`)}#host=${TOKEN}`, own);
     people.push(host);
     await until(host, () => window.__heat3dSession.store.getState().state === 'joined');
-    const url = `http://127.0.0.1:${line.port}`;
-    const anna = await open('member', `&session=${encodeURIComponent(url)}`, OLD || APP);
+    const url = `${scheme}://127.0.0.1:${line.port}`;
+    const anna = await open('member', `&session=${encodeURIComponent(url)}`, more.length ? `${url}/` : OLD || APP);
     people.push(anna);
     await S(anna, (url) => window.__heat3dSession.client.join({ url, name: 'Anna', password: 'a real smoke password' }), url);
     const id = await until(anna, () => window.__heat3dSession.store.getState().me);
     await S(host, (id) => window.__heat3dSession.client.admin('admit', id, { role: 'elevated' }), id);
     check('the member is in', await until(anna, () => window.__heat3dSession.store.getState().state === 'joined'));
-    await run(host, anna, line);
+    await run(host, anna, line, { kill: () => new Promise((done) => (server.once('exit', done), server.kill())), start, state: STATE });
   } catch (e) {
-    check('ran to its end', false, String(e).slice(0, 400));
+    check('ran to its end', false, String(e).slice(0, 1600));
   } finally {
     for (const v of people) await v.ctx.close().catch(() => undefined);
     line.close();
@@ -375,6 +391,149 @@ async function laps(files) {
   });
 }
 
+// ------------------------------------------------------------ the team debrief, the charts, the room
+
+/** Both read the same of `fn` within `ms`; says what it is. */
+async function alike(what, all, paths, fn, say = () => '', ms = 20_000) {
+  let got = [];
+  for (const end = Date.now() + ms; Date.now() < end; await wait(400)) {
+    got = await Promise.all(all.map((v) => use(v, paths, fn).catch((e) => String(e))));
+    if (got[0] && got.every((g) => g === got[0])) return check(what, true, say(got[0]));
+  }
+  return check(what, false, got.map((g) => String(g).length).join(' and ') + ' characters');
+}
+
+async function debriefed(files) {
+  await session(async (host, anna, line) => {
+    await load(host, files);
+    check('the member gets the match', await share(host, anna, ['data']));
+    await loaded(anna);
+    await wait(3000);
+    const both = [host, anna];
+    await alike('the same room for both: who is in, and with which role', both, ['session/store.ts'], (m) => JSON.stringify(m.useSessionStore.getState().members.map((x) => [x.id, x.name, x.role, x.connected]).sort()));
+    await use(host, ['state/raceStore.ts', 'state/store.ts'], (m) => (m.useRaceStore.getState().setTab('match'), m.useStore.getState().setMode('team')));
+    await use(host, ['teamwork/client.ts'], (m) => void m.runTeamwork());
+    const counts = (v) => until(v, async () => { const s = (await import('/src/teamwork/client.ts')).useTeamwork.getState(); return s.state === 'done' ? JSON.stringify(s.done.report.findings.map((f) => [f.id, Math.round(f.t * 10)])) : s.state === 'failed' ? 'failed' : null; }, null, 240_000);
+    const [a, b] = await Promise.all(both.map(counts));
+    if (!check('opened by the host it is measured for both, with the same findings', a && a !== 'failed' && JSON.parse(a).length > 0 && a === b, `${a && a !== 'failed' ? JSON.parse(a).length : a} and ${b && b !== 'failed' ? JSON.parse(b).length : b} findings`)) return;
+    const pick = (v, i) => use(v, ['teamwork/client.ts', 'ui/teamwork/go.ts'], (m, i) => { const { done } = m.useTeamwork.getState(); const f = done.report.findings[i % done.report.findings.length]; m.goTo(window.__heat3dSession.client.engine, done, f, 'above'); return f.id; }, i);
+    const shown = (v) => use(v, ['teamwork/client.ts', 'teamwork/lines.ts'], (m) => [m.useTeamwork.getState().picked, !!m.useTeamLines.getState().lines]);
+    for (const [who, v, other, i] of [['host', host, anna, 1], ['member', anna, host, 4]]) {
+      if (who === 'member') line.drop(3000);
+      const id = await pick(v, i);
+      let s;
+      for (const end = Date.now() + 15_000; Date.now() < end; await wait(300)) if ((s = await shown(other))[0] === id && s[1]) break;
+      check(`a finding the ${who} picks is picked and drawn for the other${who === 'member' ? ', the line cut meanwhile' : ''}`, s[0] === id && s[1], `${s[1] ? 'drawn' : 'not drawn'}`);
+      await alike('both stand at its moment', both, ['state/store.ts'], () => String(Math.round(window.__heat3dSession.client.engine.live.playhead * 5)));
+      for (const w of both) await shot(w, `finding-${who}`);
+    }
+    await use(host, ['ui/chartsBar/place.ts', 'state/store.ts'], (m) => { for (const s of m.starters(m.useStore.getState().dataset).slice(0, 3)) m.own(s); });
+    await wait(1500);
+    await alike('the same charts in the bar for both', both, ['volumes/signs/bar.ts', 'volumes/signs/store.ts', 'volumes/store.ts', 'state/store.ts'], (m) => m.barSigns(m.useStore.getState().dataset, m.useSignStore.getState().signs, m.useVolumeStore.getState().volumes, m.useBar.getState().off).map((s) => (s.from ?? s.id).replace(/^(?!bar:).*/, 'own')).sort().join(','), (s) => `${s.split(',').length} charts`);
+    await use(anna, ['teamwork/client.ts'], (m) => m.clearTeamwork());
+    await wait(3000);
+    check('put away by the member it is away for the host', await use(host, ['teamwork/client.ts'], (m) => m.useTeamwork.getState().state === 'idle'));
+  });
+}
+
+// ------------------------------------------------------------ the World map: where one looks, marked places
+
+async function world(files) {
+  await session(async (host, anna, line) => {
+    await load(host, files);
+    const hostId = await S(host, () => window.__heat3dSession.store.getState().me);
+    const annaId = await S(anna, () => window.__heat3dSession.store.getState().me);
+    for (const v of [host, anna]) await use(v, ['state/raceStore.ts'], (m) => m.useRaceStore.getState().setTab('globe'));
+    const open_ = (v) => until(v, async () => !!(await import('/src/globe/viewShare.ts')).globeView.cam, null, 90_000);
+    check('the World map is open for both', (await Promise.all([host, anna].map(open_))).every(Boolean));
+    const point = async (v) => { const b = await v.page.locator('canvas').first().boundingBox(); for (let i = 0; i < 6; i++) { await v.page.mouse.move(b.x + b.width / 2 + i * 6, b.y + b.height / 2 + i * 3); await wait(120); } };
+    /** What `v` has heard of member `id`: nothing, the camera, or the pointer too. */
+    const heard = (v, id) => use(v, ['session/globeLive.ts'], (m, id) => (m.onGlobe().includes(id) ? (m.globePointers(performance.now(), (i) => ({ name: String(i), colour: '#fff' })).some((p) => p.name === String(id)) ? 'pointer' : 'camera') : ''), id);
+    const hears = async (v, other, id, want, ms = 20_000) => {
+      let h;
+      for (const end = Date.now() + ms; Date.now() < end; await wait(300)) { await point(other); if ((h = await heard(v, id)) === want) return true; }
+      console.log(`  heard: ${h || 'nothing'}; the pointer there: ${await use(other, ['globe/viewShare.ts'], (m) => JSON.stringify([!!m.globeView.pointer, !!m.globeView.cam]))}`);
+      await shot(other, 'not-heard');
+      return false;
+    };
+    const none = async (v, other, id) => { for (const end = Date.now() + 7000; Date.now() < end; await wait(300)) { await point(other); if (await heard(v, id)) return false; } return true; };
+    const recording = await until(host, async () => !!(await import('/src/globe/unitsStore.ts')).useGlobeUnits.getState().recording, null, 90_000);
+    check('the recording stands on the host’s map', recording);
+    check('not shared: the member hears nothing of where the host looks', await none(anna, host, hostId));
+    check('the host reads that only it sees that', await host.page.getByTestId('globe-alone').isVisible());
+    check('the host sees where the member points, who has nothing of its own there', await hears(host, anna, annaId, 'pointer'));
+    await shot(host, 'alone');
+    check('the member gets the recording', await share(host, anna, ['data'], 300_000));
+    for (const v of [host, anna]) await S(v, () => window.__heat3dSession.store.setState({ panel: false }));
+    check('shared: the member sees where the host points', await hears(anna, host, hostId, 'pointer', 60_000));
+    check('and the line on the host’s map is gone', !(await host.page.getByTestId('globe-alone').isVisible()));
+    await wait(2000);
+    check('the recording stands on the member’s map too', await until(anna, async () => !!(await import('/src/globe/unitsStore.ts')).useGlobeUnits.getState().recording, null, 90_000));
+    const pin = (v, text, d) => use(v, ['globe/pins.ts', 'globe/viewShare.ts'], (m, [text, d]) => m.useGlobePins.getState().add({ lat: m.globeView.cam.lat + d, lon: m.globeView.cam.lon + d, text, color: [1, 0.5, 0.2], author: '', key: '' }), [text, d]);
+    await pin(host, 'A test place', 0.01);
+    line.drop(2500);
+    await pin(anna, 'Another test place', -0.01);
+    await alike('places marked by both are there for both, the line cut meanwhile', [host, anna], ['globe/pins.ts'], (m) => { const p = m.useGlobePins.getState().doc.pins; return p.length === 2 ? JSON.stringify(p.map((x) => [x.id, x.lat, x.lon, x.text]).sort()) : ''; }, (s) => `${JSON.parse(s).length} places`);
+    await use(host, ['globe/layerActions.ts', 'globe/viewShare.ts'], async (m) => {
+      const { lat, lon } = m.globeView.cam;
+      const ring = [[lon - 0.1, lat - 0.1], [lon + 0.1, lat - 0.1], [lon + 0.1, lat + 0.1], [lon - 0.1, lat - 0.1]];
+      await m.loadGlobeFile(new File([JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { name: 'mine' }, geometry: { type: 'Polygon', coordinates: [ring] } }] })], 'own-test-area.geojson'));
+    });
+    check('with a file of its own on the map the host’s place is its own again', await hears(anna, host, hostId, '', 15_000) && await none(anna, host, hostId));
+    for (const v of [host, anna]) await shot(v, 'own-file');
+    await host.page.getByTestId('globe-show-place').click({ timeout: 10_000 });
+    check('"Show the others": the member sees where the host points', await hears(anna, host, hostId, 'pointer'));
+    check('and learns nothing of the file itself', await use(anna, ['globe/layerStore.ts'], (m) => { const s = m.useGlobeLayers.getState(); return !s.shapes && !JSON.stringify(window.__heat3dSession.client.view?.state?.() ?? '').includes('own-test-area'); }));
+    for (const v of [host, anna]) await shot(v, 'shown');
+  });
+}
+
+// ------------------------------------------------------------ the session from before, after the app was gone
+
+async function kept(dist) {
+  await session(
+    async (host, anna, line, server) => {
+      const me = await S(anna, () => window.__heat3dSession.store.getState().me);
+      const state = (v) => S(v, () => window.__heat3dSession.store.getState().state);
+      await wait(2500);
+      await server.kill();
+      check('the member reads that it is coming back', await until(anna, () => window.__heat3dSession.store.getState().state === 'reconnecting', null, 20_000));
+      await wait(2000);
+      await server.start();
+      check('the host is back in its session', await until(host, () => window.__heat3dSession.store.getState().state === 'joined', null, 60_000));
+      // The question stands over the view while the session panel is closed.
+      await S(host, () => window.__heat3dSession.store.setState({ panel: false }));
+      const bar = host.page.getByTestId('kept-bar');
+      check('the host is asked about the session from before', await bar.waitFor({ timeout: 20_000 }).then(() => true, () => false));
+      check('the host sees nobody else in it', await S(host, () => window.__heat3dSession.store.getState().members.filter((m) => m.connected).length === 1 && !document.querySelector('[data-testid=session-here]')), await S(host, () => JSON.stringify([window.__heat3dSession.store.getState().members.map((m) => [m.id, m.connected]), document.querySelector('[data-testid=session-here]')?.textContent?.length ?? 0])));
+      await shot(host, 'asked');
+      // Nobody is let in while it waits, however often they try.
+      let inside = false;
+      for (const end = Date.now() + 12_000; Date.now() < end; await wait(300)) inside ||= (await state(anna)) === 'joined';
+      check('until the answer nobody else is in', !inside, await state(anna));
+      if (inside) console.log(readFileSync(join(server.state, 'audit.log'), 'utf8').split('\n').slice(-8).join('\n'));
+      check('its buttons lie on top', await bar.evaluate((b) => [...b.querySelectorAll('button')].every((x) => { const r = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })));
+      await host.page.getByTestId('kept-go-on').first().click();
+      check('one click, and the member is back by itself, the same one', await until(anna, (me) => { const s = window.__heat3dSession.store.getState(); return s.state === 'joined' && s.me === me; }, me, 60_000), await state(anna));
+      check('the host sees the member, and is asked no more', (await until(host, (me) => window.__heat3dSession.store.getState().members.some((m) => m.id === me && m.connected), me)) && !(await bar.isVisible()));
+      await shot(host, 'went-on');
+      // Once more, and ended this time.
+      await wait(2500);
+      await server.kill();
+      await wait(1000);
+      await server.start();
+      await until(host, () => window.__heat3dSession.store.getState().state === 'joined', null, 60_000);
+      await host.page.getByTestId('kept-end').first().click({ timeout: 30_000 });
+      await wait(12_000);
+      check('ended: the member does not come back into it', (await state(anna)) !== 'joined', await state(anna));
+    },
+    ['--network-later', '--no-local-claim', '--web', dist, '--keep-session', 'STATE/session-keep.json'],
+  );
+}
+
+if (args.includes('--kept')) (part = 'kept'), await kept(arg('kept'));
+for (const [i, f] of all('debrief').entries()) (part = `debrief ${i + 1}`), await debriefed(f);
+for (const [i, f] of all('world').entries()) (part = `world ${i + 1}`), await world(f);
 if (args.includes('--folder')) (part = 'folder'), await folder();
 for (const [i, f] of all('plan').entries()) (part = `plan ${i + 1}`), await planned(f);
 for (const [i, f] of all('people').entries()) (part = `people ${i + 1}`), await people(f);

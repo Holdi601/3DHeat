@@ -356,6 +356,10 @@ impl Keeper {
 
     /// Starts from what was kept (a server taking a session up again).
     pub fn seed(&self, k: KeepState) {
+        let mut k = k;
+        if let Some(s) = &mut k.session {
+            s.waits = false;
+        }
         self.keep.state.lock().unwrap().st = KeepState { v: 1, ..k };
     }
 
@@ -386,6 +390,9 @@ impl Keeper {
         let mut k = self.keep.state.lock().unwrap();
         let old = k.waiting.take()?;
         k.st.saved_at = now_ms();
+        if let Some(s) = &mut k.st.session {
+            s.waits = false;
+        }
         k.change += 1;
         self.write_soon(k);
         Some(old)
@@ -564,27 +571,34 @@ impl Control {
     /// the network if it was. How it went public is the caller's (`KeepState::extra`). None: none waits.
     pub async fn go_on(&self) -> Option<(KeepState, Result<(), String>)> {
         let k = self.keeper.go_on()?;
-        if let Some(s) = k.session.clone() {
-            let msg = serde_json::json!({ "goOn": &s }).to_string();
-            let mux = match &*self.link.lock().unwrap() {
-                Some(CtlLink::Local(gw)) => {
-                    gw.go_on(s);
-                    None
-                }
-                Some(CtlLink::Remote(mux)) => Some(mux.clone()),
-                None => None,
-            };
-            if let Some(m) = mux {
-                m.control(msg.as_bytes()).await;
-            }
-        }
+        self.tell_go_on(k.session.clone().unwrap_or_default()).await;
         let opened = if k.network { self.open_lan().await } else { Ok(()) };
         Some((k, opened))
     }
 
     /// The host ended the session from before: nobody comes in by it any more. False: none waited.
-    pub fn end_waiting(&self) -> bool {
-        self.keeper.end_waiting().is_some()
+    pub async fn end_waiting(&self) -> bool {
+        if self.keeper.end_waiting().is_none() {
+            return false;
+        }
+        // Nothing of it, but the one running now is open to people again.
+        self.tell_go_on(crate::session::Kept::default()).await;
+        true
+    }
+
+    async fn tell_go_on(&self, k: crate::session::Kept) {
+        let msg = serde_json::json!({ "goOn": &k }).to_string();
+        let mux = match &*self.link.lock().unwrap() {
+            Some(CtlLink::Local(gw)) => {
+                gw.go_on(k);
+                None
+            }
+            Some(CtlLink::Remote(mux)) => Some(mux.clone()),
+            None => None,
+        };
+        if let Some(m) = mux {
+            m.control(msg.as_bytes()).await;
+        }
     }
 
     /// From now on the server listens on the network too (`ServeConfig::network_later`),

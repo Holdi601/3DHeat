@@ -211,6 +211,8 @@ struct Invite {
 pub struct Session {
     pub cfg: Config,
     password: Option<String>,
+    /// What was kept from before waits for the host (`Kept::host_only`, `go_on`).
+    waits: bool,
     host_token: String,
     conns: HashMap<ConnId, Conn>,
     members: BTreeMap<MemberId, Member>,
@@ -333,6 +335,7 @@ impl Session {
         Self {
             cfg,
             password: None,
+            waits: false,
             host_token,
             conns: HashMap::new(),
             members: BTreeMap::new(),
@@ -640,6 +643,11 @@ impl Session {
             let mut out = self.attach(conn, id, h.since_seq, true, now_ms);
             out.push(audit(now_ms, "join", serde_json::json!({ "member": id, "name": name, "role": "host", "via": "host_token", "addr": addr })));
             return out;
+        }
+        // The session from before waits for the host's word: nobody else is in or out yet. No answer at all, so a member
+        // keeps its place and tries again (told "not found" it would give its way back up).
+        if self.waits {
+            return vec![Out::Close(conn, CloseReason::CloseUnspecified)];
         }
         // Coming back: the resume token, from the browser that was given it.
         if !h.resume.is_empty() {
@@ -2209,6 +2217,9 @@ pub struct Kept {
     pub bans: Vec<KeptBan>,
     #[serde(default)]
     pub invites: Vec<KeptInvite>,
+    /// The rest of it waits for the host's word (`host_only`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waits: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -2255,7 +2266,7 @@ impl Kept {
 
     /// The host's own part alone, with who is banned: nobody else comes in by it.
     pub fn host_only(&self) -> Kept {
-        Kept { password_phc: None, invites: vec![], members: self.members.iter().filter(|m| m.role == Role::Host as i32).cloned().collect(), ..self.clone() }
+        Kept { password_phc: None, invites: vec![], members: self.members.iter().filter(|m| m.role == Role::Host as i32).cloned().collect(), waits: true, ..self.clone() }
     }
 }
 
@@ -2294,12 +2305,14 @@ impl Session {
                 .filter(|i| i.expires > now_ms)
                 .map(|i| KeptInvite { id: i.id, token: i.token.clone(), role: i.role as i32, uses: i.uses, expires: i.expires, label: i.label.clone(), redeemed: i.redeemed.clone() })
                 .collect(),
+            waits: self.waits,
         }
     }
 
     /// The host goes on with the session kept from before, of which so far only `Kept::host_only` was taken up: its
     /// members, invites and password hold from now on, beside what was made meanwhile.
     pub fn go_on(&mut self, k: Kept, now_ms: i64) -> Vec<Out> {
+        self.waits = false;
         let mut old = Session::new(self.cfg.clone(), String::new());
         old.restore(k, now_ms);
         self.next_member = self.next_member.max(old.next_member);
@@ -2323,6 +2336,7 @@ impl Session {
     /// dropped connection, since `now_ms`, and comes back with its resume token within the grace
     /// time; the invites, bans and password hold as before. A member whose role does not read is left out.
     pub fn restore(&mut self, k: Kept, now_ms: i64) {
+        self.waits = k.waits;
         self.next_member = self.next_member.max(k.next_member);
         self.next_ban = self.next_ban.max(k.next_ban);
         self.next_invite = self.next_invite.max(k.next_invite);
