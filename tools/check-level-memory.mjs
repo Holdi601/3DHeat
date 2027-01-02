@@ -5,16 +5,20 @@
  * page. Exits 1 when not.
  *
  *   node tools/check-level-memory.mjs [--times 5] [--triangles 400] [--placed 2000] [--webgl2] [--port 5291] [--browser <file>] [--most 900]
- *   node tools/check-level-memory.mjs --app <3dheat-app.exe> [--times 5] [--triangles 400]
+ *   node tools/check-level-memory.mjs --app <3dheat-app.exe> [--times 5] [--triangles 400] [--lose 3] [--level <file.glb>]
  *
  * --triangles: thousands a level; --placed: thousands more in structures placed many times; --most: seconds until it closes what it started
  * and fails (a shell's `timeout` around it would end the browser's processes under it and look like a crash). Starts its own development server, or the app hidden with a data folder of its own.
+ * --level: this level, three times under other names, in place of the made-up ones (a level of your own stays here).
+ * --lose (the app): then as often again a level is opened and the app's own view lost while the level is on its way to
+ * it, as a driver reset would: the view started in its place has the level, and the lost one's memory is back. Once a
+ * minute, as the page starts it again no more often.
  * Over a DevTools connection of its own: Playwright's keeps copies of what the page sends, and holds more with every
  * minute. Hold the GPU lock (agent rules) while it runs.
  */
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import zlib from 'node:zlib';
@@ -28,6 +32,7 @@ const times = Number(opt('times', 5));
 const thousands = Number(opt('triangles', 400));
 /** Thousand triangles of structures placed many times over (an extractor's buildings), each kind's shape in the file once. */
 const placed = Number(opt('placed', 2000));
+const lose = exe ? Number(opt('lose', 0)) : 0;
 const port = Number(opt('port', 5291));
 /** What may be held over the first level's when the last is up: kept shaders, a list of levels, the allocator's slack. */
 const SPARE_GB = Number(opt('spare', 0.35));
@@ -144,7 +149,9 @@ const dir = mkdtempSync(join(resolve(opt('out', tmpdir())), 'heat3d-level-memory
 const env = guardedEnv(dir);
 for (let k = 0; k < 3; k++) {
   mkdirSync(join(dir, 'levels', 'made'), { recursive: true });
-  writeFileSync(join(dir, 'levels', 'made', `town-${k}.glb`), glb(k));
+  const file = join(dir, 'levels', 'made', `town-${k}.glb`);
+  if (opt('level', '')) copyFileSync(opt('level', ''), file);
+  else writeFileSync(file, glb(k));
 }
 
 let server = null;
@@ -188,6 +195,7 @@ async function open() {
         HEAT3D_FIGURE_PACK: env.HEAT3D_FIGURE_PACK,
         HEAT3D_MODEL_PACK: env.HEAT3D_MODEL_PACK,
         HEAT3D_HIDDEN_WINDOW: '1',
+        ...(lose ? { HEAT3D_VIEWPORT_TEST: '1' } : {}),
         HEAT3D_SESSION_PORT: String(port),
         WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${RELAY_OFF} --remote-debugging-port=${devtools} --renderer-process-limit=2 --num-raster-threads=2`,
       },
@@ -270,9 +278,32 @@ try {
   const levels = await ev(() => globalThis.__heat3dSoak.levels());
   if (levels.length !== 3) throw new Error(`the levels folder has ${levels.length} levels, not its three`);
   const seen = [];
-  for (let k = 0; k < times; k++) {
+  /** What the app's own view holds (null in a browser): its level's bytes, all of it on the card as the app counts it. */
+  const view = async () =>
+    exe
+      ? await ev(async () => {
+          const r = globalThis.__3dheat_engine.renderer;
+          const host = await globalThis.__TAURI_INTERNALS__.invoke('host_memory').catch(() => null);
+          return { kind: r?.kind ?? null, lost: r?.lost ?? null, pending: !!(r?.levelPending || r?.levelRevealing), level: r?.snap?.levelBytes ?? 0, card: host?.vramOwnBytes ?? null };
+        })
+      : null;
+  let lostAt = -Infinity;
+  for (let k = 0; k < times + lose; k++) {
     const path = levels[k % 3];
+    const losing = k >= times;
+    if (losing) await sleep(Math.max(0, lostAt + 61_000 - Date.now()));
     await ev((p) => globalThis.__heat3dSoak.openLevel(p), path);
+    if (losing) {
+      lostAt = Date.now();
+      if (!(await ev(() => globalThis.__3dheat_engine.simulateDeviceLoss('device')))) throw new Error('the view could not be lost');
+      await sleep(1000);
+      for (let i = 0; ; i++) {
+        const v = await view();
+        if (v.kind === 'native' && !v.lost && !v.pending && v.level > 0) break;
+        if (i > 90) throw new Error(`no view with the level a minute and a half after it was lost: ${JSON.stringify(v)}`);
+        await sleep(1000);
+      }
+    }
     // Its buffers and pictures go to the card over the next frames; then what nothing holds is collected.
     await sleep(5000);
     const up = await ev(() => globalThis.__heat3dSoak.state().level);
@@ -289,15 +320,18 @@ try {
     const heap = await call('Runtime.getHeapUsage', {}, page);
     const held = await processes();
     const alive = await ev(() => globalThis.__levels.filter((l) => l.it.deref() || l.vertices.deref() || l.picture?.deref()).map((l) => l.n));
-    seen.push({ ...held, arrays: (heap.backingStorageSize ?? 0) / GB, workers: workers.size });
-    say(`level ${k + 1}: page ${held.page.toFixed(2)}, graphics ${held.graphics.toFixed(2)}, browser ${held.browser.toFixed(2)}${exe ? `, app ${held.app.toFixed(2)}` : ''} GB; arrays ${seen[k].arrays.toFixed(2)} GB, ${workers.size} workers; still in the page: ${alive.join(' ')}`);
+    const v = await view();
+    seen.push({ ...held, v, arrays: (heap.backingStorageSize ?? 0) / GB, workers: workers.size });
+    say(`level ${k + 1}${losing ? ', its view lost on the way' : ''}: page ${held.page.toFixed(2)}, graphics ${held.graphics.toFixed(2)}, browser ${held.browser.toFixed(2)}${exe ? `, app ${held.app.toFixed(2)}` : ''} GB; arrays ${seen[k].arrays.toFixed(2)} GB, ${workers.size} workers; still in the page: ${alive.join(' ')}${v ? `; the view: level ${(v.level / GB).toFixed(3)} GB, card ${v.card === null ? '?' : (v.card / GB).toFixed(2)} GB` : ''}`);
+    if (losing && Math.abs(v.level - seen[0].v.level) > 1e6) fail(`the view in place of the lost one holds ${v.level} bytes of level, the first one ${seen[0].v.level}`);
     const old = alive.filter((n) => n <= k);
     if (old.length) fail(`level ${old.join(', ')} is still held while ${k + 1} is drawn`);
   }
   const first = seen[0];
   const last = seen[seen.length - 1];
-  for (const what of ['all', 'arrays']) if (last[what] > first[what] + (what === 'all' ? SPARE_GB : 0.05)) fail(`${what}: ${last[what].toFixed(2)} GB after ${times} levels, ${first[what].toFixed(2)} after the first`);
-  say(`all processes: ${first.all.toFixed(2)} GB after the first level, ${last.all.toFixed(2)} after ${times}, at most ${Math.max(...seen.map((s) => s.all)).toFixed(2)}`);
+  for (const what of ['all', 'arrays']) if (last[what] > first[what] + (what === 'all' ? SPARE_GB : 0.05)) fail(`${what}: ${last[what].toFixed(2)} GB after ${times + lose} levels, ${first[what].toFixed(2)} after the first`);
+  if (first.v?.card && last.v.card > first.v.card + SPARE_GB * GB) fail(`graphics card: ${(last.v.card / GB).toFixed(2)} GB after ${times + lose} levels, ${(first.v.card / GB).toFixed(2)} after the first`);
+  say(`all processes: ${first.all.toFixed(2)} GB after the first level, ${last.all.toFixed(2)} after ${times + lose}, at most ${Math.max(...seen.map((s) => s.all)).toFixed(2)}`);
 } catch (e) {
   fail(e instanceof Error ? e.message : String(e));
 } finally {
