@@ -7,7 +7,7 @@
  *
  *   node tools/demo-data.mjs                                  once: the demo tables in tools/.shots/demo
  *   npx vite --port 5297 --strictPort --host 127.0.0.1
- *   node tools/check-layout.mjs http://127.0.0.1:5297/ [--gpu] [--sizes 1366,1600] [--langs en,de] [--tabs heat,match] [--theme light]
+ *   node tools/check-layout.mjs http://127.0.0.1:5297/ [--gpu] [--sizes 1280,1366,1600] [--langs en,de] [--tabs heat,match] [--theme light]
  *
  * Frame times instead, the classic layout against the docks: the heatmap of ten million rows from thousands of
  * matches with the camera going round, and a match played back. Alternating, so both see the same computer; --uncapped
@@ -28,7 +28,7 @@ if (!url || url.startsWith('--')) {
   process.exit(2);
 }
 const arg = (n, d) => (process.argv.includes(n) ? process.argv[process.argv.indexOf(n) + 1].split(',') : d);
-const SIZES = [[1366, 768], [1600, 900], [2560, 1440]].filter(([w]) => arg('--sizes', ['1366', '1600', '2560']).includes(String(w)));
+const SIZES = [[1280, 720], [1366, 768], [1600, 900], [2560, 1440]].filter(([w]) => arg('--sizes', ['1366', '1600', '2560']).includes(String(w)));
 const LANGS = arg('--langs', ['en', 'de']);
 const TABS = arg('--tabs', ['heat', 'match', 'race', 'plan', 'vehicle', 'globe']);
 /** Messages by language, to tell English words left standing in another language's page. */
