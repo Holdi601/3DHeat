@@ -29,6 +29,7 @@
 
 import { spinSeconds } from '../spinClock';
 import { StallWatch } from './stallWatch';
+import { StillPackets } from './stillPackets';
 import type { Dataset } from '../../state/types';
 import { levelAtlas, type Level, type ModelLevel } from '../level';
 import { packLineStarts, type LineData, type LineSettings } from '../../data/lines';
@@ -1269,6 +1270,8 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
 
   /** Frames sent while nothing is drawn (`stallWatch.ts`): a viewport that stopped without a word. */
   private readonly stall = new StallWatch();
+  /** Packets that say what the last one said: not sent while nothing moves (`stillPackets.ts`). */
+  private readonly still = new StillPackets();
   /** `viewport_frame` calls in a row that failed or found no viewport, and the last one's error. */
   private failures = 0;
   private failed: string | null = null;
@@ -1501,6 +1504,8 @@ export class NativeRenderer implements Renderer, LevelTextureUploader {
     }
     // The grid's edges and fold count as sent only once their packet goes (`worldSent`).
     const world = this.writeWorld(p, first);
+    const quiet = p.compositeOnly && !world.plan.length && !world.reset && !world.publish && !world.release && !this.uploadsPending && !this.levelPending;
+    if (this.still.stays(w.written(), quiet, performance.now())) return { gpuMs: null };
     // One packet in flight at most past the first few: a page that outruns the app would only queue frames.
     if (this.inFlight < 3) {
       this.worldSent(world);
