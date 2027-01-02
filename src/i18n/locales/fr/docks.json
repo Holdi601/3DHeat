@@ -345,6 +345,8 @@
   "docks.track.lapTitle": "Chaque tour dans sa propre couleur",
   "docks.track.time": "Temps perdu",
   "docks.track.timeTitle": "Vert quand ce tour prend de l'avance, rouge quand il en perd",
+  "docks.track.helps": "A aidé ou gêné",
+  "docks.track.helpsTitle": "Ce qui a aidé ce tour (vert), ce qui l’a gêné (rouge) et ce qui fait les deux (jaune)",
   "docks.track.mistakes": "Erreurs",
   "docks.track.mistakesTitle": "Les virages selon le nombre de tours où une erreur a eu lieu",
   "docks.track.cause": "Cause",

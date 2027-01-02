@@ -253,6 +253,7 @@
   "docks.show.heat-simple": "Ciepło",
   "docks.show.heat-difference": "Porównanie",
   "docks.show.heat-teams": "Wg drużyn",
+  "docks.show.byGroup": "By group",
   "docks.show.heat-lines": "Ścieżki",
   "docks.show.lines": "Linie",
   "docks.show.linesTitle": "Ścieżki jako linie: jaśniejsze tam, gdzie było więcej ruchu",
@@ -344,6 +345,8 @@
   "docks.track.lapTitle": "Każde okrążenie w innym kolorze",
   "docks.track.time": "Strata czasu",
   "docks.track.timeTitle": "Zielone tam, gdzie to okrążenie zyskuje, czerwone tam, gdzie traci",
+  "docks.track.helps": "Pomogło lub przeszkodziło",
+  "docks.track.helpsTitle": "Co pomogło w tym okrążeniu (zielone), co przeszkodziło (czerwone) i co robi jedno i drugie (żółte)",
   "docks.track.mistakes": "Błędy",
   "docks.track.mistakesTitle": "Zakręty kolorowane według liczby okrążeń z błędem",
   "docks.track.cause": "Przyczyna",
@@ -640,6 +643,5 @@
   "docks.mapCheck.file.good": "Mecz jest kompletny, według oceny konwertera.",
   "docks.mapCheck.file.incomplete": "Konwerter uznał mecz za niekompletny:",
   "docks.mapCheck.file.positions": "{share} pozycji znajduje się na największej mapie gry.",
-  "docks.mapCheck.file.note": "Napisane przez konwerter, który zna grę, ale nie poziom widoczny tutaj.",
-  "docks.show.byGroup": "By group"
+  "docks.mapCheck.file.note": "Napisane przez konwerter, który zna grę, ale nie poziom widoczny tutaj."
 }

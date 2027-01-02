@@ -2156,5 +2156,8 @@
     "versus.chart.histogram",
     "versus.chart.radar",
     "versus.metric.net"
+  ],
+  "ga": [
+    "race.ui.coach.lapNo"
   ]
 }

@@ -345,6 +345,8 @@
   "docks.track.lapTitle": "Cada volta na sua cor",
   "docks.track.time": "Tempo perdido",
   "docks.track.timeTitle": "Verde onde esta volta ganha da outra, vermelho onde perde",
+  "docks.track.helps": "Ajudou ou atrapalhou",
+  "docks.track.helpsTitle": "O que ajudou nesta volta (verde), o que atrapalhou (vermelho) e o que fez os dois (amarelo)",
   "docks.track.mistakes": "Erros",
   "docks.track.mistakesTitle": "As curvas por quantas voltas têm um erro ali",
   "docks.track.cause": "Causa",

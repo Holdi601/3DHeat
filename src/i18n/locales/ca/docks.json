@@ -345,6 +345,8 @@
   "docks.track.lapTitle": "Each lap in its own colour",
   "docks.track.time": "Time lost",
   "docks.track.timeTitle": "Green where this lap gains on the other, red where it loses",
+  "docks.track.helps": "Va ajudar o va molestar",
+  "docks.track.helpsTitle": "Què va ajudar aquesta volta (verd), què la va molestar (vermell) i què va fer les dues coses (groc)",
   "docks.track.mistakes": "Mistakes",
   "docks.track.mistakesTitle": "The corners by how many laps have a mistake there",
   "docks.track.cause": "Cause",

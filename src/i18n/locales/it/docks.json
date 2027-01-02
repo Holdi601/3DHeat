@@ -253,6 +253,7 @@
   "docks.show.heat-simple": "Calore",
   "docks.show.heat-difference": "Confronta",
   "docks.show.heat-teams": "Per squadra",
+  "docks.show.byGroup": "By group",
   "docks.show.heat-lines": "Percorsi",
   "docks.show.lines": "Linee",
   "docks.show.linesTitle": "I percorsi come linee: più luminosi dove sono passati in molti",
@@ -344,6 +345,8 @@
   "docks.track.lapTitle": "Ogni giro in un colore diverso",
   "docks.track.time": "Tempo perso",
   "docks.track.timeTitle": "Verde dove questo giro guadagna sull'altro, rosso dove perde",
+  "docks.track.helps": "Aiutato o ostacolato",
+  "docks.track.helpsTitle": "Cosa ha aiutato questo giro (verde), cosa lo ha ostacolato (rosso) e cosa ha fatto entrambi (giallo)",
   "docks.track.mistakes": "Errori",
   "docks.track.mistakesTitle": "Le curve in base a quanti giri hanno un errore lì",
   "docks.track.cause": "Causa",
@@ -640,6 +643,5 @@
   "docks.mapCheck.file.good": "La partita è completa, secondo il convertitore.",
   "docks.mapCheck.file.incomplete": "Il convertitore ha giudicato la partita incompleta:",
   "docks.mapCheck.file.positions": "{share} delle posizioni sono dentro la mappa più grande del gioco.",
-  "docks.mapCheck.file.note": "Scritto dal convertitore, che conosce il gioco ma non il livello mostrato qui.",
-  "docks.show.byGroup": "By group"
+  "docks.mapCheck.file.note": "Scritto dal convertitore, che conosce il gioco ma non il livello mostrato qui."
 }
