@@ -91,17 +91,17 @@ export function FloorSwitch({ done, round }: { done: TeamDone; round: number }) 
   );
 }
 
-/** The rooms of the round (or of all of them) and of one person, in the order they were gone into. */
-export function RoomList({ done, round, who, picked, go }: { done: TeamDone; round: number; who: number; picked: string | null; go: (f: Finding) => void }) {
+/** The rooms of the round (or, at -1, of all of them, or of `only` these) and of one person, in the order they were gone into. */
+export function RoomList({ done, round, only = null, who, picked, go }: { done: TeamDone; round: number; only?: ReadonlySet<number> | null; who: number; picked: string | null; go: (f: Finding) => void }) {
   const [every, setEvery] = useState(false);
   const numbers = useMemo(() => roomNumbers(done.report), [done]);
   const rooms = useMemo(
     () =>
       done.report.rooms.filter((l) => {
         const w = done.report.watch.find((x) => x.round === l.round);
-        return (round < 0 || l.round === round) && (who < 0 || l.people.some((p) => done.source[p] === who)) && !(w && beganIn(l, w));
+        return (round < 0 ? !only || only.has(l.round) : l.round === round) && (who < 0 || l.people.some((p) => done.source[p] === who)) && !(w && beganIn(l, w));
       }),
-    [done, round, who],
+    [done, round, only, who],
   );
   if (!rooms.length) return null;
   const many = round < 0 && done.rounds.length > 1;

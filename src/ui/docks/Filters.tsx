@@ -21,7 +21,7 @@ import { useAbilityHeat } from '../../state/abilityHeatStore';
 import { useStore } from '../../state/store';
 import { withData } from '../../data/packed';
 import type { AttributeColumn, Dataset, FilterSpec } from '../../state/types';
-import { columnLabel, FilterRow, filtersLocked } from '../panels/FilterPanel';
+import { columnLabel, FilterRow, filtersLocked, roundPicks } from '../panels/FilterPanel';
 import { useAutoLevel } from '../panels/autoLevel';
 import { teamName } from '../replay/replayView';
 import { AbilityHeat } from '../replay/AbilityHeat';
@@ -405,7 +405,7 @@ function Menu({ d, game, column, filters, onColumn, onClose }: { d: Dataset; gam
         {columns.map((name, i) => (
           <button key={name} ref={i || used.length ? undefined : first} type="button" role="menuitem" data-usage="filter:column" onClick={() => onColumn(name)}>
             <ColumnName name={name} />
-            <small>{t(d.attrs.find((a) => a.name === name)?.kind === 'number' ? 'docks.filter.range' : 'docks.filter.several')}</small>
+            <small>{t(onlyFromTo(d, name) ? 'docks.filter.range' : 'docks.filter.several')}</small>
             <Icon name="right" size={11} />
           </button>
         ))}
@@ -424,6 +424,12 @@ function Menu({ d, game, column, filters, onColumn, onClose }: { d: Dataset; gam
       </button>
     </div>
   );
+}
+
+/** A number column that offers nothing but a from-to: the rounds also have a button each (`roundPicks`). */
+function onlyFromTo(d: Dataset, name: string): boolean {
+  const a = d.attrs.find((x) => x.name === name);
+  return a?.kind === 'number' && !roundPicks(a);
 }
 
 /** A column in the viewer's words; where those are not the file's, the file's name small under them, as the Filter page lists it. */

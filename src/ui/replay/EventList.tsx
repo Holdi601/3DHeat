@@ -3,8 +3,6 @@ import { useStore } from '../../state/store';
 import { useReplayStore } from '../../state/replayStore';
 import { useMatchStore } from '../../state/matchStore';
 import type { AttributeColumn, Dataset, FilterSpec } from '../../state/types';
-import { outcomeKind } from '../../data/outcome';
-import { filterIsActive } from '../../render/filterTables';
 import { int, t } from '../../i18n';
 import { Check, Section } from '../controls';
 import { download, eventsCsv } from './stats';
@@ -24,6 +22,7 @@ import { NoteBadge } from '../notes/NoteBadge';
 import { WindowedList } from '../WindowedList';
 import { dataKey } from '../../notes/anchors';
 import { cell, rowReader } from '../../data/packed';
+import { listTests } from './listTests';
 
 /** The chip of the battles' captures (`objectives.ts`), apart from the data's own event kinds. */
 const CAPTURE = '@capture';
@@ -66,9 +65,9 @@ function* listedSteps(
   const matchFilter = filters.find((f) => f.kind === 'categories' && f.column.trim().toLowerCase() === 'match');
   const matchCol = matchFilter && matchFilter.kind === 'categories' ? dataset.attrs.find((a) => a.name === matchFilter.column) : undefined;
   const allowedMatch = matchFilter && matchFilter.kind === 'categories' ? new Set(matchFilter.allowed) : null;
-  // The outcome filters (round and match won or lost, how it ended) narrow
-  // the events as they narrow the heat: an event row is its side's.
-  const outcome = outcomeTests(dataset, filters);
+  // The filters on the round and on how it and the match ended narrow the
+  // events as they narrow the heat: an event row is its side's.
+  const tests = listTests(dataset, filters);
   const kindSet = new Set(effective);
   // A flag per kind, tested by the event's kind number (`eventKinds`).
   const kinds = eventKinds(events);
@@ -81,7 +80,7 @@ function* listedSteps(
     const row = events.rows[i];
     if (session >= 0 && dataset.sessionId && dataset.sessionId[row] !== session) continue;
     if (allowedMatch && matchCol && !allowedMatch.has(cell(matchCol, row))) continue;
-    if (outcome.length && !outcome.every((ok) => ok(row))) continue;
+    if (tests.length && !tests.every((ok) => ok(row))) continue;
     if (unitKey) {
       const p = events.persons[i];
       if (p < 0 || index.units[index.personUnit[p]]?.key !== unitKey) continue;
@@ -103,25 +102,6 @@ function* listedSteps(
  * the camera to where it happened. Filtered by kind and by unit, and to the
  * matches and round being played.
  */
-/** Row tests for the filters on outcome columns (`data/outcome.ts`) that restrict anything. */
-export function outcomeTests(d: Dataset, filters: readonly FilterSpec[]): ((row: number) => boolean)[] {
-  const out: ((row: number) => boolean)[] = [];
-  for (const f of filters) {
-    if (f.kind !== 'range' && f.kind !== 'categories') continue;
-    const a = d.attrs.find((x) => x.name === f.column);
-    if (!a || !outcomeKind(a) || !filterIsActive(d, f)) continue;
-    if (f.kind === 'range' && a.kind !== 'category') {
-      const v = rowReader(a);
-      out.push((r) => v(r) >= f.min && v(r) <= f.max);
-    } else if (f.kind === 'categories' && a.kind === 'category') {
-      const ok = new Set(f.allowed);
-      const v = rowReader(a);
-      out.push((r) => ok.has(v(r)));
-    }
-  }
-  return out;
-}
-
 export function EventList() {
   const engine = useEngine();
   // The same across the ground fit's new heights (`useRowsDataset`): nothing here reads a height.

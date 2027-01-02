@@ -289,7 +289,7 @@ export function FilterRow({
         <div className="label">
           <span>{title}</span>
           <span className="val">
-            {(active ? [min, max] : [attr.min, attr.max]).map(whole ? int : fmt).join(' … ')}
+            {picks && spec?.kind === 'categories' ? roundsWords(spec.allowed) : (active ? [min, max] : [attr.min, attr.max]).map(whole ? int : fmt).join(' … ')}
           </span>
         </div>
         <div className="row">
@@ -361,6 +361,20 @@ export function roundPicks(attr: Pick<AttributeColumn, 'name' | 'kind' | 'min' |
   if (attr.kind !== 'number' || !ROUND_NUMBER.test(attr.name.trim()) || !filterIds({ ...attr, categories: undefined })) return null;
   if (attr.max - attr.min + 1 > ROUND_PICKS) return null;
   return Array.from({ length: attr.max - attr.min + 1 }, (_, i) => attr.min + i);
+}
+
+/** Rounds picked one by one as the heading says them: "3, 7", "1–4, 9". */
+export function roundsWords(rounds: readonly number[]): string {
+  const out: string[] = [];
+  const v = [...new Set(rounds)].sort((a, b) => a - b);
+  for (let i = 0; i < v.length; ) {
+    let j = i;
+    while (v[j + 1] === v[j] + 1) j++;
+    if (j - i > 1) out.push(`${int(v[i])}–${int(v[j])}`);
+    else for (let k = i; k <= j; k++) out.push(int(v[k]));
+    i = j + 1;
+  }
+  return out.join(', ');
 }
 
 /** The rounds a filter lets through: picked one by one, or a from-to; null for every round. */

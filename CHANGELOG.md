@@ -5,6 +5,7 @@ What changed for people who use the viewer, newest first. The format follows [Ke
 ## Unreleased
 
 - **A still picture costs nothing:** while you only look and nothing moves, 3DHeat no longer draws the same picture sixty times a second. A laptop stays cooler, and a PC without a graphics card has its processor back.
+- **Pick single rounds:** click rounds 3 and 7 in the **Round** filter and see those two together, without the rounds between; `Shift`+click adds a span. The event list and the team debrief now follow the filter on the round too, and Compare takes single rounds in a group.
 - **No invisible units:** a unit whose model cannot be loaded was not drawn at all; it shows as a simple figure. One whose model takes longer than five seconds to load, as on a busy computer, shows as one until it is here.
 - **What is fitted to a weapon is on it:** Ready or Not recordings name the scope, muzzle, grip, light and stock of the weapon in the hands, and with a model pack that has them each sits where the game puts it, the iron sight folded away under a scope. A lamp or laser that is on shows as a small beam. Needs a recording and a model pack from the next version of the Ready or Not tools. ([Stances and postures](docs/stances.md))
 - **People without their game's own movement hold a rifle with the elbow bent,** not on a stiff arm: also for the moments before a game's movements are loaded.

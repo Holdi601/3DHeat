@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AttributeColumn, Dataset, FilterSpec } from '../../state/types';
-import { roundPicks, roundsLetThrough, toggleRound } from './FilterPanel';
+import { roundPicks, roundsLetThrough, roundsWords, toggleRound } from './FilterPanel';
+import { listTests } from '../replay/listTests';
+import { roundsLeft } from '../../match/roundsWanted';
+import { packFilterTable } from '../../render/filterTables';
 import { buildActiveFilters, buildSplitTable, filterIds, filterIsActive, rowPasses } from '../../render/filterTables';
 import { filterToSaved } from '../../state/savedViews';
 import { toFilterSpec } from '../../insights/apply';
@@ -44,6 +47,41 @@ describe('single rounds: 3 and 7 together, not only from-to (DESIGN.md no. 36)',
     expect(active[0].kind).toBe('categories');
     const passed = [...round.data].map((_, r) => r).filter((r) => rowPasses(active, [round.data], r));
     expect(passed.map((r) => round.data[r])).toEqual([3, 7]);
+  });
+
+  it('is one bit a round in the table the shader reads', () => {
+    const table = packFilterTable(buildActiveFilters(d, [{ kind: 'categories', column: 'round', allowed: [3, 7] }]));
+    expect([...table.slice(4, 8)]).toEqual([2, 0, 9, 8]);
+    expect(table[8]).toBe((1 << 3) | (1 << 7));
+  });
+
+  it('is said by the panel in numbers, a longer run as from-to', () => {
+    expect(roundsWords([7, 3])).toBe('3, 7');
+    expect(roundsWords([1, 2, 3, 4, 9, 12, 13])).toBe('1–4, 9, 12, 13');
+  });
+
+  it('narrows the event list, single rounds and from-to alike (until 2026-12-31 it showed every round)', () => {
+    const rowsOf = (f: FilterSpec) => {
+      const tests = listTests(d, [f]);
+      return [...round.data].filter((_, r) => tests.every((ok) => ok(r)));
+    };
+    expect(rowsOf({ kind: 'categories', column: 'round', allowed: [3, 7] })).toEqual([3, 7]);
+    expect(rowsOf({ kind: 'range', column: 'round', min: 2, max: 4 })).toEqual([2, 3, 4]);
+    expect(rowsOf({ kind: 'range', column: 'round', min: 1, max: 8 })).toHaveLength(8);
+    const words = { attrs: [{ name: 'round', kind: 'category', categories: ['Round 1', 'Round 3'], data: Uint8Array.from([0, 1, 1]) }] } as unknown as Dataset;
+    const ok = listTests(words, [{ kind: 'categories', column: 'round', allowed: [1] }]);
+    expect([0, 1, 2].filter((r) => ok.every((t) => t(r)))).toEqual([1, 2]);
+  });
+
+  it('narrows the team debrief to its rounds, by number and not by place in the list', () => {
+    const rounds = [2, 3, 5, 7].map((n, id) => ({ id, label: String(n) }));
+    const left = (f: FilterSpec[]) => roundsLeft(d, f, rounds) && [...roundsLeft(d, f, rounds)!];
+    expect(left([{ kind: 'categories', column: 'round', allowed: [3, 7] }])).toEqual([1, 3]);
+    expect(left([{ kind: 'range', column: 'round', min: 1, max: 3 }])).toEqual([0, 1]);
+    expect(left([{ kind: 'range', column: 'round', min: 1, max: 8 }])).toBeNull();
+    expect(left([{ kind: 'categories', column: 'other', allowed: [3] }])).toBeNull();
+    const words = { attrs: [{ name: 'round', kind: 'category', categories: ['Round 5', 'Round 7'] }] } as unknown as Dataset;
+    expect([...roundsLeft(words, [{ kind: 'categories', column: 'round', allowed: [1] }], rounds)!]).toEqual([3]);
   });
 
   it('sets rounds against rounds in the difference: 3 and 7 against 5', () => {

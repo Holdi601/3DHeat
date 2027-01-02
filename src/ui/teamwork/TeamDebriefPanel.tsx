@@ -4,7 +4,8 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { num, t, useLang } from '../../i18n';
+import { list as listWords, num, t, useLang } from '../../i18n';
+import { roundsLeft } from '../../match/roundsWanted';
 import { useReplayStore } from '../../state/replayStore';
 import { useStore } from '../../state/store';
 import { clearTeamwork, runTeamwork, useTeamwork, type TeamDone } from '../../teamwork/client';
@@ -88,8 +89,16 @@ function Report({ done, stale }: { done: TeamDone; stale: boolean }) {
     const r = session < 0 ? -1 : done.sessions.indexOf(session);
     if (r >= 0 && done.sessions.lastIndexOf(session) === r) setRound(r);
   }, [session, done]);
+  // The filter on the round counts here too: "all rounds" are then the ones it leaves in, picked singly or from-to.
+  const d = useRowsDataset();
+  const filters = useStore((s) => s.filters);
+  const wanted = useMemo(() => roundsLeft(d, filters, done.rounds), [d, filters, done]);
+  const wantedKey = wanted ? [...wanted].join() : null;
+  useEffect(() => {
+    if (wantedKey !== null) setAll(true);
+  }, [wantedKey]);
   const { findings } = done.report;
-  const shown = useMemo(() => findings.filter((f) => (all || f.round === round) && (who < 0 || f.people.some((p) => done.source[p] === who))), [findings, all, round, who, done]);
+  const shown = useMemo(() => findings.filter((f) => (all ? !wanted || wanted.has(f.round) : f.round === round) && (who < 0 || f.people.some((p) => done.source[p] === who))), [findings, all, wanted, round, who, done]);
   const names = useMemo(() => [...new Map(done.report.people.map((p) => [done.source[p.person], done.people[p.person].name]))].sort((a, b) => a[1].localeCompare(b[1])), [done]);
   const go = (f: Finding, view: TeamView) => goTo(engine, done, f, view);
 
@@ -106,7 +115,7 @@ function Report({ done, stale }: { done: TeamDone; stale: boolean }) {
       <div className="tw-pick">
         {done.rounds.length > 1 && (
           <select aria-label={t('teamwork.round')} data-testid="teamwork-round" data-usage="teamwork:round" value={all ? -1 : round} onChange={(e) => (Number(e.target.value) < 0 ? setAll(true) : (setAll(false), setRound(Number(e.target.value))))}>
-            <option value={-1}>{t('teamwork.allRounds')}</option>
+            <option value={-1}>{wanted ? t('teamwork.filterRounds', { n: roundLabels(done, wanted) }) : t('teamwork.allRounds')}</option>
             {done.rounds.map((r) => (
               <option key={r.id} value={r.id}>
                 {t('teamwork.roundN', { n: r.label })}
@@ -129,14 +138,20 @@ function Report({ done, stale }: { done: TeamDone; stale: boolean }) {
         )}
       </div>
       <FloorSwitch done={done} round={all ? -1 : round} />
-      <RoomList done={done} round={all && done.rounds.length > 1 ? -1 : round} who={who} picked={picked} go={(f) => go(f, 'above')} />
+      <RoomList done={done} round={all && done.rounds.length > 1 ? -1 : round} only={wanted} who={who} picked={picked} go={(f) => go(f, 'above')} />
       {GROUPS.map((tone) => (
         <Group key={tone} tone={tone} list={shown.filter((f) => f.tone === tone)} done={done} picked={picked} go={go} rounds={all && done.rounds.length > 1} />
       ))}
-      <People done={done} />
+      <People done={done} whole={done.rounds.length > 1 && (!all || !!wanted)} />
       <About done={done} />
     </>
   );
+}
+
+/** The rounds the filter leaves in, by number; of many the first ones. */
+function roundLabels(done: TeamDone, wanted: ReadonlySet<number>): string {
+  const names = done.rounds.filter((r) => wanted.has(r.id)).map((r) => r.label);
+  return names.length > 6 ? `${listWords(names.slice(0, 5), 'unit')} +${num(names.length - 5, 0)}` : names.length ? listWords(names, 'unit') : '–';
 }
 
 function Group({ tone, list, done, picked, go, rounds }: { tone: Tone; list: Finding[]; done: TeamDone; picked: string | null; go: (f: Finding, view: TeamView) => void; rounds: boolean }) {
@@ -205,11 +220,12 @@ function Group({ tone, list, done, picked, go, rounds }: { tone: Tone; list: Fin
   );
 }
 
-function People({ done }: { done: TeamDone }) {
+function People({ done, whole }: { done: TeamDone; whole: boolean }) {
   const m = (x: number, unit: string) => (Number.isFinite(x) ? `${num(x, 1)} ${unit}` : '–');
   return (
     <details className="tw-group">
       <summary>{t('teamwork.people.title')}</summary>
+      {whole && <p className="tw-dim">{t('teamwork.people.whole')}</p>}
       <div className="tw-wide">
         <table>
           <thead>

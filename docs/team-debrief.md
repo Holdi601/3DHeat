@@ -14,7 +14,8 @@ For shooters played as a team (Ready or Not, Counter-Strike 2, Rainbow Six Siege
 2. On the **Match** tab open **Analyse**, then **Team debrief**, and press **Look at this match**. You can keep watching while it measures.
 3. Click a line. The time goes to two seconds before the moment and the camera looks down on it, with the roof cut off. **Through the eyes of ...** shows what that person had in view.
 4. Tick **Paint on the floor who looks where** and let the match run: every person's view lies on the floor in their own colour and ends at the walls.
-5. The arrows beside the clock can go through the same moments: pick **Team moments** there.
+5. In a match with rounds the list at the top shows **All rounds** or one of them. With a [filter on the round](filters.md), say on rounds 3 and 7, it shows those.
+6. The arrows beside the clock can go through the same moments: pick **Team moments** there.
 
 ## Room by room
 
