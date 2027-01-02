@@ -127,6 +127,8 @@ import { buildColorLut, groupPaletteId, activeTeamSlots, isUnassignedLabel, team
 import { levelIdOfLevel, levelLayoutSource } from './levelLayoutSource';
 import { SpawnMarkLayer, type SpawnMarkDraw } from './spawnMarks';
 import { AbilityFx, type AbilityFxDraw, type FxView } from './abilityFx';
+import { effectZonesSoon, firstZone, hasEffectZones } from '../data/effectZones';
+import { groupsOff } from '../data/effectDevices';
 import { abilitiesNow } from '../match/abilitiesNow';
 import { abilityUsesSoon, placeOf } from '../match/abilityUses';
 import { doingsSoon } from '../match/doings';
@@ -966,6 +968,7 @@ export class Engine {
       return it ? { name: it.name, owner: it.owner, what: it.area?.what } : null;
     },
     mine: (o) => (this.effectScope === SCOPE_ALL || this.together?.ofPerson[o.person] === this.effectScope) && (!(this.fxSession >= 0) || !this.dataset?.sessionId || this.dataset.sessionId[o.row] === this.fxSession),
+    mineZone: (z) => !(this.fxSession >= 0) || !this.dataset?.sessionId || this.dataset.sessionId[z.row] === this.fxSession,
     ranges: 'followed',
     followed: null,
     rings: true,
@@ -973,6 +976,11 @@ export class Engine {
     effects: true,
   };
   private fxSession = -1;
+
+  /** Whether the replay shows how far what goes off reaches. */
+  private showsZones(s: ReturnType<typeof snapshot>): boolean {
+    return s.mode === 'team' && s.team.effectRadius !== false && s.timeline.mode === 'play' && !!this.dataset && this.effectScope !== SCOPE_NONE && hasEffectZones(this.dataset);
+  }
 
   /** Whether the replay shows the heroes' abilities at all now. */
   private showsAbilities(s: ReturnType<typeof snapshot>): boolean {
@@ -982,19 +990,24 @@ export class Engine {
   /** What of the abilities' picture changes with the view and the playhead still. */
   private abilitySigNow(s: ReturnType<typeof snapshot>): string {
     const d = this.dataset;
-    if (!d || !this.showsAbilities(s)) return '';
+    if (!d) return '';
+    const zones = this.showsZones(s) ? `${!!effectZonesSoon(d, this.effectScope)}|${s.team.effectRadiusOff?.join() ?? ''}` : '';
+    if (!this.showsAbilities(s)) return zones;
     const k = s.team;
-    return `${!!abilityUsesSoon(d)}|${!!doingsSoon(d)}|${iconColoursRead()}|${catalogInstalls()}|${k.abilityRings}|${k.abilityTargets}|${k.abilityEffects}|${k.abilityRanges}|${useReplayStore.getState().follow}`;
+    return `${zones}|${!!abilityUsesSoon(d)}|${!!doingsSoon(d)}|${iconColoursRead()}|${catalogInstalls()}|${k.abilityRings}|${k.abilityTargets}|${k.abilityEffects}|${k.abilityRanges}|${useReplayStore.getState().follow}`;
   }
 
   /** This frame's areas and effects of the heroes' abilities; null: none. */
   private frameAbilities(s: ReturnType<typeof snapshot>, t: number): AbilityFxDraw | null {
     const d = this.dataset;
-    if (!d || !this.showsAbilities(s)) return null;
+    if (!d) return null;
+    const abilities = this.showsAbilities(s);
+    const zones = this.showsZones(s) ? effectZonesSoon(d, this.effectScope) : null;
+    if (!abilities && !zones) return null;
     this.fxSession = s.team.session;
-    const shown = abilitiesNow(d, t, this.effectScope, s.team.session);
-    const doings = doingsSoon(d);
-    if (!shown.length && !doings?.objects.length) return null;
+    const shown = abilities ? abilitiesNow(d, t, this.effectScope, s.team.session) : [];
+    const doings = abilities ? doingsSoon(d) : null;
+    if (!shown.length && !doings?.objects.length && !zones?.list.length) return null;
     Object.assign(this.abilityView, {
       t,
       shown,
@@ -1008,6 +1021,8 @@ export class Engine {
       rings: s.team.abilityRings !== false,
       targets: s.team.abilityTargets !== false,
       effects: s.team.abilityEffects !== false,
+      zones,
+      zonesOff: groupsOff(s.team.effectRadiusOff),
     });
     return this.abilityFx.build(this.abilityView);
   }
@@ -3545,6 +3560,9 @@ export class Engine {
         if (use.target) want.add(targetPerson(this.dataset, use.target, catalogName, use.row));
       }
     }
+    // Whom something that went off caught: marked where they are now.
+    const zones = this.dataset && this.showsZones(s) ? effectZonesSoon(this.dataset, this.effectScope) : null;
+    if (zones) for (let i = firstZone(zones, t); i < zones.list.length && zones.list[i].t <= t; i++) for (const c of zones.list[i].caught) want.add(c.person);
     const tracks: typeof this.liveTracks = [];
     const pose = this.gpuPose;
     for (const p of want) {

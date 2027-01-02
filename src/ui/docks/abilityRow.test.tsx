@@ -2,8 +2,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { useStore } from '../../state/store';
 import type { AttributeColumn, Dataset } from '../../state/types';
+import { effectZonesSoon } from '../../data/effectZones';
+import { zoneWords } from '../replay/EffectOverlay';
 import { AbilityTicks } from './AbilityParts';
 import { jumpSteps } from './jump';
+import { groupCounts, ReachTicks } from './ReachParts';
 import { abilitiesPatch, abilityGame, kindsHeld, stateOf, settingsNow, step } from './mapRow';
 
 type Row = { p: number; t: number; event: string; text?: string; pawn?: string };
@@ -120,5 +123,31 @@ describe('Heat map of abilities', () => {
     openAbilityFilter();
     expect(useStore.getState().mode).toBe('heat-simple');
     expect(useFilterOpen.getState().open).toEqual({ column: ABILITY_COLUMN });
+  });
+});
+
+describe('the switch Effect radius', () => {
+  it('is there where something goes off, on unless the setting is false, and its ticks are what the recording holds', () => {
+    const shown = { scope: -1, atOnce: 1 };
+    const d = table([{ p: 0, t: 1, event: 'he' }, { p: 0, t: 2, event: 'he' }, { p: 1, t: 4, event: 'molotov' }, { p: 1, t: 5, event: 'position' }]);
+    expect(kindsHeld(d, { objectives: false })).toContain('reach');
+    expect(kindsHeld(table([{ p: 0, t: 1, event: 'kill' }]), { objectives: false })).not.toContain('reach');
+    useStore.getState().patchTeam({ effectRadius: undefined });
+    expect(stateOf('reach', settingsNow(d, shown)).on).toBe(true);
+    step('reach', d, shown);
+    expect(useStore.getState().team.effectRadius).toBe(false);
+    step('reach', d, shown);
+    const zones = effectZonesSoon(d, -1)!;
+    expect([...groupCounts(zones)]).toEqual([['blast', 2], ['fire', 1]]);
+    const html = renderToStaticMarkup(<ReachTicks d={d} />);
+    for (const g of ['blast', 'fire']) expect(html).toContain(`data-testid="reach-${g}"`);
+    expect(html).not.toContain('reach-gas');
+  });
+
+  it('its word: what it is, how many, whose, how far; worked out says about, unknown says nothing', () => {
+    const words = (radius: number, source: string, count = 1) => zoneWords({ count, caught: [], device: { kind: 'shell', name: '', mm: 122, radius, inner: 0, seconds: 0, times: 1, walls: 0, does: [], source: source as never } }, 'Ann');
+    expect(words(6.3, 'estimate', 4)).toBe('Shell 122 mm ×4 · Ann · about 6.3 m');
+    expect(words(12, 'game')).toBe('Shell 122 mm · Ann · 12 m');
+    expect(words(0, 'unknown')).toBe('Shell 122 mm · Ann');
   });
 });

@@ -641,5 +641,16 @@
   "docks.mapCheck.file.good": "Матч целый, так решил конвертер.",
   "docks.mapCheck.file.incomplete": "Конвертер считает матч неполным:",
   "docks.mapCheck.file.positions": "{share} позиций находятся внутри самой большой карты игры.",
-  "docks.mapCheck.file.note": "Написано конвертером: он знает игру, но не видит этот уровень."
+  "docks.mapCheck.file.note": "Написано конвертером: он знает игру, но не видит этот уровень.",
+  "docks.row.reach": "Effect radius",
+  "docks.row.reachTitle": "A ring and a dome as far as each grenade, charge, shell or bomb really reaches, with its name, who used it, the way it flew and whom it caught",
+  "docks.reach.arrowTitle": "Which kinds show their radius",
+  "docks.reach.parts": "Kinds with a radius",
+  "docks.reach.blast": "Explosions",
+  "docks.reach.stun": "Flash and stun",
+  "docks.reach.gas": "Gas and pepper",
+  "docks.reach.smoke": "Smoke",
+  "docks.reach.fire": "Fire",
+  "docks.reach.emp": "Jammers",
+  "docks.reach.hint": "The outer ring is as far as it does anything, the inner one as far as it does all of it. Rings are for open ground: walls hold much of it back. A dashed ring is worked out from the calibre. Where nobody knows the size, there is no ring."
 }

@@ -106,6 +106,11 @@ export function calibreIn(words: string): number {
 /** By the weapon's words where no calibre says: what each kind bursts like, metres. The first that fits. */
 const WORDS: readonly [RegExp, Blast][] = [
   [/smoke/i, { r: 3, seconds: 4, look: 'smoke' }],
+  // What a police shooter throws and sticks to doors: how far each reaches is the effect ring's to say (`effectZones.ts`).
+  [/9-?_?bang|flash|stinger/i, { r: 1.2, seconds: 0.5, look: 'stun' }],
+  [/pepper/i, { r: 0.35, seconds: 0.8, look: 'gas' }],
+  [/cs_?-?gas|_gas/i, { r: 1.5, seconds: 2.5, look: 'gas' }],
+  [/(^|_|\b)c2(_|\b)|breach/i, fire(1.4)],
   [/\b(c4|satchel|demolition|ied|mine|bomb)\b|_bomb|bomb_|^bomb/i, fire(9)],
   [/torpedo/i, fire(10)],
   [/atgm|missile|\btow\b|kornet|hellfire|javelin/i, fire(3.5)],
@@ -155,6 +160,8 @@ export function blastReader(d: Dataset): (row: number, label: string, person?: b
   const type = text(d, /^type$/i);
   const calibre = number(d, /^calib(re|er)$/i);
   const words = [text(d, /^ammo.?type$/i), text(d, /^(weapon|ammo|ammunition|item)$/i), text(d, /^ammo.?name$/i)];
+  // What went off, where a burst row names the thing itself (Ready or Not's `detonation`).
+  const object = text(d, /^object$/i);
   const reason = number(d, /^reason$/i);
   const detail = text(d, /^detail$/i);
   // A category's words are read once each: a match has thousands of rows of a few.
@@ -190,7 +197,7 @@ export function blastReader(d: Dataset): (row: number, label: string, person?: b
       const k = warThunderEffect(hex, d.pitch ? Math.sin(d.pitch[row]) : NaN);
       return k ? EFFECT[k](mm > 0 ? mm : 0) : fire(UNKNOWN_R);
     }
-    const w = words.map((f) => (f ? f(row) : '')).filter(Boolean);
+    const w = [...words, /^detonat/i.test(label) ? object : null].map((f) => (f ? f(row) : '')).filter(Boolean);
     if (mm > 0) {
       const hit = reason ? reason(row) : NaN;
       if (w.some((x) => /torpedo/i.test(x)) && hit === RUN_OUT) return null;

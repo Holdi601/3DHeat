@@ -5,7 +5,7 @@
  */
 
 import { packVariants, type ModelPackUnit } from './modelpack';
-import type { CatalogInfluence, CatalogUnit } from './unitcatalog';
+import type { CatalogDevice, CatalogInfluence, CatalogUnit, DeviceEffect } from './unitcatalog';
 import { clipIndex, handSocket } from './clips.ts';
 
 /** A unit's entry in a pack's `model-pack.json`, as far as the index reads it. */
@@ -129,6 +129,40 @@ export function catalogInfluences(x: unknown): Record<string, CatalogInfluence> 
     out[id] = { name: typeof e.name === 'string' ? e.name : '', ...(typeof e.of === 'string' && e.of ? { of: e.of } : {}), changes: changes as CatalogInfluence['changes'], ...(e.only === true ? { only: true } : {}) };
   }
   return Object.keys(out).length ? out : null;
+}
+
+/** Lengths and times of a device's `effect`: metres, seconds, times. */
+const EFFECT_NUMBERS = ['radius', 'inner', 'times', 'every', 'seconds', 'walls'] as const;
+/** An Arma 3 blast is full as far as its ammunition's range says and gone at four times that (the engine's rule). */
+const ARMA_FALLOFF = 4;
+
+/**
+ * What goes off with a reach (`data/effectDevices.ts`), from a `catalog.json`'s whole list: items with an `effect` in
+ * metres, Arma 3's ammunition by its indirect hit, and the magazines by the ammunition they hold.
+ */
+export function catalogDevices(items: readonly (Record<string, unknown> | null | undefined)[]): CatalogDevice[] | null {
+  const out: CatalogDevice[] = [];
+  const byAmmo = new Map<string, DeviceEffect>();
+  const above = (v: unknown, least = 0): v is number => typeof v === 'number' && Number.isFinite(v) && v > least;
+  for (const it of items) {
+    if (!it || typeof it.id !== 'string' || typeof it.name !== 'string') continue;
+    const e = it.effect && typeof it.effect === 'object' ? (it.effect as Record<string, unknown>) : null;
+    if (e && typeof e.kind === 'string' && e.kind) {
+      const numbers = Object.fromEntries(EFFECT_NUMBERS.filter((k) => above(e[k])).map((k) => [k, e[k]]));
+      const what = Array.isArray(e.what) ? e.what.filter((w): w is string => typeof w === 'string') : [];
+      out.push({ id: it.id, name: it.name, effect: { kind: e.kind, what, ...numbers } });
+    } else if (it.kind === 'ammo' && above(it.indirectHit) && above(it.indirectHitRange, 0.49)) {
+      const effect: DeviceEffect = { kind: String(it.class ?? 'shell'), what: ['damage'], radius: ARMA_FALLOFF * it.indirectHitRange, inner: it.indirectHitRange };
+      byAmmo.set(it.id, effect);
+      out.push({ id: it.id, name: it.name, effect });
+    }
+  }
+  for (const it of items) {
+    if (it?.kind !== 'magazine' || typeof it.id !== 'string' || typeof it.name !== 'string' || typeof it.ammo !== 'string') continue;
+    const effect = byAmmo.get(it.ammo);
+    if (effect) out.push({ id: it.id, name: it.name, effect });
+  }
+  return out.length ? out : null;
 }
 
 /** A `catalog.json` item as the unit catalogue index lists it; null for one that is no unit. */

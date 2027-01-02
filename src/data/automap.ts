@@ -219,6 +219,14 @@ export function influenceColumns(columns: readonly string[]): string[] {
   return columns.filter((c) => /^infl[A-Z]/.test(c));
 }
 
+/**
+ * What the effect rings (`effectZones.ts`) read of a round-based shooter that its converter's list leaves out: a grenade's
+ * own number, which ties its flight and its end to it, and how long each player is blind for. Numbers both.
+ */
+export function effectColumns(columns: readonly string[]): string[] {
+  return columns.includes('flash') && columns.includes('flashAlpha') ? columns.filter((c) => c === 'entity' || c === 'flash') : [];
+}
+
 /** A converter's map side of each row (`data/teamSides.ts` lines teams up by it): loaded always, one value throughout or not. */
 export function mapSideColumns(columns: readonly string[]): string[] {
   return columns.filter((c) => c === 'mapSide' || c === 'mapSideFrom');
@@ -267,6 +275,8 @@ export function applyHints(
     for (const c of nearMissColumns(columns)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
     for (const c of influenceColumns(columns)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
     // What the figures' stance is read from (a converter's list may predate them).
+    const effects = effectColumns(columns).filter((c) => !roles.has(c));
+    for (const c of effects) if (!out.extra.includes(c)) out.extra.push(c);
     for (const c of postureColumnsOf(columns)) if (!roles.has(c) && !out.extra.includes(c)) out.extra.push(c);
     for (const c of sideColumns(columns)) if (!roles.has(c) && !out.extra.includes(c) && !numeric[columns.indexOf(c)]) out.extra.push(c);
     // Where a hero's ability was aimed: a converter's list names what to filter on, not this.
@@ -274,6 +284,7 @@ export function applyHints(
     for (const { name } of cast) if (!roles.has(name) && !out.extra.includes(name)) out.extra.push(name);
     out.extraNumeric = {};
     for (const c of out.extra) out.extraNumeric[c] = !!numeric[columns.indexOf(c)];
+    for (const c of effects) out.extraNumeric[c] = true;
     for (const { name, number } of cast) if (number && out.extra.includes(name)) out.extraNumeric[name] = true;
   } else {
     // A column now playing a role is no longer a filter.

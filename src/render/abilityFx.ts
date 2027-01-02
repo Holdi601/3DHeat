@@ -3,7 +3,8 @@
  * units the ground each covers, at the game's own size, and how far it can be cast; over them its effect - a glow as it
  * is cast, a beam to whom it hit, a trail behind what flies, a burst where it lands, smoke or flames where the ability
  * is that (`match/abilityNature.ts`). Which effect it is follows from what the recording and the game's files say;
- * nothing is drawn where they name no place, and no effect says a size that is not known.
+ * nothing is drawn where they name no place, and no effect says a size that is not known. What grenades, charges, shells
+ * and bombs reach (`data/effectZones.ts`) is drawn the same way: a ring on the ground and a dome over it.
  *
  * Of the playhead alone, so a jump, a pause, slow motion and going back show the same picture at the same moment. The
  * arrays stay from frame to frame.
@@ -13,6 +14,8 @@ import { shapeOf, type GroundShape, type Vec3 } from '../match/abilityArea';
 import { READ_S, type Shown } from '../match/abilityShown';
 import { natureOf, type Nature } from '../match/abilityNature';
 import { endOf, firstFrom, objectAt, type AbilityObject, type Doings } from '../match/doings';
+import { DOES, GROUP_OF, type EffectGroup, type EffectKind } from '../data/effectDevices';
+import { firstZone, pulseAt, SHOWN_S, type Zone, type Zones } from '../data/effectZones';
 import { FX_AIR, FX_FLOATS, FX_GROUND, FX_LOOK } from './abilityFxShaders';
 
 export type Rgb = readonly [number, number, number];
@@ -61,6 +64,11 @@ export interface FxView {
   rings: boolean;
   targets: boolean;
   effects: boolean;
+  /** What went off with a reach; null: none, or switched off. */
+  zones?: Zones | null;
+  /** Kinds of them not drawn, and whether one's is (its match, its round). */
+  zonesOff?: ReadonlySet<EffectGroup>;
+  mineZone?(z: Zone): boolean;
 }
 
 /** A cast range is shown while the ability is cast and this long after, seconds. */
@@ -83,6 +91,25 @@ const FRONT_M = 0.7;
 const BODY_MOST = 5;
 /** What burns at once without a length of its own burns this long, seconds. */
 const FLAMES_S = 0.9;
+
+/** Each kind's colour, on the ground, in the air and as its name's border (`ui/replay/EffectOverlay.tsx`). */
+export const EFFECT_COLOUR: Record<EffectKind, Rgb> = {
+  he: [1, 0.48, 0.18], breach: [1, 0.66, 0.2], shell: [1, 0.48, 0.18], bomb: [1, 0.36, 0.16], rocket: [1, 0.55, 0.22], depth: [0.3, 0.62, 1], flash: [1, 0.96, 0.62], stinger: [0.98, 0.78, 0.36],
+  gas: [0.72, 0.88, 0.3], pepper: [0.96, 0.62, 0.24], smoke: [0.74, 0.8, 0.88], fire: [1, 0.4, 0.1], emp: [0.36, 0.72, 1],
+};
+/** A ring grows to its size in this long, seconds; one over at once goes in its last share of its time. */
+const COMES_S = 0.18;
+const GOES = 0.6;
+/** A zone smaller than this share of its distance is a point on the picture: none; one larger than that has a dome. */
+const SPECK = 0.0015;
+const DOME = 0.035;
+/** A dome's ribs, in so many pieces each. */
+const RIBS = 2;
+const RIB_PARTS = 10;
+/** Whom one caught is marked at least this long. */
+const CAUGHT_S = 1.6;
+/** A way flown is seen this long after its end. */
+const WAY_S = 0.8;
 
 /** Instances written one after another into an array that grows and stays. */
 class List {
@@ -119,6 +146,7 @@ export class AbilityFx {
     this.under.count = this.over.count = 0;
     for (const s of v.shown) this.use(s);
     if (v.effects && v.doings) this.objects(v.doings);
+    if (v.zones) this.zones(v.zones);
     if (!this.under.count && !this.over.count) return null;
     this.draw.ground = this.under.data;
     this.draw.groundCount = this.under.count;
@@ -279,6 +307,108 @@ export class AbilityFx {
         from = to;
       }
       this.glow(at, 0, 0.55 * v.metre, own, 1, t - o.from, seed);
+    }
+  }
+
+  /** What went off with a reach, and what is on its way to. */
+  private zones(g: Zones): void {
+    const v = this.v;
+    for (let i = firstZone(g, v.t); i < g.list.length && g.list[i].t <= v.t + g.ahead; i++) {
+      const z = g.list[i];
+      if (v.t >= Math.max(z.until, z.t + CAUGHT_S) || v.zonesOff?.has(GROUP_OF[z.device.kind]) || v.mineZone?.(z) === false) continue;
+      if (z.path && v.t < z.t + WAY_S && v.t >= z.path[0]) this.way(z);
+      if (v.t >= z.t) this.zone(z);
+    }
+  }
+
+  private zone(z: Zone): void {
+    const v = this.v;
+    const c = EFFECT_COLOUR[z.device.kind];
+    const p = pulseAt(z, v.t);
+    const seed = (z.row * 0.618034) % 1;
+    const since = v.t - p.t;
+    const lasts = z.ends > z.t + SHOWN_S;
+    const goes = lasts ? Math.min(1, Math.max(0, z.until - v.t)) : 1 - Math.max(0, since / SHOWN_S - GOES) / (1 - GOES);
+    if (z.radius > 0 && goes > 0) {
+      const far = Math.hypot(p.x - v.eye[0], p.y - v.eye[1], p.z - v.eye[2]);
+      const near = Math.max(0, far - z.radius);
+      if (z.radius > SPECK * near) {
+        const comes = Math.min(1, since / COMES_S);
+        const r = z.radius * (0.35 + 0.65 * comes * (2 - comes));
+        const g = this.shape;
+        Object.assign(g, { shape: 'circle', x: p.x, y: p.y, z: p.z, dx: 1, dz: 0, a: r, b: 0, c: 0 });
+        // One worked out from the calibre is dashed: about so far, not the game's own number.
+        const dash = z.device.source === 'estimate' ? 1 : 0;
+        const pulse = lasts ? -1 : since;
+        this.ground(g, c, 0.95 * goes, 0.1 * goes, pulse, FX_LOOK.plain, seed, 2, dash, 1);
+        if (z.inner > 0) {
+          g.a = Math.min(r, z.inner);
+          this.ground(g, c, 0.8 * goes, 0.2 * goes, -1, FX_LOOK.plain, seed, 1.5, dash, 1);
+        }
+        // From inside it there is no dome to see, only its ribs across the picture.
+        if (z.radius > DOME * near && far > 1.02 * z.radius) this.dome(p, r, c, (lasts ? 0.3 : 0.5) * goes);
+        if (z.device.kind === 'gas') {
+          Object.assign(g, { a: r });
+          this.smoke(g, c, v.t - z.t, z.ends - z.t, seed);
+        }
+      }
+    }
+    // Everybody it caught, by the recording's own word: a ring round them, one more for each thing it did to them.
+    for (const k of z.caught) {
+      const age = v.t - k.t;
+      if (age < 0 || age >= Math.max(CAUGHT_S, z.until - k.t)) continue;
+      const at = v.now(k.person);
+      if (!at) continue;
+      const big = Math.min(BODY_MOST, Math.max(1, v.body(k.person))) * v.metre;
+      const left = Math.min(1, (Math.max(CAUGHT_S, z.until - k.t) - age) / 0.4);
+      for (let n = 0; n < Math.min(DOES.length, k.does.length); n++) {
+        const r = this.under.next();
+        const d = this.under.data;
+        this.place(d, r, at[0], at[1], at[2], FX_GROUND.circle, 1, 1, 0, (0.55 + 0.16 * n + 0.6 * Math.max(0, 1 - age / 0.3)) * big);
+        this.tint(d, r, c, left);
+        d[r + 10] = -1;
+        d[r + 11] = n ? 0 : 0.25 * left;
+        d[r + 18] = 2.5 * v.dpr;
+      }
+      if (age < 0.35) this.glow(at, CHEST_M * big, 0.8 * big, c, 0.7 * (1 - age / 0.35), age, seed, FRONT_M * big);
+    }
+  }
+
+  /** The reach over the ground: two ribs from rim to rim. */
+  private dome(p: { x: number; y: number; z: number }, r: number, c: Rgb, alpha: number): void {
+    for (let k = 0; k < RIBS; k++) {
+      const dx = Math.cos((k * Math.PI) / RIBS + Math.PI / 4);
+      const dz = Math.sin((k * Math.PI) / RIBS + Math.PI / 4);
+      let from: Vec3 = [p.x + dx * r, p.y, p.z + dz * r];
+      for (let i = 1; i <= RIB_PARTS; i++) {
+        const a = (i / RIB_PARTS) * Math.PI;
+        const to: Vec3 = [p.x + dx * r * Math.cos(a), p.y + r * Math.sin(a), p.z + dz * r * Math.cos(a)];
+        this.beam(from, to, 0, c, alpha, 1.5, {});
+        from = to;
+      }
+    }
+  }
+
+  /** The way it flew, as recorded: gone by solid, still to come dashed, and the thing itself. */
+  private way(z: Zone): void {
+    const v = this.v;
+    const w = z.path!;
+    const c = EFFECT_COLOUR[z.device.kind];
+    const left = v.t > z.t ? 1 - (v.t - z.t) / WAY_S : 1;
+    let from: Vec3 = [w[1], w[2], w[3]];
+    for (let i = 4; i < w.length; i += 4) {
+      const to: Vec3 = [w[i + 1], w[i + 2], w[i + 3]];
+      const [a, b] = [w[i - 4], w[i]];
+      if (b <= v.t) this.beam(from, to, 0.03 * v.metre, c, 0.8 * left, 2, {});
+      else if (a >= v.t) this.beam(from, to, 0, c, 0.35, 1.5, { dash: true });
+      else {
+        const f = (v.t - a) / (b - a);
+        const at: Vec3 = [from[0] + f * (to[0] - from[0]), from[1] + f * (to[1] - from[1]), from[2] + f * (to[2] - from[2])];
+        this.beam(from, at, 0.03 * v.metre, c, 0.8, 2, {});
+        this.beam(at, to, 0, c, 0.35, 1.5, { dash: true });
+        this.glow(at, 0, 0.3 * v.metre, c, 1, v.t - w[0], 0);
+      }
+      from = to;
     }
   }
 

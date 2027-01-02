@@ -12,7 +12,7 @@ import { packLevelEnv, platesFromModelGlb, type PackVariant } from './src/figure
 import { preferFromCookie, preferredModels } from './src/figures/modelprefer.ts';
 import { iconIndex, iconKindIndex, type IconKind } from './src/figures/clips.ts';
 import { packPlaces, type LevelsPack } from './src/figures/packPlaces.ts';
-import { catalogIndexItem, catalogInfluences, FACT_KINDS, packEntryServable, packGameName, packIndexUnit, type PackFileEntry } from './src/figures/packIndexFiles.ts';
+import { catalogDevices, catalogIndexItem, catalogInfluences, FACT_KINDS, packEntryServable, packGameName, packIndexUnit, type PackFileEntry } from './src/figures/packIndexFiles.ts';
 import { classify, glbExtras, jsonExtras, LEVEL_IMAGE, linkLayouts, linkThumbs, TERRAIN_BIN, type CatalogIndex, type CatalogItem } from './src/data/catalogIndex.ts';
 import { buildCommandIndex } from './tools/commandIndex.ts';
 import { jsonFromDisk } from './tools/json-from-disk.mjs';
@@ -558,11 +558,11 @@ const UNIT_CATALOG_ROUTE = '/__heat3d/unit-catalogs';
  * The games' unit catalogues the ext tools write (`catalog` verb) to
  * `<levels>/<game>/catalog.json`, kept on this machine only: every game's
  * items, cut to what the viewer uses (id, name, kind, class, nation, the real
- * vehicle's name and its further names, domain; type, rank and battle rating where given), as `{ version: 1, games: [{ game, items, influences? }] }`. Read
+ * vehicle's name and its further names, domain; type, rank and battle rating where given), as `{ version: 1, games: [{ game, items, influences?, devices? }] }`. Read
  * again when a file changes; 204 without any.
  */
 function unitCatalogs(): Plugin {
-  type Read = { game: string; items: unknown[]; influences?: unknown };
+  type Read = { game: string; items: unknown[]; influences?: unknown; devices?: unknown };
   const cache = new Map<string, { key: string; read: Read }>();
   const read = (): Read[] => {
     const root = levelsRoot();
@@ -580,8 +580,9 @@ function unitCatalogs(): Plugin {
           const doc = JSON.parse(readFileSync(file, 'utf8')) as { format?: string; version?: number; game?: string; items?: Record<string, unknown>[]; influences?: unknown };
           if (doc?.format !== '3dheat-catalog' || doc.version !== 1 || !Array.isArray(doc.items)) continue;
           const influences = catalogInfluences(doc.influences);
+          const devices = catalogDevices(doc.items);
           const items = doc.items.map((it) => catalogIndexItem(it)).filter((it): it is NonNullable<typeof it> => it !== null);
-          hit = { key, read: { game: String(doc.game ?? d.name), items, ...(influences ? { influences } : {}) } };
+          hit = { key, read: { game: String(doc.game ?? d.name), items, ...(influences ? { influences } : {}), ...(devices ? { devices } : {}) } };
           cache.set(file, hit);
         }
         out.push(hit.read);

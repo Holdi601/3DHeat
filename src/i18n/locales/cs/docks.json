@@ -641,5 +641,16 @@
   "docks.mapCheck.file.good": "Zápas je kompletní, jak ho posoudil převodník.",
   "docks.mapCheck.file.incomplete": "Převodník posoudil zápas jako neúplný:",
   "docks.mapCheck.file.positions": "{share} pozic leží uvnitř největší mapy hry.",
-  "docks.mapCheck.file.note": "Napsal převodník, který zná hru, ale ne úroveň zobrazenou zde."
+  "docks.mapCheck.file.note": "Napsal převodník, který zná hru, ale ne úroveň zobrazenou zde.",
+  "docks.row.reach": "Effect radius",
+  "docks.row.reachTitle": "A ring and a dome as far as each grenade, charge, shell or bomb really reaches, with its name, who used it, the way it flew and whom it caught",
+  "docks.reach.arrowTitle": "Which kinds show their radius",
+  "docks.reach.parts": "Kinds with a radius",
+  "docks.reach.blast": "Explosions",
+  "docks.reach.stun": "Flash and stun",
+  "docks.reach.gas": "Gas and pepper",
+  "docks.reach.smoke": "Smoke",
+  "docks.reach.fire": "Fire",
+  "docks.reach.emp": "Jammers",
+  "docks.reach.hint": "The outer ring is as far as it does anything, the inner one as far as it does all of it. Rings are for open ground: walls hold much of it back. A dashed ring is worked out from the calibre. Where nobody knows the size, there is no ring."
 }

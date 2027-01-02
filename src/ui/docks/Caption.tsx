@@ -31,6 +31,7 @@ import { useSoon } from '../useSoon';
 import { count, countedIn, countedNow, kindsSteps, type Counted } from './counted';
 import { useCut } from './cut';
 import { showingOf } from './Transport';
+import { ReachArrow } from './ReachParts';
 import { AbilityArrow, abilityWord } from './AbilityParts';
 import { kindsHeld, matchesHeld, ROW_KEYS, settingsNow, stateOf, step, type RowKind } from './mapRow';
 import './caption.css';
@@ -118,12 +119,12 @@ export function MapRow({ d, keys: owner = true }: { d: Dataset; keys?: boolean }
             {s.word && <small>{` · ${wordOf(k, s.word, d, shown)}`}</small>}
           </button>
         );
-        return k !== 'abilities' ? (
+        return k !== 'abilities' && k !== 'reach' ? (
           button
         ) : (
           <span key={k} className="map-row-pair">
             {button}
-            <AbilityArrow d={d} />
+            {k === 'reach' ? <ReachArrow d={d} /> : <AbilityArrow d={d} />}
           </span>
         );
       })}

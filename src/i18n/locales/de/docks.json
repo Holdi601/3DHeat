@@ -643,5 +643,16 @@
   "docks.mapCheck.file.good": "Das Match ist vollständig, so wie der Umwandler es beurteilt hat.",
   "docks.mapCheck.file.incomplete": "Der Umwandler hält das Match für unvollständig:",
   "docks.mapCheck.file.positions": "{share} der Positionen liegen innerhalb der größten Karte des Spiels.",
-  "docks.mapCheck.file.note": "Vom Umwandler geschrieben, der das Spiel kennt, aber nicht das hier gezeigte Level."
+  "docks.mapCheck.file.note": "Vom Umwandler geschrieben, der das Spiel kennt, aber nicht das hier gezeigte Level.",
+  "docks.row.reach": "Wirkradius",
+  "docks.row.reachTitle": "Ein Ring und eine Kuppel so weit, wie jede Granate, Ladung, jedes Geschoss und jede Bombe wirklich wirkt, mit Namen, wer sie benutzt hat, dem Flugweg und wen sie erwischt hat",
+  "docks.reach.arrowTitle": "Welche Arten ihren Radius zeigen",
+  "docks.reach.parts": "Arten mit Radius",
+  "docks.reach.blast": "Explosionen",
+  "docks.reach.stun": "Blenden und Betäuben",
+  "docks.reach.gas": "Gas und Pfeffer",
+  "docks.reach.smoke": "Rauch",
+  "docks.reach.fire": "Feuer",
+  "docks.reach.emp": "Störsender",
+  "docks.reach.hint": "Der äußere Ring zeigt, wie weit es überhaupt wirkt, der innere, wie weit es voll wirkt. Die Ringe gelten im Freien: Wände halten viel davon ab. Ein gestrichelter Ring ist aus dem Kaliber errechnet. Kennt niemand die Größe, gibt es keinen Ring."
 }

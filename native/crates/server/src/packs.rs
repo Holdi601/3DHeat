@@ -707,7 +707,48 @@ fn influences(x: Option<&Value>) -> Map<String, Value> {
     out
 }
 
-/// A game's catalogue cut to what the viewer uses (vite.config.ts, `unitCatalogs`): `{ game, items, influences? }`.
+/// What goes off with a reach (packIndexFiles.ts, `catalogDevices`): items with an `effect` in metres, Arma 3's
+/// ammunition by its indirect hit, and the magazines by the ammunition they hold.
+fn devices(items: &[Value]) -> Vec<Value> {
+    let word = |o: &Value, k: &str| o.get(k).and_then(Value::as_str).map(str::to_string);
+    let above = |o: &Value, k: &str, least: f64| o.get(k).filter(|v| v.as_f64().is_some_and(|n| n.is_finite() && n > least)).cloned();
+    let mut out = Vec::new();
+    let mut by_ammo: std::collections::HashMap<String, Value> = Default::default();
+    for it in items {
+        let (Some(id), Some(name)) = (word(it, "id"), word(it, "name")) else { continue };
+        let kind = it.get("effect").and_then(|e| word(e, "kind")).filter(|k| !k.is_empty());
+        let effect = if let (Some(kind), Some(e)) = (kind, it.get("effect")) {
+            let what: Vec<Value> = e.get("what").and_then(Value::as_array).into_iter().flatten().filter(|w| w.is_string()).cloned().collect();
+            let mut o = Map::new();
+            o.insert("kind".into(), kind.into());
+            o.insert("what".into(), what.into());
+            for k in ["radius", "inner", "times", "every", "seconds", "walls"] {
+                if let Some(v) = above(e, k, 0.0) {
+                    o.insert(k.into(), v);
+                }
+            }
+            Value::Object(o)
+        } else if word(it, "kind").as_deref() == Some("ammo") && above(it, "indirectHit", 0.0).is_some() {
+            let Some(range) = above(it, "indirectHitRange", 0.49) else { continue };
+            // Full as far as the range says and gone at four times that: the engine's rule.
+            let e = json!({ "kind": word(it, "class").unwrap_or_else(|| "shell".into()), "what": ["damage"], "radius": 4.0 * range.as_f64().unwrap_or(0.0), "inner": range });
+            by_ammo.insert(id.clone(), e.clone());
+            e
+        } else {
+            continue;
+        };
+        out.push(json!({ "id": id, "name": name, "effect": effect }));
+    }
+    for it in items {
+        let (Some("magazine"), Some(id), Some(name), Some(ammo)) = (it.get("kind").and_then(Value::as_str), word(it, "id"), word(it, "name"), word(it, "ammo")) else { continue };
+        if let Some(e) = by_ammo.get(&ammo) {
+            out.push(json!({ "id": id, "name": name, "effect": e }));
+        }
+    }
+    out
+}
+
+/// A game's catalogue cut to what the viewer uses (vite.config.ts, `unitCatalogs`): `{ game, items, influences?, devices? }`.
 fn read_catalog(path: &Path, folder: &str) -> Option<Value> {
     let doc: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     if doc.get("format")?.as_str()? != "3dheat-catalog" || doc.get("version")?.as_u64()? != 1 {
@@ -769,6 +810,10 @@ fn read_catalog(path: &Path, folder: &str) -> Option<Value> {
     let changed = influences(doc.get("influences"));
     if !changed.is_empty() {
         read["influences"] = Value::Object(changed);
+    }
+    let goes_off = devices(items);
+    if !goes_off.is_empty() {
+        read["devices"] = goes_off.into();
     }
     Some(read)
 }
@@ -949,10 +994,16 @@ mod tests {
             "influences": { "slow": { "name": "Slow", "of": "a", "path": "a/b", "changes": [{ "what": "attackSpeed", "effect": -1, "add": [-10, -20] }, { "what": "", "effect": 1 }, { "what": "x", "effect": 7 }] }, "none": { "changes": [] } },
             "items": [
             { "id": "t_80ud", "name": "T-80UD", "short": "T-80", "kind": "tank", "rank": 6, "br": { "rb": 10.3, "x": "y" }, "secret": "no" },
-            { "id": "box", "name": "Ammo", "kind": "ammo" } ] });
+            { "id": "box", "name": "Ammo", "kind": "ammo" },
+            { "id": "bang", "name": "Bang", "kind": "ammo", "class": "grenade", "indirectHit": 8, "indirectHitRange": 1.5 },
+            { "id": "mag", "name": "Bang Round", "kind": "magazine", "ammo": "bang" },
+            { "id": "gas", "name": "Gas", "effect": { "kind": "gas", "what": ["gas", 3], "radius": 7, "seconds": 20, "inner": 0, "source": "x" } } ] });
         std::fs::write(base.join("catalog.json"), doc.to_string()).unwrap();
         let read = read_catalog(&base.join("catalog.json"), "warthunder").unwrap();
-        assert_eq!(read, json!({ "game": "warthunder", "influences": { "slow": { "name": "Slow", "of": "a", "changes": [{ "what": "attackSpeed", "effect": -1, "add": [-10, -20] }] } }, "items": [{ "id": "t_80ud", "name": "T-80UD", "kind": "tank", "names": ["T-80"], "rank": 6, "br": { "rb": 10.3 } }] }));
+        assert_eq!(read, json!({ "game": "warthunder", "influences": { "slow": { "name": "Slow", "of": "a", "changes": [{ "what": "attackSpeed", "effect": -1, "add": [-10, -20] }] } }, "items": [{ "id": "t_80ud", "name": "T-80UD", "kind": "tank", "names": ["T-80"], "rank": 6, "br": { "rb": 10.3 } }, { "id": "gas", "name": "Gas" }],
+            "devices": [{ "id": "bang", "name": "Bang", "effect": { "kind": "grenade", "what": ["damage"], "radius": 6.0, "inner": 1.5 } },
+                { "id": "gas", "name": "Gas", "effect": { "kind": "gas", "what": ["gas"], "radius": 7, "seconds": 20 } },
+                { "id": "mag", "name": "Bang Round", "effect": { "kind": "grenade", "what": ["damage"], "radius": 6.0, "inner": 1.5 } }] }));
         let _ = std::fs::remove_dir_all(&base);
     }
 }

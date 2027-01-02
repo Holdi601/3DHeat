@@ -394,6 +394,10 @@ export interface TeamSettings {
   shots: boolean;
   explosions: boolean;
   gadgets: boolean;
+  /** How far what goes off reaches: a ring and a dome where it does, its name, whom it caught (`data/effectZones.ts`); shown unless false. */
+  effectRadius?: boolean;
+  /** Its kinds switched off (`data/effectDevices.ts` EFFECT_GROUPS). */
+  effectRadiusOff?: string[];
   /** Whose explosions, shots, smoke and fires where matches play together: 'auto' (all of a few, else one's), 'one', 'all' (match/together.ts). */
   effects: EffectScope;
   /** Fires burning on units, flames and smoke from fire_on to fire_off (figures/fires.ts). */

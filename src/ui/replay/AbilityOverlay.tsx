@@ -246,7 +246,7 @@ function statusWord(s: Status): string {
 const HELPS: ReadonlySet<Status> = new Set(['shielded', 'immune', 'invisible', 'invulnerable', 'unstoppable', 'transformed']);
 
 /** One child an item, kept from frame to frame; what is left over is hidden, not thrown away. */
-function fill<T, E extends HTMLElement | SVGElement>(host: Element, items: readonly T[], make: () => E, set: (el: E, item: T) => void): void {
+export function fill<T, E extends HTMLElement | SVGElement>(host: Element, items: readonly T[], make: () => E, set: (el: E, item: T) => void): void {
   while (host.children.length < items.length) host.appendChild(make());
   for (let i = 0; i < host.children.length; i++) {
     const el = host.children[i] as E;

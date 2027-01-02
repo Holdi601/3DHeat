@@ -17,6 +17,7 @@ import { shownEventTimes } from './eventStep';
 import { GeoOverlay } from './GeoOverlay';
 import { TacticalLabels } from './TacticalLabels';
 import { AbilityOverlay } from './AbilityOverlay';
+import { EffectOverlay } from './EffectOverlay';
 import { Subtitles } from './Subtitles';
 import { SalvoLabels } from '../salvo/SalvoLabels';
 import { MediaPlayer } from './Media';
@@ -180,6 +181,7 @@ export function ReplayExtras() {
       <TacticalLabels />
       <SalvoLabels />
       <AbilityOverlay />
+      <EffectOverlay />
       <CockpitHud />
       <TacticalHud />
       <TacticalMap />

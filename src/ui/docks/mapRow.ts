@@ -17,10 +17,11 @@ import { useStore, type TeamSettings } from '../../state/store';
 import type { Dataset } from '../../state/types';
 import { domainOf, type Domain } from '../replay/kindFields';
 import { dropLinesOn } from '../replay/replayData';
+import { hasEffectZones } from '../../data/effectZones';
 import { hasAbilities } from '../replay/AbilityHeat';
 import { hasSiegeUses } from '../../match/siegeUses';
 
-export const ROW_KINDS = ['names', 'trails', 'shots', 'gadgets', 'abilities', 'effects', 'explosions', 'sight', 'ranges', 'objectives', 'heights', 'arrows'] as const;
+export const ROW_KINDS = ['names', 'trails', 'shots', 'gadgets', 'abilities', 'effects', 'explosions', 'reach', 'sight', 'ranges', 'objectives', 'heights', 'arrows'] as const;
 export type RowKind = (typeof ROW_KINDS)[number];
 
 /** The keys of the row (ui/shell/shortcuts.ts); the third is of the sight lines, or of the ranges where there are none. */
@@ -77,6 +78,7 @@ export function kindsHeld(d: Dataset, has: { objectives: boolean }): RowKind[] {
     gadgets: words.some((w) => w.trim().toLowerCase() in EFFECTS),
     // Of a person nothing explodes; what is thrown is the row's "gadgets".
     explosions: vehicles && some('explosion', 'hit', 'damage', 'kill', 'death', 'destroyed', 'crash', 'launch'),
+    reach: hasEffectZones(d),
     sight: people && !!d.yaw,
     ranges: vehicles,
     objectives: has.objectives,
@@ -103,7 +105,7 @@ export interface RowState {
 }
 
 export interface RowSettings {
-  team: Pick<TeamSettings, 'trailSeconds' | 'weapons' | 'shots' | 'explosions' | 'gadgets' | 'showLookDirection' | 'abilities' | 'abilityEffects'>;
+  team: Pick<TeamSettings, 'trailSeconds' | 'weapons' | 'shots' | 'explosions' | 'gadgets' | 'showLookDirection' | 'abilities' | 'abilityEffects' | 'effectRadius'>;
   names: boolean;
   look: boolean;
   ranges: boolean;
@@ -135,6 +137,8 @@ export function stateOf(kind: RowKind, s: RowSettings): RowState {
       const on = s.team.weapons && s.team.explosions;
       return on && s.many ? { on, word: s.allOfThem ? 'all' : 'one' } : { on };
     }
+    case 'reach':
+      return { on: s.team.effectRadius !== false };
     case 'sight':
       return { on: s.team.showLookDirection && s.look };
     case 'ranges':
@@ -197,6 +201,8 @@ export function step(kind: RowKind, d: Dataset | null, scope: { scope: number; a
       if (st.word === 'one') return patchTeam({ effects: 'all' });
       if (st.on) return patchTeam(weaponsWith(now.team, { explosions: false }));
       return patchTeam({ ...weaponsWith(now.team, { explosions: true }), ...(now.many ? { effects: 'one' } : {}) });
+    case 'reach':
+      return patchTeam({ effectRadius: !st.on });
     case 'sight':
       if (st.on) return patchTeam({ showLookDirection: false });
       if (r.aids.look === 'off') r.setAids({ look: 'all' });

@@ -7,7 +7,7 @@
  * nation, key, model? }] }`; `key` is the real vehicle's name ("T-72B3").
  *
  * The dev and preview servers hand them out at `UNIT_CATALOG_ROUTE`
- * (vite.config.ts) as `{ version: 1, games: [{ game, items, influences? }] }`, the items cut
+ * (vite.config.ts) as `{ version: 1, games: [{ game, items, influences?, devices? }] }`, the items cut
  * to what the viewer uses. They name units (`units.ts`: a DCS `F-16C_50` reads
  * as its display name, with its class and side for the unit list's search and
  * order) and draw a unit no pack of its own game covers with another game's
@@ -15,6 +15,7 @@
  * nothing changes.
  */
 
+import { gameName } from '../data/gameIds';
 import type { AbilityArea } from '../match/abilityArea';
 import type { ModelPackIndex } from './modelpack';
 import { VehicleNames, vehicleSide } from './vehiclenames';
@@ -71,9 +72,31 @@ export interface CatalogInfluence {
   only?: boolean;
 }
 
+/** How far a thing that goes off reaches and what it does there, from the game's files: metres, seconds. */
+export interface DeviceEffect {
+  /** What it is: `he`, `flash`, `stinger`, `gas`, `smoke`, `fire`, `breach`, `shell` ... (`data/effectDevices.ts`). */
+  kind: string;
+  what: string[];
+  /** As far as it does anything, and as far as it does all of it. */
+  radius?: number;
+  inner?: number;
+  /** It goes off so many times, so far apart; how long it lasts. */
+  times?: number;
+  every?: number;
+  seconds?: number;
+  /** The share of it that is left behind a wall. */
+  walls?: number;
+}
+
+export interface CatalogDevice {
+  id: string;
+  name: string;
+  effect: DeviceEffect;
+}
+
 export interface UnitCatalogIndex {
   version: 1;
-  games: { game: string; items: CatalogUnit[]; influences?: Record<string, CatalogInfluence> }[];
+  games: { game: string; items: CatalogUnit[]; influences?: Record<string, CatalogInfluence>; devices?: CatalogDevice[] }[];
 }
 
 /** Lower-case id -> item, the first game's where two games share an id; and per game. */
@@ -81,6 +104,8 @@ const byId = new Map<string, CatalogUnit & { game: string }>();
 const byGame = new Map<string, Map<string, CatalogUnit>>();
 
 const influences = new Map<string, CatalogInfluence>();
+/** Per game, by id and by name in lower case. */
+const devices = new Map<string, Map<string, CatalogDevice>>();
 
 let installs = 0;
 /** Counts up as catalogues are installed. */
@@ -92,6 +117,7 @@ export function installUnitCatalogs(index: UnitCatalogIndex | null): number {
   byId.clear();
   byGame.clear();
   influences.clear();
+  devices.clear();
   if (!index || index.version !== 1 || !Array.isArray(index.games)) return 0;
   let n = 0;
   for (const g of index.games) {
@@ -105,6 +131,9 @@ export function installUnitCatalogs(index: UnitCatalogIndex | null): number {
       n++;
     }
     byGame.set(g.game.toLowerCase(), own);
+    const goesOff = new Map<string, CatalogDevice>();
+    for (const x of [...(g.devices ?? []), ...g.items.flatMap(byItsArea)]) for (const k of [x.id, x.name]) if (!goesOff.has(k.toLowerCase())) goesOff.set(k.toLowerCase(), x);
+    if (goesOff.size) devices.set(sameGame(g.game), goesOff);
     for (const [id, i] of Object.entries(g.influences ?? {})) {
       if (!influences.has(id)) influences.set(id, i);
       if (i.only && i.of && !influences.has(i.of)) influences.set(i.of, i);
@@ -123,6 +152,21 @@ export function catalogItem(id: string, game?: string): (CatalogUnit & { game?: 
 /** What an effect changes, by the game's id of it (or its ability's, where that has one effect only). */
 export function catalogInfluence(id: string): CatalogInfluence | undefined {
   return influences.get(id);
+}
+
+/** A gadget whose catalogue entry says the circle it covers (Rainbow Six): the same said as a device's reach. */
+function byItsArea(it: CatalogUnit): CatalogDevice[] {
+  const a = it?.area;
+  if (!a || a.shape !== 'circle' || a.at !== 'point' || typeof a.radius !== 'number' || typeof it.name !== 'string') return [];
+  return [{ id: it.id, name: it.name, effect: { kind: a.what || 'damage', what: [], radius: a.radius, ...(typeof a.inner === 'number' && a.inner > 0 ? { inner: a.inner } : {}) } }];
+}
+
+/** One key for a game's ids (Rainbow Six's recordings say `r6`, its catalogue `r6siege`). */
+const sameGame = (id: string) => (gameName(id) ?? id).toLowerCase();
+
+/** What goes off, by a game's id or name of it; undefined: its files name no such device. */
+export function catalogDevice(game: string, name: string): CatalogDevice | undefined {
+  return devices.get(sameGame(game))?.get(name.trim().toLowerCase());
 }
 
 /** Every unit of a game's catalogue, in its order (empty without one). */

@@ -24,6 +24,7 @@ const WINDOWS: Record<string, string> = {
   'ui/docks/DataWindow.tsx': 'data-window',
   'ui/docks/Filters.tsx': 'filter-edit',
   'ui/docks/AbilityParts.tsx': 'ability-parts',
+  'ui/docks/ReachParts.tsx': 'reach-parts',
   'extractors/ContentNotices.tsx': 'content',
   'library/LibraryView.tsx': 'library-add',
   'library/LibrarySetup.tsx': 'library-setup',

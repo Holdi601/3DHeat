@@ -73,7 +73,7 @@ const HEAT: Fields<HeatSettings> = {
 const FIGURES: Fields<TeamSettings & { match: string | null }> = {
   cubeSize: F, showLookDirection: F, lookLength: F, trailSeconds: F, interpolate: F, showRawSamples: F, figures: F, figureScale: F, figurePixels: F, modelDetail: F, farMode: F, symbolStyle: F, symbolPx: F,
   mySide: F, symbolOthers: F, symbolTicks: F, weaponMarks: F, weapons: F, abilities: F, abilityNames: F, abilityTargets: F, abilityRings: F, abilitySigns: F, abilityEffects: F, abilityRanges: F, shots: F,
-  explosions: F, gadgets: F, effects: F, fires: F, hitMarks: F, hitMarkSeconds: F, hitMarkFloat: F, hitMarkHide: F, fogMode: F, hitMarkScale: F, aimLines: F, unitsHidden: 'data', session: 'data', match: 'data',
+  explosions: F, gadgets: F, effectRadius: F, effectRadiusOff: F, effects: F, fires: F, hitMarks: F, hitMarkSeconds: F, hitMarkFloat: F, hitMarkHide: F, fogMode: F, hitMarkScale: F, aimLines: F, unitsHidden: 'data', session: 'data', match: 'data',
 };
 const LINES: Fields<LineSettings> = { column: 'data', starts: 'data', ends: 'data', points: 'data', maxJump: F, view: F };
 const AIDS: Fields<DisplayAids> = {

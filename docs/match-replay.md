@@ -90,7 +90,7 @@ With **Explosions and shots** on (Team viewer section): missiles, rockets, bombs
 
 - **War Thunder**: the replay names a burst only by a number of the game's effects. 3DHeat knows the common ones: rounds of aircraft and flak guns (more than half of all), tank shells, shaped charges, an artillery battery's shells and the four smoke shells that open its fire.
 - **World of Warships**: a smoke screen stands puff by puff, each a pale low dome of its true radius, for as long as it stood in the battle; the ships inside stay in sight.
-- **Rainbow Six**: gadgets that go off (frag grenades, breaching charges, fire, stun and EMP grenades, smoke and gas) are a short burst in their own colour where they went off. The recording does not say how long a cloud stays or how far a blast reaches, so neither is shown.
+- **Rainbow Six**: gadgets that go off (frag grenades, breaching charges, fire, stun and EMP grenades, smoke and gas) are a short burst in their own colour where they went off. How far each reaches is the [effect radius](#effect-radius); the recording does not say how long a cloud stays, so that is not shown.
 
 **Matches played together.** With many matches of a map loaded there is an explosion somewhere all the time. So as soon as you follow or click a unit, the view shows the explosions, shots, hits, grenade effects and fires of **one** match: that unit's. With nobody picked, up to three matches show theirs; when more play at once, none does. The units of every match stay, weapons in flight with their smoke too. A line at the bottom left says which, and **Show all** brings back the rest. The choice is **Explosions and shots: This match / All / Off** in the Team viewer section, and in the new layout **Explosions** in the row **On the map** over the view. This goes for every game, for overlaid rounds too (a planted bomb always shows).
 
@@ -118,6 +118,44 @@ The numbers are those of the game version the catalogue was made from, which can
 | League of Legends | none in the match data | no | no | cast range in the list of abilities |
 
 Recordings converted with an older extractor have only part of this; a part a recording cannot fill is grey. Convert it again to fill it.
+
+### Effect radius
+
+The burst says that something went off; the switch **Effect radius** in the row *On the map* says how far it reached. In the replay every grenade, charge, gas can, shell, bomb or missile whose size is known gets, at the moment and the place it goes off:
+
+- a **ring** on the ground as far as it does anything, an **inner ring** as far as it does all of it, and a light dome over them. What is over at once fades within two seconds; gas, smoke and fire keep their ring as long as they last;
+- its **name**, how many of them it stands for (a burst of pepperballs is one ring, "×3"), who used it, and the reach: *Flashbang · SWAT 1 · 10 m*;
+- the **way it flew**, where the recording has it (the place it was thrown from alone gives no line: how it flew is not known then): solid behind it, dashed for what is still to come;
+- a ring and a word under **everybody it caught**: *Blinded*, *Stunned*, *Gassed*, *Hurt*. Only whom the recording says so of: somebody who just stood inside is not marked.
+
+The arrow beside the switch opens the kinds, each with how many of it the match has: explosions, flash and stun, gas and pepper, smoke, fire, jammers. With many matches at once it follows the same rule as explosions: those of the picked unit's match.
+
+**Rings are for open ground.** Walls hold much of a blast back; the ring does not know the walls. A **dashed ring** is worked out from the calibre or the filling ("about 6 m"): the blast alone, 2.4 m and 4.4 m times the third root of the explosive's weight in kilograms, where people are thrown down and knocked over. A missile's is worked out from its warhead's published weight, two fifths of it taken as explosive. Fragments fly further. Where nobody knows the size there is no ring, only the name of whom it caught.
+
+| Game | What | Where the size is from | Shown |
+| --- | --- | --- | --- |
+| Ready or Not | flashbang, nine-bang, stinger, CS gas, launcher rounds, fragmentation grenade | your install, by the extractor's `effects` command | ring, inner ring, duration of gas, who was caught |
+| Ready or Not | pepperball, smoke grenade | not in the game's files | burst and who was caught, no ring |
+| Ready or Not | C2, explosive vests | your install | not yet: the recording does not say where one goes off |
+| Rainbow Six | grenades, breaching charges, claymores, nitro cells, EMPs, smoke | your install's catalogue | ring where it went off; no smoke or gas lasts on, as the recording does not say when it ends |
+| Rainbow Six | hard breach charge, gas canister, fire canister | not in the catalogue yet | burst and name, no ring |
+| Counter-Strike 2 | HE grenade 8.9 m, molotov 3.8 m, smoke 3.7 m | published for the game | ring; smoke and fire until their recorded end; who was hurt |
+| Counter-Strike 2 | flashbang, C4 | not published | who was blinded, no ring |
+| Arma 3 | grenades, shells, rockets, bombs | your install: full to the ammunition's range, gone at four times it | ring where the flying round ended |
+| Arma Reforger | M67 15 m, shells by their calibre | the real grenade; worked out | ring |
+| War Thunder | artillery, shaped charges, flak, HE hits | worked out from the calibre | dashed ring |
+| War Thunder | bombs, rockets, tank shells that burst | the recording names neither the bomb nor the filling | no ring |
+| World of Warships | HE shells, bombs, rockets | worked out from the calibre | dashed ring |
+| World of Warships | smoke screens | the recording | ring for as long as they stood |
+| World of Warships | depth charges, torpedoes | not known | no ring |
+| DCS World and other Tacview files | bombs and rockets by name (Mk 82, GBU-12, FAB-500 ...) | worked out from their real filling | dashed ring where the track ends |
+| DCS World and other Tacview files | missiles by name (AIM-120, R-73, S-300 ...) that hit | worked out from the warhead | dashed ring where it hit, its way, whom it hit and killed; a miss shows nothing |
+| World of Tanks | shells | the recording names no shell on an impact | no ring |
+| Squad | rockets of helicopters and vehicles | worked out from the warhead; smoke ones not known | dashed ring where they struck |
+| Battlefield, VALORANT | | the recordings hold no explosions or ability uses with a place | nothing |
+| Dota 2, Deadlock, League of Legends | abilities | | the switch **Abilities** |
+
+A converter can write the reach on the row itself, in metres, in a column `blastRadius`; it goes before everything else. A game's own numbers go into its `catalog.json` (see [Extractors](extractors.md)): an item gets `"effect": { "kind": "gas", "what": ["gas"], "radius": 7, "inner": 2, "seconds": 20 }` in metres and seconds, with `times` and `every` for one that goes off again and again and `walls` for the share left behind a wall. `kind` is one of `he`, `flash`, `stinger`, `gas`, `pepper`, `smoke`, `fire`, `breach`, `emp`, `shell`, `bomb`, `rocket`, `depth`.
 
 ### Aircraft, torpedoes and what is dropped
 
